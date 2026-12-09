@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Compass, Film, Search, Sparkles, Tv } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Compass, Film, Loader2, Search, Sparkles, Tv } from 'lucide-react';
+import { discoverApi } from '../../api/arrApi';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { CategoryTab, MediaItem } from '../../types';
 
@@ -21,32 +22,59 @@ export function DiscoverView({
   const [catFilter, setCatFilter] = useState<DiscoverFilter>('all');
   const [genreFilter, setGenreFilter] = useState('All');
   const [query, setQuery] = useState('');
+  const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Live Seerr / TMDB Discover & Search with 320ms debounce
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      discoverApi
+        .browse(catFilter, query)
+        .then((res) => {
+          if (!cancelled) setRemoteItems(res.items);
+        })
+        .catch(() => {
+          if (!cancelled) setRemoteItems([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, query.trim() ? 320 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [catFilter, query]);
+
+  // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
+  const merged = useMemo(() => {
+    const libraryByKey = new Map<string, MediaItem>();
+    for (const lib of items) {
+      if (lib.tmdbId > 0) {
+        libraryByKey.set(`${lib.category}:${lib.tmdbId}`, lib);
+        libraryByKey.set(`tmdb:${lib.tmdbId}`, lib);
+      }
+    }
+    return remoteItems.map((disc) => {
+      const existing =
+        libraryByKey.get(`${disc.category}:${disc.tmdbId}`) ||
+        libraryByKey.get(`tmdb:${disc.tmdbId}`);
+      return existing || disc;
+    });
+  }, [remoteItems, items]);
 
   const genres = useMemo(() => {
     const set = new Set<string>();
-    items.forEach((i) => i.genres.forEach((g) => set.add(g)));
+    merged.forEach((i) => i.genres.forEach((g) => set.add(g)));
     return ['All', ...Array.from(set).sort()];
-  }, [items]);
+  }, [merged]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items
-      .filter((i) => (catFilter === 'all' ? true : i.category === catFilter))
-      .filter((i) => (genreFilter === 'All' ? true : i.genres.includes(genreFilter)))
-      .filter((i) =>
-        !q
-          ? true
-          : i.title.toLowerCase().includes(q) ||
-            i.studio.toLowerCase().includes(q) ||
-            i.genres.some((g) => g.toLowerCase().includes(q))
-      )
-      .sort((a, b) => {
-        const rank = (s: MediaItem['libraryStatus']) =>
-          s === 'discover' ? 3 : s === 'saved' ? 2 : 1;
-        const diff = rank(b.libraryStatus) - rank(a.libraryStatus);
-        return diff !== 0 ? diff : b.rating - a.rating;
-      });
-  }, [items, catFilter, genreFilter, query]);
+    return merged.filter((i) => (genreFilter === 'All' ? true : i.genres.includes(genreFilter)));
+  }, [merged, genreFilter]);
 
   return (
     <div className="flex flex-col gap-5 pb-14">
@@ -66,7 +94,10 @@ export function DiscoverView({
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setCatFilter(tab.id)}
+                  onClick={() => {
+                    setCatFilter(tab.id);
+                    setGenreFilter('All');
+                  }}
                   className={`inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium transition-all ${
                     active
                       ? 'bg-accent text-accent-fg font-semibold shadow-sm'
@@ -80,13 +111,13 @@ export function DiscoverView({
             })}
           </div>
 
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter titles, studio, genre..."
+              placeholder="Search TMDB / Seerr..."
               className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
             />
           </div>
@@ -109,17 +140,27 @@ export function DiscoverView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {filtered.map((item) => (
-          <PosterCard
-            key={item.id}
-            item={item}
-            onOpen={onOpenItem}
-            onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-            onQuickDownload={onQuickDownload}
-          />
-        ))}
-      </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-20 text-zinc-400">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      ) : filtered.length > 0 ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          {filtered.map((item) => (
+            <PosterCard
+              key={item.id}
+              item={item}
+              onOpen={onOpenItem}
+              onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+              onQuickDownload={onQuickDownload}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="glass-panel rounded-2xl px-6 py-12 text-center text-sm text-zinc-400">
+          No Discover results matched. Make sure Seerr is running on port 5055.
+        </div>
+      )}
     </div>
   );
 }

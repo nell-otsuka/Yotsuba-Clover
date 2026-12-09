@@ -26,6 +26,9 @@ export interface EpisodeItem {
 
 export interface ReleaseCandidate {
   id: string;
+  guid?: string;
+  indexerId?: number;
+  source?: 'sonarr' | 'radarr' | 'prowlarr';
   title: string;
   indexer: string;
   quality: string;
@@ -68,6 +71,10 @@ export interface MediaItem {
   downloadEtaMin?: number;
   downloadSeeds?: number;
   downloadRelease?: string;
+  arrQueueSource?: 'sonarr' | 'radarr';
+  arrQueueId?: number;
+  arrMediaId?: number;
+  downloadId?: string;
   cast: CastMember[];
   episodes?: EpisodeItem[];
 }
