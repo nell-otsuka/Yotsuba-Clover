@@ -1,5 +1,6 @@
 import { RefObject, useCallback, useEffect, useState } from 'react';
 import { MediaItem, UserAccount } from '../types';
+import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriMpv';
 
 export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
 export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
@@ -86,6 +87,12 @@ export function usePlayer({
   }, [isLiveVideo, isPlaying, speedIdx, durationSec]);
 
   const toggleFullscreen = useCallback(() => {
+    if (isTauriRuntime()) {
+      void toggleTauriFullscreen()
+        .then((nextFs) => setIsFullscreen(nextFs))
+        .catch(() => {});
+      return;
+    }
     if (!document.fullscreenElement) {
       playerRef.current?.requestFullscreen?.().catch(() => {});
     } else {

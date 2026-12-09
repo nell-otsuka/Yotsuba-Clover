@@ -1,0 +1,26 @@
+[package]
+name = "mieru-stream"
+version = "0.1.0"
+description = "Mieru Stream desktop client with native embedded GPU-accelerated mpv"
+authors = ["nell-otsuka"]
+edition = "2021"
+
+[lib]
+name = "mieru_stream_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging",
+] }

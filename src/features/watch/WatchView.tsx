@@ -26,6 +26,7 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode, formatTime } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
+import { isTauriRuntime } from '../../utils/tauriMpv';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayPanel } from './SyncplayPanel';
@@ -448,16 +449,21 @@ export function WatchView({
           <div
             ref={playerRef}
             onClick={() => setOpenMenu(null)}
-            className={`group relative w-full overflow-hidden rounded-2xl border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
+            className={`group w-full overflow-hidden border border-white/[0.12] ${
+              isTauriRuntime() ? 'bg-transparent' : 'bg-black'
+            } shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
               player.isFullscreen
-                ? 'h-screen rounded-none border-0'
+                ? isTauriRuntime()
+                  ? 'fixed inset-0 z-[55] h-screen w-screen rounded-none border-0'
+                  : 'relative h-screen rounded-none border-0'
                 : player.theaterMode
-                ? 'h-[calc(100vh-164px)] min-h-[380px]'
-                : 'aspect-video max-h-[calc(100vh-180px)]'
+                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
+                : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
             <VideoViewport
               playbackInfo={playbackInfo}
+              mpvPath={currentUser.mpvPath}
               loadingStream={loadingStream}
               fallbackImage={currentEpisode?.still || item.backdrop}
               title={item.title}
