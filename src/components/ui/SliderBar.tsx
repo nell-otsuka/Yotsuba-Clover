@@ -1,0 +1,93 @@
+import { useRef, useState } from 'react';
+
+interface SliderBarProps {
+  valuePct: number;
+  bufferedPct?: number;
+  highlightRange?: { startPct: number; widthPct: number };
+  onChangePct: (pct: number) => void;
+  formatTooltip?: (pct: number) => string;
+  ariaLabel: string;
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+export function SliderBar({
+  valuePct,
+  bufferedPct,
+  highlightRange,
+  onChangePct,
+  formatTooltip,
+  ariaLabel,
+  size = 'md',
+  className = 'w-full',
+}: SliderBarProps) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [hoverPct, setHoverPct] = useState<number | null>(null);
+
+  const computePct = (clientX: number): number => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return 0;
+    return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+  };
+
+  const clamped = Math.max(0, Math.min(100, valuePct));
+  const thumbCls = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        onChangePct(computePct(e.clientX));
+      }}
+      onPointerMove={(e) => {
+        const pct = computePct(e.clientX);
+        if (formatTooltip) setHoverPct(pct);
+        if (e.buttons === 1) onChangePct(pct);
+      }}
+      onPointerLeave={() => setHoverPct(null)}
+      className={`group/slider relative flex h-5 cursor-pointer items-center select-none ${className}`}
+    >
+      {formatTooltip && hoverPct !== null && (
+        <div
+          className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-[#111117] px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
+          style={{ left: `${hoverPct}%` }}
+        >
+          {formatTooltip(hoverPct)}
+        </div>
+      )}
+
+      <div className="relative h-1 w-full rounded-full bg-white/25 transition-all group-hover/slider:h-1.5">
+        {bufferedPct !== undefined && (
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-white/30"
+            style={{ width: `${Math.min(100, bufferedPct)}%` }}
+          />
+        )}
+        {highlightRange && (
+          <div
+            className="absolute inset-y-0 bg-emerald-400/70"
+            style={{
+              left: `${highlightRange.startPct}%`,
+              width: `${highlightRange.widthPct}%`,
+            }}
+          />
+        )}
+        <div
+          className="bg-accent absolute inset-y-0 left-0 rounded-full"
+          style={{ width: `${clamped}%` }}
+        />
+        <div
+          className={`bg-accent absolute top-1/2 ${thumbCls} -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md transition-transform group-hover/slider:scale-110`}
+          style={{ left: `${clamped}%` }}
+        />
+      </div>
+    </div>
+  );
+}
