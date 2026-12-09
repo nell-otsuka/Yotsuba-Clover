@@ -95,3 +95,11 @@ video::cue {
   line-height: 1.45;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
 }
+
+/* Transparent WebView2 cutout mode when Tauri native GPU mpv is rendering behind WebView */
+html.tauri-mpv-active,
+html.tauri-mpv-active body,
+html.tauri-mpv-active #root,
+html.tauri-mpv-active .tauri-app-shell {
+  background-color: transparent !important;
+}

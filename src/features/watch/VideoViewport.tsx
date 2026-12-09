@@ -9,9 +9,12 @@ import {
   PlaybackInfo,
   PlaybackSubtitleTrack,
 } from '../../api/playbackApi';
+import { isTauriRuntime } from '../../utils/tauriMpv';
+import { TauriMpvViewport } from './TauriMpvViewport';
 
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
+  mpvPath?: string;
   loadingStream: boolean;
   fallbackImage: string;
   title: string;
@@ -36,6 +39,7 @@ interface VideoViewportProps {
 
 export function VideoViewport({
   playbackInfo,
+  mpvPath,
   loadingStream,
   fallbackImage,
   title,
@@ -64,7 +68,9 @@ export function VideoViewport({
   const [forceHls, setForceHls] = useState(false);
   const [jassubFailed, setJassubFailed] = useState(false);
 
+  const isTauri = isTauriRuntime();
   const shouldDirectPlay =
+    !isTauri &&
     Boolean(playbackInfo) &&
     !forceHls &&
     canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex);
@@ -84,7 +90,7 @@ export function VideoViewport({
   // Attach Direct Play first (instant ~200ms) or fast fMP4 HLS fallback
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !playbackInfo || !hlsUrl) return;
+    if (isTauri || !video || !playbackInfo || !hlsUrl) return;
 
     const resumePosition = resumeAppliedRef.current
       ? lastTimeRef.current
@@ -178,6 +184,7 @@ export function VideoViewport({
 
   // Render styled .ass/.ssa subtitles with WebAssembly libass (jassub)
   const useJassub =
+    !isTauri &&
     Boolean(selectedSubtitle) &&
     (selectedSubtitle!.codec === 'ass' || selectedSubtitle!.codec === 'ssa') &&
     !jassubFailed;
@@ -245,7 +252,7 @@ export function VideoViewport({
 
   // Periodic Jellyfin progress sync (every 8s + on unmount)
   useEffect(() => {
-    if (!playbackInfo) return;
+    if (isTauri || !playbackInfo) return;
     const report = (stopped = false) => {
       void playbackApi
         .reportProgress({
@@ -266,7 +273,33 @@ export function VideoViewport({
       clearInterval(interval);
       if (lastTimeRef.current > 1) report(true);
     };
-  }, [playbackInfo, isPlaying]);
+  }, [isTauri, playbackInfo, isPlaying]);
+
+  if (isTauri && playbackInfo) {
+    return (
+      <TauriMpvViewport
+        playbackInfo={playbackInfo}
+        mpvPath={mpvPath}
+        isPlaying={isPlaying}
+        volume={volume}
+        muted={muted}
+        playbackRate={playbackRate}
+        theaterMode={theaterMode}
+        isFullscreen={isFullscreen}
+        selectedAudioIndex={selectedAudioIndex}
+        selectedSubtitle={selectedSubtitle}
+        seekRequest={seekRequest}
+        onTogglePlay={onTogglePlay}
+        onTimeUpdate={onTimeUpdate}
+        onDurationChange={onDurationChange}
+        onBufferedChange={onBufferedChange}
+        onPlayingStateChange={onPlayingStateChange}
+        onPlaybackModeChange={onPlaybackModeChange}
+        onEnded={onEnded}
+        onStreamError={onStreamError}
+      />
+    );
+  }
 
   if (!playbackInfo) {
     return (
