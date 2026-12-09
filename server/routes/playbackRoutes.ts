@@ -32,11 +32,17 @@ export function createPlaybackRoutes({
       const mediaSourceId = source?.Id || itemId;
       const streams = source?.MediaStreams || [];
 
+      const videoStream = streams.find((s) => s.Type === 'Video');
+      const videoCodec = (videoStream?.Codec || '').toLowerCase();
+      const videoBitDepth = videoStream?.BitDepth || 8;
+      const container = (source?.Container || '').toLowerCase();
+
       const audioTracks = streams
         .filter((s) => s.Type === 'Audio')
         .map((s) => ({
           index: s.Index,
           language: s.Language || 'und',
+          codec: (s.Codec || '').toLowerCase(),
           label: s.DisplayTitle || `${(s.Language || 'Audio').toUpperCase()} (${s.Codec || ''})`,
           isDefault: Boolean(s.IsDefault),
         }));
@@ -94,6 +100,9 @@ export function createPlaybackRoutes({
         itemId,
         mediaSourceId,
         title: jfItem.Name,
+        videoCodec,
+        videoBitDepth,
+        container,
         durationSec,
         resumeSec,
         directUrl: `/api/playback/proxy/stream/${encodeURIComponent(itemId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
@@ -144,11 +153,13 @@ export function createPlaybackRoutes({
       if (typeof v === 'string') params.set(k, v);
     }
     if (subPath === 'master.m3u8') {
-      params.set('VideoCodec', 'h264');
+      params.set('VideoCodec', 'hevc,h264');
       params.set('AudioCodec', 'aac,mp3');
       params.set('TranscodingMaxAudioChannels', '2');
-      params.set('SegmentContainer', 'ts');
-      params.set('MinSegments', '2');
+      params.set('SegmentContainer', 'mp4');
+      params.set('MinSegments', '1');
+      params.set('AllowVideoStreamCopy', 'true');
+      params.set('EnableVideoStreamCopy', 'true');
       params.set('BreakOnNonKeyFrames', 'true');
       params.set('MaxStreamingBitrate', '120000000');
       params.set('DeviceId', 'mieru-stream-web');
@@ -242,6 +253,15 @@ export function createPlaybackRoutes({
     } catch {
       res.status(502).json({ error: 'Failed to report progress' });
     }
+  });
+
+  // Authenticated direct stream URL for embedded native Tauri MPV player
+  router.get('/:itemId/native-source', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const itemId = String(req.params.itemId);
+    const mediaSourceId = String(req.query.mediaSourceId || itemId);
+    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&mediaSourceId=${encodeURIComponent(mediaSourceId)}&api_key=${encodeURIComponent(session.jellyfinToken)}`;
+    res.json({ streamUrl });
   });
 
   // Launch external local mpv.exe on host PC

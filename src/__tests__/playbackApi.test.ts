@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildHlsUrlWithAudio,
+  canDirectPlayInBrowser,
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
   PlaybackAudioTrack,
+  PlaybackInfo,
   PlaybackSubtitleTrack,
 } from '../api/playbackApi';
 
@@ -59,5 +61,44 @@ describe('playbackApi helpers', () => {
     expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(4);
     expect(pickPreferredSubtitleIndex(subs, 'forced')).toBe(5);
     expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
+  });
+
+  it('decides Direct Play accurately based on video bit depth and audio codec', () => {
+    const base: PlaybackInfo = {
+      itemId: '1',
+      mediaSourceId: '1',
+      title: 'Test',
+      videoCodec: 'hevc',
+      videoBitDepth: 10,
+      container: 'mkv',
+      durationSec: 1400,
+      resumeSec: 0,
+      directUrl: '/direct',
+      hlsBaseUrl: '/hls',
+      audioTracks: [
+        { index: 1, language: 'jpn', codec: 'opus', label: 'JP Opus', isDefault: true },
+        { index: 2, language: 'eng', codec: 'aac', label: 'EN AAC', isDefault: false },
+      ],
+      subtitleTracks: [],
+      intro: null,
+    };
+
+    expect(canDirectPlayInBrowser(base, 1)).toBe(true);
+    // Secondary audio track requires HLS remux in HTML5 video
+    expect(canDirectPlayInBrowser(base, 2)).toBe(false);
+    // Hi10P (10-bit H.264) cannot Direct Play in Chrome
+    expect(canDirectPlayInBrowser({ ...base, videoCodec: 'h264', videoBitDepth: 10 }, 1)).toBe(
+      false
+    );
+    // AC3 audio requires remux
+    expect(
+      canDirectPlayInBrowser(
+        {
+          ...base,
+          audioTracks: [{ index: 1, language: 'eng', codec: 'ac3', label: 'EN AC3', isDefault: true }],
+        },
+        1
+      )
+    ).toBe(false);
   });
 });

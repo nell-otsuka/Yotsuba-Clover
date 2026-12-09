@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import JASSUB from 'jassub';
 import { Loader2, Play } from 'lucide-react';
 import {
   buildHlsUrlWithAudio,
+  canDirectPlayInBrowser,
   playbackApi,
   PlaybackInfo,
   PlaybackSubtitleTrack,
@@ -27,6 +29,7 @@ interface VideoViewportProps {
   onDurationChange: (sec: number) => void;
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  onPlaybackModeChange?: (mode: string) => void;
   onEnded: () => void;
   onStreamError: (msg: string) => void;
 }
@@ -50,6 +53,7 @@ export function VideoViewport({
   onDurationChange,
   onBufferedChange,
   onPlayingStateChange,
+  onPlaybackModeChange,
   onEnded,
   onStreamError,
 }: VideoViewportProps) {
@@ -57,12 +61,27 @@ export function VideoViewport({
   const lastTimeRef = useRef(0);
   const resumeAppliedRef = useRef(false);
   const [buffering, setBuffering] = useState(false);
+  const [forceHls, setForceHls] = useState(false);
+  const [jassubFailed, setJassubFailed] = useState(false);
+
+  const shouldDirectPlay =
+    Boolean(playbackInfo) &&
+    !forceHls &&
+    canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex);
 
   const hlsUrl = playbackInfo
     ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex)
     : null;
 
-  // Attach / re-attach HLS stream when item or selected audio track changes
+  // Reset per-item flags
+  useEffect(() => {
+    resumeAppliedRef.current = false;
+    lastTimeRef.current = 0;
+    setForceHls(false);
+    setJassubFailed(false);
+  }, [playbackInfo?.itemId]);
+
+  // Attach Direct Play first (instant ~200ms) or fast fMP4 HLS fallback
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playbackInfo || !hlsUrl) return;
@@ -76,17 +95,41 @@ export function VideoViewport({
     setBuffering(true);
 
     const applyResumeAndPlay = () => {
-      if (resumePosition > 3 && Number.isFinite(video.duration) && resumePosition < video.duration - 5) {
-        video.currentTime = resumePosition;
-      } else if (resumePosition > 3 && !Number.isFinite(video.duration)) {
-        video.currentTime = resumePosition;
+      setBuffering(false);
+      if (resumePosition > 3) {
+        if (!Number.isFinite(video.duration) || resumePosition < video.duration - 5) {
+          video.currentTime = resumePosition;
+        }
       }
       if (isPlaying) {
-        void video.play().catch(() => {
-          onPlayingStateChange(false);
-        });
+        void video.play().catch(() => onPlayingStateChange(false));
       }
     };
+
+    if (shouldDirectPlay) {
+      const codecBadge = playbackInfo.videoCodec
+        ? `DIRECT PLAY · ${playbackInfo.videoCodec.toUpperCase()}`
+        : 'DIRECT PLAY';
+      onPlaybackModeChange?.(codecBadge);
+
+      const handleDirectError = () => {
+        // Seamless fallback to Jellyfin fMP4 HLS if browser cannot decode stream
+        setForceHls(true);
+      };
+
+      video.src = playbackInfo.directUrl;
+      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
+      video.addEventListener('error', handleDirectError, { once: true });
+
+      return () => {
+        video.removeEventListener('loadedmetadata', applyResumeAndPlay);
+        video.removeEventListener('error', handleDirectError);
+        video.removeAttribute('src');
+        video.load();
+      };
+    }
+
+    onPlaybackModeChange?.('HLS REMUX · fMP4');
 
     if (Hls.isSupported()) {
       hls = new Hls({
@@ -110,7 +153,6 @@ export function VideoViewport({
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls?.recoverMediaError();
         } else {
-          // Fallback to Direct Stream if HLS transcode fails
           hls?.destroy();
           hls = null;
           video.src = playbackInfo.directUrl;
@@ -127,20 +169,41 @@ export function VideoViewport({
     }
 
     return () => {
-      if (hls) {
-        hls.destroy();
-      }
+      if (hls) hls.destroy();
       video.removeAttribute('src');
       video.load();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playbackInfo?.itemId, hlsUrl]);
+  }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay]);
 
-  // Reset resume flag when item changes
+  // Render styled .ass/.ssa subtitles with WebAssembly libass (jassub)
+  const useJassub =
+    Boolean(selectedSubtitle) &&
+    (selectedSubtitle!.codec === 'ass' || selectedSubtitle!.codec === 'ssa') &&
+    !jassubFailed;
+
   useEffect(() => {
-    resumeAppliedRef.current = false;
-    lastTimeRef.current = 0;
-  }, [playbackInfo?.itemId]);
+    const video = videoRef.current;
+    if (!video || !playbackInfo || !useJassub || !selectedSubtitle) return;
+
+    let instance: JASSUB | null = null;
+    try {
+      instance = new JASSUB({
+        video,
+        subUrl: selectedSubtitle.assUrl,
+        prescaleFactor: 1,
+        prescaleHeightLimit: 1080,
+      });
+    } catch {
+      setJassubFailed(true);
+    }
+
+    return () => {
+      if (instance) {
+        void instance.destroy().catch(() => {});
+      }
+    };
+  }, [playbackInfo, useJassub, selectedSubtitle]);
 
   // Sync play/pause
   useEffect(() => {
@@ -170,17 +233,17 @@ export function VideoViewport({
     lastTimeRef.current = seekRequest.sec;
   }, [seekRequest, playbackInfo]);
 
-  // Activate selected WebVTT subtitle track
+  // Activate WebVTT track only when not using JASSUB
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     const tracks = video.textTracks;
     for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = selectedSubtitle ? 'showing' : 'hidden';
+      tracks[i].mode = selectedSubtitle && !useJassub ? 'showing' : 'hidden';
     }
-  }, [selectedSubtitle]);
+  }, [selectedSubtitle, useJassub]);
 
-  // Periodic Jellyfin progress sync (every 8s + on pause + on unmount)
+  // Periodic Jellyfin progress sync (every 8s + on unmount)
   useEffect(() => {
     if (!playbackInfo) return;
     const report = (stopped = false) => {
@@ -264,7 +327,7 @@ export function VideoViewport({
         onEnded={onEnded}
         className="h-full w-full cursor-pointer bg-black object-contain"
       >
-        {selectedSubtitle && (
+        {selectedSubtitle && !useJassub && (
           <track
             key={selectedSubtitle.vttUrl}
             kind="subtitles"

@@ -26,6 +26,8 @@ export interface JellyfinMediaStreamDto {
   Type: 'Video' | 'Audio' | 'Subtitle' | string;
   Language?: string;
   Codec?: string;
+  Profile?: string;
+  BitDepth?: number;
   DisplayTitle?: string;
   Index: number;
   IsDefault?: boolean;
