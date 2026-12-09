@@ -1,7 +1,349 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Sidebar } from './components/layout/Sidebar';
+import { TopBar } from './components/layout/TopBar';
+import { CommandPalette } from './components/modals/CommandPalette';
+import { ReleasePickerModal } from './components/modals/ReleasePickerModal';
+import { ToastStack } from './components/ui/ToastStack';
+import { LoginScreen } from './features/auth/LoginScreen';
+import { DetailView } from './features/detail/DetailView';
+import { DiscoverView } from './features/discover/DiscoverView';
+import { DownloadsView } from './features/downloads/DownloadsView';
+import { CategoryHome } from './features/home/CategoryHome';
+import { ScheduleView } from './features/schedule/ScheduleView';
+import { SettingsSectionId, SettingsView } from './features/settings/SettingsView';
+import { SystemView } from './features/system/SystemView';
+import { WatchView } from './features/watch/WatchView';
+import { useAccounts } from './hooks/useAccounts';
+import { useLibrary } from './hooks/useLibrary';
+import { useSystemState } from './hooks/useSystemState';
+import { useToasts } from './hooks/useToasts';
+import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
+import { formatEpisodeCode } from './utils/format';
+
+const isCategoryTab = (t: NavTab): t is CategoryTab =>
+  t === 'anime' || t === 'movies' || t === 'tv';
+
 export default function App() {
+  const { toasts, notify, dismiss } = useToasts();
+  const {
+    accounts,
+    currentUser,
+    isAdmin,
+    updateUser,
+    addUser,
+    deleteUser,
+    signIn,
+    signOut,
+  } = useAccounts(notify);
+
+  const [activeTab, setActiveTab] = useState<NavTab>('anime');
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('profile');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [watching, setWatching] = useState<WatchingTarget | null>(null);
+  const [releaseModalItemId, setReleaseModalItemId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const system = useSystemState(notify, () => library.boostActiveDownloadSpeeds());
+  const library = useLibrary({
+    notify,
+    adjustFreeSpace: system.adjustFreeSpace,
+    currentUser,
+  });
+
+  // Global keyboard shortcuts (Ctrl+K, Escape)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        if (searchOpen) setSearchOpen(false);
+        else if (releaseModalItemId) setReleaseModalItemId(null);
+        else if (watching) setWatching(null);
+        else if (selectedId) setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [searchOpen, releaseModalItemId, watching, selectedId]);
+
+  // Guard Admin-only tabs when switching to Member role
+  useEffect(() => {
+    if (
+      currentUser &&
+      !isAdmin &&
+      (activeTab === 'discover' || activeTab === 'downloads' || activeTab === 'system')
+    ) {
+      setActiveTab(currentUser.defaultTab);
+    }
+  }, [currentUser, isAdmin, activeTab]);
+
+  const selectedItem = useMemo(
+    () => library.items.find((i) => i.id === selectedId) || null,
+    [library.items, selectedId]
+  );
+
+  const watchingItem = useMemo(
+    () => (watching ? library.items.find((i) => i.id === watching.itemId) || null : null),
+    [library.items, watching]
+  );
+
+  const releaseModalItem = useMemo(
+    () => library.items.find((i) => i.id === releaseModalItemId) || null,
+    [library.items, releaseModalItemId]
+  );
+
+  const openTab = (tab: NavTab) => {
+    setActiveTab(tab);
+    setSelectedId(null);
+    setWatching(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openSettingsAt = (sec: SettingsSectionId) => {
+    setSettingsSection(sec);
+    openTab('settings');
+  };
+
+  const openItem = (item: MediaItem) => {
+    setWatching(null);
+    setSelectedId(item.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const launchExternalMpv = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
+    if (!currentUser?.mpvPath.trim()) {
+      notify(
+        'Set MPV Path First',
+        'Configure your local mpv.exe path in Settings → Syncplay & External',
+        'warning'
+      );
+      openSettingsAt('syncplay');
+      return;
+    }
+    const epTag = epNumber
+      ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
+      : '';
+    notify('Launching External MPV', `${item.title}${epTag}`, 'success');
+  };
+
+  const launchExternalSyncplay = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
+    if (!currentUser?.syncplayPath.trim()) {
+      notify(
+        'Set Syncplay Path First',
+        'Configure your local Syncplay.exe path in Settings → Syncplay & External',
+        'warning'
+      );
+      openSettingsAt('syncplay');
+      return;
+    }
+    const epTag = epNumber
+      ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
+      : '';
+    notify(
+      'Launching Syncplay.exe',
+      `${item.title}${epTag} · ${currentUser.syncplayRoom}`,
+      'success'
+    );
+  };
+
+  const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
+    if (currentUser?.defaultPlayer === 'mpv') {
+      launchExternalMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
+      return;
+    }
+    setSelectedId(item.id);
+    setWatching({
+      itemId: item.id,
+      epNumber: epNumber || item.resumeEpisode,
+      seasonNumber: seasonNumber || item.resumeSeason || 1,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleShuffle = () => {
+    const visible = isAdmin
+      ? library.items
+      : library.items.filter((i) => i.libraryStatus !== 'discover');
+    const pool = isCategoryTab(activeTab)
+      ? visible.filter((i) => i.category === activeTab)
+      : visible;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (pick) {
+      openItem(pick);
+      notify(`Shuffled: ${pick.title}`, `${pick.year} · ★ ${pick.rating.toFixed(1)}`);
+    }
+  };
+
+  const handleSignIn = (userId: string) => {
+    const acc = signIn(userId);
+    if (!acc) return;
+    setSelectedId(null);
+    setWatching(null);
+    setActiveTab(acc.defaultTab);
+  };
+
+  if (!currentUser) {
+    return <LoginScreen accounts={accounts} onSignIn={handleSignIn} />;
+  }
+
+  const canDirectDownload = isAdmin || currentUser.autoApproveRequests;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-100">
-      <span className="font-display text-lg font-bold">Mieru Stream</span>
+    <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
+      <Sidebar
+        activeTab={activeTab}
+        onSelect={openTab}
+        activeDownloadsCount={library.activeDownloadsCount}
+        allHealthy={system.allHealthy}
+        currentUser={currentUser}
+      />
+
+      <div className="relative z-10 flex min-h-screen flex-col pl-[68px]">
+        <TopBar
+          activeTab={activeTab}
+          currentUser={currentUser}
+          accounts={accounts}
+          onOpenSearch={() => setSearchOpen(true)}
+          onShuffle={handleShuffle}
+          onOpenProfileSettings={() => openSettingsAt('profile')}
+          onSwitchAccount={handleSignIn}
+          onSignOut={() => {
+            signOut();
+            setSelectedId(null);
+            setWatching(null);
+          }}
+        />
+
+        <main className="mx-auto w-full max-w-[1620px] flex-1 px-5 pt-6 sm:px-7">
+          {watchingItem ? (
+            <WatchView
+              item={watchingItem}
+              currentUser={currentUser}
+              initialSeason={watching?.seasonNumber}
+              initialEpisode={watching?.epNumber}
+              allItems={library.items}
+              onBackToDetail={() => setWatching(null)}
+              onOpenItem={openItem}
+              onWatchItem={watchItem}
+              onDownloadSeason={library.downloadSeason}
+              onLaunchExternalMpv={launchExternalMpv}
+              onLaunchExternalSyncplay={launchExternalSyncplay}
+              onFetchSubtitles={library.fetchSubtitles}
+              onNotify={notify}
+            />
+          ) : selectedItem ? (
+            <DetailView
+              item={selectedItem}
+              allItems={library.items}
+              isAdmin={isAdmin}
+              canDirectDownload={canDirectDownload}
+              onBack={() => setSelectedId(null)}
+              onOpenItem={openItem}
+              onWatchNow={watchItem}
+              onPlayMpv={launchExternalMpv}
+              onPlaySyncplay={launchExternalSyncplay}
+              onQuickDownload={library.quickDownloadOrRequest}
+              onDownloadSeason={library.downloadSeason}
+              onFreeSeason={library.freeSeason}
+              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onSwapTorrent={library.swapTorrent}
+              onCancelDownload={library.cancelDownload}
+              onFreeSpace={library.freeSpace}
+              onFetchSubtitles={library.fetchSubtitles}
+              onToggleInCatalog={library.toggleInCatalog}
+            />
+          ) : isCategoryTab(activeTab) ? (
+            <CategoryHome
+              category={activeTab}
+              isAdmin={isAdmin}
+              canDirectDownload={canDirectDownload}
+              items={library.items.filter((i) => i.category === activeTab)}
+              allItems={library.items}
+              schedule={library.schedule}
+              onOpenItem={openItem}
+              onWatchItem={watchItem}
+              onQuickDownload={library.quickDownloadOrRequest}
+              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onSwapTorrent={library.swapTorrent}
+              onGoToDiscover={() => openTab('discover')}
+              onGoToSchedule={() => openTab('schedule')}
+            />
+          ) : activeTab === 'discover' && isAdmin ? (
+            <DiscoverView
+              items={library.items}
+              onOpenItem={openItem}
+              onWatchItem={watchItem}
+              onQuickDownload={library.quickDownloadOrRequest}
+            />
+          ) : activeTab === 'downloads' && isAdmin ? (
+            <DownloadsView
+              items={library.items}
+              vpnNode={system.vpnNode}
+              onOpenItem={openItem}
+              onWatchItem={watchItem}
+              onSwapTorrent={library.swapTorrent}
+              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onCancelDownload={library.cancelDownload}
+              onFreeSpace={library.freeSpace}
+              onSwitchVpn={system.switchVpn}
+            />
+          ) : activeTab === 'schedule' ? (
+            <ScheduleView
+              events={library.schedule}
+              allItems={library.items}
+              isAdmin={isAdmin}
+              onToggleMonitor={library.toggleScheduleMonitor}
+              onOpenItem={openItem}
+            />
+          ) : activeTab === 'system' && isAdmin ? (
+            <SystemView
+              services={system.services}
+              vpnNode={system.vpnNode}
+              freeSpaceGB={system.freeSpaceGB}
+              totalSpaceGB={system.totalSpaceGB}
+              readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}
+              onSwitchVpn={system.switchVpn}
+              onScanJellyfin={system.scanJellyfin}
+              onSyncProwlarr={system.syncProwlarr}
+              onFreeSpace={library.freeSpace}
+              onOpenItem={openItem}
+            />
+          ) : (
+            <SettingsView
+              currentUser={currentUser}
+              accounts={accounts}
+              initialSection={settingsSection}
+              onUpdateUser={updateUser}
+              onAddUser={addUser}
+              onDeleteUser={deleteUser}
+              onNotify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      <ReleasePickerModal
+        item={releaseModalItem}
+        onClose={() => setReleaseModalItemId(null)}
+        onSelectRelease={(it, rel) => {
+          library.startReleaseDownload(it, rel);
+          setReleaseModalItemId(null);
+        }}
+      />
+
+      <CommandPalette
+        open={searchOpen}
+        isAdmin={isAdmin}
+        items={library.items}
+        onClose={() => setSearchOpen(false)}
+        onOpenItem={openItem}
+        onSwitchVpn={system.switchVpn}
+        onScanJellyfin={system.scanJellyfin}
+        onGoToDownloads={() => openTab('downloads')}
+      />
+
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }
