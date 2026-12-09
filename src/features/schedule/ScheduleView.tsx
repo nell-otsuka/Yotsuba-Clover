@@ -50,7 +50,15 @@ export function ScheduleView({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {visible.map((ev) => {
+        {visible.length === 0 ? (
+          <div className="glass-panel rounded-2xl px-6 py-12 text-center">
+            <p className="text-sm font-medium text-zinc-300">No upcoming releases in the next 3 weeks</p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Airing episodes and upcoming movies tracked in Sonarr &amp; Radarr appear here automatically.
+            </p>
+          </div>
+        ) : (
+          visible.map((ev) => {
           const media = allItems.find((m) => m.id === ev.mediaId);
           return (
             <div
@@ -108,7 +116,8 @@ export function ScheduleView({
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

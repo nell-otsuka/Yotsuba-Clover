@@ -45,11 +45,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('anime');
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('profile');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [watching, setWatching] = useState<WatchingTarget | null>(null);
-  const [releaseModalItemId, setReleaseModalItemId] = useState<string | null>(null);
+  const [releaseModalItem, setReleaseModalItem] = useState<MediaItem | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const system = useSystemState(notify, () => library.boostActiveDownloadSpeeds());
+  const system = useSystemState(notify, currentUser);
   const library = useLibrary({
     notify,
     adjustFreeSpace: system.adjustFreeSpace,
@@ -64,14 +65,17 @@ export default function App() {
         setSearchOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
-        else if (releaseModalItemId) setReleaseModalItemId(null);
+        else if (releaseModalItem) setReleaseModalItem(null);
         else if (watching) setWatching(null);
-        else if (selectedId) setSelectedId(null);
+        else if (selectedId) {
+          setSelectedId(null);
+          setOpenedExternalItem(null);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, releaseModalItemId, watching, selectedId]);
+  }, [searchOpen, releaseModalItem, watching, selectedId]);
 
   // Guard Admin-only tabs when switching to Member role
   useEffect(() => {
@@ -85,8 +89,10 @@ export default function App() {
   }, [currentUser, isAdmin, activeTab]);
 
   const selectedItem = useMemo(
-    () => library.items.find((i) => i.id === selectedId) || null,
-    [library.items, selectedId]
+    () =>
+      library.items.find((i) => i.id === selectedId) ||
+      (openedExternalItem && openedExternalItem.id === selectedId ? openedExternalItem : null),
+    [library.items, selectedId, openedExternalItem]
   );
 
   const watchingItem = useMemo(
@@ -94,14 +100,10 @@ export default function App() {
     [library.items, watching]
   );
 
-  const releaseModalItem = useMemo(
-    () => library.items.find((i) => i.id === releaseModalItemId) || null,
-    [library.items, releaseModalItemId]
-  );
-
   const openTab = (tab: NavTab) => {
     setActiveTab(tab);
     setSelectedId(null);
+    setOpenedExternalItem(null);
     setWatching(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -114,6 +116,7 @@ export default function App() {
   const openItem = (item: MediaItem) => {
     setWatching(null);
     setSelectedId(item.id);
+    setOpenedExternalItem(item);
     void library.loadItemDetail(item);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -283,7 +286,7 @@ export default function App() {
               onQuickDownload={library.quickDownloadOrRequest}
               onDownloadSeason={library.downloadSeason}
               onFreeSeason={library.freeSeason}
-              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onOpenReleases={(it) => setReleaseModalItem(it)}
               onSwapTorrent={library.swapTorrent}
               onCancelDownload={library.cancelDownload}
               onFreeSpace={library.freeSpace}
@@ -300,7 +303,7 @@ export default function App() {
               onOpenItem={openItem}
               onWatchItem={watchItem}
               onQuickDownload={library.quickDownloadOrRequest}
-              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onOpenReleases={(it) => setReleaseModalItem(it)}
               onSwapTorrent={library.swapTorrent}
               onGoToDiscover={() => openTab('discover')}
               onGoToSchedule={() => openTab('schedule')}
@@ -319,7 +322,7 @@ export default function App() {
               onOpenItem={openItem}
               onWatchItem={watchItem}
               onSwapTorrent={library.swapTorrent}
-              onOpenReleases={(it) => setReleaseModalItemId(it.id)}
+              onOpenReleases={(it) => setReleaseModalItem(it)}
               onCancelDownload={library.cancelDownload}
               onFreeSpace={library.freeSpace}
               onSwitchVpn={system.switchVpn}
@@ -363,10 +366,10 @@ export default function App() {
 
       <ReleasePickerModal
         item={releaseModalItem}
-        onClose={() => setReleaseModalItemId(null)}
+        onClose={() => setReleaseModalItem(null)}
         onSelectRelease={(it, rel) => {
           library.startReleaseDownload(it, rel);
-          setReleaseModalItemId(null);
+          setReleaseModalItem(null);
         }}
       />
 

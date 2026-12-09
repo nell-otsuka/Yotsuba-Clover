@@ -5,11 +5,20 @@ import express from 'express';
 import { loadConfig, ServerConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
+import { createDiscoverRoutes } from './routes/discoverRoutes.js';
+import { createDownloadsRoutes } from './routes/downloadsRoutes.js';
 import { createHealthRoutes } from './routes/healthRoutes.js';
 import { createLibraryRoutes } from './routes/libraryRoutes.js';
 import { createPlaybackRoutes } from './routes/playbackRoutes.js';
+import { createScheduleRoutes } from './routes/scheduleRoutes.js';
+import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
+import { ArrClient } from './services/arrClient.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
+import { QbitClient } from './services/qbitClient.js';
+import { SeerrClient } from './services/seerrClient.js';
+import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
+import { SystemService } from './services/systemService.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
@@ -20,6 +29,35 @@ export function createApp(config: ServerConfig) {
   app.use(cookieParser());
 
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
+  const keyLoader = new ServiceKeyLoader(config.homeserverRoot);
+  const qbit = new QbitClient(config.qbitUrl);
+  const seerr = new SeerrClient(config.seerrUrl, keyLoader);
+  const arr = new ArrClient(
+    {
+      sonarr: config.sonarrUrl,
+      radarr: config.radarrUrl,
+      prowlarr: config.prowlarrUrl,
+      bazarr: config.bazarrUrl,
+      jellyfin: config.jellyfinUrl,
+    },
+    keyLoader,
+    qbit,
+    seerr
+  );
+  const system = new SystemService(
+    {
+      homeserverRoot: config.homeserverRoot,
+      sonarrUrl: config.sonarrUrl,
+      radarrUrl: config.radarrUrl,
+      prowlarrUrl: config.prowlarrUrl,
+      bazarrUrl: config.bazarrUrl,
+    },
+    jellyfin,
+    seerr,
+    qbit,
+    keyLoader
+  );
+
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
@@ -35,6 +73,10 @@ export function createApp(config: ServerConfig) {
   app.use('/api/users', createUserRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, profiles, requireAuth }));
+  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin }));
+  app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin }));
+  app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
+  app.use('/api/system', createSystemRoutes({ system, jellyfin, arr, requireAdmin }));
 
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');
@@ -49,7 +91,8 @@ export function createApp(config: ServerConfig) {
   return app;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]).endsWith('index.ts') ||
+const isMain =
+  (process.argv[1] && path.resolve(process.argv[1]).endsWith('index.ts')) ||
   (process.argv[1] && path.resolve(process.argv[1]).endsWith('index.js'));
 
 if (isMain) {
