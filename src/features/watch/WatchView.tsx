@@ -56,7 +56,6 @@ export function WatchView({
   onNotify,
 }: WatchViewProps) {
   const isAdmin = currentUser.role === 'admin';
-  const canDirectDownload = isAdmin || currentUser.autoApproveRequests;
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
   const isMultiSeason = seasonGroups.length > 1;
@@ -464,7 +463,7 @@ export function WatchView({
                 browsingSeason={browsingSeason}
                 playingSeason={playingSeason}
                 playingEpisode={epNum}
-                canDirectDownload={canDirectDownload}
+                isAdmin={isAdmin}
                 onSelectBrowsingSeason={setBrowsingSeason}
                 onSelectEpisode={selectEpisode}
                 onDownloadSeason={onDownloadSeason}

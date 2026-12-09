@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -27,13 +28,17 @@ export default function App() {
   const { toasts, notify, dismiss } = useToasts();
   const {
     accounts,
+    publicUsers,
     currentUser,
     isAdmin,
-    updateUser,
-    addUser,
-    deleteUser,
-    signIn,
+    authLoading,
+    login,
     signOut,
+    updateMyProfile,
+    uploadAvatar,
+    removeAvatar,
+    createUser,
+    deleteUser,
   } = useAccounts(notify);
 
   const [activeTab, setActiveTab] = useState<NavTab>('anime');
@@ -175,19 +180,25 @@ export default function App() {
     }
   };
 
-  const handleSignIn = (userId: string) => {
-    const acc = signIn(userId);
-    if (!acc) return;
+  const handleLogin = async (username: string, password: string) => {
+    const acc = await login(username, password);
     setSelectedId(null);
     setWatching(null);
     setActiveTab(acc.defaultTab);
+    return acc;
   };
 
-  if (!currentUser) {
-    return <LoginScreen accounts={accounts} onSignIn={handleSignIn} />;
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-400">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
   }
 
-  const canDirectDownload = isAdmin || currentUser.autoApproveRequests;
+  if (!currentUser) {
+    return <LoginScreen publicUsers={publicUsers} onLogin={handleLogin} />;
+  }
 
   return (
     <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
@@ -203,13 +214,11 @@ export default function App() {
         <TopBar
           activeTab={activeTab}
           currentUser={currentUser}
-          accounts={accounts}
           onOpenSearch={() => setSearchOpen(true)}
           onShuffle={handleShuffle}
           onOpenProfileSettings={() => openSettingsAt('profile')}
-          onSwitchAccount={handleSignIn}
           onSignOut={() => {
-            signOut();
+            void signOut();
             setSelectedId(null);
             setWatching(null);
           }}
@@ -237,7 +246,6 @@ export default function App() {
               item={selectedItem}
               allItems={library.items}
               isAdmin={isAdmin}
-              canDirectDownload={canDirectDownload}
               onBack={() => setSelectedId(null)}
               onOpenItem={openItem}
               onWatchNow={watchItem}
@@ -257,7 +265,6 @@ export default function App() {
             <CategoryHome
               category={activeTab}
               isAdmin={isAdmin}
-              canDirectDownload={canDirectDownload}
               items={library.items.filter((i) => i.category === activeTab)}
               allItems={library.items}
               schedule={library.schedule}
@@ -314,9 +321,11 @@ export default function App() {
               currentUser={currentUser}
               accounts={accounts}
               initialSection={settingsSection}
-              onUpdateUser={updateUser}
-              onAddUser={addUser}
-              onDeleteUser={deleteUser}
+              onUpdateProfile={(patch) => void updateMyProfile(patch)}
+              onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
+              onRemoveAvatar={() => void removeAvatar()}
+              onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
+              onDeleteUser={(id) => void deleteUser(id)}
               onNotify={notify}
             />
           )}

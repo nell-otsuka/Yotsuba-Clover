@@ -1,0 +1,116 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { HydratedUser, JellyfinUserDto, UserProfilePrefs } from '../types.js';
+
+interface ProfileDefaults {
+  syncplayServer: string;
+  syncplayRoom: string;
+  defaultMpvPath: string;
+  defaultSyncplayPath: string;
+}
+
+export class UserProfileStore {
+  private readonly filePath: string;
+  private readonly defaults: ProfileDefaults;
+  private cache: Record<string, UserProfilePrefs> = {};
+
+  constructor(dataDir: string, defaults: ProfileDefaults) {
+    this.filePath = path.join(dataDir, 'users.json');
+    this.defaults = defaults;
+    this.load();
+  }
+
+  private load() {
+    try {
+      if (fs.existsSync(this.filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          this.cache = parsed as Record<string, UserProfilePrefs>;
+        }
+      }
+    } catch {
+      this.cache = {};
+    }
+  }
+
+  private save() {
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    fs.writeFileSync(this.filePath, JSON.stringify(this.cache, null, 2), 'utf8');
+  }
+
+  getPrefs(userId: string, isAdmin: boolean): UserProfilePrefs {
+    const existing = this.cache[userId];
+    const base: UserProfilePrefs = {
+      accent: 'white',
+      defaultTab: 'anime',
+      defaultPlayer: 'web',
+      preferredAudio: 'original',
+      preferredSubs: 'always-en',
+      autoPlay: true,
+      autoSkipIntro: true,
+      autoNext: true,
+      syncplayServer: this.defaults.syncplayServer,
+      syncplayRoom: this.defaults.syncplayRoom,
+      syncplayAutoReady: true,
+      mpvPath: isAdmin ? this.defaults.defaultMpvPath : '',
+      syncplayPath: isAdmin ? this.defaults.defaultSyncplayPath : '',
+      anilistConnected: false,
+      anilistAutoSync: true,
+      anilistThresholdPct: 85,
+    };
+    return existing ? { ...base, ...existing } : base;
+  }
+
+  updatePrefs(
+    userId: string,
+    isAdmin: boolean,
+    patch: Partial<UserProfilePrefs>
+  ): UserProfilePrefs {
+    const merged = { ...this.getPrefs(userId, isAdmin), ...patch };
+    this.cache[userId] = merged;
+    this.save();
+    return merged;
+  }
+
+  deletePrefs(userId: string) {
+    if (userId in this.cache) {
+      delete this.cache[userId];
+      this.save();
+    }
+  }
+
+  hydrate(jfUser: JellyfinUserDto): HydratedUser {
+    const isAdmin = Boolean(jfUser.Policy?.IsAdministrator);
+    const prefs = this.getPrefs(jfUser.Id, isAdmin);
+    const avatarUrl = jfUser.PrimaryImageTag
+      ? `/api/users/avatar/${encodeURIComponent(jfUser.Id)}?tag=${encodeURIComponent(jfUser.PrimaryImageTag)}`
+      : undefined;
+
+    return {
+      id: jfUser.Id,
+      username: jfUser.Name,
+      displayName: prefs.displayName?.trim() || jfUser.Name,
+      role: isAdmin ? 'admin' : 'member',
+      avatarUrl,
+      accent: prefs.accent,
+      defaultTab: prefs.defaultTab,
+      defaultPlayer: prefs.defaultPlayer,
+      preferredAudio: prefs.preferredAudio,
+      preferredSubs: prefs.preferredSubs,
+      autoPlay: prefs.autoPlay,
+      autoSkipIntro: prefs.autoSkipIntro,
+      autoNext: prefs.autoNext,
+      syncplayServer: prefs.syncplayServer,
+      syncplayRoom: prefs.syncplayRoom,
+      syncplayAutoReady: prefs.syncplayAutoReady,
+      mpvPath: prefs.mpvPath,
+      syncplayPath: prefs.syncplayPath,
+      anilistConnected: prefs.anilistConnected,
+      anilistUsername: prefs.anilistUsername,
+      anilistAutoSync: prefs.anilistAutoSync,
+      anilistThresholdPct: prefs.anilistThresholdPct,
+      autoApproveRequests: isAdmin,
+      allowedCategories: ['anime', 'movies', 'tv'],
+    };
+  }
+}

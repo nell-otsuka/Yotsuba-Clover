@@ -5,11 +5,9 @@ import { AccountMenu } from './AccountMenu';
 interface TopBarProps {
   activeTab: NavTab;
   currentUser: UserAccount;
-  accounts: UserAccount[];
   onOpenSearch: () => void;
   onShuffle: () => void;
   onOpenProfileSettings: () => void;
-  onSwitchAccount: (userId: string) => void;
   onSignOut: () => void;
 }
 
@@ -27,11 +25,9 @@ const TAB_TITLES: Record<NavTab, string> = {
 export function TopBar({
   activeTab,
   currentUser,
-  accounts,
   onOpenSearch,
   onShuffle,
   onOpenProfileSettings,
-  onSwitchAccount,
   onSignOut,
 }: TopBarProps) {
   const isAdmin = currentUser.role === 'admin';
@@ -72,9 +68,7 @@ export function TopBar({
 
       <AccountMenu
         currentUser={currentUser}
-        accounts={accounts}
         onOpenProfileSettings={onOpenProfileSettings}
-        onSwitchAccount={onSwitchAccount}
         onSignOut={onSignOut}
       />
     </header>

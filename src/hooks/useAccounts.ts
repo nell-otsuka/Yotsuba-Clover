@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ACCENT_PRESETS, INITIAL_ACCOUNTS } from '../data/accounts';
+import { useCallback, useEffect, useState } from 'react';
+import { authApi, PublicJellyfinUser } from '../api/authApi';
+import { ACCENT_PRESETS } from '../data/accounts';
 import { UserAccount } from '../types';
 import { NotifyFn } from './useToasts';
 
 export function useAccounts(notify: NotifyFn) {
-  const [accounts, setAccounts] = useState<UserAccount[]>(INITIAL_ACCOUNTS);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(INITIAL_ACCOUNTS[0].id);
-
-  const currentUser = useMemo(
-    () => accounts.find((a) => a.id === currentUserId) || null,
-    [accounts, currentUserId]
-  );
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [publicUsers, setPublicUsers] = useState<PublicJellyfinUser[]>([]);
+  const [authLoading, setAuthLoading] = useState(true);
 
   const isAdmin = currentUser?.role === 'admin';
 
-  // Keep :root CSS accent variables synced to active user
+  // Apply per-user dynamic CSS accent variables
   useEffect(() => {
     const preset =
       ACCENT_PRESETS.find((p) => p.id === (currentUser?.accent || 'white')) || ACCENT_PRESETS[0];
@@ -22,68 +20,162 @@ export function useAccounts(notify: NotifyFn) {
     document.documentElement.style.setProperty('--accent-fg', preset.fg);
   }, [currentUser?.accent]);
 
-  const updateUser = (userId: string, patch: Partial<UserAccount>) => {
-    setAccounts((prev) => prev.map((a) => (a.id === userId ? { ...a, ...patch } : a)));
-  };
+  const refreshAdminUsers = useCallback(async () => {
+    try {
+      const { users } = await authApi.listUsers();
+      setAccounts(users);
+    } catch {
+      // Non-admin or server offline
+    }
+  }, []);
 
-  const addUser = (username: string, displayName: string, role: 'admin' | 'member') => {
-    const newAcc: UserAccount = {
-      id: `user-${Date.now()}`,
-      username,
-      displayName,
-      role,
-      accent: 'ice',
-      defaultTab: 'anime',
-      defaultPlayer: 'web',
-      preferredAudio: 'original',
-      preferredSubs: 'always-en',
-      autoPlay: true,
-      autoSkipIntro: true,
-      autoNext: true,
-      syncplayServer: 'syncplay.example.ts.net:8999',
-      syncplayRoom: 'Watch Party',
-      syncplayAutoReady: true,
-      mpvPath: '',
-      syncplayPath: '',
-      anilistConnected: false,
-      anilistAutoSync: true,
-      anilistThresholdPct: 85,
-      autoApproveRequests: false,
-      allowedCategories: ['anime', 'movies', 'tv'],
+  // Bootstrap real Jellyfin session on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [{ user }, pub] = await Promise.all([
+          authApi.getMe(),
+          authApi.getPublicUsers().catch(() => ({ users: [] })),
+        ]);
+        if (!active) return;
+        setPublicUsers(pub.users);
+        setCurrentUser(user);
+        if (user?.role === 'admin') {
+          await refreshAdminUsers();
+        }
+      } catch {
+        // Backend unreachable
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
     };
-    setAccounts((prev) => [...prev, newAcc]);
-    notify('Created Jellyfin User', `${displayName} (@${username}) added`, 'success');
+  }, [refreshAdminUsers]);
+
+  const login = async (username: string, password: string): Promise<UserAccount> => {
+    const { user } = await authApi.login(username, password);
+    setCurrentUser(user);
+    if (user.role === 'admin') {
+      await refreshAdminUsers();
+    } else {
+      setAccounts([]);
+    }
+    notify(
+      `Signed in as ${user.displayName}`,
+      user.role === 'admin' ? 'Admin access active' : 'Watcher account'
+    );
+    return user;
   };
 
-  const deleteUser = (userId: string) => {
-    const target = accounts.find((a) => a.id === userId);
-    setAccounts((prev) => prev.filter((a) => a.id !== userId));
-    if (target) {
-      notify('Removed User', `${target.displayName} removed from Jellyfin`, 'warning');
+  const signOut = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // ignore
+    }
+    setCurrentUser(null);
+    setAccounts([]);
+  };
+
+  const updateMyProfile = async (patch: Partial<UserAccount>) => {
+    if (!currentUser) return;
+    // Optimistic update for snappy sliders/accent clicks
+    setCurrentUser((prev) => (prev ? { ...prev, ...patch } : prev));
+    try {
+      const { user } = await authApi.updateMyProfile(patch);
+      setCurrentUser(user);
+      if (user.role === 'admin') {
+        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
+      }
+    } catch (err) {
+      notify(
+        'Failed to save preference',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
     }
   };
 
-  const signIn = (userId: string): UserAccount | null => {
-    const target = accounts.find((a) => a.id === userId) || null;
-    if (!target) return null;
-    setCurrentUserId(userId);
-    notify(
-      `Signed in as ${target.displayName}`,
-      target.role === 'admin' ? 'Admin permissions active' : 'Member view'
-    );
-    return target;
+  const uploadAvatar = async (dataUrl: string) => {
+    try {
+      const { user } = await authApi.uploadMyAvatar(dataUrl);
+      setCurrentUser(user);
+      if (user.role === 'admin') {
+        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
+      }
+      notify('Avatar Updated', 'Saved directly to your Jellyfin profile', 'success');
+    } catch (err) {
+      notify(
+        'Avatar Upload Failed',
+        err instanceof Error ? err.message : 'Check image format',
+        'warning'
+      );
+    }
   };
 
-  const signOut = () => setCurrentUserId(null);
+  const removeAvatar = async () => {
+    try {
+      const { user } = await authApi.deleteMyAvatar();
+      setCurrentUser(user);
+      if (user.role === 'admin') {
+        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
+      }
+      notify('Avatar Removed', 'Switched back to monogram');
+    } catch (err) {
+      notify(
+        'Failed to remove avatar',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+    }
+  };
+
+  const createUser = async (username: string, password: string, displayName?: string) => {
+    try {
+      const { user } = await authApi.createUser(username, password, displayName);
+      setAccounts((prev) => [...prev, user]);
+      notify('Created Jellyfin User', `${user.displayName} (@${user.username})`, 'success');
+    } catch (err) {
+      notify(
+        'Could not create user',
+        err instanceof Error ? err.message : 'Jellyfin rejected request',
+        'warning'
+      );
+    }
+  };
+
+  const deleteUser = async (userId: string) => {
+    const target = accounts.find((a) => a.id === userId);
+    try {
+      await authApi.deleteUser(userId);
+      setAccounts((prev) => prev.filter((a) => a.id !== userId));
+      if (target) {
+        notify('Deleted Jellyfin User', `${target.displayName} removed`, 'warning');
+      }
+    } catch (err) {
+      notify(
+        'Could not delete user',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+    }
+  };
 
   return {
     accounts,
+    publicUsers,
     currentUser,
     isAdmin,
-    updateUser,
-    addUser,
-    deleteUser,
-    signIn,
+    authLoading,
+    login,
     signOut,
+    updateMyProfile,
+    uploadAvatar,
+    removeAvatar,
+    createUser,
+    deleteUser,
   };
 }

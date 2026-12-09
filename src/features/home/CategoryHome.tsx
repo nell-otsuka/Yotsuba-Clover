@@ -17,7 +17,6 @@ import { HeroCarousel } from './HeroCarousel';
 interface CategoryHomeProps {
   category: CategoryTab;
   isAdmin: boolean;
-  canDirectDownload: boolean;
   items: MediaItem[];
   allItems: MediaItem[];
   schedule: ScheduleEvent[];
@@ -33,7 +32,6 @@ interface CategoryHomeProps {
 export function CategoryHome({
   category,
   isAdmin,
-  canDirectDownload,
   items,
   allItems,
   schedule,
@@ -91,7 +89,6 @@ export function CategoryHome({
         slides={heroSlides}
         activeIndex={heroIndex}
         isAdmin={isAdmin}
-        canDirectDownload={canDirectDownload}
         onPrev={() =>
           setHeroIndex((idx) => (idx - 1 + heroSlides.length) % Math.max(1, heroSlides.length))
         }
@@ -160,8 +157,7 @@ export function CategoryHome({
                   item={item}
                   onOpen={onOpenItem}
                   onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-                  onQuickDownload={onQuickDownload}
-                  downloadLabel={canDirectDownload ? 'Download' : 'Request'}
+                  onQuickDownload={isAdmin ? onQuickDownload : undefined}
                 />
               ))}
             </div>

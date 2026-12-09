@@ -12,8 +12,8 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 ## 2. Accounts, Roles & Per-User Data
 - **Auth via Jellyfin (`POST /Users/AuthenticateByName`):** Real login/logout, passwords, and `IsAdministrator` role check.
 - **Role Permissions:**
-  - **Admin:** Full access — `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Free Disk Space, Cancel & Wipe, Replace Release, Switch VPN.
-  - **Member (Friends):** `Anime`, `Movies`, `TV Shows`, `Schedule`, `Settings (Personal)` only. `Discover`, `Downloads`, `System`, and destructive storage actions are hidden.
+  - **Admin:** Full access — `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Download / Request, Free Disk Space, Cancel & Wipe, Replace Release, Switch VPN.
+  - **Member (Watchers Only):** `Anime`, `Movies`, `TV Shows`, `Schedule`, `Settings (Personal)` only. Watchers can browse & watch Installed titles, join Syncplay, set Accent Color/Avatar/Display Name, and link AniList — zero download, request, Discover, or server-management controls.
 - **Per-User Profile Store (`data/users.json`, keyed by Jellyfin `userId`):**
   - Custom **Display Name** (independent from Jellyfin login `@username`)
   - **Avatar upload** → pushed natively to Jellyfin (`POST /Users/{id}/Images/Primary`)

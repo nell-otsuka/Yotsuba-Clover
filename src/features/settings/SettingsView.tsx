@@ -21,8 +21,10 @@ interface SettingsViewProps {
   currentUser: UserAccount;
   accounts: UserAccount[];
   initialSection?: SettingsSectionId;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
-  onAddUser: (username: string, displayName: string, role: 'admin' | 'member') => void;
+  onUpdateProfile: (patch: Partial<UserAccount>) => void;
+  onUploadAvatar: (dataUrl: string) => void;
+  onRemoveAvatar: () => void;
+  onAddUser: (username: string, password: string, displayName?: string) => void;
   onDeleteUser: (userId: string) => void;
   onNotify: NotifyFn;
 }
@@ -45,7 +47,9 @@ export function SettingsView({
   currentUser,
   accounts,
   initialSection = 'profile',
-  onUpdateUser,
+  onUpdateProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
   onAddUser,
   onDeleteUser,
   onNotify,
@@ -116,27 +120,33 @@ export function SettingsView({
         {activeSection === 'profile' && (
           <ProfileSection
             currentUser={currentUser}
-            onUpdateUser={onUpdateUser}
-            onNotify={onNotify}
+            onUpdateProfile={onUpdateProfile}
+            onUploadAvatar={onUploadAvatar}
+            onRemoveAvatar={onRemoveAvatar}
           />
         )}
         {activeSection === 'playback' && (
-          <PlaybackSection currentUser={currentUser} onUpdateUser={onUpdateUser} />
+          <PlaybackSection
+            currentUser={currentUser}
+            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
+          />
         )}
         {activeSection === 'syncplay' && (
-          <SyncplaySection currentUser={currentUser} onUpdateUser={onUpdateUser} />
+          <SyncplaySection
+            currentUser={currentUser}
+            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
+          />
         )}
         {activeSection === 'anilist' && (
           <AniListSection
             currentUser={currentUser}
-            onUpdateUser={onUpdateUser}
+            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
             onNotify={onNotify}
           />
         )}
         {activeSection === 'users' && isAdmin && (
           <UsersAdminSection
             accounts={accounts}
-            onUpdateUser={onUpdateUser}
             onAddUser={onAddUser}
             onDeleteUser={onDeleteUser}
           />

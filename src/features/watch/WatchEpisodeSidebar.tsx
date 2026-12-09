@@ -10,7 +10,7 @@ interface WatchEpisodeSidebarProps {
   browsingSeason: number;
   playingSeason: number;
   playingEpisode: number;
-  canDirectDownload: boolean;
+  isAdmin: boolean;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
@@ -22,7 +22,7 @@ export function WatchEpisodeSidebar({
   browsingSeason,
   playingSeason,
   playingEpisode,
-  canDirectDownload,
+  isAdmin,
   onSelectBrowsingSeason,
   onSelectEpisode,
   onDownloadSeason,
@@ -91,15 +91,13 @@ export function WatchEpisodeSidebar({
           />
         </div>
 
-        {browsingGroup.downloadedCount === 0 && (
+        {isAdmin && browsingGroup.downloadedCount === 0 && (
           <button
             onClick={() => onDownloadSeason(item, browsingGroup.seasonNum)}
             className="bg-accent text-accent-fg mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold"
           >
             <Download className="h-3.5 w-3.5" />
-            {canDirectDownload
-              ? `Download Season ${browsingGroup.seasonNum} (1080p)`
-              : `Request Season ${browsingGroup.seasonNum}`}
+            Download Season {browsingGroup.seasonNum} (1080p)
           </button>
         )}
       </div>
@@ -111,11 +109,10 @@ export function WatchEpisodeSidebar({
           return (
             <button
               key={`${epS}-${ep.number}`}
-              onClick={() =>
-                ep.downloaded
-                  ? onSelectEpisode(ep.number, epS)
-                  : onDownloadSeason(item, epS)
-              }
+              onClick={() => {
+                if (ep.downloaded) onSelectEpisode(ep.number, epS);
+                else if (isAdmin) onDownloadSeason(item, epS);
+              }}
               className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
                 active
                   ? 'border-white/30 bg-white/[0.12]'

@@ -1,22 +1,18 @@
 import { useRef, useState } from 'react';
-import { Check, ChevronDown, LogOut, Shield, UserCog } from 'lucide-react';
+import { ChevronDown, LogOut, Shield, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { UserAccount } from '../../types';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface AccountMenuProps {
   currentUser: UserAccount;
-  accounts: UserAccount[];
   onOpenProfileSettings: () => void;
-  onSwitchAccount: (userId: string) => void;
   onSignOut: () => void;
 }
 
 export function AccountMenu({
   currentUser,
-  accounts,
   onOpenProfileSettings,
-  onSwitchAccount,
   onSignOut,
 }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
@@ -39,7 +35,7 @@ export function AccountMenu({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl">
+        <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl">
           <div className="flex items-center gap-3 rounded-xl px-2.5 py-2">
             <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
@@ -72,42 +68,6 @@ export function AccountMenu({
             <UserCog className="h-3.5 w-3.5 text-zinc-400" />
             Profile &amp; Appearance
           </button>
-
-          <div className="my-1.5 h-px bg-white/[0.08]" />
-          <div className="px-3 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            Switch Account
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {accounts.map((acc) => {
-              const isCurrent = acc.id === currentUser.id;
-              return (
-                <button
-                  key={acc.id}
-                  onClick={() => {
-                    onSwitchAccount(acc.id);
-                    setOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs text-zinc-200 hover:bg-white/10"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <UserAvatar
-                      name={acc.displayName}
-                      avatarUrl={acc.avatarUrl}
-                      size="xs"
-                      useAccent={false}
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-zinc-100">{acc.displayName}</div>
-                      <div className="text-[10px] capitalize text-zinc-500">{acc.role}</div>
-                    </div>
-                  </div>
-                  {isCurrent && <Check className="text-accent h-3.5 w-3.5 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="my-1.5 h-px bg-white/[0.08]" />
 
           <button
             onClick={() => {
