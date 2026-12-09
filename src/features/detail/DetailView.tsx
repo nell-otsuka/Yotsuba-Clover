@@ -13,7 +13,6 @@ interface DetailViewProps {
   item: MediaItem;
   allItems: MediaItem[];
   isAdmin: boolean;
-  canDirectDownload: boolean;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -34,7 +33,6 @@ export function DetailView({
   item,
   allItems,
   isAdmin,
-  canDirectDownload,
   onBack,
   onOpenItem,
   onWatchNow,
@@ -125,7 +123,6 @@ export function DetailView({
             item={item}
             isMultiSeason={seasonGroups.length > 1}
             isAdmin={isAdmin}
-            canDirectDownload={canDirectDownload}
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}
             onPlaySyncplay={onPlaySyncplay}
@@ -143,7 +140,6 @@ export function DetailView({
             seasonGroups={seasonGroups}
             activeSeason={activeSeason}
             isAdmin={isAdmin}
-            canDirectDownload={canDirectDownload}
             onSelectSeason={setActiveSeason}
             onWatchEpisode={onWatchNow}
             onDownloadSeason={onDownloadSeason}
@@ -166,8 +162,7 @@ export function DetailView({
                 item={rel}
                 onOpen={onOpenItem}
                 onQuickPlay={(it) => onWatchNow(it, it.resumeEpisode, it.resumeSeason)}
-                onQuickDownload={onQuickDownload}
-                downloadLabel={canDirectDownload ? 'Download' : 'Request'}
+                onQuickDownload={isAdmin ? onQuickDownload : undefined}
               />
             ))}
           </div>

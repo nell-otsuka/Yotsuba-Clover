@@ -1,17 +1,22 @@
 import { useRef } from 'react';
 import { Check, Upload } from 'lucide-react';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { ACCENT_PRESETS, AVATAR_PRESETS } from '../../data/accounts';
-import { NotifyFn } from '../../hooks/useToasts';
+import { ACCENT_PRESETS } from '../../data/accounts';
 import { AccentId, CategoryTab, UserAccount } from '../../types';
 
 interface ProfileSectionProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
-  onNotify: NotifyFn;
+  onUpdateProfile: (patch: Partial<UserAccount>) => void;
+  onUploadAvatar: (dataUrl: string) => void;
+  onRemoveAvatar: () => void;
 }
 
-export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileSectionProps) {
+export function ProfileSection({
+  currentUser,
+  onUpdateProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
+}: ProfileSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -20,8 +25,7 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        onUpdateUser(currentUser.id, { avatarUrl: reader.result });
-        onNotify('Avatar Updated', 'Synced with your Jellyfin profile picture', 'success');
+        onUploadAvatar(reader.result);
       }
     };
     reader.readAsDataURL(file);
@@ -35,48 +39,29 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
         <div className="flex flex-wrap items-center gap-4">
           <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="xl" />
 
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarUpload}
-                className="hidden"
-              />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleAvatarUpload}
+              className="hidden"
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload Avatar
+            </button>
+            {currentUser.avatarUrl && (
               <button
-                onClick={() => fileInputRef.current?.click()}
-                className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
+                onClick={onRemoveAvatar}
+                className="inline-flex h-8 items-center rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-zinc-400 hover:text-zinc-200"
               >
-                <Upload className="h-3.5 w-3.5" />
-                Upload Image
+                Use Initial
               </button>
-              {currentUser.avatarUrl && (
-                <button
-                  onClick={() => onUpdateUser(currentUser.id, { avatarUrl: undefined })}
-                  className="inline-flex h-8 items-center rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-zinc-400 hover:text-zinc-200"
-                >
-                  Use Initial
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {AVATAR_PRESETS.map((url, idx) => (
-                <button
-                  key={url}
-                  onClick={() => onUpdateUser(currentUser.id, { avatarUrl: url })}
-                  title={`Preset avatar ${idx + 1}`}
-                  className={`h-7 w-7 overflow-hidden rounded-lg border transition-all ${
-                    currentUser.avatarUrl === url
-                      ? 'border-accent scale-105'
-                      : 'border-white/15 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <img src={url} alt="" className="h-full w-full object-cover" />
-                </button>
-              ))}
-            </div>
+            )}
           </div>
         </div>
 
@@ -87,7 +72,7 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
               type="text"
               value={currentUser.displayName}
               onChange={(e) =>
-                onUpdateUser(currentUser.id, {
+                onUpdateProfile({
                   displayName: e.target.value || currentUser.username,
                 })
               }
@@ -100,7 +85,7 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
             <div className="flex h-10 items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs text-zinc-400">
               <span>@{currentUser.username}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
-                {currentUser.role}
+                {currentUser.role === 'admin' ? 'Admin' : 'Watcher'}
               </span>
             </div>
           </div>
@@ -123,7 +108,7 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
               return (
                 <button
                   key={preset.id}
-                  onClick={() => onUpdateUser(currentUser.id, { accent: preset.id as AccentId })}
+                  onClick={() => onUpdateProfile({ accent: preset.id as AccentId })}
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
                     selected
                       ? 'border-white/30 bg-white/[0.1] text-white'
@@ -157,7 +142,7 @@ export function ProfileSection({ currentUser, onUpdateUser, onNotify }: ProfileS
             ).map((t) => (
               <button
                 key={t.id}
-                onClick={() => onUpdateUser(currentUser.id, { defaultTab: t.id })}
+                onClick={() => onUpdateProfile({ defaultTab: t.id })}
                 className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-all ${
                   currentUser.defaultTab === t.id
                     ? 'bg-accent text-accent-fg font-semibold'

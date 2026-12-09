@@ -21,7 +21,6 @@ interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
   isAdmin: boolean;
-  canDirectDownload: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -38,7 +37,6 @@ export function DetailActionBar({
   item,
   isMultiSeason,
   isAdmin,
-  canDirectDownload,
   onWatchNow,
   onPlayMpv,
   onPlaySyncplay,
@@ -206,6 +204,14 @@ export function DetailActionBar({
     );
   }
 
+  if (!isAdmin) {
+    return (
+      <div className="inline-flex h-10 w-fit items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-medium text-zinc-400">
+        Not Installed on Server
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <button
@@ -213,44 +219,36 @@ export function DetailActionBar({
         className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
       >
         <Download className="h-4 w-4" />
-        {canDirectDownload
-          ? isMultiSeason
-            ? 'Download Season 1'
-            : 'Download 1080p'
-          : 'Request Download'}
+        {isMultiSeason ? 'Download Season 1' : 'Download 1080p'}
       </button>
 
-      {isAdmin && (
-        <>
-          <button
-            onClick={() => onOpenReleases(item)}
-            className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
-            Pick Release
-          </button>
-          <button
-            onClick={() => onToggleInCatalog(item)}
-            className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium transition-all ${
-              item.inWatchlist
-                ? 'border border-white/25 bg-white/15 text-white'
-                : 'glass-pill text-zinc-300'
-            }`}
-          >
-            {item.inWatchlist ? (
-              <>
-                <Check className="h-3.5 w-3.5" />
-                In Library (Not Installed)
-              </>
-            ) : (
-              <>
-                <Bookmark className="h-3.5 w-3.5" />
-                Add to Library
-              </>
-            )}
-          </button>
-        </>
-      )}
+      <button
+        onClick={() => onOpenReleases(item)}
+        className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200"
+      >
+        <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+        Pick Release
+      </button>
+      <button
+        onClick={() => onToggleInCatalog(item)}
+        className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium transition-all ${
+          item.inWatchlist
+            ? 'border border-white/25 bg-white/15 text-white'
+            : 'glass-pill text-zinc-300'
+        }`}
+      >
+        {item.inWatchlist ? (
+          <>
+            <Check className="h-3.5 w-3.5" />
+            In Library (Not Installed)
+          </>
+        ) : (
+          <>
+            <Bookmark className="h-3.5 w-3.5" />
+            Add to Library
+          </>
+        )}
+      </button>
     </div>
   );
 }

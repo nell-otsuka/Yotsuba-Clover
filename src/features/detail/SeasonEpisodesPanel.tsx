@@ -9,7 +9,6 @@ interface SeasonEpisodesPanelProps {
   seasonGroups: SeasonGroup[];
   activeSeason: number;
   isAdmin: boolean;
-  canDirectDownload: boolean;
   onSelectSeason: (seasonNum: number) => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
@@ -21,7 +20,6 @@ export function SeasonEpisodesPanel({
   seasonGroups,
   activeSeason,
   isAdmin,
-  canDirectDownload,
   onSelectSeason,
   onWatchEpisode,
   onDownloadSeason,
@@ -92,15 +90,13 @@ export function SeasonEpisodesPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!currentGroup.allReady ? (
+          {isAdmin && !currentGroup.allReady ? (
             <button
               onClick={() => onDownloadSeason(item, currentGroup.seasonNum)}
               className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
-              {canDirectDownload
-                ? `Download Season ${currentGroup.seasonNum}`
-                : `Request Season ${currentGroup.seasonNum}`}
+              Download Season {currentGroup.seasonNum}
             </button>
           ) : isAdmin && isMultiSeason ? (
             <button

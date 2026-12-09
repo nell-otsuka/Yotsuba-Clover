@@ -16,7 +16,6 @@ interface HeroCarouselProps {
   slides: MediaItem[];
   activeIndex: number;
   isAdmin: boolean;
-  canDirectDownload: boolean;
   onPrev: () => void;
   onNext: () => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -30,7 +29,6 @@ export function HeroCarousel({
   slides,
   activeIndex,
   isAdmin,
-  canDirectDownload,
   onPrev,
   onNext,
   onWatch,
@@ -140,26 +138,24 @@ export function HeroCarousel({
                   </button>
                 )}
               </>
-            ) : (
+            ) : isAdmin ? (
               <>
                 <button
                   onClick={() => onQuickDownload(hero)}
                   className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
                 >
                   <Download className="h-4 w-4" />
-                  {canDirectDownload ? 'Download 1080p' : 'Request Download'}
+                  Download 1080p
                 </button>
-                {isAdmin && (
-                  <button
-                    onClick={() => onOpenReleases(hero)}
-                    className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-100"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    Pick Release
-                  </button>
-                )}
+                <button
+                  onClick={() => onOpenReleases(hero)}
+                  className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-100"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Pick Release
+                </button>
               </>
-            )}
+            ) : null}
 
             <button
               onClick={() => onOpen(hero)}
