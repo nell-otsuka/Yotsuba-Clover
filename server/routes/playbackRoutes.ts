@@ -1,0 +1,305 @@
+import { Readable } from 'node:stream';
+import { RequestHandler, Router } from 'express';
+import { AuthenticatedRequest } from '../middleware/auth.js';
+import { launchLocalMpv, launchLocalSyncplay } from '../services/externalLauncher.js';
+import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
+
+interface PlaybackRoutesDeps {
+  jellyfin: JellyfinClient;
+  profiles: UserProfileStore;
+  requireAuth: RequestHandler;
+}
+
+const TICKS_PER_SEC = 10_000_000;
+
+export function createPlaybackRoutes({
+  jellyfin,
+  profiles,
+  requireAuth,
+}: PlaybackRoutesDeps): Router {
+  const router = Router();
+
+  // Fetch stream URLs, audio/subtitle tracks, duration, and intro markers for a Jellyfin item
+  router.get('/:itemId/info', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const itemId = String(req.params.itemId);
+    const baseUrl = jellyfin.getBaseUrl();
+
+    try {
+      const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, itemId);
+      const source: JellyfinMediaSourceDto | undefined = jfItem.MediaSources?.[0];
+      const mediaSourceId = source?.Id || itemId;
+      const streams = source?.MediaStreams || [];
+
+      const audioTracks = streams
+        .filter((s) => s.Type === 'Audio')
+        .map((s) => ({
+          index: s.Index,
+          language: s.Language || 'und',
+          label: s.DisplayTitle || `${(s.Language || 'Audio').toUpperCase()} (${s.Codec || ''})`,
+          isDefault: Boolean(s.IsDefault),
+        }));
+
+      const subtitleTracks = streams
+        .filter((s) => s.Type === 'Subtitle')
+        .map((s) => ({
+          index: s.Index,
+          language: s.Language || 'und',
+          codec: (s.Codec || 'srt').toLowerCase(),
+          label: s.DisplayTitle || `${(s.Language || 'Sub').toUpperCase()} (${s.Codec || ''})`,
+          isDefault: Boolean(s.IsDefault),
+          vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
+          assUrl: `/api/playback/proxy/sub/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.ass`,
+        }));
+
+      // Optional Intro Skipper segment check (fails silently if plugin has no segment)
+      let intro: { startSec: number; endSec: number } | null = null;
+      try {
+        const segRes = await fetch(
+          `${baseUrl}/MediaSegments/${encodeURIComponent(itemId)}?includeSegmentTypes=Intro`,
+          {
+            headers: {
+              Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+            },
+          }
+        );
+        if (segRes.ok) {
+          const segData = (await segRes.json()) as {
+            Items?: { StartTicks?: number; EndTicks?: number }[];
+          };
+          const first = segData.Items?.[0];
+          if (first?.StartTicks !== undefined && first?.EndTicks) {
+            intro = {
+              startSec: Math.round(first.StartTicks / TICKS_PER_SEC),
+              endSec: Math.round(first.EndTicks / TICKS_PER_SEC),
+            };
+          }
+        }
+      } catch {
+        // Intro Skipper optional
+      }
+
+      const defaultAudioIdx =
+        audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index ?? 1;
+
+      const durationSec = jfItem.RunTimeTicks
+        ? Math.round(jfItem.RunTimeTicks / TICKS_PER_SEC)
+        : 0;
+      const resumeSec = jfItem.UserData?.PlaybackPositionTicks
+        ? Math.round(jfItem.UserData.PlaybackPositionTicks / TICKS_PER_SEC)
+        : 0;
+
+      res.json({
+        itemId,
+        mediaSourceId,
+        title: jfItem.Name,
+        durationSec,
+        resumeSec,
+        directUrl: `/api/playback/proxy/stream/${encodeURIComponent(itemId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
+        hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(itemId)}/master.m3u8?mediaSourceId=${encodeURIComponent(mediaSourceId)}&audioStreamIndex=${defaultAudioIdx}`,
+        audioTracks,
+        subtitleTracks,
+        intro,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load playback info';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Direct stream proxy with HTTP Range support (for instant seeking & Direct Play)
+  router.get('/proxy/stream/:itemId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const itemId = String(req.params.itemId);
+    const mediaSourceId = String(req.query.mediaSourceId || itemId);
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&mediaSourceId=${encodeURIComponent(mediaSourceId)}&api_key=${encodeURIComponent(session.jellyfinToken)}`;
+
+    try {
+      const headers: Record<string, string> = {};
+      if (req.headers.range) headers.Range = req.headers.range;
+      const upstream = await fetch(upstreamUrl, { headers });
+      res.status(upstream.status);
+      for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+        const val = upstream.headers.get(h);
+        if (val) res.setHeader(h, val);
+      }
+      if (upstream.body) {
+        Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+      } else {
+        res.end();
+      }
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // HLS master/playlist/segment proxy (NVENC hardware transcoding / remuxing via Jellyfin)
+  router.use('/proxy/hls/:itemId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const itemId = String(req.params.itemId);
+    const subPath = req.path.replace(/^\/+/, '') || 'master.m3u8';
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(req.query)) {
+      if (typeof v === 'string') params.set(k, v);
+    }
+    if (subPath === 'master.m3u8') {
+      params.set('VideoCodec', 'h264');
+      params.set('AudioCodec', 'aac,mp3');
+      params.set('TranscodingMaxAudioChannels', '2');
+      params.set('SegmentContainer', 'ts');
+      params.set('MinSegments', '2');
+      params.set('BreakOnNonKeyFrames', 'true');
+      params.set('MaxStreamingBitrate', '120000000');
+      params.set('DeviceId', 'mieru-stream-web');
+      params.set('PlaySessionId', `mieru-${session.userId}-${itemId}`);
+    }
+    params.set('api_key', session.jellyfinToken);
+
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${subPath}?${params.toString()}`;
+    try {
+      const upstream = await fetch(upstreamUrl);
+      res.status(upstream.status);
+      const ct = upstream.headers.get('content-type');
+      if (ct) res.setHeader('Content-Type', ct);
+
+      if (subPath.endsWith('.m3u8')) {
+        const text = await upstream.text();
+        // Strip api_key from rewritten playlist lines (proxy injects api_key server-side)
+        const cleaned = text.replace(/([?&])api_key=[^&\r\n]+/g, '$1').replace(/\?&/g, '?');
+        res.send(cleaned);
+      } else if (upstream.body) {
+        Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+      } else {
+        res.end();
+      }
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // Subtitle proxy (.vtt or .ass converted cleanly by Jellyfin)
+  router.get(
+    '/proxy/sub/:itemId/:mediaSourceId/:index/Stream.:ext',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const session = req.session!;
+      const { itemId, mediaSourceId, index, ext } = req.params;
+      const safeExt = ext === 'ass' ? 'ass' : 'vtt';
+      const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(String(itemId))}/${encodeURIComponent(String(mediaSourceId))}/Subtitles/${encodeURIComponent(String(index))}/0/Stream.${safeExt}?api_key=${encodeURIComponent(session.jellyfinToken)}`;
+
+      try {
+        const upstream = await fetch(upstreamUrl);
+        if (!upstream.ok) {
+          res.status(upstream.status).end();
+          return;
+        }
+        res.setHeader(
+          'Content-Type',
+          safeExt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8'
+        );
+        res.send(await upstream.text());
+      } catch {
+        res.status(502).end();
+      }
+    }
+  );
+
+  // Report live playback progress to Jellyfin (keeps Continue Watching & Watched synced)
+  router.post('/progress', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const { itemId, mediaSourceId, positionSec, isPaused, stopped } = req.body as {
+      itemId?: string;
+      mediaSourceId?: string;
+      positionSec?: number;
+      isPaused?: boolean;
+      stopped?: boolean;
+    };
+    if (!itemId) {
+      res.status(400).json({ error: 'itemId required' });
+      return;
+    }
+
+    const positionTicks = Math.max(0, Math.floor((positionSec || 0) * TICKS_PER_SEC));
+    const endpoint = stopped ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
+
+    try {
+      await fetch(`${jellyfin.getBaseUrl()}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+        },
+        body: JSON.stringify({
+          ItemId: itemId,
+          MediaSourceId: mediaSourceId || itemId,
+          PositionTicks: positionTicks,
+          IsPaused: Boolean(isPaused),
+          PlayMethod: 'Transcode',
+        }),
+      });
+      res.json({ ok: true });
+    } catch {
+      res.status(502).json({ error: 'Failed to report progress' });
+    }
+  });
+
+  // Launch external local mpv.exe on host PC
+  router.post('/external/mpv', requireAuth, (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const prefs = profiles.getPrefs(session.userId, session.isAdmin);
+    const { itemId, title, startSec } = req.body as {
+      itemId?: string;
+      title?: string;
+      startSec?: number;
+    };
+    if (!itemId) {
+      res.status(400).json({ error: 'itemId required' });
+      return;
+    }
+
+    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&api_key=${encodeURIComponent(session.jellyfinToken)}`;
+    try {
+      launchLocalMpv({
+        mpvPath: prefs.mpvPath,
+        streamUrl,
+        title: title || 'Mieru Stream',
+        startSec: Number(startSec || 0),
+        preferOriginalAudio: prefs.preferredAudio === 'original',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to launch MPV' });
+    }
+  });
+
+  // Launch external local Syncplay.exe on host PC
+  router.post('/external/syncplay', requireAuth, (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const prefs = profiles.getPrefs(session.userId, session.isAdmin);
+    const { itemId } = req.body as { itemId?: string };
+    if (!itemId) {
+      res.status(400).json({ error: 'itemId required' });
+      return;
+    }
+
+    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&api_key=${encodeURIComponent(session.jellyfinToken)}`;
+    try {
+      launchLocalSyncplay({
+        syncplayPath: prefs.syncplayPath,
+        mpvPath: prefs.mpvPath,
+        server: prefs.syncplayServer,
+        room: prefs.syncplayRoom,
+        username: prefs.displayName || session.username,
+        streamUrl,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res
+        .status(400)
+        .json({ error: err instanceof Error ? err.message : 'Failed to launch Syncplay' });
+    }
+  });
+
+  return router;
+}

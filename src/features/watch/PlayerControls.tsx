@@ -13,17 +13,20 @@ import {
 } from 'lucide-react';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { formatTime } from '../../utils/format';
-import { PlayerMenus, PlayerPopoverId } from './PlayerMenus';
+import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
 
 interface PlayerControlsProps {
   menusRef: RefObject<HTMLDivElement | null>;
   isPlaying: boolean;
   currentTime: number;
   durationSec: number;
-  introStart: number;
-  introEnd: number;
+  bufferedPct?: number;
+  introStart?: number;
+  introEnd?: number;
   volume: number;
   muted: boolean;
+  subOptions?: TrackOption[];
+  audioOptions?: TrackOption[];
   subTrack: string;
   audioTrack: string;
   speedIdx: number;
@@ -54,10 +57,13 @@ export function PlayerControls({
   isPlaying,
   currentTime,
   durationSec,
+  bufferedPct,
   introStart,
   introEnd,
   volume,
   muted,
+  subOptions,
+  audioOptions,
   subTrack,
   audioTrack,
   speedIdx,
@@ -82,8 +88,18 @@ export function PlayerControls({
   onToggleTheater,
   onToggleFullscreen,
 }: PlayerControlsProps) {
-  const progressPct = Math.min(100, (currentTime / Math.max(1, durationSec)) * 100);
-  const bufferedPct = Math.min(100, progressPct + 16);
+  const safeDuration = Math.max(1, durationSec);
+  const progressPct = Math.min(100, (currentTime / safeDuration) * 100);
+  const resolvedBuffered =
+    bufferedPct !== undefined ? bufferedPct : Math.min(100, progressPct + 12);
+
+  const highlightRange =
+    introStart !== undefined && introEnd !== undefined && introEnd > introStart
+      ? {
+          startPct: (introStart / safeDuration) * 100,
+          widthPct: ((introEnd - introStart) / safeDuration) * 100,
+        }
+      : undefined;
 
   return (
     <div
@@ -93,13 +109,10 @@ export function PlayerControls({
       <SliderBar
         ariaLabel="Seek playback"
         valuePct={progressPct}
-        bufferedPct={bufferedPct}
-        highlightRange={{
-          startPct: (introStart / durationSec) * 100,
-          widthPct: ((introEnd - introStart) / durationSec) * 100,
-        }}
-        onChangePct={(pct) => onSeekSec((pct / 100) * durationSec)}
-        formatTooltip={(pct) => formatTime((pct / 100) * durationSec)}
+        bufferedPct={resolvedBuffered}
+        highlightRange={highlightRange}
+        onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
+        formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
       />
 
       <div className="flex items-center justify-between gap-2">
@@ -156,7 +169,7 @@ export function PlayerControls({
           <span className="ml-1 font-mono text-xs text-zinc-300">
             <span className="text-white">{formatTime(currentTime)}</span>
             <span className="mx-1 text-zinc-500">/</span>
-            {formatTime(durationSec)}
+            {formatTime(safeDuration)}
           </span>
         </div>
 
@@ -164,6 +177,8 @@ export function PlayerControls({
           <PlayerMenus
             openMenu={openMenu}
             onToggleMenu={onToggleMenu}
+            subOptions={subOptions}
+            audioOptions={audioOptions}
             subTrack={subTrack}
             onSelectSub={onSelectSub}
             audioTrack={audioTrack}

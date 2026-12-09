@@ -1,0 +1,122 @@
+import { MediaItem } from '../types';
+import { apiFetch } from './client';
+
+export interface PlaybackAudioTrack {
+  index: number;
+  language: string;
+  label: string;
+  isDefault: boolean;
+}
+
+export interface PlaybackSubtitleTrack {
+  index: number;
+  language: string;
+  codec: string;
+  label: string;
+  isDefault: boolean;
+  vttUrl: string;
+  assUrl: string;
+}
+
+export interface PlaybackInfo {
+  itemId: string;
+  mediaSourceId: string;
+  title: string;
+  durationSec: number;
+  resumeSec: number;
+  directUrl: string;
+  hlsBaseUrl: string;
+  audioTracks: PlaybackAudioTrack[];
+  subtitleTracks: PlaybackSubtitleTrack[];
+  intro: { startSec: number; endSec: number } | null;
+}
+
+export function resolvePlayableJellyfinId(
+  item: MediaItem,
+  epNumber?: number,
+  seasonNumber?: number
+): string | null {
+  if (item.episodes && item.episodes.length > 0) {
+    const season = seasonNumber || item.resumeSeason || 1;
+    const ep =
+      (epNumber
+        ? item.episodes.find((e) => (e.season || 1) === season && e.number === epNumber)
+        : undefined) ||
+      item.episodes.find((e) => e.downloaded) ||
+      item.episodes[0];
+    return ep?.jellyfinEpisodeId || null;
+  }
+  return item.jellyfinId || null;
+}
+
+export function buildHlsUrlWithAudio(hlsBaseUrl: string, audioIndex?: number): string {
+  if (audioIndex === undefined) return hlsBaseUrl;
+  const [base, query = ''] = hlsBaseUrl.split('?');
+  const params = new URLSearchParams(query);
+  params.set('audioStreamIndex', String(audioIndex));
+  return `${base}?${params.toString()}`;
+}
+
+export function pickPreferredAudioIndex(
+  tracks: PlaybackAudioTrack[],
+  preference: 'original' | 'english',
+  isAnime: boolean
+): number | undefined {
+  if (tracks.length === 0) return undefined;
+  if (preference === 'english') {
+    const en = tracks.find((t) => /^(en|eng)/i.test(t.language));
+    if (en) return en.index;
+  } else if (isAnime) {
+    const jp = tracks.find((t) => /^(ja|jpn)/i.test(t.language));
+    if (jp) return jp.index;
+  }
+  return tracks.find((t) => t.isDefault)?.index ?? tracks[0].index;
+}
+
+export function pickPreferredSubtitleIndex(
+  tracks: PlaybackSubtitleTrack[],
+  preference: 'always-en' | 'forced' | 'off'
+): number | null {
+  if (preference === 'off' || tracks.length === 0) return null;
+  const enTracks = tracks.filter(
+    (t) => /^(en|eng)/i.test(t.language) || /english/i.test(t.label)
+  );
+  const pool = enTracks.length > 0 ? enTracks : tracks;
+  if (preference === 'forced') {
+    const forced = pool.find((t) => /forced|signs|songs/i.test(t.label));
+    return forced?.index ?? null;
+  }
+  const ass = pool.find((t) => t.codec === 'ass' || t.codec === 'ssa');
+  if (ass) return ass.index;
+  const srt = pool.find((t) => t.codec === 'subrip' || t.codec === 'srt' || t.codec === 'vtt');
+  return srt?.index ?? pool[0]?.index ?? null;
+}
+
+export const playbackApi = {
+  getInfo: (itemId: string) =>
+    apiFetch<PlaybackInfo>(`/api/playback/${encodeURIComponent(itemId)}/info`),
+
+  reportProgress: (payload: {
+    itemId: string;
+    mediaSourceId?: string;
+    positionSec: number;
+    isPaused: boolean;
+    stopped?: boolean;
+  }) =>
+    apiFetch<{ ok: boolean }>('/api/playback/progress', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  launchExternalMpv: (payload: { itemId: string; title: string; startSec?: number }) =>
+    apiFetch<{ ok: boolean }>('/api/playback/external/mpv', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  launchExternalSyncplay: (payload: { itemId: string }) =>
+    apiFetch<{ ok: boolean }>('/api/playback/external/syncplay', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};

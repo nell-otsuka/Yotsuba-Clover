@@ -3,13 +3,21 @@ import { AUDIO_TRACKS, PLAYBACK_SPEEDS, SUB_TRACKS } from '../../hooks/usePlayer
 
 export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | 'external' | null;
 
+export interface TrackOption {
+  id: string;
+  label: string;
+  shortLabel: string;
+}
+
 interface PlayerMenusProps {
   openMenu: PlayerPopoverId;
   onToggleMenu: (id: PlayerPopoverId) => void;
+  subOptions?: TrackOption[];
+  audioOptions?: TrackOption[];
   subTrack: string;
-  onSelectSub: (track: string) => void;
+  onSelectSub: (trackId: string) => void;
   audioTrack: string;
-  onSelectAudio: (track: string) => void;
+  onSelectAudio: (trackId: string) => void;
   speedIdx: number;
   onSelectSpeedIdx: (idx: number) => void;
   autoPlay: boolean;
@@ -20,9 +28,23 @@ interface PlayerMenusProps {
   onToggleAutoNext: () => void;
 }
 
+const DEFAULT_SUB_OPTIONS: TrackOption[] = SUB_TRACKS.map((t) => ({
+  id: t,
+  label: t,
+  shortLabel: t === 'Off' ? 'Off' : t.includes('ASS') ? 'EN ASS' : 'EN SRT',
+}));
+
+const DEFAULT_AUDIO_OPTIONS: TrackOption[] = AUDIO_TRACKS.map((a) => ({
+  id: a,
+  label: a,
+  shortLabel: a.startsWith('Japanese') ? 'JP' : 'EN',
+}));
+
 export function PlayerMenus({
   openMenu,
   onToggleMenu,
+  subOptions = DEFAULT_SUB_OPTIONS,
+  audioOptions = DEFAULT_AUDIO_OPTIONS,
   subTrack,
   onSelectSub,
   audioTrack,
@@ -36,6 +58,9 @@ export function PlayerMenus({
   autoNext,
   onToggleAutoNext,
 }: PlayerMenusProps) {
+  const activeSub = subOptions.find((s) => s.id === subTrack);
+  const activeAudio = audioOptions.find((a) => a.id === audioTrack);
+
   return (
     <>
       {/* Subtitles */}
@@ -44,35 +69,33 @@ export function PlayerMenus({
           onClick={() => onToggleMenu(openMenu === 'sub' ? null : 'sub')}
           title="Subtitles"
           className={`flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
-            subTrack !== 'Off'
+            subTrack !== 'Off' && subTrack !== 'off'
               ? 'bg-white/15 text-white'
               : 'text-zinc-400 hover:bg-white/10 hover:text-white'
           }`}
         >
           <Subtitles className="h-4 w-4" />
-          <span className="hidden md:inline">
-            {subTrack === 'Off' ? 'Off' : subTrack.includes('ASS') ? 'EN ASS' : 'EN SRT'}
-          </span>
+          <span className="hidden md:inline">{activeSub?.shortLabel || 'Off'}</span>
         </button>
         {openMenu === 'sub' && (
-          <div className="absolute bottom-10 right-0 z-50 w-52 rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
+          <div className="absolute bottom-10 right-0 z-50 max-h-64 w-60 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
             <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Subtitles
             </div>
-            {SUB_TRACKS.map((t) => (
+            {subOptions.map((t) => (
               <button
-                key={t}
+                key={t.id}
                 onClick={() => {
-                  onSelectSub(t);
+                  onSelectSub(t.id);
                   onToggleMenu(null);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs ${
-                  subTrack === t
+                  subTrack === t.id
                     ? 'bg-accent text-accent-fg font-semibold'
                     : 'text-zinc-200 hover:bg-white/10'
                 }`}
               >
-                <span>{t}</span>
+                <span className="truncate">{t.label}</span>
               </button>
             ))}
           </div>
@@ -87,29 +110,27 @@ export function PlayerMenus({
           className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
         >
           <Languages className="h-4 w-4" />
-          <span className="hidden md:inline">
-            {audioTrack.startsWith('Japanese') ? 'JP' : 'EN'}
-          </span>
+          <span className="hidden md:inline">{activeAudio?.shortLabel || 'AUD'}</span>
         </button>
         {openMenu === 'audio' && (
-          <div className="absolute bottom-10 right-0 z-50 w-48 rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
+          <div className="absolute bottom-10 right-0 z-50 max-h-64 w-56 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
             <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Audio Track
             </div>
-            {AUDIO_TRACKS.map((a) => (
+            {audioOptions.map((a) => (
               <button
-                key={a}
+                key={a.id}
                 onClick={() => {
-                  onSelectAudio(a);
+                  onSelectAudio(a.id);
                   onToggleMenu(null);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs ${
-                  audioTrack === a
+                  audioTrack === a.id
                     ? 'bg-accent text-accent-fg font-semibold'
                     : 'text-zinc-200 hover:bg-white/10'
                 }`}
               >
-                <span>{a}</span>
+                <span className="truncate">{a.label}</span>
               </button>
             ))}
           </div>

@@ -1,8 +1,8 @@
 import { RefObject, useCallback, useEffect, useState } from 'react';
 import { MediaItem, UserAccount } from '../types';
 
-export const SUB_TRACKS = ['EN ASS (Styled · MTBB)', 'EN SRT (Bazarr)', 'Off'];
-export const AUDIO_TRACKS = ['Japanese · 2.0 Opus', 'English · 5.1 AAC'];
+export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
+export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
 export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 interface UsePlayerOptions {
@@ -10,7 +10,9 @@ interface UsePlayerOptions {
   currentUser: UserAccount;
   durationSec: number;
   initialTimeSec: number;
+  isLiveVideo: boolean;
   playerRef: RefObject<HTMLDivElement | null>;
+  onKeyboardSeek?: (sec: number) => void;
 }
 
 export function usePlayer({
@@ -18,7 +20,9 @@ export function usePlayer({
   currentUser,
   durationSec,
   initialTimeSec,
+  isLiveVideo,
   playerRef,
+  onKeyboardSeek,
 }: UsePlayerOptions) {
   const defaultSub =
     currentUser.preferredSubs === 'off'
@@ -46,7 +50,6 @@ export function usePlayer({
   const [autoSkipIntro, setAutoSkipIntro] = useState(currentUser.autoSkipIntro);
   const [autoNext, setAutoNext] = useState(currentUser.autoNext);
 
-  // Sync defaults when item or user changes
   useEffect(() => {
     setCurrentTime(initialTimeSec);
     setIsPlaying(currentUser.autoPlay);
@@ -55,11 +58,20 @@ export function usePlayer({
     setAutoPlay(currentUser.autoPlay);
     setAutoSkipIntro(currentUser.autoSkipIntro);
     setAutoNext(currentUser.autoNext);
-  }, [item.id, currentUser.id, initialTimeSec, defaultSub, defaultAudio, currentUser.autoPlay, currentUser.autoSkipIntro, currentUser.autoNext]);
+  }, [
+    item.id,
+    currentUser.id,
+    initialTimeSec,
+    defaultSub,
+    defaultAudio,
+    currentUser.autoPlay,
+    currentUser.autoSkipIntro,
+    currentUser.autoNext,
+  ]);
 
-  // Playback ticker
+  // Fallback preview ticker only when no live <video> is attached
   useEffect(() => {
-    if (!isPlaying) return;
+    if (isLiveVideo || !isPlaying) return;
     const speed = PLAYBACK_SPEEDS[speedIdx];
     const id = setInterval(() => {
       setCurrentTime((t) => {
@@ -71,7 +83,7 @@ export function usePlayer({
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [isPlaying, speedIdx, durationSec]);
+  }, [isLiveVideo, isPlaying, speedIdx, durationSec]);
 
   const toggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
@@ -102,14 +114,22 @@ export function usePlayer({
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen();
       } else if (e.key === 'ArrowRight') {
-        setCurrentTime((t) => Math.min(durationSec, t + 10));
+        setCurrentTime((t) => {
+          const next = Math.min(durationSec, t + 10);
+          onKeyboardSeek?.(next);
+          return next;
+        });
       } else if (e.key === 'ArrowLeft') {
-        setCurrentTime((t) => Math.max(0, t - 10));
+        setCurrentTime((t) => {
+          const next = Math.max(0, t - 10);
+          onKeyboardSeek?.(next);
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [durationSec, toggleFullscreen]);
+  }, [durationSec, toggleFullscreen, onKeyboardSeek]);
 
   const setVolumeSafe = (nextVol: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));

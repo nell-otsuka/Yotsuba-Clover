@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { playbackApi, resolvePlayableJellyfinId } from './api/playbackApi';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -127,10 +128,24 @@ export default function App() {
       openSettingsAt('syncplay');
       return;
     }
+    const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
+    if (!playableId) {
+      notify('Not Installed Yet', 'Install this title first before launching MPV', 'warning');
+      return;
+    }
     const epTag = epNumber
       ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
       : '';
-    notify('Launching External MPV', `${item.title}${epTag}`, 'success');
+    void playbackApi
+      .launchExternalMpv({
+        itemId: playableId,
+        title: `${item.title}${epTag}`,
+        startSec: (item.resumeMinutes || 0) * 60,
+      })
+      .then(() => notify('Launched External MPV', `${item.title}${epTag}`, 'success'))
+      .catch((err) =>
+        notify('MPV Launch Failed', err instanceof Error ? err.message : 'Check mpv.exe path', 'warning')
+      );
   };
 
   const launchExternalSyncplay = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
@@ -143,14 +158,26 @@ export default function App() {
       openSettingsAt('syncplay');
       return;
     }
+    const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
+    if (!playableId) {
+      notify('Not Installed Yet', 'Install this title first before launching Syncplay', 'warning');
+      return;
+    }
     const epTag = epNumber
       ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
       : '';
-    notify(
-      'Launching Syncplay.exe',
-      `${item.title}${epTag} · ${currentUser.syncplayRoom}`,
-      'success'
-    );
+    void playbackApi
+      .launchExternalSyncplay({ itemId: playableId })
+      .then(() =>
+        notify('Launched Syncplay.exe', `${item.title}${epTag} · ${currentUser.syncplayRoom}`, 'success')
+      )
+      .catch((err) =>
+        notify(
+          'Syncplay Launch Failed',
+          err instanceof Error ? err.message : 'Check Syncplay.exe path',
+          'warning'
+        )
+      );
   };
 
   const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
