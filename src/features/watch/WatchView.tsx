@@ -82,6 +82,7 @@ export function WatchView({
 
   const [playbackInfo, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
   const [loadingStream, setLoadingStream] = useState(false);
+  const [playbackModeLabel, setPlaybackModeLabel] = useState('JELLYFIN STREAM');
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState<number>(0);
   const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
@@ -474,6 +475,7 @@ export function WatchView({
               onDurationChange={setLiveDurationSec}
               onBufferedChange={setBufferedPct}
               onPlayingStateChange={player.setIsPlaying}
+              onPlaybackModeChange={setPlaybackModeLabel}
               onEnded={() => {
                 if (player.autoNext && nextEpObj) {
                   selectEpisode(nextEpObj.number, nextEpObj.season || 1);
@@ -488,7 +490,7 @@ export function WatchView({
             <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent px-5 pb-8 pt-4 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               <div className="flex items-center gap-2 text-xs text-zinc-200">
                 <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-md">
-                  {playbackInfo ? 'JELLYFIN STREAM' : 'PREVIEW'}
+                  {playbackInfo ? playbackModeLabel : 'PREVIEW'}
                 </span>
                 <span className="text-zinc-300">
                   {currentEpisode

@@ -4,6 +4,7 @@ import { apiFetch } from './client';
 export interface PlaybackAudioTrack {
   index: number;
   language: string;
+  codec?: string;
   label: string;
   isDefault: boolean;
 }
@@ -22,6 +23,9 @@ export interface PlaybackInfo {
   itemId: string;
   mediaSourceId: string;
   title: string;
+  videoCodec?: string;
+  videoBitDepth?: number;
+  container?: string;
   durationSec: number;
   resumeSec: number;
   directUrl: string;
@@ -29,6 +33,36 @@ export interface PlaybackInfo {
   audioTracks: PlaybackAudioTrack[];
   subtitleTracks: PlaybackSubtitleTrack[];
   intro: { startSec: number; endSec: number } | null;
+}
+
+const DIRECT_VIDEO_CODECS = new Set(['h264', 'avc', 'hevc', 'h265', 'vp9', 'av1']);
+const DIRECT_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'flac', 'vorbis']);
+
+export function canDirectPlayInBrowser(
+  info: PlaybackInfo,
+  selectedAudioIndex?: number
+): boolean {
+  const vCodec = (info.videoCodec || '').toLowerCase();
+  if (!DIRECT_VIDEO_CODECS.has(vCodec)) return false;
+  // Browsers cannot hardware-decode Hi10P (10-bit H.264)
+  if ((vCodec === 'h264' || vCodec === 'avc') && (info.videoBitDepth || 8) > 8) {
+    return false;
+  }
+
+  if (info.audioTracks.length === 0) return true;
+  const defaultAudio = info.audioTracks.find((a) => a.isDefault) || info.audioTracks[0];
+  const chosenAudio =
+    selectedAudioIndex !== undefined
+      ? info.audioTracks.find((a) => a.index === selectedAudioIndex) || defaultAudio
+      : defaultAudio;
+
+  // HTML5 <video> cannot switch non-default audio streams inside a single MKV container
+  if (info.audioTracks.length > 1 && chosenAudio.index !== defaultAudio.index) {
+    return false;
+  }
+
+  const aCodec = (chosenAudio.codec || '').toLowerCase();
+  return !aCodec || DIRECT_AUDIO_CODECS.has(aCodec);
 }
 
 export function resolvePlayableJellyfinId(
@@ -95,6 +129,11 @@ export function pickPreferredSubtitleIndex(
 export const playbackApi = {
   getInfo: (itemId: string) =>
     apiFetch<PlaybackInfo>(`/api/playback/${encodeURIComponent(itemId)}/info`),
+
+  getNativeSource: (itemId: string, mediaSourceId: string) =>
+    apiFetch<{ streamUrl: string }>(
+      `/api/playback/${encodeURIComponent(itemId)}/native-source?mediaSourceId=${encodeURIComponent(mediaSourceId)}`
+    ),
 
   reportProgress: (payload: {
     itemId: string;
