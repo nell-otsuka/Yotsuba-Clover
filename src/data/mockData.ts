@@ -25,7 +25,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "libraryStatus": "ready",
     "inWatchlist": true,
     "sizeGB": 20.9,
-    "audioLabel": "JP Â· Dual",
+    "audioLabel": "JP · Dual",
     "subtitleLabel": "EN ASS (MTBB)",
     "resumeMinutes": 11,
     "resumeEpisode": 3,
@@ -231,7 +231,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "libraryStatus": "ready",
     "inWatchlist": true,
     "sizeGB": 12.1,
-    "audioLabel": "JP Â· Dual",
+    "audioLabel": "JP · Dual",
     "subtitleLabel": "EN ASS (MTBB)",
     "resumeMinutes": 41,
     "cast": [
@@ -289,7 +289,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "libraryStatus": "ready",
     "inWatchlist": false,
     "sizeGB": 5.3,
-    "audioLabel": "JP Â· Dual",
+    "audioLabel": "JP · Dual",
     "subtitleLabel": "EN / FR ASS",
     "cast": [
       {
@@ -349,7 +349,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "libraryStatus": "ready",
     "inWatchlist": true,
     "sizeGB": 18.4,
-    "audioLabel": "JP Â· Dual",
+    "audioLabel": "JP · Dual",
     "subtitleLabel": "EN ASS",
     "cast": [
       {
@@ -565,7 +565,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 4,
-        "title": "Someone Elseâ€™s Home",
+        "title": "Someone Else’s Home",
         "overview": "Frieren, Fern, and Stark continue northward through the perilous Northern Plateau toward Aureole, facing ancient demons and quiet memories of Himmel.",
         "durationMin": 25,
         "airDate": "2026-04-10",
@@ -932,7 +932,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 1,
         "number": 4,
-        "title": "Kicking Turbo Grannyâ€™s Ass",
+        "title": "Kicking Turbo Granny’s Ass",
         "overview": "Momo and Okarun clash with Turbo Granny, Serpo aliens, and bizarre urban legends as their supernatural bet spirals out of control.",
         "durationMin": 24,
         "airDate": "2024-04-10",
@@ -1064,7 +1064,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 4,
-        "title": "Thatâ€™s Way Too Ingenious",
+        "title": "That’s Way Too Ingenious",
         "overview": "Momo, Okarun, and Jiji confront the Evil Eye buried beneath the hot spring town.",
         "durationMin": 24,
         "airDate": "2025-04-10",
@@ -1141,7 +1141,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 11,
-        "title": "Itâ€™s a Kaiju",
+        "title": "It’s a Kaiju",
         "overview": "Momo, Okarun, and Jiji confront the Evil Eye buried beneath the hot spring town.",
         "durationMin": 24,
         "airDate": "2025-11-17",
@@ -1178,7 +1178,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "rating": 8.5,
     "poster": "https://image.tmdb.org/t/p/w500/m6R8gI3brohD6izeVCXFmuGeV2m.jpg",
     "backdrop": "https://image.tmdb.org/t/p/w1280/tKh3pc5MEjCIGV7hSJX76qi8aGA.jpg",
-    "overview": "The distant future: Humanity established the mobile fort city, Plantation, upon the ruined wasteland. Within the city were pilot quarters, Mistilteinn, otherwise known as the â€œBirdcage.â€ That is where the children live... Their only mission in life was the fight. Their enemies are the mysterious giant organisms known as Kyoryu. The children operate robots known as FRANXX in order to face these still unseen enemies. Among them was a boy who was once called a child prodigy: Code number 016, Hiro. One day, a mysterious girl called Zero Two appears in front of Hiro. â€œIâ€™ve found you, my Darling.â€",
+    "overview": "The distant future: Humanity established the mobile fort city, Plantation, upon the ruined wasteland. Within the city were pilot quarters, Mistilteinn, otherwise known as the “Birdcage.” That is where the children live... Their only mission in life was the fight. Their enemies are the mysterious giant organisms known as Kyoryu. The children operate robots known as FRANXX in order to face these still unseen enemies. Among them was a boy who was once called a child prodigy: Code number 016, Hiro. One day, a mysterious girl called Zero Two appears in front of Hiro. “I’ve found you, my Darling.”",
     "genres": [
       "Animation",
       "Drama",
@@ -1371,7 +1371,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "rating": 8.5,
     "poster": "https://image.tmdb.org/t/p/w500/vfJFJPepRKapMd5G2ro7klIRysq.jpg",
     "backdrop": "https://image.tmdb.org/t/p/w1280/mMtUybQ6hL24FXo0F3Z4j2KG7kZ.jpg",
-    "overview": "High schoolers Mitsuha and Taki are complete strangers living separate lives. But one night, they suddenly switch places. Mitsuha wakes up in Takiâ€™s body, and he in hers. This bizarre occurrence continues to happen randomly, and the two must adjust their lives around each other.",
+    "overview": "High schoolers Mitsuha and Taki are complete strangers living separate lives. But one night, they suddenly switch places. Mitsuha wakes up in Taki’s body, and he in hers. This bizarre occurrence continues to happen randomly, and the two must adjust their lives around each other.",
     "genres": [
       "Animation",
       "Romance",
@@ -1541,7 +1541,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "rating": 7.8,
     "poster": "https://image.tmdb.org/t/p/w500/raayaQ9WTUGolsYHPWc2bGonu58.jpg",
     "backdrop": "https://image.tmdb.org/t/p/w1280/bacOuUnRBoAO1NjMfsAGX2EKRrS.jpg",
-    "overview": "Rocky Balboa is a Philadelphia club fighter who seems to be going nowhere. But when a stroke of fate puts him in the ring with a world heavyweight champion, Rocky knows that it's his one shot at the big time â€” a once-in-a-lifetime opportunity to go the distance and come out a winner!",
+    "overview": "Rocky Balboa is a Philadelphia club fighter who seems to be going nowhere. But when a stroke of fate puts him in the ring with a world heavyweight champion, Rocky knows that it's his one shot at the big time — a once-in-a-lifetime opportunity to go the distance and come out a winner!",
     "genres": [
       "Drama"
     ],
@@ -1727,7 +1727,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "subtitleLabel": "EN SRT",
     "cast": [
       {
-        "name": "TimothÃ©e Chalamet",
+        "name": "Timothée Chalamet",
         "character": "Paul Atreides",
         "profile": "https://image.tmdb.org/t/p/w185/dFxpwRpmzpVfP1zjluH68DeQhyj.jpg"
       },
@@ -1934,7 +1934,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 1,
         "number": 6,
-        "title": "Crazy Handful of Nothinâ€™",
+        "title": "Crazy Handful of Nothin’",
         "overview": "High school chemistry teacher Walter White receives a terminal diagnosis and teams up with former student Jesse Pinkman.",
         "durationMin": 48,
         "airDate": "2008-06-12",
@@ -2115,7 +2115,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 3,
         "number": 1,
-        "title": "No MÃ¡s",
+        "title": "No Más",
         "overview": "Gus Fring offers Walter an ultra-clean superlab as the cartel closes in on Hank and Jesse.",
         "durationMin": 47,
         "airDate": "2010-01-07",
@@ -2159,7 +2159,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 3,
         "number": 5,
-        "title": "MÃ¡s",
+        "title": "Más",
         "overview": "Gus Fring offers Walter an ultra-clean superlab as the cartel closes in on Hank and Jesse.",
         "durationMin": 47,
         "airDate": "2010-05-11",
@@ -2786,7 +2786,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 4,
-        "title": "Woeâ€™s Hollow",
+        "title": "Woe’s Hollow",
         "overview": "Mark and the MDR team face the aftermath of the Overtime Contingency while uncovering Cold Harbor.",
         "durationMin": 52,
         "airDate": "2025-04-10",
@@ -2797,7 +2797,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 5,
-        "title": "Trojanâ€™s Horse",
+        "title": "Trojan’s Horse",
         "overview": "Mark and the MDR team face the aftermath of the Overtime Contingency while uncovering Cold Harbor.",
         "durationMin": 52,
         "airDate": "2025-05-11",
@@ -2905,7 +2905,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
         "profile": "https://image.tmdb.org/t/p/w185/5hn7WeXi6wguwxTPTSmcmzHAs9.jpg"
       },
       {
-        "name": "Stellan SkarsgÃ¥rd",
+        "name": "Stellan Skarsgård",
         "character": "Luthen Rael",
         "profile": "https://image.tmdb.org/t/p/w185/mW7xmtGV4y79kQGn0zkKVGDMAmw.jpg"
       },
@@ -3056,7 +3056,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 1,
-        "title": "Season 2 Â· Episode 1",
+        "title": "Season 2 · Episode 1",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-01-07",
@@ -3067,7 +3067,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 2,
-        "title": "Season 2 Â· Episode 2",
+        "title": "Season 2 · Episode 2",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-02-08",
@@ -3078,7 +3078,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 3,
-        "title": "Season 2 Â· Episode 3",
+        "title": "Season 2 · Episode 3",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-03-09",
@@ -3089,7 +3089,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 4,
-        "title": "Season 2 Â· Episode 4",
+        "title": "Season 2 · Episode 4",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-04-10",
@@ -3100,7 +3100,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 5,
-        "title": "Season 2 Â· Episode 5",
+        "title": "Season 2 · Episode 5",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-05-11",
@@ -3111,7 +3111,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 6,
-        "title": "Season 2 Â· Episode 6",
+        "title": "Season 2 · Episode 6",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-06-12",
@@ -3122,7 +3122,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 7,
-        "title": "Season 2 Â· Episode 7",
+        "title": "Season 2 · Episode 7",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-07-13",
@@ -3133,7 +3133,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 8,
-        "title": "Season 2 Â· Episode 8",
+        "title": "Season 2 · Episode 8",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-08-14",
@@ -3144,7 +3144,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 9,
-        "title": "Season 2 Â· Episode 9",
+        "title": "Season 2 · Episode 9",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-09-15",
@@ -3155,7 +3155,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 10,
-        "title": "Season 2 Â· Episode 10",
+        "title": "Season 2 · Episode 10",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-10-16",
@@ -3166,7 +3166,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 11,
-        "title": "Season 2 Â· Episode 11",
+        "title": "Season 2 · Episode 11",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-11-17",
@@ -3177,7 +3177,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 12,
-        "title": "Season 2 Â· Episode 12",
+        "title": "Season 2 · Episode 12",
         "overview": "Cassian Andor moves deeper into the growing Rebellion across the four years leading into Rogue One.",
         "durationMin": 46,
         "airDate": "2025-12-18",
@@ -3192,7 +3192,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
     "tmdbId": 126308,
     "category": "tv",
     "format": "tv",
-    "title": "ShÅgun",
+    "title": "Shōgun",
     "year": "2024",
     "rating": 8.4,
     "poster": "https://image.tmdb.org/t/p/w500/7O4iVfOMQmdCSxhOg1WnzG1AgYT.jpg",
@@ -3595,7 +3595,7 @@ export const INITIAL_MEDIA: MediaItem[] = [
       {
         "season": 2,
         "number": 7,
-        "title": "Pretend Like Itâ€™s the First Time",
+        "title": "Pretend Like It’s the First Time",
         "overview": "Piltover and Zaun spiral toward total war as Jinx, Vi, Caitlyn, and Viktor face the true cost of the Arcane.",
         "durationMin": 42,
         "airDate": "2024-07-13",
@@ -3739,8 +3739,8 @@ export const MOCK_SCHEDULE: ScheduleEvent[] = [
     "mediaId": "frieren",
     "title": "Frieren: Beyond Journey's End",
     "category": "anime",
-    "subtitle": "S02E01 Â· New Season Premiere",
-    "dateLabel": "Fri, Dec 12 Â· 17:00",
+    "subtitle": "S02E01 · New Season Premiere",
+    "dateLabel": "Fri, Dec 12 · 17:00",
     "countdown": "In 2d 20h",
     "poster": "https://image.tmdb.org/t/p/w500/dqZENchTd7lp5zht7BdlqM7RBhD.jpg",
     "monitored": true
@@ -3750,8 +3750,8 @@ export const MOCK_SCHEDULE: ScheduleEvent[] = [
     "mediaId": "dandadan",
     "title": "DAN DA DAN",
     "category": "anime",
-    "subtitle": "S01E11 Â· First Love",
-    "dateLabel": "Thu, Dec 11 Â· 18:00",
+    "subtitle": "S01E11 · First Love",
+    "dateLabel": "Thu, Dec 11 · 18:00",
     "countdown": "In 1d 21h",
     "poster": "https://image.tmdb.org/t/p/w500/6qfZAOEUFIrbUH3JvePclx1nXzz.jpg",
     "monitored": true
@@ -3761,8 +3761,8 @@ export const MOCK_SCHEDULE: ScheduleEvent[] = [
     "mediaId": "severance",
     "title": "Severance",
     "category": "tv",
-    "subtitle": "S02E05 Â· Trojan's Horse",
-    "dateLabel": "Fri, Dec 12 Â· 03:00",
+    "subtitle": "S02E05 · Trojan's Horse",
+    "dateLabel": "Fri, Dec 12 · 03:00",
     "countdown": "In 2d 6h",
     "poster": "https://image.tmdb.org/t/p/w500/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
     "monitored": true
@@ -3783,8 +3783,8 @@ export const MOCK_SCHEDULE: ScheduleEvent[] = [
     "mediaId": "yurucamp",
     "title": "Laid-Back Camp",
     "category": "anime",
-    "subtitle": "Special OVA Â· Winter Camp",
-    "dateLabel": "Sun, Dec 21 Â· 16:00",
+    "subtitle": "Special OVA · Winter Camp",
+    "dateLabel": "Sun, Dec 21 · 16:00",
     "countdown": "In 11d",
     "poster": "https://image.tmdb.org/t/p/w500/m6R8gI3brohD6izeVCXFmuGeV2m.jpg",
     "monitored": false
@@ -3797,15 +3797,15 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Gluetun VPN",
     "role": "ProtonVPN WireGuard Killswitch",
     "status": "healthy",
-    "detail": "Zurich, Switzerland Â· 212.104.214.167 Â· Port 56445",
-    "metric": "MTU 1320 Â· 25s"
+    "detail": "Zurich, Switzerland · 212.104.214.167 · Port 56445",
+    "metric": "MTU 1320 · 25s"
   },
   {
     "id": "qbit",
     "name": "qBittorrent",
     "role": "Torrent Client (VPN Only)",
     "status": "healthy",
-    "detail": "Connected Â· 355 DHT nodes Â· 1Ã— auto-move enabled",
+    "detail": "Connected · 355 DHT nodes · 1× auto-move enabled",
     "metric": "27.2 MB/s"
   },
   {
@@ -3813,7 +3813,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Jellyfin Engine",
     "role": "NVENC Transcoding & Library DB",
     "status": "healthy",
-    "detail": "v12.4.0 Â· 4 libraries Â· 0 errors",
+    "detail": "v12.4.0 · 4 libraries · 0 errors",
     "metric": "NVENC Ready"
   },
   {
@@ -3829,7 +3829,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Sonarr",
     "role": "Anime & TV Automation",
     "status": "healthy",
-    "detail": "[Anime] 1080p & [TV] 1080p Â· Jellyfin naming",
+    "detail": "[Anime] 1080p & [TV] 1080p · Jellyfin naming",
     "metric": "2 active"
   },
   {
@@ -3837,7 +3837,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Radarr",
     "role": "Movies & Anime Movies",
     "status": "healthy",
-    "detail": "[Movies] 1080p & [Anime] 1080p Â· auto-route",
+    "detail": "[Movies] 1080p & [Anime] 1080p · auto-route",
     "metric": "4 movies"
   },
   {
@@ -3845,7 +3845,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Bazarr",
     "role": "Automatic English Subtitles",
     "status": "healthy",
-    "detail": "6 free providers Â· skips embedded .ass subs",
+    "detail": "6 free providers · skips embedded .ass subs",
     "metric": "SignalR Live"
   },
   {
@@ -3853,7 +3853,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "MPV + Syncplay Bridge",
     "role": "Direct Local Playback & IPC Sync",
     "status": "healthy",
-    "detail": "ModernZ mpv.exe Â· Tailscale Syncplay room ready",
+    "detail": "ModernZ mpv.exe · Tailscale Syncplay room ready",
     "metric": "IPC Active"
   }
 ];
