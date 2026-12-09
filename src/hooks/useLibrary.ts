@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { libraryApi } from '../api/libraryApi';
 import { INITIAL_MEDIA, MOCK_RELEASES, MOCK_SCHEDULE } from '../data/mockData';
 import { MediaItem, ReleaseCandidate, ScheduleEvent, UserAccount } from '../types';
 import { NotifyFn } from './useToasts';
@@ -10,62 +11,65 @@ interface UseLibraryOptions {
 }
 
 export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryOptions) {
-  const [items, setItems] = useState<MediaItem[]>(INITIAL_MEDIA);
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [loading, setLoading] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>(MOCK_SCHEDULE);
 
-  // Simulated download progress ticker (replaced by WebSocket qBit/Arr stream in Phase 2)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const completed: { title: string; sizeGB: number }[] = [];
-
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.libraryStatus !== 'downloading') return item;
-          const speed = Math.max(
-            14.2,
-            Math.min(34.5, (item.downloadSpeedMBs || 22.4) + (Math.random() * 3.4 - 1.5))
-          );
-          const nextPct = Math.min(100, (item.downloadProgress || 0) + 1.8);
-          if (nextPct >= 100) {
-            const finalSize = item.sizeGB || (item.category === 'anime' ? 12.4 : 6.8);
-            completed.push({ title: item.title, sizeGB: finalSize });
-            return {
-              ...item,
-              libraryStatus: 'ready',
-              inWatchlist: true,
-              sizeGB: finalSize,
-              downloadProgress: undefined,
-              downloadSpeedMBs: undefined,
-              downloadEtaMin: undefined,
-              downloadSeeds: undefined,
-              downloadRelease: undefined,
-              episodes: item.episodes?.map((ep) => ({
-                ...ep,
-                downloaded: true,
-                subtitles: ep.subtitles || item.subtitleLabel || 'EN ASS',
-              })),
-            };
-          }
-          const remainingRatio = (100 - nextPct) / 100;
-          const estSizeMB = (item.sizeGB || 10) * 1024;
-          const etaMin = Math.max(1, Math.round((estSizeMB * remainingRatio) / (speed * 60)));
-          return {
-            ...item,
-            downloadProgress: nextPct,
-            downloadSpeedMBs: Number(speed.toFixed(1)),
-            downloadEtaMin: etaMin,
-          };
-        })
+  const refreshLibrary = useCallback(async () => {
+    if (!currentUser) {
+      setItems([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { items: liveItems } = await libraryApi.getLibrary();
+      // Keep mock discover suggestions available until PR #8 wires live Seerr/TMDB Discover
+      const liveKeys = new Set(
+        liveItems.filter((i) => i.tmdbId > 0).map((i) => `${i.category}:${i.tmdbId}`)
       );
+      const discoverPool = INITIAL_MEDIA.filter(
+        (m) => !liveKeys.has(`${m.category}:${m.tmdbId}`)
+      ).map((m) => ({ ...m, libraryStatus: 'discover' as const, inWatchlist: false }));
 
-      completed.forEach((c) => {
-        adjustFreeSpace(-c.sizeGB);
-        notify(`${c.title} Installed`, 'Imported to Jellyfin · Ready to watch', 'success');
-      });
-    }, 2200);
+      setItems([...liveItems, ...discoverPool]);
+    } catch (err) {
+      notify(
+        'Could not load Jellyfin library',
+        err instanceof Error ? err.message : 'Check Jellyfin connection',
+        'warning'
+      );
+      setItems(INITIAL_MEDIA);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser, notify]);
 
-    return () => clearInterval(timer);
-  }, [notify, adjustFreeSpace]);
+  useEffect(() => {
+    void refreshLibrary();
+  }, [refreshLibrary]);
+
+  // Lazily hydrate real Jellyfin episodes & storage size when opening an item
+  const loadItemDetail = useCallback(async (item: MediaItem) => {
+    if (!item.jellyfinId) return;
+    try {
+      const detail = await libraryApi.getItemDetail(item.jellyfinId);
+      setItems((prev) =>
+        prev.map((m) =>
+          m.id === item.id
+            ? {
+                ...m,
+                episodes: detail.episodes.length > 0 ? detail.episodes : m.episodes,
+                seasonsCount: detail.seasonsCount ?? m.seasonsCount,
+                episodesCount: detail.episodesCount ?? m.episodesCount,
+                sizeGB: detail.sizeGB ?? m.sizeGB,
+              }
+            : m
+        )
+      );
+    } catch {
+      // Keep existing metadata if detail call fails
+    }
+  }, []);
 
   const activeDownloadsCount = useMemo(
     () => items.filter((i) => i.libraryStatus === 'downloading').length,
@@ -98,28 +102,14 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
   };
 
   const quickDownloadOrRequest = (item: MediaItem) => {
-    if (currentUser && currentUser.role !== 'admin' && !currentUser.autoApproveRequests) {
-      notify(
-        `Requested: ${item.title}`,
-        'Sent to Admin for download approval',
-        'success'
-      );
-      return;
-    }
+    if (!currentUser || currentUser.role !== 'admin') return;
     const pool = item.category === 'anime' ? MOCK_RELEASES.anime : MOCK_RELEASES.movie;
     const best = pool.find((r) => r.recommended) || pool[0];
     startReleaseDownload(item, best);
   };
 
   const downloadSeason = (item: MediaItem, seasonNum: number) => {
-    if (currentUser && currentUser.role !== 'admin' && !currentUser.autoApproveRequests) {
-      notify(
-        `Requested Season ${seasonNum}`,
-        `${item.title} · Sent to Admin for approval`,
-        'success'
-      );
-      return;
-    }
+    if (!currentUser || currentUser.role !== 'admin') return;
     const estSeasonGB = item.category === 'anime' ? 9.4 : 11.8;
     setItems((prev) =>
       prev.map((m) => {
@@ -263,24 +253,38 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
     notify('Bazarr Subtitles Synced', `${item.title} · Saved .en.srt & synced`, 'success');
   };
 
-  const toggleInCatalog = (item: MediaItem) => {
+  const toggleInCatalog = async (item: MediaItem) => {
     const nextInCatalog = !item.inWatchlist;
-    setItems((prev) =>
-      prev.map((m) => {
-        if (m.id !== item.id) return m;
-        const nextStatus =
-          m.libraryStatus === 'ready' || m.libraryStatus === 'downloading'
-            ? m.libraryStatus
-            : nextInCatalog
-            ? 'saved'
-            : 'discover';
-        return { ...m, inWatchlist: nextInCatalog, libraryStatus: nextStatus };
-      })
-    );
-    notify(
-      nextInCatalog ? 'Added to Library (Not Installed)' : 'Removed from Library',
-      item.title
-    );
+    try {
+      if (nextInCatalog) {
+        await libraryApi.addToCatalog(item);
+      } else {
+        await libraryApi.removeFromCatalog(item.id);
+      }
+      setItems((prev) =>
+        prev.map((m) => {
+          if (m.id !== item.id) return m;
+          const nextStatus =
+            m.libraryStatus === 'ready' || m.libraryStatus === 'downloading'
+              ? m.libraryStatus
+              : nextInCatalog
+              ? 'saved'
+              : 'discover';
+          return { ...m, inWatchlist: nextInCatalog, libraryStatus: nextStatus };
+        })
+      );
+      notify(
+        nextInCatalog ? 'Added to Library (Not Installed)' : 'Removed from Library',
+        item.title,
+        'success'
+      );
+    } catch (err) {
+      notify(
+        'Catalog update failed',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+    }
   };
 
   const boostActiveDownloadSpeeds = () => {
@@ -301,8 +305,11 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
 
   return {
     items,
+    loading,
     schedule,
     activeDownloadsCount,
+    refreshLibrary,
+    loadItemDetail,
     startReleaseDownload,
     quickDownloadOrRequest,
     downloadSeason,
