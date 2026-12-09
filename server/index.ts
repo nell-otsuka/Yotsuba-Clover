@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { loadConfig, ServerConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
+import { createAniListRoutes } from './routes/anilistRoutes.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createDiscoverRoutes } from './routes/discoverRoutes.js';
 import { createDownloadsRoutes } from './routes/downloadsRoutes.js';
@@ -13,11 +15,13 @@ import { createPlaybackRoutes } from './routes/playbackRoutes.js';
 import { createScheduleRoutes } from './routes/scheduleRoutes.js';
 import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
+import { AniListClient } from './services/anilistClient.js';
 import { ArrClient } from './services/arrClient.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
 import { SeerrClient } from './services/seerrClient.js';
 import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
+import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { SystemService } from './services/systemService.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { SessionStore } from './store/sessionStore.js';
@@ -32,6 +36,7 @@ export function createApp(config: ServerConfig) {
   const keyLoader = new ServiceKeyLoader(config.homeserverRoot);
   const qbit = new QbitClient(config.qbitUrl);
   const seerr = new SeerrClient(config.seerrUrl, keyLoader);
+  const anilist = new AniListClient();
   const arr = new ArrClient(
     {
       sonarr: config.sonarrUrl,
@@ -77,6 +82,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin }));
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use('/api/system', createSystemRoutes({ system, jellyfin, arr, requireAdmin }));
+  app.use('/api/anilist', createAniListRoutes({ anilist, profiles, requireAuth }));
 
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');
@@ -88,7 +94,7 @@ export function createApp(config: ServerConfig) {
     });
   }
 
-  return app;
+  return { app, sessions };
 }
 
 const isMain =
@@ -97,8 +103,10 @@ const isMain =
 
 if (isMain) {
   const config = loadConfig();
-  const app = createApp(config);
-  app.listen(config.port, config.host, () => {
+  const { app, sessions } = createApp(config);
+  const server = http.createServer(app);
+  attachSyncplayBridge(server, sessions);
+  server.listen(config.port, config.host, () => {
     console.log(`[mieru-server] listening on http://${config.host}:${config.port}`);
     console.log(`[mieru-server] Jellyfin upstream: ${config.jellyfinUrl}`);
   });

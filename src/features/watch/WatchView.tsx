@@ -11,6 +11,7 @@ import {
   Subtitles,
   Users,
 } from 'lucide-react';
+import { anilistApi } from '../../api/anilistApi';
 import {
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
@@ -91,6 +92,7 @@ export function WatchView({
   const externalMenuRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const autoSkippedRef = useRef(false);
+  const scrobbledKeyRef = useRef<string | null>(null);
 
   useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
 
@@ -186,7 +188,69 @@ export function WatchView({
     onKeyboardSeek: triggerSeek,
   });
 
-  const sync = useSyncplay(currentUser, onNotify);
+  const syncFileName = currentEpisode
+    ? `${item.title} - ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
+    : item.title;
+
+  const sync = useSyncplay({
+    currentUser,
+    fileName: syncFileName,
+    durationSec,
+    notify: onNotify,
+    onRemoteState: (remote) => {
+      if (remote.doSeek || Math.abs(remote.position - player.currentTime) > 2.5) {
+        player.setCurrentTime(remote.position);
+        triggerSeek(remote.position);
+      }
+      player.setIsPlaying(!remote.paused);
+    },
+  });
+
+  // Automatic AniList scrobbling when anime crosses user's threshold
+  useEffect(() => {
+    if (
+      item.category !== 'anime' ||
+      !currentUser.anilistConnected ||
+      !currentUser.anilistAutoSync ||
+      durationSec <= 60
+    ) {
+      return;
+    }
+    const pct = (player.currentTime / durationSec) * 100;
+    const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
+    if (pct >= currentUser.anilistThresholdPct && scrobbledKeyRef.current !== scrobbleKey) {
+      scrobbledKeyRef.current = scrobbleKey;
+      void anilistApi
+        .scrobble({
+          title: item.title,
+          episodeNumber: currentEpisode?.number || 1,
+          isMovie: item.format === 'anime-movie',
+        })
+        .then((res) => {
+          if (res.ok && res.result) {
+            onNotify(
+              'AniList Updated',
+              `${res.result.title} · Ep ${res.result.progress} (${res.result.status})`,
+              'success'
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [
+    item.id,
+    item.category,
+    item.title,
+    item.format,
+    currentUser.anilistConnected,
+    currentUser.anilistAutoSync,
+    currentUser.anilistThresholdPct,
+    durationSec,
+    player.currentTime,
+    playingSeason,
+    currentEpisode?.number,
+    onNotify,
+  ]);
 
   const { prev: prevEpObj, next: nextEpObj } = useMemo(
     () => getAdjacentDownloadedEpisodes(item.episodes, playingSeason, epNum),
@@ -211,10 +275,10 @@ export function WatchView({
       player.setCurrentTime(sec);
       triggerSeek(sec);
       if (sync.connected) {
-        sync.pushSystem(`${currentUser.displayName} seeked to ${formatTime(sec)}`);
+        sync.sendState(sec, !player.isPlaying, true);
       }
     },
-    [player, triggerSeek, sync, currentUser.displayName]
+    [player, triggerSeek, sync]
   );
 
   // Auto-skip intro if user enabled it
@@ -244,11 +308,9 @@ export function WatchView({
     const next = !player.isPlaying;
     player.setIsPlaying(next);
     if (sync.connected) {
-      sync.pushSystem(
-        `${currentUser.displayName} ${next ? 'unpaused' : 'paused'} at ${formatTime(player.currentTime)}`
-      );
+      sync.sendState(player.currentTime, !next, false);
     }
-  }, [player, sync, currentUser.displayName]);
+  }, [player, sync]);
 
   // Build real track options for PlayerMenus when playbackInfo is loaded
   const subOptions: TrackOption[] | undefined = useMemo(() => {
@@ -629,12 +691,14 @@ export function WatchView({
               <SyncplayPanel
                 currentUser={currentUser}
                 connected={sync.connected}
+                connecting={sync.connecting}
                 isReady={sync.isReady}
+                peers={sync.peers}
                 messages={sync.messages}
                 upNextItems={upNextItems}
                 showUpNext={!hasEpisodes}
                 onToggleConnect={sync.toggleConnect}
-                onToggleReady={() => sync.setIsReady((r) => !r)}
+                onToggleReady={sync.toggleReady}
                 onSendMessage={sync.sendMessage}
                 onOpenItem={onOpenItem}
                 onWatchItem={onWatchItem}
