@@ -1,0 +1,51 @@
+import { EpisodeItem } from '../types';
+
+export interface SeasonGroup {
+  seasonNum: number;
+  episodes: EpisodeItem[];
+  total: number;
+  downloadedCount: number;
+  allReady: boolean;
+  partial: boolean;
+}
+
+export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
+  if (!episodes || episodes.length === 0) return [];
+  const map = new Map<number, EpisodeItem[]>();
+
+  episodes.forEach((ep) => {
+    const s = ep.season || 1;
+    if (!map.has(s)) map.set(s, []);
+    map.get(s)!.push(ep);
+  });
+
+  return Array.from(map.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([seasonNum, eps]) => {
+      const downloadedCount = eps.filter((e) => e.downloaded).length;
+      return {
+        seasonNum,
+        episodes: eps,
+        total: eps.length,
+        downloadedCount,
+        allReady: downloadedCount === eps.length && eps.length > 0,
+        partial: downloadedCount > 0 && downloadedCount < eps.length,
+      };
+    });
+}
+
+export function getAdjacentDownloadedEpisodes(
+  episodes: EpisodeItem[] | undefined,
+  season: number,
+  epNumber: number
+): { prev: EpisodeItem | null; next: EpisodeItem | null } {
+  const ordered = (episodes || []).filter((e) => e.downloaded);
+  const idx = ordered.findIndex(
+    (e) => (e.season || 1) === season && e.number === epNumber
+  );
+  if (idx < 0) return { prev: null, next: null };
+  return {
+    prev: idx > 0 ? ordered[idx - 1] : null,
+    next: idx < ordered.length - 1 ? ordered[idx + 1] : null,
+  };
+}
