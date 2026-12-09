@@ -10,6 +10,7 @@ export interface CastMember {
 }
 
 export interface EpisodeItem {
+  jellyfinEpisodeId?: string;
   season?: number;
   number: number;
   title: string;
@@ -37,6 +38,7 @@ export interface ReleaseCandidate {
 
 export interface MediaItem {
   id: string;
+  jellyfinId?: string;
   tmdbId: number;
   category: CategoryTab;
   format: MediaFormat;

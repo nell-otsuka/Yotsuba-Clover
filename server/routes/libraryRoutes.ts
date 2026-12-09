@@ -1,0 +1,309 @@
+import { RequestHandler, Router } from 'express';
+import { AuthenticatedRequest } from '../middleware/auth.js';
+import {
+  JellyfinClient,
+  JellyfinItemDto,
+  JellyfinViewDto,
+} from '../services/jellyfinClient.js';
+import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
+import { CategoryTab } from '../types.js';
+
+interface LibraryRoutesDeps {
+  jellyfin: JellyfinClient;
+  catalog: CatalogStore;
+  requireAuth: RequestHandler;
+  requireAdmin: RequestHandler;
+}
+
+const TICKS_PER_MINUTE = 600_000_000;
+
+function classifyView(view: JellyfinViewDto): {
+  category: CategoryTab;
+  defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
+} | null {
+  const n = view.Name.toLowerCase();
+  if (n.includes('anime') && (n.includes('movie') || n.includes('film'))) {
+    return { category: 'anime', defaultFormat: 'anime-movie' };
+  }
+  if (n.includes('anime')) {
+    return { category: 'anime', defaultFormat: 'anime-series' };
+  }
+  if (n.includes('movie') || n.includes('film') || view.CollectionType === 'movies') {
+    return { category: 'movies', defaultFormat: 'movie' };
+  }
+  if (n.includes('tv') || n.includes('show') || n.includes('series') || view.CollectionType === 'tvshows') {
+    return { category: 'tv', defaultFormat: 'tv' };
+  }
+  return null;
+}
+
+function mapJellyfinItem(
+  item: JellyfinItemDto,
+  category: CategoryTab,
+  defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv',
+  resumeBySeriesId: Map<string, JellyfinItemDto>
+) {
+  const format =
+    category === 'anime'
+      ? item.Type === 'Movie'
+        ? 'anime-movie'
+        : 'anime-series'
+      : item.Type === 'Movie'
+      ? 'movie'
+      : defaultFormat;
+
+  const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
+  const runtimeMin = item.RunTimeTicks
+    ? Math.max(1, Math.round(item.RunTimeTicks / TICKS_PER_MINUTE))
+    : format === 'movie' || format === 'anime-movie'
+    ? 110
+    : 24;
+
+  const primarySource = item.MediaSources?.[0];
+  const sizeGB = primarySource?.Size
+    ? Number((primarySource.Size / 1024 ** 3).toFixed(1))
+    : undefined;
+
+  const resumeEp = resumeBySeriesId.get(item.Id);
+  const posTicks = resumeEp
+    ? resumeEp.UserData?.PlaybackPositionTicks
+    : item.UserData?.PlaybackPositionTicks;
+  const resumeMinutes =
+    posTicks && posTicks > TICKS_PER_MINUTE
+      ? Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE))
+      : undefined;
+
+  const hasBackdrop = Boolean(item.BackdropImageTags && item.BackdropImageTags.length > 0);
+  const poster = `/api/library/image/${encodeURIComponent(item.Id)}/Primary?w=500`;
+  const backdrop = hasBackdrop
+    ? `/api/library/image/${encodeURIComponent(item.Id)}/Backdrop?w=1280`
+    : poster;
+
+  const cast = (item.People || [])
+    .filter((p) => p.Type === 'Actor' || !p.Type)
+    .slice(0, 12)
+    .map((p) => ({
+      name: p.Name,
+      character: p.Role || '',
+      profile:
+        p.Id && p.PrimaryImageTag
+          ? `/api/library/image/${encodeURIComponent(p.Id)}/Primary?w=200`
+          : null,
+    }));
+
+  return {
+    id: `jf-${item.Id}`,
+    jellyfinId: item.Id,
+    tmdbId,
+    category,
+    format,
+    title: item.Name,
+    originalTitle: item.OriginalTitle,
+    year: String(item.ProductionYear || item.PremiereDate?.slice(0, 4) || ''),
+    rating: Number((item.CommunityRating || 0).toFixed(1)),
+    poster,
+    backdrop,
+    overview: item.Overview || 'No synopsis available yet.',
+    genres: item.Genres && item.Genres.length > 0 ? item.Genres : ['General'],
+    runtimeMin,
+    episodesCount: item.Type === 'Series' ? item.RecursiveItemCount || undefined : undefined,
+    seasonsCount: item.Type === 'Series' ? item.ChildCount || 1 : undefined,
+    releaseStatus: item.Status || 'Released',
+    studio: item.Studios?.[0]?.Name || 'Unknown Studio',
+    libraryStatus: 'ready' as const,
+    inWatchlist: true,
+    sizeGB,
+    resumeMinutes,
+    resumeSeason: resumeEp?.ParentIndexNumber || undefined,
+    resumeEpisode: resumeEp?.IndexNumber || undefined,
+    cast,
+  };
+}
+
+function mapCatalogEntry(entry: CatalogMediaEntry) {
+  return {
+    ...entry,
+    libraryStatus: 'saved' as const,
+    inWatchlist: true,
+    cast: [],
+  };
+}
+
+export function createLibraryRoutes({
+  jellyfin,
+  catalog,
+  requireAuth,
+  requireAdmin,
+}: LibraryRoutesDeps): Router {
+  const router = Router();
+
+  // Image proxy to Jellyfin (supports Primary, Backdrop, Thumb)
+  router.get('/image/:itemId/:imageType', async (req, res) => {
+    const maxWidth = Math.min(1920, Math.max(120, Number(req.query.w) || 800));
+    try {
+      const upstream = await jellyfin.fetchItemImage(
+        req.params.itemId,
+        req.params.imageType,
+        maxWidth
+      );
+      if (!upstream.ok) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      res.status(404).end();
+    }
+  });
+
+  // Unified live library: merges real Jellyfin libraries + shared Not Installed catalog
+  router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    try {
+      const [views, resumeItems] = await Promise.all([
+        jellyfin.getUserViews(session.userId, session.jellyfinToken),
+        jellyfin.getResumeItems(session.userId, session.jellyfinToken),
+      ]);
+
+      const resumeBySeries = new Map<string, JellyfinItemDto>();
+      for (const ep of resumeItems) {
+        if (ep.SeriesId && !resumeBySeries.has(ep.SeriesId)) {
+          resumeBySeries.set(ep.SeriesId, ep);
+        }
+      }
+
+      const installedItems = [];
+      const installedTmdbKeys = new Set<string>();
+
+      for (const view of views) {
+        const mapped = classifyView(view);
+        if (!mapped) continue;
+        const jfItems = await jellyfin.getLibraryItems(
+          session.userId,
+          session.jellyfinToken,
+          view.Id
+        );
+        for (const jfItem of jfItems) {
+          const item = mapJellyfinItem(
+            jfItem,
+            mapped.category,
+            mapped.defaultFormat,
+            resumeBySeries
+          );
+          installedItems.push(item);
+          if (item.tmdbId > 0) {
+            installedTmdbKeys.add(`${item.category}:${item.tmdbId}`);
+          }
+        }
+      }
+
+      // Append Not Installed shared catalog titles not already installed in Jellyfin
+      const catalogOnly = catalog
+        .list()
+        .filter((e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`))
+        .map(mapCatalogEntry);
+
+      res.json({
+        items: [...installedItems, ...catalogOnly],
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load Jellyfin library';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Load full real episodes + storage size for a Jellyfin series or movie
+  router.get('/:jellyfinId/detail', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const jellyfinId = String(req.params.jellyfinId);
+    try {
+      const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
+      if (jfItem.Type !== 'Series') {
+        res.json({ episodes: [], sizeGB: jfItem.MediaSources?.[0]?.Size ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1)) : undefined });
+        return;
+      }
+
+      const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
+      let totalBytes = 0;
+
+      const episodes = eps.map((ep) => {
+        const src = ep.MediaSources?.[0];
+        if (src?.Size) totalBytes += src.Size;
+        const durationMin = ep.RunTimeTicks
+          ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
+          : 24;
+        const posTicks = ep.UserData?.PlaybackPositionTicks || 0;
+        const progressPct =
+          !ep.UserData?.Played && ep.RunTimeTicks && posTicks > 0
+            ? Math.min(95, Math.round((posTicks / ep.RunTimeTicks) * 100))
+            : undefined;
+        const hasSub = src?.MediaStreams?.some((s) => s.Type === 'Subtitle');
+        const subCodec = src?.MediaStreams?.find((s) => s.Type === 'Subtitle')?.Codec;
+
+        return {
+          jellyfinEpisodeId: ep.Id,
+          season: ep.ParentIndexNumber || 1,
+          number: ep.IndexNumber || 1,
+          title: ep.Name || `Episode ${ep.IndexNumber || 1}`,
+          overview: ep.Overview || '',
+          durationMin,
+          airDate: ep.PremiereDate?.slice(0, 10) || '',
+          still: `/api/library/image/${encodeURIComponent(ep.Id)}/Primary?w=600`,
+          downloaded: true,
+          watched: Boolean(ep.UserData?.Played),
+          progressPct,
+          subtitles: hasSub ? `EN ${(subCodec || 'SUB').toUpperCase()}` : undefined,
+        };
+      });
+
+      const seasonSet = new Set(episodes.map((e) => e.season));
+      res.json({
+        episodes,
+        seasonsCount: Math.max(1, seasonSet.size),
+        episodesCount: episodes.length,
+        sizeGB: totalBytes > 0 ? Number((totalBytes / 1024 ** 3).toFixed(1)) : undefined,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load item detail';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Admin: add a Not Installed (0 MB) title to the shared server catalog
+  router.post('/catalog', requireAdmin, (req, res) => {
+    const body = req.body as Partial<CatalogMediaEntry>;
+    if (!body.id || !body.title || !body.category || !body.format) {
+      res.status(400).json({ error: 'Missing required catalog item fields' });
+      return;
+    }
+    const saved = catalog.upsert({
+      id: body.id,
+      tmdbId: Number(body.tmdbId || 0),
+      category: body.category,
+      format: body.format,
+      title: body.title,
+      year: body.year || '',
+      rating: Number(body.rating || 0),
+      poster: body.poster || '',
+      backdrop: body.backdrop || body.poster || '',
+      overview: body.overview || '',
+      genres: Array.isArray(body.genres) ? body.genres : ['General'],
+      runtimeMin: Number(body.runtimeMin || 24),
+      episodesCount: body.episodesCount,
+      seasonsCount: body.seasonsCount,
+      releaseStatus: body.releaseStatus || 'Released',
+      studio: body.studio || 'Unknown',
+    });
+    res.status(201).json({ item: mapCatalogEntry(saved) });
+  });
+
+  // Admin: remove a Not Installed title from the shared catalog
+  router.delete('/catalog/:id', requireAdmin, (req, res) => {
+    catalog.remove(String(req.params.id));
+    res.json({ ok: true });
+  });
+
+  return router;
+}

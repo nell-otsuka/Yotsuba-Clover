@@ -8,11 +8,80 @@ export interface JellyfinAuthResult {
   User: JellyfinUserDto;
 }
 
+export interface JellyfinViewDto {
+  Id: string;
+  Name: string;
+  CollectionType?: string;
+}
+
+export interface JellyfinPersonDto {
+  Name: string;
+  Role?: string;
+  Id?: string;
+  PrimaryImageTag?: string;
+  Type?: string;
+}
+
+export interface JellyfinMediaStreamDto {
+  Type: 'Video' | 'Audio' | 'Subtitle' | string;
+  Language?: string;
+  Codec?: string;
+  DisplayTitle?: string;
+  Index: number;
+  IsDefault?: boolean;
+  IsExternal?: boolean;
+}
+
+export interface JellyfinMediaSourceDto {
+  Id: string;
+  Path?: string;
+  Size?: number;
+  Container?: string;
+  RunTimeTicks?: number;
+  MediaStreams?: JellyfinMediaStreamDto[];
+}
+
+export interface JellyfinItemDto {
+  Id: string;
+  Name: string;
+  OriginalTitle?: string;
+  Type: 'Movie' | 'Series' | 'Episode' | 'Season' | string;
+  ProductionYear?: number;
+  PremiereDate?: string;
+  CommunityRating?: number;
+  Overview?: string;
+  Genres?: string[];
+  RunTimeTicks?: number;
+  ChildCount?: number;
+  RecursiveItemCount?: number;
+  Status?: string;
+  Studios?: { Name: string }[];
+  ProviderIds?: Record<string, string>;
+  People?: JellyfinPersonDto[];
+  MediaSources?: JellyfinMediaSourceDto[];
+  ParentIndexNumber?: number;
+  IndexNumber?: number;
+  SeriesId?: string;
+  SeriesName?: string;
+  ImageTags?: Record<string, string>;
+  BackdropImageTags?: string[];
+  UserData?: {
+    PlaybackPositionTicks?: number;
+    Played?: boolean;
+    PlayedPercentage?: number;
+    UnplayedItemCount?: number;
+  };
+}
+
 export class JellyfinClient {
   constructor(private readonly baseUrl: string) {}
 
   private authHeader(token?: string): string {
     return token ? `${CLIENT_HEADER_BASE}, Token="${token}"` : CLIENT_HEADER_BASE;
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
   }
 
   async getPublicUsers(): Promise<JellyfinUserDto[]> {
@@ -33,7 +102,10 @@ export class JellyfinClient {
       body: JSON.stringify({ Username: username, Pw: password }),
     });
     if (!res.ok) {
-      const msg = res.status === 401 ? 'Invalid username or password' : `Jellyfin auth error (${res.status})`;
+      const msg =
+        res.status === 401
+          ? 'Invalid username or password'
+          : `Jellyfin auth error (${res.status})`;
       throw new Error(msg);
     }
     return (await res.json()) as JellyfinAuthResult;
@@ -117,7 +189,98 @@ export class JellyfinClient {
   }
 
   async fetchAvatarStream(userId: string): Promise<Response> {
-    return fetch(`${this.baseUrl}/Users/${encodeURIComponent(userId)}/Images/Primary?maxWidth=256&quality=90`);
+    return fetch(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Images/Primary?maxWidth=256&quality=90`
+    );
+  }
+
+  async getUserViews(userId: string, token: string): Promise<JellyfinViewDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Views`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to load Jellyfin views (${res.status})`);
+    const data = (await res.json()) as { Items?: JellyfinViewDto[] };
+    return data.Items || [];
+  }
+
+  async getLibraryItems(
+    userId: string,
+    token: string,
+    parentId: string
+  ): Promise<JellyfinItemDto[]> {
+    const params = new URLSearchParams({
+      ParentId: parentId,
+      IncludeItemTypes: 'Movie,Series',
+      Recursive: 'true',
+      Fields: 'Overview,Genres,Studios,ProviderIds,People,MediaSources,ChildCount,RecursiveItemCount,Status,OriginalTitle',
+      SortBy: 'DateCreated,SortName',
+      SortOrder: 'Descending',
+    });
+    const res = await fetch(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to load library items (${res.status})`);
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    return data.Items || [];
+  }
+
+  async getItem(userId: string, token: string, itemId: string): Promise<JellyfinItemDto> {
+    const res = await fetch(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to load item (${res.status})`);
+    return (await res.json()) as JellyfinItemDto;
+  }
+
+  async getSeriesEpisodes(
+    userId: string,
+    token: string,
+    seriesId: string
+  ): Promise<JellyfinItemDto[]> {
+    const params = new URLSearchParams({
+      UserId: userId,
+      Fields: 'Overview,MediaSources,PremiereDate',
+    });
+    const res = await fetch(
+      `${this.baseUrl}/Shows/${encodeURIComponent(seriesId)}/Episodes?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to load episodes (${res.status})`);
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    return data.Items || [];
+  }
+
+  async getResumeItems(userId: string, token: string): Promise<JellyfinItemDto[]> {
+    const params = new URLSearchParams({
+      Limit: '12',
+      MediaTypes: 'Video',
+      Fields: 'Overview,MediaSources',
+    });
+    const res = await fetch(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/Resume?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    return data.Items || [];
+  }
+
+  async fetchItemImage(itemId: string, imageType: string, maxWidth = 800): Promise<Response> {
+    const safeType = ['Primary', 'Backdrop', 'Thumb'].includes(imageType) ? imageType : 'Primary';
+    return fetch(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${safeType}?maxWidth=${maxWidth}&quality=90`
+    );
+  }
+
+  async refreshLibrary(token: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/Library/Refresh`, {
+      method: 'POST',
+      headers: { Authorization: this.authHeader(token) },
+    });
+    if (!res.ok) throw new Error(`Jellyfin scan failed (${res.status})`);
   }
 
   async ping(): Promise<boolean> {

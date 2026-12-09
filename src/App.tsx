@@ -113,6 +113,7 @@ export default function App() {
   const openItem = (item: MediaItem) => {
     setWatching(null);
     setSelectedId(item.id);
+    void library.loadItemDetail(item);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -158,6 +159,7 @@ export default function App() {
       return;
     }
     setSelectedId(item.id);
+    void library.loadItemDetail(item);
     setWatching({
       itemId: item.id,
       epNumber: epNumber || item.resumeEpisode,
@@ -259,7 +261,7 @@ export default function App() {
               onCancelDownload={library.cancelDownload}
               onFreeSpace={library.freeSpace}
               onFetchSubtitles={library.fetchSubtitles}
-              onToggleInCatalog={library.toggleInCatalog}
+              onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
             />
           ) : isCategoryTab(activeTab) ? (
             <CategoryHome

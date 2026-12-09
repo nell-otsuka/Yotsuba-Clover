@@ -6,8 +6,10 @@ import { loadConfig, ServerConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createHealthRoutes } from './routes/healthRoutes.js';
+import { createLibraryRoutes } from './routes/libraryRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
+import { CatalogStore } from './store/catalogStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
 
@@ -18,6 +20,7 @@ export function createApp(config: ServerConfig) {
 
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
   const sessions = new SessionStore(config.dataDir);
+  const catalog = new CatalogStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
     syncplayRoom: config.syncplayRoom,
@@ -29,6 +32,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/health', createHealthRoutes(jellyfin));
   app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
   app.use('/api/users', createUserRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
+  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, requireAuth, requireAdmin }));
 
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');
