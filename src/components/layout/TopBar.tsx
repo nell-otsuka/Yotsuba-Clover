@@ -37,7 +37,7 @@ export function TopBar({
   const isAdmin = currentUser.role === 'admin';
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#08080b]/85 px-6 backdrop-blur-xl">
+    <header className="sticky top-0 z-[38] flex h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#08080b]/85 px-6 backdrop-blur-xl">
       <div className="min-w-[120px]">
         <span className="font-display text-base font-bold tracking-tight text-white">
           {TAB_TITLES[activeTab]}
