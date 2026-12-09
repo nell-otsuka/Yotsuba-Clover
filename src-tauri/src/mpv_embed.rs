@@ -10,16 +10,16 @@ use tauri::{AppHandle, Emitter};
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Foundation::{HWND, POINT};
 #[cfg(windows)]
-use windows_sys::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateSolidBrush};
 #[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 #[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetClientRect, RegisterClassW, SetWindowPos, ShowWindow,
-    CS_HREDRAW, CS_VREDRAW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    SW_HIDE, SW_SHOWNA, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, IsIconic, RegisterClassW, SetWindowPos,
+    ShowWindow, CS_HREDRAW, CS_VREDRAW, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNA,
+    WNDCLASSW, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 #[cfg(windows)]
@@ -29,10 +29,10 @@ const DEFAULT_MPV_PATH: &str = r"C:\Tools\MPV\mpv.exe";
 
 pub struct MpvManager {
     parent_hwnd: isize,
-    backdrop_hwnd: isize,
     mpv_hwnd: isize,
+    last_bounds: Option<(i32, i32, i32, i32)>,
     child: Option<Child>,
-    ipc_writer: Option<File>,
+    cmd_writer: Option<File>,
     pipe_path: String,
     visible: bool,
 }
@@ -41,10 +41,10 @@ impl Default for MpvManager {
     fn default() -> Self {
         Self {
             parent_hwnd: 0,
-            backdrop_hwnd: 0,
             mpv_hwnd: 0,
+            last_bounds: None,
             child: None,
-            ipc_writer: None,
+            cmd_writer: None,
             pipe_path: format!(r"\\.\pipe\mieru-mpv-{}", std::process::id()),
             visible: false,
         }
@@ -57,9 +57,9 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-unsafe fn register_bg_class(class_name: &str, color_ref: u32) {
+unsafe fn register_mpv_window_class() {
     let hinstance = GetModuleHandleW(std::ptr::null());
-    let name_w = wide(class_name);
+    let name_w = wide("MieruMpvSurface");
     let wc = WNDCLASSW {
         style: CS_HREDRAW | CS_VREDRAW,
         lpfnWndProc: Some(DefWindowProcW),
@@ -68,7 +68,7 @@ unsafe fn register_bg_class(class_name: &str, color_ref: u32) {
         hInstance: hinstance,
         hIcon: std::ptr::null_mut(),
         hCursor: std::ptr::null_mut(),
-        hbrBackground: CreateSolidBrush(color_ref),
+        hbrBackground: CreateSolidBrush(0x0000_0000),
         lpszMenuName: std::ptr::null(),
         lpszClassName: name_w.as_ptr(),
     };
@@ -84,74 +84,26 @@ impl MpvManager {
         self.parent_hwnd = parent_hwnd;
 
         unsafe {
-            let parent = parent_hwnd as HWND;
+            register_mpv_window_class();
             let hinstance = GetModuleHandleW(std::ptr::null());
+            let class_w = wide("MieruMpvSurface");
 
-            // Layer 0: pure #08080b obsidian backdrop (Win32 COLORREF is 0x00BBGGRR -> 0x000B0808)
-            register_bg_class("MieruObsidianBackdrop", 0x000B_0808);
-            register_bg_class("MieruMpvHost", 0x0000_0000);
-
-            let mut rect = RECT {
-                left: 0,
-                top: 0,
-                right: 1280,
-                bottom: 720,
-            };
-            GetClientRect(parent, &mut rect);
-
-            let bg_class = wide("MieruObsidianBackdrop");
-            let bg_hwnd = CreateWindowExW(
-                0,
-                bg_class.as_ptr(),
-                std::ptr::null(),
-                WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
-                0,
-                0,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-                parent,
-                std::ptr::null_mut(),
-                hinstance,
-                std::ptr::null(),
-            );
-
-            let mpv_class = wide("MieruMpvHost");
+            // Borderless, no-taskbar top-level popup window positioned strictly behind the main
+            // Tauri window in DWM's Z-order so DirectComposition transparent cutout reveals it.
             let mpv_hwnd = CreateWindowExW(
-                0,
-                mpv_class.as_ptr(),
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                class_w.as_ptr(),
                 std::ptr::null(),
-                WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+                WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
                 0,
                 0,
                 1,
                 1,
-                parent,
+                std::ptr::null_mut(),
                 std::ptr::null_mut(),
                 hinstance,
                 std::ptr::null(),
             );
-
-            // Place mpv host directly behind WebView2, and obsidian backdrop at the very bottom
-            SetWindowPos(
-                mpv_hwnd,
-                HWND_BOTTOM,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-            SetWindowPos(
-                bg_hwnd,
-                HWND_BOTTOM,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-
-            self.backdrop_hwnd = bg_hwnd as isize;
             self.mpv_hwnd = mpv_hwnd as isize;
         }
     }
@@ -160,84 +112,75 @@ impl MpvManager {
     pub fn attach_parent(&mut self, _parent_hwnd: isize) {}
 
     #[cfg(windows)]
-    pub fn sync_backdrop_size(&self) {
-        if self.parent_hwnd == 0 || self.backdrop_hwnd == 0 {
+    fn apply_bounds_internal(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        if self.parent_hwnd == 0 || self.mpv_hwnd == 0 {
             return;
         }
         unsafe {
-            let mut rect = RECT {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            };
-            if GetClientRect(self.parent_hwnd as HWND, &mut rect) != 0 {
-                SetWindowPos(
-                    self.backdrop_hwnd as HWND,
-                    HWND_BOTTOM,
-                    0,
-                    0,
-                    rect.right - rect.left,
-                    rect.bottom - rect.top,
-                    SWP_NOACTIVATE,
-                );
+            let parent = self.parent_hwnd as HWND;
+            let mpv_win = self.mpv_hwnd as HWND;
+
+            if IsIconic(parent) != 0 {
+                ShowWindow(mpv_win, SW_HIDE);
+                return;
             }
-        }
-    }
 
-    #[cfg(not(windows))]
-    pub fn sync_backdrop_size(&self) {}
+            let mut origin = POINT { x: 0, y: 0 };
+            if ClientToScreen(parent, &mut origin) == 0 {
+                return;
+            }
 
-    #[cfg(windows)]
-    pub fn set_bounds(&mut self, x: i32, y: i32, width: i32, height: i32) {
-        if self.mpv_hwnd == 0 {
-            return;
-        }
-        self.sync_backdrop_size();
-        let w = width.max(1);
-        let h = height.max(1);
-        unsafe {
+            let screen_x = origin.x + x;
+            let screen_y = origin.y + y;
+            let w = width.max(1);
+            let h = height.max(1);
+
+            // Passing `parent` as hWndInsertAfter locks mpv_win immediately BEHIND main Tauri window
             SetWindowPos(
-                self.mpv_hwnd as HWND,
-                HWND_BOTTOM,
-                x,
-                y,
+                mpv_win,
+                parent,
+                screen_x,
+                screen_y,
                 w,
                 h,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
-            if self.backdrop_hwnd != 0 {
-                SetWindowPos(
-                    self.backdrop_hwnd as HWND,
-                    HWND_BOTTOM,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
-            ShowWindow(self.mpv_hwnd as HWND, SW_SHOWNA);
+            ShowWindow(mpv_win, SW_SHOWNA);
         }
-        self.visible = true;
     }
 
-    #[cfg(not(windows))]
-    pub fn set_bounds(&mut self, _x: i32, _y: i32, _width: i32, _height: i32) {}
+    pub fn set_bounds(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.last_bounds = Some((x, y, width, height));
+        self.visible = true;
+        #[cfg(windows)]
+        self.apply_bounds_internal(x, y, width, height);
+    }
+
+    pub fn sync_position(&mut self) {
+        if !self.visible {
+            return;
+        }
+        if let Some((x, y, w, h)) = self.last_bounds {
+            #[cfg(windows)]
+            self.apply_bounds_internal(x, y, w, h);
+        }
+    }
 
     #[cfg(windows)]
     pub fn hide(&mut self) {
+        self.visible = false;
+        self.last_bounds = None;
         if self.mpv_hwnd != 0 {
             unsafe {
                 ShowWindow(self.mpv_hwnd as HWND, SW_HIDE);
             }
         }
-        self.visible = false;
     }
 
     #[cfg(not(windows))]
     pub fn hide(&mut self) {
         self.visible = false;
+        self.last_bounds = None;
     }
 
     fn resolve_mpv_exe(custom_path: Option<&str>) -> String {
@@ -253,26 +196,43 @@ impl MpvManager {
         "mpv.exe".to_string()
     }
 
+    fn open_pipe_with_retry(&self, timeout_ms: u64) -> Result<File, String> {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            match OpenOptions::new().read(true).write(true).open(&self.pipe_path) {
+                Ok(f) => return Ok(f),
+                Err(_) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+                Err(e) => {
+                    return Err(format!("Timed out connecting to mpv IPC pipe: {e}"));
+                }
+            }
+        }
+    }
+
     pub fn ensure_started(
         &mut self,
         app: &AppHandle,
         custom_mpv_path: Option<&str>,
     ) -> Result<(), String> {
-        if self.ipc_writer.is_some() {
+        if self.cmd_writer.is_some() {
             if let Some(child) = self.child.as_mut() {
                 if child.try_wait().ok().flatten().is_none() {
                     return Ok(());
                 }
             }
+            self.cmd_writer = None;
         }
 
         if self.mpv_hwnd == 0 {
-            return Err("MPV host window not attached".to_string());
+            return Err("MPV surface window not initialized".to_string());
         }
 
         let mpv_exe = Self::resolve_mpv_exe(custom_mpv_path);
         let mut cmd = Command::new(&mpv_exe);
         cmd.args([
+            "--no-config",
             &format!("--wid={}", self.mpv_hwnd),
             &format!("--input-ipc-server={}", self.pipe_path),
             "--vo=gpu-next",
@@ -299,29 +259,11 @@ impl MpvManager {
 
         let child = cmd
             .spawn()
-            .map_err(|e| format!("Failed to spawn mpv ({mpv_exe}): {e}"))?;
+            .map_err(|e| format!("Failed to launch mpv ({mpv_exe}): {e}"))?;
         self.child = Some(child);
 
-        // Wait up to 3.5s for mpv's Named Pipe IPC server to come online
-        let deadline = Instant::now() + Duration::from_millis(3500);
-        let pipe_file = loop {
-            match OpenOptions::new().read(true).write(true).open(&self.pipe_path) {
-                Ok(f) => break f,
-                Err(_) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(40));
-                }
-                Err(e) => {
-                    return Err(format!("Timed out connecting to mpv IPC pipe: {e}"));
-                }
-            }
-        };
-
-        let reader_file = pipe_file
-            .try_clone()
-            .map_err(|e| format!("Failed to clone mpv IPC handle: {e}"))?;
-        self.ipc_writer = Some(pipe_file);
-
-        // Subscribe to real-time playback properties
+        // Connection #1: Dedicated event reader pipe (avoids Windows sync Named Pipe R/W deadlock)
+        let mut event_pipe = self.open_pipe_with_retry(4000)?;
         let observed = [
             (1, "time-pos"),
             (2, "duration"),
@@ -329,16 +271,19 @@ impl MpvManager {
             (4, "eof-reached"),
             (5, "core-idle"),
             (6, "demuxer-cache-duration"),
-            (7, "track-list"),
         ];
         for (id, prop) in observed {
-            let _ = self.send_json(&json!({ "command": ["observe_property", id, prop] }));
+            let line = format!(
+                "{}\n",
+                json!({ "command": ["observe_property", id, prop] })
+            );
+            let _ = event_pipe.write_all(line.as_bytes());
         }
+        let _ = event_pipe.flush();
 
-        // Background event reader thread -> emits `mpv://event` to Tauri WebView
         let app_handle = app.clone();
         std::thread::spawn(move || {
-            let reader = BufReader::new(reader_file);
+            let reader = BufReader::new(event_pipe);
             for line in reader.lines().map_while(Result::ok) {
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
@@ -350,11 +295,15 @@ impl MpvManager {
             }
         });
 
+        // Connection #2: Dedicated command writer pipe
+        let cmd_pipe = self.open_pipe_with_retry(2000)?;
+        self.cmd_writer = Some(cmd_pipe);
+
         Ok(())
     }
 
     pub fn send_json(&mut self, payload: &Value) -> Result<(), String> {
-        let Some(writer) = self.ipc_writer.as_mut() else {
+        let Some(writer) = self.cmd_writer.as_mut() else {
             return Err("mpv IPC not connected".to_string());
         };
         let mut line = serde_json::to_string(payload).map_err(|e| e.to_string())?;
@@ -367,12 +316,19 @@ impl MpvManager {
 
     pub fn shutdown(&mut self) {
         let _ = self.send_json(&json!({ "command": ["quit"] }));
-        self.ipc_writer = None;
+        self.cmd_writer = None;
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
         self.hide();
+        #[cfg(windows)]
+        if self.mpv_hwnd != 0 {
+            unsafe {
+                DestroyWindow(self.mpv_hwnd as HWND);
+            }
+            self.mpv_hwnd = 0;
+        }
     }
 }
 

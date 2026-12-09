@@ -169,7 +169,13 @@ export function TauriMpvViewport({
       .catch((err) => {
         if (!cancelled) {
           setBuffering(false);
-          onStreamError(err instanceof Error ? err.message : 'Embedded mpv failed to start');
+          const msg =
+            err instanceof Error
+              ? err.message
+              : typeof err === 'string'
+              ? err
+              : 'Embedded mpv failed to start';
+          onStreamError(msg);
         }
       });
 

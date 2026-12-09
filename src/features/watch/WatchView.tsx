@@ -450,15 +450,19 @@ export function WatchView({
             ref={playerRef}
             onClick={() => setOpenMenu(null)}
             className={`group w-full overflow-hidden border border-white/[0.12] ${
-              isTauriRuntime() ? 'bg-transparent' : 'bg-black'
-            } shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
+              isTauriRuntime()
+                ? player.lightsOff
+                  ? 'bg-transparent shadow-[0_0_0_200vmax_#000000]'
+                  : 'bg-transparent shadow-[0_0_0_200vmax_#08080b]'
+                : 'bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)]'
+            } select-none ${
               player.isFullscreen
                 ? isTauriRuntime()
                   ? 'fixed inset-0 z-[55] h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : player.theaterMode
-                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
-                : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
+                ? 'relative z-[5] h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
+                : 'relative z-[5] aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
             <VideoViewport
@@ -579,7 +583,7 @@ export function WatchView({
           </div>
 
           {/* Compact Info + Lights Off / Prev-Next Bar */}
-          <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3">
+          <div className="glass-panel relative z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <img
                 src={item.poster}
@@ -649,7 +653,7 @@ export function WatchView({
 
         {/* Right Sidebar */}
         {!player.theaterMode && (
-          <aside className="glass-panel flex h-[540px] xl:h-[620px] flex-col overflow-hidden rounded-2xl">
+          <aside className="glass-panel relative z-10 flex h-[540px] xl:h-[620px] flex-col overflow-hidden rounded-2xl">
             <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
               {hasEpisodes && (
                 <button

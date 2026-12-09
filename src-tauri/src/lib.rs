@@ -23,6 +23,7 @@ fn mpv_load(
 ) -> Result<(), String> {
     let mut mpv = state.mpv.lock().map_err(|_| "Lock poisoned".to_string())?;
     mpv.ensure_started(&app, mpv_path.as_deref())?;
+    mpv.sync_position();
 
     if let Some(v) = volume {
         let _ = mpv.send_json(&json!({ "command": ["set_property", "volume", v] }));
@@ -44,7 +45,7 @@ fn mpv_load(
             "command": ["set_property", "start", "none"]
         }));
     }
-    let _ = mpv.send_json(&json!({ "command": ["loadfile", url, "replace"] }));
+    mpv.send_json(&json!({ "command": ["loadfile", url, "replace"] }))?;
     let _ = mpv.send_json(&json!({ "command": ["set_property", "pause", false] }));
     Ok(())
 }
@@ -77,10 +78,8 @@ fn mpv_hide(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 pub fn run() {
-    // Eliminate white flash before WebView2 initializes
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
 
-    // Ensure local Mieru Stream Node server is running on :5175
     server_launcher::ensure_local_server();
 
     tauri::Builder::default()
@@ -101,9 +100,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             let state = window.state::<AppState>();
             match event {
-                WindowEvent::Resized(_) => {
-                    if let Ok(mpv) = state.mpv.lock() {
-                        mpv.sync_backdrop_size();
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
+                    if let Ok(mut mpv) = state.mpv.lock() {
+                        mpv.sync_position();
                     }
                 }
                 WindowEvent::Destroyed => {
