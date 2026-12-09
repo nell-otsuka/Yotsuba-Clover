@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -6,22 +6,29 @@ import {
   ExternalLink,
   Lightbulb,
   MoreHorizontal,
-  Play,
   Sparkles,
   Star,
   Subtitles,
   Users,
 } from 'lucide-react';
+import {
+  pickPreferredAudioIndex,
+  pickPreferredSubtitleIndex,
+  playbackApi,
+  PlaybackInfo,
+  resolvePlayableJellyfinId,
+} from '../../api/playbackApi';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { usePlayer } from '../../hooks/usePlayer';
+import { PLAYBACK_SPEEDS, usePlayer } from '../../hooks/usePlayer';
 import { useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode, formatTime } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { PlayerControls } from './PlayerControls';
-import { PlayerPopoverId } from './PlayerMenus';
+import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayPanel } from './SyncplayPanel';
+import { VideoViewport } from './VideoViewport';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
 
 interface WatchViewProps {
@@ -72,9 +79,18 @@ export function WatchView({
   );
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
 
+  const [playbackInfo, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
+  const [loadingStream, setLoadingStream] = useState(false);
+  const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
+  const [bufferedPct, setBufferedPct] = useState<number>(0);
+  const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
+  const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
+  const [seekRequest, setSeekRequest] = useState<{ sec: number; nonce: number } | null>(null);
+
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
+  const autoSkippedRef = useRef(false);
 
   useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
 
@@ -85,7 +101,14 @@ export function WatchView({
     setBrowsingSeason(nextSeason);
     setEpNum(nextEp);
     setRailTab(item.episodes?.length ? 'episodes' : 'syncplay');
-  }, [item.id, item.resumeSeason, item.resumeEpisode, item.episodes?.length, initialSeason, initialEpisode]);
+  }, [
+    item.id,
+    item.resumeSeason,
+    item.resumeEpisode,
+    item.episodes?.length,
+    initialSeason,
+    initialEpisode,
+  ]);
 
   const currentEpisode = useMemo(
     () =>
@@ -94,18 +117,73 @@ export function WatchView({
     [item.episodes, playingSeason, epNum]
   );
 
-  const durationSec = (currentEpisode?.durationMin || item.runtimeMin || 24) * 60;
-  const startSec =
-    item.resumeMinutes && (!hasEpisodes || epNum === item.resumeEpisode)
-      ? Math.min(durationSec - 30, item.resumeMinutes * 60)
-      : 92;
+  const playableJellyfinId = useMemo(
+    () => resolvePlayableJellyfinId(item, currentEpisode?.number, playingSeason),
+    [item, currentEpisode?.number, playingSeason]
+  );
+
+  // Load real Jellyfin stream metadata + audio/subtitle tracks
+  useEffect(() => {
+    autoSkippedRef.current = false;
+    setLiveDurationSec(null);
+    setBufferedPct(0);
+
+    if (!playableJellyfinId) {
+      setPlaybackInfo(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingStream(true);
+    playbackApi
+      .getInfo(playableJellyfinId)
+      .then((info) => {
+        if (cancelled) return;
+        setPlaybackInfo(info);
+        if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
+        setSelectedAudioIdx(
+          pickPreferredAudioIndex(
+            info.audioTracks,
+            currentUser.preferredAudio,
+            item.category === 'anime'
+          )
+        );
+        setSelectedSubIdx(
+          pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPlaybackInfo(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStream(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [playableJellyfinId, currentUser.preferredAudio, currentUser.preferredSubs, item.category]);
+
+  const durationSec =
+    liveDurationSec || (currentEpisode?.durationMin || item.runtimeMin || 24) * 60;
+  const startSec = playbackInfo
+    ? playbackInfo.resumeSec
+    : item.resumeMinutes && (!hasEpisodes || epNum === item.resumeEpisode)
+    ? Math.min(durationSec - 30, item.resumeMinutes * 60)
+    : 0;
+
+  const triggerSeek = useCallback((sec: number) => {
+    setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1 }));
+  }, []);
 
   const player = usePlayer({
     item,
     currentUser,
     durationSec,
     initialTimeSec: startSec,
+    isLiveVideo: Boolean(playbackInfo),
     playerRef,
+    onKeyboardSeek: triggerSeek,
   });
 
   const sync = useSyncplay(currentUser, onNotify);
@@ -120,22 +198,49 @@ export function WatchView({
     [allItems, item]
   );
 
-  const introStart = 85;
-  const introEnd = 175;
-  const inIntro = player.currentTime >= introStart && player.currentTime <= introEnd;
+  const introStart = playbackInfo?.intro?.startSec;
+  const introEnd = playbackInfo?.intro?.endSec;
+  const inIntro =
+    introStart !== undefined &&
+    introEnd !== undefined &&
+    player.currentTime >= introStart &&
+    player.currentTime <= introEnd;
 
-  const selectEpisode = (nextEp: number, nextSeason = playingSeason) => {
-    setPlayingSeason(nextSeason);
-    setBrowsingSeason(nextSeason);
-    setEpNum(nextEp);
-    player.setCurrentTime(0);
-    player.setIsPlaying(true);
-    if (sync.connected) {
-      sync.pushSystem(`Switched to ${formatEpisodeCode(nextEp, nextSeason, isMultiSeason)}`);
+  const handleSeek = useCallback(
+    (sec: number) => {
+      player.setCurrentTime(sec);
+      triggerSeek(sec);
+      if (sync.connected) {
+        sync.pushSystem(`${currentUser.displayName} seeked to ${formatTime(sec)}`);
+      }
+    },
+    [player, triggerSeek, sync, currentUser.displayName]
+  );
+
+  // Auto-skip intro if user enabled it
+  useEffect(() => {
+    if (inIntro && player.autoSkipIntro && !autoSkippedRef.current && introEnd !== undefined) {
+      autoSkippedRef.current = true;
+      handleSeek(introEnd + 1);
+      onNotify('Skipped Intro', `Jumped to ${formatTime(introEnd + 1)}`);
     }
-  };
+  }, [inIntro, player.autoSkipIntro, introEnd, handleSeek, onNotify]);
 
-  const handleTogglePlay = () => {
+  const selectEpisode = useCallback(
+    (nextEp: number, nextSeason = playingSeason) => {
+      setPlayingSeason(nextSeason);
+      setBrowsingSeason(nextSeason);
+      setEpNum(nextEp);
+      player.setCurrentTime(0);
+      player.setIsPlaying(true);
+      if (sync.connected) {
+        sync.pushSystem(`Switched to ${formatEpisodeCode(nextEp, nextSeason, isMultiSeason)}`);
+      }
+    },
+    [playingSeason, player, sync, isMultiSeason]
+  );
+
+  const handleTogglePlay = useCallback(() => {
     const next = !player.isPlaying;
     player.setIsPlaying(next);
     if (sync.connected) {
@@ -143,14 +248,46 @@ export function WatchView({
         `${currentUser.displayName} ${next ? 'unpaused' : 'paused'} at ${formatTime(player.currentTime)}`
       );
     }
-  };
+  }, [player, sync, currentUser.displayName]);
 
-  const handleSeek = (sec: number) => {
-    player.setCurrentTime(sec);
-    if (sync.connected) {
-      sync.pushSystem(`${currentUser.displayName} seeked to ${formatTime(sec)}`);
-    }
-  };
+  // Build real track options for PlayerMenus when playbackInfo is loaded
+  const subOptions: TrackOption[] | undefined = useMemo(() => {
+    if (!playbackInfo) return undefined;
+    return [
+      ...playbackInfo.subtitleTracks.map((t) => ({
+        id: String(t.index),
+        label: t.label,
+        shortLabel: `${(t.language || 'SUB').slice(0, 2).toUpperCase()} ${t.codec.toUpperCase()}`,
+      })),
+      { id: 'off', label: 'Off', shortLabel: 'Off' },
+    ];
+  }, [playbackInfo]);
+
+  const audioOptions: TrackOption[] | undefined = useMemo(() => {
+    if (!playbackInfo || playbackInfo.audioTracks.length === 0) return undefined;
+    return playbackInfo.audioTracks.map((t) => ({
+      id: String(t.index),
+      label: t.label,
+      shortLabel: (t.language || 'AUD').slice(0, 2).toUpperCase(),
+    }));
+  }, [playbackInfo]);
+
+  const selectedSubtitleObj = useMemo(() => {
+    if (!playbackInfo || selectedSubIdx === null) return null;
+    return playbackInfo.subtitleTracks.find((t) => t.index === selectedSubIdx) || null;
+  }, [playbackInfo, selectedSubIdx]);
+
+  const activeSubId = playbackInfo
+    ? selectedSubIdx === null
+      ? 'off'
+      : String(selectedSubIdx)
+    : player.subTrack;
+
+  const activeAudioId = playbackInfo
+    ? selectedAudioIdx !== undefined
+      ? String(selectedAudioIdx)
+      : String(playbackInfo.audioTracks[0]?.index ?? '')
+    : player.audioTrack;
 
   return (
     <div className="relative flex flex-col gap-5 pb-16">
@@ -256,62 +393,61 @@ export function WatchView({
                 : 'aspect-video max-h-[calc(100vh-180px)]'
             }`}
           >
-            <img
-              src={currentEpisode?.still || item.backdrop}
-              alt={item.title}
-              className={`h-full w-full transition-all duration-500 ${
-                player.theaterMode || player.isFullscreen ? 'object-contain' : 'object-cover'
-              } ${player.isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
+            <VideoViewport
+              playbackInfo={playbackInfo}
+              loadingStream={loadingStream}
+              fallbackImage={currentEpisode?.still || item.backdrop}
+              title={item.title}
+              isPlaying={player.isPlaying}
+              volume={player.volume}
+              muted={player.muted}
+              playbackRate={PLAYBACK_SPEEDS[player.speedIdx]}
+              theaterMode={player.theaterMode}
+              isFullscreen={player.isFullscreen}
+              selectedAudioIndex={selectedAudioIdx}
+              selectedSubtitle={selectedSubtitleObj}
+              seekRequest={seekRequest}
+              onTogglePlay={handleTogglePlay}
+              onTimeUpdate={player.setCurrentTime}
+              onDurationChange={setLiveDurationSec}
+              onBufferedChange={setBufferedPct}
+              onPlayingStateChange={player.setIsPlaying}
+              onEnded={() => {
+                if (player.autoNext && nextEpObj) {
+                  selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+                } else {
+                  player.setIsPlaying(false);
+                }
+              }}
+              onStreamError={(msg) => onNotify('Playback Notice', msg)}
             />
 
+            {/* Hover top bar */}
             <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent px-5 pb-8 pt-4 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
               <div className="flex items-center gap-2 text-xs text-zinc-200">
                 <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-md">
-                  DIRECT PLAY · 1080p
+                  {playbackInfo ? 'JELLYFIN STREAM' : 'PREVIEW'}
                 </span>
                 <span className="text-zinc-300">
-                  {currentEpisode ? `${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)} · ${currentEpisode.title}` : item.title}
+                  {currentEpisode
+                    ? `${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)} · ${currentEpisode.title}`
+                    : item.title}
                 </span>
               </div>
               {sync.connected && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-black/70 px-2.5 py-1 text-[11px] font-medium text-emerald-300 backdrop-blur-md">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                  Synced · 2 in room
+                  Synced · {currentUser.syncplayRoom}
                 </span>
               )}
             </div>
 
-            <button
-              onClick={handleTogglePlay}
-              aria-label={player.isPlaying ? 'Pause' : 'Play'}
-              className="absolute inset-0 flex items-center justify-center"
-            >
-              {!player.isPlaying && (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
-                  <Play className="ml-1 h-7 w-7 fill-current" />
-                </div>
-              )}
-            </button>
-
-            {player.subTrack !== 'Off' && (
-              <div className="pointer-events-none absolute inset-x-6 bottom-24 flex justify-center">
-                <span
-                  className="rounded-md bg-black/55 px-3.5 py-1 text-center text-sm font-medium tracking-wide text-white shadow-lg sm:text-base"
-                  style={{ textShadow: '0 2px 6px rgba(0,0,0,0.95)' }}
-                >
-                  {currentEpisode
-                    ? `“${currentEpisode.title}” — ${player.subTrack.includes('ASS') ? 'Styled ASS Subtitles Active' : 'English SRT Subtitles Active'}`
-                    : '“Direct local playback with crisp subtitles enabled.”'}
-                </span>
-              </div>
-            )}
-
-            {inIntro && (
+            {inIntro && introEnd !== undefined && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleSeek(introEnd + 2);
-                  onNotify('Skipped Intro', `Jumped to ${formatTime(introEnd + 2)}`);
+                  handleSeek(introEnd + 1);
+                  onNotify('Skipped Intro', `Jumped to ${formatTime(introEnd + 1)}`);
                 }}
                 className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-all hover:bg-white hover:text-black"
               >
@@ -325,12 +461,15 @@ export function WatchView({
               isPlaying={player.isPlaying}
               currentTime={player.currentTime}
               durationSec={durationSec}
+              bufferedPct={playbackInfo ? bufferedPct : undefined}
               introStart={introStart}
               introEnd={introEnd}
               volume={player.volume}
               muted={player.muted}
-              subTrack={player.subTrack}
-              audioTrack={player.audioTrack}
+              subOptions={subOptions}
+              audioOptions={audioOptions}
+              subTrack={activeSubId}
+              audioTrack={activeAudioId}
               speedIdx={player.speedIdx}
               autoPlay={player.autoPlay}
               autoSkipIntro={player.autoSkipIntro}
@@ -341,11 +480,25 @@ export function WatchView({
               onToggleMenu={setOpenMenu}
               onTogglePlay={handleTogglePlay}
               onSeekSec={handleSeek}
-              onSkipDelta={(d) => handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))}
+              onSkipDelta={(d) =>
+                handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
+              }
               onToggleMute={() => player.setMuted((m) => !m)}
               onChangeVolume={player.setVolumeSafe}
-              onSelectSub={player.setSubTrack}
-              onSelectAudio={player.setAudioTrack}
+              onSelectSub={(id) => {
+                if (playbackInfo) {
+                  setSelectedSubIdx(id === 'off' ? null : Number(id));
+                } else {
+                  player.setSubTrack(id);
+                }
+              }}
+              onSelectAudio={(id) => {
+                if (playbackInfo) {
+                  setSelectedAudioIdx(Number(id));
+                } else {
+                  player.setAudioTrack(id);
+                }
+              }}
               onSelectSpeedIdx={player.setSpeedIdx}
               onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
               onToggleAutoSkipIntro={() => player.setAutoSkipIntro((v) => !v)}
@@ -355,7 +508,7 @@ export function WatchView({
             />
           </div>
 
-          {/* Single Compact Info + Lights Off / Prev-Next Bar */}
+          {/* Compact Info + Lights Off / Prev-Next Bar */}
           <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <img
@@ -400,7 +553,9 @@ export function WatchView({
                 <>
                   <button
                     disabled={!prevEpObj}
-                    onClick={() => prevEpObj && selectEpisode(prevEpObj.number, prevEpObj.season || 1)}
+                    onClick={() =>
+                      prevEpObj && selectEpisode(prevEpObj.number, prevEpObj.season || 1)
+                    }
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 disabled:opacity-35 hover:bg-white/10"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -408,7 +563,9 @@ export function WatchView({
                   </button>
                   <button
                     disabled={!nextEpObj}
-                    onClick={() => nextEpObj && selectEpisode(nextEpObj.number, nextEpObj.season || 1)}
+                    onClick={() =>
+                      nextEpObj && selectEpisode(nextEpObj.number, nextEpObj.season || 1)
+                    }
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 disabled:opacity-35 hover:bg-white/10"
                   >
                     Next

@@ -7,6 +7,7 @@ import { createAuthMiddleware } from './middleware/auth.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createHealthRoutes } from './routes/healthRoutes.js';
 import { createLibraryRoutes } from './routes/libraryRoutes.js';
+import { createPlaybackRoutes } from './routes/playbackRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { CatalogStore } from './store/catalogStore.js';
@@ -33,6 +34,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
   app.use('/api/users', createUserRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, requireAuth, requireAdmin }));
+  app.use('/api/playback', createPlaybackRoutes({ jellyfin, profiles, requireAuth }));
 
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');
