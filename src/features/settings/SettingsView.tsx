@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react';
+import { Link2, PlayCircle, Server, Shield, User, Users } from 'lucide-react';
+import { NotifyFn } from '../../hooks/useToasts';
+import { UserAccount } from '../../types';
+import { AniListSection } from './AniListSection';
+import { PlaybackSection } from './PlaybackSection';
+import { ProfileSection } from './ProfileSection';
+import { ServerAdminSection } from './ServerAdminSection';
+import { SyncplaySection } from './SyncplaySection';
+import { UsersAdminSection } from './UsersAdminSection';
+
+export type SettingsSectionId =
+  | 'profile'
+  | 'playback'
+  | 'syncplay'
+  | 'anilist'
+  | 'users'
+  | 'server';
+
+interface SettingsViewProps {
+  currentUser: UserAccount;
+  accounts: UserAccount[];
+  initialSection?: SettingsSectionId;
+  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onAddUser: (username: string, displayName: string, role: 'admin' | 'member') => void;
+  onDeleteUser: (userId: string) => void;
+  onNotify: NotifyFn;
+}
+
+const NAV_ITEMS: {
+  id: SettingsSectionId;
+  label: string;
+  icon: typeof User;
+  adminOnly?: boolean;
+}[] = [
+  { id: 'profile', label: 'Profile & Appearance', icon: User },
+  { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
+  { id: 'syncplay', label: 'Syncplay & External', icon: Users },
+  { id: 'anilist', label: 'AniList Tracking', icon: Link2 },
+  { id: 'users', label: 'Users & Permissions', icon: Shield, adminOnly: true },
+  { id: 'server', label: 'Server & Quality', icon: Server, adminOnly: true },
+];
+
+export function SettingsView({
+  currentUser,
+  accounts,
+  initialSection = 'profile',
+  onUpdateUser,
+  onAddUser,
+  onDeleteUser,
+  onNotify,
+}: SettingsViewProps) {
+  const isAdmin = currentUser.role === 'admin';
+  const [section, setSection] = useState<SettingsSectionId>(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
+
+  const activeSection: SettingsSectionId =
+    !isAdmin && (section === 'users' || section === 'server') ? 'profile' : section;
+
+  return (
+    <div className="grid grid-cols-1 gap-6 pb-16 lg:grid-cols-[230px_1fr]">
+      <aside className="flex flex-col gap-1">
+        <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+          Preferences
+        </div>
+        {NAV_ITEMS.filter((n) => !n.adminOnly).map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setSection(item.id)}
+              className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-medium transition-all ${
+                active
+                  ? 'bg-accent text-accent-fg font-semibold'
+                  : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {item.label}
+            </button>
+          );
+        })}
+
+        {isAdmin && (
+          <>
+            <div className="mt-4 px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+              Admin
+            </div>
+            {NAV_ITEMS.filter((n) => n.adminOnly).map((item) => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setSection(item.id)}
+                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-medium transition-all ${
+                    active
+                      ? 'bg-accent text-accent-fg font-semibold'
+                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </>
+        )}
+      </aside>
+
+      <div className="flex max-w-3xl flex-col gap-5">
+        {activeSection === 'profile' && (
+          <ProfileSection
+            currentUser={currentUser}
+            onUpdateUser={onUpdateUser}
+            onNotify={onNotify}
+          />
+        )}
+        {activeSection === 'playback' && (
+          <PlaybackSection currentUser={currentUser} onUpdateUser={onUpdateUser} />
+        )}
+        {activeSection === 'syncplay' && (
+          <SyncplaySection currentUser={currentUser} onUpdateUser={onUpdateUser} />
+        )}
+        {activeSection === 'anilist' && (
+          <AniListSection
+            currentUser={currentUser}
+            onUpdateUser={onUpdateUser}
+            onNotify={onNotify}
+          />
+        )}
+        {activeSection === 'users' && isAdmin && (
+          <UsersAdminSection
+            accounts={accounts}
+            onUpdateUser={onUpdateUser}
+            onAddUser={onAddUser}
+            onDeleteUser={onDeleteUser}
+          />
+        )}
+        {activeSection === 'server' && isAdmin && <ServerAdminSection onNotify={onNotify} />}
+      </div>
+    </div>
+  );
+}

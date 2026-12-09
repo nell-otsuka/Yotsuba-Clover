@@ -1,0 +1,204 @@
+import { RefObject } from 'react';
+import {
+  Maximize,
+  Minimize,
+  PanelRightClose,
+  PanelRightOpen,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { SliderBar } from '../../components/ui/SliderBar';
+import { formatTime } from '../../utils/format';
+import { PlayerMenus, PlayerPopoverId } from './PlayerMenus';
+
+interface PlayerControlsProps {
+  menusRef: RefObject<HTMLDivElement | null>;
+  isPlaying: boolean;
+  currentTime: number;
+  durationSec: number;
+  introStart: number;
+  introEnd: number;
+  volume: number;
+  muted: boolean;
+  subTrack: string;
+  audioTrack: string;
+  speedIdx: number;
+  autoPlay: boolean;
+  autoSkipIntro: boolean;
+  autoNext: boolean;
+  theaterMode: boolean;
+  isFullscreen: boolean;
+  openMenu: PlayerPopoverId;
+  onToggleMenu: (id: PlayerPopoverId) => void;
+  onTogglePlay: () => void;
+  onSeekSec: (sec: number) => void;
+  onSkipDelta: (delta: number) => void;
+  onToggleMute: () => void;
+  onChangeVolume: (vol: number) => void;
+  onSelectSub: (t: string) => void;
+  onSelectAudio: (t: string) => void;
+  onSelectSpeedIdx: (idx: number) => void;
+  onToggleAutoPlay: () => void;
+  onToggleAutoSkipIntro: () => void;
+  onToggleAutoNext: () => void;
+  onToggleTheater: () => void;
+  onToggleFullscreen: () => void;
+}
+
+export function PlayerControls({
+  menusRef,
+  isPlaying,
+  currentTime,
+  durationSec,
+  introStart,
+  introEnd,
+  volume,
+  muted,
+  subTrack,
+  audioTrack,
+  speedIdx,
+  autoPlay,
+  autoSkipIntro,
+  autoNext,
+  theaterMode,
+  isFullscreen,
+  openMenu,
+  onToggleMenu,
+  onTogglePlay,
+  onSeekSec,
+  onSkipDelta,
+  onToggleMute,
+  onChangeVolume,
+  onSelectSub,
+  onSelectAudio,
+  onSelectSpeedIdx,
+  onToggleAutoPlay,
+  onToggleAutoSkipIntro,
+  onToggleAutoNext,
+  onToggleTheater,
+  onToggleFullscreen,
+}: PlayerControlsProps) {
+  const progressPct = Math.min(100, (currentTime / Math.max(1, durationSec)) * 100);
+  const bufferedPct = Math.min(100, progressPct + 16);
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10"
+    >
+      <SliderBar
+        ariaLabel="Seek playback"
+        valuePct={progressPct}
+        bufferedPct={bufferedPct}
+        highlightRange={{
+          startPct: (introStart / durationSec) * 100,
+          widthPct: ((introEnd - introStart) / durationSec) * 100,
+        }}
+        onChangePct={(pct) => onSeekSec((pct / 100) * durationSec)}
+        formatTooltip={(pct) => formatTime((pct / 100) * durationSec)}
+      />
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <button
+            onClick={onTogglePlay}
+            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15"
+          >
+            {isPlaying ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
+            )}
+          </button>
+
+          <button
+            onClick={() => onSkipDelta(-10)}
+            title="Back 10s (←)"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+
+          <button
+            onClick={() => onSkipDelta(10)}
+            title="Forward 10s (→)"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <RotateCw className="h-4 w-4" />
+          </button>
+
+          <div className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10">
+            <button
+              onClick={onToggleMute}
+              title="Mute / Unmute (M)"
+              className="text-zinc-200 hover:text-white"
+            >
+              {muted || volume === 0 ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </button>
+            <SliderBar
+              ariaLabel="Volume"
+              size="sm"
+              className="w-18 sm:w-22"
+              valuePct={muted ? 0 : volume}
+              onChangePct={(pct) => onChangeVolume(pct)}
+            />
+          </div>
+
+          <span className="ml-1 font-mono text-xs text-zinc-300">
+            <span className="text-white">{formatTime(currentTime)}</span>
+            <span className="mx-1 text-zinc-500">/</span>
+            {formatTime(durationSec)}
+          </span>
+        </div>
+
+        <div ref={menusRef} className="relative flex items-center gap-1">
+          <PlayerMenus
+            openMenu={openMenu}
+            onToggleMenu={onToggleMenu}
+            subTrack={subTrack}
+            onSelectSub={onSelectSub}
+            audioTrack={audioTrack}
+            onSelectAudio={onSelectAudio}
+            speedIdx={speedIdx}
+            onSelectSpeedIdx={onSelectSpeedIdx}
+            autoPlay={autoPlay}
+            onToggleAutoPlay={onToggleAutoPlay}
+            autoSkipIntro={autoSkipIntro}
+            onToggleAutoSkipIntro={onToggleAutoSkipIntro}
+            autoNext={autoNext}
+            onToggleAutoNext={onToggleAutoNext}
+          />
+
+          <button
+            onClick={onToggleTheater}
+            title={theaterMode ? 'Show Sidebar (T)' : 'Theater Mode (T)'}
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white xl:flex"
+          >
+            {theaterMode ? (
+              <PanelRightOpen className="h-4 w-4" />
+            ) : (
+              <PanelRightClose className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            onClick={onToggleFullscreen}
+            title="Fullscreen (F)"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
+          >
+            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
