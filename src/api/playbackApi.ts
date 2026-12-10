@@ -34,6 +34,7 @@ export interface PlaybackInfo {
   audioTracks: PlaybackAudioTrack[];
   subtitleTracks: PlaybackSubtitleTrack[];
   intro: { startSec: number; endSec: number } | null;
+  outro: { startSec: number; endSec: number } | null;
 }
 
 const DIRECT_VIDEO_CODECS = new Set(['h264', 'avc', 'hevc', 'h265', 'vp9', 'av1']);

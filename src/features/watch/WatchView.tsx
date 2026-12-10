@@ -270,6 +270,15 @@ export function WatchView({
     player.currentTime >= introStart &&
     player.currentTime <= introEnd;
 
+  const outroStart = playbackInfo?.outro?.startSec;
+  const outroEnd = playbackInfo?.outro?.endSec;
+  const inOutro =
+    outroStart !== undefined &&
+    outroEnd !== undefined &&
+    player.currentTime >= outroStart &&
+    player.currentTime <= outroEnd;
+  const outroEndsVideo = outroEnd !== undefined && outroEnd >= durationSec - 6;
+
   const handleSeek = useCallback(
     (sec: number) => {
       player.setCurrentTime(sec);
@@ -551,10 +560,27 @@ export function WatchView({
                   e.stopPropagation();
                   handleSeek(introEnd + 1);
                 }}
-                className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-all hover:bg-white hover:text-black"
+                className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Skip Intro
+              </button>
+            )}
+
+            {!inIntro && inOutro && outroEnd !== undefined && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (outroEndsVideo && nextEpObj) {
+                    selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+                  } else {
+                    handleSeek(Math.min(durationSec - 1, outroEnd + 1));
+                  }
+                }}
+                className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+                {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Outro'}
               </button>
             )}
 
@@ -567,6 +593,8 @@ export function WatchView({
               bufferedPct={playbackInfo ? bufferedPct : undefined}
               introStart={introStart}
               introEnd={introEnd}
+              outroStart={outroStart}
+              outroEnd={outroEnd}
               volume={player.volume}
               muted={player.muted}
               subOptions={subOptions}

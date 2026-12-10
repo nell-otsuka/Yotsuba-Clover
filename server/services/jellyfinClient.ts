@@ -64,6 +64,7 @@ export interface JellyfinItemDto {
   ProviderIds?: Record<string, string>;
   People?: JellyfinPersonDto[];
   MediaSources?: JellyfinMediaSourceDto[];
+  Chapters?: { StartPositionTicks?: number; Name?: string }[];
   ParentIndexNumber?: number;
   IndexNumber?: number;
   SeriesId?: string;
