@@ -1,4 +1,5 @@
 import { UserRole } from '../types';
+import { isTauriRuntime } from './tauriDesktop';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Admin',
@@ -17,4 +18,9 @@ export function formatRoleLabel(role: UserRole): string {
 /** Admins and Moderators can open admin pages. Only Admins can change anything there. */
 export function canViewAdminPages(role?: UserRole): boolean {
   return role === 'admin' || role === 'moderator';
+}
+
+/** External players run on the server machine, so only Admins in the desktop app can use them. */
+export function canLaunchExternalPlayers(role?: UserRole): boolean {
+  return role === 'admin' && isTauriRuntime();
 }

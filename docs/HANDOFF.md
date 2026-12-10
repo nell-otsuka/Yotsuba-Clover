@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest merged commit on `main`: `2fb8e51` (PR #46) | Tests: `57/57` Vitest passing on `feat/moderator-role`
+> Updated: 2026-12-10 | Latest feature commit on `main`: `2b11920` (PR #47) | Tests: `61/61` Vitest passing
 
 ## Current State
-- **Branch:** `feat/moderator-role` holds the 3-tier role system. PRs #1 through #46 are merged to `main`.
+- **Branch:** All work lands on `main` through squash-merged PRs with green CI.
 - **Recently Shipped (PRs #36 - #43):**
   - PR #36 & #37: Optional ambient blurred detail backdrop (`detailBackdrop` user pref, default ON).
   - PR #38 & #41: YouTube-style seekbar thumbnail hover previews powered by Jellyfin Trickplay (`Authorization` header proxy) + per-user `seekThumbnails` toggle.
@@ -21,10 +21,10 @@
 - Admins change other users' roles in Settings -> Users & Permissions (`PATCH /api/users/:userId/role`). Live sessions update immediately.
 - Server guards: `requireAdminOrMod` on the admin GET routes, `requireAdmin` on every mutation.
 - Frontend: `canViewAdmin` controls visibility, `isAdmin` controls actions. Labels and helpers live in `src/utils/roles.ts`.
+- External MPV and Syncplay launch, and their saved paths, are Admin only because the programs run on the server machine.
 - Checked in the browser against a mock Jellyfin. Not yet exercised against a real Jellyfin server.
 
 ## Next Steps
-1. Merge the role system PR once CI passes, then pull `main`.
-2. Run `npm run build` and restart the server process, since backend routes changed.
-3. On the real server, set a test account to Moderator, then Admin, then back to Watcher. Confirm its Jellyfin library access is unchanged afterwards.
-4. Settings -> Server & Quality only holds its values in the page. Save Defaults shows a confirmation but stores nothing, so it needs a backend.
+1. Run `npm run build` and restart the server process. The running server still has the old backend until then.
+2. On the real server, set a test account to Moderator, then Admin, then back to Watcher. Confirm its Jellyfin library access is unchanged afterwards.
+3. Settings -> Server & Quality only holds its values in the page. Save Defaults shows a confirmation but stores nothing, so it needs a backend.

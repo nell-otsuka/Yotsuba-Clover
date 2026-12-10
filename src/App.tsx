@@ -21,7 +21,7 @@ import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
 import { formatEpisodeCode } from './utils/format';
-import { isTauriRuntime } from './utils/tauriDesktop';
+import { canLaunchExternalPlayers } from './utils/roles';
 
 const isCategoryTab = (t: NavTab): t is CategoryTab =>
   t === 'anime' || t === 'movies' || t === 'tv';
@@ -203,7 +203,7 @@ export default function App() {
   };
 
   const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (isTauriRuntime() && currentUser?.defaultPlayer === 'mpv') {
+    if (canLaunchExternalPlayers(currentUser?.role) && currentUser?.defaultPlayer === 'mpv') {
       launchExternalMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
       return;
     }

@@ -1,6 +1,6 @@
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
-import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { canLaunchExternalPlayers } from '../../utils/roles';
 
 interface PlaybackSectionProps {
   currentUser: UserAccount;
@@ -8,7 +8,7 @@ interface PlaybackSectionProps {
 }
 
 export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionProps) {
-  const isDesktop = isTauriRuntime();
+  const showExternalPlayers = canLaunchExternalPlayers(currentUser.role);
 
   return (
     <>
@@ -46,7 +46,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
         </div>
       </section>
 
-      {isDesktop && (
+      {showExternalPlayers && (
         <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
           <div>
             <h2 className="font-display text-base font-bold text-white">External Players</h2>
