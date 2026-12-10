@@ -84,6 +84,7 @@ describe('playbackApi helpers', () => {
       subtitleTracks: [],
       intro: null,
       outro: null,
+      trickplay: null,
     };
 
     expect(canDirectPlayInBrowser(base, 1, true)).toBe(true);

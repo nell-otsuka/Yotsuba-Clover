@@ -11,9 +11,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { PlaybackTrickplay } from '../../api/playbackApi';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
+import { TrickplayTooltip } from './TrickplayTooltip';
 
 interface PlayerControlsProps {
   menusRef: RefObject<HTMLDivElement | null>;
@@ -26,6 +28,8 @@ interface PlayerControlsProps {
   introEnd?: number;
   outroStart?: number;
   outroEnd?: number;
+  trickplay?: PlaybackTrickplay | null;
+  showSeekThumbnails?: boolean;
   volume: number;
   muted: boolean;
   subOptions?: TrackOption[];
@@ -67,6 +71,8 @@ export function PlayerControls({
   introEnd,
   outroStart,
   outroEnd,
+  trickplay,
+  showSeekThumbnails = true,
   volume,
   muted,
   subOptions,
@@ -149,6 +155,21 @@ export function PlayerControls({
         highlightRanges={highlightRanges}
         onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
         formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
+        renderTooltip={
+          showSeekThumbnails && trickplay
+            ? (pct) => {
+                const sec = (pct / 100) * safeDuration;
+                return (
+                  <TrickplayTooltip
+                    trickplay={trickplay}
+                    timeSec={sec}
+                    formattedTime={formatTime(sec)}
+                  />
+                );
+              }
+            : undefined
+        }
+        tooltipHalfWidthPx={showSeekThumbnails && trickplay ? 92 : 28}
       />
 
       <div className="flex items-center justify-between gap-2">

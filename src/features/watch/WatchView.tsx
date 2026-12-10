@@ -628,6 +628,8 @@ export function WatchView({
               introEnd={introEnd}
               outroStart={outroStart}
               outroEnd={outroEnd}
+              trickplay={playbackInfo?.trickplay}
+              showSeekThumbnails={currentUser.seekThumbnails}
               volume={player.volume}
               muted={player.muted}
               subOptions={subOptions}

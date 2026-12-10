@@ -31,6 +31,7 @@ export interface UserAccount {
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
+  seekThumbnails: boolean;
   syncplayEnabled: boolean;
   syncplayServer: string;
   syncplayRoom: string;
