@@ -24,7 +24,7 @@ export function PosterCard({
   const formatTag = isMovie ? 'MOVIE' : item.format === 'anime-series' ? 'TV' : 'SERIES';
 
   return (
-    <div onClick={() => onOpen(item)} className="group relative flex cursor-pointer flex-col">
+    <div role="button" onClick={() => onOpen(item)} className="group relative flex flex-col">
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-all duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)]">
         <img
           src={item.poster}

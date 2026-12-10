@@ -55,7 +55,7 @@ export function SliderBar({
         if (e.buttons === 1) onChangePct(pct);
       }}
       onPointerLeave={() => setHoverPct(null)}
-      className={`group/slider relative flex h-5 cursor-pointer items-center select-none ${className}`}
+      className={`group/slider relative flex h-5 items-center select-none ${className}`}
     >
       {formatTooltip && hoverPct !== null && (
         <div
