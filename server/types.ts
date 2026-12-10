@@ -18,6 +18,7 @@ export interface UserProfilePrefs {
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
+  syncplayEnabled: boolean;
   syncplayServer: string;
   syncplayRoom: string;
   syncplayAutoReady: boolean;
@@ -52,6 +53,7 @@ export interface HydratedUser {
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
+  syncplayEnabled: boolean;
   syncplayServer: string;
   syncplayRoom: string;
   syncplayAutoReady: boolean;

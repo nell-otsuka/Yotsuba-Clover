@@ -148,17 +148,16 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         </form>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-xs">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-4 py-3 text-xs">
+            <div className="flex items-center gap-2.5">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <span className="font-medium text-emerald-200">
-                Connected as @{currentUser.anilistUsername}
-              </span>
+              <span className="font-semibold text-white">@{currentUser.anilistUsername}</span>
+              <span className="text-[11px] text-zinc-500">Connected</span>
             </div>
             <button
               disabled={busy}
               onClick={() => void handleDisconnect()}
-              className="rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-1 text-[11px] font-medium text-red-200 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
             >
               Disconnect
             </button>
