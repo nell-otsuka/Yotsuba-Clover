@@ -1,0 +1,132 @@
+# Deployment
+
+Three ways to keep Mieru Stream running: Linux with systemd, Docker Compose, or Windows Task Scheduler. All of them need a `.env` file first:
+
+```bash
+git clone https://github.com/nell-otsuka/Mieru-Stream.git
+cd Mieru-Stream
+cp .env.example .env    # Set JELLYFIN_URL and any optional services
+```
+
+Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
+
+## Linux with systemd
+
+Needs Node.js 22. These steps install to `/opt/mieru-stream` and run the server as its own user.
+
+```bash
+sudo useradd --system --home-dir /opt/mieru-stream --shell /usr/sbin/nologin mieru
+sudo mv Mieru-Stream /opt/mieru-stream
+cd /opt/mieru-stream
+sudo mkdir -p server/data
+sudo chown -R mieru: /opt/mieru-stream
+sudo chmod 600 .env
+sudo -u mieru npm ci
+sudo -u mieru npm run build
+```
+
+Create `/etc/systemd/system/mieru-stream.service`:
+
+```ini
+[Unit]
+Description=Mieru Stream
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mieru
+WorkingDirectory=/opt/mieru-stream
+ExecStart=/usr/bin/env node dist-server/index.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/mieru-stream/server/data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now mieru-stream
+journalctl -u mieru-stream -f    # Logs
+```
+
+If Node.js was installed with a version manager, replace `/usr/bin/env node` with the full path to `node`.
+
+To update:
+
+```bash
+cd /opt/mieru-stream
+sudo -u mieru git pull
+sudo -u mieru npm ci
+sudo -u mieru npm run build
+sudo systemctl restart mieru-stream
+```
+
+### VPN status and API keys on Linux
+The `mieru` user has no access to Docker, so set these in `.env`:
+- The API key of each service you use.
+- `GLUETUN_URL` for the VPN status. Publish the Gluetun control port on the host first, for local use only: `127.0.0.1:8000:8000`.
+
+Adding `mieru` to the `docker` group also enables key auto-discovery and the Switch VPN Node button. Members of that group have full control of the machine, so only do this if you accept that.
+
+## Docker Compose
+
+Works on any Docker host, including Unraid and TrueNAS.
+
+```bash
+cp docker-compose.example.yml docker-compose.yml
+docker network ls                  # Find the network of your media stack
+docker compose up -d --build
+```
+
+Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. The service names in it (`jellyfin`, `sonarr` and so on) must match your own stack. Remove the lines for services you do not use.
+
+- **API keys:** set them in `.env`.
+- **Data:** accounts, sessions and the catalog are kept in the `mieru-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
+- **System page links:** they open the same port on the address you use for Mieru Stream, so publish the ports of the services you want to open from there.
+- **Update:** `git pull`, then `docker compose up -d --build`.
+
+### Switch VPN Node in Docker
+Mieru Stream never needs the Docker socket itself. The optional `docker-proxy` service only lets it restart or stop existing containers. To turn it on, uncomment `DOCKER_HOST` in `docker-compose.yml`, then run:
+
+```bash
+docker compose --profile vpn-switch up -d --build
+```
+
+`DOCKER_COMPOSE_PROJECT` in `.env` must be the project name of your media stack, so that the containers are called `<project>-gluetun-1` and `<project>-qbittorrent-1`. Without the proxy everything else works and the button is hidden.
+
+Keep `CONTAINERS: 0` in the proxy settings. Together with `POST: 1` it would allow new containers to be created, which gives full control of the host. The proxy can stop any container, so keep it on its internal network and never publish its port.
+
+### Gluetun with a key
+If the Gluetun control server asks for a key, set the same value as `GLUETUN_API_KEY` in `.env`.
+
+## Windows with Task Scheduler
+
+Needs Node.js 22. Build once with `npm install` and `npm run build`, then run this in PowerShell from the project folder. The server starts hidden when you sign in, and comes back within a minute if it stops.
+
+```powershell
+$node = (Get-Command node).Source
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" `
+  -Argument "--headless `"$node`" dist-server\index.js" -WorkingDirectory (Get-Location).Path
+$triggers = @(
+  New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1)
+)
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
+  -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName 'Mieru-Stream' -Action $action -Trigger $triggers -Settings $settings
+Start-ScheduledTask -TaskName 'Mieru-Stream'
+```
+
+After an update, stop the process that uses the port. The task starts the new version:
+
+```powershell
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 5175 -State Listen).OwningProcess -Force
+```
+
+To keep the server off, run `Disable-ScheduledTask -TaskName 'Mieru-Stream'` before stopping the process.

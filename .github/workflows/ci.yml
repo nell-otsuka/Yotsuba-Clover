@@ -40,6 +40,27 @@ jobs:
       - name: Production build
         run: npm run build
 
+  docker:
+    name: Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t mieru-stream .
+
+      - name: Start container and check health
+        run: |
+          docker run -d --name mieru-stream -p 5175:5175 mieru-stream
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:5175/api/health
+          curl -fsS -o /dev/null http://127.0.0.1:5175/
+
+      - name: Show container logs
+        if: always()
+        run: docker logs mieru-stream
+
   desktop:
     name: Desktop Client (Linux)
     runs-on: ubuntu-latest

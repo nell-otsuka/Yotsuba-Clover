@@ -331,6 +331,8 @@ export default function App() {
                 isAdmin={isAdmin}
                 items={library.items}
                 vpnNode={system.vpnNode}
+                vpnStatus={system.vpnStatus}
+                canSwitchVpn={system.canSwitchVpn}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
                 onSwapTorrent={library.swapTorrent}
@@ -350,6 +352,7 @@ export default function App() {
             ) : activeTab === 'system' && canViewAdmin ? (
               <SystemView
                 isAdmin={isAdmin}
+                canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
                 freeSpaceGB={system.freeSpaceGB}
                 totalSpaceGB={system.totalSpaceGB}

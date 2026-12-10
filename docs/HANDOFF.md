@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: private sign-in screen | Desktop release: `v0.2.0` | Tests: `84/84` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: Linux and Docker deployment (#52) | Desktop release: `v0.2.0` | Tests: `102/102` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
 - No work in progress and no open decisions. The live server runs the latest app code.
@@ -27,7 +27,14 @@
 - **PR #61 (#54):** Settings -> Automatic Downloads replaces Server & Quality, with one working setting: Minimum Seeders.
   - Prowlarr stores the value on each torrent indexer and passes it to Sonarr and Radarr (`getDownloadSettings` and `updateDownloadSettings` in `server/services/arrClient.ts`).
   - The quality, VPN region and subtitle language controls were removed because nothing used them.
-- **Private sign-in:** The sign-in screen is always username and password only, and the server has no public list of account names. Accounts created in the app are hidden from Jellyfin's own login screen too (`createUser` in `server/services/jellyfinClient.ts`).
+- **PR #62:** The sign-in screen is always username and password only, and the server has no public list of account names. Accounts created in the app are hidden from Jellyfin's own login screen too (`createUser` in `server/services/jellyfinClient.ts`).
+- **#52:** The server runs on Linux with systemd or Docker. Guides are in `docs/DEPLOYMENT.md`.
+  - `server/services/vpnService.ts` reads the VPN state from `GLUETUN_URL` when set, otherwise through Docker. When neither is available the VPN shows as Not Checked and the switch button is hidden.
+  - Switch VPN Node restarts the two containers by name instead of through the Compose file.
+  - Key auto-discovery stops after the first failure when Docker is out of reach (`server/services/serviceKeyLoader.ts`).
+  - `Dockerfile` and `docker-compose.example.yml` include an optional Docker proxy that only allows restarts. It needs `POST: 1` with `CONTAINERS: 0`: both at 1 would allow full control of the host.
+  - The VPN shield on the Downloads page follows the real VPN status. Before, it was always green.
+  - CI builds the image and checks that it starts.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -42,9 +49,10 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-1. **#52 - Linux server portability, systemd guide, and optional Dockerfile.** Audit `systemService.ts` and `serviceKeyLoader.ts` for Windows assumptions (`fs.statfsSync`), degrade cleanly without Docker socket, add `systemd` + optional `Dockerfile` / `docker-socket-proxy` docs, plus Windows auto-start instructions.
+- The GitHub issue list is empty. Pick from the cleanup items below or `ROADMAP.md`.
 
 ## Small Verification / Cleanup Items
+- Try the Linux guide on a real Linux host with a real media stack. So far it was only checked in containers with mock services.
 - Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only, and the Linux app has not been opened by hand.
 - Role changes were checked on a temporary Jellyfin 12.4.0: promoting and demoting an account changes only its admin flag.

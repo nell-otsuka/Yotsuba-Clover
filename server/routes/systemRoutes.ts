@@ -3,9 +3,11 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { ArrClient } from '../services/arrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SystemService } from '../services/systemService.js';
+import { VpnService } from '../services/vpnService.js';
 
 interface SystemRoutesDeps {
   system: SystemService;
+  vpn: VpnService;
   jellyfin: JellyfinClient;
   arr: ArrClient;
   requireAdmin: RequestHandler;
@@ -14,6 +16,7 @@ interface SystemRoutesDeps {
 
 export function createSystemRoutes({
   system,
+  vpn,
   jellyfin,
   arr,
   requireAdmin,
@@ -34,7 +37,7 @@ export function createSystemRoutes({
 
   router.post('/vpn/switch', requireAdmin, async (_req, res) => {
     try {
-      const result = await system.switchVpnNode();
+      const result = await vpn.switchNode();
       res.json({ ok: true, vpnNode: result.vpnNode });
     } catch (err) {
       res

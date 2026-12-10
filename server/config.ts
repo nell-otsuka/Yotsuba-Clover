@@ -15,6 +15,8 @@ export interface ServerConfig {
   prowlarrUrl: string;
   bazarrUrl: string;
   qbitUrl: string;
+  gluetunUrl: string;
+  gluetunApiKey: string;
   syncplayServer: string;
   syncplayRoom: string;
   anilistClientId: string;
@@ -95,6 +97,8 @@ export function loadConfig(): ServerConfig {
     prowlarrUrl: (process.env.PROWLARR_URL || 'http://127.0.0.1:9696').replace(/\/+$/, ''),
     bazarrUrl: (process.env.BAZARR_URL || 'http://127.0.0.1:6767').replace(/\/+$/, ''),
     qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
+    gluetunUrl: (process.env.GLUETUN_URL || '').trim().replace(/\/+$/, ''),
+    gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
     syncplayServer: process.env.SYNCPLAY_SERVER || syncDefaults.server,
     syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
