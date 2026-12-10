@@ -122,7 +122,7 @@ export default function App() {
     setSelectedId(null);
     setOpenedExternalItem(null);
     setWatching(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   };
 
   const openSettingsAt = (sec: SettingsSectionId) => {
@@ -135,7 +135,7 @@ export default function App() {
     setSelectedId(item.id);
     setOpenedExternalItem(item);
     void library.loadItemDetail(item);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   };
 
   const launchExternalMpv = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
@@ -212,7 +212,7 @@ export default function App() {
       epNumber: epNumber || item.resumeEpisode,
       seasonNumber: seasonNumber || item.resumeSeason || 1,
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   };
 
   const handleShuffle = () => {
