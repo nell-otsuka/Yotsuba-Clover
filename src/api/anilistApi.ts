@@ -11,7 +11,14 @@ export interface AniListScrobbleResponse {
   };
 }
 
+export interface AniListConfigResponse {
+  clientId: string | null;
+  authorizeUrl: string | null;
+}
+
 export const anilistApi = {
+  getConfig: () => apiFetch<AniListConfigResponse>('/api/anilist/config'),
+
   connect: (token: string) =>
     apiFetch<{ ok: boolean; username: string }>('/api/anilist/connect', {
       method: 'POST',

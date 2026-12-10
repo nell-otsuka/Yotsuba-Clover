@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
@@ -14,7 +14,46 @@ interface AniListSectionProps {
 
 export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListSectionProps) {
   const [tokenInput, setTokenInput] = useState('');
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (currentUser.anilistConnected) return;
+    let active = true;
+    anilistApi
+      .getConfig()
+      .then((cfg) => {
+        if (active) setAuthorizeUrl(cfg.authorizeUrl);
+      })
+      .catch(() => {
+        // Fallback to AniList developer settings link
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.anilistConnected]);
+
+  const openAniListPopup = () => {
+    const targetUrl = authorizeUrl || 'https://anilist.co/settings/developer';
+    const w = 540;
+    const h = 720;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+    const popup = window.open(
+      targetUrl,
+      'mieru-anilist-oauth',
+      `popup=yes,width=${w},height=${h},left=${left},top=${top},noopener=no`
+    );
+    if (!popup) {
+      window.open(targetUrl, '_blank', 'noreferrer');
+    }
+    const onFocusBack = () => {
+      inputRef.current?.focus();
+      window.removeEventListener('focus', onFocusBack);
+    };
+    window.addEventListener('focus', onFocusBack);
+  };
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,18 +108,18 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-zinc-300">OAuth2 Access Token</span>
-            <a
-              href="https://anilist.co/settings/developer"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-white"
+            <button
+              type="button"
+              onClick={openAniListPopup}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 transition-colors hover:text-white"
             >
-              Get token on AniList
+              {authorizeUrl ? 'Authorize on AniList' : 'Get token on AniList'}
               <ExternalLink className="h-3 w-3" />
-            </a>
+            </button>
           </div>
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <input
+              ref={inputRef}
               type="password"
               name="anilist-oauth-token"
               autoComplete="new-password"
