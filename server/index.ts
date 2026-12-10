@@ -54,6 +54,8 @@ export function createApp(config: ServerConfig) {
       homeserverRoot: config.homeserverRoot,
       storagePath: config.storagePath,
       dockerComposeProject: config.dockerComposeProject,
+      seerrUrl: config.seerrUrl,
+      qbitUrl: config.qbitUrl,
       sonarrUrl: config.sonarrUrl,
       radarrUrl: config.radarrUrl,
       prowlarrUrl: config.prowlarrUrl,
