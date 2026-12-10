@@ -52,12 +52,14 @@ export function Sidebar({
       <div className="flex flex-col gap-2 px-2.5 pt-4">
         <button
           onClick={() => onSelect(currentUser.defaultTab)}
-          className="mb-3 flex h-10 items-center gap-3 overflow-hidden rounded-xl px-2.5 text-left transition-colors hover:bg-white/[0.05]"
+          className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
         >
-          <div className="bg-accent text-accent-fg flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold tracking-tight">
-            M
+          <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+            <div className="bg-accent text-accent-fg flex h-7 w-7 items-center justify-center rounded-lg text-xs font-extrabold tracking-tight">
+              M
+            </div>
           </div>
-          <span className="whitespace-nowrap font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+          <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
             Mieru Stream
           </span>
         </button>
@@ -71,17 +73,19 @@ export function Sidebar({
                 key={t.id}
                 onClick={() => onSelect(t.id)}
                 title={t.label}
-                className={`flex h-10 items-center gap-3.5 overflow-hidden rounded-xl px-3 transition-all ${
+                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
                   active
                     ? 'bg-white/[0.1] text-white'
                     : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
                 }`}
               >
-                <Icon
-                  className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-accent' : ''}`}
-                  strokeWidth={active ? 2.2 : 1.75}
-                />
-                <span className="whitespace-nowrap text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+                  <Icon
+                    className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
+                    strokeWidth={active ? 2.2 : 1.75}
+                  />
+                </div>
+                <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                   {t.label}
                 </span>
               </button>
@@ -100,31 +104,33 @@ export function Sidebar({
                 key={t.id}
                 onClick={() => onSelect(t.id)}
                 title={t.label}
-                className={`flex h-10 items-center gap-3.5 overflow-hidden rounded-xl px-3 transition-all ${
+                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
                   active
                     ? 'bg-white/[0.1] text-white'
                     : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
                 }`}
               >
-                <div className="relative shrink-0">
-                  <Icon
-                    className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
-                    strokeWidth={active ? 2.2 : 1.75}
-                  />
-                  {t.id === 'downloads' && activeDownloadsCount > 0 && (
-                    <span className="bg-accent text-accent-fg absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
-                      {activeDownloadsCount}
-                    </span>
-                  )}
-                  {t.id === 'system' && (
-                    <span
-                      className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
-                        allHealthy ? 'bg-emerald-400' : 'bg-amber-400'
-                      }`}
+                <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+                  <div className="relative">
+                    <Icon
+                      className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
+                      strokeWidth={active ? 2.2 : 1.75}
                     />
-                  )}
+                    {t.id === 'downloads' && activeDownloadsCount > 0 && (
+                      <span className="bg-accent text-accent-fg absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
+                        {activeDownloadsCount}
+                      </span>
+                    )}
+                    {t.id === 'system' && (
+                      <span
+                        className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
+                          allHealthy ? 'bg-emerald-400' : 'bg-amber-400'
+                        }`}
+                      />
+                    )}
+                  </div>
                 </div>
-                <span className="whitespace-nowrap text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                   {t.label}
                 </span>
               </button>
@@ -137,17 +143,19 @@ export function Sidebar({
         <button
           onClick={() => onSelect('settings')}
           title="Settings"
-          className={`flex h-10 w-full items-center gap-3.5 overflow-hidden rounded-xl px-3 transition-all ${
+          className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
             settingsActive
               ? 'bg-white/[0.1] text-white'
               : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
           }`}
         >
-          <Settings
-            className={`h-[18px] w-[18px] shrink-0 ${settingsActive ? 'text-accent' : ''}`}
-            strokeWidth={settingsActive ? 2.2 : 1.75}
-          />
-          <span className="whitespace-nowrap text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+          <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+            <Settings
+              className={`h-[18px] w-[18px] ${settingsActive ? 'text-accent' : ''}`}
+              strokeWidth={settingsActive ? 2.2 : 1.75}
+            />
+          </div>
+          <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100">
             Settings
           </span>
         </button>
