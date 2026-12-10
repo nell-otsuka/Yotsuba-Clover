@@ -234,6 +234,32 @@ describe('role permissions', () => {
     expect(users.admin.Policy?.IsAdministrator).toBe(true);
   });
 
+  it('rejects deleting your own account, however the id is written', async () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const compact = id.replace(/-/g, '');
+    const { sessionId } = sessions.create({
+      userId: compact,
+      username: 'Owner',
+      isAdmin: true,
+      jellyfinToken: 'tok-owner',
+    });
+    for (const own of [compact, id, id.toUpperCase()]) {
+      const res = await fetch(`${base}/api/users/${own}`, {
+        method: 'DELETE',
+        headers: { Cookie: `${SESSION_COOKIE}=${sessionId}` },
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it('removes the saved profile together with the account', async () => {
+    profiles.setRole('abc123', 'moderator');
+    expect((await call('admin', 'DELETE', '/api/users/ABC-123')).status).toBe(200);
+    expect(mutation).toHaveBeenCalledWith('tok-admin', 'abc123');
+    expect(profiles.getRole('abc123', false)).toBe('member');
+  });
+
   it('does not let a profile update set the role', async () => {
     await call('watcher', 'PATCH', '/api/users/me/profile', { role: 'moderator' });
     expect(profiles.getRole('watcher', false)).toBe('member');

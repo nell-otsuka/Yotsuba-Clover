@@ -366,7 +366,7 @@ export class SeerrClient {
       headers: this.headers(),
       body: JSON.stringify(payload),
     });
-    // 409 means already requested in Seerr — treat as idempotent success
+    // 409 means already requested in Seerr - treat as idempotent success
     if (!res.ok && res.status !== 409) {
       const text = await res.text().catch(() => '');
       throw new Error(text.slice(0, 160) || `Seerr request failed (${res.status})`);

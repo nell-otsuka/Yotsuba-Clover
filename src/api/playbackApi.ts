@@ -147,7 +147,7 @@ export function pickPreferredSubtitleIndex(
   const isSigns = (t: PlaybackSubtitleTrack) =>
     Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
 
-  // Always pick full dialogue English subtitles — never auto-select Signs & Songs
+  // Always pick full dialogue English subtitles - never auto-select Signs & Songs
   const fullDialogue = pool.filter((t) => !isSigns(t) && !/sdh/i.test(t.label));
   const bestPool = fullDialogue.length > 0 ? fullDialogue : pool.filter((t) => !isSigns(t));
   const finalPool = bestPool.length > 0 ? bestPool : pool;
