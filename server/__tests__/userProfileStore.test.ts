@@ -63,4 +63,36 @@ describe('UserProfileStore', () => {
     expect(member.syncplayPath).toBe('');
     expect(member.autoApproveRequests).toBe(false);
   });
+
+  it('hydrates a stored moderator role across reloads', () => {
+    const dir = makeTmpDir();
+    new UserProfileStore(dir, defaults).setRole('u-3', 'moderator');
+
+    const store = new UserProfileStore(dir, defaults);
+    const hydrated = store.hydrate({ Id: 'u-3', Name: 'Sayaka', Policy: {} });
+
+    expect(hydrated.role).toBe('moderator');
+    expect(hydrated.autoApproveRequests).toBe(false);
+    expect(hydrated.mpvPath).toBe('');
+  });
+
+  it('always treats a Jellyfin administrator as admin regardless of stored role', () => {
+    const store = new UserProfileStore(makeTmpDir(), defaults);
+    store.setRole('u-4', 'moderator');
+
+    const hydrated = store.hydrate({ Id: 'u-4', Name: 'Homura', Policy: { IsAdministrator: true } });
+
+    expect(hydrated.role).toBe('admin');
+    expect(hydrated.mpvPath).toBe('C:\\MPV\\mpv.exe');
+  });
+
+  it('keeps existing preferences when the role changes', () => {
+    const store = new UserProfileStore(makeTmpDir(), defaults);
+    store.updatePrefs('u-5', false, { accent: 'ice' });
+    store.setRole('u-5', 'moderator');
+    store.updatePrefs('u-5', false, { autoNext: false });
+
+    const prefs = store.getPrefs('u-5', false);
+    expect(prefs).toMatchObject({ role: 'moderator', accent: 'ice', autoNext: false });
+  });
 });

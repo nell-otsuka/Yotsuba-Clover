@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { discoverApi, downloadsApi, LiveQueueItem, scheduleApi } from '../api/arrApi';
 import { libraryApi } from '../api/libraryApi';
 import { MediaItem, ReleaseCandidate, ScheduleEvent, UserAccount } from '../types';
+import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
@@ -90,6 +91,7 @@ export function useLibrary({
   onItemMutated,
 }: UseLibraryOptions) {
   const isAdmin = currentUser?.role === 'admin';
+  const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [baseItems, setBaseItems] = useState<MediaItem[]>([]);
   const [queueItems, setQueueItems] = useState<LiveQueueItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -156,14 +158,14 @@ export function useLibrary({
   }, [currentUser, notify]);
 
   const refreshQueue = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!canViewAdmin) return;
     try {
       const { items } = await downloadsApi.getQueue();
       setQueueItems(items);
     } catch {
       // Non-fatal if qBit/Arr restarting
     }
-  }, [isAdmin]);
+  }, [canViewAdmin]);
 
   const refreshSchedule = useCallback(async () => {
     if (!currentUser) return;
@@ -180,13 +182,13 @@ export function useLibrary({
     void refreshSchedule();
   }, [refreshLibrary, refreshSchedule]);
 
-  // Poll live download queue every 6 seconds for Admins
+  // Poll live download queue every 6 seconds for Admins and Moderators
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canViewAdmin) return;
     void refreshQueue();
     const timer = setInterval(() => void refreshQueue(), 6000);
     return () => clearInterval(timer);
-  }, [isAdmin, refreshQueue]);
+  }, [canViewAdmin, refreshQueue]);
 
   const items = useMemo(() => mergeQueueIntoItems(baseItems, queueItems), [baseItems, queueItems]);
 

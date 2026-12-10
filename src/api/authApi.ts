@@ -1,4 +1,4 @@
-import { UserAccount } from '../types';
+import { UserAccount, UserRole } from '../types';
 import { apiFetch } from './client';
 
 export interface PublicJellyfinUser {
@@ -6,7 +6,7 @@ export interface PublicJellyfinUser {
   username: string;
   displayName: string;
   hasPassword: boolean;
-  role: 'admin' | 'member';
+  role: UserRole;
   avatarUrl?: string;
 }
 
@@ -56,6 +56,12 @@ export const authApi = {
     apiFetch<{ user: UserAccount }>('/api/users', {
       method: 'POST',
       body: JSON.stringify({ username, password, displayName }),
+    }),
+
+  updateUserRole: (userId: string, role: UserRole) =>
+    apiFetch<{ user: UserAccount }>(`/api/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
     }),
 
   resetUserPassword: (userId: string, newPassword: string) =>

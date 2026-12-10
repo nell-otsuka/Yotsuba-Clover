@@ -1,5 +1,7 @@
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
+export type UserRole = 'admin' | 'moderator' | 'member';
+
 export type NavTab =
   | CategoryTab
   | 'discover'
@@ -21,7 +23,7 @@ export interface UserAccount {
   id: string;
   username: string;
   displayName: string;
-  role: 'admin' | 'member';
+  role: UserRole;
   avatarUrl?: string;
   accent: AccentId;
   detailBackdrop: boolean;

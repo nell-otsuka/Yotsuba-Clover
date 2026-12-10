@@ -5,6 +5,7 @@ import { PosterCard } from '../../components/ui/PosterCard';
 import { CategoryTab, MediaItem } from '../../types';
 
 interface DiscoverViewProps {
+  isAdmin: boolean;
   items: MediaItem[];
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -14,6 +15,7 @@ interface DiscoverViewProps {
 type DiscoverFilter = 'all' | CategoryTab;
 
 export function DiscoverView({
+  isAdmin,
   items,
   onOpenItem,
   onWatchItem,
@@ -153,7 +155,7 @@ export function DiscoverView({
               item={item}
               onOpen={onOpenItem}
               onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-              onQuickDownload={onQuickDownload}
+              onQuickDownload={isAdmin ? onQuickDownload : undefined}
             />
           ))}
         </div>

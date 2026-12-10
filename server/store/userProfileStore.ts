@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { HydratedUser, JellyfinUserDto, UserProfilePrefs } from '../types.js';
+import { HydratedUser, JellyfinUserDto, UserProfilePrefs, UserRole } from '../types.js';
 
 interface ProfileDefaults {
   syncplayServer: string;
@@ -12,7 +12,7 @@ interface ProfileDefaults {
 export class UserProfileStore {
   private readonly filePath: string;
   private readonly defaults: ProfileDefaults;
-  private cache: Record<string, UserProfilePrefs> = {};
+  private cache: Record<string, Partial<UserProfilePrefs>> = {};
 
   constructor(dataDir: string, defaults: ProfileDefaults) {
     this.filePath = path.join(dataDir, 'users.json');
@@ -25,7 +25,7 @@ export class UserProfileStore {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
         if (parsed && typeof parsed === 'object') {
-          this.cache = parsed as Record<string, UserProfilePrefs>;
+          this.cache = parsed as Record<string, Partial<UserProfilePrefs>>;
         }
       }
     } catch {
@@ -78,6 +78,17 @@ export class UserProfileStore {
     return merged;
   }
 
+  getRole(userId: string, isAdmin: boolean): UserRole {
+    if (isAdmin) return 'admin';
+    return this.cache[userId]?.role === 'moderator' ? 'moderator' : 'member';
+  }
+
+  /** Writes only the role so per-role defaults (local player paths) are not frozen into the profile. */
+  setRole(userId: string, role: Exclude<UserRole, 'admin'>) {
+    this.cache[userId] = { ...this.cache[userId], role };
+    this.save();
+  }
+
   deletePrefs(userId: string) {
     if (userId in this.cache) {
       delete this.cache[userId];
@@ -96,7 +107,7 @@ export class UserProfileStore {
       id: jfUser.Id,
       username: jfUser.Name,
       displayName: prefs.displayName?.trim() || jfUser.Name,
-      role: isAdmin ? 'admin' : 'member',
+      role: this.getRole(jfUser.Id, isAdmin),
       avatarUrl,
       accent: prefs.accent,
       detailBackdrop: prefs.detailBackdrop,

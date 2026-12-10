@@ -3,6 +3,7 @@ import { ArrowRight, Loader2, Server, Shield } from 'lucide-react';
 import { PublicJellyfinUser } from '../../api/authApi';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount } from '../../types';
+import { formatRoleLabel } from '../../utils/roles';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
 interface LoginScreenProps {
@@ -74,7 +75,7 @@ export function LoginScreen({ publicUsers, onLogin }: LoginScreenProps) {
                     <div className="text-sm font-semibold text-white">{acc.displayName}</div>
                     <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-500">
                       {acc.role === 'admin' && <Shield className="h-2.5 w-2.5" />}
-                      {acc.role}
+                      {formatRoleLabel(acc.role)}
                     </div>
                   </div>
                 </button>

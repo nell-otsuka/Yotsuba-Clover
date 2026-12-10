@@ -22,7 +22,7 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
           username: u.Name,
           displayName: profiles.getPrefs(u.Id, Boolean(u.Policy?.IsAdministrator)).displayName || u.Name,
           hasPassword: Boolean(u.HasPassword),
-          role: u.Policy?.IsAdministrator ? 'admin' : 'member',
+          role: profiles.getRole(u.Id, Boolean(u.Policy?.IsAdministrator)),
           avatarUrl: u.PrimaryImageTag
             ? `/api/users/avatar/${encodeURIComponent(u.Id)}?tag=${encodeURIComponent(u.PrimaryImageTag)}`
             : undefined,
@@ -43,6 +43,7 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
 
     try {
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
+      sessions.updateUserAdminFlag(session.userId, Boolean(jfUser.Policy?.IsAdministrator));
       res.json({ user: profiles.hydrate(jfUser) });
     } catch {
       sessions.revoke(sid);

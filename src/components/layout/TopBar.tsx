@@ -1,5 +1,6 @@
 import { Search, Shuffle } from 'lucide-react';
 import { NavTab, UserAccount } from '../../types';
+import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
 
 interface TopBarProps {
@@ -30,7 +31,7 @@ export function TopBar({
   onOpenProfileSettings,
   onSignOut,
 }: TopBarProps) {
-  const isAdmin = currentUser.role === 'admin';
+  const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
     <header className="sticky top-0 z-[38] flex h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#08080b]/85 px-6 backdrop-blur-xl">
@@ -48,7 +49,7 @@ export function TopBar({
           <span className="flex items-center gap-2.5">
             <Search className="h-4 w-4 text-zinc-500" />
             <span>
-              {isAdmin
+              {canViewAdmin
                 ? 'Search Anime, Movies, TV, or Discover...'
                 : 'Search Anime, Movies, or TV...'}
             </span>

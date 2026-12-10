@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { systemApi } from '../api/arrApi';
 import { INITIAL_SERVICES } from '../data/mockData';
 import { ServiceHealth, UserAccount } from '../types';
+import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 export function useSystemState(
@@ -9,14 +10,14 @@ export function useSystemState(
   currentUser: UserAccount | null,
   onAfterScan?: () => void
 ) {
-  const isAdmin = currentUser?.role === 'admin';
+  const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [services, setServices] = useState<ServiceHealth[]>(INITIAL_SERVICES);
   const [vpnNode, setVpnNode] = useState('ProtonVPN');
   const [freeSpaceGB, setFreeSpaceGB] = useState(0);
   const [totalSpaceGB, setTotalSpaceGB] = useState(500);
 
   const refreshSystem = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!canViewAdmin) return;
     try {
       const status = await systemApi.getStatus();
       setServices(status.services);
@@ -26,14 +27,14 @@ export function useSystemState(
     } catch {
       // Keep last known status
     }
-  }, [isAdmin]);
+  }, [canViewAdmin]);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canViewAdmin) return;
     void refreshSystem();
     const timer = setInterval(() => void refreshSystem(), 20_000);
     return () => clearInterval(timer);
-  }, [isAdmin, refreshSystem]);
+  }, [canViewAdmin, refreshSystem]);
 
   const allHealthy = useMemo(() => services.every((s) => s.status === 'healthy'), [services]);
 

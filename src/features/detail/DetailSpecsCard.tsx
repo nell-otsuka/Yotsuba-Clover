@@ -6,10 +6,10 @@ import { SeasonGroup } from '../../utils/seasons';
 interface DetailSpecsCardProps {
   item: MediaItem;
   seasonGroups: SeasonGroup[];
-  isAdmin: boolean;
+  canViewAdmin: boolean;
 }
 
-export function DetailSpecsCard({ item, seasonGroups, isAdmin }: DetailSpecsCardProps) {
+export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpecsCardProps) {
   const isReady = item.libraryStatus === 'ready';
   const isMovie = item.format === 'movie' || item.format === 'anime-movie';
 
@@ -44,7 +44,7 @@ export function DetailSpecsCard({ item, seasonGroups, isAdmin }: DetailSpecsCard
           <span>Studio</span>
           <span className="max-w-[130px] truncate font-medium text-zinc-200">{item.studio}</span>
         </div>
-        {isAdmin && (
+        {canViewAdmin && (
           <div className="flex items-center justify-between text-zinc-400">
             <span>Storage</span>
             <span

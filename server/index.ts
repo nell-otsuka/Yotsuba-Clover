@@ -75,17 +75,33 @@ export function createApp(config: ServerConfig) {
     defaultMpvPath: config.defaultMpvPath,
     defaultSyncplayPath: config.defaultSyncplayPath,
   });
-  const { requireAuth, requireAdmin } = createAuthMiddleware(sessions);
+  const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
+    sessions,
+    profiles
+  );
 
   app.use('/api/health', createHealthRoutes(jellyfin));
   app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
-  app.use('/api/users', createUserRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
+  app.use(
+    '/api/users',
+    createUserRoutes({
+      jellyfin,
+      sessions,
+      profiles,
+      requireAuth,
+      requireAdmin,
+      requireAdminOrMod,
+    })
+  );
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, profiles, requireAuth }));
-  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin }));
-  app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin }));
+  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin, requireAdminOrMod }));
+  app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin, requireAdminOrMod }));
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
-  app.use('/api/system', createSystemRoutes({ system, jellyfin, arr, requireAdmin }));
+  app.use(
+    '/api/system',
+    createSystemRoutes({ system, jellyfin, arr, requireAdmin, requireAdminOrMod })
+  );
   app.use(
     '/api/anilist',
     createAniListRoutes({

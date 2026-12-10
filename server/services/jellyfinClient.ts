@@ -173,6 +173,29 @@ export class JellyfinClient {
     return (await res.json()) as JellyfinUserDto;
   }
 
+  /** Jellyfin replaces the whole policy on update, so existing fields are read and sent back. */
+  async setUserAdmin(
+    adminToken: string,
+    userId: string,
+    isAdmin: boolean
+  ): Promise<JellyfinUserDto> {
+    const user = await this.getUser(userId, adminToken);
+    if (!user.Policy) throw new Error('Jellyfin did not return a policy for this user');
+    if (Boolean(user.Policy.IsAdministrator) === isAdmin) return user;
+
+    const policy = { ...user.Policy, IsAdministrator: isAdmin };
+    const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(user.Id)}/Policy`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: this.authHeader(adminToken),
+      },
+      body: JSON.stringify(policy),
+    });
+    if (!res.ok) throw new Error(`Failed to update user role (${res.status})`);
+    return { ...user, Policy: policy };
+  }
+
   async deleteUser(adminToken: string, userId: string): Promise<void> {
     const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
       method: 'DELETE',

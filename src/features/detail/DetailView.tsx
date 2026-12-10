@@ -13,6 +13,7 @@ interface DetailViewProps {
   item: MediaItem;
   allItems: MediaItem[];
   isAdmin: boolean;
+  canViewAdmin: boolean;
   syncplayEnabled: boolean;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
@@ -34,6 +35,7 @@ export function DetailView({
   item,
   allItems,
   isAdmin,
+  canViewAdmin,
   syncplayEnabled,
   onBack,
   onOpenItem,
@@ -74,7 +76,7 @@ export function DetailView({
       </div>
 
       <section className="grid grid-cols-1 gap-7 lg:grid-cols-[230px_1fr]">
-        <DetailSpecsCard item={item} seasonGroups={seasonGroups} isAdmin={isAdmin} />
+        <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
 
         <div className="flex flex-col gap-5">
           <div>
@@ -125,6 +127,7 @@ export function DetailView({
             item={item}
             isMultiSeason={seasonGroups.length > 1}
             isAdmin={isAdmin}
+            canViewAdmin={canViewAdmin}
             syncplayEnabled={syncplayEnabled}
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}

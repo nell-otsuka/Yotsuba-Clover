@@ -23,6 +23,7 @@ interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
   isAdmin: boolean;
+  canViewAdmin: boolean;
   syncplayEnabled: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -40,6 +41,7 @@ export function DetailActionBar({
   item,
   isMultiSeason,
   isAdmin,
+  canViewAdmin,
   syncplayEnabled,
   onWatchNow,
   onPlayMpv,
@@ -162,7 +164,7 @@ export function DetailActionBar({
               <span className="bg-accent h-2 w-2 animate-pulse rounded-full" />
               Downloading · {clampDownloadPct(item.downloadProgress)}%
             </div>
-            {isAdmin && (
+            {canViewAdmin && (
               <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
                 {item.downloadRelease || 'Grabbing best 1080p release...'}
               </div>
@@ -174,7 +176,7 @@ export function DetailActionBar({
             </span>
             <span className="text-zinc-500">·</span>
             <span>~{item.downloadEtaMin || 1}m left</span>
-            {isAdmin && (
+            {canViewAdmin && (
               <>
                 <span className="text-zinc-500">·</span>
                 <span>{item.downloadSeeds || 40} seeds</span>
