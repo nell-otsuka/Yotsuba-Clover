@@ -415,54 +415,64 @@ export function WatchView({
           </div>
         </div>
 
-        <div ref={externalMenuRef} className="relative">
-          <button
-            onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
-            aria-label="External players and tools"
-            className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-            <span className="hidden sm:inline">External</span>
-          </button>
+        {isTauriRuntime() ? (
+          <div ref={externalMenuRef} className="relative">
+            <button
+              onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
+              aria-label="External players and tools"
+              className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+              <span className="hidden sm:inline">External</span>
+            </button>
 
-          <PopoverPanel
-            open={openMenu === 'external'}
-            className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-          >
-            <button
-              onClick={() => {
-                onLaunchExternalMpv(item, currentEpisode?.number, playingSeason);
-                setOpenMenu(null);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+            <PopoverPanel
+              open={openMenu === 'external'}
+              className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-              Open in External MPV
-            </button>
-            <button
-              onClick={() => {
-                onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
-                setOpenMenu(null);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-            >
-              <Users className="h-3.5 w-3.5 text-zinc-400" />
-              Open in Syncplay.exe
-            </button>
-            {isAdmin && (
               <button
                 onClick={() => {
-                  onFetchSubtitles(item);
+                  onLaunchExternalMpv(item, currentEpisode?.number, playingSeason);
                   setOpenMenu(null);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
               >
-                <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                Fetch EN Subs (Bazarr)
+                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                Open in External MPV
               </button>
-            )}
-          </PopoverPanel>
-        </div>
+              <button
+                onClick={() => {
+                  onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
+                  setOpenMenu(null);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+              >
+                <Users className="h-3.5 w-3.5 text-zinc-400" />
+                Open in Syncplay.exe
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => {
+                    onFetchSubtitles(item);
+                    setOpenMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                >
+                  <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
+                  Fetch EN Subs (Bazarr)
+                </button>
+              )}
+            </PopoverPanel>
+          </div>
+        ) : isAdmin ? (
+          <button
+            onClick={() => onFetchSubtitles(item)}
+            className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
+          >
+            <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
+            <span className="hidden sm:inline">Fetch Subs</span>
+          </button>
+        ) : null}
       </div>
 
       {/* Main Cinema Grid */}

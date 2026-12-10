@@ -21,6 +21,7 @@ import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
 import { formatEpisodeCode } from './utils/format';
+import { isTauriRuntime } from './utils/tauriDesktop';
 
 const isCategoryTab = (t: NavTab): t is CategoryTab =>
   t === 'anime' || t === 'movies' || t === 'tv';
@@ -125,10 +126,10 @@ export default function App() {
     if (!currentUser?.mpvPath.trim()) {
       notify(
         'Set MPV Path First',
-        'Configure your local mpv.exe path in Settings → Syncplay & External',
+        'Configure your local mpv.exe path in Settings → Playback & Subtitles',
         'warning'
       );
-      openSettingsAt('syncplay');
+      openSettingsAt('playback');
       return;
     }
     const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
@@ -155,10 +156,10 @@ export default function App() {
     if (!currentUser?.syncplayPath.trim()) {
       notify(
         'Set Syncplay Path First',
-        'Configure your local Syncplay.exe path in Settings → Syncplay & External',
+        'Configure your local Syncplay.exe path in Settings → Playback & Subtitles',
         'warning'
       );
-      openSettingsAt('syncplay');
+      openSettingsAt('playback');
       return;
     }
     const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
@@ -184,7 +185,7 @@ export default function App() {
   };
 
   const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (currentUser?.defaultPlayer === 'mpv') {
+    if (isTauriRuntime() && currentUser?.defaultPlayer === 'mpv') {
       launchExternalMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
       return;
     }
