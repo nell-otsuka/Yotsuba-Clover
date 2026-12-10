@@ -140,6 +140,7 @@ export function SyncplayPanel({
       >
         <input
           type="text"
+          autoComplete="off"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           disabled={!connected}

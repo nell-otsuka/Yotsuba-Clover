@@ -16,6 +16,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
           <span className="text-xs font-medium text-zinc-300">Server Address</span>
           <input
             type="text"
+            autoComplete="off"
             value={currentUser.syncplayServer}
             onChange={(e) => onUpdateUser(currentUser.id, { syncplayServer: e.target.value })}
             className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
@@ -26,6 +27,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
           <span className="text-xs font-medium text-zinc-300">Default Room</span>
           <input
             type="text"
+            autoComplete="off"
             value={currentUser.syncplayRoom}
             onChange={(e) => onUpdateUser(currentUser.id, { syncplayRoom: e.target.value })}
             className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white outline-none focus:border-white/30"
