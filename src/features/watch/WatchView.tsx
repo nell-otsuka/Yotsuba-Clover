@@ -69,6 +69,7 @@ export function WatchView({
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
   const isMultiSeason = seasonGroups.length > 1;
+  const hasRightRail = hasEpisodes || currentUser.syncplayEnabled;
 
   const [playingSeason, setPlayingSeason] = useState(
     initialSeason || item.resumeSeason || seasonGroups[0]?.seasonNum || 1
@@ -429,6 +430,8 @@ export function WatchView({
       : String(playbackInfo.audioTracks[0]?.index ?? '')
     : player.audioTrack;
 
+  const effectiveTheaterMode = !hasRightRail || player.theaterMode;
+
   return (
     <div className="relative flex flex-col gap-5 pb-16">
       {player.lightsOff && (
@@ -510,9 +513,7 @@ export function WatchView({
       {/* Main Cinema Grid */}
       <div
         className={`relative z-[25] grid grid-cols-1 gap-5 ${
-          player.theaterMode || (!hasEpisodes && !currentUser.syncplayEnabled)
-            ? ''
-            : 'xl:grid-cols-[1fr_340px]'
+          effectiveTheaterMode ? '' : 'xl:grid-cols-[1fr_340px]'
         }`}
       >
         <div className="flex flex-col gap-3.5">
@@ -531,7 +532,7 @@ export function WatchView({
                 ? isTauriRuntime()
                   ? 'fixed inset-0 z-[55] h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
-                : player.theaterMode
+                : effectiveTheaterMode
                 ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
                 : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
@@ -546,7 +547,7 @@ export function WatchView({
               volume={player.volume}
               muted={player.muted}
               playbackRate={PLAYBACK_SPEEDS[player.speedIdx]}
-              theaterMode={player.theaterMode}
+              theaterMode={effectiveTheaterMode}
               isFullscreen={player.isFullscreen}
               selectedAudioIndex={selectedAudioIdx}
               selectedSubtitle={selectedSubtitleObj}
@@ -640,7 +641,8 @@ export function WatchView({
               autoPlay={player.autoPlay}
               autoSkipIntro={player.autoSkipIntro}
               autoNext={player.autoNext}
-              theaterMode={player.theaterMode}
+              theaterMode={effectiveTheaterMode}
+              canToggleTheater={hasRightRail && !player.isFullscreen}
               isFullscreen={player.isFullscreen}
               openMenu={openMenu}
               onToggleMenu={setOpenMenu}
@@ -746,7 +748,7 @@ export function WatchView({
         </div>
 
         {/* Right Sidebar */}
-        {!player.theaterMode && (hasEpisodes || currentUser.syncplayEnabled) && (
+        {!effectiveTheaterMode && hasRightRail && (
           <aside className="glass-panel relative z-10 flex h-[540px] xl:h-[620px] flex-col overflow-hidden rounded-2xl">
             {hasEpisodes && currentUser.syncplayEnabled ? (
               <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
