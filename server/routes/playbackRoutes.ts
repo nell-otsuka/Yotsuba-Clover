@@ -1,6 +1,11 @@
 import { Readable } from 'node:stream';
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
+import {
+  extractSegmentsFromChapters,
+  extractSegmentsFromMediaSegments,
+  JellyfinMediaSegmentDto,
+} from '../services/chapterSegments.js';
 import { launchLocalMpv, launchLocalSyncplay } from '../services/externalLauncher.js';
 import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -175,33 +180,6 @@ export function createPlaybackRoutes({
         return rank(a) - rank(b);
       });
 
-      // Optional Intro Skipper segment check (fails silently if plugin has no segment)
-      let intro: { startSec: number; endSec: number } | null = null;
-      try {
-        const segRes = await fetch(
-          `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro`,
-          {
-            headers: {
-              Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
-            },
-          }
-        );
-        if (segRes.ok) {
-          const segData = (await segRes.json()) as {
-            Items?: { StartTicks?: number; EndTicks?: number }[];
-          };
-          const first = segData.Items?.[0];
-          if (first?.StartTicks !== undefined && first?.EndTicks) {
-            intro = {
-              startSec: Math.round(first.StartTicks / TICKS_PER_SEC),
-              endSec: Math.round(first.EndTicks / TICKS_PER_SEC),
-            };
-          }
-        }
-      } catch {
-        // Intro Skipper optional
-      }
-
       const defaultAudioIdx =
         audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index ?? 1;
 
@@ -211,6 +189,32 @@ export function createPlaybackRoutes({
       const resumeSec = jfItem.UserData?.PlaybackPositionTicks
         ? Math.round(jfItem.UserData.PlaybackPositionTicks / TICKS_PER_SEC)
         : 0;
+
+      // Intro & Outro detection: prefer Jellyfin MediaSegments, fall back to MKV Chapters (OP / ED)
+      let segIntro: { startSec: number; endSec: number } | null = null;
+      let segOutro: { startSec: number; endSec: number } | null = null;
+      try {
+        const segRes = await fetch(
+          `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro`,
+          {
+            headers: {
+              Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+            },
+          }
+        );
+        if (segRes.ok) {
+          const segData = (await segRes.json()) as { Items?: JellyfinMediaSegmentDto[] };
+          const parsed = extractSegmentsFromMediaSegments(segData.Items);
+          segIntro = parsed.intro;
+          segOutro = parsed.outro;
+        }
+      } catch {
+        // MediaSegments plugin optional
+      }
+
+      const chapterSegs = extractSegmentsFromChapters(jfItem.Chapters, durationSec);
+      const intro = segIntro ?? chapterSegs.intro;
+      const outro = segOutro ?? chapterSegs.outro;
 
       res.json({
         itemId: resolvedId,
@@ -226,6 +230,7 @@ export function createPlaybackRoutes({
         audioTracks,
         subtitleTracks,
         intro,
+        outro,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load playback info';

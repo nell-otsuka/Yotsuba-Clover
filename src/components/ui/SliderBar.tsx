@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 interface SliderBarProps {
   valuePct: number;
   bufferedPct?: number;
-  highlightRange?: { startPct: number; widthPct: number };
+  highlightRanges?: { startPct: number; widthPct: number }[];
   onChangePct: (pct: number) => void;
   formatTooltip?: (pct: number) => string;
   ariaLabel: string;
@@ -14,7 +14,7 @@ interface SliderBarProps {
 export function SliderBar({
   valuePct,
   bufferedPct,
-  highlightRange,
+  highlightRanges,
   onChangePct,
   formatTooltip,
   ariaLabel,
@@ -73,15 +73,16 @@ export function SliderBar({
             style={{ width: `${Math.min(100, bufferedPct)}%` }}
           />
         )}
-        {highlightRange && (
+        {highlightRanges?.map((range, idx) => (
           <div
+            key={idx}
             className="absolute inset-y-0 bg-emerald-400/70"
             style={{
-              left: `${highlightRange.startPct}%`,
-              width: `${highlightRange.widthPct}%`,
+              left: `${range.startPct}%`,
+              width: `${range.widthPct}%`,
             }}
           />
-        )}
+        ))}
         <div
           className="bg-accent absolute inset-y-0 left-0 rounded-full"
           style={{ width: `${clamped}%` }}

@@ -24,6 +24,8 @@ interface PlayerControlsProps {
   bufferedPct?: number;
   introStart?: number;
   introEnd?: number;
+  outroStart?: number;
+  outroEnd?: number;
   volume: number;
   muted: boolean;
   subOptions?: TrackOption[];
@@ -62,6 +64,8 @@ export function PlayerControls({
   bufferedPct,
   introStart,
   introEnd,
+  outroStart,
+  outroEnd,
   volume,
   muted,
   subOptions,
@@ -114,13 +118,19 @@ export function PlayerControls({
   const resolvedBuffered =
     bufferedPct !== undefined ? bufferedPct : Math.min(100, progressPct + 12);
 
-  const highlightRange =
-    introStart !== undefined && introEnd !== undefined && introEnd > introStart
-      ? {
-          startPct: (introStart / safeDuration) * 100,
-          widthPct: ((introEnd - introStart) / safeDuration) * 100,
-        }
-      : undefined;
+  const highlightRanges: { startPct: number; widthPct: number }[] = [];
+  if (introStart !== undefined && introEnd !== undefined && introEnd > introStart) {
+    highlightRanges.push({
+      startPct: (introStart / safeDuration) * 100,
+      widthPct: ((introEnd - introStart) / safeDuration) * 100,
+    });
+  }
+  if (outroStart !== undefined && outroEnd !== undefined && outroEnd > outroStart) {
+    highlightRanges.push({
+      startPct: (outroStart / safeDuration) * 100,
+      widthPct: ((outroEnd - outroStart) / safeDuration) * 100,
+    });
+  }
 
   return (
     <div
@@ -134,7 +144,7 @@ export function PlayerControls({
         ariaLabel="Seek playback"
         valuePct={progressPct}
         bufferedPct={resolvedBuffered}
-        highlightRange={highlightRange}
+        highlightRanges={highlightRanges}
         onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
         formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
       />
