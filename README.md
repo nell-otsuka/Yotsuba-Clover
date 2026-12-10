@@ -39,12 +39,14 @@ npm run build
 .\scripts\start-mieru.ps1
 ```
 
-## Desktop App (Tauri v2 + Embedded Native GPU `mpv`)
-Runs the exact same Mieru Stream obsidian UI inside a native Windows window with hardware-accelerated `mpv` embedded directly behind the player controls (zero transcoding, instant start & seeking on Hi10P, 10-bit HEVC, FLAC, TrueHD, and native styled `.ass` anime subtitles):
+## Desktop App (Tauri v2 Client)
+Runs Mieru Stream in a standalone, flicker-free obsidian Windows desktop window with a built-in Server Address launcher (zero Node, Rust, or mpv prerequisites for friends):
 ```powershell
 npm run tauri:dev    # Launch desktop app in dev mode
 npm run tauri:build  # Build standalone Windows desktop binary & NSIS installer
 ```
+
+Pushing a version tag (e.g. `v0.1.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the client-only Windows installer on GitHub Releases.
 
 ## Verification
 ```bash

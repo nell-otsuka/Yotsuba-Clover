@@ -1,0 +1,53 @@
+name: Release Desktop Client
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Tauri Windows Desktop App & Installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Mieru Stream ${{ github.ref_name }}'
+          releaseBody: |
+            ## Mieru Stream Desktop Client (${{ github.ref_name }})
+
+            Standalone Windows desktop app for connecting to any Mieru Stream homeserver (zero Node, Rust, or mpv prerequisites).
+
+            ### How to use
+            1. Download and run `Mieru-Stream_*_x64-setup.exe`.
+            2. Enter your homeserver URL (e.g. `http://127.0.0.1:5175` on the host PC, or your Tailscale/LAN address).
+            3. Sign in with your Jellyfin account and watch!
+          releaseDraft: false
+          prerelease: false
