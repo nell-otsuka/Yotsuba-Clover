@@ -5,12 +5,14 @@ import {
   JellyfinItemDto,
   JellyfinViewDto,
 } from '../services/jellyfinClient.js';
+import { SeerrClient } from '../services/seerrClient.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
   jellyfin: JellyfinClient;
   catalog: CatalogStore;
+  seerr: SeerrClient;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -132,6 +134,7 @@ function mapCatalogEntry(entry: CatalogMediaEntry) {
 export function createLibraryRoutes({
   jellyfin,
   catalog,
+  seerr,
   requireAuth,
   requireAdmin,
 }: LibraryRoutesDeps): Router {
@@ -267,6 +270,27 @@ export function createLibraryRoutes({
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load item detail';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Live TMDB detail (seasons, episodes, studio, cast, airing status) via Seerr
+  router.get('/tmdb/:mediaType/:tmdbId', requireAuth, async (req, res) => {
+    const mediaType = req.params.mediaType === 'movie' ? 'movie' : 'tv';
+    const tmdbId = Number(req.params.tmdbId);
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
+      res.status(400).json({ error: 'Valid tmdbId required' });
+      return;
+    }
+    try {
+      const detail = await seerr.getMediaDetail(mediaType, tmdbId);
+      if (!detail) {
+        res.status(404).json({ error: 'TMDB metadata not found' });
+        return;
+      }
+      res.json(detail);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';
       res.status(502).json({ error: message });
     }
   });

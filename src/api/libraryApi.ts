@@ -1,4 +1,4 @@
-import { EpisodeItem, MediaItem } from '../types';
+import { CastMember, EpisodeItem, MediaItem } from '../types';
 import { apiFetch } from './client';
 
 export interface ItemDetailResponse {
@@ -8,11 +8,26 @@ export interface ItemDetailResponse {
   sizeGB?: number;
 }
 
+export interface TmdbDetailResponse {
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  releaseStatus: string;
+  studio?: string;
+  runtimeMin?: number;
+  seasonsCount?: number;
+  episodesCount?: number;
+  cast: CastMember[];
+  episodes: EpisodeItem[];
+}
+
 export const libraryApi = {
   getLibrary: () => apiFetch<{ items: MediaItem[] }>('/api/library'),
 
   getItemDetail: (jellyfinId: string) =>
     apiFetch<ItemDetailResponse>(`/api/library/${encodeURIComponent(jellyfinId)}/detail`),
+
+  getTmdbDetail: (mediaType: 'movie' | 'tv', tmdbId: number) =>
+    apiFetch<TmdbDetailResponse>(`/api/library/tmdb/${mediaType}/${tmdbId}`),
 
   addToCatalog: (item: MediaItem) =>
     apiFetch<{ item: MediaItem }>('/api/library/catalog', {

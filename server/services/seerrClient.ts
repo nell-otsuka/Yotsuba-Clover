@@ -44,6 +44,47 @@ interface SeerrResultDto {
   };
 }
 
+export interface TmdbDetailEpisodeDto {
+  number: number;
+  season: number;
+  title: string;
+  overview: string;
+  durationMin: number;
+  airDate: string;
+  still: string;
+  downloaded: false;
+  watched: false;
+}
+
+export interface TmdbDetailDto {
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  releaseStatus: string;
+  studio?: string;
+  runtimeMin?: number;
+  seasonsCount?: number;
+  episodesCount?: number;
+  cast: { name: string; role: string; photo?: string }[];
+  episodes: TmdbDetailEpisodeDto[];
+}
+
+function normalizeTmdbImage(raw: string | null | undefined, size: 'w185' | 'w500'): string {
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) {
+    return raw.replace(/\/t\/p\/original\/+/i, `/t/p/${size}/`);
+  }
+  const clean = raw.startsWith('/') ? raw : `/${raw}`;
+  return `https://image.tmdb.org/t/p/${size}${clean}`;
+}
+
+function formatTmdbStatus(raw?: string): string {
+  const s = (raw || '').trim();
+  if (!s) return 'Released';
+  if (/returning series|in production/i.test(s)) return 'Airing';
+  if (/ended/i.test(s)) return 'Completed';
+  return s;
+}
+
 export interface DiscoverMediaDto {
   id: string;
   tmdbId: number;
@@ -128,6 +169,8 @@ function mapSeerrItem(
 }
 
 export class SeerrClient {
+  private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
+
   constructor(
     private readonly baseUrl: string,
     private readonly keyLoader: ServiceKeyLoader
@@ -177,6 +220,131 @@ export class SeerrClient {
   async search(query: string, page = 1): Promise<DiscoverMediaDto[]> {
     const q = encodeURIComponent(query.trim());
     return this.fetchList(`/api/v1/search?query=${q}&page=${page}`, 'movie');
+  }
+
+  async getMediaDetail(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TmdbDetailDto | null> {
+    if (!tmdbId || tmdbId <= 0) return null;
+    const cacheKey = `${mediaType}:${tmdbId}`;
+    const cached = this.detailCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 5 * 60_000) {
+      return cached.data;
+    }
+
+    const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
+      headers: this.headers(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+
+    const raw = (await res.json()) as {
+      status?: string;
+      runtime?: number;
+      episodeRunTime?: number[];
+      numberOfSeasons?: number;
+      numberOfEpisodes?: number;
+      productionCompanies?: { name?: string }[];
+      networks?: { name?: string }[];
+      credits?: {
+        cast?: { name?: string; character?: string; profilePath?: string | null }[];
+      };
+      seasons?: { seasonNumber: number; episodeCount?: number }[];
+    };
+
+    const studio =
+      raw.productionCompanies?.find((c) => c.name)?.name ||
+      raw.networks?.find((n) => n.name)?.name ||
+      undefined;
+
+    const cast = (raw.credits?.cast || [])
+      .filter((p) => Boolean(p.name))
+      .slice(0, 12)
+      .map((p) => ({
+        name: p.name!,
+        role: p.character || 'Cast',
+        photo: normalizeTmdbImage(p.profilePath, 'w185') || undefined,
+      }));
+
+    const defaultRuntime =
+      mediaType === 'movie'
+        ? raw.runtime || undefined
+        : raw.episodeRunTime?.[0] || 24;
+
+    const episodes: TmdbDetailEpisodeDto[] = [];
+    let seasonsCount = mediaType === 'tv' ? raw.numberOfSeasons || 1 : undefined;
+
+    if (mediaType === 'tv') {
+      const seasonNums = (raw.seasons || [])
+        .map((s) => s.seasonNumber)
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b)
+        .slice(0, 12);
+
+      if (seasonNums.length > 0) {
+        seasonsCount = Math.max(seasonsCount || 1, seasonNums.length);
+        const seasonPayloads = await Promise.all(
+          seasonNums.map(async (sNum) => {
+            try {
+              const sRes = await fetch(
+                `${this.baseUrl}/api/v1/tv/${tmdbId}/season/${sNum}`,
+                { headers: this.headers(), signal: AbortSignal.timeout(8000) }
+              );
+              if (!sRes.ok) return [];
+              const sData = (await sRes.json()) as {
+                episodes?: {
+                  episodeNumber?: number;
+                  seasonNumber?: number;
+                  name?: string;
+                  overview?: string;
+                  runtime?: number | null;
+                  airDate?: string | null;
+                  stillPath?: string | null;
+                }[];
+              };
+              return sData.episodes || [];
+            } catch {
+              return [];
+            }
+          })
+        );
+
+        for (const list of seasonPayloads) {
+          for (const ep of list) {
+            if (!ep.episodeNumber) continue;
+            episodes.push({
+              number: ep.episodeNumber,
+              season: ep.seasonNumber || 1,
+              title: ep.name || `Episode ${ep.episodeNumber}`,
+              overview: ep.overview || '',
+              durationMin: ep.runtime || defaultRuntime || 24,
+              airDate: ep.airDate || '',
+              still: normalizeTmdbImage(ep.stillPath, 'w500'),
+              downloaded: false,
+              watched: false,
+            });
+          }
+        }
+      }
+    }
+
+    const result: TmdbDetailDto = {
+      tmdbId,
+      mediaType,
+      releaseStatus: formatTmdbStatus(raw.status),
+      studio,
+      runtimeMin: defaultRuntime,
+      seasonsCount,
+      episodesCount:
+        mediaType === 'tv'
+          ? episodes.length > 0
+            ? episodes.length
+            : raw.numberOfEpisodes || undefined
+          : undefined,
+      cast,
+      episodes,
+    };
+
+    this.detailCache.set(cacheKey, { at: Date.now(), data: result });
+    return result;
   }
 
   async requestMedia(opts: {

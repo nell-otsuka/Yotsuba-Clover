@@ -114,11 +114,18 @@ export default function App() {
     openTab('settings');
   };
 
+  const hydrateItem = (item: MediaItem) => {
+    void library.loadItemDetail(item).then((patch) => {
+      if (!patch) return;
+      setOpenedExternalItem((prev) => (prev && prev.id === item.id ? { ...prev, ...patch } : prev));
+    });
+  };
+
   const openItem = (item: MediaItem) => {
     setWatching(null);
     setSelectedId(item.id);
     setOpenedExternalItem(item);
-    void library.loadItemDetail(item);
+    hydrateItem(item);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -190,7 +197,7 @@ export default function App() {
       return;
     }
     setSelectedId(item.id);
-    void library.loadItemDetail(item);
+    hydrateItem(item);
     setWatching({
       itemId: item.id,
       epNumber: epNumber || item.resumeEpisode,
