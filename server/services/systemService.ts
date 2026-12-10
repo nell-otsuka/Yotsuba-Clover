@@ -129,7 +129,7 @@ export class SystemService {
         role: 'Torrent Client',
         status: qbitPing.ok ? 'healthy' : 'warning',
         detail: qbitPing.ok
-          ? `${qbitPing.version || 'WebUI'} · Tunnelled through Gluetun`
+          ? `${qbitPing.version || 'WebUI'}${vpn.status === 'healthy' ? ' · Tunnelled through Gluetun' : ''}`
           : `Unreachable on ${hostOf(this.opts.qbitUrl)}`,
         metric: qbitPing.ok ? `${dlSpeedMBs} MB/s` : 'Offline',
         url: this.opts.qbitUrl,

@@ -31,6 +31,20 @@ describe('ServiceKeyLoader', () => {
     expect(execFileSync).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['soon when Docker is not installed', 'ENOENT', 2],
+    ['later when Docker does not answer', 'ETIMEDOUT', 1],
+  ])('checks for missing keys again %s', (_name, code, calls) => {
+    vi.useFakeTimers();
+    fail(Object.assign(new Error(code), { code }));
+    const loader = new ServiceKeyLoader('./no-such-folder', 'test');
+    loader.getKeys();
+    vi.advanceTimersByTime(11_000);
+    loader.getKeys();
+    expect(execFileSync).toHaveBeenCalledTimes(calls);
+    vi.useRealTimers();
+  });
+
   it('keeps looking when a single container is missing', () => {
     fail(new Error('No such container: test-seerr-1'));
     load();

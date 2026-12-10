@@ -33,6 +33,7 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
   - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `streamTickets`)
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
+- `flake.nix`, `nix/` - NixOS support: server package (`server.nix`), service module (`module.nix`) and a virtual machine test (`test.nix`)
 - `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
 
 ## 3. Non-Negotiable Engineering & UI Rules

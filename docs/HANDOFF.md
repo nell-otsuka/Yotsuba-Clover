@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: server resilience | Desktop release: `v0.2.0` | Tests: `135/135` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: NixOS server | Desktop release: `v0.2.0` | Tests: `137/137` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
-- No work in progress. Linux releases and NixOS support are planned (#66 to #68). The live server runs the latest app code.
+- No work in progress. A Linux desktop release and a NixOS desktop package are planned (#66, #67). The live server runs the latest app code.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -43,6 +43,11 @@
   - Saved files are written in one step and damaged ones are kept as `*.damaged` (`server/store/jsonFile.ts`).
   - Cancel & Wipe waits up to 15 seconds for a running search of that title and also removes releases that are not in the queue yet (`server/services/arrClient.ts`).
   - Schedule dates use the viewer's time zone instead of the server's (`formatAirDate` in `src/utils/format.ts`).
+- **NixOS server (#68):** `flake.nix` and `nix/` let anyone host the server on NixOS. The guide is in `docs/DEPLOYMENT.md`.
+  - Services enabled in the same NixOS configuration are found with their API keys. Services elsewhere are entered by hand.
+  - `mieru-stream-keys` (in `nix/module.nix`) copies the keys to `/run/mieru-stream`, because only each service can read its own.
+  - CI starts two virtual machines with the real services (`nix/test.nix`). `nix flake update` moves to newer service versions.
+  - The qBittorrent line on the System page only mentions Gluetun when the VPN is confirmed.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -59,11 +64,11 @@
 ## Next Up (Tracked in GitHub Issues)
 - **#66:** publish the desktop app for Linux (AppImage, plus .deb and .rpm).
 - **#67:** Nix flake for the desktop app.
-- **#68:** Nix flake and NixOS module for the server.
-- Start with #66. #67 and #68 share one `flake.nix`.
+  - Add it as a package to the existing `flake.nix`, next to `server`.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - Searching releases for a whole anime season can take over 5 minutes, because Sonarr searches every episode under every title. The app waits without showing progress.
+- Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
 - Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only, and the Linux app has not been opened by hand.

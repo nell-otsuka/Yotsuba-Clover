@@ -61,6 +61,26 @@ jobs:
         if: always()
         run: docker logs mieru-stream
 
+  nixos:
+    name: NixOS Server
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Allow virtual machines
+        run: sudo chmod 666 /dev/kvm
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Check formatting
+        run: nix fmt -- --check flake.nix nix/*.nix
+
+      - name: Start the service in a virtual machine
+        run: nix build .#checks.x86_64-linux.server -L
+
   desktop:
     name: Desktop Client (Linux)
     runs-on: ubuntu-latest

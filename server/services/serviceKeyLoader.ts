@@ -26,6 +26,7 @@ export class ServiceKeyLoader {
   private cache: ServiceApiKeys | null = null;
   private loadedAt = 0;
   private dockerReachable = true;
+  private dockerTimedOut = false;
 
   constructor(
     private readonly homeserverRoot: string,
@@ -53,16 +54,21 @@ export class ServiceKeyLoader {
       // Each call blocks the server, so one timeout or refusal skips the remaining lookups
       const timedOut = (err as NodeJS.ErrnoException).code === 'ETIMEDOUT';
       if (timedOut || isDockerUnreachable(err)) this.dockerReachable = false;
+      this.dockerTimedOut = timedOut;
       return '';
     }
   }
 
   getKeys(forceRefresh = false): ServiceApiKeys {
     const now = Date.now();
-    if (this.cache && !forceRefresh && now - this.loadedAt < 300_000) {
-      return this.cache;
+    if (this.cache && !forceRefresh) {
+      // Without Docker a lookup only reads files, so missing keys can be checked often
+      const quickRetry =
+        !this.dockerReachable && !this.dockerTimedOut && Object.values(this.cache).some((key) => !key);
+      if (now - this.loadedAt < (quickRetry ? 10_000 : 300_000)) return this.cache;
     }
     this.dockerReachable = true;
+    this.dockerTimedOut = false;
 
     let seerrKey = process.env.SEERR_API_KEY || '';
     let jellyfinKey = process.env.JELLYFIN_API_KEY || '';
