@@ -148,11 +148,7 @@ export function WatchView({
         setPlaybackInfo(info);
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
         setSelectedAudioIdx(
-          pickPreferredAudioIndex(
-            info.audioTracks,
-            currentUser.preferredAudio,
-            item.category === 'anime'
-          )
+          pickPreferredAudioIndex(info.audioTracks, item.category === 'anime')
         );
         setSelectedSubIdx(
           pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
@@ -168,7 +164,7 @@ export function WatchView({
     return () => {
       cancelled = true;
     };
-  }, [playableJellyfinId, currentUser.preferredAudio, currentUser.preferredSubs, item.category]);
+  }, [playableJellyfinId, currentUser.preferredSubs, item.category]);
 
   const durationSec =
     liveDurationSec || (currentEpisode?.durationMin || item.runtimeMin || 24) * 60;

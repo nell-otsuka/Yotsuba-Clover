@@ -44,7 +44,6 @@ export class UserProfileStore {
       accent: 'white',
       defaultTab: 'anime',
       defaultPlayer: 'web',
-      preferredAudio: 'original',
       preferredSubs: 'always-en',
       autoPlay: true,
       autoSkipIntro: true,
@@ -58,7 +57,11 @@ export class UserProfileStore {
       anilistAutoSync: true,
       anilistThresholdPct: 85,
     };
-    return existing ? { ...base, ...existing } : base;
+    const merged = existing ? { ...base, ...existing } : base;
+    if (merged.preferredSubs !== 'off') {
+      merged.preferredSubs = 'always-en';
+    }
+    return merged;
   }
 
   updatePrefs(
@@ -95,7 +98,6 @@ export class UserProfileStore {
       accent: prefs.accent,
       defaultTab: prefs.defaultTab,
       defaultPlayer: prefs.defaultPlayer,
-      preferredAudio: prefs.preferredAudio,
       preferredSubs: prefs.preferredSubs,
       autoPlay: prefs.autoPlay,
       autoSkipIntro: prefs.autoSkipIntro,

@@ -26,8 +26,7 @@ export interface UserAccount {
   accent: AccentId;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
-  preferredAudio: 'original' | 'english';
-  preferredSubs: 'always-en' | 'forced' | 'off';
+  preferredSubs: 'always-en' | 'off';
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;

@@ -6,7 +6,6 @@ export interface LaunchMpvOptions {
   streamUrl: string;
   title: string;
   startSec?: number;
-  preferOriginalAudio?: boolean;
 }
 
 export interface LaunchSyncplayOptions {
@@ -23,7 +22,6 @@ export function launchLocalMpv({
   streamUrl,
   title,
   startSec = 0,
-  preferOriginalAudio = true,
 }: LaunchMpvOptions): void {
   if (!mpvPath || !fs.existsSync(mpvPath)) {
     throw new Error(`MPV executable not found at: ${mpvPath || '(not configured)'}`);
@@ -34,7 +32,7 @@ export function launchLocalMpv({
     `--force-media-title=${title}`,
     '--slang=en,eng,enUS',
     '--sub-visibility=yes',
-    `--alang=${preferOriginalAudio ? 'jpn,ja,jp,en,eng' : 'en,eng,jpn,ja'}`,
+    '--alang=jpn,ja,jp,en,eng',
   ];
 
   if (startSec > 5) {
