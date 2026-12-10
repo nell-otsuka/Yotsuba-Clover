@@ -246,8 +246,27 @@ export default function App() {
     return <LoginScreen publicUsers={publicUsers} onLogin={handleLogin} />;
   }
 
+  const detailBackdropUrl =
+    !watchingItem && selectedItem && currentUser.detailBackdrop ? selectedItem.backdrop : null;
+
   return (
     <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
+      {detailBackdropUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[560px] overflow-hidden select-none"
+        >
+          <img
+            key={detailBackdropUrl}
+            src={detailBackdropUrl}
+            alt=""
+            className="h-full w-full scale-105 object-cover object-center opacity-[0.26] blur-md saturate-125 transition-opacity duration-500"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#08080b]/45 via-[#08080b]/70 to-[#08080b]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#08080b]/80 via-transparent to-[#08080b]/35" />
+        </div>
+      )}
+
       <Sidebar
         activeTab={activeTab}
         onSelect={openTab}

@@ -12,6 +12,7 @@ export type CategoryTab = 'anime' | 'movies' | 'tv';
 export interface UserProfilePrefs {
   displayName?: string;
   accent: AccentId;
+  detailBackdrop: boolean;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
@@ -47,6 +48,7 @@ export interface HydratedUser {
   role: 'admin' | 'member';
   avatarUrl?: string;
   accent: AccentId;
+  detailBackdrop: boolean;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
