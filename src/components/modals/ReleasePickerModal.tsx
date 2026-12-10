@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpDown, Download, HardDrive, Loader2, Sparkles, Users, X } from 'lucide-react';
 import { downloadsApi } from '../../api/arrApi';
+import { usePresence } from '../../hooks/usePresence';
 import { MediaItem, ReleaseCandidate } from '../../types';
 
 interface ReleasePickerModalProps {
@@ -13,6 +14,10 @@ export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePi
   const [releases, setReleases] = useState<ReleaseCandidate[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lastItemRef = useRef<MediaItem | null>(item);
+  if (item) lastItemRef.current = item;
+  const { mounted, closing } = usePresence(Boolean(item), 140);
+  const displayItem = item ?? lastItemRef.current;
 
   useEffect(() => {
     if (!item) return;
@@ -38,32 +43,36 @@ export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePi
     };
   }, [item]);
 
-  if (!item) return null;
+  if (!mounted || !displayItem) return null;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md ${
+        closing ? 'backdrop-exit' : 'backdrop-enter'
+      }`}
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Pick release for ${item.title}`}
+        aria-label={`Pick release for ${displayItem.title}`}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl"
+        className={`flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
+          closing ? 'modal-exit' : 'modal-enter'
+        }`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-3">
-            {item.poster && (
+            {displayItem.poster && (
               <img
-                src={item.poster}
-                alt={item.title}
+                src={displayItem.poster}
+                alt={displayItem.title}
                 className="h-12 w-8 rounded-md border border-white/10 object-cover"
               />
             )}
             <div>
               <h2 className="font-display text-base font-bold text-white">
-                Pick Release · {item.title}
+                Pick Release · {displayItem.title}
               </h2>
               <p className="text-xs text-zinc-400">
                 Live Prowlarr / Arr interactive search · Filtered by TRaSH profile
@@ -146,7 +155,7 @@ export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePi
                 </div>
 
                 <button
-                  onClick={() => onSelectRelease(item, rel)}
+                  onClick={() => onSelectRelease(displayItem, rel)}
                   className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-all ${
                     rel.recommended
                       ? 'bg-accent text-accent-fg'

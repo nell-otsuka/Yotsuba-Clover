@@ -19,12 +19,13 @@ import {
   PlaybackInfo,
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
+import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { PLAYBACK_SPEEDS, usePlayer } from '../../hooks/usePlayer';
 import { useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
-import { formatEpisodeCode, formatTime } from '../../utils/format';
+import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { PlayerControls } from './PlayerControls';
@@ -289,9 +290,8 @@ export function WatchView({
     if (inIntro && player.autoSkipIntro && !autoSkippedRef.current && introEnd !== undefined) {
       autoSkippedRef.current = true;
       handleSeek(introEnd + 1);
-      onNotify('Skipped Intro', `Jumped to ${formatTime(introEnd + 1)}`);
     }
-  }, [inIntro, player.autoSkipIntro, introEnd, handleSeek, onNotify]);
+  }, [inIntro, player.autoSkipIntro, introEnd, handleSeek]);
 
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
@@ -429,42 +429,43 @@ export function WatchView({
             <span className="hidden sm:inline">External</span>
           </button>
 
-          {openMenu === 'external' && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
+          <PopoverPanel
+            open={openMenu === 'external'}
+            className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+          >
+            <button
+              onClick={() => {
+                onLaunchExternalMpv(item, currentEpisode?.number, playingSeason);
+                setOpenMenu(null);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+              Open in External MPV
+            </button>
+            <button
+              onClick={() => {
+                onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
+                setOpenMenu(null);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+            >
+              <Users className="h-3.5 w-3.5 text-zinc-400" />
+              Open in Syncplay.exe
+            </button>
+            {isAdmin && (
               <button
                 onClick={() => {
-                  onLaunchExternalMpv(item, currentEpisode?.number, playingSeason);
+                  onFetchSubtitles(item);
                   setOpenMenu(null);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                Open in External MPV
+                <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
+                Fetch EN Subs (Bazarr)
               </button>
-              <button
-                onClick={() => {
-                  onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
-                  setOpenMenu(null);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <Users className="h-3.5 w-3.5 text-zinc-400" />
-                Open in Syncplay.exe
-              </button>
-              {isAdmin && (
-                <button
-                  onClick={() => {
-                    onFetchSubtitles(item);
-                    setOpenMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                >
-                  <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                  Fetch EN Subs (Bazarr)
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </PopoverPanel>
         </div>
       </div>
 
@@ -523,7 +524,6 @@ export function WatchView({
                   player.setIsPlaying(false);
                 }
               }}
-              onStreamError={(msg) => onNotify('Playback Notice', msg)}
             />
 
             {sync.connected && (
@@ -540,7 +540,6 @@ export function WatchView({
                 onClick={(e) => {
                   e.stopPropagation();
                   handleSeek(introEnd + 1);
-                  onNotify('Skipped Intro', `Jumped to ${formatTime(introEnd + 1)}`);
                 }}
                 className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-all hover:bg-white hover:text-black"
               >

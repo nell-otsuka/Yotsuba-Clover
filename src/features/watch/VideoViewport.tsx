@@ -32,7 +32,6 @@ interface VideoViewportProps {
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
   onEnded: () => void;
-  onStreamError: (msg: string) => void;
 }
 
 function cleanCueText(raw: string): string {
@@ -65,7 +64,6 @@ export function VideoViewport({
   onBufferedChange,
   onPlayingStateChange,
   onEnded,
-  onStreamError,
 }: VideoViewportProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackElRef = useRef<HTMLTrackElement | null>(null);
@@ -198,7 +196,6 @@ export function VideoViewport({
           hls = null;
           video.src = playbackInfo.directUrl;
           video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
-          onStreamError('Switched to direct stream');
         }
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {

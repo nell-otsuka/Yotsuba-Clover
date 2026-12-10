@@ -13,6 +13,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
 import { clampDownloadPct, formatResumeCta } from '../../utils/format';
@@ -73,8 +74,10 @@ export function DetailActionBar({
             <MoreHorizontal className="h-4 w-4" />
           </button>
 
-          {moreOpen && (
-            <div className="absolute left-0 top-full z-50 mt-2 w-56 rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl">
+          <PopoverPanel
+            open={moreOpen}
+            className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+          >
               <button
                 onClick={() => {
                   onPlayMpv(item, item.resumeEpisode, item.resumeSeason);
@@ -131,8 +134,7 @@ export function DetailActionBar({
                   </button>
                 </>
               )}
-            </div>
-          )}
+          </PopoverPanel>
         </div>
       </div>
     );

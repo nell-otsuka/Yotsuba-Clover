@@ -100,3 +100,167 @@ video::cue {
     1.5px 1.5px 0 #000,
     0 2px 6px rgba(0, 0, 0, 0.9);
 }
+
+@keyframes mieru-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, -4px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mieru-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0) scale(0.96);
+  }
+}
+
+.toast-enter {
+  animation: mieru-toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-exit {
+  animation: mieru-toast-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes mieru-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mieru-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mieru-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mieru-modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+}
+
+@keyframes mieru-popover-down-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mieru-popover-down-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+}
+
+@keyframes mieru-popover-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mieru-popover-up-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.97);
+  }
+}
+
+.backdrop-enter {
+  animation: mieru-fade-in 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.backdrop-exit {
+  animation: mieru-fade-out 130ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.modal-enter {
+  animation: mieru-modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.modal-exit {
+  animation: mieru-modal-out 130ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.popover-down-enter {
+  animation: mieru-popover-down-in 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.popover-down-exit {
+  animation: mieru-popover-down-out 115ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.popover-up-enter {
+  animation: mieru-popover-up-in 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.popover-up-exit {
+  animation: mieru-popover-up-out 115ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter,
+  .toast-exit,
+  .backdrop-enter,
+  .backdrop-exit,
+  .modal-enter,
+  .modal-exit,
+  .popover-down-enter,
+  .popover-down-exit,
+  .popover-up-enter,
+  .popover-up-exit {
+    animation-duration: 1ms !important;
+  }
+}

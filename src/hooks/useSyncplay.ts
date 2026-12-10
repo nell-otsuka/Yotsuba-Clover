@@ -96,7 +96,6 @@ export function useSyncplay({
   const toggleConnect = useCallback(() => {
     if (connected || connecting) {
       disconnect();
-      notify('Left Syncplay Room', 'Playback is now solo');
       return;
     }
 
@@ -139,11 +138,6 @@ export function useSyncplay({
           setConnected(true);
           setIsReady(currentUser.syncplayAutoReady);
           pushSystem(`Joined "${msg.room || currentUser.syncplayRoom}" as ${msg.username}`);
-          notify(
-            'Joined Syncplay Room',
-            `${currentUser.syncplayServer} · Live play/pause/seek synced`,
-            'success'
-          );
         } else if (msg.type === 'peers' && msg.peers) {
           setPeers(msg.peers);
         } else if (msg.type === 'chat' && msg.message) {

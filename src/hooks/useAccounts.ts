@@ -63,10 +63,6 @@ export function useAccounts(notify: NotifyFn) {
     } else {
       setAccounts([]);
     }
-    notify(
-      `Signed in as ${user.displayName}`,
-      user.role === 'admin' ? 'Admin access active' : 'Watcher account'
-    );
     return user;
   };
 
@@ -106,7 +102,6 @@ export function useAccounts(notify: NotifyFn) {
       if (user.role === 'admin') {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
-      notify('Avatar Updated', 'Saved directly to your Jellyfin profile', 'success');
     } catch (err) {
       notify(
         'Avatar Upload Failed',
@@ -123,7 +118,6 @@ export function useAccounts(notify: NotifyFn) {
       if (user.role === 'admin') {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
-      notify('Avatar Removed', 'Switched back to monogram');
     } catch (err) {
       notify(
         'Failed to remove avatar',
