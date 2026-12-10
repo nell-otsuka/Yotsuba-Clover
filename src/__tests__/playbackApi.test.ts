@@ -28,14 +28,15 @@ describe('playbackApi helpers', () => {
     expect(pickPreferredAudioIndex(tracks, 'english', true)).toBe(1);
   });
 
-  it('selects English ASS subtitles over SRT when always-en is preferred', () => {
+  it('skips Signs & Songs and picks full English dialogue when always-en is preferred', () => {
     const subs: PlaybackSubtitleTrack[] = [
       {
         index: 3,
         language: 'eng',
-        codec: 'subrip',
-        label: 'English SRT',
-        isDefault: false,
+        codec: 'ass',
+        label: 'English · Signs & Songs (REVO)',
+        isDefault: true,
+        isSignsOrForced: true,
         vttUrl: '/vtt/3',
         assUrl: '/ass/3',
       },
@@ -43,23 +44,25 @@ describe('playbackApi helpers', () => {
         index: 4,
         language: 'eng',
         codec: 'ass',
-        label: 'English ASS',
-        isDefault: true,
+        label: 'English · Dialogue (REVO)',
+        isDefault: false,
+        isSignsOrForced: false,
         vttUrl: '/vtt/4',
         assUrl: '/ass/4',
       },
       {
         index: 5,
         language: 'eng',
-        codec: 'ass',
-        label: 'English Signs & Songs (Forced)',
+        codec: 'subrip',
+        label: 'English · SRT',
         isDefault: false,
+        isSignsOrForced: false,
         vttUrl: '/vtt/5',
         assUrl: '/ass/5',
       },
     ];
     expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(4);
-    expect(pickPreferredSubtitleIndex(subs, 'forced')).toBe(5);
+    expect(pickPreferredSubtitleIndex(subs, 'forced')).toBe(3);
     expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
   });
 
@@ -83,11 +86,12 @@ describe('playbackApi helpers', () => {
       intro: null,
     };
 
-    expect(canDirectPlayInBrowser(base, 1)).toBe(true);
+    expect(canDirectPlayInBrowser(base, 1, true)).toBe(true);
+    expect(canDirectPlayInBrowser(base, 1, false)).toBe(false);
     // Secondary audio track requires HLS remux in HTML5 video
-    expect(canDirectPlayInBrowser(base, 2)).toBe(false);
+    expect(canDirectPlayInBrowser(base, 2, true)).toBe(false);
     // Hi10P (10-bit H.264) cannot Direct Play in Chrome
-    expect(canDirectPlayInBrowser({ ...base, videoCodec: 'h264', videoBitDepth: 10 }, 1)).toBe(
+    expect(canDirectPlayInBrowser({ ...base, videoCodec: 'h264', videoBitDepth: 10 }, 1, true)).toBe(
       false
     );
     // AC3 audio requires remux
@@ -97,7 +101,8 @@ describe('playbackApi helpers', () => {
           ...base,
           audioTracks: [{ index: 1, language: 'eng', codec: 'ac3', label: 'EN AC3', isDefault: true }],
         },
-        1
+        1,
+        true
       )
     ).toBe(false);
   });

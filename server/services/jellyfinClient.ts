@@ -28,9 +28,12 @@ export interface JellyfinMediaStreamDto {
   Codec?: string;
   Profile?: string;
   BitDepth?: number;
+  Channels?: number;
+  Title?: string;
   DisplayTitle?: string;
   Index: number;
   IsDefault?: boolean;
+  IsForced?: boolean;
   IsExternal?: boolean;
 }
 
@@ -87,11 +90,16 @@ export class JellyfinClient {
   }
 
   async getPublicUsers(): Promise<JellyfinUserDto[]> {
-    const res = await fetch(`${this.baseUrl}/Users/Public`, {
-      headers: { Authorization: this.authHeader() },
-    });
-    if (!res.ok) return [];
-    return (await res.json()) as JellyfinUserDto[];
+    try {
+      const res = await fetch(`${this.baseUrl}/Users/Public`, {
+        headers: { Authorization: this.authHeader() },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return [];
+      return (await res.json()) as JellyfinUserDto[];
+    } catch {
+      return [];
+    }
   }
 
   async authenticateByName(username: string, password: string): Promise<JellyfinAuthResult> {
@@ -116,6 +124,7 @@ export class JellyfinClient {
   async getUser(userId: string, token: string): Promise<JellyfinUserDto> {
     const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
       headers: { Authorization: this.authHeader(token) },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`Failed to fetch user (${res.status})`);
     return (await res.json()) as JellyfinUserDto;
@@ -287,7 +296,9 @@ export class JellyfinClient {
 
   async ping(): Promise<boolean> {
     try {
-      const res = await fetch(`${this.baseUrl}/System/Ping`);
+      const res = await fetch(`${this.baseUrl}/System/Ping`, {
+        signal: AbortSignal.timeout(4000),
+      });
       return res.ok;
     } catch {
       return false;
