@@ -1,29 +1,27 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest feature commit on `main`: `711d968` (PR #48) | Tests: `61/61` Vitest passing
+> Updated: 2026-12-10 | Latest merged on `main`: `69af241` (PR #49) | Tests: `61/61` Vitest passing
 
 ## Current State
-- **Branch:** All work lands on `main` through squash-merged PRs with green CI.
-- **Recently Shipped (PRs #36 - #43):**
-  - PR #36 & #37: Optional ambient blurred detail backdrop (`detailBackdrop` user pref, default ON).
-  - PR #38 & #41: YouTube-style seekbar thumbnail hover previews powered by Jellyfin Trickplay (`Authorization` header proxy) + per-user `seekThumbnails` toggle.
-  - PR #39: Hide Cinema toggle button in fullscreen; auto-enable Cinema mode and hide toggle when right sidebar has nothing to show.
-  - PR #40: Full app-wide button shift fix (consistent `border` on toggles, replaced `transition-all` & `active:scale-*` with `transition-colors`) + removed all visible em-dashes/en-dashes + cleaned Users & Permissions copy.
-  - PR #42: Self-service Change Password (`PasswordCard.tsx` -> `POST /api/users/me/password` -> Jellyfin `POST /Users/Password?userId=`), Admin inline Reset Password (`POST /api/users/:userId/reset-password`), nearest-frame Trickplay `Math.round`, + 3 unit tests.
-  - PR #43: Instant `window.scrollTo(0, 0)` on page/tab switches (no smooth scroll).
+- No work in progress and no open decisions. `main` is clean and the live server runs the latest app code.
 
----
+## Shipped Since the Last Handoff
+- **PR #45, #46:** Hard Rules added to `AGENTS.md` (clean authorship, ASCII hyphens only, natural UI copy).
+- **PR #47:** 3-tier role system with in-app role switching.
+- **PR #48:** External MPV and Syncplay launch, and their saved paths, are Admin only because the programs run on the server machine. Paths saved earlier by non-admins are ignored (`server/store/userProfileStore.ts`).
+- **PR #49:** Merge and deploy are autonomous, and sessions need auto mode (`AGENTS.md` Section 5).
 
-## 3-Tier Role System
+## Role System Reference
 - **Admin (`admin`):** sees and does everything. Always follows Jellyfin `Policy.IsAdministrator`.
 - **Moderator (`moderator`):** sees every admin page, changes nothing. Stored as `role` in `server/data/users.json`.
 - **Watcher (`member`):** no admin pages.
-- Admins change other users' roles in Settings -> Users & Permissions (`PATCH /api/users/:userId/role`). Live sessions update immediately.
-- Server guards: `requireAdminOrMod` on the admin GET routes, `requireAdmin` on every mutation.
-- Frontend: `canViewAdmin` controls visibility, `isAdmin` controls actions. Labels and helpers live in `src/utils/roles.ts`.
-- External MPV and Syncplay launch, and their saved paths, are Admin only because the programs run on the server machine.
-- Checked in the browser against a mock Jellyfin. Not yet exercised against a real Jellyfin server.
+- Admins change other users' roles in Settings -> Users & Permissions (`PATCH /api/users/:userId/role`). The server applies it to live sessions immediately. An open page shows it after a reload.
+- **Server guards (`server/middleware/auth.ts`):** `requireAdminOrMod` on admin GET routes, `requireAdmin` on mutations.
+- **Frontend (`src/utils/roles.ts`):** `canViewAdmin` controls visibility, `isAdmin` controls actions.
+- **Tests:** `server/__tests__/roles.test.ts`, `server/__tests__/externalLaunch.test.ts`.
 
-## Next Steps
-1. On the real server, set a test account to Moderator, then Admin, then back to Watcher. Confirm its Jellyfin library access is unchanged afterwards.
-2. Settings -> Server & Quality only holds its values in the page. Save Defaults shows a confirmation but stores nothing, so it needs a backend.
+## Next Up
+1. **Verify roles on a real Jellyfin server.** Only a mock was used so far. Set a spare account to Moderator, then Admin, then back to Watcher, and confirm its library access is unchanged.
+2. **Make Server & Quality save.** `src/features/settings/ServerAdminSection.tsx` keeps its values in page state, and Save Defaults shows a confirmation without storing anything. Needs an Admin route and a store, or the section should be removed.
+3. **Fix the System health badge.** `src/features/system/SystemView.tsx` always says all containers are healthy, even when a service card shows a warning. Derive it from `services` as `allHealthy` does in `src/hooks/useSystemState.ts`.
+4. **Clear the remaining long dashes.** Still present in `README.md`, `ROADMAP.md`, `server/services/seerrClient.ts` and `src/api/playbackApi.ts`. Check the two code files first in case the character is matched on purpose.
