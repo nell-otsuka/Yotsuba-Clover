@@ -102,6 +102,33 @@ export function createUserRoutes({
     }
   });
 
+  // Update signed-in user's Jellyfin password directly
+  router.post('/me/password', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const { currentPassword = '', newPassword = '' } = (req.body || {}) as {
+      currentPassword?: string;
+      newPassword?: string;
+    };
+    if (typeof newPassword !== 'string' || newPassword.length < 4) {
+      res.status(400).json({ error: 'New password must be at least 4 characters' });
+      return;
+    }
+
+    try {
+      await jellyfin.changePassword(
+        session.userId,
+        session.jellyfinToken,
+        typeof currentPassword === 'string' ? currentPassword : '',
+        newPassword
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update password';
+      const status = /incorrect/i.test(message) ? 401 : 400;
+      res.status(status).json({ error: message });
+    }
+  });
+
   // Remove signed-in user's avatar from Jellyfin
   router.delete('/me/avatar', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
@@ -151,6 +178,24 @@ export function createUserRoutes({
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create user';
       res.status(400).json({ error: message });
+    }
+  });
+
+  // Admin: reset a Watcher's Jellyfin password
+  router.post('/:userId/reset-password', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const userId = String(req.params.userId);
+    const { newPassword = '' } = (req.body || {}) as { newPassword?: string };
+    if (typeof newPassword !== 'string' || newPassword.length < 4) {
+      res.status(400).json({ error: 'New password must be at least 4 characters' });
+      return;
+    }
+
+    try {
+      await jellyfin.resetPassword(req.session!.jellyfinToken, userId, newPassword);
+      res.json({ ok: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to reset password';
+      res.status(500).json({ error: message });
     }
   });
 

@@ -141,6 +141,44 @@ export function useAccounts(notify: NotifyFn) {
     }
   };
 
+  const changeMyPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<boolean> => {
+    try {
+      await authApi.changeMyPassword(currentPassword, newPassword);
+      notify('Password Updated', 'Your Jellyfin password has been changed', 'success');
+      return true;
+    } catch (err) {
+      notify(
+        'Could not update password',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+      return false;
+    }
+  };
+
+  const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
+    const target = accounts.find((a) => a.id === userId);
+    try {
+      await authApi.resetUserPassword(userId, newPassword);
+      notify(
+        'Password Reset',
+        target ? `Updated password for ${target.displayName}` : 'User password updated',
+        'success'
+      );
+      return true;
+    } catch (err) {
+      notify(
+        'Could not reset password',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+      return false;
+    }
+  };
+
   const deleteUser = async (userId: string) => {
     const target = accounts.find((a) => a.id === userId);
     try {
@@ -169,7 +207,9 @@ export function useAccounts(notify: NotifyFn) {
     updateMyProfile,
     uploadAvatar,
     removeAvatar,
+    changeMyPassword,
     createUser,
+    resetUserPassword,
     deleteUser,
   };
 }

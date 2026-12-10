@@ -1,22 +1,27 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount } from '../../types';
 
 interface UsersAdminSectionProps {
   accounts: UserAccount[];
   onAddUser: (username: string, password: string, displayName?: string) => void;
+  onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
 }
 
 export function UsersAdminSection({
   accounts,
   onAddUser,
+  onResetPassword,
   onDeleteUser,
 }: UsersAdminSectionProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [resetUserId, setResetUserId] = useState<string | null>(null);
+  const [resetPw, setResetPw] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,6 +30,21 @@ export function UsersAdminSection({
     setUsername('');
     setPassword('');
     setDisplayName('');
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent, userId: string) => {
+    e.preventDefault();
+    if (resetPw.length < 4) return;
+    setResetBusy(true);
+    try {
+      const ok = await onResetPassword(userId, resetPw);
+      if (ok) {
+        setResetUserId(null);
+        setResetPw('');
+      }
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   return (
@@ -37,40 +57,101 @@ export function UsersAdminSection({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {accounts.map((acc) => (
-          <div
-            key={acc.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5"
-          >
-            <div className="flex items-center gap-3">
-              <UserAvatar
-                name={acc.displayName}
-                avatarUrl={acc.avatarUrl}
-                size="md"
-                useAccent={false}
-              />
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-white">{acc.displayName}</span>
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
-                    {acc.role === 'admin' ? 'Admin' : 'Watcher'}
-                  </span>
+        {accounts.map((acc) => {
+          const isResetting = resetUserId === acc.id;
+          return (
+            <div
+              key={acc.id}
+              className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <UserAvatar
+                    name={acc.displayName}
+                    avatarUrl={acc.avatarUrl}
+                    size="md"
+                    useAccent={false}
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-white">{acc.displayName}</span>
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
+                        {acc.role === 'admin' ? 'Admin' : 'Watcher'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-zinc-500">@{acc.username}</div>
+                  </div>
                 </div>
-                <div className="text-[11px] text-zinc-500">@{acc.username}</div>
-              </div>
-            </div>
 
-            {acc.role !== 'admin' && (
-              <button
-                onClick={() => onDeleteUser(acc.id)}
-                title="Delete Jellyfin user"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        ))}
+                {acc.role !== 'admin' && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetUserId(isResetting ? null : acc.id);
+                        setResetPw('');
+                      }}
+                      title="Reset password"
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                        isResetting
+                          ? 'border-white/25 bg-white/15 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteUser(acc.id)}
+                      title="Delete Jellyfin user"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {isResetting && (
+                <form
+                  onSubmit={(e) => void handleResetSubmit(e, acc.id)}
+                  autoComplete="off"
+                  className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3"
+                >
+                  <input
+                    type="password"
+                    name={`reset-pw-${acc.id}`}
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    value={resetPw}
+                    onChange={(e) => setResetPw(e.target.value)}
+                    placeholder="New password (min 4 chars)"
+                    className="h-8 min-w-[200px] flex-1 rounded-lg border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+                  />
+                  <button
+                    type="submit"
+                    disabled={resetBusy || resetPw.length < 4}
+                    className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-45"
+                  >
+                    {resetBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Save Password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetUserId(null);
+                      setResetPw('');
+                    }}
+                    className="inline-flex h-8 items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <form

@@ -181,6 +181,67 @@ export class JellyfinClient {
     if (!res.ok) throw new Error(`Failed to delete user (${res.status})`);
   }
 
+  async changePassword(
+    userId: string,
+    token: string,
+    currentPassword: string,
+    newPassword: string
+  ): Promise<void> {
+    const res = await fetch(
+      `${this.baseUrl}/Users/Password?userId=${encodeURIComponent(userId)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: this.authHeader(token),
+        },
+        body: JSON.stringify({
+          CurrentPw: currentPassword,
+          NewPw: newPassword,
+        }),
+      }
+    );
+    if (!res.ok) {
+      const msg =
+        res.status === 401 || res.status === 403
+          ? 'Current password is incorrect'
+          : `Failed to update password (${res.status})`;
+      throw new Error(msg);
+    }
+  }
+
+  async resetPassword(
+    adminToken: string,
+    targetUserId: string,
+    newPassword: string
+  ): Promise<void> {
+    const url = `${this.baseUrl}/Users/Password?userId=${encodeURIComponent(targetUserId)}`;
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: this.authHeader(adminToken),
+    };
+
+    const resetRes = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ResetPassword: true }),
+    });
+    if (!resetRes.ok) {
+      throw new Error(`Failed to reset password (${resetRes.status})`);
+    }
+
+    if (newPassword) {
+      const setRes = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ CurrentPw: '', NewPw: newPassword }),
+      });
+      if (!setRes.ok) {
+        throw new Error(`Password was cleared, but setting the new password failed (${setRes.status})`);
+      }
+    }
+  }
+
   async uploadAvatar(
     userId: string,
     token: string,
