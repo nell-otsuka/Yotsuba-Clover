@@ -5,21 +5,35 @@ import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ReleasePickerModal } from './components/modals/ReleasePickerModal';
 import { ToastStack } from './components/ui/ToastStack';
+import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DetailView } from './features/detail/DetailView';
-import { DiscoverView } from './features/discover/DiscoverView';
-import { DownloadsView } from './features/downloads/DownloadsView';
 import { CategoryHome } from './features/home/CategoryHome';
 import { ScheduleView } from './features/schedule/ScheduleView';
-import { SettingsSectionId, SettingsView } from './features/settings/SettingsView';
-import { SystemView } from './features/system/SystemView';
-import { WatchView } from './features/watch/WatchView';
+import type { SettingsSectionId } from './features/settings/SettingsView';
 import { useAccounts } from './hooks/useAccounts';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
+import { lazyView } from './utils/lazyView';
+
+const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
+const SettingsView = lazyView(() =>
+  import('./features/settings/SettingsView').then((m) => m.SettingsView)
+);
+const DiscoverView = lazyView(() =>
+  import('./features/discover/DiscoverView').then((m) => m.DiscoverView)
+);
+const DownloadsView = lazyView(() =>
+  import('./features/downloads/DownloadsView').then((m) => m.DownloadsView)
+);
+const SystemView = lazyView(() =>
+  import('./features/system/SystemView').then((m) => m.SystemView)
+);
+
+const PRELOAD_DELAY_MS = 1500;
 
 const isCategoryTab = (t: NavTab): t is CategoryTab =>
   t === 'anime' || t === 'movies' || t === 'tv';
@@ -87,6 +101,19 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [searchOpen, releaseModalItem, watching, selectedId]);
+
+  // Fetch the remaining pages once the home page has settled, so opening them is instant
+  const signedIn = Boolean(currentUser);
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setTimeout(() => {
+      const views = canViewAdmin
+        ? [WatchView, SettingsView, DiscoverView, DownloadsView, SystemView]
+        : [WatchView, SettingsView];
+      void Promise.allSettled(views.map((view) => view.preload()));
+    }, PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [signedIn, canViewAdmin]);
 
   // Leave admin tabs when the signed-in role cannot view them
   useEffect(() => {
@@ -232,125 +259,127 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-5 pt-6 sm:px-7">
-          {watchingItem ? (
-            <WatchView
-              item={watchingItem}
-              currentUser={currentUser}
-              initialSeason={watching?.seasonNumber}
-              initialEpisode={watching?.epNumber}
-              allItems={library.items}
-              onBackToDetail={() => setWatching(null)}
-              onOpenItem={openItem}
-              onWatchItem={watchItem}
-              onDownloadSeason={library.downloadSeason}
-              hasExternalPlayers={Boolean(external.players)}
-              onLaunchExternalMpv={external.launchMpv}
-              onLaunchExternalSyncplay={external.launchSyncplay}
-              onFetchSubtitles={library.fetchSubtitles}
-              onNotify={notify}
-            />
-          ) : selectedItem ? (
-            <DetailView
-              item={selectedItem}
-              allItems={library.items}
-              isAdmin={isAdmin}
-              canViewAdmin={canViewAdmin}
-              syncplayEnabled={currentUser.syncplayEnabled}
-              onBack={() => {
-                setSelectedId(null);
-                setOpenedExternalItem(null);
-              }}
-              onOpenItem={openItem}
-              onWatchNow={watchItem}
-              hasExternalPlayers={Boolean(external.players)}
-              onPlayMpv={external.launchMpv}
-              onPlaySyncplay={external.launchSyncplay}
-              onQuickDownload={library.quickDownloadOrRequest}
-              onDownloadSeason={library.downloadSeason}
-              onFreeSeason={library.freeSeason}
-              onOpenReleases={(it) => setReleaseModalItem(it)}
-              onSwapTorrent={library.swapTorrent}
-              onCancelDownload={library.cancelDownload}
-              onFreeSpace={library.freeSpace}
-              onFetchSubtitles={library.fetchSubtitles}
-              onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
-            />
-          ) : isCategoryTab(activeTab) ? (
-            <CategoryHome
-              category={activeTab}
-              isAdmin={isAdmin}
-              canViewAdmin={canViewAdmin}
-              items={library.items.filter((i) => i.category === activeTab)}
-              allItems={library.items}
-              schedule={library.schedule}
-              onOpenItem={openItem}
-              onWatchItem={watchItem}
-              onQuickDownload={library.quickDownloadOrRequest}
-              onOpenReleases={(it) => setReleaseModalItem(it)}
-              onSwapTorrent={library.swapTorrent}
-              onGoToDiscover={() => openTab('discover')}
-              onGoToSchedule={() => openTab('schedule')}
-            />
-          ) : activeTab === 'discover' && canViewAdmin ? (
-            <DiscoverView
-              isAdmin={isAdmin}
-              items={library.items}
-              onOpenItem={openItem}
-              onWatchItem={watchItem}
-              onQuickDownload={library.quickDownloadOrRequest}
-            />
-          ) : activeTab === 'downloads' && canViewAdmin ? (
-            <DownloadsView
-              isAdmin={isAdmin}
-              items={library.items}
-              vpnNode={system.vpnNode}
-              onOpenItem={openItem}
-              onWatchItem={watchItem}
-              onSwapTorrent={library.swapTorrent}
-              onOpenReleases={(it) => setReleaseModalItem(it)}
-              onCancelDownload={library.cancelDownload}
-              onFreeSpace={library.freeSpace}
-              onSwitchVpn={system.switchVpn}
-            />
-          ) : activeTab === 'schedule' ? (
-            <ScheduleView
-              events={library.schedule}
-              allItems={library.items}
-              isAdmin={isAdmin}
-              onToggleMonitor={library.toggleScheduleMonitor}
-              onOpenItem={openItem}
-            />
-          ) : activeTab === 'system' && canViewAdmin ? (
-            <SystemView
-              isAdmin={isAdmin}
-              services={system.services}
-              freeSpaceGB={system.freeSpaceGB}
-              totalSpaceGB={system.totalSpaceGB}
-              readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}
-              onSwitchVpn={system.switchVpn}
-              onScanJellyfin={system.scanJellyfin}
-              onSyncProwlarr={system.syncProwlarr}
-              onFreeSpace={library.freeSpace}
-              onOpenItem={openItem}
-            />
-          ) : (
-            <SettingsView
-              externalPlayers={external.players}
-              onChooseExternalPlayer={external.choose}
-              currentUser={currentUser}
-              accounts={accounts}
-              initialSection={settingsSection}
-              onUpdateProfile={(patch) => void updateMyProfile(patch)}
-              onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
-              onRemoveAvatar={() => void removeAvatar()}
-              onChangePassword={changeMyPassword}
-              onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
-              onChangeUserRole={(id, role) => void changeUserRole(id, role)}
-              onResetUserPassword={resetUserPassword}
-              onDeleteUser={(id) => void deleteUser(id)}
-              onNotify={notify}
-            />
-          )}
+          <ViewBoundary viewKey={watchingItem ? 'watch' : selectedItem ? 'detail' : activeTab}>
+            {watchingItem ? (
+              <WatchView
+                item={watchingItem}
+                currentUser={currentUser}
+                initialSeason={watching?.seasonNumber}
+                initialEpisode={watching?.epNumber}
+                allItems={library.items}
+                onBackToDetail={() => setWatching(null)}
+                onOpenItem={openItem}
+                onWatchItem={watchItem}
+                onDownloadSeason={library.downloadSeason}
+                hasExternalPlayers={Boolean(external.players)}
+                onLaunchExternalMpv={external.launchMpv}
+                onLaunchExternalSyncplay={external.launchSyncplay}
+                onFetchSubtitles={library.fetchSubtitles}
+                onNotify={notify}
+              />
+            ) : selectedItem ? (
+              <DetailView
+                item={selectedItem}
+                allItems={library.items}
+                isAdmin={isAdmin}
+                canViewAdmin={canViewAdmin}
+                syncplayEnabled={currentUser.syncplayEnabled}
+                onBack={() => {
+                  setSelectedId(null);
+                  setOpenedExternalItem(null);
+                }}
+                onOpenItem={openItem}
+                onWatchNow={watchItem}
+                hasExternalPlayers={Boolean(external.players)}
+                onPlayMpv={external.launchMpv}
+                onPlaySyncplay={external.launchSyncplay}
+                onQuickDownload={library.quickDownloadOrRequest}
+                onDownloadSeason={library.downloadSeason}
+                onFreeSeason={library.freeSeason}
+                onOpenReleases={(it) => setReleaseModalItem(it)}
+                onSwapTorrent={library.swapTorrent}
+                onCancelDownload={library.cancelDownload}
+                onFreeSpace={library.freeSpace}
+                onFetchSubtitles={library.fetchSubtitles}
+                onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
+              />
+            ) : isCategoryTab(activeTab) ? (
+              <CategoryHome
+                category={activeTab}
+                isAdmin={isAdmin}
+                canViewAdmin={canViewAdmin}
+                items={library.items.filter((i) => i.category === activeTab)}
+                allItems={library.items}
+                schedule={library.schedule}
+                onOpenItem={openItem}
+                onWatchItem={watchItem}
+                onQuickDownload={library.quickDownloadOrRequest}
+                onOpenReleases={(it) => setReleaseModalItem(it)}
+                onSwapTorrent={library.swapTorrent}
+                onGoToDiscover={() => openTab('discover')}
+                onGoToSchedule={() => openTab('schedule')}
+              />
+            ) : activeTab === 'discover' && canViewAdmin ? (
+              <DiscoverView
+                isAdmin={isAdmin}
+                items={library.items}
+                onOpenItem={openItem}
+                onWatchItem={watchItem}
+                onQuickDownload={library.quickDownloadOrRequest}
+              />
+            ) : activeTab === 'downloads' && canViewAdmin ? (
+              <DownloadsView
+                isAdmin={isAdmin}
+                items={library.items}
+                vpnNode={system.vpnNode}
+                onOpenItem={openItem}
+                onWatchItem={watchItem}
+                onSwapTorrent={library.swapTorrent}
+                onOpenReleases={(it) => setReleaseModalItem(it)}
+                onCancelDownload={library.cancelDownload}
+                onFreeSpace={library.freeSpace}
+                onSwitchVpn={system.switchVpn}
+              />
+            ) : activeTab === 'schedule' ? (
+              <ScheduleView
+                events={library.schedule}
+                allItems={library.items}
+                isAdmin={isAdmin}
+                onToggleMonitor={library.toggleScheduleMonitor}
+                onOpenItem={openItem}
+              />
+            ) : activeTab === 'system' && canViewAdmin ? (
+              <SystemView
+                isAdmin={isAdmin}
+                services={system.services}
+                freeSpaceGB={system.freeSpaceGB}
+                totalSpaceGB={system.totalSpaceGB}
+                readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}
+                onSwitchVpn={system.switchVpn}
+                onScanJellyfin={system.scanJellyfin}
+                onSyncProwlarr={system.syncProwlarr}
+                onFreeSpace={library.freeSpace}
+                onOpenItem={openItem}
+              />
+            ) : (
+              <SettingsView
+                externalPlayers={external.players}
+                onChooseExternalPlayer={external.choose}
+                currentUser={currentUser}
+                accounts={accounts}
+                initialSection={settingsSection}
+                onUpdateProfile={(patch) => void updateMyProfile(patch)}
+                onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
+                onRemoveAvatar={() => void removeAvatar()}
+                onChangePassword={changeMyPassword}
+                onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
+                onChangeUserRole={(id, role) => void changeUserRole(id, role)}
+                onResetUserPassword={resetUserPassword}
+                onDeleteUser={(id) => void deleteUser(id)}
+                onNotify={notify}
+              />
+            )}
+          </ViewBoundary>
         </main>
       </div>
 
