@@ -90,17 +90,19 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             />
           </label>
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-300">Syncplay Executable Path</span>
-            <input
-              type="text"
-              autoComplete="off"
-              value={currentUser.syncplayPath}
-              onChange={(e) => onUpdateUser(currentUser.id, { syncplayPath: e.target.value })}
-              placeholder="C:\Path\To\Syncplay\Syncplay.exe"
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
-            />
-          </label>
+          {currentUser.syncplayEnabled && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-zinc-300">Syncplay Executable Path</span>
+              <input
+                type="text"
+                autoComplete="off"
+                value={currentUser.syncplayPath}
+                onChange={(e) => onUpdateUser(currentUser.id, { syncplayPath: e.target.value })}
+                placeholder="C:\Path\To\Syncplay\Syncplay.exe"
+                className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
+              />
+            </label>
+          )}
         </section>
       )}
     </>

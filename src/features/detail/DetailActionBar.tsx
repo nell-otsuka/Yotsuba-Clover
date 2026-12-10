@@ -23,6 +23,7 @@ interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
   isAdmin: boolean;
+  syncplayEnabled: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -39,6 +40,7 @@ export function DetailActionBar({
   item,
   isMultiSeason,
   isAdmin,
+  syncplayEnabled,
   onWatchNow,
   onPlayMpv,
   onPlaySyncplay,
@@ -94,16 +96,18 @@ export function DetailActionBar({
                     <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
                     Open in External MPV
                   </button>
-                  <button
-                    onClick={() => {
-                      onPlaySyncplay(item, item.resumeEpisode, item.resumeSeason);
-                      setMoreOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                  >
-                    <Users className="h-3.5 w-3.5 text-zinc-400" />
-                    Open in Syncplay.exe
-                  </button>
+                  {syncplayEnabled && (
+                    <button
+                      onClick={() => {
+                        onPlaySyncplay(item, item.resumeEpisode, item.resumeSeason);
+                        setMoreOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                    >
+                      <Users className="h-3.5 w-3.5 text-zinc-400" />
+                      Open in Syncplay.exe
+                    </button>
+                  )}
                 </>
               )}
 

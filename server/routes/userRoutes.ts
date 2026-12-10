@@ -20,6 +20,7 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'autoPlay',
   'autoSkipIntro',
   'autoNext',
+  'syncplayEnabled',
   'syncplayServer',
   'syncplayRoom',
   'syncplayAutoReady',

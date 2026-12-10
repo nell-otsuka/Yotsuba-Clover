@@ -278,6 +278,7 @@ export default function App() {
               item={selectedItem}
               allItems={library.items}
               isAdmin={isAdmin}
+              syncplayEnabled={currentUser.syncplayEnabled}
               onBack={() => setSelectedId(null)}
               onOpenItem={openItem}
               onWatchNow={watchItem}

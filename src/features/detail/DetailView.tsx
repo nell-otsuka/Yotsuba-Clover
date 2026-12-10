@@ -13,6 +13,7 @@ interface DetailViewProps {
   item: MediaItem;
   allItems: MediaItem[];
   isAdmin: boolean;
+  syncplayEnabled: boolean;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -33,6 +34,7 @@ export function DetailView({
   item,
   allItems,
   isAdmin,
+  syncplayEnabled,
   onBack,
   onOpenItem,
   onWatchNow,
@@ -123,6 +125,7 @@ export function DetailView({
             item={item}
             isMultiSeason={seasonGroups.length > 1}
             isAdmin={isAdmin}
+            syncplayEnabled={syncplayEnabled}
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}
             onPlaySyncplay={onPlaySyncplay}

@@ -440,16 +440,18 @@ export function WatchView({
                 <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
                 Open in External MPV
               </button>
-              <button
-                onClick={() => {
-                  onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
-                  setOpenMenu(null);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <Users className="h-3.5 w-3.5 text-zinc-400" />
-                Open in Syncplay.exe
-              </button>
+              {currentUser.syncplayEnabled && (
+                <button
+                  onClick={() => {
+                    onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
+                    setOpenMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                >
+                  <Users className="h-3.5 w-3.5 text-zinc-400" />
+                  Open in Syncplay.exe
+                </button>
+              )}
               {isAdmin && (
                 <button
                   onClick={() => {
@@ -478,7 +480,9 @@ export function WatchView({
       {/* Main Cinema Grid */}
       <div
         className={`relative z-[25] grid grid-cols-1 gap-5 ${
-          player.theaterMode ? '' : 'xl:grid-cols-[1fr_340px]'
+          player.theaterMode || (!hasEpisodes && !currentUser.syncplayEnabled)
+            ? ''
+            : 'xl:grid-cols-[1fr_340px]'
         }`}
       >
         <div className="flex flex-col gap-3.5">
@@ -532,7 +536,7 @@ export function WatchView({
               }}
             />
 
-            {sync.connected && (
+            {currentUser.syncplayEnabled && sync.connected && (
               <div className="pointer-events-none absolute right-4 top-4 z-20">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-black/70 px-2.5 py-1 text-[11px] font-medium text-emerald-300 backdrop-blur-md">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -678,10 +682,10 @@ export function WatchView({
         </div>
 
         {/* Right Sidebar */}
-        {!player.theaterMode && (
+        {!player.theaterMode && (hasEpisodes || currentUser.syncplayEnabled) && (
           <aside className="glass-panel relative z-10 flex h-[540px] xl:h-[620px] flex-col overflow-hidden rounded-2xl">
-            <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
-              {hasEpisodes && (
+            {hasEpisodes && currentUser.syncplayEnabled ? (
+              <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
                 <button
                   onClick={() => setRailTab('episodes')}
                   className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
@@ -692,28 +696,38 @@ export function WatchView({
                 >
                   Episodes ({item.episodes?.length})
                 </button>
-              )}
-              <button
-                onClick={() => setRailTab('syncplay')}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                  railTab === 'syncplay'
-                    ? 'bg-accent text-accent-fg'
-                    : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
-                }`}
-              >
-                <Users className="h-3.5 w-3.5" />
+                <button
+                  onClick={() => setRailTab('syncplay')}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
+                    railTab === 'syncplay'
+                      ? 'bg-accent text-accent-fg'
+                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Syncplay
+                  {sync.connected && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        railTab === 'syncplay' ? 'bg-emerald-600' : 'bg-emerald-400'
+                      }`}
+                    />
+                  )}
+                </button>
+              </div>
+            ) : hasEpisodes ? (
+              <div className="border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
+                Episodes ({item.episodes?.length})
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
+                <Users className="h-3.5 w-3.5 text-zinc-400" />
                 Syncplay
-                {sync.connected && (
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      railTab === 'syncplay' ? 'bg-emerald-600' : 'bg-emerald-400'
-                    }`}
-                  />
-                )}
-              </button>
-            </div>
+                {sync.connected && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+              </div>
+            )}
 
-            {railTab === 'episodes' && hasEpisodes ? (
+            {(hasEpisodes && (!currentUser.syncplayEnabled || railTab === 'episodes')) ? (
               <WatchEpisodeSidebar
                 item={item}
                 seasonGroups={seasonGroups}
