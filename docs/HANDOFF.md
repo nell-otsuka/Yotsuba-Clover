@@ -3,7 +3,7 @@
 > Updated: 2026-12-10 | Latest change on `main`: server resilience | Desktop release: `v0.2.0` | Tests: `135/135` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
-- No work in progress and no open decisions. The live server runs the latest app code.
+- No work in progress. Linux releases and NixOS support are planned (#66 to #68). The live server runs the latest app code.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -57,7 +57,10 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- The GitHub issue list is empty. Pick from the cleanup items below or `ROADMAP.md`.
+- **#66:** publish the desktop app for Linux (AppImage, plus .deb and .rpm).
+- **#67:** Nix flake for the desktop app.
+- **#68:** Nix flake and NixOS module for the server.
+- Start with #66. #67 and #68 share one `flake.nix`.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
