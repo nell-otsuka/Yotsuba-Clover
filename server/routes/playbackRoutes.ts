@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Request, RequestHandler, Response, Router } from 'express';
@@ -18,6 +19,15 @@ interface PlaybackRoutesDeps {
 }
 
 const TICKS_PER_SEC = 10_000_000;
+
+/** Separates the conversions of two devices without putting the session id in an address. */
+function playSessionKey(sessionId: string): string {
+  return crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, 16);
+}
+
+// Jellyfin calls its token api_key or ApiKey depending on the version
+const TOKEN_PARAM = /^api_?key$/i;
+const TOKEN_IN_PLAYLIST = /(?<=\?)api_?key=[^&\s"]+&?|&api_?key=[^&\s"]+/gi;
 
 const BITMAP_SUB_CODECS = new Set([
   'pgssub',
@@ -200,7 +210,7 @@ export function createPlaybackRoutes({
           `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro`,
           {
             headers: {
-              Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+              Authorization: jellyfin.authHeader(session.jellyfinToken),
             },
           }
         );
@@ -328,7 +338,7 @@ export function createPlaybackRoutes({
     const subPath = req.path.replace(/^\/+/, '') || 'master.m3u8';
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(req.query)) {
-      if (typeof v === 'string') params.set(k, v);
+      if (typeof v === 'string' && !TOKEN_PARAM.test(k)) params.set(k, v);
     }
     if (subPath === 'master.m3u8') {
       const allowHevc = params.get('allowHevc') === '1';
@@ -343,15 +353,18 @@ export function createPlaybackRoutes({
       params.set('BreakOnNonKeyFrames', 'true');
       params.set('MaxStreamingBitrate', '120000000');
       params.set('DeviceId', 'mieru-stream-web');
-      params.set('PlaySessionId', `mieru-${session.userId}-${itemId}`);
+      params.set('PlaySessionId', `mieru-${playSessionKey(session.sessionId)}-${itemId}`);
     }
     params.set('api_key', session.jellyfinToken);
 
     const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${subPath}?${params.toString()}`;
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
     try {
       const upstream = await fetch(upstreamUrl, {
+        signal: abort.signal,
         headers: {
-          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+          Authorization: jellyfin.authHeader(session.jellyfinToken),
         },
       });
       res.status(upstream.status);
@@ -360,16 +373,20 @@ export function createPlaybackRoutes({
 
       if (subPath.endsWith('.m3u8')) {
         const text = await upstream.text();
-        // Strip api_key from rewritten playlist lines (proxy injects api_key server-side)
-        const cleaned = text.replace(/([?&])api_key=[^&\r\n]+/g, '$1').replace(/\?&/g, '?');
+        // The proxy adds the token on the server, so the browser never needs it
+        const cleaned = text.replace(TOKEN_IN_PLAYLIST, '');
         res.send(cleaned);
       } else if (upstream.body) {
-        Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+        await pipeline(
+          Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]),
+          res
+        );
       } else {
         res.end();
       }
     } catch {
-      res.status(502).end();
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy();
     }
   });
 
@@ -414,7 +431,7 @@ export function createPlaybackRoutes({
     try {
       const upstream = await fetch(upstreamUrl, {
         headers: {
-          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+          Authorization: jellyfin.authHeader(session.jellyfinToken),
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -454,7 +471,7 @@ export function createPlaybackRoutes({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+          Authorization: jellyfin.authHeader(session.jellyfinToken),
         },
         body: JSON.stringify({
           ItemId: itemId,

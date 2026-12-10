@@ -393,7 +393,9 @@ export class SeerrClient {
 
   async ping(): Promise<{ ok: boolean; version?: string }> {
     try {
-      const res = await fetch(`${this.baseUrl}/api/v1/status`);
+      const res = await fetch(`${this.baseUrl}/api/v1/status`, {
+        signal: AbortSignal.timeout(5000),
+      });
       if (!res.ok) return { ok: false };
       const data = (await res.json()) as { version?: string };
       return { ok: true, version: data.version };

@@ -44,10 +44,31 @@ function parseCookieHeader(header?: string): Record<string, string> {
     const idx = part.indexOf('=');
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    out[key] = val;
+    const raw = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(raw);
+    } catch {
+      out[key] = raw;
+    }
   }
   return out;
+}
+
+const TEXT_FIELDS = ['server', 'room', 'username', 'message', 'fileName'] as const;
+const NUMBER_FIELDS = ['position', 'durationSec'] as const;
+
+/** Returns null for anything that is not a well-formed command. */
+export function parseBrowserCommand(raw: string): BrowserCommand | null {
+  let cmd: Record<string, unknown> | null;
+  try {
+    cmd = JSON.parse(raw) as Record<string, unknown> | null;
+  } catch {
+    return null;
+  }
+  if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return null;
+  if (TEXT_FIELDS.some((field) => cmd[field] != null && typeof cmd[field] !== 'string')) return null;
+  if (NUMBER_FIELDS.some((field) => cmd[field] != null && !Number.isFinite(cmd[field]))) return null;
+  return cmd as unknown as BrowserCommand;
 }
 
 class SyncplaySessionBridge {
@@ -285,12 +306,8 @@ class SyncplaySessionBridge {
   }
 
   handleBrowserMessage(raw: string) {
-    let cmd: BrowserCommand;
-    try {
-      cmd = JSON.parse(raw) as BrowserCommand;
-    } catch {
-      return;
-    }
+    const cmd = parseBrowserCommand(raw);
+    if (!cmd) return;
 
     if (cmd.type === 'join') {
       this.close();
@@ -370,15 +387,19 @@ export function attachSyncplayBridge(server: http.Server, sessions: SessionStore
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
+    // Nothing else listens for errors on this socket, and an unhandled one stops the server
+    socket.on('error', () => socket.destroy());
     const url = req.url || '';
-    if (!url.startsWith('/api/ws/syncplay')) return;
+    if (!url.startsWith('/api/ws/syncplay')) {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      return;
+    }
 
     const cookies = parseCookieHeader(req.headers.cookie);
     const sid = cookies[SESSION_COOKIE];
     const session = sid ? sessions.get(sid) : null;
     if (!session) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-      socket.destroy();
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       return;
     }
 
@@ -391,5 +412,6 @@ export function attachSyncplayBridge(server: http.Server, sessions: SessionStore
     const bridge = new SyncplaySessionBridge(ws);
     ws.on('message', (data) => bridge.handleBrowserMessage(data.toString('utf8')));
     ws.on('close', () => bridge.close());
+    ws.on('error', () => ws.terminate());
   });
 }

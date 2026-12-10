@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { CategoryTab } from '../types.js';
+import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 export interface CatalogMediaEntry {
   id: string;
@@ -32,21 +32,12 @@ export class CatalogStore {
   }
 
   private load() {
-    try {
-      if (fs.existsSync(this.filePath)) {
-        const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
-        if (Array.isArray(parsed)) {
-          this.entries = parsed as CatalogMediaEntry[];
-        }
-      }
-    } catch {
-      this.entries = [];
-    }
+    const saved = readJsonFile(this.filePath);
+    if (Array.isArray(saved)) this.entries = saved as CatalogMediaEntry[];
   }
 
   private save() {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    fs.writeFileSync(this.filePath, JSON.stringify(this.entries, null, 2), 'utf8');
+    writeJsonFile(this.filePath, this.entries);
   }
 
   list(): CatalogMediaEntry[] {

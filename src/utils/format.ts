@@ -11,6 +11,18 @@ export function formatTime(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+/**
+ * Episodes air at a moment, so they use the viewer's time zone. Movies only have a release day,
+ * which is stored as midnight UTC and must not move to the day before.
+ */
+export function formatAirDate(event: { source: string; airDate: string }, timeZone?: string): string {
+  return new Date(event.airDate).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: event.source === 'radarr' ? 'UTC' : timeZone,
+  });
+}
+
 export function formatHeroBadge(format: MediaItem['format']): string {
   switch (format) {
     case 'anime-movie':
