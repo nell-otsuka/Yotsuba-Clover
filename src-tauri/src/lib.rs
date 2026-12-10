@@ -1,124 +1,25 @@
-mod mpv_embed;
 mod server_launcher;
 
-use mpv_embed::MpvManager;
-use serde_json::{json, Value};
-use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State, WindowEvent};
-
-struct AppState {
-    mpv: Mutex<MpvManager>,
-}
+use tauri::{Url, WebviewWindow};
 
 #[tauri::command]
-fn mpv_load(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    url: String,
-    start_sec: Option<f64>,
-    volume: Option<f64>,
-    muted: Option<bool>,
-    speed: Option<f64>,
-    mpv_path: Option<String>,
-) -> Result<(), String> {
-    let mut mpv = state.mpv.lock().map_err(|_| "Lock poisoned".to_string())?;
-    mpv.ensure_started(&app, mpv_path.as_deref())?;
-    mpv.sync_position();
+fn open_server_picker(window: WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    let url_str = "http://tauri.localhost/index.html?switch=1";
+    #[cfg(not(windows))]
+    let url_str = "tauri://localhost/index.html?switch=1";
 
-    if let Some(v) = volume {
-        let _ = mpv.send_json(&json!({ "command": ["set_property", "volume", v] }));
-    }
-    if let Some(m) = muted {
-        let _ = mpv.send_json(&json!({ "command": ["set_property", "mute", m] }));
-    }
-    if let Some(s) = speed {
-        let _ = mpv.send_json(&json!({ "command": ["set_property", "speed", s] }));
-    }
-
-    let start = start_sec.unwrap_or(0.0);
-    if start > 2.0 {
-        let _ = mpv.send_json(&json!({
-            "command": ["set_property", "start", format!("+{start:.1}")]
-        }));
-    } else {
-        let _ = mpv.send_json(&json!({
-            "command": ["set_property", "start", "none"]
-        }));
-    }
-    mpv.send_json(&json!({ "command": ["loadfile", url, "replace"] }))?;
-    let _ = mpv.send_json(&json!({ "command": ["set_property", "pause", false] }));
-    Ok(())
-}
-
-#[tauri::command]
-fn mpv_set_bounds(
-    state: State<'_, AppState>,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    let mut mpv = state.mpv.lock().map_err(|_| "Lock poisoned".to_string())?;
-    mpv.set_bounds(x, y, width, height);
-    Ok(())
-}
-
-#[tauri::command]
-fn mpv_command(state: State<'_, AppState>, args: Vec<Value>) -> Result<(), String> {
-    let mut mpv = state.mpv.lock().map_err(|_| "Lock poisoned".to_string())?;
-    mpv.send_json(&json!({ "command": args }))
-}
-
-#[tauri::command]
-fn mpv_hide(state: State<'_, AppState>) -> Result<(), String> {
-    let mut mpv = state.mpv.lock().map_err(|_| "Lock poisoned".to_string())?;
-    let _ = mpv.send_json(&json!({ "command": ["stop"] }));
-    mpv.hide();
-    Ok(())
+    let parsed = Url::parse(url_str).map_err(|e| e.to_string())?;
+    window.navigate(parsed).map_err(|e| e.to_string())
 }
 
 pub fn run() {
-    std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
-
+    // On the homeserver host, auto-start the local Node server on :5175 if stopped.
+    // On remote friends' PCs this is an instant no-op (<1ms).
     server_launcher::ensure_local_server();
 
     tauri::Builder::default()
-        .manage(AppState {
-            mpv: Mutex::new(MpvManager::default()),
-        })
-        .setup(|app| {
-            if let Some(window) = app.get_webview_window("main") {
-                #[cfg(windows)]
-                if let Ok(hwnd) = window.hwnd() {
-                    if let Ok(mut mpv) = app.state::<AppState>().mpv.lock() {
-                        mpv.attach_parent(hwnd.0 as isize);
-                    }
-                }
-            }
-            Ok(())
-        })
-        .on_window_event(|window, event| {
-            let state = window.state::<AppState>();
-            match event {
-                WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
-                    if let Ok(mut mpv) = state.mpv.lock() {
-                        mpv.sync_position();
-                    }
-                }
-                WindowEvent::Destroyed => {
-                    if let Ok(mut mpv) = state.mpv.lock() {
-                        mpv.shutdown();
-                    }
-                }
-                _ => {}
-            }
-        })
-        .invoke_handler(tauri::generate_handler![
-            mpv_load,
-            mpv_set_bounds,
-            mpv_command,
-            mpv_hide
-        ])
+        .invoke_handler(tauri::generate_handler![open_server_picker])
         .run(tauri::generate_context!())
         .expect("error while running Mieru Stream desktop");
 }

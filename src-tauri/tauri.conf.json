@@ -6,21 +6,21 @@
   "build": {
     "beforeDevCommand": "",
     "devUrl": "http://127.0.0.1:5175",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "beforeBuildCommand": "",
+    "frontendDist": "launcher"
   },
   "app": {
     "windows": [
       {
         "label": "main",
         "title": "Mieru Stream",
-        "url": "http://127.0.0.1:5175",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,
         "minHeight": 680,
         "resizable": true,
-        "transparent": true,
+        "transparent": false,
+        "backgroundColor": "#08080b",
         "decorations": true
       }
     ],

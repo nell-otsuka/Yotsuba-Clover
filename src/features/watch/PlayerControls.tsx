@@ -17,6 +17,7 @@ import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
 
 interface PlayerControlsProps {
   menusRef: RefObject<HTMLDivElement | null>;
+  visible: boolean;
   isPlaying: boolean;
   currentTime: number;
   durationSec: number;
@@ -54,6 +55,7 @@ interface PlayerControlsProps {
 
 export function PlayerControls({
   menusRef,
+  visible,
   isPlaying,
   currentTime,
   durationSec,
@@ -104,7 +106,10 @@ export function PlayerControls({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10"
+      onDoubleClick={(e) => e.stopPropagation()}
+      className={`absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-200 ${
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+      }`}
     >
       <SliderBar
         ariaLabel="Seek playback"
@@ -145,7 +150,15 @@ export function PlayerControls({
             <RotateCw className="h-4 w-4" />
           </button>
 
-          <div className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10">
+          <div
+            onWheel={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const delta = e.deltaY < 0 ? 5 : -5;
+              onChangeVolume((muted ? 0 : volume) + delta);
+            }}
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
+          >
             <button
               onClick={onToggleMute}
               title="Mute / Unmute (M)"
