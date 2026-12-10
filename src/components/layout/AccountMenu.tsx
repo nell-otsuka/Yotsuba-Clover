@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, LogOut, Shield, UserCog } from 'lucide-react';
+import { ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { UserAccount } from '../../types';
 import { PopoverPanel } from '../ui/PopoverPanel';
@@ -46,19 +46,11 @@ export function AccountMenu({
           <div className="flex items-center gap-3 rounded-xl px-2.5 py-2">
             <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-semibold text-white">
-                  {currentUser.displayName}
-                </span>
-                {currentUser.role === 'admin' && (
-                  <span className="inline-flex items-center gap-0.5 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-200">
-                    <Shield className="h-2.5 w-2.5" />
-                    Admin
-                  </span>
-                )}
+              <div className="truncate text-sm font-semibold text-white">
+                {currentUser.displayName}
               </div>
               <div className="truncate text-[11px] text-zinc-500">
-                Jellyfin · @{currentUser.username}
+                @{currentUser.username}
               </div>
             </div>
           </div>
