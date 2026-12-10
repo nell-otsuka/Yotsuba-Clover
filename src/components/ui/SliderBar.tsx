@@ -42,7 +42,10 @@ export function SliderBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
+        e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
         onChangePct(computePct(e.clientX));
       }}

@@ -26,7 +26,7 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode, formatTime } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
-import { isTauriRuntime } from '../../utils/tauriMpv';
+import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayPanel } from './SyncplayPanel';
@@ -83,16 +83,17 @@ export function WatchView({
 
   const [playbackInfo, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
   const [loadingStream, setLoadingStream] = useState(false);
-  const [playbackModeLabel, setPlaybackModeLabel] = useState('JELLYFIN STREAM');
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState<number>(0);
   const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
   const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
   const [seekRequest, setSeekRequest] = useState<{ sec: number; nonce: number } | null>(null);
+  const [mouseActive, setMouseActive] = useState(true);
 
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
+  const hideControlsTimerRef = useRef<number | null>(null);
   const autoSkippedRef = useRef(false);
   const scrobbledKeyRef = useRef<string | null>(null);
 
@@ -314,6 +315,35 @@ export function WatchView({
     }
   }, [player, sync]);
 
+  // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
+  const controlsVisible = !player.isPlaying || Boolean(openMenu) || mouseActive;
+
+  const bumpControlsVisibility = useCallback(() => {
+    setMouseActive(true);
+    if (hideControlsTimerRef.current !== null) {
+      window.clearTimeout(hideControlsTimerRef.current);
+    }
+    hideControlsTimerRef.current = window.setTimeout(() => {
+      setMouseActive(false);
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    if (!player.isPlaying) {
+      setMouseActive(true);
+      if (hideControlsTimerRef.current !== null) {
+        window.clearTimeout(hideControlsTimerRef.current);
+      }
+      return;
+    }
+    bumpControlsVisibility();
+    return () => {
+      if (hideControlsTimerRef.current !== null) {
+        window.clearTimeout(hideControlsTimerRef.current);
+      }
+    };
+  }, [player.isPlaying, bumpControlsVisibility]);
+
   // Build real track options for PlayerMenus when playbackInfo is loaded
   const subOptions: TrackOption[] | undefined = useMemo(() => {
     if (!playbackInfo) return undefined;
@@ -321,7 +351,7 @@ export function WatchView({
       ...playbackInfo.subtitleTracks.map((t) => ({
         id: String(t.index),
         label: t.label,
-        shortLabel: `${(t.language || 'SUB').slice(0, 2).toUpperCase()} ${t.codec.toUpperCase()}`,
+        shortLabel: (t.language || 'SUB').slice(0, 2).toUpperCase(),
       })),
       { id: 'off', label: 'Off', shortLabel: 'Off' },
     ];
@@ -448,30 +478,30 @@ export function WatchView({
           {/* Viewport */}
           <div
             ref={playerRef}
+            onMouseMove={bumpControlsVisibility}
+            onMouseLeave={() => {
+              if (player.isPlaying && !openMenu) setMouseActive(false);
+            }}
             onClick={() => setOpenMenu(null)}
-            className={`group w-full overflow-hidden border border-white/[0.12] ${
-              isTauriRuntime()
-                ? player.lightsOff
-                  ? 'bg-transparent shadow-[0_0_0_200vmax_#000000]'
-                  : 'bg-transparent shadow-[0_0_0_200vmax_#08080b]'
-                : 'bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)]'
-            } select-none ${
+            className={`group w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
+              !controlsVisible ? 'cursor-none' : ''
+            } ${
               player.isFullscreen
                 ? isTauriRuntime()
                   ? 'fixed inset-0 z-[55] h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : player.theaterMode
-                ? 'relative z-[5] h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
-                : 'relative z-[5] aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
+                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
+                : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
             <VideoViewport
               playbackInfo={playbackInfo}
-              mpvPath={currentUser.mpvPath}
               loadingStream={loadingStream}
               fallbackImage={currentEpisode?.still || item.backdrop}
               title={item.title}
               isPlaying={player.isPlaying}
+              controlsVisible={controlsVisible}
               volume={player.volume}
               muted={player.muted}
               playbackRate={PLAYBACK_SPEEDS[player.speedIdx]}
@@ -481,11 +511,11 @@ export function WatchView({
               selectedSubtitle={selectedSubtitleObj}
               seekRequest={seekRequest}
               onTogglePlay={handleTogglePlay}
+              onToggleFullscreen={player.toggleFullscreen}
               onTimeUpdate={player.setCurrentTime}
               onDurationChange={setLiveDurationSec}
               onBufferedChange={setBufferedPct}
               onPlayingStateChange={player.setIsPlaying}
-              onPlaybackModeChange={setPlaybackModeLabel}
               onEnded={() => {
                 if (player.autoNext && nextEpObj) {
                   selectEpisode(nextEpObj.number, nextEpObj.season || 1);
@@ -496,25 +526,14 @@ export function WatchView({
               onStreamError={(msg) => onNotify('Playback Notice', msg)}
             />
 
-            {/* Hover top bar */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent px-5 pb-8 pt-4 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-              <div className="flex items-center gap-2 text-xs text-zinc-200">
-                <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-md">
-                  {playbackInfo ? playbackModeLabel : 'PREVIEW'}
-                </span>
-                <span className="text-zinc-300">
-                  {currentEpisode
-                    ? `${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)} · ${currentEpisode.title}`
-                    : item.title}
-                </span>
-              </div>
-              {sync.connected && (
+            {sync.connected && (
+              <div className="pointer-events-none absolute right-4 top-4 z-20">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-black/70 px-2.5 py-1 text-[11px] font-medium text-emerald-300 backdrop-blur-md">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   Synced · {currentUser.syncplayRoom}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
 
             {inIntro && introEnd !== undefined && (
               <button
@@ -532,6 +551,7 @@ export function WatchView({
 
             <PlayerControls
               menusRef={playerMenusRef}
+              visible={controlsVisible}
               isPlaying={player.isPlaying}
               currentTime={player.currentTime}
               durationSec={durationSec}

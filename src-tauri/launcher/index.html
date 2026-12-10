@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mieru Stream</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        height: 100%;
+        background: #08080b;
+        color: #f4f4f5;
+        font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        margin: 24px;
+        padding: 32px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+      .logo {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: #ffffff;
+        color: #09090b;
+        font-weight: 800;
+        font-size: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+      .sub { font-size: 12px; color: #a1a1aa; margin-top: 2px; }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #a1a1aa;
+        margin-bottom: 8px;
+      }
+      input {
+        width: 100%;
+        height: 42px;
+        padding: 0 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.45);
+        color: #ffffff;
+        font-size: 13px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        outline: none;
+      }
+      input:focus { border-color: rgba(255, 255, 255, 0.38); }
+      button {
+        margin-top: 14px;
+        width: 100%;
+        height: 42px;
+        border: 0;
+        border-radius: 12px;
+        background: #ffffff;
+        color: #09090b;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      button:hover { opacity: 0.9; }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      .status {
+        margin-top: 14px;
+        font-size: 12px;
+        color: #a1a1aa;
+        min-height: 18px;
+      }
+      .status.err { color: #fca5a5; }
+      .hint {
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: #71717a;
+        line-height: 1.5;
+      }
+      code {
+        color: #d4d4d8;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="brand">
+        <div class="logo">M</div>
+        <div>
+          <h1>Mieru Stream</h1>
+          <div class="sub">Connect to your homeserver</div>
+        </div>
+      </div>
+
+      <form id="connect-form">
+        <label for="server-url">Server Address</label>
+        <input
+          id="server-url"
+          type="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="http://127.0.0.1:5175"
+          required
+        />
+        <button id="connect-btn" type="submit">Connect</button>
+      </form>
+
+      <div id="status" class="status"></div>
+
+      <div class="hint">
+        Host PC: <code>http://127.0.0.1:5175</code><br />
+        Friends (Tailscale / LAN): paste your host's <code>http://&lt;host&gt;:5175</code> link once.
+      </div>
+    </div>
+
+    <script>
+      const KEY = 'mieru_server_url';
+      const DEFAULT_URL = 'http://127.0.0.1:5175';
+      const input = document.getElementById('server-url');
+      const btn = document.getElementById('connect-btn');
+      const statusEl = document.getElementById('status');
+      const form = document.getElementById('connect-form');
+
+      function normalizeUrl(raw) {
+        let s = (raw || '').trim().replace(/\/+$/, '');
+        if (!s) return DEFAULT_URL;
+        if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+        return s;
+      }
+
+      async function tryConnect(rawUrl, silent) {
+        const url = normalizeUrl(rawUrl);
+        btn.disabled = true;
+        statusEl.className = 'status';
+        statusEl.textContent = 'Connecting to ' + url + '...';
+
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          const res = await fetch(url + '/api/health', { signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          localStorage.setItem(KEY, url);
+          window.location.replace(url);
+        } catch {
+          btn.disabled = false;
+          if (silent) {
+            statusEl.textContent = 'Enter your Mieru Stream server URL to connect.';
+          } else {
+            statusEl.className = 'status err';
+            statusEl.textContent = 'Could not reach ' + url + '. Make sure the server is online.';
+          }
+        }
+      }
+
+      const saved = localStorage.getItem(KEY) || DEFAULT_URL;
+      input.value = saved;
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        tryConnect(input.value, false);
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('switch') !== '1') {
+        tryConnect(saved, true);
+      } else {
+        statusEl.textContent = 'Switch to another Mieru Stream server address.';
+      }
+    </script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useState } from 'react';
 import { MediaItem, UserAccount } from '../types';
-import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriMpv';
+import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriDesktop';
 
 export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
 export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
@@ -111,7 +111,7 @@ export function usePlayer({
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key.toLowerCase() === 'm') {
@@ -120,23 +120,38 @@ export function usePlayer({
         setTheaterMode((v) => !v);
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen();
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'Escape' && isFullscreen && isTauriRuntime()) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFullscreen();
+      } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
         setCurrentTime((t) => {
           const next = Math.min(durationSec, t + 10);
           onKeyboardSeek?.(next);
           return next;
         });
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
         setCurrentTime((t) => {
           const next = Math.max(0, t - 10);
           onKeyboardSeek?.(next);
           return next;
         });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setVolume((v) => Math.min(100, v + 5));
+        setMuted(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setVolume((v) => {
+          const next = Math.max(0, v - 5);
+          if (next === 0) setMuted(true);
+          return next;
+        });
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [durationSec, toggleFullscreen, onKeyboardSeek]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [durationSec, isFullscreen, toggleFullscreen, onKeyboardSeek]);
 
   const setVolumeSafe = (nextVol: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));

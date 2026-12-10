@@ -233,7 +233,7 @@ export default function App() {
   }
 
   return (
-    <div className="tauri-app-shell relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
+    <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
       <Sidebar
         activeTab={activeTab}
         onSelect={openTab}

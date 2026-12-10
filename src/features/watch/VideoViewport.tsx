@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import JASSUB from 'jassub';
 import { Loader2, Play } from 'lucide-react';
 import {
+  browserSupportsHevc,
   buildHlsUrlWithAudio,
   canDirectPlayInBrowser,
   playbackApi,
   PlaybackInfo,
   PlaybackSubtitleTrack,
 } from '../../api/playbackApi';
-import { isTauriRuntime } from '../../utils/tauriMpv';
-import { TauriMpvViewport } from './TauriMpvViewport';
 
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
-  mpvPath?: string;
   loadingStream: boolean;
   fallbackImage: string;
   title: string;
   isPlaying: boolean;
+  controlsVisible: boolean;
   volume: number;
   muted: boolean;
   playbackRate: number;
@@ -28,22 +26,30 @@ interface VideoViewportProps {
   selectedSubtitle: PlaybackSubtitleTrack | null;
   seekRequest: { sec: number; nonce: number } | null;
   onTogglePlay: () => void;
+  onToggleFullscreen: () => void;
   onTimeUpdate: (sec: number) => void;
   onDurationChange: (sec: number) => void;
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
-  onPlaybackModeChange?: (mode: string) => void;
   onEnded: () => void;
   onStreamError: (msg: string) => void;
 }
 
+function cleanCueText(raw: string): string {
+  return raw
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\\N/gi, '\n')
+    .trim();
+}
+
 export function VideoViewport({
   playbackInfo,
-  mpvPath,
   loadingStream,
   fallbackImage,
   title,
   isPlaying,
+  controlsVisible,
   volume,
   muted,
   playbackRate,
@@ -53,30 +59,33 @@ export function VideoViewport({
   selectedSubtitle,
   seekRequest,
   onTogglePlay,
+  onToggleFullscreen,
   onTimeUpdate,
   onDurationChange,
   onBufferedChange,
   onPlayingStateChange,
-  onPlaybackModeChange,
   onEnded,
   onStreamError,
 }: VideoViewportProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const trackElRef = useRef<HTMLTrackElement | null>(null);
+  const clickTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(0);
   const resumeAppliedRef = useRef(false);
   const [buffering, setBuffering] = useState(false);
   const [forceHls, setForceHls] = useState(false);
-  const [jassubFailed, setJassubFailed] = useState(false);
+  const [disableHevcHls, setDisableHevcHls] = useState(false);
+  const [cueLines, setCueLines] = useState<string[]>([]);
 
-  const isTauri = isTauriRuntime();
+  const hevcOk = !disableHevcHls && browserSupportsHevc(playbackInfo?.videoBitDepth || 8);
+
   const shouldDirectPlay =
-    !isTauri &&
     Boolean(playbackInfo) &&
     !forceHls &&
-    canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex);
+    canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex, hevcOk);
 
   const hlsUrl = playbackInfo
-    ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex)
+    ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex, hevcOk)
     : null;
 
   // Reset per-item flags
@@ -84,13 +93,41 @@ export function VideoViewport({
     resumeAppliedRef.current = false;
     lastTimeRef.current = 0;
     setForceHls(false);
-    setJassubFailed(false);
+    setDisableHevcHls(false);
+    setCueLines([]);
   }, [playbackInfo?.itemId]);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
+    };
+  }, []);
+
+  // Single-click = play/pause, Double-click = fullscreen (zero pause flash!)
+  const handleSurfaceClick = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+      return;
+    }
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null;
+      onTogglePlay();
+    }, 200);
+  };
+
+  const handleSurfaceDoubleClick = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    onToggleFullscreen();
+  };
 
   // Attach Direct Play first (instant ~200ms) or fast fMP4 HLS fallback
   useEffect(() => {
     const video = videoRef.current;
-    if (isTauri || !video || !playbackInfo || !hlsUrl) return;
+    if (!video || !playbackInfo || !hlsUrl) return;
 
     const resumePosition = resumeAppliedRef.current
       ? lastTimeRef.current
@@ -113,16 +150,7 @@ export function VideoViewport({
     };
 
     if (shouldDirectPlay) {
-      const codecBadge = playbackInfo.videoCodec
-        ? `DIRECT PLAY · ${playbackInfo.videoCodec.toUpperCase()}`
-        : 'DIRECT PLAY';
-      onPlaybackModeChange?.(codecBadge);
-
-      const handleDirectError = () => {
-        // Seamless fallback to Jellyfin fMP4 HLS if browser cannot decode stream
-        setForceHls(true);
-      };
-
+      const handleDirectError = () => setForceHls(true);
       video.src = playbackInfo.directUrl;
       video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
       video.addEventListener('error', handleDirectError, { once: true });
@@ -134,8 +162,6 @@ export function VideoViewport({
         video.load();
       };
     }
-
-    onPlaybackModeChange?.('HLS REMUX · fMP4');
 
     if (Hls.isSupported()) {
       hls = new Hls({
@@ -154,6 +180,15 @@ export function VideoViewport({
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return;
+        if (
+          data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR &&
+          !disableHevcHls
+        ) {
+          hls?.destroy();
+          hls = null;
+          setDisableHevcHls(true);
+          return;
+        }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
           hls?.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -182,35 +217,38 @@ export function VideoViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay]);
 
-  // Render styled .ass/.ssa subtitles with WebAssembly libass (jassub)
-  const useJassub =
-    !isTauri &&
-    Boolean(selectedSubtitle) &&
-    (selectedSubtitle!.codec === 'ass' || selectedSubtitle!.codec === 'ssa') &&
-    !jassubFailed;
-
+  // Unified custom subtitle cue listener (100% consistent styling across ALL subs!)
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !playbackInfo || !useJassub || !selectedSubtitle) return;
+    setCueLines([]);
+    const trackEl = trackElRef.current;
+    if (!trackEl || !selectedSubtitle) return;
 
-    let instance: JASSUB | null = null;
-    try {
-      instance = new JASSUB({
-        video,
-        subUrl: selectedSubtitle.assUrl,
-        prescaleFactor: 1,
-        prescaleHeightLimit: 1080,
-      });
-    } catch {
-      setJassubFailed(true);
-    }
+    const track = trackEl.track;
+    // 'hidden' loads & fires cuechange without rendering inconsistent native browser cues
+    track.mode = 'hidden';
 
-    return () => {
-      if (instance) {
-        void instance.destroy().catch(() => {});
+    const onCueChange = () => {
+      const active = track.activeCues;
+      if (!active || active.length === 0) {
+        setCueLines([]);
+        return;
       }
+      const texts: string[] = [];
+      for (let i = 0; i < active.length; i++) {
+        const cue = active[i] as VTTCue;
+        const cleaned = cleanCueText(cue.text || '');
+        if (cleaned && !texts.includes(cleaned)) texts.push(cleaned);
+      }
+      setCueLines(texts);
     };
-  }, [playbackInfo, useJassub, selectedSubtitle]);
+
+    track.addEventListener('cuechange', onCueChange);
+    onCueChange();
+    return () => {
+      track.removeEventListener('cuechange', onCueChange);
+      setCueLines([]);
+    };
+  }, [selectedSubtitle]);
 
   // Sync play/pause
   useEffect(() => {
@@ -240,19 +278,9 @@ export function VideoViewport({
     lastTimeRef.current = seekRequest.sec;
   }, [seekRequest, playbackInfo]);
 
-  // Activate WebVTT track only when not using JASSUB
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const tracks = video.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = selectedSubtitle && !useJassub ? 'showing' : 'hidden';
-    }
-  }, [selectedSubtitle, useJassub]);
-
   // Periodic Jellyfin progress sync (every 8s + on unmount)
   useEffect(() => {
-    if (isTauri || !playbackInfo) return;
+    if (!playbackInfo) return;
     const report = (stopped = false) => {
       void playbackApi
         .reportProgress({
@@ -273,33 +301,7 @@ export function VideoViewport({
       clearInterval(interval);
       if (lastTimeRef.current > 1) report(true);
     };
-  }, [isTauri, playbackInfo, isPlaying]);
-
-  if (isTauri && playbackInfo) {
-    return (
-      <TauriMpvViewport
-        playbackInfo={playbackInfo}
-        mpvPath={mpvPath}
-        isPlaying={isPlaying}
-        volume={volume}
-        muted={muted}
-        playbackRate={playbackRate}
-        theaterMode={theaterMode}
-        isFullscreen={isFullscreen}
-        selectedAudioIndex={selectedAudioIndex}
-        selectedSubtitle={selectedSubtitle}
-        seekRequest={seekRequest}
-        onTogglePlay={onTogglePlay}
-        onTimeUpdate={onTimeUpdate}
-        onDurationChange={onDurationChange}
-        onBufferedChange={onBufferedChange}
-        onPlayingStateChange={onPlayingStateChange}
-        onPlaybackModeChange={onPlaybackModeChange}
-        onEnded={onEnded}
-        onStreamError={onStreamError}
-      />
-    );
-  }
+  }, [playbackInfo, isPlaying]);
 
   if (!playbackInfo) {
     return (
@@ -312,7 +314,8 @@ export function VideoViewport({
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />
         <button
-          onClick={onTogglePlay}
+          onClick={handleSurfaceClick}
+          onDoubleClick={handleSurfaceDoubleClick}
           aria-label={isPlaying ? 'Pause' : 'Play'}
           className="absolute inset-0 flex items-center justify-center"
         >
@@ -335,9 +338,11 @@ export function VideoViewport({
       <video
         ref={videoRef}
         playsInline
+        disablePictureInPicture
         crossOrigin="anonymous"
         poster={fallbackImage}
-        onClick={onTogglePlay}
+        onClick={handleSurfaceClick}
+        onDoubleClick={handleSurfaceDoubleClick}
         onWaiting={() => setBuffering(true)}
         onPlaying={() => {
           setBuffering(false);
@@ -358,19 +363,43 @@ export function VideoViewport({
           }
         }}
         onEnded={onEnded}
-        className="h-full w-full cursor-pointer bg-black object-contain"
+        className="h-full w-full bg-black object-contain"
       >
-        {selectedSubtitle && !useJassub && (
+        {selectedSubtitle && (
           <track
+            ref={trackElRef}
             key={selectedSubtitle.vttUrl}
             kind="subtitles"
             src={selectedSubtitle.vttUrl}
             srcLang={selectedSubtitle.language}
             label={selectedSubtitle.label}
-            default
           />
         )}
       </video>
+
+      {/* Unified Cinema Subtitle Overlay (divine anime standard: crisp outlined white, zero box) */}
+      {selectedSubtitle && cueLines.length > 0 && (
+        <div
+          className={`pointer-events-none absolute inset-x-8 z-10 flex flex-col items-center gap-0.5 text-center transition-all duration-200 ${
+            controlsVisible ? 'bottom-20' : 'bottom-7'
+          }`}
+        >
+          {cueLines.map((line, idx) => (
+            <span
+              key={idx}
+              className="max-w-4xl whitespace-pre-line px-2 font-sans text-lg font-semibold leading-snug tracking-[0.01em] text-white sm:text-2xl lg:text-[28px]"
+              style={{
+                paintOrder: 'stroke fill',
+                WebkitTextStroke: '4px rgba(0, 0, 0, 0.92)',
+                textShadow:
+                  '0 2px 6px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.95)',
+              }}
+            >
+              {line}
+            </span>
+          ))}
+        </div>
+      )}
 
       {(buffering || loadingStream) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -382,7 +411,8 @@ export function VideoViewport({
 
       {!isPlaying && !buffering && !loadingStream && (
         <button
-          onClick={onTogglePlay}
+          onClick={handleSurfaceClick}
+          onDoubleClick={handleSurfaceDoubleClick}
           aria-label="Play"
           className="absolute inset-0 flex items-center justify-center"
         >

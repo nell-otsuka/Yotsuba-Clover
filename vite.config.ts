@@ -4,12 +4,6 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  optimizeDeps: {
-    exclude: ['jassub'],
-  },
-  worker: {
-    format: 'es',
-  },
   server: {
     host: '127.0.0.1',
     port: 5175,
