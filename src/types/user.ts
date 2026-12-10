@@ -38,8 +38,6 @@ export interface UserAccount {
   syncplayServer: string;
   syncplayRoom: string;
   syncplayAutoReady: boolean;
-  mpvPath: string;
-  syncplayPath: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;

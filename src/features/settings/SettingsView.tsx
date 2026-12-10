@@ -3,6 +3,7 @@ import { Link2, PlayCircle, Server, Shield, User, Users } from 'lucide-react';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
+import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
@@ -22,6 +23,8 @@ interface SettingsViewProps {
   currentUser: UserAccount;
   accounts: UserAccount[];
   initialSection?: SettingsSectionId;
+  externalPlayers: ExternalPlayers | null;
+  onChooseExternalPlayer: (player: ExternalPlayer) => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
   onRemoveAvatar: () => void;
@@ -51,6 +54,8 @@ export function SettingsView({
   currentUser,
   accounts,
   initialSection = 'profile',
+  externalPlayers,
+  onChooseExternalPlayer,
   onUpdateProfile,
   onUploadAvatar,
   onRemoveAvatar,
@@ -138,6 +143,8 @@ export function SettingsView({
           <PlaybackSection
             currentUser={currentUser}
             onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
+            externalPlayers={externalPlayers}
+            onChooseExternalPlayer={onChooseExternalPlayer}
           />
         )}
         {activeSection === 'syncplay' && (

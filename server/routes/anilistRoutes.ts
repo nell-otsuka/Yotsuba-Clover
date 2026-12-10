@@ -41,7 +41,7 @@ export function createAniListRoutes({
 
     try {
       const viewer = await anilist.getViewer(cleanToken);
-      profiles.updatePrefs(session.userId, session.isAdmin, {
+      profiles.updatePrefs(session.userId, {
         anilistConnected: true,
         anilistUsername: viewer.name,
         anilistToken: cleanToken,
@@ -57,7 +57,7 @@ export function createAniListRoutes({
   // Disconnect AniList & purge stored token
   router.post('/disconnect', requireAuth, (req: AuthenticatedRequest, res) => {
     const session = req.session!;
-    profiles.updatePrefs(session.userId, session.isAdmin, {
+    profiles.updatePrefs(session.userId, {
       anilistConnected: false,
       anilistUsername: undefined,
       anilistToken: undefined,
@@ -68,7 +68,7 @@ export function createAniListRoutes({
   // Auto or manual scrobble watched anime episode/movie to AniList
   router.post('/scrobble', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
-    const prefs = profiles.getPrefs(session.userId, session.isAdmin);
+    const prefs = profiles.getPrefs(session.userId);
     const { title, episodeNumber, isMovie, manual } = req.body as {
       title?: string;
       episodeNumber?: number;

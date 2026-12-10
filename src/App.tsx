@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { playbackApi, resolvePlayableJellyfinId } from './api/playbackApi';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -16,12 +15,11 @@ import { SettingsSectionId, SettingsView } from './features/settings/SettingsVie
 import { SystemView } from './features/system/SystemView';
 import { WatchView } from './features/watch/WatchView';
 import { useAccounts } from './hooks/useAccounts';
+import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
-import { formatEpisodeCode } from './utils/format';
-import { canLaunchExternalPlayers } from './utils/roles';
 
 const isCategoryTab = (t: NavTab): t is CategoryTab =>
   t === 'anime' || t === 'movies' || t === 'tv';
@@ -132,6 +130,8 @@ export default function App() {
     openTab('settings');
   };
 
+  const external = useExternalPlayers(notify, currentUser, () => openSettingsAt('playback'));
+
   const openItem = (item: MediaItem) => {
     setWatching(null);
     setSelectedId(item.id);
@@ -140,71 +140,9 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const launchExternalMpv = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (!currentUser?.mpvPath.trim()) {
-      notify(
-        'Set MPV Path First',
-        'Configure your local mpv.exe path in Settings → Playback & Subtitles',
-        'warning'
-      );
-      openSettingsAt('playback');
-      return;
-    }
-    const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
-    if (!playableId) {
-      notify('Not Installed Yet', 'Install this title first before launching MPV', 'warning');
-      return;
-    }
-    const epTag = epNumber
-      ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
-      : '';
-    void playbackApi
-      .launchExternalMpv({
-        itemId: playableId,
-        title: `${item.title}${epTag}`,
-        startSec: (item.resumeMinutes || 0) * 60,
-      })
-      .then(() => notify('Launched External MPV', `${item.title}${epTag}`, 'success'))
-      .catch((err) =>
-        notify('MPV Launch Failed', err instanceof Error ? err.message : 'Check mpv.exe path', 'warning')
-      );
-  };
-
-  const launchExternalSyncplay = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (!currentUser?.syncplayPath.trim()) {
-      notify(
-        'Set Syncplay Path First',
-        'Configure your local Syncplay.exe path in Settings → Playback & Subtitles',
-        'warning'
-      );
-      openSettingsAt('playback');
-      return;
-    }
-    const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
-    if (!playableId) {
-      notify('Not Installed Yet', 'Install this title first before launching Syncplay', 'warning');
-      return;
-    }
-    const epTag = epNumber
-      ? ` · ${formatEpisodeCode(epNumber, seasonNumber || 1, (item.seasonsCount || 1) > 1)}`
-      : '';
-    void playbackApi
-      .launchExternalSyncplay({ itemId: playableId })
-      .then(() =>
-        notify('Launched Syncplay.exe', `${item.title}${epTag} · ${currentUser.syncplayRoom}`, 'success')
-      )
-      .catch((err) =>
-        notify(
-          'Syncplay Launch Failed',
-          err instanceof Error ? err.message : 'Check Syncplay.exe path',
-          'warning'
-        )
-      );
-  };
-
   const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (canLaunchExternalPlayers(currentUser?.role) && currentUser?.defaultPlayer === 'mpv') {
-      launchExternalMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
+    if (external.players?.mpv && currentUser?.defaultPlayer === 'mpv') {
+      external.launchMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
       return;
     }
     setSelectedId(item.id);
@@ -305,8 +243,9 @@ export default function App() {
               onOpenItem={openItem}
               onWatchItem={watchItem}
               onDownloadSeason={library.downloadSeason}
-              onLaunchExternalMpv={launchExternalMpv}
-              onLaunchExternalSyncplay={launchExternalSyncplay}
+              hasExternalPlayers={Boolean(external.players)}
+              onLaunchExternalMpv={external.launchMpv}
+              onLaunchExternalSyncplay={external.launchSyncplay}
               onFetchSubtitles={library.fetchSubtitles}
               onNotify={notify}
             />
@@ -323,8 +262,9 @@ export default function App() {
               }}
               onOpenItem={openItem}
               onWatchNow={watchItem}
-              onPlayMpv={launchExternalMpv}
-              onPlaySyncplay={launchExternalSyncplay}
+              hasExternalPlayers={Boolean(external.players)}
+              onPlayMpv={external.launchMpv}
+              onPlaySyncplay={external.launchSyncplay}
               onQuickDownload={library.quickDownloadOrRequest}
               onDownloadSeason={library.downloadSeason}
               onFreeSeason={library.freeSeason}
@@ -395,6 +335,8 @@ export default function App() {
             />
           ) : (
             <SettingsView
+              externalPlayers={external.players}
+              onChooseExternalPlayer={external.choose}
               currentUser={currentUser}
               accounts={accounts}
               initialSection={settingsSection}

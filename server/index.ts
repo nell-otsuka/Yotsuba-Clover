@@ -72,8 +72,6 @@ export function createApp(config: ServerConfig) {
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
     syncplayRoom: config.syncplayRoom,
-    defaultMpvPath: config.defaultMpvPath,
-    defaultSyncplayPath: config.defaultSyncplayPath,
   });
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
@@ -94,7 +92,7 @@ export function createApp(config: ServerConfig) {
     })
   );
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
-  app.use('/api/playback', createPlaybackRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
+  app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, requireAuth }));
   app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin, requireAdminOrMod }));
   app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin, requireAdminOrMod }));
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));

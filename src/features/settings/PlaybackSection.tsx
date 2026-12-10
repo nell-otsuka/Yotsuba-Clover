@@ -1,15 +1,20 @@
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
-import { canLaunchExternalPlayers } from '../../utils/roles';
+import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 
 interface PlaybackSectionProps {
   currentUser: UserAccount;
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  externalPlayers: ExternalPlayers | null;
+  onChooseExternalPlayer: (player: ExternalPlayer) => void;
 }
 
-export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionProps) {
-  const showExternalPlayers = canLaunchExternalPlayers(currentUser.role);
-
+export function PlaybackSection({
+  currentUser,
+  onUpdateUser,
+  externalPlayers,
+  onChooseExternalPlayer,
+}: PlaybackSectionProps) {
   return (
     <>
       <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -46,14 +51,9 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
         </div>
       </section>
 
-      {showExternalPlayers && (
+      {externalPlayers && (
         <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-          <div>
-            <h2 className="font-display text-base font-bold text-white">External Players</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Desktop-only options for launching videos in your local MPV or Syncplay.exe.
-            </p>
-          </div>
+          <h2 className="font-display text-base font-bold text-white">External Players</h2>
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium text-zinc-300">Default Player</span>
@@ -61,7 +61,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
               {(
                 [
                   { id: 'web', label: 'Integrated Player' },
-                  { id: 'mpv', label: 'External MPV' },
+                  { id: 'mpv', label: 'MPV' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -79,31 +79,31 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             </div>
           </div>
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-300">MPV Executable Path</span>
-            <input
-              type="text"
-              autoComplete="off"
-              value={currentUser.mpvPath}
-              onChange={(e) => onUpdateUser(currentUser.id, { mpvPath: e.target.value })}
-              placeholder="C:\Path\To\MPV\mpv.exe"
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
-            />
-          </label>
-
-          {currentUser.syncplayEnabled && (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">Syncplay Executable Path</span>
-              <input
-                type="text"
-                autoComplete="off"
-                value={currentUser.syncplayPath}
-                onChange={(e) => onUpdateUser(currentUser.id, { syncplayPath: e.target.value })}
-                placeholder="C:\Path\To\Syncplay\Syncplay.exe"
-                className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
-              />
-            </label>
-          )}
+          <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
+            {(
+              [
+                { id: 'mpv', label: 'MPV' },
+                { id: 'syncplay', label: 'Syncplay' },
+              ] as const
+            )
+              .filter(({ id }) => id !== 'syncplay' || currentUser.syncplayEnabled)
+              .map(({ id, label }) => (
+                <div key={id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="text-xs text-zinc-200">{label}</div>
+                    <div className="truncate text-[11px] text-zinc-500">
+                      {externalPlayers[id] ?? 'Not found'}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onChooseExternalPlayer(id)}
+                    className="glass-pill h-8 shrink-0 rounded-lg px-3 text-xs font-medium text-zinc-200 hover:text-white"
+                  >
+                    Choose
+                  </button>
+                </div>
+              ))}
+          </div>
         </section>
       )}
     </>

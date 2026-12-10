@@ -162,10 +162,8 @@ export const playbackApi = {
   getInfo: (itemId: string) =>
     apiFetch<PlaybackInfo>(`/api/playback/${encodeURIComponent(itemId)}/info`),
 
-  getNativeSource: (itemId: string, mediaSourceId: string) =>
-    apiFetch<{ streamUrl: string }>(
-      `/api/playback/${encodeURIComponent(itemId)}/native-source?mediaSourceId=${encodeURIComponent(mediaSourceId)}`
-    ),
+  getNativeSource: (itemId: string) =>
+    apiFetch<{ streamPath: string }>(`/api/playback/${encodeURIComponent(itemId)}/native-source`),
 
   reportProgress: (payload: {
     itemId: string;
@@ -175,18 +173,6 @@ export const playbackApi = {
     stopped?: boolean;
   }) =>
     apiFetch<{ ok: boolean }>('/api/playback/progress', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  launchExternalMpv: (payload: { itemId: string; title: string; startSec?: number }) =>
-    apiFetch<{ ok: boolean }>('/api/playback/external/mpv', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  launchExternalSyncplay: (payload: { itemId: string }) =>
-    apiFetch<{ ok: boolean }>('/api/playback/external/syncplay', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

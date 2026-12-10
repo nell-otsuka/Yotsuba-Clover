@@ -26,7 +26,6 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
-import { canLaunchExternalPlayers } from '../../utils/roles';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
@@ -45,6 +44,7 @@ interface WatchViewProps {
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
+  hasExternalPlayers: boolean;
   onLaunchExternalMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onLaunchExternalSyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onFetchSubtitles: (item: MediaItem) => void;
@@ -61,6 +61,7 @@ export function WatchView({
   onOpenItem,
   onWatchItem,
   onDownloadSeason,
+  hasExternalPlayers,
   onLaunchExternalMpv,
   onLaunchExternalSyncplay,
   onFetchSubtitles,
@@ -469,7 +470,7 @@ export function WatchView({
           </div>
         </div>
 
-        {canLaunchExternalPlayers(currentUser.role) && (
+        {hasExternalPlayers && (
           <div ref={externalMenuRef} className="relative">
             <button
               onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
@@ -492,7 +493,7 @@ export function WatchView({
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
               >
                 <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                Open in External MPV
+                Open in MPV
               </button>
               {currentUser.syncplayEnabled && (
                 <button
@@ -503,7 +504,7 @@ export function WatchView({
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                 >
                   <Users className="h-3.5 w-3.5 text-zinc-400" />
-                  Open in Syncplay.exe
+                  Open in Syncplay
                 </button>
               )}
             </PopoverPanel>

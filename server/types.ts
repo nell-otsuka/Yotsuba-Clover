@@ -28,8 +28,6 @@ export interface UserProfilePrefs {
   syncplayServer: string;
   syncplayRoom: string;
   syncplayAutoReady: boolean;
-  mpvPath: string;
-  syncplayPath: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistToken?: string;
@@ -65,8 +63,6 @@ export interface HydratedUser {
   syncplayServer: string;
   syncplayRoom: string;
   syncplayAutoReady: boolean;
-  mpvPath: string;
-  syncplayPath: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;

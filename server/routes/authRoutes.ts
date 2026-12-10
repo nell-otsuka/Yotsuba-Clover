@@ -20,7 +20,7 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
         users: users.map((u) => ({
           id: u.Id,
           username: u.Name,
-          displayName: profiles.getPrefs(u.Id, Boolean(u.Policy?.IsAdministrator)).displayName || u.Name,
+          displayName: profiles.getPrefs(u.Id).displayName || u.Name,
           hasPassword: Boolean(u.HasPassword),
           role: profiles.getRole(u.Id, Boolean(u.Policy?.IsAdministrator)),
           avatarUrl: u.PrimaryImageTag

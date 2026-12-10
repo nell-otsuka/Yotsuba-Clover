@@ -18,7 +18,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
   - Custom **Display Name** (independent from Jellyfin login `@username`)
   - **Avatar upload** → pushed natively to Jellyfin (`POST /Users/{id}/Images/Primary`)
   - **Accent Color**, default home tab, playback/subtitle preferences
-  - Personal **Syncplay** config, external `.exe` paths, and **AniList** OAuth token
+  - Personal **Syncplay** config and **AniList** OAuth token
 
 ---
 
@@ -42,10 +42,10 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 - **Built-in Web Player Syncplay (Native Protocol):**
   - ~150-line Node.js **WebSocket ↔ Syncplay TCP/TLS bridge** connecting directly to the user's configured Syncplay server (`syncplay.pl:8999` or private server).
   - Speaks native Syncplay JSON (`Hello`, `TLS`, `Set`, `State`, `List`, `Chat`) so friends on normal `Syncplay.exe + mpv.exe` join the exact same room seamlessly.
-- **External Add-ons (`mpv.exe` & `Syncplay.exe`):**
-  - Each user can configure their own `mpv.exe` and `Syncplay.exe` paths in **Settings → Syncplay & External**.
-  - On the host PC, the local Node backend spawns the configured `.exe` directly with Jellyfin stream URL + IPC progress tracking (`mpv-cast.js`).
-  - *Note for remote friends:* Browser security blocks web pages from launching local `.exe` files on another PC; remote users either use the **built-in Web Player + Syncplay** (zero install) or an optional tiny local companion helper.
+- **External Players (MPV & Syncplay, desktop app):**
+  - The desktop app finds MPV and Syncplay on the viewer's computer, or lets them choose the program in **Settings -> Playback & Subtitles**. The choice stays on that computer.
+  - Available to every role. The server only hands out a private stream link that expires after 12 hours or on sign-out, and never starts players itself.
+  - Browsers cannot start local programs, so browser users watch in the built-in player with built-in Syncplay.
 
 ---
 
