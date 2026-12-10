@@ -1,0 +1,56 @@
+# AGENTS.md - Mieru Stream
+
+Universal instructions for all AI coding agents (Antigravity, Claude Code, Codex, Cursor) working on **Mieru Stream**.
+
+## 1. Project Overview
+Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streaming and homeserver management app (Web + Tauri v2 desktop wrapper) unifying:
+- **Media & Playback:** Jellyfin (Direct Play + HLS/NVENC transcoding + Trickplay seekbar previews + MKV chapter/MediaSegments OP & ED skip)
+- **Discovery & Requests:** Seerr (TMDB metadata, live season/episode hydration, requests)
+- **Media Automation:** Sonarr (Anime & TV), Radarr (Movies & Anime Movies), Prowlarr (Indexers), Bazarr (EN subtitles), qBittorrent (Downloads), Gluetun (ProtonVPN WireGuard)
+- **Social & Tracking:** Built-in WebSocket Syncplay bridge (works in browser without Syncplay.exe) + per-user AniList OAuth tracking
+
+## 2. Architecture & Directory Map
+- `src/` - React 19 + TypeScript + Tailwind CSS v4 frontend (Vite)
+  - `src/api/` - Typed HTTP clients (`authApi`, `libraryApi`, `playbackApi`, `arrApi`, `systemApi`, `anilistApi`)
+  - `src/hooks/` - Domain state hooks (`useAccounts`, `useLibrary`, `usePlayer`, `useSyncplay`, `useSystemState`, `useToasts`, `usePresence`, `useClickOutside`)
+  - `src/features/` - Feature modules (`auth`, `home`, `detail`, `watch`, `discover`, `downloads`, `schedule`, `system`, `settings`)
+  - `src/components/` - Shared layout (`Sidebar`, `TopBar`, `AccountMenu`), modals (`CommandPalette`, `ReleasePickerModal`), primitives (`PopoverPanel`, `SelectMenu`, `SliderBar`, `ToggleSwitch`, `ToastStack`, `PosterCard`, `UserAvatar`)
+  - `src/types/` - Shared frontend types (`user.ts`, `media.ts`, `ui.ts`)
+  - `src/utils/` - Pure helpers (`format.ts`, `seasons.ts`, `mediaFilters.ts`, `tauriDesktop.ts`)
+- `server/` - Express 5 + TypeScript backend (`tsc -p tsconfig.server.json` -> `dist-server/`)
+  - `server/routes/` - REST endpoints (`auth`, `user`, `library`, `playback`, `discover`, `downloads`, `schedule`, `system`, `anilist`, `health`)
+  - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `externalLauncher`)
+  - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`)
+  - `server/middleware/auth.ts` - Cookie session + role enforcement
+- `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; gates desktop-only external MPV/Syncplay launch behind `isTauriRuntime()`)
+
+## 3. Non-Negotiable Engineering & UI Rules
+- **Strict Separation of Concerns (SoC):** Views render UI only; keep network/business logic in `src/api/`, `src/hooks/`, `src/utils/`, and `server/services/`. No god components, god hooks, or dead code.
+- **100% Open-Source Portability:** Never commit personal paths, local machine names, API keys, client IDs, `.env`, `server/data/`, or `CLAUDE.local.md`. All host configuration belongs in `.env` (documented in `.env.example`).
+- **UI & Aesthetic Discipline:**
+  - Obsidian glass palette (`#08080b`, `.glass-panel`, `.glass-pill`, per-user `--accent` / `--accent-fg`).
+  - **Zero visible em-dashes (`—`) or en-dashes (`–`)** anywhere in user-facing UI or API response strings; use normal hyphens (`-`) or clean phrasing.
+  - **Zero layout or button shifts:** Never toggle `border` on/off between active/inactive states (keep `border` on base class and switch `border-transparent` vs `border-white/...`), never change `font-weight` between active/inactive tabs/pills, prefer `transition-colors` over `transition-all` on interactive controls, and avoid `active:scale-*` jiggle.
+  - **Instant page navigation:** Page/tab switches use `window.scrollTo(0, 0)` (never `behavior: 'smooth'`).
+  - **Cursor pointers:** Handled globally via `@layer base` in `src/index.css`; do not scatter inline `cursor-pointer`.
+  - **Autofill hygiene:** Non-login inputs use `autoComplete="off"` or `"new-password"` + `data-lpignore="true"` + `data-1p-ignore="true"`.
+  - **Browser vs Desktop:** Hide desktop-only features (local `.exe` paths, external MPV/Syncplay launch) outside `isTauriRuntime()`.
+  - **Clean copy:** No developer-comment phrasing in UI subtitles or redundant toasts (e.g., no toast on shuffle).
+
+## 4. Settled Product Decisions (Do Not Re-Litigate)
+- **Web Player First:** Standard HTML5/HLS player backed by Jellyfin Direct Play + NVENC transcoding is primary. Do not reintroduce transparent WebView + native HWND MPV overlays.
+- **Audio & Subtitles:** Always default to original audio (no `preferredAudio` setting, no `Forced Only` sub mode). Unified anime-style subtitle rendering (clean text stroke/shadow, no dark box background). Auto-select full English dialogue subs, never Signs & Songs.
+- **Accounts:** Admin creates Jellyfin accounts inside Settings; users change their own password via Jellyfin's native `POST /Users/Password?userId=` endpoint, and Admins can reset Watcher passwords. No self-registration.
+- **AniList:** Uses OAuth PIN popup (`ANILIST_CLIENT_ID` in local `.env`) until the server URL is permanently fixed. When auto-sync is OFF, show the subtle top-center `AniListPromptPill` (`Mark as Completed`) at threshold.
+- **Trickplay Previews:** Jellyfin 10.10+ requires `Authorization: MediaBrowser Token="..."` header (NOT `?api_key=`) on `/Videos/:id/Trickplay/:width/:tile.jpg`. Use `Math.round` for nearest-frame lookup.
+
+## 5. Git, PR & Verification Workflow
+1. Always branch off up-to-date `main` (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).
+2. Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
+3. Before opening a PR, run all four checks locally and ensure 100% pass:
+   - `npm run lint` (0 errors, 0 warnings)
+   - `npm run typecheck` (frontend + backend)
+   - `npm run test` (Vitest)
+   - `npm run build` (`tsc -b && vite build && tsc -p tsconfig.server.json`)
+4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
+5. Keep `docs/HANDOFF.md` updated at the end of a session before switching models/tools.

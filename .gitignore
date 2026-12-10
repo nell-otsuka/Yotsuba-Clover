@@ -14,6 +14,7 @@ coverage/
 .env
 .env.local
 .env.*.local
+CLAUDE.local.md
 server/data/
 
 # Editor & OS
