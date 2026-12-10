@@ -5,16 +5,6 @@ import { HydratedUser, JellyfinUserDto, UserProfilePrefs, UserRole } from '../ty
 interface ProfileDefaults {
   syncplayServer: string;
   syncplayRoom: string;
-  defaultMpvPath: string;
-  defaultSyncplayPath: string;
-}
-
-/** Player paths are run on the server machine, so only Admins may have them. */
-function withoutPlayerPaths(prefs: Partial<UserProfilePrefs> = {}): Partial<UserProfilePrefs> {
-  const rest = { ...prefs };
-  delete rest.mpvPath;
-  delete rest.syncplayPath;
-  return rest;
 }
 
 export class UserProfileStore {
@@ -46,9 +36,8 @@ export class UserProfileStore {
     fs.writeFileSync(this.filePath, JSON.stringify(this.cache, null, 2), 'utf8');
   }
 
-  getPrefs(userId: string, isAdmin: boolean): UserProfilePrefs {
-    const stored = this.cache[userId];
-    const existing = isAdmin ? stored : withoutPlayerPaths(stored);
+  getPrefs(userId: string): UserProfilePrefs {
+    const existing = this.cache[userId];
     const base: UserProfilePrefs = {
       accent: 'white',
       detailBackdrop: true,
@@ -63,8 +52,6 @@ export class UserProfileStore {
       syncplayServer: this.defaults.syncplayServer,
       syncplayRoom: this.defaults.syncplayRoom,
       syncplayAutoReady: true,
-      mpvPath: isAdmin ? this.defaults.defaultMpvPath : '',
-      syncplayPath: isAdmin ? this.defaults.defaultSyncplayPath : '',
       anilistConnected: false,
       anilistAutoSync: true,
       anilistThresholdPct: 85,
@@ -76,15 +63,10 @@ export class UserProfileStore {
     return merged;
   }
 
-  updatePrefs(
-    userId: string,
-    isAdmin: boolean,
-    patch: Partial<UserProfilePrefs>
-  ): UserProfilePrefs {
-    const merged = { ...this.getPrefs(userId, isAdmin), ...patch };
-    this.cache[userId] = isAdmin ? merged : withoutPlayerPaths(merged);
+  updatePrefs(userId: string, patch: Partial<UserProfilePrefs>): UserProfilePrefs {
+    this.cache[userId] = { ...this.getPrefs(userId), ...patch };
     this.save();
-    return this.getPrefs(userId, isAdmin);
+    return this.getPrefs(userId);
   }
 
   getRole(userId: string, isAdmin: boolean): UserRole {
@@ -92,9 +74,8 @@ export class UserProfileStore {
     return this.cache[userId]?.role === 'moderator' ? 'moderator' : 'member';
   }
 
-  /** Drops saved player paths so a newly promoted Admin starts from the server defaults. */
   setRole(userId: string, role: Exclude<UserRole, 'admin'>) {
-    this.cache[userId] = { ...withoutPlayerPaths(this.cache[userId]), role };
+    this.cache[userId] = { ...this.cache[userId], role };
     this.save();
   }
 
@@ -107,7 +88,7 @@ export class UserProfileStore {
 
   hydrate(jfUser: JellyfinUserDto): HydratedUser {
     const isAdmin = Boolean(jfUser.Policy?.IsAdministrator);
-    const prefs = this.getPrefs(jfUser.Id, isAdmin);
+    const prefs = this.getPrefs(jfUser.Id);
     const avatarUrl = jfUser.PrimaryImageTag
       ? `/api/users/avatar/${encodeURIComponent(jfUser.Id)}?tag=${encodeURIComponent(jfUser.PrimaryImageTag)}`
       : undefined;
@@ -131,8 +112,6 @@ export class UserProfileStore {
       syncplayServer: prefs.syncplayServer,
       syncplayRoom: prefs.syncplayRoom,
       syncplayAutoReady: prefs.syncplayAutoReady,
-      mpvPath: prefs.mpvPath,
-      syncplayPath: prefs.syncplayPath,
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,

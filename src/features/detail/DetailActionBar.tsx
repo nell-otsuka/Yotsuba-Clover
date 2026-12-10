@@ -17,7 +17,6 @@ import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
 import { clampDownloadPct, formatResumeCta } from '../../utils/format';
-import { isTauriRuntime } from '../../utils/tauriDesktop';
 
 interface DetailActionBarProps {
   item: MediaItem;
@@ -25,6 +24,7 @@ interface DetailActionBarProps {
   isAdmin: boolean;
   canViewAdmin: boolean;
   syncplayEnabled: boolean;
+  hasExternalPlayers: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -43,6 +43,7 @@ export function DetailActionBar({
   isAdmin,
   canViewAdmin,
   syncplayEnabled,
+  hasExternalPlayers,
   onWatchNow,
   onPlayMpv,
   onPlaySyncplay,
@@ -56,7 +57,6 @@ export function DetailActionBar({
 }: DetailActionBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
-  const isDesktop = isTauriRuntime();
 
   useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
 
@@ -71,7 +71,7 @@ export function DetailActionBar({
           {formatResumeCta(item, isMultiSeason)}
         </button>
 
-        {isAdmin && (
+        {(isAdmin || hasExternalPlayers) && (
           <div ref={moreRef} className="relative">
             <button
               onClick={() => setMoreOpen((v) => !v)}
@@ -85,7 +85,7 @@ export function DetailActionBar({
               open={moreOpen}
               className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
             >
-              {isDesktop && (
+              {hasExternalPlayers && (
                 <>
                   <button
                     onClick={() => {
@@ -95,7 +95,7 @@ export function DetailActionBar({
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                   >
                     <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                    Open in External MPV
+                    Open in MPV
                   </button>
                   {syncplayEnabled && (
                     <button
@@ -106,43 +106,47 @@ export function DetailActionBar({
                       className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                     >
                       <Users className="h-3.5 w-3.5 text-zinc-400" />
-                      Open in Syncplay.exe
+                      Open in Syncplay
                     </button>
                   )}
                 </>
               )}
 
-              <button
-                onClick={() => {
-                  onFetchSubtitles(item);
-                  setMoreOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                Fetch EN Subtitles
-              </button>
-              <button
-                onClick={() => {
-                  onOpenReleases(item);
-                  setMoreOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
-                Replace Release
-              </button>
-              <div className="my-1 h-px bg-white/[0.08]" />
-              <button
-                onClick={() => {
-                  onFreeSpace(item);
-                  setMoreOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/15"
-              >
-                <HardDrive className="h-3.5 w-3.5" />
-                Free All ({item.sizeGB?.toFixed(1) || '4.2'} GB)
-              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    onClick={() => {
+                      onFetchSubtitles(item);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                  >
+                    <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
+                    Fetch EN Subtitles
+                  </button>
+                  <button
+                    onClick={() => {
+                      onOpenReleases(item);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                    Replace Release
+                  </button>
+                  <div className="my-1 h-px bg-white/[0.08]" />
+                  <button
+                    onClick={() => {
+                      onFreeSpace(item);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/15"
+                  >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    Free All ({item.sizeGB?.toFixed(1) || '4.2'} GB)
+                  </button>
+                </>
+              )}
             </PopoverPanel>
           </div>
         )}

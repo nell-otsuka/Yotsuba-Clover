@@ -17,8 +17,6 @@ export interface ServerConfig {
   qbitUrl: string;
   syncplayServer: string;
   syncplayRoom: string;
-  defaultMpvPath: string;
-  defaultSyncplayPath: string;
   anilistClientId: string;
 }
 
@@ -99,8 +97,6 @@ export function loadConfig(): ServerConfig {
     qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
     syncplayServer: process.env.SYNCPLAY_SERVER || syncDefaults.server,
     syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
-    defaultMpvPath: process.env.DEFAULT_MPV_PATH || '',
-    defaultSyncplayPath: process.env.DEFAULT_SYNCPLAY_PATH || '',
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
   };
 }

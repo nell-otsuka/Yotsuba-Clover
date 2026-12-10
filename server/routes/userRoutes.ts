@@ -29,8 +29,6 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'syncplayServer',
   'syncplayRoom',
   'syncplayAutoReady',
-  'mpvPath',
-  'syncplayPath',
   'anilistConnected',
   'anilistUsername',
   'anilistAutoSync',
@@ -84,7 +82,7 @@ export function createUserRoutes({
     const session = req.session!;
     try {
       const patch = pickSafePrefs((req.body || {}) as Record<string, unknown>);
-      profiles.updatePrefs(session.userId, session.isAdmin, patch);
+      profiles.updatePrefs(session.userId, patch);
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       res.json({ user: profiles.hydrate(jfUser) });
     } catch (err) {
@@ -190,7 +188,7 @@ export function createUserRoutes({
         password
       );
       if (displayName?.trim() && displayName.trim() !== created.Name) {
-        profiles.updatePrefs(created.Id, false, { displayName: displayName.trim() });
+        profiles.updatePrefs(created.Id, { displayName: displayName.trim() });
       }
       res.status(201).json({ user: profiles.hydrate(created) });
     } catch (err) {

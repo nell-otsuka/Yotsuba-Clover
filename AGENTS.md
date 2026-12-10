@@ -30,10 +30,10 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
   - `src/utils/` - Pure helpers (`format.ts`, `seasons.ts`, `mediaFilters.ts`, `tauriDesktop.ts`)
 - `server/` - Express 5 + TypeScript backend (`tsc -p tsconfig.server.json` -> `dist-server/`)
   - `server/routes/` - REST endpoints (`auth`, `user`, `library`, `playback`, `discover`, `downloads`, `schedule`, `system`, `anilist`, `health`)
-  - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `externalLauncher`)
+  - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `streamTickets`)
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
-- `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; gates desktop-only external MPV/Syncplay launch behind `isTauriRuntime()`)
+- `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
 
 ## 3. Non-Negotiable Engineering & UI Rules
 - **Strict Separation of Concerns (SoC):** Views render UI only; keep network/business logic in `src/api/`, `src/hooks/`, `src/utils/`, and `server/services/`. No god components, god hooks, or dead code.

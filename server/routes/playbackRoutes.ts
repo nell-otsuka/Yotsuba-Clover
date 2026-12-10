@@ -1,20 +1,20 @@
 import { Readable } from 'node:stream';
-import { RequestHandler, Router } from 'express';
+import { pipeline } from 'node:stream/promises';
+import { Request, RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import {
   extractSegmentsFromChapters,
   extractSegmentsFromMediaSegments,
   JellyfinMediaSegmentDto,
 } from '../services/chapterSegments.js';
-import { launchLocalMpv, launchLocalSyncplay } from '../services/externalLauncher.js';
 import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
+import { StreamTicketStore } from '../services/streamTickets.js';
+import { SessionStore } from '../store/sessionStore.js';
 
 interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
-  profiles: UserProfileStore;
+  sessions: SessionStore;
   requireAuth: RequestHandler;
-  requireAdmin: RequestHandler;
 }
 
 const TICKS_PER_SEC = 10_000_000;
@@ -111,11 +111,11 @@ function formatSubtitleLabel(s: {
 
 export function createPlaybackRoutes({
   jellyfin,
-  profiles,
+  sessions,
   requireAuth,
-  requireAdmin,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
+  const tickets = new StreamTicketStore();
 
   // Fetch stream URLs, audio/subtitle tracks, duration, and intro markers for a Jellyfin item
   router.get('/:itemId/info', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -274,30 +274,51 @@ export function createPlaybackRoutes({
     }
   });
 
-  // Direct stream proxy with HTTP Range support (for instant seeking & Direct Play)
-  router.get('/proxy/stream/:itemId', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const itemId = String(req.params.itemId);
-    const mediaSourceId = String(req.query.mediaSourceId || itemId);
-    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&mediaSourceId=${encodeURIComponent(mediaSourceId)}&api_key=${encodeURIComponent(session.jellyfinToken)}`;
+  const pipeStream = async (
+    req: Request,
+    res: Response,
+    source: { itemId: string; mediaSourceId: string; token: string }
+  ) => {
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(source.itemId)}/stream?static=true&mediaSourceId=${encodeURIComponent(source.mediaSourceId)}&api_key=${encodeURIComponent(source.token)}`;
+    // Players drop the connection on every seek, so stop reading from Jellyfin when they do
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
 
     try {
       const headers: Record<string, string> = {};
       if (req.headers.range) headers.Range = req.headers.range;
-      const upstream = await fetch(upstreamUrl, { headers });
+      const upstream = await fetch(upstreamUrl, {
+        method: req.method,
+        headers,
+        signal: abort.signal,
+      });
       res.status(upstream.status);
       for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
         const val = upstream.headers.get(h);
         if (val) res.setHeader(h, val);
       }
       if (upstream.body) {
-        Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+        await pipeline(
+          Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]),
+          res
+        );
       } else {
         res.end();
       }
     } catch {
-      res.status(502).end();
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy();
     }
+  };
+
+  // Direct stream proxy with HTTP Range support (for instant seeking & Direct Play)
+  router.get('/proxy/stream/:itemId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const itemId = String(req.params.itemId);
+    await pipeStream(req, res, {
+      itemId,
+      mediaSourceId: String(req.query.mediaSourceId || itemId),
+      token: req.session!.jellyfinToken,
+    });
   });
 
   // HLS master/playlist/segment proxy (NVENC hardware transcoding / remuxing via Jellyfin)
@@ -449,69 +470,25 @@ export function createPlaybackRoutes({
     }
   });
 
-  // Authenticated direct stream URL for embedded native Tauri MPV player
-  router.get('/:itemId/native-source', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
+  // Private link that lets MPV or Syncplay on the viewer's computer open one video
+  router.get('/:itemId/native-source', requireAuth, (req: AuthenticatedRequest, res) => {
     const itemId = String(req.params.itemId);
-    const mediaSourceId = String(req.query.mediaSourceId || itemId);
-    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&mediaSourceId=${encodeURIComponent(mediaSourceId)}&api_key=${encodeURIComponent(session.jellyfinToken)}`;
-    res.json({ streamUrl });
+    const ticket = tickets.create({
+      sessionId: req.session!.sessionId,
+      itemId,
+      mediaSourceId: String(req.query.mediaSourceId || itemId),
+    });
+    res.json({ streamPath: `/api/playback/native-stream/${ticket}` });
   });
 
-  // Admin: launch external local mpv.exe on host PC
-  router.post('/external/mpv', requireAdmin, (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const prefs = profiles.getPrefs(session.userId, session.isAdmin);
-    const { itemId, title, startSec } = req.body as {
-      itemId?: string;
-      title?: string;
-      startSec?: number;
-    };
-    if (!itemId) {
-      res.status(400).json({ error: 'itemId required' });
+  router.get('/native-stream/:ticket', async (req, res) => {
+    const ticket = tickets.get(String(req.params.ticket));
+    const session = ticket && sessions.get(ticket.sessionId);
+    if (!ticket || !session) {
+      res.status(404).end();
       return;
     }
-
-    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&api_key=${encodeURIComponent(session.jellyfinToken)}`;
-    try {
-      launchLocalMpv({
-        mpvPath: prefs.mpvPath,
-        streamUrl,
-        title: title || 'Mieru Stream',
-        startSec: Number(startSec || 0),
-      });
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to launch MPV' });
-    }
-  });
-
-  // Admin: launch external local Syncplay.exe on host PC
-  router.post('/external/syncplay', requireAdmin, (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const prefs = profiles.getPrefs(session.userId, session.isAdmin);
-    const { itemId } = req.body as { itemId?: string };
-    if (!itemId) {
-      res.status(400).json({ error: 'itemId required' });
-      return;
-    }
-
-    const streamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/stream?static=true&api_key=${encodeURIComponent(session.jellyfinToken)}`;
-    try {
-      launchLocalSyncplay({
-        syncplayPath: prefs.syncplayPath,
-        mpvPath: prefs.mpvPath,
-        server: prefs.syncplayServer,
-        room: prefs.syncplayRoom,
-        username: prefs.displayName || session.username,
-        streamUrl,
-      });
-      res.json({ ok: true });
-    } catch (err) {
-      res
-        .status(400)
-        .json({ error: err instanceof Error ? err.message : 'Failed to launch Syncplay' });
-    }
+    await pipeStream(req, res, { ...ticket, token: session.jellyfinToken });
   });
 
   return router;

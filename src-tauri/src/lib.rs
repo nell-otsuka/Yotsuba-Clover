@@ -1,3 +1,4 @@
+mod external_players;
 mod server_launcher;
 
 use tauri::{Url, WebviewWindow};
@@ -19,7 +20,13 @@ pub fn run() {
     server_launcher::ensure_local_server();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_server_picker])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            open_server_picker,
+            external_players::external_players,
+            external_players::choose_external_player,
+            external_players::launch_external_player
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Mieru Stream desktop");
 }
