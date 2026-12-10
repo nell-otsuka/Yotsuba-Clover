@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { SessionStore } from '../store/sessionStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
 import { SessionRecord } from '../types.js';
 
 export const SESSION_COOKIE = 'mieru_session';
@@ -8,7 +9,7 @@ export interface AuthenticatedRequest extends Request {
   session?: SessionRecord;
 }
 
-export function createAuthMiddleware(sessions: SessionStore) {
+export function createAuthMiddleware(sessions: SessionStore, profiles: UserProfileStore) {
   const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
     const session = sessions.get(sid);
@@ -30,5 +31,16 @@ export function createAuthMiddleware(sessions: SessionStore) {
     });
   };
 
-  return { requireAuth, requireAdmin };
+  const requireAdminOrMod = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    requireAuth(req, res, () => {
+      const session = req.session!;
+      if (profiles.getRole(session.userId, session.isAdmin) === 'member') {
+        res.status(403).json({ error: 'Moderator permission required' });
+        return;
+      }
+      next();
+    });
+  };
+
+  return { requireAuth, requireAdmin, requireAdminOrMod };
 }

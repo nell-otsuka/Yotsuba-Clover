@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authApi, PublicJellyfinUser } from '../api/authApi';
 import { ACCENT_PRESETS } from '../data/accounts';
-import { UserAccount } from '../types';
+import { UserAccount, UserRole } from '../types';
+import { canViewAdminPages, formatRoleLabel } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 export function useAccounts(notify: NotifyFn) {
@@ -11,6 +12,7 @@ export function useAccounts(notify: NotifyFn) {
   const [authLoading, setAuthLoading] = useState(true);
 
   const isAdmin = currentUser?.role === 'admin';
+  const canViewAdmin = canViewAdminPages(currentUser?.role);
 
   // Apply per-user dynamic CSS accent variables
   useEffect(() => {
@@ -41,7 +43,7 @@ export function useAccounts(notify: NotifyFn) {
         if (!active) return;
         setPublicUsers(pub.users);
         setCurrentUser(user);
-        if (user?.role === 'admin') {
+        if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
         }
       } catch {
@@ -58,7 +60,7 @@ export function useAccounts(notify: NotifyFn) {
   const login = async (username: string, password: string): Promise<UserAccount> => {
     const { user } = await authApi.login(username, password);
     setCurrentUser(user);
-    if (user.role === 'admin') {
+    if (canViewAdminPages(user.role)) {
       await refreshAdminUsers();
     } else {
       setAccounts([]);
@@ -83,7 +85,7 @@ export function useAccounts(notify: NotifyFn) {
     try {
       const { user } = await authApi.updateMyProfile(patch);
       setCurrentUser(user);
-      if (user.role === 'admin') {
+      if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
     } catch (err) {
@@ -99,7 +101,7 @@ export function useAccounts(notify: NotifyFn) {
     try {
       const { user } = await authApi.uploadMyAvatar(dataUrl);
       setCurrentUser(user);
-      if (user.role === 'admin') {
+      if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
     } catch (err) {
@@ -115,7 +117,7 @@ export function useAccounts(notify: NotifyFn) {
     try {
       const { user } = await authApi.deleteMyAvatar();
       setCurrentUser(user);
-      if (user.role === 'admin') {
+      if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
     } catch (err) {
@@ -179,6 +181,23 @@ export function useAccounts(notify: NotifyFn) {
     }
   };
 
+  const changeUserRole = async (userId: string, role: UserRole) => {
+    try {
+      const { user } = await authApi.updateUserRole(userId, role);
+      setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
+      setPublicUsers((prev) =>
+        prev.map((p) => (p.id === user.id ? { ...p, role: user.role } : p))
+      );
+      notify('Role Updated', `${user.displayName} is now ${formatRoleLabel(user.role)}`, 'success');
+    } catch (err) {
+      notify(
+        'Could not change role',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
+    }
+  };
+
   const deleteUser = async (userId: string) => {
     const target = accounts.find((a) => a.id === userId);
     try {
@@ -201,6 +220,7 @@ export function useAccounts(notify: NotifyFn) {
     publicUsers,
     currentUser,
     isAdmin,
+    canViewAdmin,
     authLoading,
     login,
     signOut,
@@ -209,6 +229,7 @@ export function useAccounts(notify: NotifyFn) {
     removeAvatar,
     changeMyPassword,
     createUser,
+    changeUserRole,
     resetUserPassword,
     deleteUser,
   };

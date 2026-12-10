@@ -6,16 +6,18 @@ interface DownloadsRoutesDeps {
   arr: ArrClient;
   catalog: CatalogStore;
   requireAdmin: RequestHandler;
+  requireAdminOrMod: RequestHandler;
 }
 
 export function createDownloadsRoutes({
   arr,
   catalog,
   requireAdmin,
+  requireAdminOrMod,
 }: DownloadsRoutesDeps): Router {
   const router = Router();
 
-  router.get('/queue', requireAdmin, async (_req, res) => {
+  router.get('/queue', requireAdminOrMod, async (_req, res) => {
     try {
       const data = await arr.getQueue();
       res.json(data);
@@ -24,7 +26,7 @@ export function createDownloadsRoutes({
     }
   });
 
-  router.get('/releases', requireAdmin, async (req, res) => {
+  router.get('/releases', requireAdminOrMod, async (req, res) => {
     const tmdbId = Number(req.query.tmdbId || 0);
     const format = String(req.query.format || 'movie');
     const title = String(req.query.title || '');

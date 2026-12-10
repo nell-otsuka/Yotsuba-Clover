@@ -17,6 +17,7 @@ import { HeroCarousel } from './HeroCarousel';
 interface CategoryHomeProps {
   category: CategoryTab;
   isAdmin: boolean;
+  canViewAdmin: boolean;
   items: MediaItem[];
   allItems: MediaItem[];
   schedule: ScheduleEvent[];
@@ -32,6 +33,7 @@ interface CategoryHomeProps {
 export function CategoryHome({
   category,
   isAdmin,
+  canViewAdmin,
   items,
   allItems,
   schedule,
@@ -187,7 +189,7 @@ export function CategoryHome({
                 >
                   Reset Filters
                 </button>
-                {isAdmin && (
+                {canViewAdmin && (
                   <button
                     onClick={onGoToDiscover}
                     className="bg-accent text-accent-fg rounded-xl px-3.5 py-1.5 text-xs font-semibold"

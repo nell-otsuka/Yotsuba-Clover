@@ -4,6 +4,7 @@ import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
 import { AccentId, CategoryTab, UserAccount } from '../../types';
+import { formatRoleLabel } from '../../utils/roles';
 import { PasswordCard } from './PasswordCard';
 
 interface ProfileSectionProps {
@@ -90,7 +91,7 @@ export function ProfileSection({
             <div className="flex h-10 items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs text-zinc-400">
               <span>@{currentUser.username}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
-                {currentUser.role === 'admin' ? 'Admin' : 'Watcher'}
+                {formatRoleLabel(currentUser.role)}
               </span>
             </div>
           </div>

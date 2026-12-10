@@ -12,6 +12,7 @@ import {
 import { MediaItem, ServiceHealth } from '../../types';
 
 interface SystemViewProps {
+  isAdmin: boolean;
   services: ServiceHealth[];
   freeSpaceGB: number;
   totalSpaceGB: number;
@@ -43,6 +44,7 @@ function resolveServiceHref(rawUrl?: string): string | null {
 }
 
 export function SystemView({
+  isAdmin,
   services,
   freeSpaceGB,
   totalSpaceGB,
@@ -70,29 +72,31 @@ export function SystemView({
           All {services.length} Containers Healthy
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button
-            onClick={onSwitchVpn}
-            className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            Switch VPN Node
-          </button>
-          <button
-            onClick={onScanJellyfin}
-            className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200"
-          >
-            <FolderSync className="h-4 w-4 text-zinc-400" />
-            Force Jellyfin Scan
-          </button>
-          <button
-            onClick={onSyncProwlarr}
-            className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200"
-          >
-            <RefreshCw className="h-4 w-4 text-zinc-400" />
-            Sync Indexers
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              onClick={onSwitchVpn}
+              className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Switch VPN Node
+            </button>
+            <button
+              onClick={onScanJellyfin}
+              className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200"
+            >
+              <FolderSync className="h-4 w-4 text-zinc-400" />
+              Force Jellyfin Scan
+            </button>
+            <button
+              onClick={onSyncProwlarr}
+              className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200"
+            >
+              <RefreshCw className="h-4 w-4 text-zinc-400" />
+              Sync Indexers
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="glass-panel flex flex-col gap-4 rounded-2xl p-5">
@@ -145,13 +149,15 @@ export function SystemView({
                     <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                       {item.sizeGB?.toFixed(1)} GB
                     </span>
-                    <button
-                      onClick={() => onFreeSpace(item)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-[11px] text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      Free
-                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => onFreeSpace(item)}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-[11px] text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Free
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -162,7 +168,7 @@ export function SystemView({
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {services.map((svc) => {
-          const href = resolveServiceHref(svc.url);
+          const href = isAdmin ? resolveServiceHref(svc.url) : null;
           return (
             <div
               key={svc.id}

@@ -4,13 +4,18 @@ import { SeerrClient } from '../services/seerrClient.js';
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
   requireAdmin: RequestHandler;
+  requireAdminOrMod: RequestHandler;
 }
 
-export function createDiscoverRoutes({ seerr, requireAdmin }: DiscoverRoutesDeps): Router {
+export function createDiscoverRoutes({
+  seerr,
+  requireAdmin,
+  requireAdminOrMod,
+}: DiscoverRoutesDeps): Router {
   const router = Router();
 
-  // Admin-only live Seerr / TMDB Discover & Search
-  router.get('/', requireAdmin, async (req, res) => {
+  // Admin / Moderator live Seerr / TMDB Discover & Search
+  router.get('/', requireAdminOrMod, async (req, res) => {
     const tabRaw = String(req.query.tab || 'all');
     const q = String(req.query.q || '').trim();
     const page = Math.max(1, Number(req.query.page) || 1);

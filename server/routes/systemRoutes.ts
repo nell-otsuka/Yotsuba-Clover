@@ -9,6 +9,7 @@ interface SystemRoutesDeps {
   jellyfin: JellyfinClient;
   arr: ArrClient;
   requireAdmin: RequestHandler;
+  requireAdminOrMod: RequestHandler;
 }
 
 export function createSystemRoutes({
@@ -16,10 +17,11 @@ export function createSystemRoutes({
   jellyfin,
   arr,
   requireAdmin,
+  requireAdminOrMod,
 }: SystemRoutesDeps): Router {
   const router = Router();
 
-  router.get('/status', requireAdmin, async (_req, res) => {
+  router.get('/status', requireAdminOrMod, async (_req, res) => {
     try {
       const status = await system.getStatus();
       res.json(status);

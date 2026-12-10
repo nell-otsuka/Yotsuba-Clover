@@ -47,6 +47,16 @@ export class SessionStore {
     return this.sessions[sessionId] || null;
   }
 
+  updateUserAdminFlag(userId: string, isAdmin: boolean) {
+    let changed = false;
+    for (const session of Object.values(this.sessions)) {
+      if (session.userId !== userId || session.isAdmin === isAdmin) continue;
+      session.isAdmin = isAdmin;
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
   revoke(sessionId?: string) {
     if (!sessionId || !(sessionId in this.sessions)) return;
     delete this.sessions[sessionId];

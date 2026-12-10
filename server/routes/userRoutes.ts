@@ -1,14 +1,17 @@
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
+import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
-import { UserProfilePrefs } from '../types.js';
+import { UserProfilePrefs, UserRole } from '../types.js';
 
 interface UserRoutesDeps {
   jellyfin: JellyfinClient;
+  sessions: SessionStore;
   profiles: UserProfileStore;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
+  requireAdminOrMod: RequestHandler;
 }
 
 const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
@@ -42,11 +45,20 @@ function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs>
   return patch as Partial<UserProfilePrefs>;
 }
 
+const USER_ROLES: UserRole[] = ['admin', 'moderator', 'member'];
+
+/** Jellyfin accepts user ids with or without dashes and in any case. */
+function normalizeUserId(id: string): string {
+  return id.replace(/-/g, '').toLowerCase();
+}
+
 export function createUserRoutes({
   jellyfin,
+  sessions,
   profiles,
   requireAuth,
   requireAdmin,
+  requireAdminOrMod,
 }: UserRoutesDeps): Router {
   const router = Router();
 
@@ -142,10 +154,16 @@ export function createUserRoutes({
     }
   });
 
-  // Admin: list all Jellyfin users
-  router.get('/', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  // Admin / Moderator: list Jellyfin users
+  router.get('/', requireAdminOrMod, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
     try {
-      const list = await jellyfin.listUsers(req.session!.jellyfinToken);
+      // A Moderator's own token may be refused the full list, so fall back to the public one
+      const list = session.isAdmin
+        ? await jellyfin.listUsers(session.jellyfinToken)
+        : await jellyfin
+            .listUsers(session.jellyfinToken)
+            .catch(() => jellyfin.getPublicUsers());
       res.json({ users: list.map((u) => profiles.hydrate(u)) });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to list users';
@@ -196,6 +214,33 @@ export function createUserRoutes({
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to reset password';
       res.status(500).json({ error: message });
+    }
+  });
+
+  // Admin: change another user's role
+  router.patch('/:userId/role', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const userId = String(req.params.userId);
+    const { role } = (req.body || {}) as { role?: UserRole };
+    if (!role || !USER_ROLES.includes(role)) {
+      res.status(400).json({ error: 'Invalid role' });
+      return;
+    }
+    if (normalizeUserId(userId) === normalizeUserId(session.userId)) {
+      res.status(400).json({ error: 'You cannot change your own role' });
+      return;
+    }
+
+    try {
+      const isAdmin = role === 'admin';
+      const updated = await jellyfin.setUserAdmin(session.jellyfinToken, userId, isAdmin);
+      sessions.updateUserAdminFlag(updated.Id, isAdmin);
+      // Admins keep no stored role, so losing admin in Jellyfin later leaves a plain Watcher
+      profiles.setRole(updated.Id, role === 'moderator' ? 'moderator' : 'member');
+      res.json({ user: profiles.hydrate(updated) });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update role';
+      res.status(502).json({ error: message });
     }
   });
 

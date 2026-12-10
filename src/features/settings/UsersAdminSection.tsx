@@ -1,18 +1,26 @@
 import { useState } from 'react';
 import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { UserAccount } from '../../types';
+import { UserAccount, UserRole } from '../../types';
+import { formatRoleLabel, ROLE_OPTIONS } from '../../utils/roles';
 
 interface UsersAdminSectionProps {
+  currentUserId: string;
+  isAdmin: boolean;
   accounts: UserAccount[];
   onAddUser: (username: string, password: string, displayName?: string) => void;
+  onChangeRole: (userId: string, role: UserRole) => void;
   onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
 }
 
 export function UsersAdminSection({
+  currentUserId,
+  isAdmin,
   accounts,
   onAddUser,
+  onChangeRole,
   onResetPassword,
   onDeleteUser,
 }: UsersAdminSectionProps) {
@@ -52,7 +60,9 @@ export function UsersAdminSection({
       <div>
         <h2 className="font-display text-base font-bold text-white">Jellyfin Accounts</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Manage accounts with access to this server.
+          {isAdmin
+            ? 'Manage accounts with access to this server.'
+            : 'Accounts with access to this server.'}
         </p>
       </div>
 
@@ -76,43 +86,55 @@ export function UsersAdminSection({
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white">{acc.displayName}</span>
                       <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
-                        {acc.role === 'admin' ? 'Admin' : 'Watcher'}
+                        {formatRoleLabel(acc.role)}
                       </span>
                     </div>
                     <div className="text-[11px] text-zinc-500">@{acc.username}</div>
                   </div>
                 </div>
 
-                {acc.role !== 'admin' && (
+                {isAdmin && acc.id !== currentUserId && (
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setResetUserId(isResetting ? null : acc.id);
-                        setResetPw('');
+                    <SelectMenu<UserRole>
+                      ariaLabel={`Role for ${acc.displayName}`}
+                      value={acc.role}
+                      options={ROLE_OPTIONS}
+                      onChange={(role) => {
+                        if (role !== acc.role) onChangeRole(acc.id, role);
                       }}
-                      title="Reset password"
-                      className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                        isResetting
-                          ? 'border-white/25 bg-white/15 text-white'
-                          : 'border-white/10 text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      <KeyRound className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteUser(acc.id)}
-                      title="Delete Jellyfin user"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    />
+                    {acc.role !== 'admin' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetUserId(isResetting ? null : acc.id);
+                            setResetPw('');
+                          }}
+                          title="Reset password"
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                            isResetting
+                              ? 'border-white/25 bg-white/15 text-white'
+                              : 'border-white/10 text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteUser(acc.id)}
+                          title="Delete Jellyfin user"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
 
-              {isResetting && (
+              {isAdmin && isResetting && (
                 <form
                   onSubmit={(e) => void handleResetSubmit(e, acc.id)}
                   autoComplete="off"
@@ -154,50 +176,52 @@ export function UsersAdminSection({
         })}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        autoComplete="off"
-        className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
-      >
-        <input
-          type="text"
-          name="new-watcher-username"
+      {isAdmin && (
+        <form
+          onSubmit={handleSubmit}
           autoComplete="off"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="Username"
-          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
-        />
-        <input
-          type="password"
-          name="new-watcher-password"
-          autoComplete="new-password"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
-        />
-        <input
-          type="text"
-          name="new-watcher-display-name"
-          autoComplete="off"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          placeholder="Display name (optional)"
-          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
-        />
-        <button
-          type="submit"
-          className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
         >
-          <Plus className="h-3.5 w-3.5" />
-          Add Watcher
-        </button>
-      </form>
+          <input
+            type="text"
+            name="new-watcher-username"
+            autoComplete="off"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="Username"
+            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+          />
+          <input
+            type="password"
+            name="new-watcher-password"
+            autoComplete="new-password"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password"
+            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+          />
+          <input
+            type="text"
+            name="new-watcher-display-name"
+            autoComplete="off"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Display name (optional)"
+            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+          />
+          <button
+            type="submit"
+            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Watcher
+          </button>
+        </form>
+      )}
     </section>
   );
 }

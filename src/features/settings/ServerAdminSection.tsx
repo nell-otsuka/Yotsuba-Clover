@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { NotifyFn } from '../../hooks/useToasts';
 
 interface ServerAdminSectionProps {
+  isAdmin: boolean;
   onNotify: NotifyFn;
 }
 
-export function ServerAdminSection({ onNotify }: ServerAdminSectionProps) {
+export function ServerAdminSection({ isAdmin, onNotify }: ServerAdminSectionProps) {
   const [qualityCap, setQualityCap] = useState<'1080p' | '4k'>('1080p');
   const [minSeeders, setMinSeeders] = useState(5);
   const [vpnCountry, setVpnCountry] = useState('Switzerland');
@@ -15,7 +16,10 @@ export function ServerAdminSection({ onNotify }: ServerAdminSectionProps) {
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <h2 className="font-display text-base font-bold text-white">Server &amp; Quality Defaults</h2>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <fieldset
+        disabled={!isAdmin}
+        className="grid min-w-0 grid-cols-1 gap-4 disabled:opacity-60 sm:grid-cols-2"
+      >
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-zinc-300">Default Quality Profile</span>
           <div className="flex gap-2">
@@ -73,22 +77,24 @@ export function ServerAdminSection({ onNotify }: ServerAdminSectionProps) {
             <option value="English + French">English + French</option>
           </select>
         </label>
-      </div>
+      </fieldset>
 
-      <div className="flex justify-end">
-        <button
-          onClick={() =>
-            onNotify(
-              'Server Defaults Saved',
-              `${qualityCap.toUpperCase()} · min ${minSeeders} seeds · VPN ${vpnCountry}`,
-              'success'
-            )
-          }
-          className="bg-accent text-accent-fg h-9 rounded-xl px-4 text-xs font-semibold"
-        >
-          Save Defaults
-        </button>
-      </div>
+      {isAdmin && (
+        <div className="flex justify-end">
+          <button
+            onClick={() =>
+              onNotify(
+                'Server Defaults Saved',
+                `${qualityCap.toUpperCase()} · min ${minSeeders} seeds · VPN ${vpnCountry}`,
+                'success'
+              )
+            }
+            className="bg-accent text-accent-fg h-9 rounded-xl px-4 text-xs font-semibold"
+          >
+            Save Defaults
+          </button>
+        </div>
+      )}
     </section>
   );
 }

@@ -33,6 +33,7 @@ export default function App() {
     publicUsers,
     currentUser,
     isAdmin,
+    canViewAdmin,
     authLoading,
     login,
     signOut,
@@ -41,6 +42,7 @@ export default function App() {
     removeAvatar,
     changeMyPassword,
     createUser,
+    changeUserRole,
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
@@ -88,16 +90,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [searchOpen, releaseModalItem, watching, selectedId]);
 
-  // Guard Admin-only tabs when switching to Member role
+  // Leave admin tabs when the signed-in role cannot view them
   useEffect(() => {
     if (
       currentUser &&
-      !isAdmin &&
+      !canViewAdmin &&
       (activeTab === 'discover' || activeTab === 'downloads' || activeTab === 'system')
     ) {
       setActiveTab(currentUser.defaultTab);
     }
-  }, [currentUser, isAdmin, activeTab]);
+  }, [currentUser, canViewAdmin, activeTab]);
 
   const selectedItem = useMemo(() => {
     if (!selectedId) return null;
@@ -216,7 +218,7 @@ export default function App() {
   };
 
   const handleShuffle = () => {
-    const visible = isAdmin
+    const visible = canViewAdmin
       ? library.items
       : library.items.filter((i) => i.libraryStatus !== 'discover');
     const pool = isCategoryTab(activeTab)
@@ -313,6 +315,7 @@ export default function App() {
               item={selectedItem}
               allItems={library.items}
               isAdmin={isAdmin}
+              canViewAdmin={canViewAdmin}
               syncplayEnabled={currentUser.syncplayEnabled}
               onBack={() => {
                 setSelectedId(null);
@@ -336,6 +339,7 @@ export default function App() {
             <CategoryHome
               category={activeTab}
               isAdmin={isAdmin}
+              canViewAdmin={canViewAdmin}
               items={library.items.filter((i) => i.category === activeTab)}
               allItems={library.items}
               schedule={library.schedule}
@@ -347,15 +351,17 @@ export default function App() {
               onGoToDiscover={() => openTab('discover')}
               onGoToSchedule={() => openTab('schedule')}
             />
-          ) : activeTab === 'discover' && isAdmin ? (
+          ) : activeTab === 'discover' && canViewAdmin ? (
             <DiscoverView
+              isAdmin={isAdmin}
               items={library.items}
               onOpenItem={openItem}
               onWatchItem={watchItem}
               onQuickDownload={library.quickDownloadOrRequest}
             />
-          ) : activeTab === 'downloads' && isAdmin ? (
+          ) : activeTab === 'downloads' && canViewAdmin ? (
             <DownloadsView
+              isAdmin={isAdmin}
               items={library.items}
               vpnNode={system.vpnNode}
               onOpenItem={openItem}
@@ -374,8 +380,9 @@ export default function App() {
               onToggleMonitor={library.toggleScheduleMonitor}
               onOpenItem={openItem}
             />
-          ) : activeTab === 'system' && isAdmin ? (
+          ) : activeTab === 'system' && canViewAdmin ? (
             <SystemView
+              isAdmin={isAdmin}
               services={system.services}
               freeSpaceGB={system.freeSpaceGB}
               totalSpaceGB={system.totalSpaceGB}
@@ -396,6 +403,7 @@ export default function App() {
               onRemoveAvatar={() => void removeAvatar()}
               onChangePassword={changeMyPassword}
               onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
+              onChangeUserRole={(id, role) => void changeUserRole(id, role)}
               onResetUserPassword={resetUserPassword}
               onDeleteUser={(id) => void deleteUser(id)}
               onNotify={notify}
@@ -416,6 +424,7 @@ export default function App() {
       <CommandPalette
         open={searchOpen}
         isAdmin={isAdmin}
+        canViewAdmin={canViewAdmin}
         items={library.items}
         onClose={() => setSearchOpen(false)}
         onOpenItem={openItem}

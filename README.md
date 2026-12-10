@@ -5,14 +5,14 @@ Obsidian-minimal all-in-one homeserver media streaming & management client for J
 ## Features
 - **Per-Category Libraries:** Dedicated homepages for **Anime** (Series & Movies unified), **Movies**, and **TV Shows** with hybrid **Installed** (live Jellyfin) and **Not Installed (`0 MB`)** shared server catalog browsing.
 - **Integrated Cinema Player:** Built-in `hls.js` + Direct Play web player with Theater Mode, custom seek/volume controls, keyboard shortcuts (`Space`, `M`, `T`, `F`, `←`/`→`), multi-season episode switching, real audio/subtitle tracks, Intro Skipper support, live Jellyfin progress sync, and native WebSocket ↔ TCP/TLS Syncplay bridge — plus optional local `mpv.exe` & `Syncplay.exe` launchers.
-- **Multi-User & Watcher-Only Roles:** Jellyfin-backed **Admin** vs. **Watcher-Only Member** roles, custom display names, avatars synced to Jellyfin, per-user **Accent Colors**, playback preferences, and automatic **AniList** GraphQL scrobbling.
-- **One-Hit Admin Control:** Admin-only live **Discover** (Seerr/TMDB), **Downloads** (qBittorrent + Sonarr/Radarr auto-swap, release picker, full Cancel & Wipe, per-season Download/Free Space), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, real `C:` drive stats, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
+- **Multi-User Roles:** Jellyfin-backed **Admin**, view-only **Moderator**, and **Watcher** roles that Admins can switch in Settings, custom display names, avatars synced to Jellyfin, per-user **Accent Colors**, playback preferences, and automatic **AniList** GraphQL scrobbling.
+- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (qBittorrent + Sonarr/Radarr auto-swap, release picker, full Cancel & Wipe, per-season Download/Free Space), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, real `C:` drive stats, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
 
 ## Architecture
 ```text
 server/
 ├── config.ts       # Runtime ports, local service URLs & Syncplay defaults
-├── middleware/     # HttpOnly session cookie & Admin role guards
+├── middleware/     # HttpOnly session cookie & role guards
 ├── store/          # Persistent JSON stores (sessions, user prefs, Not Installed catalog)
 ├── services/       # Jellyfin, Seerr, Arr (Sonarr/Radarr/Prowlarr/Bazarr), qBit, System, Syncplay bridge, AniList
 └── routes/         # Thin REST endpoints under /api/*

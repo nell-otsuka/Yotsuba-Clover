@@ -7,6 +7,7 @@ import { clampDownloadPct } from '../../utils/format';
 interface CommandPaletteProps {
   open: boolean;
   isAdmin: boolean;
+  canViewAdmin: boolean;
   items: MediaItem[];
   onClose: () => void;
   onOpenItem: (item: MediaItem) => void;
@@ -18,6 +19,7 @@ interface CommandPaletteProps {
 export function CommandPalette({
   open,
   isAdmin,
+  canViewAdmin,
   items,
   onClose,
   onOpenItem,
@@ -37,8 +39,8 @@ export function CommandPalette({
   }, [open]);
 
   const searchableItems = useMemo(
-    () => (isAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover')),
-    [items, isAdmin]
+    () => (canViewAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover')),
+    [items, canViewAdmin]
   );
 
   const matches = useMemo(() => {
@@ -82,7 +84,7 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              isAdmin
+              canViewAdmin
                 ? 'Search library, Discover titles, studios, or actions...'
                 : 'Search Anime, Movies, TV, studios, or genres...'
             }
@@ -98,32 +100,36 @@ export function CommandPalette({
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto p-2.5">
-          {isAdmin && (
+          {canViewAdmin && (
             <div className="mb-3">
               <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Admin Actions
+                {isAdmin ? 'Admin Actions' : 'Shortcuts'}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  onClick={() => {
-                    onSwitchVpn();
-                    onClose();
-                  }}
-                  className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs text-zinc-200 hover:border-white/20 hover:bg-white/[0.08]"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  Switch VPN
-                </button>
-                <button
-                  onClick={() => {
-                    onScanJellyfin();
-                    onClose();
-                  }}
-                  className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs text-zinc-200 hover:border-white/20 hover:bg-white/[0.08]"
-                >
-                  <FolderSync className="h-3.5 w-3.5 text-zinc-300" />
-                  Scan Library
-                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      onClick={() => {
+                        onSwitchVpn();
+                        onClose();
+                      }}
+                      className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs text-zinc-200 hover:border-white/20 hover:bg-white/[0.08]"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                      Switch VPN
+                    </button>
+                    <button
+                      onClick={() => {
+                        onScanJellyfin();
+                        onClose();
+                      }}
+                      className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs text-zinc-200 hover:border-white/20 hover:bg-white/[0.08]"
+                    >
+                      <FolderSync className="h-3.5 w-3.5 text-zinc-300" />
+                      Scan Library
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => {
                     onGoToDownloads();

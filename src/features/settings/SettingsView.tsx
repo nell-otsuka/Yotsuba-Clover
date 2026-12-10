@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link2, PlayCircle, Server, Shield, User, Users } from 'lucide-react';
 import { NotifyFn } from '../../hooks/useToasts';
-import { UserAccount } from '../../types';
+import { UserAccount, UserRole } from '../../types';
+import { canViewAdminPages } from '../../utils/roles';
 import { AniListSection } from './AniListSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
@@ -26,6 +27,7 @@ interface SettingsViewProps {
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   onAddUser: (username: string, password: string, displayName?: string) => void;
+  onChangeUserRole: (userId: string, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
   onNotify: NotifyFn;
@@ -54,11 +56,13 @@ export function SettingsView({
   onRemoveAvatar,
   onChangePassword,
   onAddUser,
+  onChangeUserRole,
   onResetUserPassword,
   onDeleteUser,
   onNotify,
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === 'admin';
+  const canViewAdmin = canViewAdminPages(currentUser.role);
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
 
   useEffect(() => {
@@ -66,7 +70,7 @@ export function SettingsView({
   }, [initialSection]);
 
   const activeSection: SettingsSectionId =
-    !isAdmin && (section === 'users' || section === 'server') ? 'profile' : section;
+    !canViewAdmin && (section === 'users' || section === 'server') ? 'profile' : section;
 
   return (
     <div className="grid grid-cols-1 gap-6 pb-16 lg:grid-cols-[230px_1fr]">
@@ -93,7 +97,7 @@ export function SettingsView({
           );
         })}
 
-        {isAdmin && (
+        {canViewAdmin && (
           <>
             <div className="mt-4 px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
               Admin
@@ -149,15 +153,20 @@ export function SettingsView({
             onNotify={onNotify}
           />
         )}
-        {activeSection === 'users' && isAdmin && (
+        {activeSection === 'users' && canViewAdmin && (
           <UsersAdminSection
+            currentUserId={currentUser.id}
+            isAdmin={isAdmin}
             accounts={accounts}
             onAddUser={onAddUser}
+            onChangeRole={onChangeUserRole}
             onResetPassword={onResetUserPassword}
             onDeleteUser={onDeleteUser}
           />
         )}
-        {activeSection === 'server' && isAdmin && <ServerAdminSection onNotify={onNotify} />}
+        {activeSection === 'server' && canViewAdmin && (
+          <ServerAdminSection isAdmin={isAdmin} onNotify={onNotify} />
+        )}
       </div>
     </div>
   );

@@ -9,7 +9,11 @@ export type AccentId =
 
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
+export type UserRole = 'admin' | 'moderator' | 'member';
+
 export interface UserProfilePrefs {
+  /** Stored role for non-admins. Admin status always comes from Jellyfin. */
+  role?: Exclude<UserRole, 'admin'>;
   displayName?: string;
   accent: AccentId;
   detailBackdrop: boolean;
@@ -46,7 +50,7 @@ export interface HydratedUser {
   id: string;
   username: string;
   displayName: string;
-  role: 'admin' | 'member';
+  role: UserRole;
   avatarUrl?: string;
   accent: AccentId;
   detailBackdrop: boolean;

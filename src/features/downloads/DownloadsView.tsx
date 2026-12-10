@@ -13,6 +13,7 @@ import { MediaItem } from '../../types';
 import { clampDownloadPct } from '../../utils/format';
 
 interface DownloadsViewProps {
+  isAdmin: boolean;
   items: MediaItem[];
   vpnNode: string;
   onOpenItem: (item: MediaItem) => void;
@@ -25,6 +26,7 @@ interface DownloadsViewProps {
 }
 
 export function DownloadsView({
+  isAdmin,
   items,
   vpnNode,
   onOpenItem,
@@ -71,12 +73,14 @@ export function DownloadsView({
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
               {vpnNode}
             </div>
-            <button
-              onClick={onSwitchVpn}
-              className="mt-1 text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-white hover:underline"
-            >
-              Slow speeds? Switch WireGuard node
-            </button>
+            {isAdmin && (
+              <button
+                onClick={onSwitchVpn}
+                className="mt-1 text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-white hover:underline"
+              >
+                Slow speeds? Switch WireGuard node
+              </button>
+            )}
           </div>
         </div>
 
@@ -107,9 +111,11 @@ export function DownloadsView({
               {active.length}
             </span>
           </div>
-          <span className="hidden text-xs text-zinc-500 md:inline">
-            Cancel &amp; Wipe removes torrent, partial files &amp; Arr queue entry in one click
-          </span>
+          {isAdmin && (
+            <span className="hidden text-xs text-zinc-500 md:inline">
+              Cancel &amp; Wipe removes torrent, partial files &amp; Arr queue entry in one click
+            </span>
+          )}
         </div>
 
         {active.length > 0 ? (
@@ -158,29 +164,31 @@ export function DownloadsView({
                     />
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => onSwapTorrent(item)}
-                      className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Auto-Swap Faster Torrent
-                    </button>
-                    <button
-                      onClick={() => onOpenReleases(item)}
-                      className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                      Pick Release
-                    </button>
-                    <button
-                      onClick={() => onCancelDownload(item)}
-                      className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 hover:bg-red-500/25"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Cancel &amp; Wipe
-                    </button>
-                  </div>
+                  {isAdmin && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => onSwapTorrent(item)}
+                        className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Auto-Swap Faster Torrent
+                      </button>
+                      <button
+                        onClick={() => onOpenReleases(item)}
+                        className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Pick Release
+                      </button>
+                      <button
+                        onClick={() => onCancelDownload(item)}
+                        className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 hover:bg-red-500/25"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Cancel &amp; Wipe
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -233,13 +241,15 @@ export function DownloadsView({
                   <Play className="h-3 w-3 fill-current" />
                   Watch
                 </button>
-                <button
-                  onClick={() => onFreeSpace(item)}
-                  title="Delete files from disk"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => onFreeSpace(item)}
+                    title="Delete files from disk"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

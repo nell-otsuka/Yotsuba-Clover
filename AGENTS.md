@@ -55,6 +55,8 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
 - **Trickplay Previews:** Jellyfin 10.10+ requires `Authorization: MediaBrowser Token="..."` header (NOT `?api_key=`) on `/Videos/:id/Trickplay/:width/:tile.jpg`. Use `Math.round` for nearest-frame lookup.
 
 ## 5. Git, PR & Verification Workflow
+**Fully autonomous:** There is no manual review step. Branch, commit, push, open the PR, fix CI failures, squash-merge once CI is green, and pull `main` without asking for approval. Never merge with failing or pending checks.
+
 1. Always branch off up-to-date `main` (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).
 2. Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
 3. Before opening a PR, run all four checks locally and ensure 100% pass:

@@ -9,6 +9,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { NavTab, UserAccount } from '../../types';
+import { canViewAdminPages } from '../../utils/roles';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -43,8 +44,8 @@ export function Sidebar({
   allHealthy,
   currentUser,
 }: SidebarProps) {
-  const isAdmin = currentUser.role === 'admin';
-  const visibleUtilityTabs = UTILITY_TABS.filter((t) => !t.adminOnly || isAdmin);
+  const canViewAdmin = canViewAdminPages(currentUser.role);
+  const visibleUtilityTabs = UTILITY_TABS.filter((t) => !t.adminOnly || canViewAdmin);
   const settingsActive = activeTab === 'settings';
 
   return (
