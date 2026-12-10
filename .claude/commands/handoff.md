@@ -1,4 +1,4 @@
-Prepare this repository for a clean handoff to another AI agent or model:
+Prepare this repository for a clean session handoff:
 1. Check `git status -s`, current branch, and `git log -n 5 --oneline`.
 2. Update `docs/HANDOFF.md` with:
    - Latest merged PR / commit on `main` and test count

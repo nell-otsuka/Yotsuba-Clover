@@ -1,6 +1,13 @@
 # AGENTS.md - Mieru Stream
 
-Universal instructions for all AI coding agents (Antigravity, Claude Code, Codex, Cursor) working on **Mieru Stream**.
+Repository engineering contract and architectural reference for **Mieru Stream**.
+
+## 0. Hard Rule: Zero AI / Tool Attribution or Mentions
+- **NEVER** mention AI, LLMs, assistants, agents, or tool/model names (Claude, Opus, Sonnet, Gemini, GPT, Antigravity, Codex, Cursor, Copilot, etc.) anywhere in:
+  - Git commit messages or trailers (NO `Co-Authored-By:` lines, ever)
+  - Pull request titles, descriptions, or comments (NO `Generated with ...` footers, ever)
+  - Source code, comments, tests, UI copy, README, or documentation
+- Write all commits, PRs, code, and docs cleanly as standard human-authored engineering work.
 
 ## 1. Project Overview
 Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streaming and homeserver management app (Web + Tauri v2 desktop wrapper) unifying:
@@ -53,4 +60,4 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
    - `npm run test` (Vitest)
    - `npm run build` (`tsc -b && vite build && tsc -p tsconfig.server.json`)
 4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
-5. Keep `docs/HANDOFF.md` updated at the end of a session before switching models/tools.
+5. Keep `docs/HANDOFF.md` updated at the end of a work session.
