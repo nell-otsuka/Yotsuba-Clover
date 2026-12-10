@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { discoverApi, downloadsApi, LiveQueueItem, scheduleApi } from '../api/arrApi';
 import { libraryApi } from '../api/libraryApi';
 import { MediaItem, ReleaseCandidate, ScheduleEvent, UserAccount } from '../types';
@@ -8,6 +8,7 @@ interface UseLibraryOptions {
   notify: NotifyFn;
   adjustFreeSpace: (deltaGB: number) => void;
   currentUser: UserAccount | null;
+  onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
 }
 
 function mergeQueueIntoItems(baseItems: MediaItem[], queue: LiveQueueItem[]): MediaItem[] {
@@ -82,12 +83,31 @@ function mergeQueueIntoItems(baseItems: MediaItem[], queue: LiveQueueItem[]): Me
   return merged;
 }
 
-export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryOptions) {
+export function useLibrary({
+  notify,
+  adjustFreeSpace,
+  currentUser,
+  onItemMutated,
+}: UseLibraryOptions) {
   const isAdmin = currentUser?.role === 'admin';
   const [baseItems, setBaseItems] = useState<MediaItem[]>([]);
   const [queueItems, setQueueItems] = useState<LiveQueueItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
+  const inFlightCatalogRef = useRef<Set<string>>(new Set());
+  const onItemMutatedRef = useRef(onItemMutated);
+  onItemMutatedRef.current = onItemMutated;
+
+  const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
+    setBaseItems((prev) =>
+      prev.map((m) =>
+        m.id === item.id || (item.tmdbId > 0 && m.tmdbId === item.tmdbId && m.format === item.format)
+          ? { ...m, ...patch }
+          : m
+      )
+    );
+    onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId }, patch);
+  }, []);
 
   const refreshLibrary = useCallback(async () => {
     if (!currentUser) {
@@ -99,7 +119,31 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
     setLoading(true);
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
-      setBaseItems(liveItems);
+      // Preserve hydrated episodes/cast/studio/status across background refreshes
+      setBaseItems((prev) => {
+        if (prev.length === 0) return liveItems;
+        const prevById = new Map(prev.map((m) => [m.id, m]));
+        return liveItems.map((fresh) => {
+          const old = prevById.get(fresh.id);
+          if (!old || old.libraryStatus !== fresh.libraryStatus) return fresh;
+          return {
+            ...fresh,
+            episodes:
+              fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
+            seasonsCount: old.seasonsCount ?? fresh.seasonsCount,
+            episodesCount: old.episodesCount ?? fresh.episodesCount,
+            releaseStatus:
+              old.releaseStatus && old.releaseStatus !== 'Released'
+                ? old.releaseStatus
+                : fresh.releaseStatus,
+            studio:
+              old.studio && (!fresh.studio || fresh.studio === 'Anime' || fresh.studio === 'Unknown')
+                ? old.studio
+                : fresh.studio,
+            cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
+          };
+        });
+      });
     } catch (err) {
       notify(
         'Could not load Jellyfin library',
@@ -147,73 +191,75 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
   const items = useMemo(() => mergeQueueIntoItems(baseItems, queueItems), [baseItems, queueItems]);
 
   // Lazily hydrate Jellyfin episodes/size AND TMDB seasons/cast/status (including Discover & Not Installed)
-  const loadItemDetail = useCallback(async (item: MediaItem): Promise<Partial<MediaItem> | null> => {
-    const isSeries = item.format === 'anime-series' || item.format === 'tv';
-    const mediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
+  const loadItemDetail = useCallback(
+    async (item: MediaItem): Promise<Partial<MediaItem> | null> => {
+      const isSeries = item.format === 'anime-series' || item.format === 'tv';
+      const mediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
 
-    const applyPatch = (patch: Partial<MediaItem>) => {
-      setBaseItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, ...patch } : m)));
-      return patch;
-    };
+      try {
+        const [jfDetail, tmdbDetail] = await Promise.all([
+          item.jellyfinId ? libraryApi.getItemDetail(item.jellyfinId).catch(() => null) : null,
+          item.tmdbId > 0
+            ? libraryApi.getTmdbDetail(mediaType, item.tmdbId).catch(() => null)
+            : null,
+        ]);
 
-    try {
-      const [jfDetail, tmdbDetail] = await Promise.all([
-        item.jellyfinId ? libraryApi.getItemDetail(item.jellyfinId).catch(() => null) : null,
-        item.tmdbId > 0 ? libraryApi.getTmdbDetail(mediaType, item.tmdbId).catch(() => null) : null,
-      ]);
+        if (!jfDetail && !tmdbDetail) return null;
 
-      if (!jfDetail && !tmdbDetail) return null;
-
-      let mergedEpisodes = item.episodes;
-      if (jfDetail && jfDetail.episodes.length > 0) {
-        if (tmdbDetail && tmdbDetail.episodes.length > 0) {
-          const installedByKey = new Map(
-            jfDetail.episodes.map((ep) => [`${ep.season || 1}:${ep.number}`, ep])
-          );
-          const merged = tmdbDetail.episodes.map(
-            (tmdbEp) => installedByKey.get(`${tmdbEp.season || 1}:${tmdbEp.number}`) || tmdbEp
-          );
-          const seenKeys = new Set(merged.map((ep) => `${ep.season || 1}:${ep.number}`));
-          for (const jfEp of jfDetail.episodes) {
-            const key = `${jfEp.season || 1}:${jfEp.number}`;
-            if (!seenKeys.has(key)) merged.push(jfEp);
+        let mergedEpisodes = item.episodes;
+        if (jfDetail && jfDetail.episodes.length > 0) {
+          if (tmdbDetail && tmdbDetail.episodes.length > 0) {
+            const installedByKey = new Map(
+              jfDetail.episodes.map((ep) => [`${ep.season || 1}:${ep.number}`, ep])
+            );
+            const merged = tmdbDetail.episodes.map(
+              (tmdbEp) => installedByKey.get(`${tmdbEp.season || 1}:${tmdbEp.number}`) || tmdbEp
+            );
+            const seenKeys = new Set(merged.map((ep) => `${ep.season || 1}:${ep.number}`));
+            for (const jfEp of jfDetail.episodes) {
+              const key = `${jfEp.season || 1}:${jfEp.number}`;
+              if (!seenKeys.has(key)) merged.push(jfEp);
+            }
+            mergedEpisodes = merged;
+          } else {
+            mergedEpisodes = jfDetail.episodes;
           }
-          mergedEpisodes = merged;
-        } else {
-          mergedEpisodes = jfDetail.episodes;
+        } else if (tmdbDetail && tmdbDetail.episodes.length > 0) {
+          mergedEpisodes = tmdbDetail.episodes;
         }
-      } else if (tmdbDetail && tmdbDetail.episodes.length > 0) {
-        mergedEpisodes = tmdbDetail.episodes;
+
+        const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season || 1));
+        const seasonsCount =
+          seasonSet.size > 0
+            ? seasonSet.size
+            : tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
+
+        const patch: Partial<MediaItem> = {
+          episodes: mergedEpisodes,
+          seasonsCount,
+          episodesCount:
+            mergedEpisodes && mergedEpisodes.length > 0
+              ? mergedEpisodes.length
+              : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
+          sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
+          releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
+          studio:
+            tmdbDetail?.studio &&
+            (!item.studio || item.studio === 'Anime' || item.studio === 'Unknown')
+              ? tmdbDetail.studio
+              : item.studio,
+          runtimeMin: item.runtimeMin || tmdbDetail?.runtimeMin || 24,
+          cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
+        };
+
+        patchItem(item, patch);
+        return patch;
+      } catch {
+        return null;
       }
-
-      const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season || 1));
-      const seasonsCount =
-        seasonSet.size > 0
-          ? seasonSet.size
-          : tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
-
-      const patch: Partial<MediaItem> = {
-        episodes: mergedEpisodes,
-        seasonsCount,
-        episodesCount:
-          mergedEpisodes && mergedEpisodes.length > 0
-            ? mergedEpisodes.length
-            : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
-        sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
-        releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
-        studio:
-          tmdbDetail?.studio && (!item.studio || item.studio === 'Anime' || item.studio === 'Unknown')
-            ? tmdbDetail.studio
-            : item.studio,
-        runtimeMin: item.runtimeMin || tmdbDetail?.runtimeMin || 24,
-        cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
-      };
-
-      return applyPatch(patch);
-    } catch {
-      return null;
-    }
-  }, []);
+    },
+    [patchItem]
+  );
 
   const activeDownloadsCount = useMemo(
     () => items.filter((i) => i.libraryStatus === 'downloading').length,
@@ -225,12 +271,22 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
     void downloadsApi
       .grabRelease(item, release)
       .then(() => {
+        patchItem(item, {
+          libraryStatus: 'downloading',
+          inWatchlist: true,
+          downloadProgress: 1,
+          downloadRelease: release.title,
+          downloadSeeds: release.seeders,
+        });
         notify(
           `Queued: ${item.title}`,
           `${release.indexer} · ${release.sizeGB.toFixed(1)} GB · ${release.seeders} seeds`,
           'success'
         );
-        setTimeout(() => void refreshQueue(), 2000);
+        setTimeout(() => {
+          void refreshQueue();
+          void refreshSchedule();
+        }, 2000);
       })
       .catch((err) => {
         notify('Grab Failed', err instanceof Error ? err.message : 'Check Arr connection', 'warning');
@@ -242,12 +298,21 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
     void discoverApi
       .request({ tmdbId: item.tmdbId, format: item.format })
       .then(() => {
+        patchItem(item, {
+          libraryStatus: 'downloading',
+          inWatchlist: true,
+          downloadProgress: 0,
+          downloadRelease: 'Searching indexers via Sonarr / Radarr...',
+        });
         notify(
           `Requested: ${item.title}`,
           'Sent to Seerr → Sonarr/Radarr for best TRaSH release',
           'success'
         );
-        setTimeout(() => void refreshQueue(), 2500);
+        setTimeout(() => {
+          void refreshQueue();
+          void refreshSchedule();
+        }, 2500);
       })
       .catch((err) => {
         notify(
@@ -268,7 +333,10 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
           `${item.title} queued in Sonarr for download`,
           'success'
         );
-        setTimeout(() => void refreshQueue(), 2500);
+        setTimeout(() => {
+          void refreshQueue();
+          void refreshSchedule();
+        }, 2500);
       })
       .catch((err) => {
         notify(
@@ -284,12 +352,19 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
     void downloadsApi
       .freeSpace(item, seasonNum)
       .then(() => {
+        if (item.episodes) {
+          patchItem(item, {
+            episodes: item.episodes.map((ep) =>
+              (ep.season || 1) === seasonNum ? { ...ep, downloaded: false } : ep
+            ),
+          });
+        }
         notify(
           `Freed Season ${seasonNum}`,
           `${item.title} Season ${seasonNum} removed from disk`,
           'success'
         );
-        setTimeout(() => void refreshLibrary(), 2000);
+        setTimeout(() => void refreshLibrary(), 2500);
       })
       .catch((err) => {
         notify('Free Season Failed', err instanceof Error ? err.message : 'Server error', 'warning');
@@ -325,12 +400,22 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
               q.title.toLowerCase() !== item.title.toLowerCase()
           )
         );
+        patchItem(item, {
+          libraryStatus: item.inWatchlist ? 'saved' : 'discover',
+          downloadProgress: undefined,
+          downloadSpeedMBs: undefined,
+          downloadEtaMin: undefined,
+          downloadRelease: undefined,
+        });
         notify(
           `Cancelled & Wiped: ${item.title}`,
           'Deleted torrent, partial files & Arr queue entry (0 MB left)',
           'warning'
         );
-        setTimeout(() => void refreshLibrary(), 2500);
+        setTimeout(() => {
+          void refreshLibrary();
+          void refreshSchedule();
+        }, 2500);
       })
       .catch((err) => {
         notify('Cancel Failed', err instanceof Error ? err.message : 'Server error', 'warning');
@@ -344,12 +429,19 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
       .freeSpace(item)
       .then(() => {
         if (reclaimed > 0) adjustFreeSpace(reclaimed);
+        patchItem(item, {
+          libraryStatus: 'saved',
+          inWatchlist: true,
+          sizeGB: 0,
+          episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
+        });
         notify(
           reclaimed > 0 ? `Freed ${reclaimed.toFixed(1)} GB` : `Removed Files: ${item.title}`,
           `${item.title} stays in library as Not Installed (0 MB)`,
           'success'
         );
         setTimeout(() => void refreshLibrary(), 2500);
+        setTimeout(() => void refreshLibrary(), 7000);
       })
       .catch((err) => {
         notify('Free Space Failed', err instanceof Error ? err.message : 'Server error', 'warning');
@@ -373,14 +465,39 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
   };
 
   const toggleInCatalog = async (item: MediaItem) => {
+    if (inFlightCatalogRef.current.has(item.id)) return;
+    inFlightCatalogRef.current.add(item.id);
     const nextInCatalog = !item.inWatchlist;
     try {
       if (nextInCatalog) {
-        await libraryApi.addToCatalog(item);
+        const { item: saved } = await libraryApi.addToCatalog(item);
+        const mergedSaved: MediaItem = {
+          ...item,
+          ...saved,
+          inWatchlist: true,
+          libraryStatus: 'saved',
+          episodes: item.episodes,
+          cast: item.cast.length > 0 ? item.cast : saved.cast,
+        };
+        setBaseItems((prev) =>
+          prev.some((m) => m.id === mergedSaved.id)
+            ? prev.map((m) => (m.id === mergedSaved.id ? mergedSaved : m))
+            : [...prev, mergedSaved]
+        );
+        onItemMutatedRef.current?.(
+          { id: item.id, tmdbId: item.tmdbId },
+          { inWatchlist: true, libraryStatus: 'saved' }
+        );
       } else {
         await libraryApi.removeFromCatalog(item.id);
+        setBaseItems((prev) =>
+          prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved'))
+        );
+        onItemMutatedRef.current?.(
+          { id: item.id, tmdbId: item.tmdbId },
+          { inWatchlist: false, libraryStatus: 'discover' }
+        );
       }
-      await refreshLibrary();
       notify(
         nextInCatalog ? 'Added to Library (Not Installed)' : 'Removed from Library',
         item.title,
@@ -392,6 +509,8 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
+    } finally {
+      inFlightCatalogRef.current.delete(item.id);
     }
   };
 

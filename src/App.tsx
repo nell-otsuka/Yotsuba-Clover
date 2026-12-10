@@ -56,6 +56,14 @@ export default function App() {
     notify,
     adjustFreeSpace: system.adjustFreeSpace,
     currentUser,
+    onItemMutated: (target, patch) => {
+      setOpenedExternalItem((prev) =>
+        prev &&
+        (prev.id === target.id || (target.tmdbId > 0 && prev.tmdbId === target.tmdbId))
+          ? { ...prev, ...patch }
+          : prev
+      );
+    },
   });
 
   // Global keyboard shortcuts (Ctrl+K, Escape)
@@ -89,12 +97,18 @@ export default function App() {
     }
   }, [currentUser, isAdmin, activeTab]);
 
-  const selectedItem = useMemo(
-    () =>
+  const selectedItem = useMemo(() => {
+    if (!selectedId) return null;
+    const fromLibrary =
       library.items.find((i) => i.id === selectedId) ||
-      (openedExternalItem && openedExternalItem.id === selectedId ? openedExternalItem : null),
-    [library.items, selectedId, openedExternalItem]
-  );
+      (openedExternalItem && openedExternalItem.tmdbId > 0
+        ? library.items.find(
+            (i) => i.tmdbId === openedExternalItem.tmdbId && i.format === openedExternalItem.format
+          )
+        : undefined);
+    if (fromLibrary) return fromLibrary;
+    return openedExternalItem && openedExternalItem.id === selectedId ? openedExternalItem : null;
+  }, [library.items, selectedId, openedExternalItem]);
 
   const watchingItem = useMemo(
     () => (watching ? library.items.find((i) => i.id === watching.itemId) || null : null),
@@ -114,18 +128,11 @@ export default function App() {
     openTab('settings');
   };
 
-  const hydrateItem = (item: MediaItem) => {
-    void library.loadItemDetail(item).then((patch) => {
-      if (!patch) return;
-      setOpenedExternalItem((prev) => (prev && prev.id === item.id ? { ...prev, ...patch } : prev));
-    });
-  };
-
   const openItem = (item: MediaItem) => {
     setWatching(null);
     setSelectedId(item.id);
     setOpenedExternalItem(item);
-    hydrateItem(item);
+    void library.loadItemDetail(item);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -197,7 +204,7 @@ export default function App() {
       return;
     }
     setSelectedId(item.id);
-    hydrateItem(item);
+    void library.loadItemDetail(item);
     setWatching({
       itemId: item.id,
       epNumber: epNumber || item.resumeEpisode,
@@ -286,7 +293,10 @@ export default function App() {
               allItems={library.items}
               isAdmin={isAdmin}
               syncplayEnabled={currentUser.syncplayEnabled}
-              onBack={() => setSelectedId(null)}
+              onBack={() => {
+                setSelectedId(null);
+                setOpenedExternalItem(null);
+              }}
               onOpenItem={openItem}
               onWatchNow={watchItem}
               onPlayMpv={launchExternalMpv}
