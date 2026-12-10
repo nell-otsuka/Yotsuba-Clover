@@ -1,4 +1,4 @@
-import { MediaItem, ReleaseCandidate, ScheduleEvent, ServiceHealth } from '../types';
+import { MediaItem, ReleaseCandidate, ScheduleEvent } from '../types';
 
 export const INITIAL_MEDIA: MediaItem[] = [
   {
@@ -3788,72 +3788,5 @@ export const MOCK_SCHEDULE: ScheduleEvent[] = [
     "countdown": "In 11d",
     "poster": "https://image.tmdb.org/t/p/w500/m6R8gI3brohD6izeVCXFmuGeV2m.jpg",
     "monitored": false
-  }
-];
-
-export const INITIAL_SERVICES: ServiceHealth[] = [
-  {
-    "id": "gluetun",
-    "name": "Gluetun VPN",
-    "role": "ProtonVPN WireGuard Killswitch",
-    "status": "healthy",
-    "detail": "WireGuard VPN active · Killswitch enabled",
-    "metric": "MTU 1320 · 25s"
-  },
-  {
-    "id": "qbit",
-    "name": "qBittorrent",
-    "role": "Torrent Client (VPN Only)",
-    "status": "healthy",
-    "detail": "Connected · 355 DHT nodes · 1× auto-move enabled",
-    "metric": "27.2 MB/s"
-  },
-  {
-    "id": "jellyfin",
-    "name": "Jellyfin Engine",
-    "role": "NVENC Transcoding & Library DB",
-    "status": "healthy",
-    "detail": "v12.4.0 · 4 libraries · 0 errors",
-    "metric": "NVENC Ready"
-  },
-  {
-    "id": "prowlarr",
-    "name": "Prowlarr",
-    "role": "Indexer Manager (min 5 seeds)",
-    "status": "healthy",
-    "detail": "3 active indexers synced (Nyaa.si, TPB, YTS)",
-    "metric": "Full Sync"
-  },
-  {
-    "id": "sonarr",
-    "name": "Sonarr",
-    "role": "Anime & TV Automation",
-    "status": "healthy",
-    "detail": "[Anime] 1080p & [TV] 1080p · Jellyfin naming",
-    "metric": "2 active"
-  },
-  {
-    "id": "radarr",
-    "name": "Radarr",
-    "role": "Movies & Anime Movies",
-    "status": "healthy",
-    "detail": "[Movies] 1080p & [Anime] 1080p · auto-route",
-    "metric": "4 movies"
-  },
-  {
-    "id": "bazarr",
-    "name": "Bazarr",
-    "role": "Automatic English Subtitles",
-    "status": "healthy",
-    "detail": "6 free providers · skips embedded .ass subs",
-    "metric": "SignalR Live"
-  },
-  {
-    "id": "mpv",
-    "name": "MPV + Syncplay Bridge",
-    "role": "Direct Local Playback & IPC Sync",
-    "status": "healthy",
-    "detail": "ModernZ mpv.exe · Tailscale Syncplay room ready",
-    "metric": "IPC Active"
   }
 ];

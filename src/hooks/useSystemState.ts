@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { systemApi } from '../api/arrApi';
-import { INITIAL_SERVICES } from '../data/mockData';
 import { ServiceHealth, UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
@@ -11,7 +10,7 @@ export function useSystemState(
   onAfterScan?: () => void
 ) {
   const canViewAdmin = canViewAdminPages(currentUser?.role);
-  const [services, setServices] = useState<ServiceHealth[]>(INITIAL_SERVICES);
+  const [services, setServices] = useState<ServiceHealth[]>([]);
   const [vpnNode, setVpnNode] = useState('ProtonVPN');
   const [freeSpaceGB, setFreeSpaceGB] = useState(0);
   const [totalSpaceGB, setTotalSpaceGB] = useState(500);
