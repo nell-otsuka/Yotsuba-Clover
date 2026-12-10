@@ -146,26 +146,72 @@ export function useLibrary({ notify, adjustFreeSpace, currentUser }: UseLibraryO
 
   const items = useMemo(() => mergeQueueIntoItems(baseItems, queueItems), [baseItems, queueItems]);
 
-  // Lazily hydrate real Jellyfin episodes & storage size when opening an item
-  const loadItemDetail = useCallback(async (item: MediaItem) => {
-    if (!item.jellyfinId) return;
+  // Lazily hydrate Jellyfin episodes/size AND TMDB seasons/cast/status (including Discover & Not Installed)
+  const loadItemDetail = useCallback(async (item: MediaItem): Promise<Partial<MediaItem> | null> => {
+    const isSeries = item.format === 'anime-series' || item.format === 'tv';
+    const mediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
+
+    const applyPatch = (patch: Partial<MediaItem>) => {
+      setBaseItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, ...patch } : m)));
+      return patch;
+    };
+
     try {
-      const detail = await libraryApi.getItemDetail(item.jellyfinId);
-      setBaseItems((prev) =>
-        prev.map((m) =>
-          m.id === item.id
-            ? {
-                ...m,
-                episodes: detail.episodes.length > 0 ? detail.episodes : m.episodes,
-                seasonsCount: detail.seasonsCount ?? m.seasonsCount,
-                episodesCount: detail.episodesCount ?? m.episodesCount,
-                sizeGB: detail.sizeGB ?? m.sizeGB,
-              }
-            : m
-        )
-      );
+      const [jfDetail, tmdbDetail] = await Promise.all([
+        item.jellyfinId ? libraryApi.getItemDetail(item.jellyfinId).catch(() => null) : null,
+        item.tmdbId > 0 ? libraryApi.getTmdbDetail(mediaType, item.tmdbId).catch(() => null) : null,
+      ]);
+
+      if (!jfDetail && !tmdbDetail) return null;
+
+      let mergedEpisodes = item.episodes;
+      if (jfDetail && jfDetail.episodes.length > 0) {
+        if (tmdbDetail && tmdbDetail.episodes.length > 0) {
+          const installedByKey = new Map(
+            jfDetail.episodes.map((ep) => [`${ep.season || 1}:${ep.number}`, ep])
+          );
+          const merged = tmdbDetail.episodes.map(
+            (tmdbEp) => installedByKey.get(`${tmdbEp.season || 1}:${tmdbEp.number}`) || tmdbEp
+          );
+          const seenKeys = new Set(merged.map((ep) => `${ep.season || 1}:${ep.number}`));
+          for (const jfEp of jfDetail.episodes) {
+            const key = `${jfEp.season || 1}:${jfEp.number}`;
+            if (!seenKeys.has(key)) merged.push(jfEp);
+          }
+          mergedEpisodes = merged;
+        } else {
+          mergedEpisodes = jfDetail.episodes;
+        }
+      } else if (tmdbDetail && tmdbDetail.episodes.length > 0) {
+        mergedEpisodes = tmdbDetail.episodes;
+      }
+
+      const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season || 1));
+      const seasonsCount =
+        seasonSet.size > 0
+          ? seasonSet.size
+          : tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
+
+      const patch: Partial<MediaItem> = {
+        episodes: mergedEpisodes,
+        seasonsCount,
+        episodesCount:
+          mergedEpisodes && mergedEpisodes.length > 0
+            ? mergedEpisodes.length
+            : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
+        sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
+        releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
+        studio:
+          tmdbDetail?.studio && (!item.studio || item.studio === 'Anime' || item.studio === 'Unknown')
+            ? tmdbDetail.studio
+            : item.studio,
+        runtimeMin: item.runtimeMin || tmdbDetail?.runtimeMin || 24,
+        cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
+      };
+
+      return applyPatch(patch);
     } catch {
-      // Keep existing metadata
+      return null;
     }
   }, []);
 

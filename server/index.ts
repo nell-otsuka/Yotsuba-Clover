@@ -80,7 +80,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/health', createHealthRoutes(jellyfin));
   app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
   app.use('/api/users', createUserRoutes({ jellyfin, profiles, requireAuth, requireAdmin }));
-  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, requireAuth, requireAdmin }));
+  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, profiles, requireAuth }));
   app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin }));
   app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin }));

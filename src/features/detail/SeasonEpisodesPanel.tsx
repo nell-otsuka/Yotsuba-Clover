@@ -127,6 +127,9 @@ export function SeasonEpisodesPanel({
           const epSeason = ep.season || 1;
           const isResume =
             item.resumeEpisode === ep.number && (item.resumeSeason || 1) === epSeason;
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
+          const thumbSrc = ep.still || item.backdrop || item.poster;
 
           return (
             <div
@@ -142,7 +145,14 @@ export function SeasonEpisodesPanel({
               }`}
             >
               <div className="relative h-15 w-27 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                <img src={ep.still} alt={ep.title} loading="lazy" className="h-full w-full object-cover" />
+                {thumbSrc && (
+                  <img
+                    src={thumbSrc}
+                    alt={ep.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                )}
                 <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
                   {formatEpisodeCode(ep.number, epSeason, isMultiSeason)}
                 </span>
@@ -168,10 +178,15 @@ export function SeasonEpisodesPanel({
                       Resume
                     </span>
                   )}
+                  {isUpcoming && !ep.downloaded && (
+                    <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-zinc-300">
+                      Upcoming
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                  <span>{ep.airDate}</span>
-                  <span>·</span>
+                  {ep.airDate && <span>{isUpcoming ? `Airs ${ep.airDate}` : ep.airDate}</span>}
+                  {ep.airDate && <span>·</span>}
                   <span>{ep.durationMin} min</span>
                   {ep.downloaded && ep.subtitles && (
                     <>
