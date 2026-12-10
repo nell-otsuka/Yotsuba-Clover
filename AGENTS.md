@@ -57,6 +57,10 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
 ## 5. Git, PR & Verification Workflow
 **Fully autonomous:** There is no manual review step. Branch, commit, push, open the PR, fix CI failures, squash-merge once CI is green, and pull `main` without asking for approval. Never merge with failing or pending checks.
 
+**Autonomous deploy:** After merging app changes, run `npm run build` on up-to-date `main`, restart the running server if backend code changed, and confirm `/api/health` responds. Do not ask first. Docs-only changes need no deploy.
+
+**Auto mode required:** This workflow depends on auto mode. If the session is not in auto mode, or an approval prompt blocks a step above, say so right away and ask directly for auto mode to be switched on before continuing.
+
 1. Always branch off up-to-date `main` (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).
 2. Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
 3. Before opening a PR, run all four checks locally and ensure 100% pass:

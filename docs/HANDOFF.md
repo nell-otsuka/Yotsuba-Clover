@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest feature commit on `main`: `2b11920` (PR #47) | Tests: `61/61` Vitest passing
+> Updated: 2026-12-10 | Latest feature commit on `main`: `711d968` (PR #48) | Tests: `61/61` Vitest passing
 
 ## Current State
 - **Branch:** All work lands on `main` through squash-merged PRs with green CI.
@@ -25,6 +25,5 @@
 - Checked in the browser against a mock Jellyfin. Not yet exercised against a real Jellyfin server.
 
 ## Next Steps
-1. Run `npm run build` and restart the server process. The running server still has the old backend until then.
-2. On the real server, set a test account to Moderator, then Admin, then back to Watcher. Confirm its Jellyfin library access is unchanged afterwards.
-3. Settings -> Server & Quality only holds its values in the page. Save Defaults shows a confirmation but stores nothing, so it needs a backend.
+1. On the real server, set a test account to Moderator, then Admin, then back to Watcher. Confirm its Jellyfin library access is unchanged afterwards.
+2. Settings -> Server & Quality only holds its values in the page. Save Defaults shows a confirmation but stores nothing, so it needs a backend.
