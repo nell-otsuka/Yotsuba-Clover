@@ -98,4 +98,5 @@ export interface ServiceHealth {
   status: 'healthy' | 'warning';
   detail: string;
   metric: string;
+  url?: string;
 }

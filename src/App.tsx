@@ -339,7 +339,6 @@ export default function App() {
           ) : activeTab === 'system' && isAdmin ? (
             <SystemView
               services={system.services}
-              vpnNode={system.vpnNode}
               freeSpaceGB={system.freeSpaceGB}
               totalSpaceGB={system.totalSpaceGB}
               readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}

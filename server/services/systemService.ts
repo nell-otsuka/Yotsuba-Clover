@@ -16,6 +16,7 @@ export interface LiveServiceHealth {
   status: 'healthy' | 'warning';
   detail: string;
   metric: string;
+  url?: string;
 }
 
 export interface LiveSystemStatus {
@@ -87,6 +88,8 @@ export class SystemService {
       homeserverRoot: string;
       storagePath: string;
       dockerComposeProject: string;
+      seerrUrl: string;
+      qbitUrl: string;
       sonarrUrl: string;
       radarrUrl: string;
       prowlarrUrl: string;
@@ -141,6 +144,7 @@ export class SystemService {
         status: jfOk ? 'healthy' : 'warning',
         detail: jfOk ? 'Connected on 127.0.0.1:8096 · Direct Play + HLS' : 'Unreachable on :8096',
         metric: jfOk ? 'Online' : 'Offline',
+        url: this.jellyfin.getBaseUrl(),
       },
       {
         id: 'gluetun',
@@ -159,6 +163,7 @@ export class SystemService {
           ? `${qbitPing.version || 'WebUI'} · Tunnelled through Gluetun`
           : 'Unreachable on :8080',
         metric: qbitPing.ok ? `${dlSpeedMBs} MB/s` : 'Offline',
+        url: this.opts.qbitUrl,
       },
       {
         id: 'sonarr',
@@ -167,6 +172,7 @@ export class SystemService {
         status: sonarr.ok ? 'healthy' : 'warning',
         detail: sonarr.ok ? `API v3 healthy (${sonarr.latencyMs}ms)` : 'Unreachable on :8989',
         metric: sonarr.ok ? 'TRaSH Profile' : 'Offline',
+        url: this.opts.sonarrUrl,
       },
       {
         id: 'radarr',
@@ -175,6 +181,7 @@ export class SystemService {
         status: radarr.ok ? 'healthy' : 'warning',
         detail: radarr.ok ? `API v3 healthy (${radarr.latencyMs}ms)` : 'Unreachable on :7878',
         metric: radarr.ok ? '1080p HD' : 'Offline',
+        url: this.opts.radarrUrl,
       },
       {
         id: 'prowlarr',
@@ -185,6 +192,7 @@ export class SystemService {
           ? `Nyaa.si, TPB & YTS synced (${prowlarr.latencyMs}ms)`
           : 'Unreachable on :9696',
         metric: prowlarr.ok ? 'Synced' : 'Offline',
+        url: this.opts.prowlarrUrl,
       },
       {
         id: 'bazarr',
@@ -193,6 +201,7 @@ export class SystemService {
         status: bazarr.ok ? 'healthy' : 'warning',
         detail: bazarr.ok ? `Auto EN subtitle monitor (${bazarr.latencyMs}ms)` : 'Unreachable on :6767',
         metric: bazarr.ok ? 'EN Auto' : 'Offline',
+        url: this.opts.bazarrUrl,
       },
       {
         id: 'seerr',
@@ -203,6 +212,7 @@ export class SystemService {
           ? `v${seerrPing.version || 'latest'} · Live TMDB metadata`
           : 'Unreachable on :5055',
         metric: seerrPing.ok ? 'Connected' : 'Offline',
+        url: this.opts.seerrUrl,
       },
     ];
 
