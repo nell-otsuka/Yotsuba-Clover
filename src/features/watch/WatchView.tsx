@@ -678,7 +678,7 @@ export function WatchView({
               {hasEpisodes && (
                 <button
                   onClick={() => setRailTab('episodes')}
-                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
+                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
                     railTab === 'episodes'
                       ? 'bg-accent text-accent-fg'
                       : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
@@ -689,7 +689,7 @@ export function WatchView({
               )}
               <button
                 onClick={() => setRailTab('syncplay')}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all ${
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
                   railTab === 'syncplay'
                     ? 'bg-accent text-accent-fg'
                     : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'

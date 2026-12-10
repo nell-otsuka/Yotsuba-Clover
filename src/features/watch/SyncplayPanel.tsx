@@ -61,10 +61,10 @@ export function SyncplayPanel({
           </div>
           <button
             onClick={onToggleConnect}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
               connected
-                ? 'border border-red-400/30 bg-red-500/15 text-red-200 hover:bg-red-500/25'
-                : 'bg-accent text-accent-fg'
+                ? 'border-red-400/30 bg-red-500/15 text-red-200 hover:bg-red-500/25'
+                : 'bg-accent text-accent-fg border-transparent'
             }`}
           >
             {connecting && <Loader2 className="h-3 w-3 animate-spin" />}

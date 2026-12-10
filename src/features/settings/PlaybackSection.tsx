@@ -24,10 +24,10 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
               <button
                 key={opt.id}
                 onClick={() => onUpdateUser(currentUser.id, { defaultPlayer: opt.id })}
-                className={`flex-1 rounded-xl py-2 text-xs font-medium transition-all ${
+                className={`flex-1 rounded-xl border py-2 text-xs font-semibold transition-colors ${
                   currentUser.defaultPlayer === opt.id
-                    ? 'bg-accent text-accent-fg font-semibold'
-                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                    ? 'bg-accent text-accent-fg border-transparent'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                 }`}
               >
                 {opt.label}
@@ -48,10 +48,10 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
               <button
                 key={opt.id}
                 onClick={() => onUpdateUser(currentUser.id, { preferredAudio: opt.id })}
-                className={`flex-1 rounded-xl py-2 text-xs font-medium transition-all ${
+                className={`flex-1 rounded-xl border py-2 text-xs font-semibold transition-colors ${
                   currentUser.preferredAudio === opt.id
-                    ? 'bg-accent text-accent-fg font-semibold'
-                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                    ? 'bg-accent text-accent-fg border-transparent'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                 }`}
               >
                 {opt.label}
@@ -74,10 +74,10 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             <button
               key={opt.id}
               onClick={() => onUpdateUser(currentUser.id, { preferredSubs: opt.id })}
-              className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-all ${
+              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 currentUser.preferredSubs === opt.id
-                  ? 'bg-accent text-accent-fg font-semibold'
-                  : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                  ? 'bg-accent text-accent-fg border-transparent'
+                  : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
               }`}
             >
               {opt.label}

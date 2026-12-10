@@ -12,6 +12,10 @@
     --border-strong: rgba(255, 255, 255, 0.16);
   }
 
+  html {
+    scrollbar-gutter: stable;
+  }
+
   html,
   body,
   #root {

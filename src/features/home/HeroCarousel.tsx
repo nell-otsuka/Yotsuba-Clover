@@ -44,17 +44,17 @@ export function HeroCarousel({
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]">
-      <div className="relative min-h-[340px] sm:min-h-[370px] lg:min-h-[400px] w-full">
+      <div className="relative flex h-[370px] w-full flex-col justify-between sm:h-[390px] lg:h-[410px]">
         <img
           key={hero.backdrop}
           src={hero.backdrop}
           alt={hero.title}
-          className="absolute inset-0 h-full w-full object-cover object-center transition-all duration-700"
+          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/75 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/25 to-[#08080b]/30" />
 
-        <div className="relative z-10 flex items-center justify-end px-6 pt-5 sm:px-8">
+        <div className="relative z-10 flex h-[52px] items-center justify-end px-6 pt-5 sm:px-8">
           {slides.length > 1 && (
             <div className="flex items-center gap-1.5">
               <button
@@ -78,7 +78,7 @@ export function HeroCarousel({
           )}
         </div>
 
-        <div className="relative z-10 flex flex-col justify-end px-6 pb-7 pt-16 sm:px-8 sm:pt-20 lg:max-w-2xl">
+        <div className="relative z-10 flex flex-col justify-end px-6 pb-7 pt-6 sm:px-8 lg:max-w-2xl">
           <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-zinc-300">
             <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
               {formatHeroBadge(hero.format)}
@@ -102,7 +102,7 @@ export function HeroCarousel({
             </span>
           </div>
 
-          <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+          <h1 className="line-clamp-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
             {hero.title}
           </h1>
 

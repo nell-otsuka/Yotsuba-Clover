@@ -36,10 +36,10 @@ export function ScheduleView({
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium transition-all ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                 filter === f.id
-                  ? 'bg-accent text-accent-fg font-semibold'
-                  : 'border border-white/[0.08] bg-white/[0.035] text-zinc-300 hover:bg-white/[0.08] hover:text-white'
+                  ? 'bg-accent text-accent-fg border-transparent'
+                  : 'border-white/[0.08] bg-white/[0.035] text-zinc-300 hover:bg-white/[0.08] hover:text-white'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -96,10 +96,10 @@ export function ScheduleView({
               {isAdmin && (
                 <button
                   onClick={() => onToggleMonitor(ev.id)}
-                  className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-all ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors ${
                     ev.monitored
-                      ? 'bg-accent text-accent-fg'
-                      : 'border border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/10'
+                      ? 'bg-accent text-accent-fg border-transparent'
+                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/10'
                   }`}
                 >
                   {ev.monitored ? (

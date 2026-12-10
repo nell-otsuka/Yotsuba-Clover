@@ -55,10 +55,10 @@ export function SeasonEpisodesPanel({
                 <button
                   key={g.seasonNum}
                   onClick={() => onSelectSeason(g.seasonNum)}
-                  className={`flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
+                  className={`flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-accent text-accent-fg shadow-sm'
-                      : 'border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
+                      ? 'bg-accent text-accent-fg border-transparent shadow-sm'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
                   }`}
                 >
                   <span
