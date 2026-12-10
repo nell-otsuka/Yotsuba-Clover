@@ -254,16 +254,16 @@ export default function App() {
       {detailBackdropUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[560px] overflow-hidden select-none"
+          className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[620px] overflow-hidden select-none"
         >
           <img
             key={detailBackdropUrl}
             src={detailBackdropUrl}
             alt=""
-            className="h-full w-full scale-105 object-cover object-center opacity-[0.26] blur-md saturate-125 transition-opacity duration-500"
+            className="h-full w-full scale-105 object-cover object-center opacity-55 blur-[6px] saturate-110 transition-opacity duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#08080b]/45 via-[#08080b]/70 to-[#08080b]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08080b]/80 via-transparent to-[#08080b]/35" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#08080b]/25 via-[#08080b]/45 to-[#08080b]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#08080b]/65 via-[#08080b]/20 to-transparent" />
         </div>
       )}
 
