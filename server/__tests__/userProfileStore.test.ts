@@ -31,18 +31,18 @@ describe('UserProfileStore', () => {
     const dir = makeTmpDir();
     const store1 = new UserProfileStore(dir, defaults);
 
-    store1.updatePrefs('u-1', true, { displayName: 'Nelly ✦', accent: 'sakura' });
+    store1.updatePrefs('u-1', true, { displayName: 'Alice ✦', accent: 'sakura' });
 
     const store2 = new UserProfileStore(dir, defaults);
     const hydrated = store2.hydrate({
       Id: 'u-1',
-      Name: 'Nelly',
+      Name: 'Alice',
       PrimaryImageTag: 'abc123',
       Policy: { IsAdministrator: true },
     });
 
-    expect(hydrated.displayName).toBe('Nelly ✦');
-    expect(hydrated.username).toBe('Nelly');
+    expect(hydrated.displayName).toBe('Alice ✦');
+    expect(hydrated.username).toBe('Alice');
     expect(hydrated.accent).toBe('sakura');
     expect(hydrated.role).toBe('admin');
     expect(hydrated.avatarUrl).toBe('/api/users/avatar/u-1?tag=abc123');

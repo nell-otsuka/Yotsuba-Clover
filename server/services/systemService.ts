@@ -42,7 +42,7 @@ async function probeHttp(
   }
 }
 
-async function queryGluetunPublicIp(): Promise<{
+async function queryGluetunPublicIp(dockerComposeProject: string): Promise<{
   ok: boolean;
   label: string;
   detail: string;
@@ -50,7 +50,13 @@ async function queryGluetunPublicIp(): Promise<{
   try {
     const { stdout } = await execFileAsync(
       'docker',
-      ['exec', 'homeserver-gluetun-1', 'wget', '-qO-', 'http://127.0.0.1:8000/v1/publicip/ip'],
+      [
+        'exec',
+        `${dockerComposeProject}-gluetun-1`,
+        'wget',
+        '-qO-',
+        'http://127.0.0.1:8000/v1/publicip/ip',
+      ],
       { timeout: 4500 }
     );
     const data = JSON.parse(stdout) as {
@@ -79,6 +85,8 @@ export class SystemService {
   constructor(
     private readonly opts: {
       homeserverRoot: string;
+      storagePath: string;
+      dockerComposeProject: string;
       sonarrUrl: string;
       radarrUrl: string;
       prowlarrUrl: string;
@@ -92,7 +100,9 @@ export class SystemService {
 
   getDiskSpace(): { freeSpaceGB: number; totalSpaceGB: number } {
     try {
-      const target = fs.existsSync(this.opts.homeserverRoot) ? this.opts.homeserverRoot : 'C:\\';
+      const target = fs.existsSync(this.opts.storagePath)
+        ? this.opts.storagePath
+        : process.cwd();
       const stats = fs.statfsSync(target);
       const totalSpaceGB = Math.round((stats.blocks * stats.bsize) / 1024 ** 3);
       const freeSpaceGB = Number(((stats.bavail * stats.bsize) / 1024 ** 3).toFixed(1));
@@ -116,7 +126,7 @@ export class SystemService {
         probeHttp(`${this.opts.radarrUrl}/api/v3/system/status`, { 'X-Api-Key': keys.radarr }),
         probeHttp(`${this.opts.prowlarrUrl}/api/v1/system/status`, { 'X-Api-Key': keys.prowlarr }),
         probeHttp(`${this.opts.bazarrUrl}/api/system/status`, { 'X-API-KEY': keys.bazarr }),
-        queryGluetunPublicIp(),
+        queryGluetunPublicIp(this.opts.dockerComposeProject),
       ]);
 
     const dlSpeedMBs = qbitTransfer
@@ -212,7 +222,7 @@ export class SystemService {
       ['compose', '-f', composePath, 'restart', 'gluetun', 'qbittorrent'],
       { timeout: 60_000 }
     );
-    const vpn = await queryGluetunPublicIp();
+    const vpn = await queryGluetunPublicIp(this.opts.dockerComposeProject);
     return { vpnNode: vpn.label };
   }
 }

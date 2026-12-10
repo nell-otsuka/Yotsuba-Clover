@@ -3797,7 +3797,7 @@ export const INITIAL_SERVICES: ServiceHealth[] = [
     "name": "Gluetun VPN",
     "role": "ProtonVPN WireGuard Killswitch",
     "status": "healthy",
-    "detail": "Zurich, Switzerland · 212.104.214.167 · Port 56445",
+    "detail": "WireGuard VPN active · Killswitch enabled",
     "metric": "MTU 1320 · 25s"
   },
   {
