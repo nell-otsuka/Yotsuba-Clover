@@ -26,6 +26,7 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
+import { canLaunchExternalPlayers } from '../../utils/roles';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
@@ -468,7 +469,7 @@ export function WatchView({
           </div>
         </div>
 
-        {isTauriRuntime() && (
+        {canLaunchExternalPlayers(currentUser.role) && (
           <div ref={externalMenuRef} className="relative">
             <button
               onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}

@@ -14,6 +14,7 @@ interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
   profiles: UserProfileStore;
   requireAuth: RequestHandler;
+  requireAdmin: RequestHandler;
 }
 
 const TICKS_PER_SEC = 10_000_000;
@@ -112,6 +113,7 @@ export function createPlaybackRoutes({
   jellyfin,
   profiles,
   requireAuth,
+  requireAdmin,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
 
@@ -456,8 +458,8 @@ export function createPlaybackRoutes({
     res.json({ streamUrl });
   });
 
-  // Launch external local mpv.exe on host PC
-  router.post('/external/mpv', requireAuth, (req: AuthenticatedRequest, res) => {
+  // Admin: launch external local mpv.exe on host PC
+  router.post('/external/mpv', requireAdmin, (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const prefs = profiles.getPrefs(session.userId, session.isAdmin);
     const { itemId, title, startSec } = req.body as {
@@ -484,8 +486,8 @@ export function createPlaybackRoutes({
     }
   });
 
-  // Launch external local Syncplay.exe on host PC
-  router.post('/external/syncplay', requireAuth, (req: AuthenticatedRequest, res) => {
+  // Admin: launch external local Syncplay.exe on host PC
+  router.post('/external/syncplay', requireAdmin, (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const prefs = profiles.getPrefs(session.userId, session.isAdmin);
     const { itemId } = req.body as { itemId?: string };

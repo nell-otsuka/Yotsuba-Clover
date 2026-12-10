@@ -9,6 +9,14 @@ interface ProfileDefaults {
   defaultSyncplayPath: string;
 }
 
+/** Player paths are run on the server machine, so only Admins may have them. */
+function withoutPlayerPaths(prefs: Partial<UserProfilePrefs> = {}): Partial<UserProfilePrefs> {
+  const rest = { ...prefs };
+  delete rest.mpvPath;
+  delete rest.syncplayPath;
+  return rest;
+}
+
 export class UserProfileStore {
   private readonly filePath: string;
   private readonly defaults: ProfileDefaults;
@@ -39,7 +47,8 @@ export class UserProfileStore {
   }
 
   getPrefs(userId: string, isAdmin: boolean): UserProfilePrefs {
-    const existing = this.cache[userId];
+    const stored = this.cache[userId];
+    const existing = isAdmin ? stored : withoutPlayerPaths(stored);
     const base: UserProfilePrefs = {
       accent: 'white',
       detailBackdrop: true,
@@ -60,7 +69,7 @@ export class UserProfileStore {
       anilistAutoSync: true,
       anilistThresholdPct: 85,
     };
-    const merged = existing ? { ...base, ...existing } : base;
+    const merged = { ...base, ...existing };
     if (merged.preferredSubs !== 'off') {
       merged.preferredSubs = 'always-en';
     }
@@ -73,9 +82,9 @@ export class UserProfileStore {
     patch: Partial<UserProfilePrefs>
   ): UserProfilePrefs {
     const merged = { ...this.getPrefs(userId, isAdmin), ...patch };
-    this.cache[userId] = merged;
+    this.cache[userId] = isAdmin ? merged : withoutPlayerPaths(merged);
     this.save();
-    return merged;
+    return this.getPrefs(userId, isAdmin);
   }
 
   getRole(userId: string, isAdmin: boolean): UserRole {
@@ -83,9 +92,9 @@ export class UserProfileStore {
     return this.cache[userId]?.role === 'moderator' ? 'moderator' : 'member';
   }
 
-  /** Writes only the role so per-role defaults (local player paths) are not frozen into the profile. */
+  /** Drops saved player paths so a newly promoted Admin starts from the server defaults. */
   setRole(userId: string, role: Exclude<UserRole, 'admin'>) {
-    this.cache[userId] = { ...this.cache[userId], role };
+    this.cache[userId] = { ...withoutPlayerPaths(this.cache[userId]), role };
     this.save();
   }
 
