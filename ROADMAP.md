@@ -1,6 +1,6 @@
 # Mieru Stream — Phase 2 Implementation Roadmap
 
-Everything below is designed & mocked in the Phase 1 UI prototype (`C:\media-server\mieru-stream`) and ready to wire to the live backend in Phase 2.
+Everything below was designed for Mieru Stream and wired to the live backend in Phase 2.
 
 ---
 
@@ -40,7 +40,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 
 ## 5. Syncplay Integration
 - **Built-in Web Player Syncplay (Native Protocol):**
-  - ~150-line Node.js **WebSocket ↔ Syncplay TCP/TLS bridge** connecting directly to the user's Syncplay server (`syncplay.example.ts.net:8999`).
+  - ~150-line Node.js **WebSocket ↔ Syncplay TCP/TLS bridge** connecting directly to the user's configured Syncplay server (`syncplay.pl:8999` or private server).
   - Speaks native Syncplay JSON (`Hello`, `TLS`, `Set`, `State`, `List`, `Chat`) so friends on normal `Syncplay.exe + mpv.exe` join the exact same room seamlessly.
 - **External Add-ons (`mpv.exe` & `Syncplay.exe`):**
   - Each user can configure their own `mpv.exe` and `Syncplay.exe` paths in **Settings → Syncplay & External**.

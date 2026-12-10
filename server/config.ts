@@ -5,6 +5,8 @@ export interface ServerConfig {
   port: number;
   host: string;
   homeserverRoot: string;
+  storagePath: string;
+  dockerComposeProject: string;
   dataDir: string;
   jellyfinUrl: string;
   seerrUrl: string;
@@ -19,10 +21,37 @@ export interface ServerConfig {
   defaultSyncplayPath: string;
 }
 
-function readSyncplayIniDefaults(iniPath: string): { server: string; room: string } {
-  const fallback = { server: 'syncplay.example.ts.net:8999', room: 'Watch Party' };
+/** Zero-dependency .env loader (does not overwrite existing environment variables). */
+export function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): void {
   try {
-    if (!fs.existsSync(iniPath)) return fallback;
+    if (!fs.existsSync(envFilePath)) return;
+    const content = fs.readFileSync(envFilePath, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Optional .env file
+  }
+}
+
+function readSyncplayIniDefaults(iniPath: string): { server: string; room: string } {
+  const fallback = { server: 'syncplay.pl:8999', room: 'Watch Party' };
+  try {
+    if (!iniPath || !fs.existsSync(iniPath)) return fallback;
     const raw = fs.readFileSync(iniPath, 'utf8');
     const hostMatch = raw.match(/^\s*host\s*=\s*(.+)$/m);
     const portMatch = raw.match(/^\s*port\s*=\s*(\d+)$/m);
@@ -40,20 +69,25 @@ function readSyncplayIniDefaults(iniPath: string): { server: string; room: strin
 }
 
 export function loadConfig(): ServerConfig {
-  const homeserverRoot = process.env.HOMESERVER_ROOT || 'C:\\media-server';
+  loadDotEnv();
+
+  const homeserverRoot = process.env.HOMESERVER_ROOT || process.cwd();
+  const storagePath = process.env.STORAGE_PATH || homeserverRoot;
+  const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
   const dataDir =
     process.env.MIERU_DATA_DIR || path.resolve(process.cwd(), 'server', 'data');
 
-  const syncIniPath = path.join(
-    process.env.APPDATA || '',
-    'syncplay.ini'
-  );
+  const syncIniPath = process.env.APPDATA
+    ? path.join(process.env.APPDATA, 'syncplay.ini')
+    : '';
   const syncDefaults = readSyncplayIniDefaults(syncIniPath);
 
   return {
     port: Number(process.env.PORT || 5176),
     host: process.env.HOST || '0.0.0.0',
     homeserverRoot,
+    storagePath,
+    dockerComposeProject,
     dataDir,
     jellyfinUrl: (process.env.JELLYFIN_URL || 'http://127.0.0.1:8096').replace(/\/+$/, ''),
     seerrUrl: (process.env.SEERR_URL || 'http://127.0.0.1:5055').replace(/\/+$/, ''),
@@ -64,11 +98,7 @@ export function loadConfig(): ServerConfig {
     qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
     syncplayServer: process.env.SYNCPLAY_SERVER || syncDefaults.server,
     syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
-    defaultMpvPath:
-      process.env.DEFAULT_MPV_PATH ||
-      'C:\\Tools\\MPV\\mpv.exe',
-    defaultSyncplayPath:
-      process.env.DEFAULT_SYNCPLAY_PATH ||
-      'C:\\Tools\\Syncplay\\Syncplay.exe',
+    defaultMpvPath: process.env.DEFAULT_MPV_PATH || '',
+    defaultSyncplayPath: process.env.DEFAULT_SYNCPLAY_PATH || '',
   };
 }

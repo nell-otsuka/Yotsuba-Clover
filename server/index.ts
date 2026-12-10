@@ -33,7 +33,7 @@ export function createApp(config: ServerConfig) {
   app.use(cookieParser());
 
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
-  const keyLoader = new ServiceKeyLoader(config.homeserverRoot);
+  const keyLoader = new ServiceKeyLoader(config.homeserverRoot, config.dockerComposeProject);
   const qbit = new QbitClient(config.qbitUrl);
   const seerr = new SeerrClient(config.seerrUrl, keyLoader);
   const anilist = new AniListClient();
@@ -52,6 +52,8 @@ export function createApp(config: ServerConfig) {
   const system = new SystemService(
     {
       homeserverRoot: config.homeserverRoot,
+      storagePath: config.storagePath,
+      dockerComposeProject: config.dockerComposeProject,
       sonarrUrl: config.sonarrUrl,
       radarrUrl: config.radarrUrl,
       prowlarrUrl: config.prowlarrUrl,

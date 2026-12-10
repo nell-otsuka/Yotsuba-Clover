@@ -1,5 +1,5 @@
 use std::net::{SocketAddr, TcpStream};
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -18,14 +18,16 @@ fn is_server_listening() -> bool {
 }
 
 fn resolve_node_binary() -> String {
-    let custom = r"C:\Tools\nodejs\node.exe";
-    if Path::new(custom).exists() {
-        return custom.to_string();
+    if let Ok(custom) = std::env::var("MIERU_NODE_PATH") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() && PathBuf::from(trimmed).exists() {
+            return trimmed.to_string();
+        }
     }
     "node".to_string()
 }
 
-fn resolve_project_root() -> Option<std::path::PathBuf> {
+fn resolve_project_root() -> Option<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         if cwd.join("dist-server").join("index.js").exists() {
             return Some(cwd);
@@ -36,14 +38,18 @@ fn resolve_project_root() -> Option<std::path::PathBuf> {
             }
         }
     }
-    let fallback = Path::new(r"C:\media-server\Mieru-Stream");
-    if fallback.join("dist-server").join("index.js").exists() {
-        return Some(fallback.to_path_buf());
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if dir.join("dist-server").join("index.js").exists() {
+                return Some(dir.to_path_buf());
+            }
+        }
     }
     None
 }
 
-/// Ensures the local Mieru Stream Node server on :5175 is reachable before showing UI.
+/// If running on a host with the built Mieru Stream Node server next to the app,
+/// auto-start it on :5175. On remote client PCs this is a fast no-op.
 pub fn ensure_local_server() {
     if is_server_listening() {
         return;

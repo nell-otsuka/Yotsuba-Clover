@@ -44,7 +44,14 @@ export class ServiceKeyLoader {
   private cache: ServiceApiKeys | null = null;
   private loadedAt = 0;
 
-  constructor(private readonly homeserverRoot: string) {}
+  constructor(
+    private readonly homeserverRoot: string,
+    private readonly dockerComposeProject = 'homeserver'
+  ) {}
+
+  private container(service: string): string {
+    return `${this.dockerComposeProject}-${service}-1`;
+  }
 
   getKeys(forceRefresh = false): ServiceApiKeys {
     const now = Date.now();
@@ -54,7 +61,7 @@ export class ServiceKeyLoader {
 
     const seerrRaw = readLocalOrDocker(
       path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json'),
-      'homeserver-seerr-1',
+      this.container('seerr'),
       '/app/config/settings.json'
     );
     let seerrKey = process.env.SEERR_API_KEY || '';
@@ -77,7 +84,7 @@ export class ServiceKeyLoader {
       extractXmlApiKey(
         readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'sonarr', 'config.xml'),
-          'homeserver-sonarr-1',
+          this.container('sonarr'),
           '/config/config.xml'
         )
       );
@@ -87,7 +94,7 @@ export class ServiceKeyLoader {
       extractXmlApiKey(
         readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'radarr', 'config.xml'),
-          'homeserver-radarr-1',
+          this.container('radarr'),
           '/config/config.xml'
         )
       );
@@ -97,7 +104,7 @@ export class ServiceKeyLoader {
       extractXmlApiKey(
         readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'prowlarr', 'config.xml'),
-          'homeserver-prowlarr-1',
+          this.container('prowlarr'),
           '/config/config.xml'
         )
       );
@@ -107,7 +114,7 @@ export class ServiceKeyLoader {
       extractYamlApiKey(
         readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'bazarr', 'config', 'config.yaml'),
-          'homeserver-bazarr-1',
+          this.container('bazarr'),
           '/config/config/config.yaml'
         )
       );

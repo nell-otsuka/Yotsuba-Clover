@@ -84,7 +84,7 @@ export function SystemView({
               <div className="flex items-center gap-2">
                 <HardDrive className="h-4 w-4 text-zinc-300" />
                 <h2 className="font-display text-sm font-bold text-white">
-                  C:\media-server\data Storage
+                  Host Media Storage
                 </h2>
               </div>
               <span className="font-mono text-xs text-zinc-300">

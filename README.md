@@ -26,17 +26,23 @@ src/
 └── features/       # Modular feature views (auth, home, detail, watch, discover, downloads, schedule, system, settings)
 ```
 
-## Running Locally
+## Self-Hosting Quickstart (60 Seconds)
+Only **Jellyfin** is required to sign in, browse libraries, stream, use Syncplay, and scrobble AniList. Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, and Gluetun are optional Admin integrations.
+
+```bash
+git clone https://github.com/nell-otsuka/Mieru-Stream.git
+cd Mieru-Stream
+cp .env.example .env    # Set JELLYFIN_URL (and optional *Arr URLs/keys)
+npm install
+npm run build
+npm start               # Serves UI + API + WebSocket on http://0.0.0.0:5175
+```
+
+## Running in Dev Mode
 ```bash
 npm install
 npm run dev:server  # Express API + WebSocket bridge on http://127.0.0.1:5176
 npm run dev         # Vite frontend on http://127.0.0.1:5175 (proxies /api + WS)
-```
-
-## Production Mode (Single Port `:5175`)
-```powershell
-npm run build
-.\scripts\start-mieru.ps1
 ```
 
 ## Desktop App (Tauri v2 Client)
