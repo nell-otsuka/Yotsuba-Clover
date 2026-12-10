@@ -62,7 +62,7 @@ export function LoginScreen({ publicUsers, onLogin }: LoginScreenProps) {
                       setUsername(acc.username);
                     }
                   }}
-                  className="group flex flex-col items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 transition-all hover:border-white/25 hover:bg-white/[0.07]"
+                  className="group flex flex-col items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 transition-colors hover:border-white/25 hover:bg-white/[0.07]"
                 >
                   <UserAvatar
                     name={acc.displayName}

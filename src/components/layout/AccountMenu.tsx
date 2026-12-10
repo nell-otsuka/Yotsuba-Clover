@@ -26,7 +26,7 @@ export function AccountMenu({
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"
-        className="flex h-10 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2.5 transition-all hover:border-white/20 hover:bg-white/[0.07]"
+        className="flex h-10 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2.5 transition-colors hover:border-white/20 hover:bg-white/[0.07]"
       >
         <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="sm" />
         <span className="hidden sm:inline max-w-[100px] truncate text-xs font-medium text-zinc-100">

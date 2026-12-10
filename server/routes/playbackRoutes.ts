@@ -101,7 +101,7 @@ function formatSubtitleLabel(s: {
     };
   }
   const cleanTitle = rawTitle.replace(/^english\s*subs?\s*/i, '').trim();
-  const prefix = isSignsOrForced && !/signs|songs/i.test(cleanTitle) ? `${lang} · Signs — ` : `${lang} · `;
+  const prefix = isSignsOrForced && !/signs|songs/i.test(cleanTitle) ? `${lang} · Signs - ` : `${lang} · `;
   return {
     label: cleanTitle ? `${prefix}${cleanTitle}` : lang,
     isSignsOrForced,

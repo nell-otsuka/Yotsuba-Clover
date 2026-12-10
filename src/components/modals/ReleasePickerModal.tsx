@@ -106,7 +106,7 @@ export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePi
             releases.map((rel) => (
               <div
                 key={rel.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition-all sm:flex-row sm:items-center ${
+                className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition-colors sm:flex-row sm:items-center ${
                   rel.recommended
                     ? 'border-white/25 bg-white/[0.07]'
                     : 'border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]'

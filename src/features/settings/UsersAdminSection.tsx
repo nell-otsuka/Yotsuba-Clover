@@ -32,7 +32,7 @@ export function UsersAdminSection({
       <div>
         <h2 className="font-display text-base font-bold text-white">Jellyfin Accounts</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Members are Watchers only — only Admins can discover, download, or manage server files.
+          Manage accounts with access to this server.
         </p>
       </div>
 

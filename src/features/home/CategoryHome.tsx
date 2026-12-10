@@ -154,7 +154,7 @@ export function CategoryHome({
                     { value: 'recent', label: 'Library Priority' },
                     { value: 'rating', label: 'Top Rated' },
                     { value: 'year', label: 'Newest Year' },
-                    { value: 'title', label: 'A – Z' },
+                    { value: 'title', label: 'A - Z' },
                   ]}
                   onChange={setSortMode}
                 />

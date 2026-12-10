@@ -581,7 +581,7 @@ export class ArrClient {
         source: 'sonarr',
         title: ep.series?.title || 'Upcoming Series',
         category: isAnime ? 'anime' : 'tv',
-        subtitle: `S${ep.seasonNumber} · E${ep.episodeNumber} — ${ep.title || 'New Episode'}`,
+        subtitle: `S${ep.seasonNumber} · E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
         dateLabel: new Date(airIso).toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',

@@ -64,7 +64,7 @@ export function DetailActionBar({
       <div className="relative z-20 flex flex-wrap items-center gap-2.5">
         <button
           onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
-          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
+          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold shadow-lg transition-colors"
         >
           <Play className="h-4 w-4 fill-current" />
           {formatResumeCta(item, isMultiSeason)}
@@ -231,7 +231,7 @@ export function DetailActionBar({
     <div className="flex flex-wrap items-center gap-2.5">
       <button
         onClick={() => onQuickDownload(item)}
-        className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
+        className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
       >
         <Download className="h-4 w-4" />
         {isMultiSeason ? 'Download Season 1' : 'Download 1080p'}
@@ -246,10 +246,10 @@ export function DetailActionBar({
       </button>
       <button
         onClick={() => onToggleInCatalog(item)}
-        className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium transition-all ${
+        className={`inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-xs font-medium backdrop-blur-md transition-colors ${
           item.inWatchlist
-            ? 'border border-white/25 bg-white/15 text-white'
-            : 'glass-pill text-zinc-300'
+            ? 'border-white/25 bg-white/15 text-white'
+            : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'
         }`}
       >
         {item.inWatchlist ? (

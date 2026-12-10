@@ -114,7 +114,7 @@ export function WatchEpisodeSidebar({
                 if (ep.downloaded) onSelectEpisode(ep.number, epS);
                 else if (isAdmin) onDownloadSeason(item, epS);
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+              className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${
                 active
                   ? 'border-white/30 bg-white/[0.12]'
                   : ep.downloaded

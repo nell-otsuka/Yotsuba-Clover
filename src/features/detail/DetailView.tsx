@@ -66,7 +66,7 @@ export function DetailView({
       <div>
         <button
           onClick={onBack}
-          className="glass-pill inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200 transition-all"
+          className="glass-pill inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200 transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
