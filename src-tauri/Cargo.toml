@@ -1,6 +1,6 @@
 [package]
 name = "mieru-stream"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mieru Stream desktop client"
 authors = ["nell-otsuka"]
 edition = "2021"

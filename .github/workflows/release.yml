@@ -46,7 +46,7 @@ jobs:
             Standalone Windows desktop app for connecting to any Mieru Stream homeserver (zero Node, Rust, or mpv prerequisites).
 
             ### How to use
-            1. Download and run `Mieru-Stream_*_x64-setup.exe`.
+            1. Download and run `Mieru.Stream_*_x64-setup.exe`.
             2. Enter your homeserver URL (e.g. `http://127.0.0.1:5175` on the host PC, or your Tailscale/LAN address).
             3. Sign in with your Jellyfin account and watch!
           releaseDraft: false

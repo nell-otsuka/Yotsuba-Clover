@@ -52,7 +52,7 @@ npm run tauri:dev    # Launch desktop app in dev mode
 npm run tauri:build  # Build standalone Windows desktop binary & NSIS installer
 ```
 
-Pushing a version tag (e.g. `v0.1.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the client-only Windows installer on GitHub Releases.
+Pushing a version tag (e.g. `v0.2.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the client-only Windows installer on GitHub Releases.
 
 ## Verification
 ```bash
