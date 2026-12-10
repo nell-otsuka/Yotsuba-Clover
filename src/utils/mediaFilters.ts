@@ -14,16 +14,11 @@ export function getLibraryItems(items: MediaItem[]): MediaItem[] {
 }
 
 export function extractTopGenres(items: MediaItem[]): string[] {
-  const counts = new Map<string, number>();
+  const set = new Set<string>();
   items.forEach((item) => {
-    item.genres.forEach((g) => counts.set(g, (counts.get(g) || 0) + 1));
+    item.genres.forEach((g) => set.add(g));
   });
-  return [
-    'All',
-    ...Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([g]) => g),
-  ];
+  return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
 }
 
 export function filterAndSortLibrary(
