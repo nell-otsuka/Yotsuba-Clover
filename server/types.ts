@@ -78,5 +78,6 @@ export interface JellyfinUserDto {
   PrimaryImageTag?: string;
   Policy?: {
     IsAdministrator?: boolean;
+    IsHidden?: boolean;
   };
 }

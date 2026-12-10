@@ -170,20 +170,32 @@ export class JellyfinClient {
       const text = await res.text().catch(() => '');
       throw new Error(text || `Failed to create user (${res.status})`);
     }
-    return (await res.json()) as JellyfinUserDto;
+    const created = (await res.json()) as JellyfinUserDto;
+    try {
+      return await this.updatePolicy(adminToken, created.Id, { IsHidden: true });
+    } catch (err) {
+      // The account exists at this point, so creating it still counts as a success
+      console.warn('[jellyfin] could not hide the new account from the login screen:', err);
+      return created;
+    }
+  }
+
+  setUserAdmin(adminToken: string, userId: string, isAdmin: boolean): Promise<JellyfinUserDto> {
+    return this.updatePolicy(adminToken, userId, { IsAdministrator: isAdmin });
   }
 
   /** Jellyfin replaces the whole policy on update, so existing fields are read and sent back. */
-  async setUserAdmin(
+  private async updatePolicy(
     adminToken: string,
     userId: string,
-    isAdmin: boolean
+    changes: NonNullable<JellyfinUserDto['Policy']>
   ): Promise<JellyfinUserDto> {
     const user = await this.getUser(userId, adminToken);
     if (!user.Policy) throw new Error('Jellyfin did not return a policy for this user');
-    if (Boolean(user.Policy.IsAdministrator) === isAdmin) return user;
+    const policy = { ...user.Policy, ...changes };
+    const keys = Object.keys(changes) as (keyof typeof changes)[];
+    if (keys.every((key) => Boolean(user.Policy?.[key]) === changes[key])) return user;
 
-    const policy = { ...user.Policy, IsAdministrator: isAdmin };
     const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(user.Id)}/Policy`, {
       method: 'POST',
       headers: {
@@ -192,7 +204,7 @@ export class JellyfinClient {
       },
       body: JSON.stringify(policy),
     });
-    if (!res.ok) throw new Error(`Failed to update user role (${res.status})`);
+    if (!res.ok) throw new Error(`Failed to update user policy (${res.status})`);
     return { ...user, Policy: policy };
   }
 

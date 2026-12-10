@@ -13,26 +13,6 @@ interface AuthRoutesDeps {
 export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDeps): Router {
   const router = Router();
 
-  router.get('/public-users', async (_req, res) => {
-    try {
-      const users = await jellyfin.getPublicUsers();
-      res.json({
-        users: users.map((u) => ({
-          id: u.Id,
-          username: u.Name,
-          displayName: profiles.getPrefs(u.Id).displayName || u.Name,
-          hasPassword: Boolean(u.HasPassword),
-          role: profiles.getRole(u.Id, Boolean(u.Policy?.IsAdministrator)),
-          avatarUrl: u.PrimaryImageTag
-            ? `/api/users/avatar/${encodeURIComponent(u.Id)}?tag=${encodeURIComponent(u.PrimaryImageTag)}`
-            : undefined,
-        })),
-      });
-    } catch {
-      res.json({ users: [] });
-    }
-  });
-
   router.get('/me', async (req: AuthenticatedRequest, res) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
     const session = sessions.get(sid);

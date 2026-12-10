@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: Automatic Downloads settings (#54) | Desktop release: `v0.2.0` | Tests: `80/80` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: private sign-in screen | Desktop release: `v0.2.0` | Tests: `84/84` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
 - No work in progress and no open decisions. The live server runs the latest app code.
@@ -24,9 +24,10 @@
 - **PR #60 (#53):** The System badge shows the real count, in amber when a service has a problem (`src/utils/serviceHealth.ts`).
   - The app no longer starts from sample services marked healthy.
   - A failed VPN check now counts as a problem (`server/services/systemService.ts`). Before, it was reported as active. Switch VPN Node waits up to about 20 seconds for the tunnel to return and reports a failure if it does not.
-- **#54:** Settings -> Automatic Downloads replaces Server & Quality, with one working setting: Minimum Seeders.
+- **PR #61 (#54):** Settings -> Automatic Downloads replaces Server & Quality, with one working setting: Minimum Seeders.
   - Prowlarr stores the value on each torrent indexer and passes it to Sonarr and Radarr (`getDownloadSettings` and `updateDownloadSettings` in `server/services/arrClient.ts`).
   - The quality, VPN region and subtitle language controls were removed because nothing used them.
+- **Private sign-in:** The sign-in screen is always username and password only, and the server has no public list of account names. Accounts created in the app are hidden from Jellyfin's own login screen too (`createUser` in `server/services/jellyfinClient.ts`).
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -46,6 +47,6 @@
 ## Small Verification / Cleanup Items
 - Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only, and the Linux app has not been opened by hand.
-- Smoke-test live Jellyfin role promotion/demotion on a spare account (Watcher -> Moderator -> Admin -> Watcher) to confirm library access stays intact.
+- Role changes were checked on a temporary Jellyfin 12.4.0: promoting and demoting an account changes only its admin flag.
 - Use `normalizeUserId` consistently in `DELETE /api/users/:userId` (`server/routes/userRoutes.ts`) to match `PATCH /:userId/role`.
 - Clear any remaining long dashes in `ROADMAP.md`, `server/services/seerrClient.ts`, and `src/api/playbackApi.ts` (verify code comments vs intentional matching first).
