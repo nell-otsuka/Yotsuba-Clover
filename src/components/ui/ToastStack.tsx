@@ -1,4 +1,4 @@
-import { CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { ToastNotice } from '../../types';
 
 interface ToastStackProps {
@@ -14,7 +14,9 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-xl border border-white/15 bg-[#111117] px-4 py-3 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.9)]"
+          className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-white/15 bg-[#111117] px-4 py-3 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.9)] ${
+            t.exiting ? 'toast-exit' : 'toast-enter'
+          }`}
         >
           {t.tone === 'success' ? (
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -29,7 +31,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
           </div>
           <button
             onClick={() => onDismiss(t.id)}
-            className="text-zinc-500 hover:text-zinc-200"
+            className="text-zinc-500 transition-colors hover:text-zinc-200"
             aria-label="Dismiss notification"
           >
             <X className="h-3.5 w-3.5" />

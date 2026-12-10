@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ChevronDown, LogOut, Shield, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { UserAccount } from '../../types';
+import { PopoverPanel } from '../ui/PopoverPanel';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface AccountMenuProps {
@@ -31,11 +32,17 @@ export function AccountMenu({
         <span className="hidden sm:inline max-w-[100px] truncate text-xs font-medium text-zinc-100">
           {currentUser.displayName}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+        <ChevronDown
+          className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl">
+      <PopoverPanel
+        open={open}
+        className="absolute right-0 top-full z-50 mt-2 w-60 origin-top-right rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
+      >
           <div className="flex items-center gap-3 rounded-xl px-2.5 py-2">
             <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
@@ -79,8 +86,7 @@ export function AccountMenu({
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
           </button>
-        </div>
-      )}
+      </PopoverPanel>
     </div>
   );
 }

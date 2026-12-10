@@ -3,6 +3,7 @@ export interface ToastNotice {
   title: string;
   detail?: string;
   tone?: 'neutral' | 'success' | 'warning';
+  exiting?: boolean;
 }
 
 export interface WatchingTarget {

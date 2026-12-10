@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ShieldCheck, FolderSync, Download, Play, Star } from 'lucide-react';
+import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
 import { clampDownloadPct } from '../../utils/format';
 
@@ -26,6 +27,7 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const { mounted, closing } = usePresence(open, 140);
 
   useEffect(() => {
     if (open) {
@@ -53,19 +55,23 @@ export function CommandPalette({
       .slice(0, 10);
   }, [searchableItems, query]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/75 px-4 pt-[11vh] backdrop-blur-md"
+      className={`fixed inset-0 z-[60] flex items-start justify-center bg-black/75 px-4 pt-[11vh] backdrop-blur-md ${
+        closing ? 'backdrop-exit' : 'backdrop-enter'
+      }`}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Global search"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.95)]"
+        className={`w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.95)] ${
+          closing ? 'modal-exit' : 'modal-enter'
+        }`}
       >
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
           <Search className="h-4 w-4 text-zinc-400" />

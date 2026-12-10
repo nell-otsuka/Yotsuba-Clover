@@ -48,7 +48,6 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         anilistConnected: false,
         anilistUsername: undefined,
       });
-      onNotify('Disconnected AniList', 'Auto-tracking paused & token cleared');
     } finally {
       setBusy(false);
     }

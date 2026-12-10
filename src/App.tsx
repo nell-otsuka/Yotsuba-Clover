@@ -208,7 +208,6 @@ export default function App() {
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       openItem(pick);
-      notify(`Shuffled: ${pick.title}`, `${pick.year} · ★ ${pick.rating.toFixed(1)}`);
     }
   };
 

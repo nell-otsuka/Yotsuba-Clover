@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
   extractTopGenres,
@@ -135,34 +136,28 @@ export function CategoryHome({
               {genres.length > 1 && (
                 <div className="flex items-center gap-2">
                   <span className="text-zinc-500">Genre</span>
-                  <select
-                    aria-label="Filter by genre"
+                  <SelectMenu
+                    ariaLabel="Filter by genre"
                     value={selectedGenre}
-                    onChange={(e) => setSelectedGenre(e.target.value)}
-                    className="rounded-xl border border-white/10 bg-[#0e0e13] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-white/25"
-                  >
-                    {genres.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
+                    options={genres.map((g) => ({ value: g, label: g }))}
+                    onChange={setSelectedGenre}
+                  />
                 </div>
               )}
 
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500">Sort</span>
-                <select
-                  aria-label="Sort library"
+                <SelectMenu<LibrarySortMode>
+                  ariaLabel="Sort library"
                   value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as LibrarySortMode)}
-                  className="rounded-xl border border-white/10 bg-[#0e0e13] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-white/25"
-                >
-                  <option value="recent">Library Priority</option>
-                  <option value="rating">Top Rated</option>
-                  <option value="year">Newest Year</option>
-                  <option value="title">A – Z</option>
-                </select>
+                  options={[
+                    { value: 'recent', label: 'Library Priority' },
+                    { value: 'rating', label: 'Top Rated' },
+                    { value: 'year', label: 'Newest Year' },
+                    { value: 'title', label: 'A – Z' },
+                  ]}
+                  onChange={setSortMode}
+                />
               </div>
             </div>
           </div>
