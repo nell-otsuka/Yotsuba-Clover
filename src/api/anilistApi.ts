@@ -30,7 +30,12 @@ export const anilistApi = {
       method: 'POST',
     }),
 
-  scrobble: (payload: { title: string; episodeNumber: number; isMovie: boolean }) =>
+  scrobble: (payload: {
+    title: string;
+    episodeNumber: number;
+    isMovie: boolean;
+    manual?: boolean;
+  }) =>
     apiFetch<AniListScrobbleResponse>('/api/anilist/scrobble', {
       method: 'POST',
       body: JSON.stringify(payload),

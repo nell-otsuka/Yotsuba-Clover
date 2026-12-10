@@ -8,7 +8,6 @@ import {
   MoreHorizontal,
   Sparkles,
   Star,
-  Subtitles,
   Users,
 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
@@ -28,6 +27,7 @@ import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayPanel } from './SyncplayPanel';
@@ -90,6 +90,9 @@ export function WatchView({
   const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
   const [seekRequest, setSeekRequest] = useState<{ sec: number; nonce: number } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
+  const [anilistSyncBusy, setAnilistSyncBusy] = useState(false);
+  const [dismissedPromptKey, setDismissedPromptKey] = useState<string | null>(null);
+  const [syncedPromptKey, setSyncedPromptKey] = useState<string | null>(null);
 
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
@@ -206,6 +209,9 @@ export function WatchView({
     },
   });
 
+  const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
+  const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
+
   // Automatic AniList scrobbling when anime crosses user's threshold
   useEffect(() => {
     if (
@@ -216,9 +222,7 @@ export function WatchView({
     ) {
       return;
     }
-    const pct = (player.currentTime / durationSec) * 100;
-    const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
-    if (pct >= currentUser.anilistThresholdPct && scrobbledKeyRef.current !== scrobbleKey) {
+    if (watchedPct >= currentUser.anilistThresholdPct && scrobbledKeyRef.current !== scrobbleKey) {
       scrobbledKeyRef.current = scrobbleKey;
       void anilistApi
         .scrobble({
@@ -228,6 +232,7 @@ export function WatchView({
         })
         .then((res) => {
           if (res.ok && res.result) {
+            setSyncedPromptKey(scrobbleKey);
             onNotify(
               'AniList Updated',
               `${res.result.title} · Ep ${res.result.progress} (${res.result.status})`,
@@ -238,7 +243,6 @@ export function WatchView({
         .catch(() => {});
     }
   }, [
-    item.id,
     item.category,
     item.title,
     item.format,
@@ -246,11 +250,48 @@ export function WatchView({
     currentUser.anilistAutoSync,
     currentUser.anilistThresholdPct,
     durationSec,
-    player.currentTime,
-    playingSeason,
+    watchedPct,
+    scrobbleKey,
     currentEpisode?.number,
     onNotify,
   ]);
+
+  const showManualAniListPrompt =
+    item.category === 'anime' &&
+    currentUser.anilistConnected &&
+    !currentUser.anilistAutoSync &&
+    watchedPct >= currentUser.anilistThresholdPct &&
+    dismissedPromptKey !== scrobbleKey &&
+    syncedPromptKey !== scrobbleKey;
+
+  const handleManualAniListSync = async () => {
+    setAnilistSyncBusy(true);
+    try {
+      const res = await anilistApi.scrobble({
+        title: item.title,
+        episodeNumber: currentEpisode?.number || 1,
+        isMovie: item.format === 'anime-movie',
+        manual: true,
+      });
+      if (res.ok && res.result) {
+        scrobbledKeyRef.current = scrobbleKey;
+        setSyncedPromptKey(scrobbleKey);
+        onNotify(
+          'AniList Updated',
+          `${res.result.title} · Ep ${res.result.progress} (${res.result.status})`,
+          'success'
+        );
+      }
+    } catch (err) {
+      onNotify(
+        'AniList Sync Failed',
+        err instanceof Error ? err.message : 'Could not update AniList',
+        'warning'
+      );
+    } finally {
+      setAnilistSyncBusy(false);
+    }
+  };
 
   const { prev: prevEpObj, next: nextEpObj } = useMemo(
     () => getAdjacentDownloadedEpisodes(item.episodes, playingSeason, epNum),
@@ -424,11 +465,11 @@ export function WatchView({
           </div>
         </div>
 
-        {isTauriRuntime() ? (
+        {isTauriRuntime() && (
           <div ref={externalMenuRef} className="relative">
             <button
               onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
-              aria-label="External players and tools"
+              aria-label="External players"
               className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
             >
               <MoreHorizontal className="h-4 w-4" />
@@ -461,29 +502,9 @@ export function WatchView({
                   Open in Syncplay.exe
                 </button>
               )}
-              {isAdmin && (
-                <button
-                  onClick={() => {
-                    onFetchSubtitles(item);
-                    setOpenMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                >
-                  <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                  Fetch EN Subs (Bazarr)
-                </button>
-              )}
             </PopoverPanel>
           </div>
-        ) : isAdmin ? (
-          <button
-            onClick={() => onFetchSubtitles(item)}
-            className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
-          >
-            <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="hidden sm:inline">Fetch Subs</span>
-          </button>
-        ) : null}
+        )}
       </div>
 
       {/* Main Cinema Grid */}
@@ -543,6 +564,18 @@ export function WatchView({
                   player.setIsPlaying(false);
                 }
               }}
+            />
+
+            <AniListPromptPill
+              visible={showManualAniListPrompt}
+              label={
+                currentEpisode
+                  ? `AniList · ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
+                  : 'AniList'
+              }
+              busy={anilistSyncBusy}
+              onConfirm={() => void handleManualAniListSync()}
+              onDismiss={() => setDismissedPromptKey(scrobbleKey)}
             />
 
             {currentUser.syncplayEnabled && sync.connected && (
@@ -636,6 +669,7 @@ export function WatchView({
               onToggleAutoNext={() => player.setAutoNext((v) => !v)}
               onToggleTheater={() => player.setTheaterMode((v) => !v)}
               onToggleFullscreen={player.toggleFullscreen}
+              onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
             />
           </div>
 
