@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link2, PlayCircle, Server, Shield, User, Users } from 'lucide-react';
+import { Download, Link2, PlayCircle, Shield, User, Users } from 'lucide-react';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
+import { DownloadSettingsSection } from './DownloadSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
-import { ServerAdminSection } from './ServerAdminSection';
 import { SyncplaySection } from './SyncplaySection';
 import { UsersAdminSection } from './UsersAdminSection';
 
@@ -17,7 +17,7 @@ export type SettingsSectionId =
   | 'syncplay'
   | 'anilist'
   | 'users'
-  | 'server';
+  | 'downloads';
 
 interface SettingsViewProps {
   currentUser: UserAccount;
@@ -47,7 +47,7 @@ const NAV_ITEMS: {
   { id: 'syncplay', label: 'Syncplay', icon: Users },
   { id: 'anilist', label: 'AniList Tracking', icon: Link2 },
   { id: 'users', label: 'Users & Permissions', icon: Shield, adminOnly: true },
-  { id: 'server', label: 'Server & Quality', icon: Server, adminOnly: true },
+  { id: 'downloads', label: 'Automatic Downloads', icon: Download, adminOnly: true },
 ];
 
 export function SettingsView({
@@ -75,7 +75,7 @@ export function SettingsView({
   }, [initialSection]);
 
   const activeSection: SettingsSectionId =
-    !canViewAdmin && (section === 'users' || section === 'server') ? 'profile' : section;
+    !canViewAdmin && (section === 'users' || section === 'downloads') ? 'profile' : section;
 
   return (
     <div className="grid grid-cols-1 gap-6 pb-16 lg:grid-cols-[230px_1fr]">
@@ -171,8 +171,8 @@ export function SettingsView({
             onDeleteUser={onDeleteUser}
           />
         )}
-        {activeSection === 'server' && canViewAdmin && (
-          <ServerAdminSection isAdmin={isAdmin} onNotify={onNotify} />
+        {activeSection === 'downloads' && canViewAdmin && (
+          <DownloadSettingsSection isAdmin={isAdmin} onNotify={onNotify} />
         )}
       </div>
     </div>

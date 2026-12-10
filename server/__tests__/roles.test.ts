@@ -129,6 +129,8 @@ describe('role permissions', () => {
       getQueue: async () => ({ items: [] }),
       searchReleases: async () => [],
       syncProwlarrIndexers: mutation,
+      getDownloadSettings: async () => ({ minSeeders: 5 }),
+      updateDownloadSettings: mutation,
     } as unknown as ArrClient;
     const system = {
       getStatus: async () => ({ services: [] }),
@@ -164,6 +166,7 @@ describe('role permissions', () => {
     '/api/downloads/queue',
     '/api/downloads/releases?title=Frieren',
     '/api/system/status',
+    '/api/system/download-settings',
   ])('lets Admins and Moderators read %s but not Watchers', async (url) => {
     expect((await call('admin', 'GET', url)).status).toBe(200);
     expect((await call('mod', 'GET', url)).status).toBe(200);
@@ -186,9 +189,19 @@ describe('role permissions', () => {
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],
+    ['PUT', '/api/system/download-settings'],
   ])('blocks Moderators from %s %s', async (method, url) => {
     expect((await call('mod', method, url, { role: 'admin' })).status).toBe(403);
     expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it('accepts only whole minimum seeders from 1 to 50', async () => {
+    const save = (minSeeders: unknown) =>
+      call('admin', 'PUT', '/api/system/download-settings', { minSeeders });
+    for (const bad of [0, 51, 2.5, '5', null]) expect((await save(bad)).status).toBe(400);
+    expect(mutation).not.toHaveBeenCalled();
+    expect((await save(10)).status).toBe(200);
+    expect(mutation).toHaveBeenCalledWith({ minSeeders: 10 });
   });
 
   it('falls back to public users when Jellyfin refuses a Moderator the full list', async () => {

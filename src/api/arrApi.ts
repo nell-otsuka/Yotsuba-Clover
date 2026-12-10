@@ -147,6 +147,10 @@ export const scheduleApi = {
     apiFetch<{ events: ScheduleEvent[] }>(`/api/schedule?days=${days}`),
 };
 
+export interface DownloadSettings {
+  minSeeders: number | null;
+}
+
 export const systemApi = {
   getStatus: () => apiFetch<LiveSystemStatus>('/api/system/status'),
   switchVpn: () =>
@@ -155,4 +159,10 @@ export const systemApi = {
     apiFetch<{ ok: boolean }>('/api/system/jellyfin/scan', { method: 'POST' }),
   syncProwlarr: () =>
     apiFetch<{ ok: boolean }>('/api/system/prowlarr/sync', { method: 'POST' }),
+  getDownloadSettings: () => apiFetch<DownloadSettings>('/api/system/download-settings'),
+  updateDownloadSettings: (settings: { minSeeders: number }) =>
+    apiFetch<DownloadSettings>('/api/system/download-settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
 };

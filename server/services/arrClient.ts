@@ -36,6 +36,18 @@ export interface LiveReleaseDto {
   recommended?: boolean;
 }
 
+export interface DownloadSettings {
+  /** Null when indexers use different values. */
+  minSeeders: number | null;
+}
+
+interface ProwlarrIndexerRecord {
+  id: number;
+  protocol?: string;
+  appProfileId?: number;
+  fields?: { name: string; value?: unknown }[];
+}
+
 export interface LiveScheduleEventDto {
   id: string;
   mediaId: string;
@@ -625,6 +637,48 @@ export class ArrClient {
       method: 'POST',
       body: { name: 'ApplicationIndexerSync' },
     });
+  }
+
+  private async getTorrentIndexers(apiKey: string): Promise<ProwlarrIndexerRecord[]> {
+    const indexers = await this.reqJson<ProwlarrIndexerRecord[]>(
+      `${this.urls.prowlarr}/api/v1/indexer`,
+      apiKey
+    );
+    return indexers.filter((i) => i.protocol === 'torrent');
+  }
+
+  async getDownloadSettings(): Promise<DownloadSettings> {
+    const { prowlarr } = this.keyLoader.getKeys();
+    if (!prowlarr) throw new Error('Prowlarr API key unavailable');
+    const [indexers, profiles] = await Promise.all([
+      this.getTorrentIndexers(prowlarr),
+      this.reqJson<{ id: number; minimumSeeders: number }[]>(
+        `${this.urls.prowlarr}/api/v1/appprofile`,
+        prowlarr
+      ),
+    ]);
+    const values = new Set(
+      indexers.map((i) => {
+        const own = i.fields?.find((f) => f.name === 'torrentBaseSettings.appMinimumSeeders')?.value;
+        return typeof own === 'number'
+          ? own
+          : profiles.find((p) => p.id === i.appProfileId)?.minimumSeeders ?? null;
+      })
+    );
+    return { minSeeders: values.size === 1 ? [...values][0] : null };
+  }
+
+  /** Prowlarr holds the value and passes it on to Sonarr and Radarr. */
+  async updateDownloadSettings({ minSeeders }: { minSeeders: number }): Promise<void> {
+    const { prowlarr } = this.keyLoader.getKeys();
+    if (!prowlarr) throw new Error('Prowlarr API key unavailable');
+    const ids = (await this.getTorrentIndexers(prowlarr)).map((i) => i.id);
+    if (ids.length === 0) throw new Error('No torrent indexers in Prowlarr');
+    await this.reqJson(`${this.urls.prowlarr}/api/v1/indexer/bulk`, prowlarr, {
+      method: 'PUT',
+      body: { ids, minimumSeeders: minSeeders },
+    });
+    await this.syncProwlarrIndexers();
   }
 
   async triggerBazarrSubtitles(opts: { tmdbId: number; format: string }): Promise<void> {
