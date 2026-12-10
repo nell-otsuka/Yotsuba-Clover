@@ -7,14 +7,27 @@ interface AniListRoutesDeps {
   anilist: AniListClient;
   profiles: UserProfileStore;
   requireAuth: RequestHandler;
+  anilistClientId?: string;
 }
 
 export function createAniListRoutes({
   anilist,
   profiles,
   requireAuth,
+  anilistClientId = '',
 }: AniListRoutesDeps): Router {
   const router = Router();
+
+  // Public (non-secret) OAuth2 authorize link built from server ANILIST_CLIENT_ID
+  router.get('/config', requireAuth, (_req, res) => {
+    const cleanId = anilistClientId.trim();
+    res.json({
+      clientId: cleanId || null,
+      authorizeUrl: cleanId
+        ? `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(cleanId)}&response_type=token`
+        : null,
+    });
+  });
 
   // Connect personal AniList OAuth token (verified live via GraphQL Viewer query)
   router.post('/connect', requireAuth, async (req: AuthenticatedRequest, res) => {

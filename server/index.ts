@@ -84,7 +84,15 @@ export function createApp(config: ServerConfig) {
   app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin }));
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use('/api/system', createSystemRoutes({ system, jellyfin, arr, requireAdmin }));
-  app.use('/api/anilist', createAniListRoutes({ anilist, profiles, requireAuth }));
+  app.use(
+    '/api/anilist',
+    createAniListRoutes({
+      anilist,
+      profiles,
+      requireAuth,
+      anilistClientId: config.anilistClientId,
+    })
+  );
 
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');

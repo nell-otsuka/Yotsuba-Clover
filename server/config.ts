@@ -19,6 +19,7 @@ export interface ServerConfig {
   syncplayRoom: string;
   defaultMpvPath: string;
   defaultSyncplayPath: string;
+  anilistClientId: string;
 }
 
 /** Zero-dependency .env loader (does not overwrite existing environment variables). */
@@ -100,5 +101,6 @@ export function loadConfig(): ServerConfig {
     syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
     defaultMpvPath: process.env.DEFAULT_MPV_PATH || '',
     defaultSyncplayPath: process.env.DEFAULT_SYNCPLAY_PATH || '',
+    anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
   };
 }
