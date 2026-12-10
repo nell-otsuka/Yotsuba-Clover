@@ -2,12 +2,16 @@
 
 Repository engineering contract and architectural reference for **Mieru Stream**.
 
-## 0. Hard Rule: Zero AI / Tool Attribution or Mentions
-- **NEVER** mention AI, LLMs, assistants, agents, or tool/model names (Claude, Opus, Sonnet, Gemini, GPT, Antigravity, Codex, Cursor, Copilot, etc.) anywhere in:
-  - Git commit messages or trailers (NO `Co-Authored-By:` lines, ever)
-  - Pull request titles, descriptions, or comments (NO `Generated with ...` footers, ever)
-  - Source code, comments, tests, UI copy, README, or documentation
-- Write all commits, PRs, code, and docs cleanly as standard human-authored engineering work.
+## 0. Hard Rules (Never Violate)
+1. **Zero AI / Tool Attribution or Mentions:**
+   - **NEVER** mention AI, LLMs, assistants, agents, or tool/model names anywhere in git commit messages/trailers (NO `Co-Authored-By:` lines, ever), PR titles/descriptions/comments (NO `Generated with ...` footers, ever), source code, comments, tests, UI copy, README, or docs.
+   - Write all commits, PRs, code, and docs cleanly as standard human-authored engineering work.
+2. **No Em-Dashes or En-Dashes Anywhere:**
+   - **NEVER** use em-dashes (U+2014) or en-dashes (U+2013) anywhere in UI text, API strings, commit messages, PR descriptions, or docs.
+   - Only use standard ASCII hyphens (`-`) when a dash is needed.
+3. **No Dev-Like Comments in the Interface:**
+   - **NEVER** put internal architecture notes, permission specs, or developer-comment phrasing into visible UI subtitles, helper text, tooltips, banners, or empty states (e.g., never write `"Members are Watchers only - only Admins can..."` or `"Read-only mode enforced by backend"`).
+   - Keep interface text short, natural, and human. If a section is self-explanatory, omit the subtitle completely.
 
 ## 1. Project Overview
 Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streaming and homeserver management app (Web + Tauri v2 desktop wrapper) unifying:
@@ -36,13 +40,12 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
 - **100% Open-Source Portability:** Never commit personal paths, local machine names, API keys, client IDs, `.env`, `server/data/`, or `CLAUDE.local.md`. All host configuration belongs in `.env` (documented in `.env.example`).
 - **UI & Aesthetic Discipline:**
   - Obsidian glass palette (`#08080b`, `.glass-panel`, `.glass-pill`, per-user `--accent` / `--accent-fg`).
-  - **Zero visible em-dashes (`—`) or en-dashes (`–`)** anywhere in user-facing UI or API response strings; use normal hyphens (`-`) or clean phrasing.
   - **Zero layout or button shifts:** Never toggle `border` on/off between active/inactive states (keep `border` on base class and switch `border-transparent` vs `border-white/...`), never change `font-weight` between active/inactive tabs/pills, prefer `transition-colors` over `transition-all` on interactive controls, and avoid `active:scale-*` jiggle.
   - **Instant page navigation:** Page/tab switches use `window.scrollTo(0, 0)` (never `behavior: 'smooth'`).
   - **Cursor pointers:** Handled globally via `@layer base` in `src/index.css`; do not scatter inline `cursor-pointer`.
   - **Autofill hygiene:** Non-login inputs use `autoComplete="off"` or `"new-password"` + `data-lpignore="true"` + `data-1p-ignore="true"`.
   - **Browser vs Desktop:** Hide desktop-only features (local `.exe` paths, external MPV/Syncplay launch) outside `isTauriRuntime()`.
-  - **Clean copy:** No developer-comment phrasing in UI subtitles or redundant toasts (e.g., no toast on shuffle).
+  - **No noisy toasts:** Only show toasts for meaningful state changes or errors (never on trivial actions like shuffle).
 
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
 - **Web Player First:** Standard HTML5/HLS player backed by Jellyfin Direct Play + NVENC transcoding is primary. Do not reintroduce transparent WebView + native HWND MPV overlays.
