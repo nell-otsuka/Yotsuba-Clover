@@ -1,19 +1,7 @@
 import { UserAccount, UserRole } from '../types';
 import { apiFetch } from './client';
 
-export interface PublicJellyfinUser {
-  id: string;
-  username: string;
-  displayName: string;
-  hasPassword: boolean;
-  role: UserRole;
-  avatarUrl?: string;
-}
-
 export const authApi = {
-  getPublicUsers: () =>
-    apiFetch<{ users: PublicJellyfinUser[] }>('/api/auth/public-users'),
-
   getMe: () => apiFetch<{ user: UserAccount | null }>('/api/auth/me'),
 
   login: (username: string, password: string) =>

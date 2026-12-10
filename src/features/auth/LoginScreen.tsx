@@ -1,17 +1,13 @@
 import { useState } from 'react';
-import { ArrowRight, Loader2, Server, Shield } from 'lucide-react';
-import { PublicJellyfinUser } from '../../api/authApi';
-import { UserAvatar } from '../../components/ui/UserAvatar';
+import { ArrowRight, Loader2, Server } from 'lucide-react';
 import { UserAccount } from '../../types';
-import { formatRoleLabel } from '../../utils/roles';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
 interface LoginScreenProps {
-  publicUsers: PublicJellyfinUser[];
   onLogin: (username: string, password: string) => Promise<UserAccount>;
 }
 
-export function LoginScreen({ publicUsers, onLogin }: LoginScreenProps) {
+export function LoginScreen({ onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -48,47 +44,6 @@ export function LoginScreen({ publicUsers, onLogin }: LoginScreenProps) {
           <h1 className="mt-3 font-display text-xl font-bold text-white">Mieru Stream</h1>
           <p className="mt-1 text-xs text-zinc-400">Sign in with your Jellyfin account</p>
         </div>
-
-        {publicUsers.length > 0 && (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              {publicUsers.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => {
-                    if (!acc.hasPassword) {
-                      void submitCredentials(acc.username, '');
-                    } else {
-                      setUsername(acc.username);
-                    }
-                  }}
-                  className="group flex flex-col items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 transition-colors hover:border-white/25 hover:bg-white/[0.07]"
-                >
-                  <UserAvatar
-                    name={acc.displayName}
-                    avatarUrl={acc.avatarUrl}
-                    size="lg"
-                    useAccent={false}
-                  />
-                  <div className="text-center">
-                    <div className="text-sm font-semibold text-white">{acc.displayName}</div>
-                    <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                      {acc.role === 'admin' && <Shield className="h-2.5 w-2.5" />}
-                      {formatRoleLabel(acc.role)}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-3 text-[11px] text-zinc-600">
-              <div className="h-px flex-1 bg-white/[0.08]" />
-              <span>or enter credentials</span>
-              <div className="h-px flex-1 bg-white/[0.08]" />
-            </div>
-          </>
-        )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <input

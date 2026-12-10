@@ -50,7 +50,7 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
 - **Web Player First:** Standard HTML5/HLS player backed by Jellyfin Direct Play + NVENC transcoding is primary. Do not reintroduce transparent WebView + native HWND MPV overlays.
 - **Audio & Subtitles:** Always default to original audio (no `preferredAudio` setting, no `Forced Only` sub mode). Unified anime-style subtitle rendering (clean text stroke/shadow, no dark box background). Auto-select full English dialogue subs, never Signs & Songs.
-- **Accounts:** Admin creates Jellyfin accounts inside Settings; users change their own password via Jellyfin's native `POST /Users/Password?userId=` endpoint, and Admins can reset Watcher passwords. No self-registration.
+- **Accounts:** Admin creates Jellyfin accounts inside Settings; users change their own password via Jellyfin's native `POST /Users/Password?userId=` endpoint, and Admins can reset Watcher passwords. No self-registration. The sign-in screen is username and password only: never list account names to signed-out visitors.
 - **AniList:** Uses OAuth PIN popup (`ANILIST_CLIENT_ID` in local `.env`) until the server URL is permanently fixed. When auto-sync is OFF, show the subtle top-center `AniListPromptPill` (`Mark as Completed`) at threshold.
 - **Trickplay Previews:** Jellyfin 10.10+ requires `Authorization: MediaBrowser Token="..."` header (NOT `?api_key=`) on `/Videos/:id/Trickplay/:width/:tile.jpg`. Use `Math.round` for nearest-frame lookup.
 

@@ -42,7 +42,6 @@ export default function App() {
   const { toasts, notify, dismiss } = useToasts();
   const {
     accounts,
-    publicUsers,
     currentUser,
     isAdmin,
     canViewAdmin,
@@ -212,7 +211,7 @@ export default function App() {
   }
 
   if (!currentUser) {
-    return <LoginScreen publicUsers={publicUsers} onLogin={handleLogin} />;
+    return <LoginScreen onLogin={handleLogin} />;
   }
 
   const detailBackdropUrl =

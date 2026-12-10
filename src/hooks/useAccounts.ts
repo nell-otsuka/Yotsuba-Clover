@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { authApi, PublicJellyfinUser } from '../api/authApi';
+import { authApi } from '../api/authApi';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { UserAccount, UserRole } from '../types';
 import { canViewAdminPages, formatRoleLabel } from '../utils/roles';
@@ -8,7 +8,6 @@ import { NotifyFn } from './useToasts';
 export function useAccounts(notify: NotifyFn) {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
-  const [publicUsers, setPublicUsers] = useState<PublicJellyfinUser[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -36,12 +35,8 @@ export function useAccounts(notify: NotifyFn) {
     let active = true;
     (async () => {
       try {
-        const [{ user }, pub] = await Promise.all([
-          authApi.getMe(),
-          authApi.getPublicUsers().catch(() => ({ users: [] })),
-        ]);
+        const { user } = await authApi.getMe();
         if (!active) return;
-        setPublicUsers(pub.users);
         setCurrentUser(user);
         if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
@@ -185,9 +180,6 @@ export function useAccounts(notify: NotifyFn) {
     try {
       const { user } = await authApi.updateUserRole(userId, role);
       setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
-      setPublicUsers((prev) =>
-        prev.map((p) => (p.id === user.id ? { ...p, role: user.role } : p))
-      );
       notify('Role Updated', `${user.displayName} is now ${formatRoleLabel(user.role)}`, 'success');
     } catch (err) {
       notify(
@@ -217,7 +209,6 @@ export function useAccounts(notify: NotifyFn) {
 
   return {
     accounts,
-    publicUsers,
     currentUser,
     isAdmin,
     canViewAdmin,
