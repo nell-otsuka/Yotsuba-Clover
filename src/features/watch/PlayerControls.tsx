@@ -41,6 +41,7 @@ interface PlayerControlsProps {
   autoSkipIntro: boolean;
   autoNext: boolean;
   theaterMode: boolean;
+  canToggleTheater?: boolean;
   isFullscreen: boolean;
   openMenu: PlayerPopoverId;
   onToggleMenu: (id: PlayerPopoverId) => void;
@@ -84,6 +85,7 @@ export function PlayerControls({
   autoSkipIntro,
   autoNext,
   theaterMode,
+  canToggleTheater = true,
   isFullscreen,
   openMenu,
   onToggleMenu,
@@ -254,17 +256,19 @@ export function PlayerControls({
             onFetchSubtitles={onFetchSubtitles}
           />
 
-          <button
-            onClick={onToggleTheater}
-            title={theaterMode ? 'Show Sidebar (T)' : 'Theater Mode (T)'}
-            className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white xl:flex"
-          >
-            {theaterMode ? (
-              <PanelRightOpen className="h-4 w-4" />
-            ) : (
-              <PanelRightClose className="h-4 w-4" />
-            )}
-          </button>
+          {canToggleTheater && !isFullscreen && (
+            <button
+              onClick={onToggleTheater}
+              title={theaterMode ? 'Show Sidebar (T)' : 'Theater Mode (T)'}
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white xl:flex"
+            >
+              {theaterMode ? (
+                <PanelRightOpen className="h-4 w-4" />
+              ) : (
+                <PanelRightClose className="h-4 w-4" />
+              )}
+            </button>
+          )}
 
           <button
             onClick={onToggleFullscreen}
