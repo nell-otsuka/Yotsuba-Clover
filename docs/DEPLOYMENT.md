@@ -1,6 +1,6 @@
 # Deployment
 
-Three ways to keep Mieru Stream running: Linux with systemd, Docker Compose, or Windows Task Scheduler. All of them need a `.env` file first:
+Four ways to keep Mieru Stream running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler). All except NixOS need a `.env` file first:
 
 ```bash
 git clone https://github.com/nell-otsuka/Mieru-Stream.git
@@ -9,6 +9,72 @@ cp .env.example .env    # Set JELLYFIN_URL and any optional services
 ```
 
 Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
+
+## NixOS
+
+**1.** Add Mieru Stream to your system `flake.nix`. Replace `my-computer` with the name you already use there:
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    mieru-stream.url = "github:nell-otsuka/Mieru-Stream";
+  };
+
+  outputs = { nixpkgs, mieru-stream, ... }: {
+    nixosConfigurations.my-computer = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        mieru-stream.nixosModules.default
+      ];
+    };
+  };
+}
+```
+
+**2.** Turn it on in `configuration.nix`:
+
+```nix
+services.mieru-stream = {
+  enable = true;
+  openFirewall = true; # Let other devices on your network open it
+};
+```
+
+**3.** Run `sudo nixos-rebuild switch`, open `http://<your computer>:5175` and sign in with your Jellyfin account.
+
+Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent are found automatically, including their API keys, when they are enabled in the same NixOS configuration. Only Jellyfin is required.
+
+**qBittorrent** needs one more step: in its web page, open Options -> WebUI and turn on "Bypass authentication for clients on localhost". If you already manage its settings with `services.qbittorrent.serverConfig`, set `Preferences.WebUI.LocalHostAuth = false` there instead.
+
+### Services in Docker or on another computer
+Enter their addresses yourself. All settings from [`.env.example`](../.env.example) work here:
+
+```nix
+services.mieru-stream = {
+  enable = true;
+  settings = {
+    JELLYFIN_URL = "http://192.168.1.20:8096";
+    SONARR_URL = "http://192.168.1.20:8989";
+    STORAGE_PATH = "/mnt/media"; # Folder for the free space display
+  };
+  environmentFile = "/etc/mieru-stream.env";
+};
+```
+
+API keys go in the `environmentFile`, because everything in `settings` can be read by all users of the computer. Create the file before rebuilding, and allow only root to read it (`sudo chmod 600 /etc/mieru-stream.env`):
+
+```
+SONARR_API_KEY=your-key
+```
+
+### Good to know
+- **Update:** `nix flake update mieru-stream`, then `sudo nixos-rebuild switch`.
+- **Logs:** `journalctl -u mieru-stream -f`
+- **Data:** accounts, sessions and the catalog are kept in `/var/lib/mieru-stream`.
+- **Other options:** `port` (default 5175), and `autoDiscover = false` to enter every address yourself.
+- **VPN status:** set `GLUETUN_URL` if you use Gluetun. The Switch VPN Node button needs Docker and is hidden.
+- **Without flakes:** add `"${fetchTarball "https://github.com/nell-otsuka/Mieru-Stream/archive/main.tar.gz"}/nix/module.nix"` to `imports` instead of step 1.
 
 ## Linux with systemd
 

@@ -120,7 +120,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api', unknownApiRoute);
 
   // Serve production frontend bundle if present
-  const distDir = path.resolve(process.cwd(), 'dist');
+  const distDir = path.resolve(import.meta.dirname, '..', 'dist');
   if (fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.use((req, res, next) => {

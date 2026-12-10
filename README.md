@@ -38,7 +38,7 @@ npm run build
 npm start               # Serves UI + API + WebSocket on http://0.0.0.0:5175
 ```
 
-To keep it running after a restart, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Linux (systemd), Docker Compose and Windows.
+To keep it running after a restart, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for NixOS, Linux (systemd), Docker Compose and Windows.
 
 ## Running in Dev Mode
 ```bash
