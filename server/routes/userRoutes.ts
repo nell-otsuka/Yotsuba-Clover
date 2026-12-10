@@ -244,8 +244,8 @@ export function createUserRoutes({
 
   // Admin: delete a Jellyfin user
   router.delete('/:userId', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    const userId = String(req.params.userId);
-    if (userId === req.session!.userId) {
+    const userId = normalizeUserId(String(req.params.userId));
+    if (userId === normalizeUserId(req.session!.userId)) {
       res.status(400).json({ error: 'Cannot delete the currently signed-in admin' });
       return;
     }

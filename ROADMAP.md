@@ -1,4 +1,4 @@
-# Mieru Stream — Phase 2 Implementation Roadmap
+# Mieru Stream - Phase 2 Implementation Roadmap
 
 Everything below was designed for Mieru Stream and wired to the live backend in Phase 2.
 
@@ -12,8 +12,8 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 ## 2. Accounts, Roles & Per-User Data
 - **Auth via Jellyfin (`POST /Users/AuthenticateByName`):** Real login/logout, passwords, and `IsAdministrator` role check.
 - **Role Permissions:**
-  - **Admin:** Full access — `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Download / Request, Free Disk Space, Cancel & Wipe, Replace Release, Switch VPN.
-  - **Member (Watchers Only):** `Anime`, `Movies`, `TV Shows`, `Schedule`, `Settings (Personal)` only. Watchers can browse & watch Installed titles, join Syncplay, set Accent Color/Avatar/Display Name, and link AniList — zero download, request, Discover, or server-management controls.
+  - **Admin:** Full access - `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Download / Request, Free Disk Space, Cancel & Wipe, Replace Release, Switch VPN.
+  - **Member (Watchers Only):** `Anime`, `Movies`, `TV Shows`, `Schedule`, `Settings (Personal)` only. Watchers can browse & watch Installed titles, join Syncplay, set Accent Color/Avatar/Display Name, and link AniList - zero download, request, Discover, or server-management controls.
 - **Per-User Profile Store (`data/users.json`, keyed by Jellyfin `userId`):**
   - Custom **Display Name** (independent from Jellyfin login `@username`)
   - **Avatar upload** → pushed natively to Jellyfin (`POST /Users/{id}/Images/Primary`)
@@ -53,7 +53,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 - **Per-User OAuth2 Login:** Each user links their own AniList account in **Settings → AniList Tracking**.
 - **Automatic Scrobbling:**
   - Maps Jellyfin/TMDB anime IDs → AniList Media IDs (via Jellyfin's AniList provider ID or Fribb/anime-lists ID map).
-  - When playback crosses the user's threshold (default `85%`), fires an AniList GraphQL `SaveMediaListEntry` mutation updating episode `progress` and `CURRENT`/`COMPLETED` status automatically — works for **both** the Integrated Web Player and External MPV.
+  - When playback crosses the user's threshold (default `85%`), fires an AniList GraphQL `SaveMediaListEntry` mutation updating episode `progress` and `CURRENT`/`COMPLETED` status automatically - works for **both** the Integrated Web Player and External MPV.
 
 ---
 
