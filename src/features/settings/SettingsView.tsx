@@ -37,7 +37,7 @@ const NAV_ITEMS: {
 }[] = [
   { id: 'profile', label: 'Profile & Appearance', icon: User },
   { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
-  { id: 'syncplay', label: 'Syncplay & External', icon: Users },
+  { id: 'syncplay', label: 'Syncplay', icon: Users },
   { id: 'anilist', label: 'AniList Tracking', icon: Link2 },
   { id: 'users', label: 'Users & Permissions', icon: Shield, adminOnly: true },
   { id: 'server', label: 'Server & Quality', icon: Server, adminOnly: true },

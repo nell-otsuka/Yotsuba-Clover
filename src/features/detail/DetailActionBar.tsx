@@ -17,6 +17,7 @@ import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
 import { clampDownloadPct, formatResumeCta } from '../../utils/format';
+import { isTauriRuntime } from '../../utils/tauriDesktop';
 
 interface DetailActionBarProps {
   item: MediaItem;
@@ -51,6 +52,8 @@ export function DetailActionBar({
 }: DetailActionBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const isDesktop = isTauriRuntime();
+  const hasMoreActions = isDesktop || isAdmin;
 
   useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
 
@@ -65,39 +68,44 @@ export function DetailActionBar({
           {formatResumeCta(item, isMultiSeason)}
         </button>
 
-        <div ref={moreRef} className="relative">
-          <button
-            onClick={() => setMoreOpen((v) => !v)}
-            aria-label="More actions"
-            className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
+        {hasMoreActions && (
+          <div ref={moreRef} className="relative">
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-label="More actions"
+              className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
 
-          <PopoverPanel
-            open={moreOpen}
-            className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-          >
-              <button
-                onClick={() => {
-                  onPlayMpv(item, item.resumeEpisode, item.resumeSeason);
-                  setMoreOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                Open in External MPV
-              </button>
-              <button
-                onClick={() => {
-                  onPlaySyncplay(item, item.resumeEpisode, item.resumeSeason);
-                  setMoreOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-              >
-                <Users className="h-3.5 w-3.5 text-zinc-400" />
-                Open in Syncplay.exe
-              </button>
+            <PopoverPanel
+              open={moreOpen}
+              className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            >
+              {isDesktop && (
+                <>
+                  <button
+                    onClick={() => {
+                      onPlayMpv(item, item.resumeEpisode, item.resumeSeason);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                    Open in External MPV
+                  </button>
+                  <button
+                    onClick={() => {
+                      onPlaySyncplay(item, item.resumeEpisode, item.resumeSeason);
+                      setMoreOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                  >
+                    <Users className="h-3.5 w-3.5 text-zinc-400" />
+                    Open in Syncplay.exe
+                  </button>
+                </>
+              )}
 
               {isAdmin && (
                 <>
@@ -134,8 +142,9 @@ export function DetailActionBar({
                   </button>
                 </>
               )}
-          </PopoverPanel>
-        </div>
+            </PopoverPanel>
+          </div>
+        )}
       </div>
     );
   }
