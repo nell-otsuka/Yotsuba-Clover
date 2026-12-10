@@ -15,6 +15,7 @@ export interface PlaybackSubtitleTrack {
   codec: string;
   label: string;
   isDefault: boolean;
+  isSignsOrForced?: boolean;
   vttUrl: string;
   assUrl: string;
 }
@@ -38,14 +39,29 @@ export interface PlaybackInfo {
 const DIRECT_VIDEO_CODECS = new Set(['h264', 'avc', 'hevc', 'h265', 'vp9', 'av1']);
 const DIRECT_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'flac', 'vorbis']);
 
+export function browserSupportsHevc(bitDepth = 8): boolean {
+  if (typeof window === 'undefined' || typeof MediaSource === 'undefined') return false;
+  const codec = bitDepth > 8 ? 'video/mp4; codecs="hvc1.2.4.L120.B0"' : 'video/mp4; codecs="hvc1.1.6.L93.B0"';
+  try {
+    return MediaSource.isTypeSupported(codec);
+  } catch {
+    return false;
+  }
+}
+
 export function canDirectPlayInBrowser(
   info: PlaybackInfo,
-  selectedAudioIndex?: number
+  selectedAudioIndex?: number,
+  hevcSupported = browserSupportsHevc(info.videoBitDepth || 8)
 ): boolean {
   const vCodec = (info.videoCodec || '').toLowerCase();
   if (!DIRECT_VIDEO_CODECS.has(vCodec)) return false;
   // Browsers cannot hardware-decode Hi10P (10-bit H.264)
   if ((vCodec === 'h264' || vCodec === 'avc') && (info.videoBitDepth || 8) > 8) {
+    return false;
+  }
+  // Only Direct Play HEVC if this browser's MSE actually supports HEVC (avoids infinite hang)
+  if ((vCodec === 'hevc' || vCodec === 'h265') && !hevcSupported) {
     return false;
   }
 
@@ -83,11 +99,15 @@ export function resolvePlayableJellyfinId(
   return item.jellyfinId || null;
 }
 
-export function buildHlsUrlWithAudio(hlsBaseUrl: string, audioIndex?: number): string {
-  if (audioIndex === undefined) return hlsBaseUrl;
+export function buildHlsUrlWithAudio(
+  hlsBaseUrl: string,
+  audioIndex?: number,
+  allowHevc = false
+): string {
   const [base, query = ''] = hlsBaseUrl.split('?');
   const params = new URLSearchParams(query);
-  params.set('audioStreamIndex', String(audioIndex));
+  if (audioIndex !== undefined) params.set('audioStreamIndex', String(audioIndex));
+  params.set('allowHevc', allowHevc ? '1' : '0');
   return `${base}?${params.toString()}`;
 }
 
@@ -116,14 +136,23 @@ export function pickPreferredSubtitleIndex(
     (t) => /^(en|eng)/i.test(t.language) || /english/i.test(t.label)
   );
   const pool = enTracks.length > 0 ? enTracks : tracks;
+  const isSigns = (t: PlaybackSubtitleTrack) =>
+    Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
+
   if (preference === 'forced') {
-    const forced = pool.find((t) => /forced|signs|songs/i.test(t.label));
+    const forced = pool.find(isSigns);
     return forced?.index ?? null;
   }
-  const ass = pool.find((t) => t.codec === 'ass' || t.codec === 'ssa');
+
+  // Always pick full dialogue English subtitles — never auto-select Signs & Songs
+  const fullDialogue = pool.filter((t) => !isSigns(t) && !/sdh/i.test(t.label));
+  const bestPool = fullDialogue.length > 0 ? fullDialogue : pool.filter((t) => !isSigns(t));
+  const finalPool = bestPool.length > 0 ? bestPool : pool;
+
+  const ass = finalPool.find((t) => t.codec === 'ass' || t.codec === 'ssa');
   if (ass) return ass.index;
-  const srt = pool.find((t) => t.codec === 'subrip' || t.codec === 'srt' || t.codec === 'vtt');
-  return srt?.index ?? pool[0]?.index ?? null;
+  const srt = finalPool.find((t) => t.codec === 'subrip' || t.codec === 'srt' || t.codec === 'vtt');
+  return srt?.index ?? finalPool[0]?.index ?? null;
 }
 
 export const playbackApi = {

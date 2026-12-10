@@ -13,6 +13,96 @@ interface PlaybackRoutesDeps {
 
 const TICKS_PER_SEC = 10_000_000;
 
+const BITMAP_SUB_CODECS = new Set([
+  'pgssub',
+  'hdmv_pgs_subtitle',
+  'dvdsub',
+  'dvd_subtitle',
+  'vobsub',
+  'dvbsub',
+]);
+
+const LANG_NAMES: Record<string, string> = {
+  en: 'English',
+  eng: 'English',
+  ja: 'Japanese',
+  jpn: 'Japanese',
+  fr: 'French',
+  fre: 'French',
+  fra: 'French',
+  de: 'German',
+  ger: 'German',
+  deu: 'German',
+  es: 'Spanish',
+  spa: 'Spanish',
+  it: 'Italian',
+  ita: 'Italian',
+  pt: 'Portuguese',
+  por: 'Portuguese',
+  ko: 'Korean',
+  kor: 'Korean',
+  zh: 'Chinese',
+  zho: 'Chinese',
+  chi: 'Chinese',
+  ru: 'Russian',
+  rus: 'Russian',
+};
+
+function formatLangName(code?: string): string {
+  if (!code) return 'Unknown';
+  const c = code.toLowerCase();
+  return LANG_NAMES[c] || code.toUpperCase();
+}
+
+function formatAudioLabel(s: {
+  Language?: string;
+  Codec?: string;
+  Channels?: number;
+  Title?: string;
+}): string {
+  const lang = formatLangName(s.Language);
+  const ch =
+    s.Channels === 6
+      ? '5.1'
+      : s.Channels === 8
+      ? '7.1'
+      : s.Channels === 2
+      ? '2.0'
+      : s.Channels
+      ? `${s.Channels}ch`
+      : '';
+  const codec = (s.Codec || '').toUpperCase();
+  const extra = [ch, codec].filter(Boolean).join(' ');
+  return extra ? `${lang} · ${extra}` : lang;
+}
+
+function formatSubtitleLabel(s: {
+  Language?: string;
+  Title?: string;
+  DisplayTitle?: string;
+  IsForced?: boolean;
+}): { label: string; isSignsOrForced: boolean } {
+  const lang = formatLangName(s.Language);
+  const rawTitle = (s.Title || s.DisplayTitle || '')
+    .replace(/\s*-\s*(Default|Forced|ASS|SSA|SUBRIP|SRT|VTT|PGSSUB|English|Japanese|French|German|Spanish)/gi, '')
+    .trim();
+  const isSignsOrForced =
+    Boolean(s.IsForced) || /signs|songs|forced|lyrics/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`);
+
+  if (!rawTitle || rawTitle.toLowerCase() === lang.toLowerCase() || /^english\s*subs?$/i.test(rawTitle)) {
+    return {
+      label: isSignsOrForced ? `${lang} · Signs & Songs` : lang,
+      isSignsOrForced,
+    };
+  }
+  const cleanTitle = rawTitle.replace(/^english\s*subs?\s*/i, '').trim();
+  const prefix = isSignsOrForced && !/signs|songs/i.test(cleanTitle) ? `${lang} · Signs — ` : `${lang} · `;
+  return {
+    label: cleanTitle ? `${prefix}${cleanTitle}` : lang,
+    isSignsOrForced,
+  };
+}
+
 export function createPlaybackRoutes({
   jellyfin,
   profiles,
@@ -27,9 +117,18 @@ export function createPlaybackRoutes({
     const baseUrl = jellyfin.getBaseUrl();
 
     try {
-      const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, itemId);
+      let jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, itemId);
+      // If called with a Series ID before episodes finished hydrating, resolve its first playable episode
+      if (jfItem.Type === 'Series') {
+        const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, itemId);
+        const firstEp = eps.find((e) => !e.UserData?.Played) || eps[0];
+        if (firstEp) {
+          jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, firstEp.Id);
+        }
+      }
+      const resolvedId = jfItem.Id;
       const source: JellyfinMediaSourceDto | undefined = jfItem.MediaSources?.[0];
-      const mediaSourceId = source?.Id || itemId;
+      const mediaSourceId = source?.Id || resolvedId;
       const streams = source?.MediaStreams || [];
 
       const videoStream = streams.find((s) => s.Type === 'Video');
@@ -43,27 +142,44 @@ export function createPlaybackRoutes({
           index: s.Index,
           language: s.Language || 'und',
           codec: (s.Codec || '').toLowerCase(),
-          label: s.DisplayTitle || `${(s.Language || 'Audio').toUpperCase()} (${s.Codec || ''})`,
+          label: formatAudioLabel(s),
           isDefault: Boolean(s.IsDefault),
         }));
 
-      const subtitleTracks = streams
+      const rawSubTracks = streams
         .filter((s) => s.Type === 'Subtitle')
-        .map((s) => ({
-          index: s.Index,
-          language: s.Language || 'und',
-          codec: (s.Codec || 'srt').toLowerCase(),
-          label: s.DisplayTitle || `${(s.Language || 'Sub').toUpperCase()} (${s.Codec || ''})`,
-          isDefault: Boolean(s.IsDefault),
-          vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
-          assUrl: `/api/playback/proxy/sub/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.ass`,
-        }));
+        .filter((s) => !BITMAP_SUB_CODECS.has((s.Codec || '').toLowerCase()))
+        .filter((s) => !/commentary|trivia/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`))
+        .map((s) => {
+          const { label, isSignsOrForced } = formatSubtitleLabel(s);
+          return {
+            index: s.Index,
+            language: s.Language || 'und',
+            codec: (s.Codec || 'srt').toLowerCase(),
+            label,
+            isDefault: Boolean(s.IsDefault),
+            isSignsOrForced,
+            vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
+            assUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.ass`,
+          };
+        });
+
+      // Rank Full English dialogue first, then English signs/songs, then other languages
+      const subtitleTracks = rawSubTracks.sort((a, b) => {
+        const rank = (t: (typeof rawSubTracks)[number]) => {
+          const isEn = /^(en|eng)/i.test(t.language);
+          if (isEn && !t.isSignsOrForced) return 0;
+          if (isEn && t.isSignsOrForced) return 1;
+          return 2;
+        };
+        return rank(a) - rank(b);
+      });
 
       // Optional Intro Skipper segment check (fails silently if plugin has no segment)
       let intro: { startSec: number; endSec: number } | null = null;
       try {
         const segRes = await fetch(
-          `${baseUrl}/MediaSegments/${encodeURIComponent(itemId)}?includeSegmentTypes=Intro`,
+          `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro`,
           {
             headers: {
               Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
@@ -97,7 +213,7 @@ export function createPlaybackRoutes({
         : 0;
 
       res.json({
-        itemId,
+        itemId: resolvedId,
         mediaSourceId,
         title: jfItem.Name,
         videoCodec,
@@ -105,8 +221,8 @@ export function createPlaybackRoutes({
         container,
         durationSec,
         resumeSec,
-        directUrl: `/api/playback/proxy/stream/${encodeURIComponent(itemId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
-        hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(itemId)}/master.m3u8?mediaSourceId=${encodeURIComponent(mediaSourceId)}&audioStreamIndex=${defaultAudioIdx}`,
+        directUrl: `/api/playback/proxy/stream/${encodeURIComponent(resolvedId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
+        hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(resolvedId)}/master.m3u8?mediaSourceId=${encodeURIComponent(mediaSourceId)}&audioStreamIndex=${defaultAudioIdx}`,
         audioTracks,
         subtitleTracks,
         intro,
@@ -153,7 +269,9 @@ export function createPlaybackRoutes({
       if (typeof v === 'string') params.set(k, v);
     }
     if (subPath === 'master.m3u8') {
-      params.set('VideoCodec', 'hevc,h264');
+      const allowHevc = params.get('allowHevc') === '1';
+      params.delete('allowHevc');
+      params.set('VideoCodec', allowHevc ? 'hevc,h264' : 'h264');
       params.set('AudioCodec', 'aac,mp3');
       params.set('TranscodingMaxAudioChannels', '2');
       params.set('SegmentContainer', 'mp4');
@@ -169,7 +287,11 @@ export function createPlaybackRoutes({
 
     const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${subPath}?${params.toString()}`;
     try {
-      const upstream = await fetch(upstreamUrl);
+      const upstream = await fetch(upstreamUrl, {
+        headers: {
+          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+        },
+      });
       res.status(upstream.status);
       const ct = upstream.headers.get('content-type');
       if (ct) res.setHeader('Content-Type', ct);
