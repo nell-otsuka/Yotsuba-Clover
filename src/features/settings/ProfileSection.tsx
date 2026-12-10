@@ -70,6 +70,7 @@ export function ProfileSection({
             <span className="text-xs font-medium text-zinc-300">Display Name</span>
             <input
               type="text"
+              autoComplete="off"
               value={currentUser.displayName}
               onChange={(e) =>
                 onUpdateProfile({

@@ -82,6 +82,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             <span className="text-xs font-medium text-zinc-300">MPV Executable Path</span>
             <input
               type="text"
+              autoComplete="off"
               value={currentUser.mpvPath}
               onChange={(e) => onUpdateUser(currentUser.id, { mpvPath: e.target.value })}
               placeholder="C:\Path\To\MPV\mpv.exe"
@@ -93,6 +94,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             <span className="text-xs font-medium text-zinc-300">Syncplay Executable Path</span>
             <input
               type="text"
+              autoComplete="off"
               value={currentUser.syncplayPath}
               onChange={(e) => onUpdateUser(currentUser.id, { syncplayPath: e.target.value })}
               placeholder="C:\Path\To\Syncplay\Syncplay.exe"

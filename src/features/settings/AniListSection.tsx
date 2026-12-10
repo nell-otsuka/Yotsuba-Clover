@@ -62,7 +62,11 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
       </div>
 
       {!currentUser.anilistConnected ? (
-        <form onSubmit={(e) => void handleConnect(e)} className="flex flex-col gap-2.5">
+        <form
+          onSubmit={(e) => void handleConnect(e)}
+          autoComplete="off"
+          className="flex flex-col gap-2.5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-zinc-300">OAuth2 Access Token</span>
             <a
@@ -78,6 +82,13 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <input
               type="password"
+              name="anilist-oauth-token"
+              autoComplete="new-password"
+              spellCheck={false}
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              data-form-type="other"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="Paste your AniList access token..."

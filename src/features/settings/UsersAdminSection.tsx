@@ -75,10 +75,15 @@ export function UsersAdminSection({
 
       <form
         onSubmit={handleSubmit}
+        autoComplete="off"
         className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
       >
         <input
           type="text"
+          name="new-watcher-username"
+          autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="Username"
@@ -86,6 +91,10 @@ export function UsersAdminSection({
         />
         <input
           type="password"
+          name="new-watcher-password"
+          autoComplete="new-password"
+          data-lpignore="true"
+          data-1p-ignore="true"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
@@ -93,6 +102,8 @@ export function UsersAdminSection({
         />
         <input
           type="text"
+          name="new-watcher-display-name"
+          autoComplete="off"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           placeholder="Display name (optional)"
