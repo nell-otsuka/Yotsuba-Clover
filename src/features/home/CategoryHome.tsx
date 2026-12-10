@@ -11,7 +11,6 @@ import {
 } from '../../utils/mediaFilters';
 import { ComingSoonCard } from './ComingSoonCard';
 import { ContinueWatchingCard } from './ContinueWatchingCard';
-import { GenreStrip } from './GenreStrip';
 import { HeroCarousel } from './HeroCarousel';
 
 interface CategoryHomeProps {
@@ -100,8 +99,6 @@ export function CategoryHome({
         onSwapTorrent={onSwapTorrent}
       />
 
-      <GenreStrip genres={genres} selected={selectedGenre} onSelect={setSelectedGenre} />
-
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_300px]">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -134,18 +131,39 @@ export function CategoryHome({
               ))}
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-zinc-500">Sort</span>
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as LibrarySortMode)}
-                className="rounded-xl border border-white/10 bg-[#0e0e13] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-white/25"
-              >
-                <option value="recent">Library Priority</option>
-                <option value="rating">Top Rated</option>
-                <option value="year">Newest Year</option>
-                <option value="title">A – Z</option>
-              </select>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              {genres.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-zinc-500">Genre</span>
+                  <select
+                    aria-label="Filter by genre"
+                    value={selectedGenre}
+                    onChange={(e) => setSelectedGenre(e.target.value)}
+                    className="rounded-xl border border-white/10 bg-[#0e0e13] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-white/25"
+                  >
+                    {genres.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <span className="text-zinc-500">Sort</span>
+                <select
+                  aria-label="Sort library"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as LibrarySortMode)}
+                  className="rounded-xl border border-white/10 bg-[#0e0e13] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-white/25"
+                >
+                  <option value="recent">Library Priority</option>
+                  <option value="rating">Top Rated</option>
+                  <option value="year">Newest Year</option>
+                  <option value="title">A – Z</option>
+                </select>
+              </div>
             </div>
           </div>
 
