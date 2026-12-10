@@ -387,9 +387,14 @@ export function createPlaybackRoutes({
       res.status(400).end();
       return;
     }
-    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/Trickplay/${width}/${tileIndex}.jpg?api_key=${encodeURIComponent(session.jellyfinToken)}`;
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/Trickplay/${width}/${tileIndex}.jpg`;
     try {
-      const upstream = await fetch(upstreamUrl, { signal: AbortSignal.timeout(8000) });
+      const upstream = await fetch(upstreamUrl, {
+        headers: {
+          Authorization: `MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0", Token="${session.jellyfinToken}"`,
+        },
+        signal: AbortSignal.timeout(8000),
+      });
       if (!upstream.ok) {
         res.status(upstream.status).end();
         return;
