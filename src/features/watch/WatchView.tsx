@@ -341,8 +341,8 @@ export function WatchView({
   }, [player.isPlaying, bumpControlsVisibility]);
 
   // Build real track options for PlayerMenus when playbackInfo is loaded
-  const subOptions: TrackOption[] | undefined = useMemo(() => {
-    if (!playbackInfo) return undefined;
+  const subOptions: TrackOption[] = useMemo(() => {
+    if (!playbackInfo || playbackInfo.subtitleTracks.length === 0) return [];
     return [
       ...playbackInfo.subtitleTracks.map((t) => ({
         id: String(t.index),
@@ -353,8 +353,8 @@ export function WatchView({
     ];
   }, [playbackInfo]);
 
-  const audioOptions: TrackOption[] | undefined = useMemo(() => {
-    if (!playbackInfo || playbackInfo.audioTracks.length === 0) return undefined;
+  const audioOptions: TrackOption[] = useMemo(() => {
+    if (!playbackInfo || playbackInfo.audioTracks.length === 0) return [];
     return playbackInfo.audioTracks.map((t) => ({
       id: String(t.index),
       label: t.label,
