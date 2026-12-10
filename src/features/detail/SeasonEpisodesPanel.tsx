@@ -130,9 +130,10 @@ export function SeasonEpisodesPanel({
           return (
             <div
               key={`${epSeason}-${ep.number}`}
+              role={ep.downloaded ? 'button' : undefined}
               onClick={() => ep.downloaded && onWatchEpisode(item, ep.number, epSeason)}
               className={`group flex items-center gap-3.5 rounded-xl border p-2.5 transition-all ${
-                ep.downloaded ? 'cursor-pointer' : 'opacity-70'
+                ep.downloaded ? '' : 'opacity-70'
               } ${
                 isResume
                   ? 'border-white/25 bg-white/[0.08]'

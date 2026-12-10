@@ -66,8 +66,9 @@ export function ScheduleView({
               className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-all hover:border-white/15 sm:flex-row sm:items-center"
             >
               <div
+                role={media ? 'button' : undefined}
                 onClick={() => media && onOpenItem(media)}
-                className="flex cursor-pointer items-center gap-4"
+                className="flex items-center gap-4"
               >
                 <img
                   src={ev.poster}

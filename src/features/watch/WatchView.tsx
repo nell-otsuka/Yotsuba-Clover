@@ -604,12 +604,13 @@ export function WatchView({
           {/* Compact Info + Lights Off / Prev-Next Bar */}
           <div className="glass-panel relative z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <img
-                src={item.poster}
-                alt={item.title}
+              <button
+                type="button"
                 onClick={onBackToDetail}
-                className="h-12 w-8 shrink-0 cursor-pointer rounded-md border border-white/10 object-cover"
-              />
+                className="shrink-0 overflow-hidden rounded-md border border-white/10"
+              >
+                <img src={item.poster} alt={item.title} className="h-12 w-8 object-cover" />
+              </button>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <button
