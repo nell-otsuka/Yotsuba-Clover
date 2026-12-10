@@ -28,6 +28,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
           </div>
           {(
             [
+              { key: 'seekThumbnails', label: 'Show preview thumbnails on seek bar' },
               { key: 'autoPlay', label: 'Autoplay videos on open' },
               { key: 'autoSkipIntro', label: 'Auto-skip anime openings & intros' },
               { key: 'autoNext', label: 'Auto-advance to next episode' },

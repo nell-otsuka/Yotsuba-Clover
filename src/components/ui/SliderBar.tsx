@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 
 interface SliderBarProps {
   valuePct: number;
@@ -6,6 +6,8 @@ interface SliderBarProps {
   highlightRanges?: { startPct: number; widthPct: number }[];
   onChangePct: (pct: number) => void;
   formatTooltip?: (pct: number) => string;
+  renderTooltip?: (pct: number) => ReactNode;
+  tooltipHalfWidthPx?: number;
   ariaLabel: string;
   size?: 'sm' | 'md';
   className?: string;
@@ -17,6 +19,8 @@ export function SliderBar({
   highlightRanges,
   onChangePct,
   formatTooltip,
+  renderTooltip,
+  tooltipHalfWidthPx = 28,
   ariaLabel,
   size = 'md',
   className = 'w-full',
@@ -32,6 +36,12 @@ export function SliderBar({
 
   const clamped = Math.max(0, Math.min(100, valuePct));
   const thumbCls = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
+
+  const trackWidth = trackRef.current?.clientWidth || 0;
+  const edgePadPct =
+    trackWidth > 0 ? Math.min(48, (tooltipHalfWidthPx / trackWidth) * 100) : 0;
+  const tooltipLeftPct =
+    hoverPct !== null ? Math.max(edgePadPct, Math.min(100 - edgePadPct, hoverPct)) : 0;
 
   return (
     <div
@@ -51,19 +61,29 @@ export function SliderBar({
       }}
       onPointerMove={(e) => {
         const pct = computePct(e.clientX);
-        if (formatTooltip) setHoverPct(pct);
+        if (formatTooltip || renderTooltip) setHoverPct(pct);
         if (e.buttons === 1) onChangePct(pct);
       }}
       onPointerLeave={() => setHoverPct(null)}
       className={`group/slider relative flex h-5 items-center select-none ${className}`}
     >
-      {formatTooltip && hoverPct !== null && (
+      {hoverPct !== null && renderTooltip ? (
         <div
-          className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-[#111117] px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
-          style={{ left: `${hoverPct}%` }}
+          className="pointer-events-none absolute bottom-7 -translate-x-1/2"
+          style={{ left: `${tooltipLeftPct}%` }}
         >
-          {formatTooltip(hoverPct)}
+          {renderTooltip(hoverPct)}
         </div>
+      ) : (
+        formatTooltip &&
+        hoverPct !== null && (
+          <div
+            className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-[#111117] px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
+            style={{ left: `${tooltipLeftPct}%` }}
+          >
+            {formatTooltip(hoverPct)}
+          </div>
+        )
       )}
 
       <div className="relative h-1 w-full rounded-full bg-white/25 transition-all group-hover/slider:h-1.5">

@@ -216,6 +216,39 @@ export function createPlaybackRoutes({
       const intro = segIntro ?? chapterSegs.intro;
       const outro = segOutro ?? chapterSegs.outro;
 
+      // Extract Jellyfin Trickplay sprite metadata if available for seekbar hover previews
+      let trickplay: {
+        width: number;
+        height: number;
+        tileWidth: number;
+        tileHeight: number;
+        thumbnailCount: number;
+        intervalMs: number;
+        tileBaseUrl: string;
+      } | null = null;
+      const tpMap =
+        jfItem.Trickplay?.[mediaSourceId] ||
+        (jfItem.Trickplay ? Object.values(jfItem.Trickplay)[0] : undefined);
+      if (tpMap) {
+        const widths = Object.keys(tpMap)
+          .map(Number)
+          .filter((w) => Number.isFinite(w) && w > 0)
+          .sort((a, b) => a - b);
+        const chosenWidth = widths.find((w) => w >= 300) ?? widths[widths.length - 1];
+        const tp = chosenWidth ? tpMap[String(chosenWidth)] : undefined;
+        if (tp && tp.Width > 0 && tp.Height > 0 && tp.ThumbnailCount > 0 && tp.Interval > 0) {
+          trickplay = {
+            width: tp.Width,
+            height: tp.Height,
+            tileWidth: tp.TileWidth || 10,
+            tileHeight: tp.TileHeight || 10,
+            thumbnailCount: tp.ThumbnailCount,
+            intervalMs: tp.Interval,
+            tileBaseUrl: `/api/playback/proxy/trickplay/${encodeURIComponent(resolvedId)}/${tp.Width}`,
+          };
+        }
+      }
+
       res.json({
         itemId: resolvedId,
         mediaSourceId,
@@ -231,6 +264,7 @@ export function createPlaybackRoutes({
         subtitleTracks,
         intro,
         outro,
+        trickplay,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load playback info';
@@ -342,6 +376,32 @@ export function createPlaybackRoutes({
       }
     }
   );
+
+  // Proxy Jellyfin Trickplay sprite sheet JPEGs for seekbar hover previews
+  router.get('/proxy/trickplay/:itemId/:width/:tileIndex.jpg', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const itemId = String(req.params.itemId);
+    const width = Number(req.params.width);
+    const tileIndex = Number(req.params.tileIndex);
+    if (!Number.isFinite(width) || !Number.isFinite(tileIndex) || tileIndex < 0) {
+      res.status(400).end();
+      return;
+    }
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/Trickplay/${width}/${tileIndex}.jpg?api_key=${encodeURIComponent(session.jellyfinToken)}`;
+    try {
+      const upstream = await fetch(upstreamUrl, { signal: AbortSignal.timeout(8000) });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.send(buf);
+    } catch {
+      res.status(502).end();
+    }
+  });
 
   // Report live playback progress to Jellyfin (keeps Continue Watching & Watched synced)
   router.post('/progress', requireAuth, async (req: AuthenticatedRequest, res) => {

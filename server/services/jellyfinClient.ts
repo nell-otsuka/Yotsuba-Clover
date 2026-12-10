@@ -65,6 +65,20 @@ export interface JellyfinItemDto {
   People?: JellyfinPersonDto[];
   MediaSources?: JellyfinMediaSourceDto[];
   Chapters?: { StartPositionTicks?: number; Name?: string }[];
+  Trickplay?: Record<
+    string,
+    Record<
+      string,
+      {
+        Width: number;
+        Height: number;
+        TileWidth: number;
+        TileHeight: number;
+        ThumbnailCount: number;
+        Interval: number;
+      }
+    >
+  >;
   ParentIndexNumber?: number;
   IndexNumber?: number;
   SeriesId?: string;

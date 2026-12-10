@@ -20,6 +20,16 @@ export interface PlaybackSubtitleTrack {
   assUrl: string;
 }
 
+export interface PlaybackTrickplay {
+  width: number;
+  height: number;
+  tileWidth: number;
+  tileHeight: number;
+  thumbnailCount: number;
+  intervalMs: number;
+  tileBaseUrl: string;
+}
+
 export interface PlaybackInfo {
   itemId: string;
   mediaSourceId: string;
@@ -35,6 +45,7 @@ export interface PlaybackInfo {
   subtitleTracks: PlaybackSubtitleTrack[];
   intro: { startSec: number; endSec: number } | null;
   outro: { startSec: number; endSec: number } | null;
+  trickplay: PlaybackTrickplay | null;
 }
 
 const DIRECT_VIDEO_CODECS = new Set(['h264', 'avc', 'hevc', 'h265', 'vp9', 'av1']);
