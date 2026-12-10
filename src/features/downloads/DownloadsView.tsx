@@ -9,13 +9,21 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { MediaItem } from '../../types';
+import { MediaItem, ServiceHealth } from '../../types';
 import { clampDownloadPct } from '../../utils/format';
+
+const VPN_ICON_STYLES: Record<ServiceHealth['status'], string> = {
+  healthy: 'text-emerald-400',
+  warning: 'text-amber-400',
+  unknown: 'text-zinc-500',
+};
 
 interface DownloadsViewProps {
   isAdmin: boolean;
   items: MediaItem[];
   vpnNode: string;
+  vpnStatus: ServiceHealth['status'];
+  canSwitchVpn: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onSwapTorrent: (item: MediaItem) => void;
@@ -29,6 +37,8 @@ export function DownloadsView({
   isAdmin,
   items,
   vpnNode,
+  vpnStatus,
+  canSwitchVpn,
   onOpenItem,
   onWatchItem,
   onSwapTorrent,
@@ -70,10 +80,10 @@ export function DownloadsView({
               VPN Tunnel (Killswitch)
             </div>
             <div className="mt-1 flex items-center gap-2 font-display text-lg font-bold text-white">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              <ShieldCheck className={`h-4 w-4 ${VPN_ICON_STYLES[vpnStatus]}`} />
               {vpnNode}
             </div>
-            {isAdmin && (
+            {isAdmin && canSwitchVpn && (
               <button
                 onClick={onSwitchVpn}
                 className="mt-1 text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-white hover:underline"

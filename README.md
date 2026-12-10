@@ -6,7 +6,7 @@ Obsidian-minimal all-in-one homeserver media streaming & management client for J
 - **Per-Category Libraries:** Dedicated homepages for **Anime** (Series & Movies unified), **Movies**, and **TV Shows** with hybrid **Installed** (live Jellyfin) and **Not Installed (`0 MB`)** shared server catalog browsing.
 - **Integrated Cinema Player:** Built-in `hls.js` + Direct Play web player with Theater Mode, custom seek/volume controls, keyboard shortcuts (`Space`, `M`, `T`, `F`, `←`/`→`), multi-season episode switching, real audio/subtitle tracks, Intro Skipper support, live Jellyfin progress sync, and native WebSocket ↔ TCP/TLS Syncplay bridge. The desktop app can also open videos in MPV or Syncplay on your own computer.
 - **Multi-User Roles:** Jellyfin-backed **Admin**, view-only **Moderator**, and **Watcher** roles that Admins can switch in Settings, custom display names, avatars synced to Jellyfin, per-user **Accent Colors**, playback preferences, and automatic **AniList** GraphQL scrobbling.
-- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (qBittorrent + Sonarr/Radarr auto-swap, release picker, full Cancel & Wipe, per-season Download/Free Space), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, real `C:` drive stats, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
+- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (qBittorrent + Sonarr/Radarr auto-swap, release picker, full Cancel & Wipe, per-season Download/Free Space), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, live disk space, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
 
 ## Architecture
 ```text
@@ -37,6 +37,8 @@ npm install
 npm run build
 npm start               # Serves UI + API + WebSocket on http://0.0.0.0:5175
 ```
+
+To keep it running after a restart, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Linux (systemd), Docker Compose and Windows.
 
 ## Running in Dev Mode
 ```bash

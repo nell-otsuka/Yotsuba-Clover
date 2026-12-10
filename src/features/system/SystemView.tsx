@@ -2,6 +2,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  CircleHelp,
   ExternalLink,
   FolderSync,
   HardDrive,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { MediaItem, ServiceHealth } from '../../types';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
+import { resolveServiceHref } from '../../utils/serviceLink';
 
 const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
@@ -20,6 +22,7 @@ const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
 
 interface SystemViewProps {
   isAdmin: boolean;
+  canSwitchVpn: boolean;
   services: ServiceHealth[];
   freeSpaceGB: number;
   totalSpaceGB: number;
@@ -31,27 +34,9 @@ interface SystemViewProps {
   onOpenItem: (item: MediaItem) => void;
 }
 
-function resolveServiceHref(rawUrl?: string): string | null {
-  if (!rawUrl) return null;
-  try {
-    const parsed = new URL(rawUrl);
-    if (
-      typeof window !== 'undefined' &&
-      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
-      window.location.hostname &&
-      window.location.hostname !== '127.0.0.1' &&
-      window.location.hostname !== 'localhost'
-    ) {
-      parsed.hostname = window.location.hostname;
-    }
-    return parsed.toString();
-  } catch {
-    return rawUrl;
-  }
-}
-
 export function SystemView({
   isAdmin,
+  canSwitchVpn,
   services,
   freeSpaceGB,
   totalSpaceGB,
@@ -85,13 +70,15 @@ export function SystemView({
 
         {isAdmin && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              onClick={onSwitchVpn}
-              className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Switch VPN Node
-            </button>
+            {canSwitchVpn && (
+              <button
+                onClick={onSwitchVpn}
+                className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Switch VPN Node
+              </button>
+            )}
             <button
               onClick={onScanJellyfin}
               className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200"
@@ -179,7 +166,7 @@ export function SystemView({
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {services.map((svc) => {
-          const href = isAdmin ? resolveServiceHref(svc.url) : null;
+          const href = isAdmin ? resolveServiceHref(svc.url, window.location.hostname) : null;
           return (
             <div
               key={svc.id}
@@ -204,6 +191,8 @@ export function SystemView({
                 </div>
                 {svc.status === 'healthy' ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : svc.status === 'unknown' ? (
+                  <CircleHelp className="h-4 w-4 shrink-0 text-zinc-500" />
                 ) : (
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
                 )}

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDockerUnreachable } from './dockerAccess.js';
 
 export interface ServiceApiKeys {
   seerr: string;
@@ -21,28 +22,10 @@ export function extractYamlApiKey(yaml: string): string {
   return match ? match[1].trim() : '';
 }
 
-function readLocalOrDocker(localPath: string, container: string, containerPath: string): string {
-  try {
-    if (fs.existsSync(localPath)) {
-      return fs.readFileSync(localPath, 'utf8');
-    }
-  } catch {
-    // Fallback to docker exec
-  }
-  try {
-    return execFileSync('docker', ['exec', container, 'cat', containerPath], {
-      encoding: 'utf8',
-      timeout: 5000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return '';
-  }
-}
-
 export class ServiceKeyLoader {
   private cache: ServiceApiKeys | null = null;
   private loadedAt = 0;
+  private dockerReachable = true;
 
   constructor(
     private readonly homeserverRoot: string,
@@ -53,19 +36,44 @@ export class ServiceKeyLoader {
     return `${this.dockerComposeProject}-${service}-1`;
   }
 
+  private readLocalOrDocker(localPath: string, service: string, containerPath: string): string {
+    try {
+      if (fs.existsSync(localPath)) return fs.readFileSync(localPath, 'utf8');
+    } catch {
+      // Fall back to the container
+    }
+    if (!this.dockerReachable) return '';
+    try {
+      return execFileSync('docker', ['exec', this.container(service), 'cat', containerPath], {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      // Each call blocks the server, so one timeout or refusal skips the remaining lookups
+      const timedOut = (err as NodeJS.ErrnoException).code === 'ETIMEDOUT';
+      if (timedOut || isDockerUnreachable(err)) this.dockerReachable = false;
+      return '';
+    }
+  }
+
   getKeys(forceRefresh = false): ServiceApiKeys {
     const now = Date.now();
     if (this.cache && !forceRefresh && now - this.loadedAt < 300_000) {
       return this.cache;
     }
+    this.dockerReachable = true;
 
-    const seerrRaw = readLocalOrDocker(
-      path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json'),
-      this.container('seerr'),
-      '/app/config/settings.json'
-    );
     let seerrKey = process.env.SEERR_API_KEY || '';
     let jellyfinKey = process.env.JELLYFIN_API_KEY || '';
+    const seerrRaw =
+      seerrKey && jellyfinKey
+        ? ''
+        : this.readLocalOrDocker(
+            path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json'),
+            'seerr',
+            '/app/config/settings.json'
+          );
     if (seerrRaw) {
       try {
         const parsed = JSON.parse(seerrRaw) as {
@@ -82,9 +90,9 @@ export class ServiceKeyLoader {
     const sonarrKey =
       process.env.SONARR_API_KEY ||
       extractXmlApiKey(
-        readLocalOrDocker(
+        this.readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'sonarr', 'config.xml'),
-          this.container('sonarr'),
+          'sonarr',
           '/config/config.xml'
         )
       );
@@ -92,9 +100,9 @@ export class ServiceKeyLoader {
     const radarrKey =
       process.env.RADARR_API_KEY ||
       extractXmlApiKey(
-        readLocalOrDocker(
+        this.readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'radarr', 'config.xml'),
-          this.container('radarr'),
+          'radarr',
           '/config/config.xml'
         )
       );
@@ -102,9 +110,9 @@ export class ServiceKeyLoader {
     const prowlarrKey =
       process.env.PROWLARR_API_KEY ||
       extractXmlApiKey(
-        readLocalOrDocker(
+        this.readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'prowlarr', 'config.xml'),
-          this.container('prowlarr'),
+          'prowlarr',
           '/config/config.xml'
         )
       );
@@ -112,9 +120,9 @@ export class ServiceKeyLoader {
     const bazarrKey =
       process.env.BAZARR_API_KEY ||
       extractYamlApiKey(
-        readLocalOrDocker(
+        this.readLocalOrDocker(
           path.join(this.homeserverRoot, 'config', 'bazarr', 'config', 'config.yaml'),
-          this.container('bazarr'),
+          'bazarr',
           '/config/config/config.yaml'
         )
       );

@@ -1,0 +1,58 @@
+# Copy to docker-compose.yml, adjust the lines marked CHANGE, then run:
+#   docker compose up -d --build
+# See docs/DEPLOYMENT.md for details.
+
+services:
+  mieru-stream:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "5175:5175"
+    env_file: .env # API keys and DOCKER_COMPOSE_PROJECT
+    environment:
+      # Inside a container, 127.0.0.1 is the container itself, so use the service names
+      JELLYFIN_URL: http://jellyfin:8096
+      SEERR_URL: http://seerr:5055
+      SONARR_URL: http://sonarr:8989
+      RADARR_URL: http://radarr:7878
+      PROWLARR_URL: http://prowlarr:9696
+      BAZARR_URL: http://bazarr:6767
+      QBIT_URL: http://gluetun:8080 # qBittorrent shares the network of Gluetun
+      GLUETUN_URL: http://gluetun:8000
+      # DOCKER_HOST: tcp://docker-proxy:2375 # Uncomment only together with docker-proxy below
+      HOST: 0.0.0.0
+      PORT: 5175
+      MIERU_DATA_DIR: /data
+      HOMESERVER_ROOT: /homeserver
+      STORAGE_PATH: /media
+    volumes:
+      - mieru-data:/data
+      - /path/to/media:/media:ro # CHANGE: used for the free space display
+    networks:
+      - media
+      - docker-proxy
+
+  # Optional: enables the Switch VPN Node button without giving Mieru Stream the Docker socket.
+  # Uncomment DOCKER_HOST above, then run: docker compose --profile vpn-switch up -d --build
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    profiles: [vpn-switch]
+    restart: unless-stopped
+    environment:
+      ALLOW_RESTARTS: 1 # Restart, stop and kill containers
+      POST: 1 # Needed for ALLOW_RESTARTS
+      CONTAINERS: 0 # Keep at 0: together with POST it allows full control of the host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-proxy
+
+volumes:
+  mieru-data:
+
+networks:
+  media:
+    external: true
+    name: homeserver_default # CHANGE: the network of your media stack (docker network ls)
+  docker-proxy:
+    internal: true

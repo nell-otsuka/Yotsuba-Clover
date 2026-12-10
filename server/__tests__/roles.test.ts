@@ -16,6 +16,7 @@ import { ArrClient } from '../services/arrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { SystemService } from '../services/systemService.js';
+import { VpnService } from '../services/vpnService.js';
 import { CatalogStore } from '../store/catalogStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -134,8 +135,8 @@ describe('role permissions', () => {
     } as unknown as ArrClient;
     const system = {
       getStatus: async () => ({ services: [] }),
-      switchVpnNode: mutation,
     } as unknown as SystemService;
+    const vpn = { switchNode: mutation } as unknown as VpnService;
 
     const guards = createAuthMiddleware(sessions, profiles);
     const app = express();
@@ -148,7 +149,7 @@ describe('role permissions', () => {
       '/api/downloads',
       createDownloadsRoutes({ arr, catalog: new CatalogStore(dir), ...guards })
     );
-    app.use('/api/system', createSystemRoutes({ system, jellyfin, arr, ...guards }));
+    app.use('/api/system', createSystemRoutes({ system, vpn, jellyfin, arr, ...guards }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

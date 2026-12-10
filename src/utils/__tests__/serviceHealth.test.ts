@@ -21,6 +21,15 @@ describe('summarizeServices', () => {
     expect(summarizeServices(services('warning')).label).toBe('0 / 1 Containers Healthy');
   });
 
+  it('leaves out services that could not be checked', () => {
+    expect(summarizeServices(services('healthy', 'unknown'))).toEqual({
+      tone: 'healthy',
+      label: 'All 1 Containers Healthy',
+    });
+    expect(summarizeServices(services('warning', 'unknown')).label).toBe('0 / 1 Containers Healthy');
+    expect(summarizeServices(services('unknown')).tone).toBe('checking');
+  });
+
   it('does not claim anything before the first check', () => {
     expect(summarizeServices([]).tone).toBe('checking');
   });

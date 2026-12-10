@@ -22,6 +22,7 @@ export interface LiveQueueItem {
 export interface LiveSystemStatus {
   services: ServiceHealth[];
   vpnNode: string;
+  canSwitchVpn: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
   allHealthy: boolean;

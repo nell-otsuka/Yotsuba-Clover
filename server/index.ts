@@ -23,6 +23,7 @@ import { SeerrClient } from './services/seerrClient.js';
 import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
 import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { SystemService } from './services/systemService.js';
+import { VpnService } from './services/vpnService.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
@@ -49,11 +50,14 @@ export function createApp(config: ServerConfig) {
     qbit,
     seerr
   );
+  const vpn = new VpnService({
+    dockerComposeProject: config.dockerComposeProject,
+    gluetunUrl: config.gluetunUrl,
+    gluetunApiKey: config.gluetunApiKey,
+  });
   const system = new SystemService(
     {
-      homeserverRoot: config.homeserverRoot,
       storagePath: config.storagePath,
-      dockerComposeProject: config.dockerComposeProject,
       seerrUrl: config.seerrUrl,
       qbitUrl: config.qbitUrl,
       sonarrUrl: config.sonarrUrl,
@@ -64,7 +68,8 @@ export function createApp(config: ServerConfig) {
     jellyfin,
     seerr,
     qbit,
-    keyLoader
+    keyLoader,
+    vpn
   );
 
   const sessions = new SessionStore(config.dataDir);
@@ -98,7 +103,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use(
     '/api/system',
-    createSystemRoutes({ system, jellyfin, arr, requireAdmin, requireAdminOrMod })
+    createSystemRoutes({ system, vpn, jellyfin, arr, requireAdmin, requireAdminOrMod })
   );
   app.use(
     '/api/anilist',
@@ -136,4 +141,9 @@ if (isMain) {
     console.log(`[mieru-server] listening on http://${config.host}:${config.port}`);
     console.log(`[mieru-server] Jellyfin upstream: ${config.jellyfinUrl}`);
   });
+
+  // Containers run this as the main process, which ignores stop signals unless they are handled
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => process.exit(0));
+  }
 }

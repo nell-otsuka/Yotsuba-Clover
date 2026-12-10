@@ -12,6 +12,7 @@ export function useSystemState(
   const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [services, setServices] = useState<ServiceHealth[]>([]);
   const [vpnNode, setVpnNode] = useState('ProtonVPN');
+  const [canSwitchVpn, setCanSwitchVpn] = useState(true);
   const [freeSpaceGB, setFreeSpaceGB] = useState(0);
   const [totalSpaceGB, setTotalSpaceGB] = useState(500);
 
@@ -21,6 +22,7 @@ export function useSystemState(
       const status = await systemApi.getStatus();
       setServices(status.services);
       setVpnNode(status.vpnNode);
+      setCanSwitchVpn(status.canSwitchVpn);
       setFreeSpaceGB(status.freeSpaceGB);
       setTotalSpaceGB(status.totalSpaceGB);
     } catch {
@@ -35,7 +37,9 @@ export function useSystemState(
     return () => clearInterval(timer);
   }, [canViewAdmin, refreshSystem]);
 
-  const allHealthy = useMemo(() => services.every((s) => s.status === 'healthy'), [services]);
+  const allHealthy = useMemo(() => services.every((s) => s.status !== 'warning'), [services]);
+
+  const vpnStatus = services.find((s) => s.id === 'gluetun')?.status ?? 'unknown';
 
   const adjustFreeSpace = useCallback((deltaGB: number) => {
     setFreeSpaceGB((gb) => Math.max(0, Number((gb + deltaGB).toFixed(1))));
@@ -53,7 +57,7 @@ export function useSystemState(
       .catch((err) => {
         notify(
           'VPN Switch Failed',
-          err instanceof Error ? err.message : 'Check Docker Desktop status',
+          err instanceof Error ? err.message : 'Check that Docker is running',
           'warning'
         );
       });
@@ -97,6 +101,8 @@ export function useSystemState(
   return {
     services,
     vpnNode,
+    vpnStatus,
+    canSwitchVpn,
     freeSpaceGB,
     totalSpaceGB,
     allHealthy,
