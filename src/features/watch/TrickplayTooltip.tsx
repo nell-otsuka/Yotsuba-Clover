@@ -15,7 +15,7 @@ export function TrickplayTooltip({
 }: TrickplayTooltipProps) {
   const thumbIndex = Math.min(
     Math.max(0, trickplay.thumbnailCount - 1),
-    Math.max(0, Math.floor((timeSec * 1000) / Math.max(1000, trickplay.intervalMs)))
+    Math.max(0, Math.round((timeSec * 1000) / Math.max(1000, trickplay.intervalMs)))
   );
 
   const perTile = Math.max(1, trickplay.tileWidth * trickplay.tileHeight);

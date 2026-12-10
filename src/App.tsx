@@ -39,7 +39,9 @@ export default function App() {
     updateMyProfile,
     uploadAvatar,
     removeAvatar,
+    changeMyPassword,
     createUser,
+    resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
 
@@ -392,7 +394,9 @@ export default function App() {
               onUpdateProfile={(patch) => void updateMyProfile(patch)}
               onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
               onRemoveAvatar={() => void removeAvatar()}
+              onChangePassword={changeMyPassword}
               onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
+              onResetUserPassword={resetUserPassword}
               onDeleteUser={(id) => void deleteUser(id)}
               onNotify={notify}
             />

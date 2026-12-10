@@ -24,7 +24,9 @@ interface SettingsViewProps {
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
   onRemoveAvatar: () => void;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   onAddUser: (username: string, password: string, displayName?: string) => void;
+  onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
   onNotify: NotifyFn;
 }
@@ -50,7 +52,9 @@ export function SettingsView({
   onUpdateProfile,
   onUploadAvatar,
   onRemoveAvatar,
+  onChangePassword,
   onAddUser,
+  onResetUserPassword,
   onDeleteUser,
   onNotify,
 }: SettingsViewProps) {
@@ -123,6 +127,7 @@ export function SettingsView({
             onUpdateProfile={onUpdateProfile}
             onUploadAvatar={onUploadAvatar}
             onRemoveAvatar={onRemoveAvatar}
+            onChangePassword={onChangePassword}
           />
         )}
         {activeSection === 'playback' && (
@@ -148,6 +153,7 @@ export function SettingsView({
           <UsersAdminSection
             accounts={accounts}
             onAddUser={onAddUser}
+            onResetPassword={onResetUserPassword}
             onDeleteUser={onDeleteUser}
           />
         )}

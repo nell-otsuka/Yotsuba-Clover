@@ -4,12 +4,14 @@ import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
 import { AccentId, CategoryTab, UserAccount } from '../../types';
+import { PasswordCard } from './PasswordCard';
 
 interface ProfileSectionProps {
   currentUser: UserAccount;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
   onRemoveAvatar: () => void;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
 }
 
 export function ProfileSection({
@@ -17,6 +19,7 @@ export function ProfileSection({
   onUpdateProfile,
   onUploadAvatar,
   onRemoveAvatar,
+  onChangePassword,
 }: ProfileSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -170,6 +173,8 @@ export function ProfileSection({
           />
         </div>
       </section>
+
+      <PasswordCard onChangePassword={onChangePassword} />
     </>
   );
 }

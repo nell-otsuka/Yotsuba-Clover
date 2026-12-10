@@ -44,12 +44,24 @@ export const authApi = {
       method: 'DELETE',
     }),
 
+  changeMyPassword: (currentPassword: string, newPassword: string) =>
+    apiFetch<{ ok: boolean }>('/api/users/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   listUsers: () => apiFetch<{ users: UserAccount[] }>('/api/users'),
 
   createUser: (username: string, password: string, displayName?: string) =>
     apiFetch<{ user: UserAccount }>('/api/users', {
       method: 'POST',
       body: JSON.stringify({ username, password, displayName }),
+    }),
+
+  resetUserPassword: (userId: string, newPassword: string) =>
+    apiFetch<{ ok: boolean }>(`/api/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
     }),
 
   deleteUser: (userId: string) =>
