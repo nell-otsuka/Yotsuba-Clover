@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest feature commit on `main`: `c16cf7d` (PR #58) | Desktop release: `v0.2.0` | Tests: `64/64` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: system health fix (#53) | Desktop release: `v0.2.0` | Tests: `72/72` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
 - No work in progress and no open decisions. The live server runs the latest app code.
@@ -21,6 +21,9 @@
 - **PR #58 (#55):** The first download dropped from 1,036 kB to 338 kB, and desktop `v0.2.0` is published.
   - `src/utils/lazyView.ts` loads Watch, Settings, Discover, Downloads and System on demand. `src/App.tsx` preloads them after sign-in so opening them stays instant.
   - If a page file is missing after an update, the app refreshes once, then `src/components/ui/ViewBoundary.tsx` offers a Reload button.
+- **#53:** The System badge shows the real count, in amber when a service has a problem (`src/utils/serviceHealth.ts`).
+  - The app no longer starts from sample services marked healthy.
+  - A failed VPN check now counts as a problem (`server/services/systemService.ts`). Before, it was reported as active. Switch VPN Node waits up to about 20 seconds for the tunnel to return and reports a failure if it does not.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -36,8 +39,7 @@
 
 ## Next Up (Tracked in GitHub Issues)
 1. **#52 - Linux server portability, systemd guide, and optional Dockerfile.** Audit `systemService.ts` and `serviceKeyLoader.ts` for Windows assumptions (`fs.statfsSync`), degrade cleanly without Docker socket, add `systemd` + optional `Dockerfile` / `docker-socket-proxy` docs, plus Windows auto-start instructions.
-2. **#53 - Fix SystemView health badge.** Derive healthy count/status from `services` in `src/features/system/SystemView.tsx` instead of always displaying all healthy.
-3. **#54 - Persist Server & Quality defaults or remove placeholder UI.** `src/features/settings/ServerAdminSection.tsx` currently keeps local state only.
+2. **#54 - Persist Server & Quality defaults or remove placeholder UI.** `src/features/settings/ServerAdminSection.tsx` currently keeps local state only.
 
 ## Small Verification / Cleanup Items
 - Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.

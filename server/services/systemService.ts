@@ -43,6 +43,15 @@ async function probeHttp(
   }
 }
 
+const VPN_DOWN = {
+  ok: false,
+  label: 'VPN Offline',
+  detail: 'No VPN connection confirmed',
+};
+
+const VPN_RECONNECT_ATTEMPTS = 10;
+const VPN_RECONNECT_DELAY_MS = 2000;
+
 async function queryGluetunPublicIp(dockerComposeProject: string): Promise<{
   ok: boolean;
   label: string;
@@ -65,20 +74,17 @@ async function queryGluetunPublicIp(dockerComposeProject: string): Promise<{
       country?: string;
       city?: string;
     };
+    if (!data.public_ip) return VPN_DOWN;
     const city = data.city || data.country || 'ProtonVPN';
     const country = data.country ? `, ${data.country}` : '';
     const label = data.city && data.country ? `${data.city}, ${data.country}` : city;
     return {
-      ok: Boolean(data.public_ip),
+      ok: true,
       label,
-      detail: `${city}${country} · ${data.public_ip || 'WireGuard active'} · Killswitch On`,
+      detail: `${city}${country} · ${data.public_ip} · Killswitch On`,
     };
   } catch {
-    return {
-      ok: true,
-      label: 'ProtonVPN (Active)',
-      detail: 'WireGuard tunnel running via Gluetun container',
-    };
+    return VPN_DOWN;
   }
 }
 
@@ -152,7 +158,7 @@ export class SystemService {
         role: 'ProtonVPN WireGuard',
         status: vpn.ok ? 'healthy' : 'warning',
         detail: vpn.detail,
-        metric: 'WireGuard',
+        metric: vpn.ok ? 'WireGuard' : 'Offline',
       },
       {
         id: 'qbit',
@@ -232,7 +238,12 @@ export class SystemService {
       ['compose', '-f', composePath, 'restart', 'gluetun', 'qbittorrent'],
       { timeout: 60_000 }
     );
-    const vpn = await queryGluetunPublicIp(this.opts.dockerComposeProject);
-    return { vpnNode: vpn.label };
+    // The tunnel takes a few seconds to come back after the restart
+    for (let attempt = 0; attempt < VPN_RECONNECT_ATTEMPTS; attempt++) {
+      const vpn = await queryGluetunPublicIp(this.opts.dockerComposeProject);
+      if (vpn.ok) return { vpnNode: vpn.label };
+      await new Promise((resolve) => setTimeout(resolve, VPN_RECONNECT_DELAY_MS));
+    }
+    throw new Error('The VPN has not reconnected yet');
   }
 }

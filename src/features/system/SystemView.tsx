@@ -10,6 +10,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { MediaItem, ServiceHealth } from '../../types';
+import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
+
+const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
+  checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
+  healthy: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
+  warning: 'border-amber-400/25 bg-amber-500/10 text-amber-300',
+};
 
 interface SystemViewProps {
   isAdmin: boolean;
@@ -55,6 +62,8 @@ export function SystemView({
   onFreeSpace,
   onOpenItem,
 }: SystemViewProps) {
+  const health = summarizeServices(services);
+  const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
   const usedGB = Math.max(0, totalSpaceGB - freeSpaceGB);
   const usedPct = Math.min(99, Math.round((usedGB / Math.max(1, totalSpaceGB)) * 100));
   const totalMediaGB = readyItems.reduce((sum, i) => sum + (i.sizeGB || 0), 0);
@@ -67,9 +76,11 @@ export function SystemView({
   return (
     <div className="flex flex-col gap-6 pb-14">
       <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
-          <Activity className="h-3.5 w-3.5" />
-          All {services.length} Containers Healthy
+        <div
+          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${HEALTH_BADGE_STYLES[health.tone]}`}
+        >
+          <HealthIcon className="h-3.5 w-3.5" />
+          {health.label}
         </div>
 
         {isAdmin && (
