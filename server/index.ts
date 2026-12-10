@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { loadConfig, ServerConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
+import { ensureBody, handleRequestError, unknownApiRoute } from './middleware/requestSafety.js';
 import { createAniListRoutes } from './routes/anilistRoutes.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createDiscoverRoutes } from './routes/discoverRoutes.js';
@@ -31,6 +32,7 @@ import { UserProfileStore } from './store/userProfileStore.js';
 export function createApp(config: ServerConfig) {
   const app = express();
   app.use(express.json({ limit: '8mb' }));
+  app.use(ensureBody);
   app.use(cookieParser());
 
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
@@ -115,6 +117,8 @@ export function createApp(config: ServerConfig) {
     })
   );
 
+  app.use('/api', unknownApiRoute);
+
   // Serve production frontend bundle if present
   const distDir = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distDir)) {
@@ -124,6 +128,8 @@ export function createApp(config: ServerConfig) {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  app.use(handleRequestError);
 
   return { app, sessions };
 }

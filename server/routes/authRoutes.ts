@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
+import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -25,16 +25,27 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       sessions.updateUserAdminFlag(session.userId, Boolean(jfUser.Policy?.IsAdministrator));
       res.json({ user: profiles.hydrate(jfUser) });
-    } catch {
-      sessions.revoke(sid);
-      res.clearCookie(SESSION_COOKIE);
-      res.json({ user: null });
+    } catch (err) {
+      if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
+        sessions.revoke(sid);
+        res.clearCookie(SESSION_COOKIE);
+        res.json({ user: null });
+        return;
+      }
+      // Jellyfin is restarting or busy, which is no reason to sign anyone out
+      res.json({
+        user: profiles.hydrate({
+          Id: session.userId,
+          Name: session.username,
+          Policy: { IsAdministrator: session.isAdmin },
+        }),
+      });
     }
   });
 
   router.post('/login', async (req, res) => {
-    const { username, password = '' } = req.body as { username?: string; password?: string };
-    if (!username?.trim()) {
+    const { username, password = '' } = req.body as { username?: unknown; password?: unknown };
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim()) {
       res.status(400).json({ error: 'Username is required' });
       return;
     }
@@ -65,7 +76,9 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
 
   router.post('/logout', (req, res) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const session = sessions.get(sid);
     sessions.revoke(sid);
+    if (session) void jellyfin.signOut(session.jellyfinToken).catch(() => {});
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.json({ ok: true });
   });

@@ -20,9 +20,13 @@ export interface QbitTransferInfoDto {
 export class QbitClient {
   constructor(private readonly baseUrl: string) {}
 
+  private request(path: string, init: RequestInit = {}): Promise<Response> {
+    return fetch(`${this.baseUrl}${path}`, { signal: AbortSignal.timeout(10_000), ...init });
+  }
+
   async getTorrents(): Promise<QbitTorrentDto[]> {
     try {
-      const res = await fetch(`${this.baseUrl}/api/v2/torrents/info?filter=all`);
+      const res = await this.request('/api/v2/torrents/info?filter=all');
       if (!res.ok) return [];
       return (await res.json()) as QbitTorrentDto[];
     } catch {
@@ -32,7 +36,7 @@ export class QbitClient {
 
   async getTransferInfo(): Promise<QbitTransferInfoDto | null> {
     try {
-      const res = await fetch(`${this.baseUrl}/api/v2/transfer/info`);
+      const res = await this.request('/api/v2/transfer/info');
       if (!res.ok) return null;
       return (await res.json()) as QbitTransferInfoDto;
     } catch {
@@ -47,7 +51,7 @@ export class QbitClient {
       hashes: unique.join('|'),
       deleteFiles: deleteFiles ? 'true' : 'false',
     });
-    const res = await fetch(`${this.baseUrl}/api/v2/torrents/delete`, {
+    const res = await this.request('/api/v2/torrents/delete', {
       method: 'POST',
       body: form,
     });
@@ -58,7 +62,7 @@ export class QbitClient {
 
   async ping(): Promise<{ ok: boolean; version?: string }> {
     try {
-      const res = await fetch(`${this.baseUrl}/api/v2/app/version`);
+      const res = await this.request('/api/v2/app/version');
       if (!res.ok) return { ok: false };
       return { ok: true, version: (await res.text()).trim() };
     } catch {

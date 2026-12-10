@@ -48,6 +48,20 @@ interface ProwlarrIndexerRecord {
   fields?: { name: string; value?: unknown }[];
 }
 
+interface ArrSearchBody {
+  seriesId?: number;
+  movieIds?: number[];
+}
+
+interface ArrSearchCommand {
+  name: string;
+  status: string;
+  body?: ArrSearchBody;
+}
+
+/** Searches usually take a few seconds. Some run for minutes, and nobody should wait that long. */
+const SEARCH_WAIT_MS = 15_000;
+
 export interface LiveScheduleEventDto {
   id: string;
   mediaId: string;
@@ -57,7 +71,7 @@ export interface LiveScheduleEventDto {
   title: string;
   category: CategoryTab;
   subtitle: string;
-  dateLabel: string;
+  airDate: string;
   countdown: string;
   poster: string;
   monitored: boolean;
@@ -371,6 +385,37 @@ export class ArrClient {
     }
   }
 
+  /** The queue lags behind by up to a minute, while the history lists every grab right away. */
+  private async getGrabbedHashes(historyUrl: string, apiKey: string): Promise<string[]> {
+    const records = await this.reqJson<{ eventType?: string; downloadId?: string }[]>(
+      historyUrl,
+      apiKey
+    ).catch(() => []);
+    return records.flatMap((r) => (r.eventType === 'grabbed' && r.downloadId ? [r.downloadId] : []));
+  }
+
+  /** A search that is still running can grab a release after the wipe, so give it time to finish. */
+  private async waitForSearches(
+    baseUrl: string,
+    apiKey: string,
+    isSameTitle: (body: ArrSearchBody) => boolean
+  ): Promise<void> {
+    const deadline = Date.now() + SEARCH_WAIT_MS;
+    while (Date.now() < deadline) {
+      const commands = await this.reqJson<ArrSearchCommand[]>(`${baseUrl}/api/v3/command`, apiKey).catch(
+        () => []
+      );
+      const running = commands.some(
+        (c) =>
+          /Search$/.test(c.name) &&
+          (c.status === 'queued' || c.status === 'started') &&
+          isSameTitle(c.body ?? {})
+      );
+      if (!running) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+
   async cancelAndWipe(opts: {
     tmdbId: number;
     format: string;
@@ -388,6 +433,15 @@ export class ArrClient {
       ).catch(() => []);
       const movie = movies.find((m) => m.tmdbId === opts.tmdbId);
       if (movie) {
+        await this.waitForSearches(this.urls.radarr, keys.radarr, (b) =>
+          Boolean(b.movieIds?.includes(movie.id))
+        );
+        hashesToDelete.push(
+          ...(await this.getGrabbedHashes(
+            `${this.urls.radarr}/api/v3/history/movie?movieId=${movie.id}`,
+            keys.radarr
+          ))
+        );
         const q = await this.reqJson<{ records?: ArrQueueRecord[] }>(
           `${this.urls.radarr}/api/v3/queue?pageSize=200`,
           keys.radarr
@@ -417,6 +471,13 @@ export class ArrClient {
         (s) => s.tmdbId === opts.tmdbId || s.title.toLowerCase() === opts.title.toLowerCase()
       );
       if (series) {
+        await this.waitForSearches(this.urls.sonarr, keys.sonarr, (b) => b.seriesId === series.id);
+        hashesToDelete.push(
+          ...(await this.getGrabbedHashes(
+            `${this.urls.sonarr}/api/v3/history/series?seriesId=${series.id}`,
+            keys.sonarr
+          ))
+        );
         const q = await this.reqJson<{ records?: ArrQueueRecord[] }>(
           `${this.urls.sonarr}/api/v3/queue?pageSize=500`,
           keys.sonarr
@@ -594,10 +655,7 @@ export class ArrClient {
         title: ep.series?.title || 'Upcoming Series',
         category: isAnime ? 'anime' : 'tv',
         subtitle: `S${ep.seasonNumber} · E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
-        dateLabel: new Date(airIso).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
+        airDate: airIso,
         countdown: formatCountdownLabel(airIso),
         poster,
         monitored: ep.monitored,
@@ -617,10 +675,7 @@ export class ArrClient {
         title: mv.title,
         category: isAnime ? 'anime' : 'movies',
         subtitle: mv.digitalRelease ? 'Digital Release' : 'Theatrical Release',
-        dateLabel: new Date(airIso).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
+        airDate: airIso,
         countdown: formatCountdownLabel(airIso),
         poster,
         monitored: mv.monitored,

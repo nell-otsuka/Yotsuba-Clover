@@ -1,4 +1,4 @@
-import { MediaItem, ReleaseCandidate, ScheduleEvent } from '../types';
+import { MediaItem, ReleaseCandidate } from '../types';
 
 export const INITIAL_MEDIA: MediaItem[] = [
   {
@@ -3732,61 +3732,3 @@ export const MOCK_RELEASES: Record<'anime' | 'movie', ReleaseCandidate[]> = {
     }
   ]
 };
-
-export const MOCK_SCHEDULE: ScheduleEvent[] = [
-  {
-    "id": "sc1",
-    "mediaId": "frieren",
-    "title": "Frieren: Beyond Journey's End",
-    "category": "anime",
-    "subtitle": "S02E01 · New Season Premiere",
-    "dateLabel": "Fri, Dec 12 · 17:00",
-    "countdown": "In 2d 20h",
-    "poster": "https://image.tmdb.org/t/p/w500/dqZENchTd7lp5zht7BdlqM7RBhD.jpg",
-    "monitored": true
-  },
-  {
-    "id": "sc2",
-    "mediaId": "dandadan",
-    "title": "DAN DA DAN",
-    "category": "anime",
-    "subtitle": "S01E11 · First Love",
-    "dateLabel": "Thu, Dec 11 · 18:00",
-    "countdown": "In 1d 21h",
-    "poster": "https://image.tmdb.org/t/p/w500/6qfZAOEUFIrbUH3JvePclx1nXzz.jpg",
-    "monitored": true
-  },
-  {
-    "id": "sc3",
-    "mediaId": "severance",
-    "title": "Severance",
-    "category": "tv",
-    "subtitle": "S02E05 · Trojan's Horse",
-    "dateLabel": "Fri, Dec 12 · 03:00",
-    "countdown": "In 2d 6h",
-    "poster": "https://image.tmdb.org/t/p/w500/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
-    "monitored": true
-  },
-  {
-    "id": "sc4",
-    "mediaId": "dune2",
-    "title": "Dune: Part Two (Director's Cut)",
-    "category": "movies",
-    "subtitle": "Digital Release",
-    "dateLabel": "Mon, Dec 15",
-    "countdown": "In 5d",
-    "poster": "https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
-    "monitored": false
-  },
-  {
-    "id": "sc5",
-    "mediaId": "yurucamp",
-    "title": "Laid-Back Camp",
-    "category": "anime",
-    "subtitle": "Special OVA · Winter Camp",
-    "dateLabel": "Sun, Dec 21 · 16:00",
-    "countdown": "In 11d",
-    "poster": "https://image.tmdb.org/t/p/w500/m6R8gI3brohD6izeVCXFmuGeV2m.jpg",
-    "monitored": false
-  }
-];

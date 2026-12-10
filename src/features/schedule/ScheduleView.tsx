@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, BellOff, Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
+import { formatAirDate } from '../../utils/format';
 
 interface ScheduleViewProps {
   events: ScheduleEvent[];
@@ -84,7 +85,7 @@ export function ScheduleView({
                       <Clock className="h-3 w-3 text-zinc-400" />
                       {ev.countdown}
                     </span>
-                    <span className="text-zinc-500">· {ev.dateLabel}</span>
+                    <span className="text-zinc-500">· {formatAirDate(ev)}</span>
                   </div>
                   <h3 className="mt-1 font-display text-sm font-bold text-white hover:underline">
                     {ev.title}

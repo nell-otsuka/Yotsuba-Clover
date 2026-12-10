@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: user deletion check and cleanup | Desktop release: `v0.2.0` | Tests: `104/104` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: server resilience | Desktop release: `v0.2.0` | Tests: `135/135` Vitest, `5/5` desktop (`cargo test`)
 
 ## Current State
 - No work in progress and no open decisions. The live server runs the latest app code.
@@ -36,6 +36,13 @@
   - The VPN shield on the Downloads page follows the real VPN status. Before, it was always green.
   - CI builds the image and checks that it starts.
 - **Cleanup:** Admins cannot delete their own account whichever way the id is written (`server/routes/userRoutes.ts`), and the last long dashes are gone from the repository.
+- **Server resilience:** Windows and Linux were compared side by side on the same real services, then both were attacked with broken input, dying services, sudden kills and load.
+  - Crashes fixed: damaged cookies and broken messages on the Syncplay connection (`server/services/syncplayBridge.ts`), and Jellyfin stopping in the middle of a converted video (`server/routes/playbackRoutes.ts`).
+  - Security fixed: a forged session cookie such as `__proto__` was accepted on some pages (`server/store/sessionStore.ts`), the viewer's Jellyfin token reached the browser in playlists, and error pages showed internal file paths (`server/middleware/requestSafety.ts`).
+  - Nobody is signed out when Jellyfin restarts, or when the same person signs in on a second device. Every sign-in has its own Jellyfin device id.
+  - Saved files are written in one step and damaged ones are kept as `*.damaged` (`server/store/jsonFile.ts`).
+  - Cancel & Wipe waits up to 15 seconds for a running search of that title and also removes releases that are not in the queue yet (`server/services/arrClient.ts`).
+  - Schedule dates use the viewer's time zone instead of the server's (`formatAirDate` in `src/utils/format.ts`).
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -53,6 +60,7 @@
 - The GitHub issue list is empty. Pick from the cleanup items below or `ROADMAP.md`.
 
 ## Small Verification / Cleanup Items
-- Try the Linux guide on a real Linux host with a real media stack. So far it was only checked in containers with mock services.
+- Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
+- Searching releases for a whole anime season can take over 5 minutes, because Sonarr searches every episode under every title. The app waits without showing progress.
 - Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only, and the Linux app has not been opened by hand.

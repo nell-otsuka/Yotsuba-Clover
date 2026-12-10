@@ -85,7 +85,8 @@ export interface ScheduleEvent {
   title: string;
   category: CategoryTab;
   subtitle: string;
-  dateLabel: string;
+  source: string;
+  airDate: string;
   countdown: string;
   poster: string;
   monitored: boolean;

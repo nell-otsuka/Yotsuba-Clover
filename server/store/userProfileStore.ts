@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { HydratedUser, JellyfinUserDto, UserProfilePrefs, UserRole } from '../types.js';
+import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 interface ProfileDefaults {
   syncplayServer: string;
@@ -19,21 +19,14 @@ export class UserProfileStore {
   }
 
   private load() {
-    try {
-      if (fs.existsSync(this.filePath)) {
-        const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
-        if (parsed && typeof parsed === 'object') {
-          this.cache = parsed as Record<string, Partial<UserProfilePrefs>>;
-        }
-      }
-    } catch {
-      this.cache = {};
+    const saved = readJsonFile(this.filePath);
+    if (saved && typeof saved === 'object') {
+      this.cache = saved as Record<string, Partial<UserProfilePrefs>>;
     }
   }
 
   private save() {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    fs.writeFileSync(this.filePath, JSON.stringify(this.cache, null, 2), 'utf8');
+    writeJsonFile(this.filePath, this.cache);
   }
 
   getPrefs(userId: string): UserProfilePrefs {

@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAirDate,
   clampDownloadPct,
   formatEpisodeCode,
   formatHeroBadge,
   formatTime,
 } from '../format';
+
+describe('formatAirDate', () => {
+  it('shows episodes on the day they air for the viewer', () => {
+    const episode = { source: 'sonarr', airDate: '2026-12-10T23:30:00Z' };
+    expect(formatAirDate(episode, 'UTC')).toBe('Dec 10');
+    expect(formatAirDate(episode, 'Asia/Tokyo')).toBe('Dec 11');
+  });
+
+  it('keeps the release day of movies in every time zone', () => {
+    const movie = { source: 'radarr', airDate: '2026-12-10T00:00:00Z' };
+    expect(formatAirDate(movie, 'America/New_York')).toBe('Dec 10');
+  });
+});
 
 describe('format utilities', () => {
   it('formats seconds into MM:SS and HH:MM:SS cleanly', () => {

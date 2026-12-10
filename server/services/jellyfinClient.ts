@@ -1,7 +1,18 @@
+import crypto from 'node:crypto';
+
 import { JellyfinUserDto } from '../types.js';
 
-const CLIENT_HEADER_BASE =
-  'MediaBrowser Client="Mieru Stream", Device="Web", DeviceId="mieru-stream-server", Version="0.2.0"';
+const CLIENT_HEADER = 'MediaBrowser Client="Mieru Stream", Device="Web", Version="0.2.0"';
+const REQUEST_TIMEOUT_MS = 30_000;
+
+export class JellyfinError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+  }
+}
 
 export interface JellyfinAuthResult {
   AccessToken: string;
@@ -96,8 +107,13 @@ export interface JellyfinItemDto {
 export class JellyfinClient {
   constructor(private readonly baseUrl: string) {}
 
-  private authHeader(token?: string): string {
-    return token ? `${CLIENT_HEADER_BASE}, Token="${token}"` : CLIENT_HEADER_BASE;
+  /** Without a DeviceId, Jellyfin uses the one that belongs to the token. */
+  authHeader(token?: string): string {
+    return token ? `${CLIENT_HEADER}, Token="${token}"` : CLIENT_HEADER;
+  }
+
+  private request(url: string, init: RequestInit = {}): Promise<Response> {
+    return fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...init });
   }
 
   getBaseUrl(): string {
@@ -106,7 +122,7 @@ export class JellyfinClient {
 
   async getPublicUsers(): Promise<JellyfinUserDto[]> {
     try {
-      const res = await fetch(`${this.baseUrl}/Users/Public`, {
+      const res = await this.request(`${this.baseUrl}/Users/Public`, {
         headers: { Authorization: this.authHeader() },
         signal: AbortSignal.timeout(5000),
       });
@@ -118,11 +134,12 @@ export class JellyfinClient {
   }
 
   async authenticateByName(username: string, password: string): Promise<JellyfinAuthResult> {
-    const res = await fetch(`${this.baseUrl}/Users/AuthenticateByName`, {
+    const res = await this.request(`${this.baseUrl}/Users/AuthenticateByName`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: this.authHeader(),
+        // Jellyfin keeps one sign-in per device, so a shared id would sign out the user's other browsers
+        Authorization: `${CLIENT_HEADER}, DeviceId="mieru-${crypto.randomUUID()}"`,
       },
       body: JSON.stringify({ Username: username, Pw: password }),
     });
@@ -136,17 +153,25 @@ export class JellyfinClient {
     return (await res.json()) as JellyfinAuthResult;
   }
 
+  /** Ends the Jellyfin sign-in that belongs to this token. */
+  async signOut(token: string): Promise<void> {
+    await this.request(`${this.baseUrl}/Sessions/Logout`, {
+      method: 'POST',
+      headers: { Authorization: this.authHeader(token) },
+    });
+  }
+
   async getUser(userId: string, token: string): Promise<JellyfinUserDto> {
-    const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
+    const res = await this.request(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
       headers: { Authorization: this.authHeader(token) },
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) throw new Error(`Failed to fetch user (${res.status})`);
+    if (!res.ok) throw new JellyfinError(`Failed to fetch user (${res.status})`, res.status);
     return (await res.json()) as JellyfinUserDto;
   }
 
   async listUsers(adminToken: string): Promise<JellyfinUserDto[]> {
-    const res = await fetch(`${this.baseUrl}/Users`, {
+    const res = await this.request(`${this.baseUrl}/Users`, {
       headers: { Authorization: this.authHeader(adminToken) },
     });
     if (!res.ok) throw new Error(`Failed to list users (${res.status})`);
@@ -158,7 +183,7 @@ export class JellyfinClient {
     name: string,
     password: string
   ): Promise<JellyfinUserDto> {
-    const res = await fetch(`${this.baseUrl}/Users/New`, {
+    const res = await this.request(`${this.baseUrl}/Users/New`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -196,7 +221,7 @@ export class JellyfinClient {
     const keys = Object.keys(changes) as (keyof typeof changes)[];
     if (keys.every((key) => Boolean(user.Policy?.[key]) === changes[key])) return user;
 
-    const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(user.Id)}/Policy`, {
+    const res = await this.request(`${this.baseUrl}/Users/${encodeURIComponent(user.Id)}/Policy`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -209,7 +234,7 @@ export class JellyfinClient {
   }
 
   async deleteUser(adminToken: string, userId: string): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
+    const res = await this.request(`${this.baseUrl}/Users/${encodeURIComponent(userId)}`, {
       method: 'DELETE',
       headers: { Authorization: this.authHeader(adminToken) },
     });
@@ -222,7 +247,7 @@ export class JellyfinClient {
     currentPassword: string,
     newPassword: string
   ): Promise<void> {
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/Password?userId=${encodeURIComponent(userId)}`,
       {
         method: 'POST',
@@ -256,7 +281,7 @@ export class JellyfinClient {
       Authorization: this.authHeader(adminToken),
     };
 
-    const resetRes = await fetch(url, {
+    const resetRes = await this.request(url, {
       method: 'POST',
       headers,
       body: JSON.stringify({ ResetPassword: true }),
@@ -266,7 +291,7 @@ export class JellyfinClient {
     }
 
     if (newPassword) {
-      const setRes = await fetch(url, {
+      const setRes = await this.request(url, {
         method: 'POST',
         headers,
         body: JSON.stringify({ CurrentPw: '', NewPw: newPassword }),
@@ -283,7 +308,7 @@ export class JellyfinClient {
     base64Data: string,
     contentType: string
   ): Promise<void> {
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Images/Primary`,
       {
         method: 'POST',
@@ -298,7 +323,7 @@ export class JellyfinClient {
   }
 
   async deleteAvatar(userId: string, token: string): Promise<void> {
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Images/Primary`,
       {
         method: 'DELETE',
@@ -311,13 +336,13 @@ export class JellyfinClient {
   }
 
   async fetchAvatarStream(userId: string): Promise<Response> {
-    return fetch(
+    return this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Images/Primary?maxWidth=256&quality=90`
     );
   }
 
   async getUserViews(userId: string, token: string): Promise<JellyfinViewDto[]> {
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Views`,
       { headers: { Authorization: this.authHeader(token) } }
     );
@@ -339,7 +364,7 @@ export class JellyfinClient {
       SortBy: 'DateCreated,SortName',
       SortOrder: 'Descending',
     });
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
@@ -349,7 +374,7 @@ export class JellyfinClient {
   }
 
   async getItem(userId: string, token: string, itemId: string): Promise<JellyfinItemDto> {
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
@@ -366,7 +391,7 @@ export class JellyfinClient {
       UserId: userId,
       Fields: 'Overview,MediaSources,PremiereDate',
     });
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Shows/${encodeURIComponent(seriesId)}/Episodes?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
@@ -381,7 +406,7 @@ export class JellyfinClient {
       MediaTypes: 'Video',
       Fields: 'Overview,MediaSources',
     });
-    const res = await fetch(
+    const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/Resume?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
@@ -392,13 +417,13 @@ export class JellyfinClient {
 
   async fetchItemImage(itemId: string, imageType: string, maxWidth = 800): Promise<Response> {
     const safeType = ['Primary', 'Backdrop', 'Thumb'].includes(imageType) ? imageType : 'Primary';
-    return fetch(
+    return this.request(
       `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${safeType}?maxWidth=${maxWidth}&quality=90`
     );
   }
 
   async refreshLibrary(token: string): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/Library/Refresh`, {
+    const res = await this.request(`${this.baseUrl}/Library/Refresh`, {
       method: 'POST',
       headers: { Authorization: this.authHeader(token) },
     });
@@ -407,7 +432,7 @@ export class JellyfinClient {
 
   async ping(): Promise<boolean> {
     try {
-      const res = await fetch(`${this.baseUrl}/System/Ping`, {
+      const res = await this.request(`${this.baseUrl}/System/Ping`, {
         signal: AbortSignal.timeout(4000),
       });
       return res.ok;
