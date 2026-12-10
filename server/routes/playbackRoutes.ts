@@ -407,7 +407,6 @@ export function createPlaybackRoutes({
         streamUrl,
         title: title || 'Mieru Stream',
         startSec: Number(startSec || 0),
-        preferOriginalAudio: prefs.preferredAudio === 'original',
       });
       res.json({ ok: true });
     } catch (err) {

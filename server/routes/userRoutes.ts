@@ -16,7 +16,6 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'accent',
   'defaultTab',
   'defaultPlayer',
-  'preferredAudio',
   'preferredSubs',
   'autoPlay',
   'autoSkipIntro',

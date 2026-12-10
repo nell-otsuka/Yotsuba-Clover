@@ -19,13 +19,13 @@ describe('playbackApi helpers', () => {
     expect(url).toContain('audioStreamIndex=2');
   });
 
-  it('selects Japanese audio for anime when original audio is preferred', () => {
+  it('always selects Japanese original audio for anime and default track otherwise', () => {
     const tracks: PlaybackAudioTrack[] = [
       { index: 1, language: 'eng', label: 'English 5.1', isDefault: true },
       { index: 2, language: 'jpn', label: 'Japanese 2.0', isDefault: false },
     ];
-    expect(pickPreferredAudioIndex(tracks, 'original', true)).toBe(2);
-    expect(pickPreferredAudioIndex(tracks, 'english', true)).toBe(1);
+    expect(pickPreferredAudioIndex(tracks, true)).toBe(2);
+    expect(pickPreferredAudioIndex(tracks, false)).toBe(1);
   });
 
   it('skips Signs & Songs and picks full English dialogue when always-en is preferred', () => {
@@ -62,7 +62,6 @@ describe('playbackApi helpers', () => {
       },
     ];
     expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(4);
-    expect(pickPreferredSubtitleIndex(subs, 'forced')).toBe(3);
     expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
   });
 

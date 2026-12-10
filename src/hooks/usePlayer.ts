@@ -32,10 +32,7 @@ export function usePlayer({
       ? SUB_TRACKS[0]
       : SUB_TRACKS[1];
 
-  const defaultAudio =
-    currentUser.preferredAudio === 'english' || item.category !== 'anime'
-      ? AUDIO_TRACKS[1]
-      : AUDIO_TRACKS[0];
+  const defaultAudio = item.category === 'anime' ? AUDIO_TRACKS[0] : AUDIO_TRACKS[1];
 
   const [isPlaying, setIsPlaying] = useState(currentUser.autoPlay);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);

@@ -14,8 +14,7 @@ export interface UserProfilePrefs {
   accent: AccentId;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
-  preferredAudio: 'original' | 'english';
-  preferredSubs: 'always-en' | 'forced' | 'off';
+  preferredSubs: 'always-en' | 'off';
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
@@ -49,8 +48,7 @@ export interface HydratedUser {
   accent: AccentId;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
-  preferredAudio: 'original' | 'english';
-  preferredSubs: 'always-en' | 'forced' | 'off';
+  preferredSubs: 'always-en' | 'off';
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;

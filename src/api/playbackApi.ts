@@ -113,14 +113,10 @@ export function buildHlsUrlWithAudio(
 
 export function pickPreferredAudioIndex(
   tracks: PlaybackAudioTrack[],
-  preference: 'original' | 'english',
   isAnime: boolean
 ): number | undefined {
   if (tracks.length === 0) return undefined;
-  if (preference === 'english') {
-    const en = tracks.find((t) => /^(en|eng)/i.test(t.language));
-    if (en) return en.index;
-  } else if (isAnime) {
+  if (isAnime) {
     const jp = tracks.find((t) => /^(ja|jpn)/i.test(t.language));
     if (jp) return jp.index;
   }
@@ -129,7 +125,7 @@ export function pickPreferredAudioIndex(
 
 export function pickPreferredSubtitleIndex(
   tracks: PlaybackSubtitleTrack[],
-  preference: 'always-en' | 'forced' | 'off'
+  preference: 'always-en' | 'off'
 ): number | null {
   if (preference === 'off' || tracks.length === 0) return null;
   const enTracks = tracks.filter(
@@ -138,11 +134,6 @@ export function pickPreferredSubtitleIndex(
   const pool = enTracks.length > 0 ? enTracks : tracks;
   const isSigns = (t: PlaybackSubtitleTrack) =>
     Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
-
-  if (preference === 'forced') {
-    const forced = pool.find(isSigns);
-    return forced?.index ?? null;
-  }
 
   // Always pick full dialogue English subtitles — never auto-select Signs & Songs
   const fullDialogue = pool.filter((t) => !isSigns(t) && !/sdh/i.test(t.label));
