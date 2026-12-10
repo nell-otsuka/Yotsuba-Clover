@@ -156,10 +156,10 @@ export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePi
 
                 <button
                   onClick={() => onSelectRelease(displayItem, rel)}
-                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-all ${
+                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-semibold transition-colors ${
                     rel.recommended
-                      ? 'bg-accent text-accent-fg'
-                      : 'border border-white/15 bg-white/[0.06] text-white hover:bg-white/15'
+                      ? 'bg-accent text-accent-fg border-transparent'
+                      : 'border-white/15 bg-white/[0.06] text-white hover:bg-white/15'
                   }`}
                 >
                   <Download className="h-3.5 w-3.5" />

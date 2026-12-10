@@ -98,10 +98,10 @@ export function DiscoverView({
                     setCatFilter(tab.id);
                     setGenreFilter('All');
                   }}
-                  className={`inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium transition-all ${
+                  className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-accent text-accent-fg font-semibold shadow-sm'
-                      : 'border border-white/[0.08] bg-white/[0.035] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
+                      ? 'bg-accent text-accent-fg border-transparent shadow-sm'
+                      : 'border-white/[0.08] bg-white/[0.035] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -128,10 +128,10 @@ export function DiscoverView({
             <button
               key={g}
               onClick={() => setGenreFilter(g)}
-              className={`shrink-0 rounded-lg px-3 py-1 text-[11px] font-medium transition-all ${
+              className={`shrink-0 rounded-lg border px-3 py-1 text-[11px] font-medium transition-colors ${
                 genreFilter === g
-                  ? 'bg-white/20 text-white'
-                  : 'border border-white/[0.07] bg-white/[0.025] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-transparent bg-white/20 text-white'
+                  : 'border-white/[0.07] bg-white/[0.025] text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {g}

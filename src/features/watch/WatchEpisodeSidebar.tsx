@@ -53,10 +53,10 @@ export function WatchEpisodeSidebar({
               <button
                 key={g.seasonNum}
                 onClick={() => onSelectBrowsingSeason(g.seasonNum)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   active
-                    ? 'bg-accent text-accent-fg'
-                    : 'border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                    ? 'bg-accent text-accent-fg border-transparent'
+                    : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                 }`}
               >
                 <span

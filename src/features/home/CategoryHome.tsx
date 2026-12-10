@@ -114,15 +114,15 @@ export function CategoryHome({
                 <button
                   key={pill.id}
                   onClick={() => setStatusFilter(pill.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     statusFilter === pill.id
-                      ? 'bg-accent text-accent-fg font-semibold'
+                      ? 'bg-accent text-accent-fg'
                       : 'text-zinc-400 hover:text-zinc-100'
                   }`}
                 >
                   <span>{pill.label}</span>
                   <span
-                    className={`text-[10px] ${
+                    className={`text-[10px] tabular-nums ${
                       statusFilter === pill.id ? 'text-black/60' : 'text-zinc-600'
                     }`}
                   >

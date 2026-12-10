@@ -23,10 +23,10 @@ export function ServerAdminSection({ onNotify }: ServerAdminSectionProps) {
               <button
                 key={q}
                 onClick={() => setQualityCap(q)}
-                className={`flex-1 rounded-xl py-2 text-xs font-semibold uppercase ${
+                className={`flex-1 rounded-xl border py-2 text-xs font-semibold uppercase transition-colors ${
                   qualityCap === q
-                    ? 'bg-accent text-accent-fg'
-                    : 'border border-white/10 bg-white/[0.03] text-zinc-300'
+                    ? 'bg-accent text-accent-fg border-transparent'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300'
                 }`}
               >
                 {q}

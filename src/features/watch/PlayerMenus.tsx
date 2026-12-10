@@ -93,9 +93,9 @@ export function PlayerMenus({
                 onSelectSub(t.id);
                 onToggleMenu(null);
               }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs ${
+              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                 subTrack === t.id
-                  ? 'bg-accent text-accent-fg font-semibold'
+                  ? 'bg-accent text-accent-fg'
                   : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
@@ -130,9 +130,9 @@ export function PlayerMenus({
                 onSelectAudio(a.id);
                 onToggleMenu(null);
               }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs ${
+              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                 audioTrack === a.id
-                  ? 'bg-accent text-accent-fg font-semibold'
+                  ? 'bg-accent text-accent-fg'
                   : 'text-zinc-200 hover:bg-white/10'
               }`}
             >
@@ -168,7 +168,7 @@ export function PlayerMenus({
             className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
           >
             <span>Autoplay</span>
-            <span className={autoPlay ? 'text-accent font-semibold' : 'text-zinc-500'}>
+            <span className={`font-semibold ${autoPlay ? 'text-accent' : 'text-zinc-500'}`}>
               {autoPlay ? 'On' : 'Off'}
             </span>
           </button>
@@ -177,7 +177,7 @@ export function PlayerMenus({
             className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
           >
             <span>Auto Skip Intro</span>
-            <span className={autoSkipIntro ? 'text-accent font-semibold' : 'text-zinc-500'}>
+            <span className={`font-semibold ${autoSkipIntro ? 'text-accent' : 'text-zinc-500'}`}>
               {autoSkipIntro ? 'On' : 'Off'}
             </span>
           </button>
@@ -186,7 +186,7 @@ export function PlayerMenus({
             className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
           >
             <span>Auto Next Episode</span>
-            <span className={autoNext ? 'text-accent font-semibold' : 'text-zinc-500'}>
+            <span className={`font-semibold ${autoNext ? 'text-accent' : 'text-zinc-500'}`}>
               {autoNext ? 'On' : 'Off'}
             </span>
           </button>
@@ -198,9 +198,9 @@ export function PlayerMenus({
                 <button
                   key={s}
                   onClick={() => onSelectSpeedIdx(idx)}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                     speedIdx === idx
-                      ? 'bg-accent text-accent-fg font-bold'
+                      ? 'bg-accent text-accent-fg'
                       : 'text-zinc-400 hover:bg-white/10 hover:text-white'
                   }`}
                 >

@@ -75,9 +75,9 @@ export function SelectMenu<T extends string>({
                 onChange(opt.value);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                 selected
-                  ? 'bg-accent text-accent-fg font-semibold'
+                  ? 'bg-accent text-accent-fg'
                   : 'text-zinc-200 hover:bg-white/10'
               }`}
             >

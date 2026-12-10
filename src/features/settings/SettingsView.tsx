@@ -77,9 +77,9 @@ export function SettingsView({
             <button
               key={item.id}
               onClick={() => setSection(item.id)}
-              className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-medium transition-all ${
+              className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
                 active
-                  ? 'bg-accent text-accent-fg font-semibold'
+                  ? 'bg-accent text-accent-fg'
                   : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
               }`}
             >
@@ -101,9 +101,9 @@ export function SettingsView({
                 <button
                   key={item.id}
                   onClick={() => setSection(item.id)}
-                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-medium transition-all ${
+                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-accent text-accent-fg font-semibold'
+                      ? 'bg-accent text-accent-fg'
                       : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
                   }`}
                 >
