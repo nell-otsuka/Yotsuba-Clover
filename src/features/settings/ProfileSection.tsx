@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Check, Upload } from 'lucide-react';
+import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
 import { AccentId, CategoryTab, UserAccount } from '../../types';
@@ -154,6 +155,19 @@ export function ProfileSection({
               </button>
             ))}
           </div>
+        </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+          <div>
+            <div className="text-xs font-medium text-zinc-200">Ambient detail backdrop</div>
+            <div className="mt-0.5 text-[11px] text-zinc-500">
+              Show softly blurred widescreen cover art behind title details.
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={currentUser.detailBackdrop}
+            onChange={(next) => onUpdateProfile({ detailBackdrop: next })}
+            ariaLabel="Ambient detail backdrop"
+          />
         </div>
       </section>
     </>

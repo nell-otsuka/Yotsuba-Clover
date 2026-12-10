@@ -24,6 +24,7 @@ export interface UserAccount {
   role: 'admin' | 'member';
   avatarUrl?: string;
   accent: AccentId;
+  detailBackdrop: boolean;
   defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';

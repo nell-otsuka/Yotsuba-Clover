@@ -42,6 +42,7 @@ export class UserProfileStore {
     const existing = this.cache[userId];
     const base: UserProfilePrefs = {
       accent: 'white',
+      detailBackdrop: true,
       defaultTab: 'anime',
       defaultPlayer: 'web',
       preferredSubs: 'always-en',
@@ -97,6 +98,7 @@ export class UserProfileStore {
       role: isAdmin ? 'admin' : 'member',
       avatarUrl,
       accent: prefs.accent,
+      detailBackdrop: prefs.detailBackdrop,
       defaultTab: prefs.defaultTab,
       defaultPlayer: prefs.defaultPlayer,
       preferredSubs: prefs.preferredSubs,
