@@ -31,7 +31,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
               key={item.id}
               role="button"
               onClick={() => onOpen(item)}
-              className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2 transition-all hover:border-white/20 hover:bg-white/[0.06]"
+              className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
               <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
                 <img src={item.poster} alt={item.title} className="h-full w-full object-cover" />
@@ -54,7 +54,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                   onResume(item, item.resumeEpisode, item.resumeSeason);
                 }}
                 title="Resume"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white transition-all hover:bg-white hover:text-black"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white transition-colors hover:bg-white hover:text-black"
               >
                 <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
               </button>

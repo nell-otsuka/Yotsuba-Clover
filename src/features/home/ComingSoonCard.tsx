@@ -35,7 +35,7 @@ export function ComingSoonCard({
             <button
               key={ev.id}
               onClick={() => target && onOpenItem(target)}
-              className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-all hover:border-white/20 hover:bg-white/[0.06]"
+              className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
               <img
                 src={ev.poster}

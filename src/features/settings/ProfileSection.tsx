@@ -98,7 +98,7 @@ export function ProfileSection({
         <div>
           <h2 className="font-display text-base font-bold text-white">Appearance</h2>
           <p className="mt-0.5 text-xs text-zinc-400">
-            Saved per user — switches active controls, highlights, and player bars instantly.
+            Choose a personal accent color for controls and highlights.
           </p>
         </div>
 
@@ -111,7 +111,7 @@ export function ProfileSection({
                 <button
                   key={preset.id}
                   onClick={() => onUpdateProfile({ accent: preset.id as AccentId })}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
                     selected
                       ? 'border-white/30 bg-white/[0.1] text-white'
                       : 'border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/20 hover:bg-white/[0.06]'

@@ -43,7 +43,7 @@ export function TopBar({
       <div className="flex flex-1 max-w-xl items-center gap-2">
         <button
           onClick={onOpenSearch}
-          className="flex h-10 flex-1 items-center justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-sm text-zinc-400 transition-all hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200"
+          className="flex h-10 flex-1 items-center justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200"
         >
           <span className="flex items-center gap-2.5">
             <Search className="h-4 w-4 text-zinc-500" />
@@ -60,7 +60,7 @@ export function TopBar({
         <button
           onClick={onShuffle}
           title="Pick something random"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-all hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
         >
           <Shuffle className="h-4 w-4" />
         </button>

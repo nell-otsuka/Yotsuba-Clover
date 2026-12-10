@@ -73,7 +73,7 @@ export function Sidebar({
                 key={t.id}
                 onClick={() => onSelect(t.id)}
                 title={t.label}
-                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
+                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
                   active
                     ? 'bg-white/[0.1] text-white'
                     : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
@@ -104,7 +104,7 @@ export function Sidebar({
                 key={t.id}
                 onClick={() => onSelect(t.id)}
                 title={t.label}
-                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
+                className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
                   active
                     ? 'bg-white/[0.1] text-white'
                     : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
@@ -143,7 +143,7 @@ export function Sidebar({
         <button
           onClick={() => onSelect('settings')}
           title="Settings"
-          className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-all ${
+          className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
             settingsActive
               ? 'bg-white/[0.1] text-white'
               : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'

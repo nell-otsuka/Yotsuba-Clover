@@ -136,7 +136,7 @@ export function SeasonEpisodesPanel({
               key={`${epSeason}-${ep.number}`}
               role={ep.downloaded ? 'button' : undefined}
               onClick={() => ep.downloaded && onWatchEpisode(item, ep.number, epSeason)}
-              className={`group flex items-center gap-3.5 rounded-xl border p-2.5 transition-all ${
+              className={`group flex items-center gap-3.5 rounded-xl border p-2.5 transition-colors ${
                 ep.downloaded ? '' : 'opacity-70'
               } ${
                 isResume

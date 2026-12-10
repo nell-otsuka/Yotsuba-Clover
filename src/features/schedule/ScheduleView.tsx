@@ -63,7 +63,7 @@ export function ScheduleView({
           return (
             <div
               key={ev.id}
-              className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-all hover:border-white/15 sm:flex-row sm:items-center"
+              className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-colors hover:border-white/15 sm:flex-row sm:items-center"
             >
               <div
                 role={media ? 'button' : undefined}

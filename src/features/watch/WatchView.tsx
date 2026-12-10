@@ -709,10 +709,10 @@ export function WatchView({
             <div className="flex shrink-0 items-center gap-2 text-xs">
               <button
                 onClick={() => player.setLightsOff((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 font-medium transition-colors ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 font-medium transition-colors ${
                   player.lightsOff
-                    ? 'bg-accent text-accent-fg'
-                    : 'border border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white'
+                    ? 'border-transparent bg-accent text-accent-fg'
+                    : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Lightbulb className="h-3.5 w-3.5" />

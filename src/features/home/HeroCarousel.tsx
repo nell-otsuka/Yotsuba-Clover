@@ -114,7 +114,7 @@ export function HeroCarousel({
             {hero.libraryStatus === 'ready' ? (
               <button
                 onClick={() => onWatch(hero, hero.resumeEpisode, hero.resumeSeason)}
-                className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
+                className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
               >
                 <Play className="h-4 w-4 fill-current" />
                 {formatResumeCta(hero, isMultiSeason)}
@@ -123,7 +123,7 @@ export function HeroCarousel({
               <>
                 <button
                   onClick={() => onOpen(hero)}
-                  className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all"
+                  className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
                 >
                   <Download className="h-4 w-4" />
                   Downloading {clampDownloadPct(hero.downloadProgress)}%
@@ -142,7 +142,7 @@ export function HeroCarousel({
               <>
                 <button
                   onClick={() => onQuickDownload(hero)}
-                  className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-all active:scale-[0.98]"
+                  className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
                 >
                   <Download className="h-4 w-4" />
                   Download 1080p
