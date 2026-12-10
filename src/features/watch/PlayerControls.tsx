@@ -53,6 +53,7 @@ interface PlayerControlsProps {
   onToggleAutoNext: () => void;
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
+  onFetchSubtitles?: () => void;
 }
 
 export function PlayerControls({
@@ -93,6 +94,7 @@ export function PlayerControls({
   onToggleAutoNext,
   onToggleTheater,
   onToggleFullscreen,
+  onFetchSubtitles,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
   const volumeWrapRef = useRef<HTMLDivElement>(null);
@@ -228,6 +230,7 @@ export function PlayerControls({
             onToggleAutoSkipIntro={onToggleAutoSkipIntro}
             autoNext={autoNext}
             onToggleAutoNext={onToggleAutoNext}
+            onFetchSubtitles={onFetchSubtitles}
           />
 
           <button

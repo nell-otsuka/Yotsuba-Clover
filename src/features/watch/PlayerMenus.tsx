@@ -1,4 +1,4 @@
-import { Languages, Settings, Subtitles } from 'lucide-react';
+import { Download, Languages, Settings, Subtitles } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
 
@@ -27,6 +27,7 @@ interface PlayerMenusProps {
   onToggleAutoSkipIntro: () => void;
   autoNext: boolean;
   onToggleAutoNext: () => void;
+  onFetchSubtitles?: () => void;
 }
 
 export function PlayerMenus({
@@ -46,6 +47,7 @@ export function PlayerMenus({
   onToggleAutoSkipIntro,
   autoNext,
   onToggleAutoNext,
+  onFetchSubtitles,
 }: PlayerMenusProps) {
   const showSubMenu = subOptions.length > 1;
   const showAudioMenu = audioOptions.length > 1;
@@ -93,6 +95,21 @@ export function PlayerMenus({
                 <span className="truncate">{t.label}</span>
               </button>
             ))}
+            {onFetchSubtitles && (
+              <>
+                <div className="my-1.5 h-px bg-white/[0.08]" />
+                <button
+                  onClick={() => {
+                    onFetchSubtitles();
+                    onToggleMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Download className="h-3.5 w-3.5 text-zinc-400" />
+                  Fetch Subs (Bazarr)
+                </button>
+              </>
+            )}
           </PopoverPanel>
         </div>
       )}
@@ -203,6 +220,21 @@ export function PlayerMenus({
               ))}
             </div>
           </div>
+          {!showSubMenu && onFetchSubtitles && (
+            <>
+              <div className="my-1.5 h-px bg-white/[0.08]" />
+              <button
+                onClick={() => {
+                  onFetchSubtitles();
+                  onToggleMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5 text-zinc-400" />
+                Fetch Subs (Bazarr)
+              </button>
+            </>
+          )}
         </PopoverPanel>
       </div>
     </>

@@ -65,20 +65,20 @@ export function createAniListRoutes({
     res.json({ ok: true });
   });
 
-  // Auto-scrobble watched anime episode/movie to AniList
+  // Auto or manual scrobble watched anime episode/movie to AniList
   router.post('/scrobble', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const prefs = profiles.getPrefs(session.userId, session.isAdmin);
-    if (!prefs.anilistConnected || !prefs.anilistAutoSync || !prefs.anilistToken) {
-      res.json({ skipped: true });
-      return;
-    }
-
-    const { title, episodeNumber, isMovie } = req.body as {
+    const { title, episodeNumber, isMovie, manual } = req.body as {
       title?: string;
       episodeNumber?: number;
       isMovie?: boolean;
+      manual?: boolean;
     };
+    if (!prefs.anilistConnected || !prefs.anilistToken || (!manual && !prefs.anilistAutoSync)) {
+      res.json({ skipped: true });
+      return;
+    }
     if (!title) {
       res.status(400).json({ error: 'title required' });
       return;
