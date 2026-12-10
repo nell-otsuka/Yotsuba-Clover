@@ -1,4 +1,4 @@
-import { RefObject } from 'react';
+import { RefObject, useEffect, useRef } from 'react';
 import {
   Maximize,
   Minimize,
@@ -91,6 +91,25 @@ export function PlayerControls({
   onToggleFullscreen,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
+  const volumeWrapRef = useRef<HTMLDivElement>(null);
+  const volumeStateRef = useRef({ volume, muted, onChangeVolume });
+  volumeStateRef.current = { volume, muted, onChangeVolume };
+
+  // React attaches synthetic onWheel passively, so preventDefault() is ignored;
+  // bind a native non-passive listener to stop the page from scrolling.
+  useEffect(() => {
+    const el = volumeWrapRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const { volume: vol, muted: isMuted, onChangeVolume: updateVol } = volumeStateRef.current;
+      const delta = e.deltaY < 0 ? 5 : -5;
+      updateVol((isMuted ? 0 : vol) + delta);
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, []);
   const progressPct = Math.min(100, (currentTime / safeDuration) * 100);
   const resolvedBuffered =
     bufferedPct !== undefined ? bufferedPct : Math.min(100, progressPct + 12);
@@ -151,12 +170,7 @@ export function PlayerControls({
           </button>
 
           <div
-            onWheel={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const delta = e.deltaY < 0 ? 5 : -5;
-              onChangeVolume((muted ? 0 : volume) + delta);
-            }}
+            ref={volumeWrapRef}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
           >
             <button
