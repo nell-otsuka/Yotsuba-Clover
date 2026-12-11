@@ -145,6 +145,16 @@ video::cue {
     0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
+/* The desktop app makes the window fullscreen, so everything except the player has to step aside */
+body:has(.window-fullscreen) {
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.window-fullscreen {
+  visibility: visible;
+}
+
 @keyframes mieru-toast-in {
   from {
     opacity: 0;

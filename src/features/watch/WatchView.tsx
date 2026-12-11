@@ -532,7 +532,7 @@ export function WatchView({
             } ${
               player.isFullscreen
                 ? isTauriRuntime()
-                  ? 'fixed inset-0 z-[55] h-screen w-screen rounded-none border-0'
+                  ? 'window-fullscreen fixed inset-0 h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : effectiveTheaterMode
                 ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'

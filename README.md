@@ -48,13 +48,18 @@ npm run dev         # Vite frontend on http://127.0.0.1:5175 (proxies /api + WS)
 ```
 
 ## Desktop App (Tauri v2 Client)
-Runs Mieru Stream in a standalone, flicker-free obsidian Windows desktop window with a built-in Server Address launcher (zero Node, Rust, or mpv prerequisites for friends):
+Opens any Mieru Stream server in its own window, and can start MPV and Syncplay on your computer. Download it from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest):
+- **Windows:** run the `.exe` installer.
+- **Linux:** allow the `.AppImage` to run (`chmod +x`), then open it. It includes all video formats, so it is the best choice for most systems.
+- **Ubuntu and Debian:** install the `.deb` if you prefer an installed app.
+
+To build it yourself:
 ```powershell
 npm run tauri:dev    # Launch desktop app in dev mode
-npm run tauri:build  # Build standalone Windows desktop binary & NSIS installer
+npm run tauri:build  # Build the installers for your system
 ```
 
-Pushing a version tag (e.g. `v0.2.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the client-only Windows installer on GitHub Releases.
+Pushing a version tag (e.g. `v0.3.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the Windows and Linux apps on GitHub Releases.
 
 ## Verification
 ```bash

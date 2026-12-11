@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: NixOS server | Desktop release: `v0.2.0` | Tests: `137/137` Vitest, `5/5` desktop (`cargo test`)
+> Updated: 2026-12-10 | Latest change on `main`: Linux desktop app | Desktop release: `v0.3.0` | Tests: `137/137` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- No work in progress. A Linux desktop release and a NixOS desktop package are planned (#66, #67). The live server runs the latest app code.
+- No work in progress. A NixOS desktop package is planned (#67). The live server runs the latest app code.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -48,6 +48,10 @@
   - `mieru-stream-keys` (in `nix/module.nix`) copies the keys to `/run/mieru-stream`, because only each service can read its own.
   - CI starts two virtual machines with the real services (`nix/test.nix`). `nix flake update` moves to newer service versions.
   - The qBittorrent line on the System page only mentions Gluetun when the VPN is confirmed.
+- **Linux desktop app (#66), `v0.3.0`:** AppImage and `.deb`, set up in `src-tauri/tauri.linux.conf.json`.
+  - There is no `.rpm`: Fedora ships without H.264 and HEVC, so most videos would not play. The AppImage includes the codecs and works there.
+  - The AppImage changes library paths for itself. `leave_bundle` in `external_players.rs` removes them before starting MPV or Syncplay.
+  - Fullscreen in the desktop app no longer shows the menus on top of the video. This also affected Windows (`.window-fullscreen` in `src/index.css`).
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -62,7 +66,6 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **#66:** publish the desktop app for Linux (AppImage, plus .deb and .rpm).
 - **#67:** Nix flake for the desktop app.
   - Add it as a package to the existing `flake.nix`, next to `server`.
 
@@ -70,5 +73,5 @@
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - Searching releases for a whole anime season can take over 5 minutes, because Sonarr searches every episode under every title. The app waits without showing progress.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
-- Install desktop `v0.2.0` from GitHub Releases and confirm fullscreen, Switch Server and the player file picker work. The published installer has not been run yet.
+- Install desktop `v0.3.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only, and the Linux app has not been opened by hand.
