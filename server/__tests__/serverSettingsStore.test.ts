@@ -1,0 +1,76 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ProwlarrClient } from '../services/downloads/prowlarrClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import { DEFAULT_BANNER_ROTATION_SEC, ServerSettingsStore } from '../store/serverSettingsStore.js';
+
+describe('ServerSettingsStore', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  const makeDir = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-settings-'));
+    dirs.push(d);
+    return d;
+  };
+
+  it('defaults banner rotation to 8 seconds and persists updates across reloads', () => {
+    const dir = makeDir();
+    const first = new ServerSettingsStore(dir);
+    expect(first.get()).toEqual({ bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC });
+
+    first.update({ bannerRotationSec: 15 });
+    const reloaded = new ServerSettingsStore(dir);
+    expect(reloaded.get()).toEqual({ bannerRotationSec: 15 });
+
+    reloaded.update({ bannerRotationSec: 0 });
+    expect(new ServerSettingsStore(dir).get()).toEqual({ bannerRotationSec: 0 });
+  });
+
+  it('ignores invalid persisted values and rejects invalid updates', () => {
+    const dir = makeDir();
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ bannerRotationSec: 2 }));
+    const store = new ServerSettingsStore(dir);
+    expect(store.get().bannerRotationSec).toBe(DEFAULT_BANNER_ROTATION_SEC);
+    expect(() => store.update({ bannerRotationSec: 99 })).toThrow();
+  });
+});
+
+describe('ProwlarrClient.getConfiguredMinSeeders', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('reads shared indexer minimum seeders from Prowlarr without writing anything', async () => {
+    const keys = { getKeys: () => ({ prowlarr: 'pk' }) } as unknown as ServiceKeyLoader;
+    const prowlarr = new ProwlarrClient('http://prowlarr:9696', keys);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const headers = { 'Content-Type': 'application/json' };
+      if (url.endsWith('/api/v1/indexer')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              protocol: 'torrent',
+              appProfileId: 1,
+              fields: [{ name: 'torrentBaseSettings.appMinimumSeeders', value: 5 }],
+            },
+            { id: 2, protocol: 'usenet', appProfileId: 1, fields: [] },
+          ]),
+          { headers }
+        );
+      }
+      return new Response(JSON.stringify([{ id: 1, minimumSeeders: 2 }]), { headers });
+    });
+
+    expect(await prowlarr.getConfiguredMinSeeders()).toBe(5);
+  });
+});

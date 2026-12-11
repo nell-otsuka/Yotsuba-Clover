@@ -16,6 +16,7 @@ import type { SettingsSectionId } from './features/settings/SettingsView';
 import { useAccounts } from './hooks/useAccounts';
 import { useDownloads } from './hooks/useDownloads';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
+import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
@@ -87,6 +88,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
 
   const system = useSystemState(notify, currentUser);
+  const general = useGeneralSettings(currentUser, notify);
   const library = useLibrary({
     notify,
     adjustFreeSpace: system.adjustFreeSpace,
@@ -396,6 +398,7 @@ export default function App() {
             ) : isCategoryTab(activeTab) ? (
               <CategoryHome
                 category={activeTab}
+                bannerRotationSec={general.settings.bannerRotationSec}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
                 items={addDownloadingTitles(items, downloads.downloads).filter(
@@ -463,6 +466,9 @@ export default function App() {
             ) : (
               <SettingsView
                 externalPlayers={external.players}
+                generalSettings={general.settings}
+                generalSaving={general.saving}
+                onUpdateBannerRotation={(sec) => void general.updateBannerRotation(sec)}
                 onChooseExternalPlayer={external.choose}
                 currentUser={currentUser}
                 accounts={accounts}

@@ -206,7 +206,7 @@ Downloads need Prowlarr, qBittorrent, Seerr, and Sonarr (series) or Radarr (movi
 - **Folders and quality profiles:** choose the defaults for series, anime and movies in Seerr under Settings -> Services. New titles are added with them.
 - **Shared folder:** Sonarr and Radarr must see the download folder of qBittorrent under the same path, and it should be on the same disk as the library.
 - **Subtitle files:** in Sonarr and Radarr, turn on Settings -> Media Management -> Import Extra Files and enter `srt,ass`.
-- **Minimum seeders:** change it in Mieru Stream under Settings -> Automatic Downloads.
+- **Minimum seeders:** set it in Prowlarr on your torrent indexers or app profile. Automatic downloads read that value.
 
 The Download button only takes 1080p releases with the original audio that fit on the disk, and prefers English subtitles. Pick Release shows every release of the title.
 

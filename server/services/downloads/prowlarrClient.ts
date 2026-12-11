@@ -50,6 +50,38 @@ export class ProwlarrClient {
       .map(({ id, name }) => ({ id, name }));
   }
 
+  /** Reads the shared seeder floor configured in Prowlarr, if all torrent indexers agree. */
+  async getConfiguredMinSeeders(): Promise<number | null> {
+    const [all, profiles] = await Promise.all([
+      arrRequest<
+        {
+          protocol?: string;
+          appProfileId?: number;
+          fields?: { name: string; value?: unknown }[];
+        }[]
+      >(`${this.baseUrl}/api/v1/indexer`, this.apiKey, {
+        service: 'Prowlarr',
+        signal: AbortSignal.timeout(10_000),
+      }),
+      arrRequest<{ id: number; minimumSeeders: number }[]>(
+        `${this.baseUrl}/api/v1/appprofile`,
+        this.apiKey,
+        { service: 'Prowlarr', signal: AbortSignal.timeout(10_000) }
+      ),
+    ]);
+    const torrentIndexers = Array.isArray(all) ? all.filter((i) => i.protocol === 'torrent') : [];
+    const profileList = Array.isArray(profiles) ? profiles : [];
+    const values = new Set(
+      torrentIndexers.map((i) => {
+        const own = i.fields?.find((f) => f.name === 'torrentBaseSettings.appMinimumSeeders')?.value;
+        return typeof own === 'number'
+          ? own
+          : profileList.find((p) => p.id === i.appProfileId)?.minimumSeeders ?? null;
+      })
+    );
+    return values.size === 1 ? [...values][0] : null;
+  }
+
   async search(
     query: string,
     opts: { indexerId: number; movie: boolean; signal?: AbortSignal }

@@ -14,6 +14,7 @@ import { createHealthRoutes } from './routes/healthRoutes.js';
 import { createLibraryRoutes } from './routes/libraryRoutes.js';
 import { createPlaybackRoutes } from './routes/playbackRoutes.js';
 import { createScheduleRoutes } from './routes/scheduleRoutes.js';
+import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
@@ -38,6 +39,7 @@ import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
+import { ServerSettingsStore } from './store/serverSettingsStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
 
@@ -110,12 +112,13 @@ export function createApp(config: ServerConfig) {
     subtitles: new SubtitleFollower(bazarr),
     storagePath: config.storagePath,
     getMinSeeders: async () =>
-      (await arr.getDownloadSettings().catch(() => null))?.minSeeders ?? DEFAULT_MIN_SEEDERS,
+      (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
     refreshLibrary: () => jellyfin.refreshLibrary(keyLoader.getKeys().jellyfin),
   });
 
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
+  const serverSettings = new ServerSettingsStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
     syncplayRoom: config.syncplayRoom,
@@ -155,6 +158,7 @@ export function createApp(config: ServerConfig) {
     })
   );
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
+  app.use('/api/settings', createSettingsRoutes({ settings: serverSettings, requireAuth, requireAdmin }));
   app.use(
     '/api/system',
     createSystemRoutes({ system, vpn, jellyfin, arr, seerr, requireAdmin, requireAdminOrMod })
