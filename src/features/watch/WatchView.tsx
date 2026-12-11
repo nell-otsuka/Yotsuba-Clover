@@ -39,10 +39,7 @@ interface WatchViewProps {
   currentUser: UserAccount;
   initialSeason?: number;
   initialEpisode?: number;
-  allItems: MediaItem[];
   onBackToDetail: () => void;
-  onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   hasExternalPlayers: boolean;
   onLaunchExternalMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -56,10 +53,7 @@ export function WatchView({
   currentUser,
   initialSeason,
   initialEpisode,
-  allItems,
   onBackToDetail,
-  onOpenItem,
-  onWatchItem,
   onDownloadSeason,
   hasExternalPlayers,
   onLaunchExternalMpv,
@@ -299,11 +293,6 @@ export function WatchView({
   const { prev: prevEpObj, next: nextEpObj } = useMemo(
     () => getAdjacentDownloadedEpisodes(item.episodes, playingSeason, epNum),
     [item.episodes, playingSeason, epNum]
-  );
-
-  const upNextItems = useMemo(
-    () => allItems.filter((m) => m.id !== item.id && m.category === item.category).slice(0, 4),
-    [allItems, item]
   );
 
   const introStart = playbackInfo?.intro?.startSec;
@@ -815,13 +804,9 @@ export function WatchView({
                 isReady={sync.isReady}
                 peers={sync.peers}
                 messages={sync.messages}
-                upNextItems={upNextItems}
-                showUpNext={!hasEpisodes}
                 onToggleConnect={sync.toggleConnect}
                 onToggleReady={sync.toggleReady}
                 onSendMessage={sync.sendMessage}
-                onOpenItem={onOpenItem}
-                onWatchItem={onWatchItem}
               />
             )}
           </aside>

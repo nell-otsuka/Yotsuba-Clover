@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-10 | Latest change on `main`: NixOS desktop app | Desktop release: `v0.3.0` | Tests: `137/137` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-11 | Latest change on `main`: Up Next removed from the player | Desktop release: `v0.3.0` | Tests: `137/137` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
 - No work in progress. The live server runs the latest app code.
@@ -54,6 +54,7 @@
   - Fullscreen in the desktop app no longer shows the menus on top of the video. This also affected Windows (`.window-fullscreen` in `src/index.css`).
 - **NixOS desktop app (#67):** `nix run github:nell-otsuka/Mieru-Stream` starts it. It is the default package in `flake.nix`, built from `src-tauri` by `nix/desktop.nix`.
   - It does not need the server package. CI opens it in a virtual machine and connects it to a server (`nix/desktop-test.nix`).
+- **Up Next:** removed from the Syncplay panel. It only listed other titles of the same collection.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -68,7 +69,10 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- No open issues planned.
+- **Bugs first:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
+- **Then #77** (keep the page and filters on refresh). Discover (#78) and page navigation (#79) build on it.
+- **#83 before #84:** the fullscreen chat uses the chat component of the new Syncplay panel.
+- **Any time:** #80, #81, #82, #85, #86, #87.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.

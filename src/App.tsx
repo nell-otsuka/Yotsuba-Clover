@@ -265,10 +265,7 @@ export default function App() {
                 currentUser={currentUser}
                 initialSeason={watching?.seasonNumber}
                 initialEpisode={watching?.epNumber}
-                allItems={library.items}
                 onBackToDetail={() => setWatching(null)}
-                onOpenItem={openItem}
-                onWatchItem={watchItem}
                 onDownloadSeason={library.downloadSeason}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}
