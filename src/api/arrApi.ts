@@ -27,6 +27,7 @@ export interface LiveSystemStatus {
   freeSpaceGB: number;
   totalSpaceGB: number;
   allHealthy: boolean;
+  seasonsMatch: boolean;
 }
 
 export const discoverApi = {
@@ -36,7 +37,7 @@ export const discoverApi = {
     return apiFetch<{ items: MediaItem[] }>(`/api/discover?${params.toString()}`);
   },
 
-  request: (payload: { tmdbId: number; format: MediaItem['format']; seasons?: number[] }) =>
+  requestMovie: (payload: { tmdbId: number; format: MediaItem['format'] }) =>
     apiFetch<{ ok: boolean }>('/api/discover/request', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -127,13 +128,13 @@ export const downloadsApi = {
       }),
     }),
 
-  downloadSeason: (item: MediaItem, seasonNumber: number) =>
-    apiFetch<{ ok: boolean }>('/api/downloads/season', {
+  downloadSeasons: (item: MediaItem, seasons: number[]) =>
+    apiFetch<{ ok: boolean }>('/api/downloads/seasons', {
       method: 'POST',
       body: JSON.stringify({
         tmdbId: item.tmdbId,
         title: item.title,
-        seasonNumber,
+        seasons,
       }),
     }),
 
@@ -164,6 +165,8 @@ export const systemApi = {
     apiFetch<{ ok: boolean }>('/api/system/jellyfin/scan', { method: 'POST' }),
   syncProwlarr: () =>
     apiFetch<{ ok: boolean }>('/api/system/prowlarr/sync', { method: 'POST' }),
+  useSonarrSeasons: () =>
+    apiFetch<{ ok: boolean }>('/api/system/seerr/seasons', { method: 'POST' }),
   getDownloadSettings: () => apiFetch<DownloadSettings>('/api/system/download-settings'),
   updateDownloadSettings: (settings: { minSeeders: number }) =>
     apiFetch<DownloadSettings>('/api/system/download-settings', {

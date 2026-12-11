@@ -309,45 +309,52 @@ export class ArrClient {
       return;
     }
 
-    // Fallback: route via Seerr so Sonarr/Radarr adds & auto-grabs best release
-    await this.seerr.requestMedia({
-      tmdbId: opts.tmdbId,
-      mediaType: isMovie ? 'movie' : 'tv',
-      isAnime: opts.format.startsWith('anime'),
-    });
+    if (!isMovie) {
+      throw new Error('This title is not in Sonarr yet. Use Download and choose a season.');
+    }
+    await this.seerr.requestMovie(opts.tmdbId);
   }
 
-  async downloadSeason(opts: { tmdbId: number; title: string; seasonNumber: number }): Promise<void> {
-    const keys = this.keyLoader.getKeys();
-    if (keys.sonarr) {
-      const allSeries = await arrRequest<
-        { id: number; tmdbId?: number; title: string; seasons?: { seasonNumber: number; monitored: boolean }[] }[]
-      >(`${this.urls.sonarr}/api/v3/series`, keys.sonarr).catch(() => []);
-      const series = allSeries.find(
-        (s) => s.tmdbId === opts.tmdbId || s.title.toLowerCase() === opts.title.toLowerCase()
-      );
-      if (series) {
-        const updatedSeasons = (series.seasons || []).map((s) =>
-          s.seasonNumber === opts.seasonNumber ? { ...s, monitored: true } : s
-        );
-        await arrRequest(`${this.urls.sonarr}/api/v3/series/${series.id}`, keys.sonarr, {
-          method: 'PUT',
-          body: { ...series, seasons: updatedSeasons },
-        }).catch(() => {});
-        await arrRequest(`${this.urls.sonarr}/api/v3/command`, keys.sonarr, {
-          method: 'POST',
-          body: { name: 'SeasonSearch', seriesId: series.id, seasonNumber: opts.seasonNumber },
-        });
-        return;
-      }
+  async downloadSeasons(opts: {
+    tmdbId: number;
+    title: string;
+    seasons: number[];
+  }): Promise<void> {
+    const { sonarr } = this.keyLoader.getKeys();
+    if (!sonarr) throw new Error('Sonarr is not connected');
+    const api = `${this.urls.sonarr}/api/v3`;
+    const allSeries = await arrRequest<
+      {
+        id: number;
+        tmdbId?: number;
+        title: string;
+        seasons?: { seasonNumber: number; monitored: boolean }[];
+      }[]
+    >(`${api}/series`, sonarr);
+    const series = allSeries.find(
+      (s) => s.tmdbId === opts.tmdbId || s.title.toLowerCase() === opts.title.toLowerCase()
+    );
+    if (!series) {
+      await this.seerr.requestSeasons(opts.tmdbId, opts.seasons);
+      return;
     }
 
-    await this.seerr.requestMedia({
-      tmdbId: opts.tmdbId,
-      mediaType: 'tv',
-      isAnime: true,
-      seasons: [opts.seasonNumber],
+    await arrRequest(`${api}/series/${series.id}`, sonarr, {
+      method: 'PUT',
+      body: {
+        ...series,
+        monitored: true,
+        seasons: (series.seasons || []).map((s) =>
+          opts.seasons.includes(s.seasonNumber) ? { ...s, monitored: true } : s
+        ),
+      },
     });
+    for (const seasonNumber of opts.seasons) {
+      await arrRequest(`${api}/command`, sonarr, {
+        method: 'POST',
+        body: { name: 'SeasonSearch', seriesId: series.id, seasonNumber },
+      });
+    }
   }
 
   async getCalendar(days = 21): Promise<LiveScheduleEventDto[]> {

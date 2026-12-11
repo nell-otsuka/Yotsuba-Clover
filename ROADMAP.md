@@ -60,7 +60,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 ## 7. One-Hit `*Arr` & Homeserver Control (Admin)
 - **Discover (Admin-only):** Live TMDB + Seerr search/trending, 1-click **Add to Library (0 MB)** or **Download 1080p** / **Pick Release**.
 - **Per-Season & Per-Title Controls:**
-  - **Download Season X:** Monitors & triggers Sonarr `SeasonSearch` for only that season.
+  - **Download Season X:** Monitors & triggers Sonarr `SeasonSearch` for only that season. Download on a series with several seasons asks which ones.
   - **Pick Release / Replace Release:** Live Prowlarr/Sonarr/Radarr interactive release search with TRaSH score, seeders, size, and 1-click grab.
   - **Delete Files / Delete Season X:** Asks first, then deletes the files and their torrents, stops monitoring, refreshes Jellyfin, and keeps the title in the shared library as **Not Installed (`0 MB`)**.
 - **Downloads Queue:** Live polling of qBittorrent + Sonarr/Radarr queue (`%`, MB/s, ETA, seeds) with **Try Another Release** (blocklist + new search of that season) and **Cancel** (removes the torrents of that download and its episodes, other seasons stay).

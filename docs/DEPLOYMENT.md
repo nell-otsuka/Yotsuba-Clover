@@ -10,6 +10,8 @@ cp .env.example .env    # Set JELLYFIN_URL and any optional services
 
 Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
 
+**Using Seerr?** Sign in as an admin and open the System page. If it says that the seasons do not match Sonarr, press **Use Sonarr Seasons**. It changes the metadata provider for series and anime in Seerr to TVDB, the numbering Sonarr uses. You can also change it in Seerr under Settings -> Metadata Providers.
+
 ## NixOS
 
 **1.** Add Mieru Stream to your system `flake.nix`. Replace `my-computer` with the name you already use there:

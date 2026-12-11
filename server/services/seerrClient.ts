@@ -276,8 +276,7 @@ export class SeerrClient {
       const seasonNums = (raw.seasons || [])
         .map((s) => s.seasonNumber)
         .filter((n) => Number.isFinite(n) && n > 0)
-        .sort((a, b) => a - b)
-        .slice(0, 12);
+        .sort((a, b) => a - b);
 
       if (seasonNums.length > 0) {
         seasonsCount = Math.max(seasonsCount || 1, seasonNums.length);
@@ -347,24 +346,45 @@ export class SeerrClient {
     return result;
   }
 
-  async requestMedia(opts: {
-    tmdbId: number;
+  /** Sonarr numbers seasons like TVDB. With TMDB numbers, another season can be downloaded. */
+  async hasSonarrSeasons(): Promise<boolean> {
+    const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
+      headers: this.headers(),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Seerr error (${res.status})`);
+    const { tv, anime } = (await res.json()) as { tv?: string; anime?: string };
+    return tv === 'tvdb' && anime === 'tvdb';
+  }
+
+  async useSonarrSeasons(): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
+      method: 'PUT',
+      headers: this.headers(),
+      body: JSON.stringify({ tv: 'tvdb', anime: 'tvdb' }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`Seerr could not reach TVDB (${res.status})`);
+    this.detailCache.clear();
+  }
+
+  async requestMovie(tmdbId: number): Promise<void> {
+    await this.request({ mediaType: 'movie', mediaId: tmdbId });
+  }
+
+  async requestSeasons(tmdbId: number, seasons: number[]): Promise<void> {
+    await this.request({ mediaType: 'tv', mediaId: tmdbId, seasons });
+  }
+
+  private async request(payload: {
     mediaType: 'movie' | 'tv';
-    isAnime: boolean;
+    mediaId: number;
     seasons?: number[];
   }): Promise<void> {
-    const payload: Record<string, unknown> = {
-      mediaType: opts.mediaType,
-      mediaId: opts.tmdbId,
-      is4k: false,
-    };
-    if (opts.mediaType === 'tv') {
-      payload.seasons = opts.seasons && opts.seasons.length > 0 ? opts.seasons : 'all';
-    }
     const res = await fetch(`${this.baseUrl}/api/v1/request`, {
       method: 'POST',
       headers: this.headers(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, is4k: false }),
     });
     // 409 means already requested in Seerr - treat as idempotent success
     if (!res.ok && res.status !== 409) {

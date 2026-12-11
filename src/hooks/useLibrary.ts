@@ -291,22 +291,18 @@ export function useLibrary({
       });
   };
 
-  const quickDownloadOrRequest = (item: MediaItem) => {
+  const downloadMovie = (item: MediaItem) => {
     if (!isAdmin) return;
     void discoverApi
-      .request({ tmdbId: item.tmdbId, format: item.format })
+      .requestMovie({ tmdbId: item.tmdbId, format: item.format })
       .then(() => {
         patchItem(item, {
           libraryStatus: 'downloading',
           inWatchlist: true,
           downloadProgress: 0,
-          downloadRelease: 'Searching indexers via Sonarr / Radarr...',
+          downloadRelease: 'Looking for a release...',
         });
-        notify(
-          `Requested: ${item.title}`,
-          'Sent to Seerr → Sonarr/Radarr for best TRaSH release',
-          'success'
-        );
+        notify('Looking for a Release', item.title, 'success');
         setTimeout(() => {
           void refreshQueue();
           void refreshSchedule();
@@ -314,21 +310,30 @@ export function useLibrary({
       })
       .catch((err) => {
         notify(
-          'Download Request Failed',
-          err instanceof Error ? err.message : 'Check Seerr connection',
+          'Could Not Start Download',
+          err instanceof Error ? err.message : 'Server error',
           'warning'
         );
       });
   };
 
-  const downloadSeason = (item: MediaItem, seasonNum: number) => {
+  const downloadSeasons = (item: MediaItem, seasons: number[]) => {
     if (!isAdmin) return;
     void downloadsApi
-      .downloadSeason(item, seasonNum)
+      .downloadSeasons(item, seasons)
       .then(() => {
+        if (item.libraryStatus !== 'ready') {
+          patchItem(item, {
+            libraryStatus: 'downloading',
+            inWatchlist: true,
+            downloadProgress: 0,
+            downloadSeasons: seasons,
+            downloadRelease: 'Looking for a release...',
+          });
+        }
         notify(
-          `Searching Season ${seasonNum}`,
-          `${item.title} queued in Sonarr for download`,
+          'Looking for a Release',
+          `${item.title} · ${seasons.map((s) => `Season ${s}`).join(', ')}`,
           'success'
         );
         setTimeout(() => {
@@ -338,8 +343,8 @@ export function useLibrary({
       })
       .catch((err) => {
         notify(
-          'Season Download Failed',
-          err instanceof Error ? err.message : 'Check Sonarr connection',
+          'Could Not Start Download',
+          err instanceof Error ? err.message : 'Server error',
           'warning'
         );
       });
@@ -514,8 +519,8 @@ export function useLibrary({
     refreshQueue,
     loadItemDetail,
     startReleaseDownload,
-    quickDownloadOrRequest,
-    downloadSeason,
+    downloadMovie,
+    downloadSeasons,
     deleteSeason,
     tryAnotherRelease,
     cancelDownload,

@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-11 | Latest change on `main`: cancel and delete only touch what was chosen | Desktop release: `v0.3.0` | Tests: `151/151` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-11 | Latest change on `main`: one season numbering everywhere | Desktop release: `v0.3.0` | Tests: `157/157` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
 - In progress: the download rework, one issue at a time (see Next Up). The live server runs the latest app code.
@@ -60,6 +60,9 @@
   - The app sends the season and the torrent it was showing, so a download that finishes during the click is still removed.
   - Try Another Release blocks the current release and searches that season only.
   - Deleting a season or a title asks first (`ConfirmDialog.tsx`), and also removes its torrents.
+- **Seasons (#90):** seasons come from Seerr with its TVDB provider, the numbering Sonarr and the files use.
+  - The System page offers the change while Seerr still uses TMDB for series or anime.
+  - Download on a series with several seasons opens `SeasonPickerModal.tsx`. Nothing requests all seasons by default anymore.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -74,7 +77,7 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Download rework, in this order:** #90 (seasons), #91 (search), #93 (exact release), #94 (automatic choice), #95 (status per step), #92 (Pick Release window), #96 (Downloads page). The issues hold the checked facts and decisions.
+- **Download rework, in this order:** #91 (search), #93 (exact release), #94 (automatic choice), #95 (status per step), #92 (Pick Release window), #96 (Downloads page). The issues hold the checked facts and decisions.
 - **Then #89** (General settings tab).
 - **Bugs:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
 - **Then #77** (keep the page and filters on refresh). Discover (#78) and page navigation (#79) build on it.

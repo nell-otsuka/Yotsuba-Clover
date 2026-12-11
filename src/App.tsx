@@ -5,6 +5,7 @@ import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal } from './components/modals/ReleasePickerModal';
+import { SeasonPickerModal } from './components/modals/SeasonPickerModal';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
@@ -18,6 +19,7 @@ import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
+import { groupEpisodesBySeason } from './utils/seasons';
 import { deleteSeasonRequest, deleteTitleRequest } from './utils/confirmations';
 import { lazyView } from './utils/lazyView';
 
@@ -66,6 +68,7 @@ export default function App() {
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [watching, setWatching] = useState<WatchingTarget | null>(null);
   const [releaseModalItem, setReleaseModalItem] = useState<MediaItem | null>(null);
+  const [seasonPickerItem, setSeasonPickerItem] = useState<MediaItem | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -93,6 +96,7 @@ export default function App() {
       } else if (e.key === 'Escape') {
         if (confirmRequest) setConfirmRequest(null);
         else if (searchOpen) setSearchOpen(false);
+        else if (seasonPickerItem) setSeasonPickerItem(null);
         else if (releaseModalItem) setReleaseModalItem(null);
         else if (watching) setWatching(null);
         else if (selectedId) {
@@ -103,7 +107,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmRequest, searchOpen, releaseModalItem, watching, selectedId]);
+  }, [confirmRequest, searchOpen, seasonPickerItem, releaseModalItem, watching, selectedId]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
   const signedIn = Boolean(currentUser);
@@ -184,6 +188,21 @@ export default function App() {
     });
     window.scrollTo(0, 0);
   };
+
+  const startDownload = async (item: MediaItem) => {
+    if (item.format === 'movie' || item.format === 'anime-movie') {
+      library.downloadMovie(item);
+      return;
+    }
+    const full = { ...item, ...(await library.loadItemDetail(item)) };
+    const seasons = groupEpisodesBySeason(full.episodes);
+    if (seasons.length === 0) notify('Could Not Load Seasons', item.title, 'warning');
+    else if (seasons.length === 1) library.downloadSeasons(full, [seasons[0].seasonNum]);
+    else setSeasonPickerItem(full);
+  };
+
+  const downloadSeason = (item: MediaItem, season: number) =>
+    library.downloadSeasons(item, [season]);
 
   const askDeleteTitle = (item: MediaItem) =>
     setConfirmRequest(deleteTitleRequest(item, () => library.deleteTitle(item)));
@@ -278,7 +297,7 @@ export default function App() {
                 initialSeason={watching?.seasonNumber}
                 initialEpisode={watching?.epNumber}
                 onBackToDetail={() => setWatching(null)}
-                onDownloadSeason={library.downloadSeason}
+                onDownloadSeason={downloadSeason}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}
                 onLaunchExternalSyncplay={external.launchSyncplay}
@@ -301,8 +320,8 @@ export default function App() {
                 hasExternalPlayers={Boolean(external.players)}
                 onPlayMpv={external.launchMpv}
                 onPlaySyncplay={external.launchSyncplay}
-                onQuickDownload={library.quickDownloadOrRequest}
-                onDownloadSeason={library.downloadSeason}
+                onQuickDownload={(it) => void startDownload(it)}
+                onDownloadSeason={downloadSeason}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it) => setReleaseModalItem(it)}
                 onTryAnotherRelease={library.tryAnotherRelease}
@@ -321,7 +340,7 @@ export default function App() {
                 schedule={library.schedule}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onQuickDownload={library.quickDownloadOrRequest}
+                onQuickDownload={(it) => void startDownload(it)}
                 onOpenReleases={(it) => setReleaseModalItem(it)}
                 onTryAnotherRelease={library.tryAnotherRelease}
                 onGoToDiscover={() => openTab('discover')}
@@ -333,7 +352,7 @@ export default function App() {
                 items={library.items}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onQuickDownload={library.quickDownloadOrRequest}
+                onQuickDownload={(it) => void startDownload(it)}
               />
             ) : activeTab === 'downloads' && canViewAdmin ? (
               <DownloadsView
@@ -363,12 +382,14 @@ export default function App() {
                 isAdmin={isAdmin}
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
+                seasonsMatch={system.seasonsMatch}
                 freeSpaceGB={system.freeSpaceGB}
                 totalSpaceGB={system.totalSpaceGB}
                 readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
+                onMatchSeasons={system.matchSeasons}
                 onDeleteTitle={askDeleteTitle}
                 onOpenItem={openItem}
               />
@@ -413,6 +434,12 @@ export default function App() {
         onSwitchVpn={system.switchVpn}
         onScanJellyfin={system.scanJellyfin}
         onGoToDownloads={() => openTab('downloads')}
+      />
+
+      <SeasonPickerModal
+        item={seasonPickerItem}
+        onClose={() => setSeasonPickerItem(null)}
+        onDownload={library.downloadSeasons}
       />
 
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />

@@ -14,6 +14,7 @@ export function useSystemState(
   const [vpnNode, setVpnNode] = useState('ProtonVPN');
   const [canSwitchVpn, setCanSwitchVpn] = useState(true);
   const [freeSpaceGB, setFreeSpaceGB] = useState(0);
+  const [seasonsMatch, setSeasonsMatch] = useState(true);
   const [totalSpaceGB, setTotalSpaceGB] = useState(500);
 
   const refreshSystem = useCallback(async () => {
@@ -25,6 +26,7 @@ export function useSystemState(
       setCanSwitchVpn(status.canSwitchVpn);
       setFreeSpaceGB(status.freeSpaceGB);
       setTotalSpaceGB(status.totalSpaceGB);
+      setSeasonsMatch(status.seasonsMatch);
     } catch {
       // Keep last known status
     }
@@ -98,6 +100,22 @@ export function useSystemState(
       });
   }, [notify]);
 
+  const matchSeasons = useCallback(() => {
+    void systemApi
+      .useSonarrSeasons()
+      .then(() => {
+        setSeasonsMatch(true);
+        notify('Seasons Now Match Sonarr', undefined, 'success');
+      })
+      .catch((err) => {
+        notify(
+          'Could Not Change Seerr',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
+      });
+  }, [notify]);
+
   return {
     services,
     vpnNode,
@@ -111,5 +129,7 @@ export function useSystemState(
     switchVpn,
     scanJellyfin,
     syncProwlarr,
+    seasonsMatch,
+    matchSeasons,
   };
 }

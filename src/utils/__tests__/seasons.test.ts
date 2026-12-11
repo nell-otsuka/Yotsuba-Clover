@@ -17,6 +17,14 @@ describe('season utilities', () => {
     expect(groups[2]).toMatchObject({ seasonNum: 3, total: 1, downloadedCount: 0, allReady: false });
   });
 
+  it('takes the year of a season from its first episode', () => {
+    const [season] = groupEpisodesBySeason([
+      { ...mockEpisodes[0], airDate: '2024-01-05' },
+      { ...mockEpisodes[1], airDate: '2023-12-29' },
+    ]);
+    expect(season.year).toBe('2023');
+  });
+
   it('navigates across downloaded seasons seamlessly and skips undownloaded seasons', () => {
     const atEndOfS1 = getAdjacentDownloadedEpisodes(mockEpisodes, 1, 2);
     expect(atEndOfS1.prev?.title).toBe('S1E1');

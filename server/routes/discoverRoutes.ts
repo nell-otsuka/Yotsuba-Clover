@@ -1,4 +1,5 @@
 import { RequestHandler, Router } from 'express';
+import { isMovieFormat } from '../services/arrRequest.js';
 import { SeerrClient } from '../services/seerrClient.js';
 
 interface DiscoverRoutesDeps {
@@ -33,26 +34,14 @@ export function createDiscoverRoutes({
     }
   });
 
-  // Admin-only 1-click Request / Queue via Seerr -> Sonarr/Radarr
   router.post('/request', requireAdmin, async (req, res) => {
-    const { tmdbId, format, seasons } = req.body as {
-      tmdbId?: number;
-      format?: string;
-      seasons?: number[];
-    };
-    if (!tmdbId || !format) {
-      res.status(400).json({ error: 'tmdbId and format are required' });
+    const { tmdbId, format } = (req.body ?? {}) as { tmdbId?: number; format?: string };
+    if (!tmdbId || !format || !isMovieFormat(format)) {
+      res.status(400).json({ error: 'A movie is required' });
       return;
     }
-
-    const isMovie = format === 'movie' || format === 'anime-movie';
     try {
-      await seerr.requestMedia({
-        tmdbId: Number(tmdbId),
-        mediaType: isMovie ? 'movie' : 'tv',
-        isAnime: format.startsWith('anime'),
-        seasons,
-      });
+      await seerr.requestMovie(Number(tmdbId));
       res.json({ ok: true });
     } catch (err) {
       res
