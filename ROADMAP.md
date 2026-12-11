@@ -63,6 +63,6 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
   - **Download Season X:** Monitors & triggers Sonarr `SeasonSearch` for only that season.
   - **Pick Release / Replace Release:** Live Prowlarr/Sonarr/Radarr interactive release search with TRaSH score, seeders, size, and 1-click grab.
   - **Free Space / Free Season X:** Deletes files via Sonarr/Radarr API (`deleteFiles=true`), refreshes Jellyfin, and keeps the title in the shared library as **Not Installed (`0 MB`)**.
-- **Downloads Queue:** Live polling of qBittorrent + Sonarr/Radarr queue (`%`, MB/s, ETA, seeds) with 1-click **Auto-Swap Faster Torrent** (blocklist + re-search) and **Cancel & Wipe** (reuses existing `cancel-sync.js` logic to purge torrent, partial files, and Arr entry).
+- **Downloads Queue:** Live polling of qBittorrent + Sonarr/Radarr queue (`%`, MB/s, ETA, seeds) with 1-click **Auto-Swap Faster Torrent** (blocklist + re-search) and **Cancel & Wipe** (removes the torrent, partial files, and Arr entry).
 - **Schedule:** Live Sonarr + Radarr calendar feed with Auto-Grab monitoring toggle.
 - **System:** Live Docker/HTTP health checks for all 8 services, real `C:` drive free/used space, 1-click **Switch VPN Node** (`docker compose restart gluetun qbittorrent`), **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Fetch EN Subtitles** via Bazarr API.
