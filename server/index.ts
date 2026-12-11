@@ -18,6 +18,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
 import { ArrClient } from './services/arrClient.js';
+import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
 import { SeerrClient } from './services/seerrClient.js';
@@ -72,6 +73,12 @@ export function createApp(config: ServerConfig) {
     qbit,
     keyLoader,
     vpn
+  );
+
+  const importWatcher = new ImportWatcher(
+    { sonarr: config.sonarrUrl, radarr: config.radarrUrl },
+    keyLoader,
+    jellyfin
   );
 
   const sessions = new SessionStore(config.dataDir);
@@ -131,7 +138,7 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions };
+  return { app, sessions, importWatcher };
 }
 
 const isMain =
@@ -140,9 +147,10 @@ const isMain =
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions } = createApp(config);
+  const { app, sessions, importWatcher } = createApp(config);
   const server = http.createServer(app);
   attachSyncplayBridge(server, sessions);
+  importWatcher.start();
   server.listen(config.port, config.host, () => {
     console.log(`[mieru-server] listening on http://${config.host}:${config.port}`);
     console.log(`[mieru-server] Jellyfin upstream: ${config.jellyfinUrl}`);

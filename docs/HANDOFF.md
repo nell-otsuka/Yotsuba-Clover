@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-11 | Latest change on `main`: Up Next removed from the player | Desktop release: `v0.3.0` | Tests: `137/137` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-11 | Latest change on `main`: new imports refresh Jellyfin | Desktop release: `v0.3.0` | Tests: `142/142` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
 - No work in progress. The live server runs the latest app code.
@@ -55,6 +55,7 @@
 - **NixOS desktop app (#67):** `nix run github:nell-otsuka/Mieru-Stream` starts it. It is the default package in `flake.nix`, built from `src-tauri` by `nix/desktop.nix`.
   - It does not need the server package. CI opens it in a virtual machine and connects it to a server (`nix/desktop-test.nix`).
 - **Up Next:** removed from the Syncplay panel. It only listed other titles of the same collection.
+- **Finished downloads:** `server/services/importWatcher.ts` refreshes Jellyfin after every import. The message Sonarr and Radarr send by themselves does nothing for the first title of an empty library.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
