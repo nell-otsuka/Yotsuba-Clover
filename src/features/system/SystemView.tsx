@@ -30,7 +30,7 @@ interface SystemViewProps {
   onSwitchVpn: () => void;
   onScanJellyfin: () => void;
   onSyncProwlarr: () => void;
-  onFreeSpace: (item: MediaItem) => void;
+  onDeleteTitle: (item: MediaItem) => void;
   onOpenItem: (item: MediaItem) => void;
 }
 
@@ -44,7 +44,7 @@ export function SystemView({
   onSwitchVpn,
   onScanJellyfin,
   onSyncProwlarr,
-  onFreeSpace,
+  onDeleteTitle,
   onOpenItem,
 }: SystemViewProps) {
   const health = summarizeServices(services);
@@ -149,11 +149,11 @@ export function SystemView({
                     </span>
                     {isAdmin && (
                       <button
-                        onClick={() => onFreeSpace(item)}
+                        onClick={() => onDeleteTitle(item)}
                         className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-[11px] text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                       >
                         <Trash2 className="h-3 w-3" />
-                        Free
+                        Delete
                       </button>
                     )}
                   </div>

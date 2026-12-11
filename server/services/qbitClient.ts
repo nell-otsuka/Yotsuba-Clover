@@ -25,13 +25,9 @@ export class QbitClient {
   }
 
   async getTorrents(): Promise<QbitTorrentDto[]> {
-    try {
-      const res = await this.request('/api/v2/torrents/info?filter=all');
-      if (!res.ok) return [];
-      return (await res.json()) as QbitTorrentDto[];
-    } catch {
-      return [];
-    }
+    const res = await this.request('/api/v2/torrents/info?filter=all');
+    if (!res.ok) throw new Error(`qBittorrent did not answer (${res.status})`);
+    return (await res.json()) as QbitTorrentDto[];
   }
 
   async getTransferInfo(): Promise<QbitTransferInfoDto | null> {

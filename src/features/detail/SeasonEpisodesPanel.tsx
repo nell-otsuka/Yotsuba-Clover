@@ -12,7 +12,7 @@ interface SeasonEpisodesPanelProps {
   onSelectSeason: (seasonNum: number) => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
-  onFreeSeason: (item: MediaItem, seasonNum: number) => void;
+  onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
 }
 
 export function SeasonEpisodesPanel({
@@ -23,7 +23,7 @@ export function SeasonEpisodesPanel({
   onSelectSeason,
   onWatchEpisode,
   onDownloadSeason,
-  onFreeSeason,
+  onDeleteSeason,
 }: SeasonEpisodesPanelProps) {
   const [epQuery, setEpQuery] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -100,11 +100,11 @@ export function SeasonEpisodesPanel({
             </button>
           ) : isAdmin && isMultiSeason ? (
             <button
-              onClick={() => onFreeSeason(item, currentGroup.seasonNum)}
+              onClick={() => onDeleteSeason(item, currentGroup.seasonNum)}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Free S{currentGroup.seasonNum}
+              Delete Season {currentGroup.seasonNum}
             </button>
           ) : null}
 

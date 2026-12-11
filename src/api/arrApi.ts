@@ -9,6 +9,7 @@ export interface LiveQueueItem {
   tmdbId: number;
   title: string;
   category: CategoryTab;
+  seasons: number[];
   releaseTitle: string;
   downloadId?: string;
   progressPct: number;
@@ -70,28 +71,31 @@ export const downloadsApi = {
       }),
     }),
 
-  swapTorrent: (item: MediaItem) =>
+  tryAnotherRelease: (item: MediaItem) =>
     apiFetch<{ ok: boolean }>('/api/downloads/swap', {
       method: 'POST',
       body: JSON.stringify({
-        source: item.arrQueueSource || (item.format === 'movie' || item.format === 'anime-movie' ? 'radarr' : 'sonarr'),
-        queueId: item.arrQueueId || 0,
-        arrMediaId: item.arrMediaId || 0,
+        tmdbId: item.tmdbId,
+        format: item.format,
+        title: item.title,
+        seasons: item.downloadSeasons,
+        downloadId: item.downloadId,
       }),
     }),
 
-  cancelAndWipe: (item: MediaItem) =>
+  cancel: (item: MediaItem) =>
     apiFetch<{ ok: boolean }>('/api/downloads/cancel', {
       method: 'POST',
       body: JSON.stringify({
         tmdbId: item.tmdbId,
         format: item.format,
         title: item.title,
+        seasons: item.downloadSeasons,
         downloadId: item.downloadId,
       }),
     }),
 
-  freeSpace: (item: MediaItem, seasonNumber?: number) =>
+  deleteFiles: (item: MediaItem, seasonNumber?: number) =>
     apiFetch<{ ok: boolean }>('/api/downloads/free', {
       method: 'POST',
       body: JSON.stringify({

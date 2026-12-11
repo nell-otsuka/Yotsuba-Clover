@@ -26,10 +26,10 @@ interface DownloadsViewProps {
   canSwitchVpn: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onSwapTorrent: (item: MediaItem) => void;
+  onTryAnotherRelease: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
   onCancelDownload: (item: MediaItem) => void;
-  onFreeSpace: (item: MediaItem) => void;
+  onDeleteTitle: (item: MediaItem) => void;
   onSwitchVpn: () => void;
 }
 
@@ -41,10 +41,10 @@ export function DownloadsView({
   canSwitchVpn,
   onOpenItem,
   onWatchItem,
-  onSwapTorrent,
+  onTryAnotherRelease,
   onOpenReleases,
   onCancelDownload,
-  onFreeSpace,
+  onDeleteTitle,
   onSwitchVpn,
 }: DownloadsViewProps) {
   const active = items.filter((i) => i.libraryStatus === 'downloading');
@@ -121,11 +121,6 @@ export function DownloadsView({
               {active.length}
             </span>
           </div>
-          {isAdmin && (
-            <span className="hidden text-xs text-zinc-500 md:inline">
-              Cancel &amp; Wipe removes torrent, partial files &amp; Arr queue entry in one click
-            </span>
-          )}
         </div>
 
         {active.length > 0 ? (
@@ -177,11 +172,11 @@ export function DownloadsView({
                   {isAdmin && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
-                        onClick={() => onSwapTorrent(item)}
+                        onClick={() => onTryAnotherRelease(item)}
                         className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
-                        Auto-Swap Faster Torrent
+                        Try Another Release
                       </button>
                       <button
                         onClick={() => onOpenReleases(item)}
@@ -195,7 +190,7 @@ export function DownloadsView({
                         className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 hover:bg-red-500/25"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        Cancel &amp; Wipe
+                        Cancel
                       </button>
                     </div>
                   )}
@@ -253,8 +248,9 @@ export function DownloadsView({
                 </button>
                 {isAdmin && (
                   <button
-                    onClick={() => onFreeSpace(item)}
-                    title="Delete files from disk"
+                    onClick={() => onDeleteTitle(item)}
+                    title="Delete files"
+                    aria-label={`Delete files of ${item.title}`}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

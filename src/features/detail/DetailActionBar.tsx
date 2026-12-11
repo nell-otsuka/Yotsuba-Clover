@@ -30,9 +30,9 @@ interface DetailActionBarProps {
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onSwapTorrent: (item: MediaItem) => void;
+  onTryAnotherRelease: (item: MediaItem) => void;
   onCancelDownload: (item: MediaItem) => void;
-  onFreeSpace: (item: MediaItem) => void;
+  onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
 }
@@ -49,9 +49,9 @@ export function DetailActionBar({
   onPlaySyncplay,
   onQuickDownload,
   onOpenReleases,
-  onSwapTorrent,
+  onTryAnotherRelease,
   onCancelDownload,
-  onFreeSpace,
+  onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
 }: DetailActionBarProps) {
@@ -137,13 +137,13 @@ export function DetailActionBar({
                   <div className="my-1 h-px bg-white/[0.08]" />
                   <button
                     onClick={() => {
-                      onFreeSpace(item);
+                      onDeleteTitle(item);
                       setMoreOpen(false);
                     }}
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/15"
                   >
                     <HardDrive className="h-3.5 w-3.5" />
-                    Free All ({item.sizeGB?.toFixed(1) || '4.2'} GB)
+                    Delete Files{item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}
                   </button>
                 </>
               )}
@@ -194,11 +194,11 @@ export function DetailActionBar({
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
-              onClick={() => onSwapTorrent(item)}
+              onClick={() => onTryAnotherRelease(item)}
               className="bg-accent text-accent-fg inline-flex h-9 items-center gap-2 rounded-xl px-4 text-xs font-semibold"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Swap Torrent
+              Try Another Release
             </button>
             <button
               onClick={() => onOpenReleases(item)}
@@ -212,7 +212,7 @@ export function DetailActionBar({
               className="ml-auto inline-flex h-9 items-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 px-4 text-xs font-medium text-red-200 transition-colors hover:bg-red-500/25"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Cancel &amp; Wipe
+              Cancel
             </button>
           </div>
         )}

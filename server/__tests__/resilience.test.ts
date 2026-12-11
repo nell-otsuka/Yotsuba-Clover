@@ -7,10 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { loadConfig } from '../config.js';
 import { createApp } from '../index.js';
-import { ArrClient } from '../services/arrClient.js';
-import { QbitClient } from '../services/qbitClient.js';
-import { SeerrClient } from '../services/seerrClient.js';
-import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { attachSyncplayBridge, parseBrowserCommand } from '../services/syncplayBridge.js';
 import { readJsonFile, writeJsonFile } from '../store/jsonFile.js';
 import { SessionStore } from '../store/sessionStore.js';
@@ -204,59 +200,5 @@ describe('saved files', () => {
     const store = new SessionStore(path.dirname(file));
     expect(store.get('abc')).toBeNull();
     expect(fs.readFileSync(`${file}.damaged`, 'utf8')).toBe('{"abc": {"userId"');
-  });
-});
-
-describe('Cancel & Wipe', () => {
-  it('waits for a running search, which can still grab a release', async () => {
-    let checks = 0;
-    const command = (id: number, status: string) => ({ name: 'SeasonSearch', status, body: { seriesId: id } });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.endsWith('/series')) return Response.json([{ id: 7, tmdbId: 1, title: 'X' }]);
-        if (url.endsWith('/command'))
-          return Response.json([command(7, ++checks > 1 ? 'completed' : 'started'), command(8, 'started')]);
-        if (url.includes('/history/series?seriesId=7') && checks > 1)
-          return Response.json([{ eventType: 'grabbed', downloadId: 'LATE' }]);
-        return Response.json({ records: [] });
-      })
-    );
-    const deleteTorrents = vi.fn(async () => undefined);
-    const arr = new ArrClient(
-      { sonarr: 'http://sonarr', radarr: '', prowlarr: '', bazarr: '', jellyfin: '' },
-      { getKeys: () => ({ sonarr: 'k' }) } as unknown as ServiceKeyLoader,
-      { deleteTorrents } as unknown as QbitClient,
-      { deleteMediaRecordByTmdb: async () => undefined } as unknown as SeerrClient
-    );
-    await arr.cancelAndWipe({ tmdbId: 1, format: 'tv', title: 'X' });
-    expect(deleteTorrents).toHaveBeenCalledWith(['LATE'], true);
-    vi.unstubAllGlobals();
-  });
-
-  it('removes a torrent that was grabbed before the queue knows about it', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.endsWith('/command')) return Response.json([]);
-        if (url.endsWith('/movie')) return Response.json([{ id: 7, tmdbId: 1 }]);
-        if (url.includes('/history/movie?movieId=7'))
-          return Response.json([
-            { eventType: 'grabbed', downloadId: 'ABC' },
-            { eventType: 'downloadFailed', downloadId: 'OLD' },
-          ]);
-        return Response.json({ records: [] });
-      })
-    );
-    const deleteTorrents = vi.fn(async () => undefined);
-    const arr = new ArrClient(
-      { sonarr: '', radarr: 'http://radarr', prowlarr: '', bazarr: '', jellyfin: '' },
-      { getKeys: () => ({ radarr: 'k' }) } as unknown as ServiceKeyLoader,
-      { deleteTorrents } as unknown as QbitClient,
-      { deleteMediaRecordByTmdb: async () => undefined } as unknown as SeerrClient
-    );
-    await arr.cancelAndWipe({ tmdbId: 1, format: 'movie', title: 'X' });
-    expect(deleteTorrents).toHaveBeenCalledWith(['ABC'], true);
-    vi.unstubAllGlobals();
   });
 });

@@ -25,7 +25,7 @@ interface CategoryHomeProps {
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onSwapTorrent: (item: MediaItem) => void;
+  onTryAnotherRelease: (item: MediaItem) => void;
   onGoToDiscover: () => void;
   onGoToSchedule: () => void;
 }
@@ -41,7 +41,7 @@ export function CategoryHome({
   onWatchItem,
   onQuickDownload,
   onOpenReleases,
-  onSwapTorrent,
+  onTryAnotherRelease,
   onGoToDiscover,
   onGoToSchedule,
 }: CategoryHomeProps) {
@@ -99,7 +99,7 @@ export function CategoryHome({
         onOpen={onOpenItem}
         onQuickDownload={onQuickDownload}
         onOpenReleases={onOpenReleases}
-        onSwapTorrent={onSwapTorrent}
+        onTryAnotherRelease={onTryAnotherRelease}
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_300px]">
