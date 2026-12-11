@@ -15,13 +15,23 @@
     {
       nixosModules.default = ./nix/module.nix;
 
-      packages = forAllSystems (pkgs: {
+      packages = forAllSystems (pkgs: rec {
+        default = desktop;
+        desktop = pkgs.callPackage ./nix/desktop.nix { };
         server = pkgs.callPackage ./nix/server.nix { };
       });
 
       checks = forAllSystems (pkgs: {
         server = pkgs.testers.runNixOSTest {
           imports = [ ./nix/test.nix ];
+          defaults.imports = [ self.nixosModules.default ];
+        };
+        desktop = pkgs.testers.runNixOSTest {
+          imports = [
+            (import ./nix/desktop-test.nix {
+              inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) desktop;
+            })
+          ];
           defaults.imports = [ self.nixosModules.default ];
         };
       });

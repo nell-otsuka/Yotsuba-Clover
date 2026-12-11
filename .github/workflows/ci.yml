@@ -62,8 +62,16 @@ jobs:
         run: docker logs mieru-stream
 
   nixos:
-    name: NixOS Server
+    name: NixOS ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Server
+            check: server
+          - name: Desktop App
+            check: desktop
 
     steps:
       - name: Checkout repository
@@ -78,8 +86,8 @@ jobs:
       - name: Check formatting
         run: nix fmt -- --check flake.nix nix/*.nix
 
-      - name: Start the service in a virtual machine
-        run: nix build .#checks.x86_64-linux.server -L
+      - name: Test in a virtual machine
+        run: nix build .#checks.x86_64-linux.${{ matrix.check }} -L
 
   desktop:
     name: Desktop Client (Linux)
