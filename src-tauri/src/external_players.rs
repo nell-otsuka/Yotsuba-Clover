@@ -199,8 +199,36 @@ fn syncplay_args(url: &Url, room: &SyncplayRoom, mpv: Option<&Path>) -> Vec<Stri
     args
 }
 
+/// Drops the parts of a path list that point into the app's own bundle.
+fn without_bundle(value: &str, bundle: &str) -> String {
+    let kept: Vec<&str> = value
+        .split(':')
+        .filter(|part| !part.starts_with(bundle))
+        .collect();
+    kept.join(":")
+}
+
+/// An AppImage points libraries and plugins at its own copies, which other programs cannot use.
+fn leave_bundle(command: &mut Command) {
+    let bundle = std::env::var("APPDIR").unwrap_or_default();
+    if !cfg!(target_os = "linux") || bundle.is_empty() {
+        return;
+    }
+    for (key, value) in std::env::vars_os() {
+        let Some(value) = value.to_str().filter(|value| value.contains(&bundle)) else {
+            continue;
+        };
+        match without_bundle(value, &bundle) {
+            rest if rest.is_empty() => command.env_remove(&key),
+            rest => command.env(&key, rest),
+        };
+    }
+}
+
 fn spawn_detached(program: &Path, args: &[String]) -> Result<(), String> {
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    leave_bundle(&mut command);
+    let mut child = command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -322,6 +350,16 @@ mod tests {
         let args = syncplay_args(&url, &room, None);
         assert!(args.contains(&"--room=--player-path=evil".to_string()));
         assert!(!args.iter().any(|a| a.starts_with("--player-path")));
+    }
+
+    #[test]
+    fn players_do_not_use_bundled_libraries() {
+        let bundle = "/tmp/.mount_Mieru";
+        assert_eq!(
+            without_bundle("/tmp/.mount_Mieru/usr/lib:/usr/lib", bundle),
+            "/usr/lib"
+        );
+        assert_eq!(without_bundle("/tmp/.mount_Mieru/usr/lib", bundle), "");
     }
 
     #[test]
