@@ -2,6 +2,7 @@ import { EpisodeItem } from '../types';
 
 export interface SeasonGroup {
   seasonNum: number;
+  year: string;
   episodes: EpisodeItem[];
   total: number;
   downloadedCount: number;
@@ -25,6 +26,7 @@ export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
       const downloadedCount = eps.filter((e) => e.downloaded).length;
       return {
         seasonNum,
+        year: eps.map((e) => e.airDate.slice(0, 4)).filter(Boolean).sort()[0] ?? '',
         episodes: eps,
         total: eps.length,
         downloadedCount,

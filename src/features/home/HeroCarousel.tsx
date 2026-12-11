@@ -145,7 +145,7 @@ export function HeroCarousel({
                   className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
                 >
                   <Download className="h-4 w-4" />
-                  Download 1080p
+                  Download
                 </button>
                 <button
                   onClick={() => onOpenReleases(hero)}

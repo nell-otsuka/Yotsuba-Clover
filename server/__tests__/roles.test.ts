@@ -124,7 +124,7 @@ describe('role permissions', () => {
     const seerr = {
       discover: async () => [],
       search: async () => [],
-      requestMedia: mutation,
+      requestMovie: mutation,
     } as unknown as SeerrClient;
     const arr = {
       getQueue: async () => ({ items: [] }),
@@ -181,11 +181,12 @@ describe('role permissions', () => {
     ['POST', '/api/users/watcher/reset-password'],
     ['PATCH', '/api/users/watcher/role'],
     ['POST', '/api/discover/request'],
+    ['POST', '/api/system/seerr/seasons'],
     ['POST', '/api/downloads/grab'],
     ['POST', '/api/downloads/swap'],
     ['POST', '/api/downloads/cancel'],
     ['POST', '/api/downloads/free'],
-    ['POST', '/api/downloads/season'],
+    ['POST', '/api/downloads/seasons'],
     ['POST', '/api/downloads/subtitles'],
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],

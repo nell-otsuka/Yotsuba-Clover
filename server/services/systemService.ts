@@ -22,6 +22,8 @@ export interface LiveSystemStatus {
   freeSpaceGB: number;
   totalSpaceGB: number;
   allHealthy: boolean;
+  /** False while Seerr numbers seasons differently than Sonarr. */
+  seasonsMatch: boolean;
 }
 
 async function probeHttp(
@@ -86,7 +88,18 @@ export class SystemService {
     const keys = this.keyLoader.getKeys();
     const disk = this.getDiskSpace();
 
-    const [jfOk, seerrPing, qbitPing, qbitTransfer, sonarr, radarr, prowlarr, bazarr, vpn] =
+    const [
+      jfOk,
+      seerrPing,
+      qbitPing,
+      qbitTransfer,
+      sonarr,
+      radarr,
+      prowlarr,
+      bazarr,
+      vpn,
+      seasonsMatch,
+    ] =
       await Promise.all([
         this.jellyfin.ping(),
         this.seerr.ping(),
@@ -97,6 +110,7 @@ export class SystemService {
         probeHttp(`${this.opts.prowlarrUrl}/api/v1/system/status`, { 'X-Api-Key': keys.prowlarr }),
         probeHttp(`${this.opts.bazarrUrl}/api/system/status`, { 'X-API-KEY': keys.bazarr }),
         this.vpn.getStatus(),
+        this.seerr.hasSonarrSeasons().catch(() => true),
       ]);
 
     const dlSpeedMBs = qbitTransfer
@@ -192,6 +206,7 @@ export class SystemService {
       freeSpaceGB: disk.freeSpaceGB,
       totalSpaceGB: disk.totalSpaceGB,
       allHealthy: services.every((s) => s.status !== 'warning'),
+      seasonsMatch,
     };
   }
 }

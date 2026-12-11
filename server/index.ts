@@ -114,7 +114,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use(
     '/api/system',
-    createSystemRoutes({ system, vpn, jellyfin, arr, requireAdmin, requireAdminOrMod })
+    createSystemRoutes({ system, vpn, jellyfin, arr, seerr, requireAdmin, requireAdminOrMod })
   );
   app.use(
     '/api/anilist',

@@ -2,6 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { ArrClient } from '../services/arrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
+import { SeerrClient } from '../services/seerrClient.js';
 import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
 
@@ -10,6 +11,7 @@ interface SystemRoutesDeps {
   vpn: VpnService;
   jellyfin: JellyfinClient;
   arr: ArrClient;
+  seerr: SeerrClient;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
@@ -19,6 +21,7 @@ export function createSystemRoutes({
   vpn,
   jellyfin,
   arr,
+  seerr,
   requireAdmin,
   requireAdminOrMod,
 }: SystemRoutesDeps): Router {
@@ -65,6 +68,17 @@ export function createSystemRoutes({
       res
         .status(502)
         .json({ error: err instanceof Error ? err.message : 'Prowlarr sync failed' });
+    }
+  });
+
+  router.post('/seerr/seasons', requireAdmin, async (_req, res) => {
+    try {
+      await seerr.useSonarrSeasons();
+      res.json({ ok: true });
+    } catch (err) {
+      res
+        .status(502)
+        .json({ error: err instanceof Error ? err.message : 'Could not change Seerr' });
     }
   });
 

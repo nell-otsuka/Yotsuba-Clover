@@ -37,7 +37,7 @@ describe('VPN health', () => {
       bazarrUrl: '',
     },
     { ping: async () => true, getBaseUrl: () => '' } as unknown as JellyfinClient,
-    { ping: async () => ({ ok: true }) } as unknown as SeerrClient,
+    { ping: async () => ({ ok: true }), hasSonarrSeasons: async () => true } as unknown as SeerrClient,
     { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
     { getKeys: () => ({}) } as unknown as ServiceKeyLoader,
     vpn

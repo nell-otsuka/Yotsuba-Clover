@@ -19,9 +19,13 @@ function readTarget(body: { tmdbId?: unknown; format?: unknown; title?: unknown 
   };
 }
 
+function readSeasons(body: { seasons?: unknown }): number[] {
+  return Array.isArray(body.seasons) ? body.seasons.map(Number).filter(Number.isInteger) : [];
+}
+
 function readRunningDownload(body: { seasons?: unknown; downloadId?: unknown }): RunningDownload {
   return {
-    seasons: Array.isArray(body.seasons) ? body.seasons.map(Number).filter(Number.isInteger) : [],
+    seasons: readSeasons(body),
     torrentHash: body.downloadId ? String(body.downloadId) : undefined,
   };
 }
@@ -124,22 +128,15 @@ export function createDownloadsRoutes({
     }
   });
 
-  router.post('/season', requireAdmin, async (req, res) => {
-    const { tmdbId, title, seasonNumber } = req.body as {
-      tmdbId?: number;
-      title?: string;
-      seasonNumber?: number;
-    };
-    if (!seasonNumber) {
-      res.status(400).json({ error: 'seasonNumber required' });
+  router.post('/seasons', requireAdmin, async (req, res) => {
+    const { tmdbId, title } = readTarget(req.body);
+    const seasons = readSeasons(req.body);
+    if (seasons.length === 0) {
+      res.status(400).json({ error: 'Choose at least one season' });
       return;
     }
     try {
-      await arr.downloadSeason({
-        tmdbId: Number(tmdbId || 0),
-        title: title || '',
-        seasonNumber: Number(seasonNumber),
-      });
+      await arr.downloadSeasons({ tmdbId, title, seasons });
       res.json({ ok: true });
     } catch (err) {
       res

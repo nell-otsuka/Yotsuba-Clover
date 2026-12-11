@@ -24,12 +24,14 @@ interface SystemViewProps {
   isAdmin: boolean;
   canSwitchVpn: boolean;
   services: ServiceHealth[];
+  seasonsMatch: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
   readyItems: MediaItem[];
   onSwitchVpn: () => void;
   onScanJellyfin: () => void;
   onSyncProwlarr: () => void;
+  onMatchSeasons: () => void;
   onDeleteTitle: (item: MediaItem) => void;
   onOpenItem: (item: MediaItem) => void;
 }
@@ -38,12 +40,14 @@ export function SystemView({
   isAdmin,
   canSwitchVpn,
   services,
+  seasonsMatch,
   freeSpaceGB,
   totalSpaceGB,
   readyItems,
   onSwitchVpn,
   onScanJellyfin,
   onSyncProwlarr,
+  onMatchSeasons,
   onDeleteTitle,
   onOpenItem,
 }: SystemViewProps) {
@@ -96,6 +100,26 @@ export function SystemView({
           </div>
         )}
       </section>
+
+      {!seasonsMatch && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-500/[0.07] px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm font-bold text-white">Seasons Do Not Match Sonarr</h2>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+              Seerr counts the seasons of some shows differently, so the wrong season could be
+              downloaded.
+            </p>
+          </div>
+          {isAdmin && (
+            <button
+              onClick={onMatchSeasons}
+              className="bg-accent text-accent-fg h-9 shrink-0 rounded-xl px-4 text-xs font-semibold"
+            >
+              Use Sonarr Seasons
+            </button>
+          )}
+        </section>
+      )}
 
       <section className="glass-panel flex flex-col gap-4 rounded-2xl p-5">
         <div>

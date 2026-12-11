@@ -235,7 +235,7 @@ export function DetailActionBar({
         className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
       >
         <Download className="h-4 w-4" />
-        {isMultiSeason ? 'Download Season 1' : 'Download 1080p'}
+        Download
       </button>
 
       <button
