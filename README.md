@@ -52,6 +52,7 @@ Opens any Mieru Stream server in its own window, and can start MPV and Syncplay 
 - **Windows:** run the `.exe` installer.
 - **Linux:** allow the `.AppImage` to run (`chmod +x`), then open it. It includes all video formats, so it is the best choice for most systems.
 - **Ubuntu and Debian:** install the `.deb` if you prefer an installed app.
+- **NixOS:** run `nix run github:nell-otsuka/Mieru-Stream`, or [install it](#nixos).
 
 To build it yourself:
 ```powershell
@@ -60,6 +61,13 @@ npm run tauri:build  # Build the installers for your system
 ```
 
 Pushing a version tag (e.g. `v0.3.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the Windows and Linux apps on GitHub Releases.
+
+### NixOS
+With `mieru-stream.url = "github:nell-otsuka/Mieru-Stream"` in the inputs of your system `flake.nix`, add this to `modules`:
+```nix
+{ environment.systemPackages = [ mieru-stream.packages.x86_64-linux.default ]; }
+```
+MPV and Syncplay are found when they are installed on the system. To host the server on NixOS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#nixos).
 
 ## Verification
 ```bash
