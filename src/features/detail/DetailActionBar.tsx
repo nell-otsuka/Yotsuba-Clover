@@ -7,22 +7,20 @@ import {
   HardDrive,
   MoreHorizontal,
   Play,
-  RefreshCw,
   SlidersHorizontal,
   Subtitles,
-  Trash2,
   Users,
 } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
-import { clampDownloadPct, formatResumeCta } from '../../utils/format';
+import { summarizeDownloads } from '../../utils/downloads';
+import { formatResumeCta, isMovieFormat } from '../../utils/format';
 
 interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
   isAdmin: boolean;
-  canViewAdmin: boolean;
   syncplayEnabled: boolean;
   hasExternalPlayers: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -30,8 +28,6 @@ interface DetailActionBarProps {
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onTryAnotherRelease: (item: MediaItem) => void;
-  onCancelDownload: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -41,7 +37,6 @@ export function DetailActionBar({
   item,
   isMultiSeason,
   isAdmin,
-  canViewAdmin,
   syncplayEnabled,
   hasExternalPlayers,
   onWatchNow,
@@ -49,8 +44,6 @@ export function DetailActionBar({
   onPlaySyncplay,
   onQuickDownload,
   onOpenReleases,
-  onTryAnotherRelease,
-  onCancelDownload,
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
@@ -154,72 +147,6 @@ export function DetailActionBar({
     );
   }
 
-  if (item.libraryStatus === 'downloading') {
-    return (
-      <div className="glass-panel flex flex-col gap-3 rounded-2xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <span className="bg-accent h-2 w-2 animate-pulse rounded-full" />
-              Downloading · {clampDownloadPct(item.downloadProgress)}%
-            </div>
-            {canViewAdmin && (
-              <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                {item.downloadRelease || 'Grabbing best 1080p release...'}
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-3 text-xs text-zinc-300">
-            <span className="font-semibold text-white">
-              {(item.downloadSpeedMBs || 0).toFixed(1)} MB/s
-            </span>
-            <span className="text-zinc-500">·</span>
-            <span>~{item.downloadEtaMin || 1}m left</span>
-            {canViewAdmin && (
-              <>
-                <span className="text-zinc-500">·</span>
-                <span>{item.downloadSeeds || 40} seeds</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="bg-accent h-full rounded-full transition-all duration-500"
-            style={{ width: `${item.downloadProgress || 0}%` }}
-          />
-        </div>
-
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              onClick={() => onTryAnotherRelease(item)}
-              className="bg-accent text-accent-fg inline-flex h-9 items-center gap-2 rounded-xl px-4 text-xs font-semibold"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Try Another Release
-            </button>
-            <button
-              onClick={() => onOpenReleases(item)}
-              className="glass-pill inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Pick Release
-            </button>
-            <button
-              onClick={() => onCancelDownload(item)}
-              className="ml-auto inline-flex h-9 items-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 px-4 text-xs font-medium text-red-200 transition-colors hover:bg-red-500/25"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Cancel
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   if (!isAdmin) {
     return (
       <div className="inline-flex h-10 w-fit items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-medium text-zinc-400">
@@ -227,6 +154,9 @@ export function DetailActionBar({
       </div>
     );
   }
+
+  const download = summarizeDownloads(item.downloads);
+  if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2.5">

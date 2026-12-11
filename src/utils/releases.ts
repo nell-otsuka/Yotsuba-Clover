@@ -1,0 +1,78 @@
+import { Release, ReleaseProblem } from '../types';
+import { formatEpisodes, formatNumbers } from './downloads';
+
+export type QualityFilter = 'all' | '2160' | '1080' | '720';
+export type SubtitleFilter = 'all' | 'english';
+export type ContentFilter = 'all' | 'whole' | 'single';
+export type ReleaseSort = 'best' | 'size' | 'seeders';
+
+export interface ReleaseFilters {
+  quality: QualityFilter;
+  subtitles: SubtitleFilter;
+  content: ContentFilter;
+  sort: ReleaseSort;
+}
+
+export const NO_FILTERS: ReleaseFilters = {
+  quality: 'all',
+  subtitles: 'all',
+  content: 'all',
+  sort: 'best',
+};
+
+const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
+  dubbed: 'Dub only',
+  burnedIn: 'Subtitles in the picture',
+  noEnglishSubtitles: 'No English subtitles',
+  fewSeeders: 'Few seeders',
+  tooBig: 'Not enough space',
+  unconfirmed: 'Season not certain',
+};
+
+export function filterReleases(releases: Release[], filters: ReleaseFilters): Release[] {
+  const shown = releases.filter(
+    (r) =>
+      (filters.quality === 'all' || r.resolution === Number(filters.quality)) &&
+      (filters.subtitles === 'all' || r.subtitles === 'english') &&
+      (filters.content === 'all' || (r.episodes === null) === (filters.content === 'whole'))
+  );
+  if (filters.sort === 'size') return shown.sort((a, b) => a.needsGB - b.needsGB);
+  if (filters.sort === 'seeders') return shown.sort((a, b) => b.seeders - a.seeders);
+  return shown;
+}
+
+/** Keeps rows where they are while more are coming in, so that nothing moves under the pointer. */
+export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
+  const byId = new Map(releases.map((r) => [r.id, r]));
+  const known = new Set(shownIds);
+  return [
+    ...shownIds.flatMap((id) => byId.get(id) ?? []),
+    ...releases.filter((r) => !known.has(r.id)),
+  ];
+}
+
+export function describeQuality({ resolution }: Release): string {
+  if (!resolution) return 'Quality not known';
+  return resolution === 2160 ? '4K' : `${resolution}p`;
+}
+
+/** Answers an empty text for movies. */
+export function describeContent({ seasons, episodes }: Release): string {
+  if (seasons.length === 0) return '';
+  if (seasons.length > 1) return `Seasons ${formatNumbers(seasons)}`;
+  return episodes ? formatEpisodes(episodes) : 'Whole season';
+}
+
+/** Missing English subtitles are listed as a problem. */
+export function describeLanguage({ audio, subtitles }: Release, needsSubtitles: boolean): string[] {
+  const facts: string[] = [];
+  if (audio === 'original') facts.push('Original audio');
+  if (audio === 'dual') facts.push('Original audio and dub');
+  if (needsSubtitles && subtitles === 'english') facts.push('English subtitles');
+  if (needsSubtitles && subtitles === 'unknown') facts.push('Subtitles not known');
+  return facts;
+}
+
+export function listProblems(release: Release): string[] {
+  return release.problems.flatMap((p) => PROBLEM_LABELS[p] ?? []);
+}

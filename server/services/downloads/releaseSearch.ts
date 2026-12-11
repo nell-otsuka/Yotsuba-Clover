@@ -1,0 +1,140 @@
+import { mapLimit } from '../../utils/mapLimit.js';
+import { withoutAddedSeason } from './releaseName.js';
+import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
+import { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
+import { readRelease, Release } from './releaseReader.js';
+
+const REMEMBER_MS = 5 * 60_000;
+const PARSE_AT_ONCE = 8;
+const MAX_QUERIES = 5;
+
+export interface SearchSite {
+  name: string;
+  state: 'searching' | 'done' | 'failed';
+}
+
+export interface SearchState {
+  releases: Release[];
+  sites: SearchSite[];
+  finished: boolean;
+}
+
+export interface FinishedSearch extends SearchState {
+  info: TitleInfo;
+}
+
+interface FoundRelease {
+  release: Release;
+  result: IndexerResult;
+}
+
+/** Asks every site for a title at the same time and keeps only what belongs to it. */
+export class ReleaseSearch {
+  private readonly finished = new Map<string, { at: number; search: FinishedSearch }>();
+  private readonly results = new Map<string, { at: number; result: IndexerResult }>();
+
+  constructor(
+    private readonly prowlarr: ProwlarrClient,
+    private readonly titles: ArrTitles,
+    private readonly onSeriesAdded: (seriesId: number) => void
+  ) {}
+
+  async search(
+    target: DownloadTarget,
+    season: number | null,
+    opts: { signal?: AbortSignal; fresh?: boolean; onUpdate?: (state: SearchState, info: TitleInfo) => void } = {}
+  ): Promise<FinishedSearch> {
+    const key = `${target.format}:${target.tmdbId}:${season}`;
+    this.forgetOld();
+    const remembered = this.finished.get(key);
+    if (remembered && !opts.fresh) return remembered.search;
+
+    const [indexers, info] = await Promise.all([this.prowlarr.getIndexers(), this.titles.describe(target)]);
+    if (info.added && info.arrId) this.onSeriesAdded(info.arrId);
+    if (indexers.length === 0) throw new Error('No sites are set up in Prowlarr');
+
+    const found = new Map<string, FoundRelease>();
+    const seen = new Set<string>();
+    const sites: SearchSite[] = indexers.map(({ name }) => ({ name, state: 'searching' }));
+    const state = (finished: boolean): SearchState => ({
+      releases: [...found.values()].map((f) => f.release),
+      sites: sites.map((s) => ({ ...s })),
+      finished,
+    });
+    const update = () => {
+      if (!opts.signal?.aborted) opts.onUpdate?.(state(false), info);
+    };
+    update();
+
+    const queries = buildQueries(info, season);
+    await Promise.all(
+      indexers.map(async (indexer, i) => {
+        const since = Date.now() - 1000;
+        const outcomes = await Promise.allSettled(
+          queries.map(async (query) => {
+            const results = await this.prowlarr.search(query, {
+              indexerId: indexer.id,
+              movie: info.source === 'radarr',
+              signal: opts.signal,
+            });
+            const fresh = results.filter((r) => !seen.has(r.guid) && seen.add(r.guid));
+            if (fresh.length === 0) return;
+            await mapLimit(fresh, PARSE_AT_ONCE, async (result) => {
+              const name = info.source === 'radarr' ? withoutAddedSeason(result.title) : result.title;
+              const release = readRelease(result, await this.titles.parse(info.source, name), info);
+              if (!release || (season !== null && !release.seasons.includes(season))) return;
+              const known = found.get(release.id);
+              if (!known || known.release.seeders < release.seeders) found.set(release.id, { release, result });
+            });
+            update();
+          })
+        );
+        opts.signal?.throwIfAborted();
+        const failed =
+          outcomes.every((o) => o.status === 'rejected') ||
+          (await this.prowlarr.hasFailedSince(indexer.id, since).catch(() => false));
+        sites[i].state = failed ? 'failed' : 'done';
+        update();
+      })
+    );
+
+    const at = Date.now();
+    for (const { release, result } of found.values()) this.results.set(release.id, { at, result });
+    const search: FinishedSearch = { ...state(true), info };
+    if (sites.every((s) => s.state === 'done')) this.finished.set(key, { at, search });
+    return search;
+  }
+
+  /** The links stay on the server, because they contain the key of Prowlarr. */
+  findResult(releaseId: string): IndexerResult | undefined {
+    return this.results.get(releaseId)?.result;
+  }
+
+  private forgetOld(): void {
+    const now = Date.now();
+    for (const [key, { at }] of this.finished) if (now - at > REMEMBER_MS) this.finished.delete(key);
+    for (const [id, { at }] of this.results) if (now - at > 12 * REMEMBER_MS) this.results.delete(id);
+  }
+}
+
+export function buildQueries(info: TitleInfo, season: number | null): string[] {
+  const clean = (title: string) =>
+    title.replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const isLatin = (title: string) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(title);
+  const general = info.searchNames.filter(isLatin).map(clean).slice(0, 3);
+  if (season === null) return unique([...general, `${general[0]} ${info.year}`]);
+
+  const own = info.names
+    .filter((n) => n.season === season && isLatin(n.title))
+    .map((n) => clean(n.title))
+    .slice(0, 2);
+  const numbered = general.slice(0, 2).map((t) => `${t} S${String(season).padStart(2, '0')}`);
+  return unique([...general.slice(0, 2), ...own, ...numbered]);
+}
+
+function unique(queries: string[]): string[] {
+  const seen = new Set<string>();
+  return queries
+    .filter((q) => q && !seen.has(q.toLowerCase()) && seen.add(q.toLowerCase()))
+    .slice(0, MAX_QUERIES);
+}

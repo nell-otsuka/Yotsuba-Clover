@@ -1,4 +1,8 @@
-import { MediaItem } from '../types';
+import { MediaFormat, MediaItem } from '../types';
+
+export function isMovieFormat(format: MediaFormat): boolean {
+  return format === 'movie' || format === 'anime-movie';
+}
 
 export function formatTime(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
@@ -67,8 +71,4 @@ export function formatResumeCta(item: MediaItem, isMultiSeason: boolean): string
     return `Resume (${item.resumeMinutes}m)`;
   }
   return 'Watch Now';
-}
-
-export function clampDownloadPct(progress?: number): number {
-  return Math.min(99, Math.max(0, Math.floor(progress || 0)));
 }

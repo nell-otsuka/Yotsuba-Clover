@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Compass, Film, Loader2, Search, Sparkles, Tv } from 'lucide-react';
 import { discoverApi } from '../../api/arrApi';
 import { PosterCard } from '../../components/ui/PosterCard';
-import { CategoryTab, MediaItem } from '../../types';
+import { CategoryTab, Download, MediaItem } from '../../types';
+import { attachDownloads } from '../../utils/downloads';
 
 interface DiscoverViewProps {
   isAdmin: boolean;
   items: MediaItem[];
+  downloads: Download[];
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onQuickDownload: (item: MediaItem) => void;
@@ -17,6 +19,7 @@ type DiscoverFilter = 'all' | CategoryTab;
 export function DiscoverView({
   isAdmin,
   items,
+  downloads,
   onOpenItem,
   onWatchItem,
   onQuickDownload,
@@ -60,13 +63,14 @@ export function DiscoverView({
         libraryByKey.set(`tmdb:${lib.tmdbId}`, lib);
       }
     }
-    return remoteItems.map((disc) => {
+    const found = remoteItems.map((disc) => {
       const existing =
         libraryByKey.get(`${disc.category}:${disc.tmdbId}`) ||
         libraryByKey.get(`tmdb:${disc.tmdbId}`);
       return existing || disc;
     });
-  }, [remoteItems, items]);
+    return attachDownloads(found, downloads);
+  }, [remoteItems, items, downloads]);
 
   const genres = useMemo(() => {
     const set = new Set<string>();

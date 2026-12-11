@@ -1,16 +1,13 @@
 import { RequestHandler, Router } from 'express';
-import { isMovieFormat } from '../services/arrRequest.js';
 import { SeerrClient } from '../services/seerrClient.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
-  requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
 
 export function createDiscoverRoutes({
   seerr,
-  requireAdmin,
   requireAdminOrMod,
 }: DiscoverRoutesDeps): Router {
   const router = Router();
@@ -31,22 +28,6 @@ export function createDiscoverRoutes({
       res
         .status(502)
         .json({ error: err instanceof Error ? err.message : 'Failed to load Discover' });
-    }
-  });
-
-  router.post('/request', requireAdmin, async (req, res) => {
-    const { tmdbId, format } = (req.body ?? {}) as { tmdbId?: number; format?: string };
-    if (!tmdbId || !format || !isMovieFormat(format)) {
-      res.status(400).json({ error: 'A movie is required' });
-      return;
-    }
-    try {
-      await seerr.requestMovie(Number(tmdbId));
-      res.json({ ok: true });
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Seerr request failed' });
     }
   });
 

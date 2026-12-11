@@ -22,7 +22,7 @@ export function AccountMenu({
   useClickOutside([menuRef], open, () => setOpen(false));
 
   return (
-    <div ref={menuRef} className="relative flex min-w-[120px] justify-end">
+    <div ref={menuRef} className="relative flex justify-end sm:min-w-[120px]">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"

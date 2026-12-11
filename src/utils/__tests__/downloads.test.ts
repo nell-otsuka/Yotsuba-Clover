@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addDownloadingTitles,
+  attachDownloads,
+  describeNumbers,
+  describeStep,
+  findSeasonDownload,
+  formatAgo,
+  formatDuration,
+  formatEpisodes,
+  isOpen,
+  listRecentAdditions,
+  needsAttention,
+  summarizeDownloads,
+} from '../downloads';
+import { createDownload, createItem } from './fixtures';
+
+describe('attachDownloads', () => {
+  it('matches by title and type, because movies and series share numbers', () => {
+    const series = createItem();
+    const movie = createItem({ id: 'm', format: 'movie' });
+    const download = createDownload();
+    const [first, second] = attachDownloads([series, movie], [download]);
+    expect(first.downloads).toEqual([download]);
+    expect(second.downloads).toBeUndefined();
+  });
+
+  it('never matches titles without a number', () => {
+    const [item] = attachDownloads([createItem({ tmdbId: 0 })], [createDownload({ tmdbId: 0 })]);
+    expect(item.downloads).toBeUndefined();
+  });
+});
+
+describe('addDownloadingTitles', () => {
+  it('adds a title once, also when two of its seasons are downloading', () => {
+    const downloads = [
+      createDownload({ tmdbId: 9, title: 'New Show', season: 1 }),
+      createDownload({ id: 'd2', tmdbId: 9, title: 'New Show', season: 2 }),
+    ];
+    const items = addDownloadingTitles([createItem()], downloads);
+    expect(items.map((i) => i.title)).toEqual(['New Show', 'Sample Show']);
+    expect(items[0].downloads).toHaveLength(2);
+    expect(items[0].category).toBe('anime');
+  });
+});
+
+describe('findSeasonDownload', () => {
+  it('prefers the running download over an old result', () => {
+    const old = createDownload({ id: 'old', step: 'failed' });
+    const running = createDownload({ id: 'new' });
+    expect(findSeasonDownload([old, running], 1)).toBe(running);
+    expect(findSeasonDownload([old, running], 2)).toBeUndefined();
+  });
+});
+
+describe('summarizeDownloads', () => {
+  it('shows the average of what is known', () => {
+    const summary = summarizeDownloads([
+      createDownload({ progressPct: 20 }),
+      createDownload({ season: 2, progressPct: 41 }),
+      createDownload({ season: 3, step: 'searching' }),
+    ]);
+    expect(summary).toEqual({ label: '30%', needsAttention: false, progressPct: 30 });
+  });
+
+  it('names the step while there is no progress', () => {
+    const importing = createDownload({ step: 'importing', progressPct: 100 });
+    expect(summarizeDownloads([importing])?.label).toBe('Adding');
+    expect(summarizeDownloads([createDownload({ step: 'searching' })])?.label).toBe('Searching');
+  });
+
+  it('shows problems only when nothing is running', () => {
+    const problem = createDownload({ step: 'nothing' });
+    expect(summarizeDownloads([problem])).toEqual({ label: 'Nothing found', needsAttention: true });
+    expect(summarizeDownloads([problem, createDownload({ season: 2 })])?.needsAttention).toBe(false);
+  });
+
+  it('says nothing about finished downloads', () => {
+    expect(summarizeDownloads([createDownload({ step: 'ready', subtitles: 'missing' })])).toBeNull();
+    expect(summarizeDownloads(undefined)).toBeNull();
+  });
+});
+
+describe('status of one download', () => {
+  it('asks for attention when something went wrong', () => {
+    expect(needsAttention(createDownload())).toBe(false);
+    expect(needsAttention(createDownload({ isStuck: true }))).toBe(true);
+    expect(needsAttention(createDownload({ step: 'failed' }))).toBe(true);
+    expect(needsAttention(createDownload({ step: 'ready', subtitles: 'missing' }))).toBe(true);
+  });
+
+  it('closes when the files and the subtitles are there', () => {
+    expect(isOpen(createDownload({ step: 'ready' }))).toBe(false);
+    expect(isOpen(createDownload({ step: 'ready', subtitles: 'found' }))).toBe(false);
+    expect(isOpen(createDownload({ step: 'ready', subtitles: 'searching' }))).toBe(true);
+  });
+
+  it('uses the detail only while the torrent is active', () => {
+    expect(describeStep(createDownload({ step: 'waiting', detail: 'Finding seeders' }))).toBe(
+      'Finding seeders'
+    );
+    expect(describeStep(createDownload({ step: 'importing', detail: 'Finding seeders' }))).toBe(
+      'Adding to the library'
+    );
+  });
+
+  it('leaves out numbers that nobody knows', () => {
+    expect(describeNumbers(createDownload())).toBe('');
+    expect(describeNumbers(createDownload({ step: 'searching', elapsedSeconds: 75 }))).toBe('1 min 15 s');
+    expect(
+      describeNumbers(
+        createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
+      )
+    ).toBe('5.0 GB of 20 GB · 4.0 MB/s · 2 min left · 1 seeder');
+  });
+});
+
+describe('listRecentAdditions', () => {
+  const now = Date.parse('2026-01-01T12:00:00Z');
+  const entry = {
+    tmdbId: 1,
+    format: 'anime-series' as const,
+    title: 'Sample Show',
+    season: 1,
+    episodes: [1],
+    addedAt: '2026-01-01T11:55:00Z',
+  };
+
+  it('links to the title in the library', () => {
+    const item = createItem();
+    expect(listRecentAdditions([entry], [item], now)[0].item).toBe(item);
+  });
+
+  it('waits a moment for Jellyfin, and then treats the title as deleted', () => {
+    expect(listRecentAdditions([entry], [], now)).toHaveLength(1);
+    expect(listRecentAdditions([entry], [], now + 10 * 60_000)).toHaveLength(0);
+  });
+});
+
+describe('texts', () => {
+  it('joins episodes that follow each other', () => {
+    expect(formatEpisodes([3, 1, 2, 5])).toBe('Episodes 1-3, 5');
+    expect(formatEpisodes([4])).toBe('Episode 4');
+  });
+
+  it('rounds durations', () => {
+    expect(formatDuration(30)).toBe('1 min');
+    expect(formatDuration(3600)).toBe('1 h');
+    expect(formatDuration(5400)).toBe('1 h 30 min');
+    expect(formatDuration(200_000)).toBe('more than a day');
+  });
+
+  it('tells how long ago something was', () => {
+    const now = Date.parse('2026-01-03T12:00:00Z');
+    expect(formatAgo('2026-01-03T11:59:40Z', now)).toBe('Just now');
+    expect(formatAgo('2026-01-03T09:00:00Z', now)).toBe('3 h ago');
+    expect(formatAgo('2026-01-02T09:00:00Z', now)).toBe('Yesterday');
+  });
+});

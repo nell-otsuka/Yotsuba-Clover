@@ -1,266 +1,148 @@
-import {
-  Activity,
-  CheckCircle2,
-  Download,
-  HardDrive,
-  Play,
-  RefreshCw,
-  ShieldCheck,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react';
-import { MediaItem, ServiceHealth } from '../../types';
-import { clampDownloadPct } from '../../utils/format';
-
-const VPN_ICON_STYLES: Record<ServiceHealth['status'], string> = {
-  healthy: 'text-emerald-400',
-  warning: 'text-amber-400',
-  unknown: 'text-zinc-500',
-};
+import { ReactNode } from 'react';
+import { Activity, AlertTriangle, HardDrive, Loader2 } from 'lucide-react';
+import { DownloadActions } from '../../components/downloads/downloadActions';
+import { DownloadCard } from '../../components/downloads/DownloadCard';
+import { Download, MediaItem, RecentImport } from '../../types';
+import { formatGB, isOpen, listRecentAdditions, needsAttention } from '../../utils/downloads';
+import { RecentAdditions } from './RecentAdditions';
 
 interface DownloadsViewProps {
-  isAdmin: boolean;
   items: MediaItem[];
-  vpnNode: string;
-  vpnStatus: ServiceHealth['status'];
-  canSwitchVpn: boolean;
+  downloads: Download[];
+  recent: RecentImport[];
+  speedMBs: number | null;
+  freeGB: number | null;
+  unreachable: string[];
+  isLoaded: boolean;
+  isServerAnswering: boolean;
+  hasVpnProblem: boolean;
+  /** Missing for people who can only look. */
+  actions?: DownloadActions;
+  onOpenDownload: (download: Download) => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onTryAnotherRelease: (item: MediaItem) => void;
-  onOpenReleases: (item: MediaItem) => void;
-  onCancelDownload: (item: MediaItem) => void;
-  onDeleteTitle: (item: MediaItem) => void;
-  onSwitchVpn: () => void;
+  onSwitchVpn?: () => void;
 }
 
 export function DownloadsView({
-  isAdmin,
   items,
-  vpnNode,
-  vpnStatus,
-  canSwitchVpn,
+  downloads,
+  recent,
+  speedMBs,
+  freeGB,
+  unreachable,
+  isLoaded,
+  isServerAnswering,
+  hasVpnProblem,
+  actions,
+  onOpenDownload,
   onOpenItem,
   onWatchItem,
-  onTryAnotherRelease,
-  onOpenReleases,
-  onCancelDownload,
-  onDeleteTitle,
   onSwitchVpn,
 }: DownloadsViewProps) {
-  const active = items.filter((i) => i.libraryStatus === 'downloading');
-  const ready = items.filter((i) => i.libraryStatus === 'ready');
-
-  const totalSpeed = active.reduce((sum, i) => sum + (i.downloadSpeedMBs || 0), 0);
-  const totalUsedGB = ready.reduce((sum, i) => sum + (i.sizeGB || 0), 0);
+  const open = downloads.filter(isOpen);
+  const problems = open.filter(needsAttention);
+  const running = open.filter((d) => !needsAttention(d));
+  const additions = listRecentAdditions(recent, items);
+  const list = (shown: Download[]) =>
+    shown.map((download) => (
+      <DownloadCard key={download.id} download={download} actions={actions} onOpen={onOpenDownload} />
+    ));
 
   return (
     <div className="flex flex-col gap-6 pb-14">
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="glass-panel flex items-center justify-between rounded-2xl p-4">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Live Throughput
-            </div>
-            <div className="mt-1 font-display text-2xl font-bold text-white">
-              {totalSpeed.toFixed(1)}{' '}
-              <span className="text-sm font-medium text-zinc-400">MB/s</span>
-            </div>
-            <div className="mt-0.5 text-[11px] text-zinc-500">
-              {active.length} active torrent{active.length === 1 ? '' : 's'} · 1× auto-move
-            </div>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-white">
-            <Activity className="h-5 w-5" />
-          </div>
-        </div>
+      {!isServerAnswering && <Notice>The server does not answer. This list can be out of date.</Notice>}
+      {unreachable.length > 0 && (
+        <Notice>
+          {unreachable.join(' and ')} {unreachable.length === 1 ? 'does' : 'do'} not answer. Some
+          downloads can be missing or out of date.
+        </Notice>
+      )}
+      {hasVpnProblem && (
+        <Notice>
+          The VPN has a problem, so downloads are paused.
+          {onSwitchVpn && (
+            <button
+              onClick={onSwitchVpn}
+              className="ml-2 font-semibold text-white underline underline-offset-2"
+            >
+              Switch server
+            </button>
+          )}
+        </Notice>
+      )}
 
-        <div className="glass-panel flex items-center justify-between rounded-2xl p-4">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              VPN Tunnel (Killswitch)
-            </div>
-            <div className="mt-1 flex items-center gap-2 font-display text-lg font-bold text-white">
-              <ShieldCheck className={`h-4 w-4 ${VPN_ICON_STYLES[vpnStatus]}`} />
-              {vpnNode}
-            </div>
-            {isAdmin && canSwitchVpn && (
-              <button
-                onClick={onSwitchVpn}
-                className="mt-1 text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-white hover:underline"
-              >
-                Slow speeds? Switch WireGuard node
-              </button>
+      {problems.length > 0 && <Section title="Needs attention">{list(problems)}</Section>}
+
+      <Section
+        title="In progress"
+        side={
+          <div className="flex items-center gap-4 text-xs tabular-nums text-zinc-400">
+            {speedMBs !== null && (
+              <span className="inline-flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5" />
+                {speedMBs.toFixed(1)} MB/s
+              </span>
+            )}
+            {freeGB !== null && (
+              <span className="inline-flex items-center gap-1.5">
+                <HardDrive className="h-3.5 w-3.5" />
+                {formatGB(freeGB)} free
+              </span>
             )}
           </div>
-        </div>
-
-        <div className="glass-panel flex items-center justify-between rounded-2xl p-4">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Library Footprint
-            </div>
-            <div className="mt-1 font-display text-2xl font-bold text-white">
-              {totalUsedGB.toFixed(1)} <span className="text-sm font-medium text-zinc-400">GB</span>
-            </div>
-            <div className="mt-0.5 text-[11px] text-zinc-500">
-              {ready.length} titles installed · Zero duplicates
-            </div>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-zinc-300">
-            <HardDrive className="h-5 w-5" />
-          </div>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Download className="h-4 w-4 text-white" />
-            <h2 className="font-display text-base font-bold text-white">Active Queue</h2>
-            <span className="rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-xs text-zinc-400">
-              {active.length}
-            </span>
-          </div>
-        </div>
-
-        {active.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            {active.map((item) => (
-              <div
-                key={item.id}
-                className="glass-panel flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center"
-              >
-                <button
-                  onClick={() => onOpenItem(item)}
-                  className="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900"
-                >
-                  <img src={item.poster} alt={item.title} className="h-full w-full object-cover" />
-                </button>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      onClick={() => onOpenItem(item)}
-                      className="font-display text-base font-bold text-white hover:underline"
-                    >
-                      {item.title}
-                    </button>
-                    <div className="flex items-center gap-2.5 text-xs text-zinc-300">
-                      <span className="font-semibold text-white">
-                        {clampDownloadPct(item.downloadProgress)}%
-                      </span>
-                      <span className="text-zinc-600">·</span>
-                      <span>{(item.downloadSpeedMBs || 0).toFixed(1)} MB/s</span>
-                      <span className="text-zinc-600">·</span>
-                      <span>ETA ~{item.downloadEtaMin || 1}m</span>
-                      <span className="text-zinc-600">·</span>
-                      <span>{item.downloadSeeds || 45} seeds</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-1 truncate font-mono text-[11px] text-zinc-400">
-                    {item.downloadRelease || 'Selecting highest-scored release...'}
-                  </div>
-
-                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="bg-accent h-full rounded-full transition-all duration-500"
-                      style={{ width: `${item.downloadProgress || 0}%` }}
-                    />
-                  </div>
-
-                  {isAdmin && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => onTryAnotherRelease(item)}
-                        className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Try Another Release
-                      </button>
-                      <button
-                        onClick={() => onOpenReleases(item)}
-                        className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                        Pick Release
-                      </button>
-                      <button
-                        onClick={() => onCancelDownload(item)}
-                        className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 hover:bg-red-500/25"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+        }
+      >
+        {running.length > 0 ? (
+          list(running)
         ) : (
-          <div className="glass-panel rounded-2xl px-6 py-10 text-center">
-            <p className="text-sm font-medium text-zinc-300">No active downloads</p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Grab any title from your libraries or Discover to monitor live progress here.
-            </p>
+          <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-10 text-sm text-zinc-400">
+            {isLoaded || !isServerAnswering ? (
+              'Nothing is downloading'
+            ) : (
+              <Loader2 aria-label="Loading" className="h-5 w-5 animate-spin" />
+            )}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
-            Recently Imported
-          </h2>
-        </div>
-
-        <div className="glass-panel divide-y divide-white/[0.06] rounded-2xl">
-          {ready.slice(0, 3).map((item) => (
-            <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <button
-                onClick={() => onOpenItem(item)}
-                className="flex min-w-0 items-center gap-3 text-left"
-              >
-                <img
-                  src={item.poster}
-                  alt={item.title}
-                  className="h-11 w-8 shrink-0 rounded object-cover"
-                />
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-white hover:underline">
-                    {item.title}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">
-                    {item.sizeGB?.toFixed(1)} GB · Installed in Jellyfin
-                  </div>
-                </div>
-              </button>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  onClick={() => onWatchItem(item, item.resumeEpisode, item.resumeSeason)}
-                  className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  Watch
-                </button>
-                {isAdmin && (
-                  <button
-                    onClick={() => onDeleteTitle(item)}
-                    title="Delete files"
-                    aria-label={`Delete files of ${item.title}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {additions.length > 0 && (
+        <Section title="Recently added">
+          <RecentAdditions additions={additions} onOpenItem={onOpenItem} onWatchItem={onWatchItem} />
+        </Section>
+      )}
     </div>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3 text-xs leading-relaxed text-amber-100"
+    >
+      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  side,
+  children,
+}: {
+  title: string;
+  side?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-sm font-bold text-zinc-200">{title}</h2>
+        {side}
+      </div>
+      {children}
+    </section>
   );
 }

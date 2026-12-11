@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EpisodeItem } from '../../types';
-import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../seasons';
+import { findNextSeason, getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../seasons';
 
 const mockEpisodes: EpisodeItem[] = [
   { season: 1, number: 1, title: 'S1E1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: true },
@@ -23,6 +23,12 @@ describe('season utilities', () => {
       { ...mockEpisodes[1], airDate: '2023-12-29' },
     ]);
     expect(season.year).toBe('2023');
+  });
+
+  it('finds the next season to download', () => {
+    const groups = groupEpisodesBySeason(mockEpisodes);
+    expect(findNextSeason(groups)).toBe(3);
+    expect(findNextSeason(groups, [3])).toBeUndefined();
   });
 
   it('navigates across downloaded seasons seamlessly and skips undownloaded seasons', () => {

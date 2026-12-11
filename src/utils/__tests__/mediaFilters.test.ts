@@ -1,36 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_MEDIA } from '../../data/mockData';
 import {
   extractTopGenres,
   filterAndSortLibrary,
+  getHeroSlides,
   getLibraryItems,
   getRelatedMedia,
 } from '../mediaFilters';
+import { createDownload, createItem } from './fixtures';
+
+const installed = createItem({ tmdbId: 1, title: 'B', rating: 7 });
+const saved = createItem({ tmdbId: 2, title: 'A', rating: 9, libraryStatus: 'saved', genres: ['Drama'] });
+const unknown = createItem({ tmdbId: 3, title: 'C', libraryStatus: 'discover' });
+const downloading = createItem({ ...unknown, tmdbId: 4, downloads: [createDownload({ tmdbId: 4 })] });
+const all = [saved, installed, unknown, downloading];
 
 describe('media filtering utilities', () => {
-  it('excludes un-added discover items from library views', () => {
-    const lib = getLibraryItems(INITIAL_MEDIA);
-    expect(lib.every((m) => m.libraryStatus !== 'discover')).toBe(true);
+  it('keeps only titles that are in the library or downloading', () => {
+    expect(getLibraryItems(all)).toEqual([saved, installed, downloading]);
   });
 
-  it('filters by Installed vs Not Installed cleanly', () => {
-    const lib = getLibraryItems(INITIAL_MEDIA);
-    const installed = filterAndSortLibrary(lib, 'ready', 'All', 'rating');
-    const notInstalled = filterAndSortLibrary(lib, 'saved', 'All', 'title');
-    expect(installed.every((m) => m.libraryStatus === 'ready')).toBe(true);
-    expect(notInstalled.every((m) => m.libraryStatus === 'saved')).toBe(true);
+  it('filters by Installed and Not Installed', () => {
+    expect(filterAndSortLibrary(all, 'ready', 'All', 'rating')).toEqual([installed]);
+    expect(filterAndSortLibrary(all, 'saved', 'All', 'title')).toEqual([saved]);
   });
 
-  it('extracts sorted top genres starting with All', () => {
-    const genres = extractTopGenres(INITIAL_MEDIA);
-    expect(genres[0]).toBe('All');
-    expect(genres.length).toBeGreaterThan(3);
+  it('puts downloads first, then installed titles', () => {
+    const sorted = filterAndSortLibrary(getLibraryItems(all), 'all', 'All', 'recent');
+    expect(sorted).toEqual([downloading, installed, saved]);
+  });
+
+  it('lists genres starting with All', () => {
+    expect(extractTopGenres(all)).toEqual(['All', 'Drama', 'Fantasy']);
+  });
+
+  it('leaves titles without a picture out of the banner', () => {
+    expect(getHeroSlides([installed, createItem({ tmdbId: 5, backdrop: '' })], [])).toEqual([installed]);
   });
 
   it('returns related titles excluding the item itself', () => {
-    const first = INITIAL_MEDIA[0];
-    const rel = getRelatedMedia(first, INITIAL_MEDIA, 4);
-    expect(rel).toHaveLength(4);
-    expect(rel.every((r) => r.id !== first.id)).toBe(true);
+    const related = getRelatedMedia(installed, all, 2);
+    expect(related).toHaveLength(2);
+    expect(related).not.toContain(installed);
   });
 });

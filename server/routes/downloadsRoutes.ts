@@ -1,164 +1,215 @@
-import { RequestHandler, Router } from 'express';
-import { ArrClient } from '../services/arrClient.js';
-import { DownloadRemover, RemovalTarget, RunningDownload } from '../services/downloadRemover.js';
+import { Request, RequestHandler, Response, Router } from 'express';
+import { isMovieFormat } from '../services/arrRequest.js';
+import { BazarrClient } from '../services/bazarrClient.js';
+import { DownloadRemover } from '../services/downloadRemover.js';
+import { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
+import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
+import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 
 interface DownloadsRoutesDeps {
-  arr: ArrClient;
+  manager: DownloadManager;
+  overview: DownloadOverviewReader;
   remover: DownloadRemover;
+  titles: ArrTitles;
+  bazarr: BazarrClient;
   catalog: CatalogStore;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
 
-function readTarget(body: { tmdbId?: unknown; format?: unknown; title?: unknown }): RemovalTarget {
+function readTarget(values: Record<string, unknown>): DownloadTarget {
   return {
-    tmdbId: Number(body.tmdbId || 0),
-    format: String(body.format || 'movie'),
-    title: String(body.title || ''),
+    tmdbId: Number(values.tmdbId || 0),
+    format: String(values.format || 'movie'),
+    title: String(values.title || ''),
+    poster: values.poster ? String(values.poster) : undefined,
   };
 }
 
-function readSeasons(body: { seasons?: unknown }): number[] {
-  return Array.isArray(body.seasons) ? body.seasons.map(Number).filter(Number.isInteger) : [];
+/** Null for movies, undefined when a series comes without a valid season. */
+function readSeason(target: DownloadTarget, value: unknown): number | null | undefined {
+  if (isMovieFormat(target.format)) return null;
+  const season = Number(value);
+  return Number.isInteger(season) && season > 0 ? season : undefined;
 }
 
-function readRunningDownload(body: { seasons?: unknown; downloadId?: unknown }): RunningDownload {
-  return {
-    seasons: readSeasons(body),
-    torrentHash: body.downloadId ? String(body.downloadId) : undefined,
+function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
+  return async (req, res) => {
+    try {
+      res.json((await work(req)) ?? { ok: true });
+    } catch (err) {
+      sendError(res, err);
+    }
   };
+}
+
+function sendError(res: Response, err: unknown): void {
+  const status = err instanceof AlreadyRunningError ? 409 : 502;
+  res.status(status).json({ error: err instanceof Error ? err.message : 'Something went wrong' });
 }
 
 export function createDownloadsRoutes({
-  arr,
+  manager,
+  overview,
   remover,
+  titles,
+  bazarr,
   catalog,
   requireAdmin,
   requireAdminOrMod,
 }: DownloadsRoutesDeps): Router {
   const router = Router();
 
-  router.get('/queue', requireAdminOrMod, async (_req, res) => {
-    try {
-      const data = await arr.getQueue();
-      res.json(data);
-    } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Queue load failed' });
-    }
-  });
+  /** Downloads that Sonarr or Radarr started are only known from their own list. */
+  const findOther = async (id: string): Promise<DownloadView> => {
+    const { downloads } = await overview.read();
+    const found = downloads.find((d) => d.id === id);
+    if (!found) throw new Error('This download no longer exists');
+    return found;
+  };
 
+  const isOwn = (id: string) => manager.list().some((r) => r.id === id);
+
+  router.get('/', requireAdminOrMod, answer(() => overview.read()));
+
+  router.get(
+    '/recent',
+    requireAdminOrMod,
+    answer(async () => ({ items: await overview.readRecent() }))
+  );
+
+  /** Sends the results so far, one line of JSON for each update. */
   router.get('/releases', requireAdminOrMod, async (req, res) => {
-    const tmdbId = Number(req.query.tmdbId || 0);
-    const format = String(req.query.format || 'movie');
-    const title = String(req.query.title || '');
-    const seasonNumber = req.query.seasonNumber ? Number(req.query.seasonNumber) : undefined;
-
-    if (!title && !tmdbId) {
-      res.status(400).json({ error: 'title or tmdbId required' });
+    const target = readTarget(req.query);
+    const season = readSeason(target, req.query.season);
+    if (!target.tmdbId || season === undefined) {
+      res.status(400).json({ error: 'Choose a title and a season' });
       return;
     }
-
-    try {
-      const releases = await arr.searchReleases({ tmdbId, format, title, seasonNumber });
-      res.json({ releases });
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Release search failed' });
-    }
-  });
-
-  router.post('/grab', requireAdmin, async (req, res) => {
-    const { source, guid, indexerId, tmdbId, format } = req.body as {
-      source?: 'sonarr' | 'radarr' | 'prowlarr';
-      guid?: string;
-      indexerId?: number;
-      tmdbId?: number;
-      format?: string;
+    const controller = new AbortController();
+    res.on('close', () => controller.abort());
+    res.set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
+    res.flushHeaders();
+    const send = (update: object) => {
+      if (!controller.signal.aborted) res.write(`${JSON.stringify(update)}\n`);
     };
-
     try {
-      await arr.grabRelease({
-        source: source || 'prowlarr',
-        guid: guid || '',
-        indexerId: Number(indexerId || 0),
-        tmdbId: Number(tmdbId || 0),
-        format: format || 'movie',
+      const result = await manager.searchReleases(target, season, {
+        signal: controller.signal,
+        fresh: req.query.fresh === '1',
+        onUpdate: send,
       });
-      res.json({ ok: true });
+      send(result);
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Grab failed' });
+      send({ error: err instanceof Error ? err.message : 'The search failed' });
     }
+    res.end();
   });
 
-  router.post('/swap', requireAdmin, async (req, res) => {
-    try {
-      await remover.tryAnother(readTarget(req.body), readRunningDownload(req.body));
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Could not replace it' });
-    }
-  });
+  router.post(
+    '/',
+    requireAdmin,
+    answer(async ({ body }) => {
+      const target = readTarget(body);
+      const season = readSeason(target, body.season);
+      if (!target.tmdbId || season === undefined) throw new Error('Choose a title and a season');
 
-  router.post('/cancel', requireAdmin, async (req, res) => {
-    try {
-      await remover.cancel(readTarget(req.body), readRunningDownload(req.body));
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Could not cancel it' });
-    }
-  });
-
-  router.post('/free', requireAdmin, async (req, res) => {
-    const { seasonNumber, keepInCatalog } = req.body as {
-      seasonNumber?: number;
-      keepInCatalog?: CatalogMediaEntry;
-    };
-    try {
-      const target = readTarget(req.body);
-      if (seasonNumber === undefined) await remover.deleteTitle(target);
-      else await remover.deleteSeason(target, Number(seasonNumber));
-      if (keepInCatalog && keepInCatalog.id && keepInCatalog.title) {
-        catalog.upsert(keepInCatalog);
+      const { downloads } = await overview.read();
+      const running = downloads.find(
+        (d) =>
+          d.tmdbId === target.tmdbId &&
+          isMovieFormat(d.format) === isMovieFormat(target.format) &&
+          d.season === season &&
+          !['ready', 'nothing', 'failed'].includes(d.step)
+      );
+      if (running) {
+        if (!body.replace) throw new AlreadyRunningError('This is already downloading');
+        if (running.startedBy === 'app') await manager.forget(target, season ?? undefined);
+        else await remover.clear(target, toRunning(running));
       }
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Could not delete it' });
-    }
-  });
-
-  router.post('/seasons', requireAdmin, async (req, res) => {
-    const { tmdbId, title } = readTarget(req.body);
-    const seasons = readSeasons(req.body);
-    if (seasons.length === 0) {
-      res.status(400).json({ error: 'Choose at least one season' });
-      return;
-    }
-    try {
-      await arr.downloadSeasons({ tmdbId, title, seasons });
-      res.json({ ok: true });
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Season search failed' });
-    }
-  });
-
-  router.post('/subtitles', requireAdmin, async (req, res) => {
-    const { tmdbId, format } = req.body as { tmdbId?: number; format?: string };
-    try {
-      await arr.triggerBazarrSubtitles({
-        tmdbId: Number(tmdbId || 0),
-        format: format || 'movie',
+      await manager.start(target, season, {
+        pickedId: body.releaseId ? String(body.releaseId) : undefined,
       });
-      res.json({ ok: true });
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Bazarr subtitle search failed' });
-    }
-  });
+    })
+  );
+
+  router.post(
+    '/:id/retry',
+    requireAdmin,
+    answer(({ params }) => manager.retry(String(params.id), { refuseCurrent: false }))
+  );
+
+  router.post(
+    '/:id/replace',
+    requireAdmin,
+    answer(async ({ params }) => {
+      const id = String(params.id);
+      if (isOwn(id)) {
+        await manager.retry(id, { refuseCurrent: true });
+        return;
+      }
+      const other = await findOther(id);
+      await remover.clear(other, toRunning(other));
+      await manager.start(other, other.season, { refusedIds: other.torrentHashes });
+    })
+  );
+
+  router.post(
+    '/:id/cancel',
+    requireAdmin,
+    answer(async ({ params }) => {
+      const id = String(params.id);
+      if (isOwn(id)) {
+        await manager.cancel(id);
+        return;
+      }
+      const other = await findOther(id);
+      await remover.cancel(other, toRunning(other));
+    })
+  );
+
+  router.post(
+    '/:id/subtitles',
+    requireAdmin,
+    answer(async ({ params }) => manager.searchSubtitles(String(params.id)))
+  );
+
+  router.delete(
+    '/:id',
+    requireAdmin,
+    answer(({ params }) => manager.dismiss(String(params.id)))
+  );
+
+  router.post(
+    '/subtitles',
+    requireAdmin,
+    answer(async ({ body }) => {
+      const target = readTarget(body);
+      const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
+      const found = await titles.findExisting(source, target.tmdbId);
+      if (!found) throw new Error('This title is not in the library');
+      await bazarr.searchMissing(source, found.id);
+    })
+  );
+
+  router.post(
+    '/free',
+    requireAdmin,
+    answer(async ({ body }) => {
+      const target = readTarget(body);
+      const season = body.season === undefined ? undefined : Number(body.season);
+      const keepInCatalog = body.keepInCatalog as CatalogMediaEntry | undefined;
+      await manager.forget(target, season);
+      if (season === undefined) await remover.deleteTitle(target);
+      else await remover.deleteSeason(target, season);
+      if (keepInCatalog?.id && keepInCatalog.title) catalog.upsert(keepInCatalog);
+    })
+  );
 
   return router;
+}
+
+function toRunning({ season, torrentHashes }: DownloadView) {
+  return { seasons: season === null ? [] : [season], torrentHashes };
 }

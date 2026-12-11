@@ -18,7 +18,16 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
 import { ArrClient } from './services/arrClient.js';
+import { BazarrClient } from './services/bazarrClient.js';
 import { DownloadRemover } from './services/downloadRemover.js';
+import { ArrTitles } from './services/downloads/arrTitles.js';
+import { DownloadManager } from './services/downloads/downloadManager.js';
+import { DownloadOverviewReader } from './services/downloads/downloadOverview.js';
+import { LibraryImporter } from './services/downloads/libraryImporter.js';
+import { ProwlarrClient } from './services/downloads/prowlarrClient.js';
+import { ReleaseSearch } from './services/downloads/releaseSearch.js';
+import { SubtitleFollower } from './services/downloads/subtitleFollower.js';
+import { TorrentInspector } from './services/downloads/torrentInspector.js';
 import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
@@ -28,8 +37,11 @@ import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
 import { CatalogStore } from './store/catalogStore.js';
+import { DownloadStore } from './store/downloadStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
+
+const DEFAULT_MIN_SEEDERS = 3;
 
 export function createApp(config: ServerConfig) {
   const app = express();
@@ -47,11 +59,8 @@ export function createApp(config: ServerConfig) {
       sonarr: config.sonarrUrl,
       radarr: config.radarrUrl,
       prowlarr: config.prowlarrUrl,
-      bazarr: config.bazarrUrl,
     },
-    keyLoader,
-    qbit,
-    seerr
+    keyLoader
   );
   const vpn = new VpnService({
     dockerComposeProject: config.dockerComposeProject,
@@ -83,6 +92,28 @@ export function createApp(config: ServerConfig) {
     jellyfin
   );
 
+  const bazarr = new BazarrClient(config.bazarrUrl, keyLoader);
+  const titles = new ArrTitles(arrUrls, keyLoader, seerr);
+  const prowlarr = new ProwlarrClient(config.prowlarrUrl, keyLoader);
+  const downloadStore = new DownloadStore(config.dataDir);
+  const downloads = new DownloadManager({
+    store: downloadStore,
+    titles,
+    search: new ReleaseSearch(prowlarr, titles, (seriesId) => {
+      downloadStore.temporarySeries.set(seriesId, Date.now());
+      downloadStore.save();
+    }),
+    inspector: new TorrentInspector(prowlarr, qbit),
+    importer: new LibraryImporter(titles, qbit),
+    remover,
+    qbit,
+    subtitles: new SubtitleFollower(bazarr),
+    storagePath: config.storagePath,
+    getMinSeeders: async () =>
+      (await arr.getDownloadSettings().catch(() => null))?.minSeeders ?? DEFAULT_MIN_SEEDERS,
+    refreshLibrary: () => jellyfin.refreshLibrary(keyLoader.getKeys().jellyfin),
+  });
+
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
@@ -109,8 +140,20 @@ export function createApp(config: ServerConfig) {
   );
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, requireAuth }));
-  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin, requireAdminOrMod }));
-  app.use('/api/downloads', createDownloadsRoutes({ arr, remover, catalog, requireAdmin, requireAdminOrMod }));
+  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdminOrMod }));
+  app.use(
+    '/api/downloads',
+    createDownloadsRoutes({
+      manager: downloads,
+      overview: new DownloadOverviewReader(downloads, titles),
+      remover,
+      titles,
+      bazarr,
+      catalog,
+      requireAdmin,
+      requireAdminOrMod,
+    })
+  );
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use(
     '/api/system',
@@ -140,7 +183,7 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions, importWatcher };
+  return { app, sessions, importWatcher, downloads };
 }
 
 const isMain =
@@ -149,10 +192,11 @@ const isMain =
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions, importWatcher } = createApp(config);
+  const { app, sessions, importWatcher, downloads } = createApp(config);
   const server = http.createServer(app);
   attachSyncplayBridge(server, sessions);
   importWatcher.start();
+  downloads.resume();
   server.listen(config.port, config.host, () => {
     console.log(`[mieru-server] listening on http://${config.host}:${config.port}`);
     console.log(`[mieru-server] Jellyfin upstream: ${config.jellyfinUrl}`);

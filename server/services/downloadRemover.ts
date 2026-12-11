@@ -16,10 +16,12 @@ export interface RemovalTarget {
   title: string;
 }
 
-/** What the viewer saw downloading. Both are empty while a search is still running. */
+/** What the viewer saw downloading. */
 export interface RunningDownload {
   seasons: number[];
-  torrentHash?: string;
+  torrentHashes: string[];
+  /** Files that are in the library already, beyond those Sonarr and Radarr know the torrent of. */
+  libraryFileIds?: number[];
 }
 
 interface ArrTitle {
@@ -95,18 +97,18 @@ export class DownloadRemover {
       )
     );
 
-    const torrents = await this.findTorrents(scope, download.torrentHash);
+    const torrents = await this.findTorrents(scope, download.torrentHashes);
     await this.removeFromQueue(scope, torrents, { blocklist: false });
     await this.qbit.deleteTorrents([...torrents.active], true);
     // Read again, because an import may have finished while the torrents were being removed
-    await this.deleteImportedFiles(scope, torrents.active);
+    await this.deleteImportedFiles(scope, torrents.active, download.libraryFileIds);
 
     await this.dropTitleWhenEmpty(scope, target);
     await this.refreshJellyfin();
   }
 
-  /** Replaces only what is downloading, and does not pick the same release again. */
-  async tryAnother(target: RemovalTarget, download: RunningDownload): Promise<void> {
+  /** Makes room for another release. Sonarr and Radarr do not choose the same one again. */
+  async clear(target: RemovalTarget, download: RunningDownload): Promise<void> {
     const scope = await this.findScope(target, download.seasons);
     if (!scope) throw new Error('This title is no longer downloading');
 
@@ -117,16 +119,9 @@ export class DownloadRemover {
     });
     await this.waitForCommands(scope.source, (c) => c.name === 'RefreshMonitoredDownloads');
 
-    const torrents = await this.findTorrents(scope, download.torrentHash);
+    const torrents = await this.findTorrents(scope, download.torrentHashes);
     await this.removeFromQueue(scope, torrents, { blocklist: true });
     await this.qbit.deleteTorrents([...torrents.active], true);
-
-    const { id } = scope.media;
-    const searches =
-      scope.source === 'radarr'
-        ? [{ name: 'MoviesSearch', movieIds: [id] }]
-        : scope.seasons.map((seasonNumber) => ({ name: 'SeasonSearch', seriesId: id, seasonNumber }));
-    for (const body of searches) await this.request(scope.source, 'command', { method: 'POST', body });
   }
 
   async deleteSeason(target: RemovalTarget, seasonNumber: number): Promise<void> {
@@ -173,7 +168,7 @@ export class DownloadRemover {
     return { source, media, seasons: source === 'radarr' ? [] : seasons.length > 0 ? seasons : waiting };
   }
 
-  private async findTorrents(scope: Scope, seenHash?: string): Promise<ScopeTorrents> {
+  private async findTorrents(scope: Scope, seenHashes: string[] = []): Promise<ScopeTorrents> {
     const [history, queue, torrents] = await Promise.all([
       this.readHistory(scope),
       this.request<{ records?: QueueRecord[] }>(scope.source, 'queue?pageSize=1000'),
@@ -184,11 +179,12 @@ export class DownloadRemover {
         ? r.movieId === scope.media.id
         : r.seriesId === scope.media.id && scope.seasons.includes(r.seasonNumber ?? -1)
     );
+    const seen = seenHashes.map((h) => h.toLowerCase());
     const grabs = history.filter((r) => r.eventType === 'grabbed' && r.downloadId);
     // The queue can be a minute late, while the history lists every torrent right away.
     // A torrent that was seen running can be finished by now.
     const running = new Set([
-      ...(seenHash ? [seenHash.toLowerCase()] : []),
+      ...seen,
       ...torrents.filter((t) => t.progress < 1).map((t) => t.hash.toLowerCase()),
       ...ownQueue.map(hashOf),
     ]);
@@ -203,7 +199,7 @@ export class DownloadRemover {
     const hashes = (records: { downloadId?: string }[]) =>
       new Set(records.map(hashOf).filter(Boolean));
     return {
-      active: hashes([...ownQueue, ...active]),
+      active: new Set([...seen, ...hashes([...ownQueue, ...active])]),
       all: hashes([...ownQueue, ...grabs]),
       queue: ownQueue,
     };
@@ -271,12 +267,17 @@ export class DownloadRemover {
     }
   }
 
-  private async deleteImportedFiles(scope: Scope, hashes: Set<string>): Promise<void> {
-    const imported = new Set(
-      (await this.readHistory(scope))
+  private async deleteImportedFiles(
+    scope: Scope,
+    hashes: Set<string>,
+    libraryFileIds: number[] = []
+  ): Promise<void> {
+    const imported = new Set([
+      ...libraryFileIds,
+      ...(await this.readHistory(scope))
         .filter((r) => r.eventType === 'downloadFolderImported' && hashes.has(hashOf(r)))
-        .map((r) => Number(r.data?.fileId))
-    );
+        .map((r) => Number(r.data?.fileId)),
+    ]);
     if (imported.size === 0) return;
 
     if (scope.source === 'sonarr') {

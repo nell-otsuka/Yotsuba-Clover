@@ -13,6 +13,11 @@ import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
 import { ArrClient } from '../services/arrClient.js';
+import { BazarrClient } from '../services/bazarrClient.js';
+import { DownloadRemover } from '../services/downloadRemover.js';
+import { ArrTitles } from '../services/downloads/arrTitles.js';
+import { DownloadManager } from '../services/downloads/downloadManager.js';
+import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { SystemService } from '../services/systemService.js';
@@ -71,6 +76,7 @@ describe('role permissions', () => {
   let cookies: Record<'admin' | 'mod' | 'watcher', string>;
   const listUsers = vi.fn();
   const mutation = vi.fn();
+  const running = { id: 'd1', startedBy: 'app', tmdbId: 5, format: 'tv', season: 1, step: 'downloading' };
 
   const call = (who: keyof typeof cookies | null, method: string, url: string, body?: unknown) =>
     fetch(`${base}${url}`, {
@@ -124,11 +130,8 @@ describe('role permissions', () => {
     const seerr = {
       discover: async () => [],
       search: async () => [],
-      requestMovie: mutation,
     } as unknown as SeerrClient;
     const arr = {
-      getQueue: async () => ({ items: [] }),
-      searchReleases: async () => [],
       syncProwlarrIndexers: mutation,
       getDownloadSettings: async () => ({ minSeeders: 5 }),
       updateDownloadSettings: mutation,
@@ -147,7 +150,27 @@ describe('role permissions', () => {
     app.use('/api/discover', createDiscoverRoutes({ seerr, ...guards }));
     app.use(
       '/api/downloads',
-      createDownloadsRoutes({ arr, catalog: new CatalogStore(dir), ...guards })
+      createDownloadsRoutes({
+        manager: {
+          searchReleases: async () => ({ releases: [] }),
+          list: () => [{ id: 'd1' }],
+          start: mutation,
+          retry: mutation,
+          cancel: mutation,
+          dismiss: mutation,
+          forget: mutation,
+          searchSubtitles: mutation,
+        } as unknown as DownloadManager,
+        overview: {
+          read: async () => ({ downloads: [running] }),
+          readRecent: async () => [],
+        } as unknown as DownloadOverviewReader,
+        remover: { deleteTitle: mutation, deleteSeason: mutation } as unknown as DownloadRemover,
+        titles: { findExisting: mutation } as unknown as ArrTitles,
+        bazarr: { searchMissing: mutation } as unknown as BazarrClient,
+        catalog: new CatalogStore(dir),
+        ...guards,
+      })
     );
     app.use('/api/system', createSystemRoutes({ system, vpn, jellyfin, arr, ...guards }));
     server = app.listen(0, '127.0.0.1');
@@ -164,8 +187,9 @@ describe('role permissions', () => {
   it.each([
     '/api/users',
     '/api/discover',
-    '/api/downloads/queue',
-    '/api/downloads/releases?title=Frieren',
+    '/api/downloads',
+    '/api/downloads/recent',
+    '/api/downloads/releases?tmdbId=1&format=movie&title=Alien',
     '/api/system/status',
     '/api/system/download-settings',
   ])('lets Admins and Moderators read %s but not Watchers', async (url) => {
@@ -180,13 +204,14 @@ describe('role permissions', () => {
     ['DELETE', '/api/users/watcher'],
     ['POST', '/api/users/watcher/reset-password'],
     ['PATCH', '/api/users/watcher/role'],
-    ['POST', '/api/discover/request'],
     ['POST', '/api/system/seerr/seasons'],
-    ['POST', '/api/downloads/grab'],
-    ['POST', '/api/downloads/swap'],
-    ['POST', '/api/downloads/cancel'],
+    ['POST', '/api/downloads'],
+    ['POST', '/api/downloads/d1/retry'],
+    ['POST', '/api/downloads/d1/replace'],
+    ['POST', '/api/downloads/d1/cancel'],
+    ['POST', '/api/downloads/d1/subtitles'],
+    ['DELETE', '/api/downloads/d1'],
     ['POST', '/api/downloads/free'],
-    ['POST', '/api/downloads/seasons'],
     ['POST', '/api/downloads/subtitles'],
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
@@ -195,6 +220,18 @@ describe('role permissions', () => {
   ])('blocks Moderators from %s %s', async (method, url) => {
     expect((await call('mod', method, url, { role: 'admin' })).status).toBe(403);
     expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it('asks before it replaces a running download', async () => {
+    const start = (body: object) =>
+      call('admin', 'POST', '/api/downloads', { tmdbId: 5, format: 'tv', season: 1, ...body });
+    expect((await start({})).status).toBe(409);
+    expect(mutation).not.toHaveBeenCalled();
+    expect((await start({ replace: true, releaseId: 'abc' })).status).toBe(200);
+    expect(mutation).toHaveBeenLastCalledWith(expect.objectContaining({ tmdbId: 5 }), 1, {
+      pickedId: 'abc',
+    });
+    expect((await start({ season: 2 })).status).toBe(200);
   });
 
   it('accepts only whole minimum seeders from 1 to 50', async () => {

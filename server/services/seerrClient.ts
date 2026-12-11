@@ -59,6 +59,12 @@ export interface TmdbDetailEpisodeDto {
 export interface TmdbDetailDto {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
+  year: string;
+  rating: number;
+  overview: string;
+  poster: string;
+  backdrop: string;
+  genres: string[];
   releaseStatus: string;
   studio?: string;
   runtimeMin?: number;
@@ -68,7 +74,7 @@ export interface TmdbDetailDto {
   episodes: TmdbDetailEpisodeDto[];
 }
 
-function normalizeTmdbImage(raw: string | null | undefined, size: 'w185' | 'w500'): string {
+function normalizeTmdbImage(raw: string | null | undefined, size: 'w185' | 'w500' | 'w1280'): string {
   if (!raw) return '';
   if (/^https?:\/\//i.test(raw)) {
     return raw.replace(/\/t\/p\/original\/+/i, `/t/p/${size}/`);
@@ -168,6 +174,25 @@ function mapSeerrItem(
   };
 }
 
+interface SeerrArrServer {
+  isDefault: boolean;
+  is4k: boolean;
+  activeDirectory: string;
+  activeProfileId: number;
+  activeAnimeDirectory?: string;
+  activeAnimeProfileId?: number;
+  seriesType?: string;
+  animeSeriesType?: string;
+  enableSeasonFolders?: boolean;
+  minimumAvailability?: string;
+}
+
+function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
+  const server = servers.find((s) => s.isDefault && !s.is4k) ?? servers.find((s) => !s.is4k);
+  if (!server) throw new Error('Seerr is not connected to this service');
+  return server;
+}
+
 export class SeerrClient {
   private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
 
@@ -238,6 +263,13 @@ export class SeerrClient {
 
     const raw = (await res.json()) as {
       status?: string;
+      firstAirDate?: string;
+      releaseDate?: string;
+      voteAverage?: number;
+      overview?: string;
+      posterPath?: string | null;
+      backdropPath?: string | null;
+      genres?: { name: string }[];
       runtime?: number;
       episodeRunTime?: number[];
       numberOfSeasons?: number;
@@ -328,6 +360,12 @@ export class SeerrClient {
     const result: TmdbDetailDto = {
       tmdbId,
       mediaType,
+      year: (raw.firstAirDate ?? raw.releaseDate ?? '').slice(0, 4),
+      rating: Number((raw.voteAverage ?? 0).toFixed(1)),
+      overview: raw.overview ?? '',
+      poster: normalizeTmdbImage(raw.posterPath, 'w500'),
+      backdrop: normalizeTmdbImage(raw.backdropPath, 'w1280'),
+      genres: (raw.genres ?? []).map((g) => g.name),
       releaseStatus: formatTmdbStatus(raw.status),
       studio,
       runtimeMin: defaultRuntime,
@@ -368,29 +406,43 @@ export class SeerrClient {
     this.detailCache.clear();
   }
 
-  async requestMovie(tmdbId: number): Promise<void> {
-    await this.request({ mediaType: 'movie', mediaId: tmdbId });
-  }
-
-  async requestSeasons(tmdbId: number, seasons: number[]): Promise<void> {
-    await this.request({ mediaType: 'tv', mediaId: tmdbId, seasons });
-  }
-
-  private async request(payload: {
-    mediaType: 'movie' | 'tv';
-    mediaId: number;
-    seasons?: number[];
-  }): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/api/v1/request`, {
-      method: 'POST',
+  private async getJson<T>(path: string): Promise<T> {
+    const res = await fetch(`${this.baseUrl}/api/v1/${path}`, {
       headers: this.headers(),
-      body: JSON.stringify({ ...payload, is4k: false }),
+      signal: AbortSignal.timeout(8000),
     });
-    // 409 means already requested in Seerr - treat as idempotent success
-    if (!res.ok && res.status !== 409) {
-      const text = await res.text().catch(() => '');
-      throw new Error(text.slice(0, 160) || `Seerr request failed (${res.status})`);
-    }
+    if (!res.ok) throw new Error(`Seerr error (${res.status})`);
+    return (await res.json()) as T;
+  }
+
+  async getOriginalTitle(tmdbId: number): Promise<string | null> {
+    const detail = await this.getJson<{ originalName?: string }>(`tv/${tmdbId}`);
+    return detail.originalName ?? null;
+  }
+
+  async getTvdbId(tmdbId: number): Promise<number | null> {
+    const detail = await this.getJson<{ externalIds?: { tvdbId?: number | null } }>(`tv/${tmdbId}`);
+    return detail.externalIds?.tvdbId ?? null;
+  }
+
+  /** Folder and quality that are set in Seerr for new series. */
+  async getSeriesDefaults(anime: boolean) {
+    const server = findDefault(await this.getJson<SeerrArrServer[]>('settings/sonarr'));
+    return {
+      rootFolderPath: (anime && server.activeAnimeDirectory) || server.activeDirectory,
+      qualityProfileId: (anime && server.activeAnimeProfileId) || server.activeProfileId,
+      seriesType: anime ? server.animeSeriesType : server.seriesType,
+      seasonFolder: server.enableSeasonFolders,
+    };
+  }
+
+  async getMovieDefaults() {
+    const server = findDefault(await this.getJson<SeerrArrServer[]>('settings/radarr'));
+    return {
+      rootFolderPath: server.activeDirectory,
+      qualityProfileId: server.activeProfileId,
+      minimumAvailability: server.minimumAvailability,
+    };
   }
 
   async deleteMediaRecordByTmdb(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<void> {

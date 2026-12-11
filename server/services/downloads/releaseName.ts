@@ -1,0 +1,188 @@
+/** Everything that can be read from the name of a release, without asking another service. */
+
+export type Resolution = 2160 | 1080 | 720 | 576 | 480;
+export type ReleaseSource = 'Blu-ray' | 'Web' | 'TV' | 'DVD';
+export type ReleaseAudio = 'original' | 'dual' | 'dubbed' | 'unknown';
+export type ReleaseSubtitles = 'english' | 'other' | 'none' | 'unknown';
+
+export interface KnownTitle {
+  title: string;
+  /** The season this title stands for, or null when it stands for the whole series. */
+  season: number | null;
+}
+
+export interface ReleaseLanguage {
+  audio: ReleaseAudio;
+  subtitles: ReleaseSubtitles;
+  /** Subtitles in another language that are part of the picture. */
+  burnedIn: boolean;
+}
+
+/** Nyaa sorts its releases by language. Prowlarr passes the category on with these numbers. */
+const NYAA_ENGLISH = 127720;
+const NYAA_OTHER_LANGUAGE = 131088;
+const NYAA_RAW = 134634;
+
+const DUB =
+  /\b(?:(?:eng(?:lish)?|ger(?:man)?|deu(?:tsch)?|fre(?:nch)?|ita(?:lian)?|spa(?:nish)?|korean|chinese|mandarin|hindi|tamil|telugu|arabic|greek|russian|latino|castellano)[ ._-]*dub(?:bed|s)?|dub(?:bed|lado)?|vf|vff|truefrench)\b|中配|國語|国语|台配/i;
+const SEVERAL_AUDIO = /\b(?:dual|multi|[2-9])[ ._-]*audios?\b|\bdual\b|\bmulti\b(?![ ._-]*sub)/i;
+const ENGLISH_SUBS =
+  /\beng(?:lish)?[ ._-]*(?:soft[ ._-]*)?sub(?:s|bed|titles?)?\b|\besubs?\b|\bmulti(?:ple)?[ ._-]*(?:lang(?:uage)?[ ._-]*)?sub(?:s|titles?)?\b|\bmsubs?\b|\[eng\]|\(eng\b/i;
+const OTHER_SUBS =
+  /\bvost(?:fr|a)?\b|\bsubfrench\b|\bsub[ ._]?(?:esp|español|ita|french|spanish|arabic)\b|\b(?:arabic|greek|spanish|french|german|italian|swedish|nordic|indo(?:nesian)?|thai)[ ._-]*subs?\b|\blegendado\b|\bswesub\b|\bpt-?br\b|\bch[st]\b|[简繁簡][日体體中]|中文|字幕/i;
+const BURNED_IN = /\bhard[ ._-]*(?:coded[ ._-]*)?subs?(?:bed)?\b|\bhc\b|内嵌|內嵌|\[baha\]/i;
+
+const SOURCES: [ReleaseSource, RegExp][] = [
+  ['Blu-ray', /\bb(?:d|lu-?ray)(?:[ ._-]?(?:rip|remux|mv|1080p?|720p?))?\b|\bbrrip\b|\bremux\b/i],
+  ['Web', /\bweb(?:[ ._-]?(?:rip|dl))?\b|\b(?:cr|amzn|nf|dsnp|hulu|hidive|baha|viu|adn)\b/i],
+  ['DVD', /\bdvd(?:[ ._-]?(?:rip|5|9|r|iso))?\b/i],
+  ['TV', /\b(?:hd|pd|ds)?tv(?:[ ._-]?rip)?\b/i],
+];
+
+export function readResolution(name: string): Resolution | null {
+  const height = /(?:\b|bd)(2160|1080|720|576|480)[pi]\b|\b\d{3,4}\s*[x×]\s*(2160|1080|720|576|480)\b/i.exec(
+    name.replace(/_/g, ' ').replace(/р\b/g, 'p')
+  );
+  if (height) return Number(height[1] ?? height[2]) as Resolution;
+  return /\b(?:4k|uhd)\b/i.test(name) ? 2160 : null;
+}
+
+export function readSource(name: string): ReleaseSource | null {
+  const spaced = name.replace(/_/g, ' ');
+  return SOURCES.find(([, pattern]) => pattern.test(spaced))?.[0] ?? null;
+}
+
+export function readGroup(name: string): string | null {
+  const bracket = /^\s*[[【]([^\]】]{2,40})[\]】]/.exec(name);
+  if (bracket) return bracket[1].trim();
+  const afterCodec =
+    /(?:26[45]|hevc|avc|av1|aac[\d. ]*|ddp?[\d. ]*|flac[\d. ]*|opus|ac3|dts|xvid|divx|dl|rip|remux)-([A-Za-z0-9]{2,20})\b/i;
+  return afterCodec.exec(name)?.[1] ?? null;
+}
+
+export function readLanguage(
+  name: string,
+  categories: number[],
+  opts: { anime: boolean; originalEnglish: boolean }
+): ReleaseLanguage {
+  const text = name.replace(/_/g, ' ');
+  const isRaw = categories.includes(NYAA_RAW);
+  const isOther = categories.includes(NYAA_OTHER_LANGUAGE);
+  const isEnglish = categories.includes(NYAA_ENGLISH);
+
+  const severalAudio = SEVERAL_AUDIO.test(text);
+  const dubbed = DUB.test(text) && !/\b(?:no|non)[ ._-]*dub/i.test(text);
+  let audio: ReleaseAudio = 'unknown';
+  if (severalAudio) audio = 'dual';
+  else if (dubbed) audio = 'dubbed';
+  else if (opts.anime || isRaw || isEnglish || isOther || opts.originalEnglish) audio = 'original';
+
+  let subtitles: ReleaseSubtitles = 'unknown';
+  if (ENGLISH_SUBS.test(text)) subtitles = 'english';
+  else if (isOther || OTHER_SUBS.test(text)) subtitles = 'other';
+  else if (isRaw) subtitles = 'none';
+  else if (isEnglish && audio !== 'dubbed') subtitles = 'english';
+
+  return { audio, subtitles, burnedIn: subtitles !== 'english' && BURNED_IN.test(text) };
+}
+
+/** Prowlarr adds "S01" to every Nyaa name without a season. Radarr then takes a movie for a series. */
+export function withoutAddedSeason(name: string): string {
+  return name.replace(/\s+S01(?=\s|$)/, '');
+}
+
+export function normalizeTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** Characters and words that come after a title, or stand between two of them. */
+const TITLE_END =
+  /[|/,~()[\]【】+]|\s-\s(?=\d)|\bS\d{1,2}\b.*?(?=[|/(]|$)|\b(?:19|20)\d{2}\b|\b\d{3,4}p\b|\b(?:bd(?:rip|remux)?|blu-?ray|web(?:rip|-dl)?|hdtv|dvd\w*|batch|complete|dc|remastered|extended|unrated|uncut|theatrical|imax|\d{1,3}-\d{1,3})\b/i;
+
+const MIN_OWN_NAME = 8;
+const CJK_WORDS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}](?:[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー☆★△ ]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー☆★△])?/gu;
+const SEASON_WORDS = /\b(?:\d{1,2}(?:st|nd|rd|th)[ ._]season|season[ ._]\d{1,2})\b/gi;
+
+/** The titles a name consists of: "[A] One / Two (Three) S01" gives One, Two and Three. */
+function titleParts(name: string): string[] {
+  return name
+    .replace(/^\s*[[【][^\]】]*[\]】]\s*/, '')
+    .replace(/_/g, ' ')
+    .split(TITLE_END)
+    .map((part) => normalizeTitle(part.replace(/\./g, ' ')))
+    .filter((part) => part.length > 1);
+}
+
+export function findKnownTitles(name: string, known: KnownTitle[]): KnownTitle[] {
+  const found = matchTitles(name, known);
+  if (found.length > 0) return found;
+  return matchTitles(name.replace(SEASON_WORDS, '|').replace(CJK_WORDS, '|$&|'), known);
+}
+
+/**
+ * A season with a name of its own, like "Thousand-Year Blood War" of Bleach. Such names are
+ * often written after an added "S01" or with the name of a part behind them.
+ */
+export function findNamedSeason(name: string, known: KnownTitle[]): number | null {
+  const general = known.filter((k) => k.season === null).map((k) => normalizeTitle(k.title));
+  const text = normalizeTitle(name.replace(/\bS\d{1,2}(?:E\d+)?\b/gi, ' '));
+  const match = known.find((k) => {
+    const key = normalizeTitle(k.title);
+    const ownName = general.some((g) => key.startsWith(g) && key.length >= g.length + MIN_OWN_NAME);
+    return k.season !== null && ownName && text.includes(key);
+  });
+  return match?.season ?? null;
+}
+
+function matchTitles(name: string, known: KnownTitle[]): KnownTitle[] {
+  const titles = known
+    .map((entry) => ({ entry, key: normalizeTitle(entry.title) }))
+    .filter(({ key }) => key)
+    .sort((a, b) => b.key.length - a.key.length);
+  const found = new Set<KnownTitle>();
+  for (const part of titleParts(name)) {
+    // Some names write two titles in a row: "Frieren.Beyond.Journeys.End.Sousou.no.Frieren"
+    const inPart: KnownTitle[] = [];
+    let rest = part;
+    while (rest) {
+      const next = titles.find(({ key }) => rest.startsWith(key));
+      if (!next) break;
+      inPart.push(next.entry);
+      rest = rest.slice(next.key.length);
+    }
+    if (!rest) inPart.forEach((entry) => found.add(entry));
+  }
+  return [...found];
+}
+
+/** Seasons that are written as several: "S01-S04", "S1+S2", "Seasons 1-3". */
+export function readSeasonRange(name: string): number[] {
+  const text = name.replace(/_/g, ' ');
+  const range =
+    /\bS(\d{1,2})\s*(?:-|~|>|to)\s*S(\d{1,2})\b(?!\s*(?:E\d|-\s*\d))/i.exec(text) ??
+    /\bS(\d{1,2})-(\d{1,2})\b(?!\s*(?:E|\d|-))/i.exec(text) ??
+    /\bseasons?\s*(\d{1,2})\s*(?:-|~|to|&|and)\s*(\d{1,2})\b/i.exec(text);
+  if (range) {
+    const [from, to] = [Number(range[1]), Number(range[2])];
+    if (to > from && to - from < 40) return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  }
+  const list = /\bS\d{1,2}(?:\s*[+&,]\s*S?\d{1,2}\b|[. ]S\d{1,2}\b)+/i.exec(text);
+  return list ? [...new Set([...list[0].matchAll(/\d{1,2}/g)].map((m) => Number(m[0])))] : [];
+}
+
+/** An episode range next to an added "S01", for example "S01 (25-47)". */
+export function readEpisodeRange(name: string): [number, number] | null {
+  const match =
+    /(?:^|[\s([第]|\bS\d{1,2}(?=E))(?:E|EP)?(\d{1,4})\s*[-~]\s*(?:E|EP)?(\d{1,4})(?:\s*END)?(?=[\s)\]話话]|$)/i.exec(
+      name.replace(/_/g, ' ').replace(/\bS\d{1,2}\s*-\s*S?\d{1,2}\b/gi, ' ')
+    );
+  if (!match) return null;
+  const [from, to] = [Number(match[1]), Number(match[2])];
+  return to > from && from < 1900 ? [from, to] : null;
+}

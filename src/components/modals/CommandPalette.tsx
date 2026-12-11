@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ShieldCheck, FolderSync, Download, Play, Star } from 'lucide-react';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
-import { clampDownloadPct } from '../../utils/format';
+import { summarizeDownloads } from '../../utils/downloads';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -181,7 +181,7 @@ export function CommandPalette({
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
                         item.libraryStatus === 'ready'
                           ? 'bg-emerald-500/15 text-emerald-300'
-                          : item.libraryStatus === 'downloading'
+                          : summarizeDownloads(item.downloads)
                           ? 'bg-white/15 text-white'
                           : item.libraryStatus === 'saved'
                           ? 'bg-white/[0.07] text-zinc-300'
@@ -191,11 +191,8 @@ export function CommandPalette({
                       {item.libraryStatus === 'ready' && <Play className="h-2.5 w-2.5 fill-current" />}
                       {item.libraryStatus === 'ready'
                         ? 'Installed'
-                        : item.libraryStatus === 'downloading'
-                        ? `${clampDownloadPct(item.downloadProgress)}%`
-                        : item.libraryStatus === 'saved'
-                        ? 'Not Installed'
-                        : 'Discover'}
+                        : (summarizeDownloads(item.downloads)?.label ??
+                          (item.libraryStatus === 'saved' ? 'Not Installed' : 'Discover'))}
                     </span>
                   </button>
                 ))}
