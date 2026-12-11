@@ -22,7 +22,7 @@ interface HeroCarouselProps {
   onOpen: (item: MediaItem) => void;
   onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onSwapTorrent: (item: MediaItem) => void;
+  onTryAnotherRelease: (item: MediaItem) => void;
 }
 
 export function HeroCarousel({
@@ -35,7 +35,7 @@ export function HeroCarousel({
   onOpen,
   onQuickDownload,
   onOpenReleases,
-  onSwapTorrent,
+  onTryAnotherRelease,
 }: HeroCarouselProps) {
   const hero = slides[activeIndex % Math.max(1, slides.length)];
   if (!hero) return null;
@@ -130,11 +130,11 @@ export function HeroCarousel({
                 </button>
                 {isAdmin && (
                   <button
-                    onClick={() => onSwapTorrent(hero)}
+                    onClick={() => onTryAnotherRelease(hero)}
                     className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-100"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    Swap Torrent
+                    Try Another Release
                   </button>
                 )}
               </>

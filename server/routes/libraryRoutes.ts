@@ -257,6 +257,7 @@ export function createLibraryRoutes({
           downloaded: true,
           watched: Boolean(ep.UserData?.Played),
           progressPct,
+          sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
           subtitles: hasSub ? `EN ${(subCodec || 'SUB').toUpperCase()}` : undefined,
         };
       });

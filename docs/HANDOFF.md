@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-11 | Latest change on `main`: new imports refresh Jellyfin | Desktop release: `v0.3.0` | Tests: `142/142` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-11 | Latest change on `main`: cancel and delete only touch what was chosen | Desktop release: `v0.3.0` | Tests: `151/151` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- No work in progress. The live server runs the latest app code.
+- In progress: the download rework, one issue at a time (see Next Up). The live server runs the latest app code.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -41,7 +41,6 @@
   - Security fixed: a forged session cookie such as `__proto__` was accepted on some pages (`server/store/sessionStore.ts`), the viewer's Jellyfin token reached the browser in playlists, and error pages showed internal file paths (`server/middleware/requestSafety.ts`).
   - Nobody is signed out when Jellyfin restarts, or when the same person signs in on a second device. Every sign-in has its own Jellyfin device id.
   - Saved files are written in one step and damaged ones are kept as `*.damaged` (`server/store/jsonFile.ts`).
-  - Cancel & Wipe waits up to 15 seconds for a running search of that title and also removes releases that are not in the queue yet (`server/services/arrClient.ts`).
   - Schedule dates use the viewer's time zone instead of the server's (`formatAirDate` in `src/utils/format.ts`).
 - **NixOS server (#68):** `flake.nix` and `nix/` let anyone host the server on NixOS. The guide is in `docs/DEPLOYMENT.md`.
   - Services enabled in the same NixOS configuration are found with their API keys. Services elsewhere are entered by hand.
@@ -56,6 +55,11 @@
   - It does not need the server package. CI opens it in a virtual machine and connects it to a server (`nix/desktop-test.nix`).
 - **Up Next:** removed from the Syncplay panel. It only listed other titles of the same collection.
 - **Finished downloads:** `server/services/importWatcher.ts` refreshes Jellyfin after every import. The message Sonarr and Radarr send by themselves does nothing for the first title of an empty library.
+- **Cancel and delete (#97):** `server/services/downloadRemover.ts` holds every removal.
+  - Cancel removes the torrents of that download and the episodes that were added from them. Other seasons and earlier downloads stay.
+  - The app sends the season and the torrent it was showing, so a download that finishes during the click is still removed.
+  - Try Another Release blocks the current release and searches that season only.
+  - Deleting a season or a title asks first (`ConfirmDialog.tsx`), and also removes its torrents.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -70,7 +74,9 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Bugs first:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
+- **Download rework, in this order:** #90 (seasons), #91 (search), #93 (exact release), #94 (automatic choice), #95 (status per step), #92 (Pick Release window), #96 (Downloads page). The issues hold the checked facts and decisions.
+- **Then #89** (General settings tab).
+- **Bugs:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
 - **Then #77** (keep the page and filters on refresh). Discover (#78) and page navigation (#79) build on it.
 - **#83 before #84:** the fullscreen chat uses the chat component of the new Syncplay panel.
 - **Any time:** #80, #81, #82, #85, #86, #87.

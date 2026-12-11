@@ -18,6 +18,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
 import { ArrClient } from './services/arrClient.js';
+import { DownloadRemover } from './services/downloadRemover.js';
 import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
@@ -47,7 +48,6 @@ export function createApp(config: ServerConfig) {
       radarr: config.radarrUrl,
       prowlarr: config.prowlarrUrl,
       bazarr: config.bazarrUrl,
-      jellyfin: config.jellyfinUrl,
     },
     keyLoader,
     qbit,
@@ -75,8 +75,10 @@ export function createApp(config: ServerConfig) {
     vpn
   );
 
+  const arrUrls = { sonarr: config.sonarrUrl, radarr: config.radarrUrl };
+  const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);
   const importWatcher = new ImportWatcher(
-    { sonarr: config.sonarrUrl, radarr: config.radarrUrl },
+    arrUrls,
     keyLoader,
     jellyfin
   );
@@ -108,7 +110,7 @@ export function createApp(config: ServerConfig) {
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, requireAuth }));
   app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdmin, requireAdminOrMod }));
-  app.use('/api/downloads', createDownloadsRoutes({ arr, catalog, requireAdmin, requireAdminOrMod }));
+  app.use('/api/downloads', createDownloadsRoutes({ arr, remover, catalog, requireAdmin, requireAdminOrMod }));
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
   app.use(
     '/api/system',

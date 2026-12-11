@@ -33,9 +33,7 @@ function mergeQueueIntoItems(baseItems: MediaItem[], queue: LiveQueueItem[]): Me
       downloadSeeds: q.seeds,
       downloadRelease: q.releaseTitle,
       sizeGB: q.sizeGB || item.sizeGB,
-      arrQueueSource: q.source,
-      arrQueueId: q.queueId,
-      arrMediaId: q.arrMediaId,
+      downloadSeasons: q.seasons,
       downloadId: q.downloadId,
     };
   });
@@ -73,9 +71,7 @@ function mergeQueueIntoItems(baseItems: MediaItem[], queue: LiveQueueItem[]): Me
       downloadEtaMin: q.etaMin,
       downloadSeeds: q.seeds,
       downloadRelease: q.releaseTitle,
-      arrQueueSource: q.source,
-      arrQueueId: q.queueId,
-      arrMediaId: q.arrMediaId,
+      downloadSeasons: q.seasons,
       downloadId: q.downloadId,
       cast: [],
     });
@@ -349,10 +345,10 @@ export function useLibrary({
       });
   };
 
-  const freeSeason = (item: MediaItem, seasonNum: number) => {
+  const deleteSeason = (item: MediaItem, seasonNum: number) => {
     if (!isAdmin) return;
     void downloadsApi
-      .freeSpace(item, seasonNum)
+      .deleteFiles(item, seasonNum)
       .then(() => {
         if (item.episodes) {
           patchItem(item, {
@@ -361,74 +357,65 @@ export function useLibrary({
             ),
           });
         }
-        notify(
-          `Freed Season ${seasonNum}`,
-          `${item.title} Season ${seasonNum} removed from disk`,
-          'success'
-        );
+        notify(`Season ${seasonNum} Deleted`, item.title, 'success');
         setTimeout(() => void refreshLibrary(), 2500);
       })
       .catch((err) => {
-        notify('Free Season Failed', err instanceof Error ? err.message : 'Server error', 'warning');
+        notify('Could Not Delete Season', err instanceof Error ? err.message : 'Server error', 'warning');
       });
   };
 
-  const swapTorrent = (item: MediaItem) => {
+  const tryAnotherRelease = (item: MediaItem) => {
     if (!isAdmin) return;
     void downloadsApi
-      .swapTorrent(item)
+      .tryAnotherRelease(item)
       .then(() => {
-        notify(
-          `Swapping Torrent: ${item.title}`,
-          'Blocklisted slow release & triggered fresh search',
-          'success'
-        );
+        notify('Looking for Another Release', item.title, 'success');
         setTimeout(() => void refreshQueue(), 2500);
       })
       .catch((err) => {
-        notify('Swap Failed', err instanceof Error ? err.message : 'Check Arr queue', 'warning');
+        notify(
+          'Could Not Replace It',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
       });
   };
 
   const cancelDownload = (item: MediaItem) => {
     if (!isAdmin) return;
     void downloadsApi
-      .cancelAndWipe(item)
+      .cancel(item)
       .then(() => {
         setQueueItems((prev) =>
           prev.filter(
             (q) =>
-              !(item.tmdbId > 0 && q.tmdbId === item.tmdbId) &&
-              q.title.toLowerCase() !== item.title.toLowerCase()
+              q.tmdbId !== item.tmdbId || (item.downloadSeasons ?? []).join() !== q.seasons.join()
           )
         );
         patchItem(item, {
-          libraryStatus: item.inWatchlist ? 'saved' : 'discover',
+          libraryStatus: item.jellyfinId ? 'ready' : item.inWatchlist ? 'saved' : 'discover',
           downloadProgress: undefined,
           downloadSpeedMBs: undefined,
           downloadEtaMin: undefined,
           downloadRelease: undefined,
         });
-        notify(
-          `Cancelled & Wiped: ${item.title}`,
-          'Deleted torrent, partial files & Arr queue entry (0 MB left)',
-          'warning'
-        );
+        notify('Download Cancelled', item.title, 'success');
         setTimeout(() => {
           void refreshLibrary();
           void refreshSchedule();
         }, 2500);
       })
       .catch((err) => {
-        notify('Cancel Failed', err instanceof Error ? err.message : 'Server error', 'warning');
+        notify('Could Not Cancel', err instanceof Error ? err.message : 'Server error', 'warning');
       });
   };
 
-  const freeSpace = (item: MediaItem) => {
+  const deleteTitle = (item: MediaItem) => {
     if (!isAdmin) return;
     const reclaimed = item.sizeGB || 0;
     void downloadsApi
-      .freeSpace(item)
+      .deleteFiles(item)
       .then(() => {
         if (reclaimed > 0) adjustFreeSpace(reclaimed);
         patchItem(item, {
@@ -437,16 +424,12 @@ export function useLibrary({
           sizeGB: 0,
           episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
         });
-        notify(
-          reclaimed > 0 ? `Freed ${reclaimed.toFixed(1)} GB` : `Removed Files: ${item.title}`,
-          `${item.title} stays in library as Not Installed (0 MB)`,
-          'success'
-        );
+        notify('Files Deleted', `${item.title} stays in your library`, 'success');
         setTimeout(() => void refreshLibrary(), 2500);
         setTimeout(() => void refreshLibrary(), 7000);
       })
       .catch((err) => {
-        notify('Free Space Failed', err instanceof Error ? err.message : 'Server error', 'warning');
+        notify('Could Not Delete Files', err instanceof Error ? err.message : 'Server error', 'warning');
       });
   };
 
@@ -533,10 +516,10 @@ export function useLibrary({
     startReleaseDownload,
     quickDownloadOrRequest,
     downloadSeason,
-    freeSeason,
-    swapTorrent,
+    deleteSeason,
+    tryAnotherRelease,
     cancelDownload,
-    freeSpace,
+    deleteTitle,
     fetchSubtitles,
     toggleInCatalog,
     toggleScheduleMonitor,

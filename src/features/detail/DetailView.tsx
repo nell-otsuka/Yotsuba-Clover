@@ -23,11 +23,11 @@ interface DetailViewProps {
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onQuickDownload: (item: MediaItem) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
-  onFreeSeason: (item: MediaItem, seasonNum: number) => void;
+  onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onSwapTorrent: (item: MediaItem) => void;
+  onTryAnotherRelease: (item: MediaItem) => void;
   onCancelDownload: (item: MediaItem) => void;
-  onFreeSpace: (item: MediaItem) => void;
+  onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
 }
@@ -46,11 +46,11 @@ export function DetailView({
   onPlaySyncplay,
   onQuickDownload,
   onDownloadSeason,
-  onFreeSeason,
+  onDeleteSeason,
   onOpenReleases,
-  onSwapTorrent,
+  onTryAnotherRelease,
   onCancelDownload,
-  onFreeSpace,
+  onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
 }: DetailViewProps) {
@@ -137,9 +137,9 @@ export function DetailView({
             onPlaySyncplay={onPlaySyncplay}
             onQuickDownload={onQuickDownload}
             onOpenReleases={onOpenReleases}
-            onSwapTorrent={onSwapTorrent}
+            onTryAnotherRelease={onTryAnotherRelease}
             onCancelDownload={onCancelDownload}
-            onFreeSpace={onFreeSpace}
+            onDeleteTitle={onDeleteTitle}
             onFetchSubtitles={onFetchSubtitles}
             onToggleInCatalog={onToggleInCatalog}
           />
@@ -152,7 +152,7 @@ export function DetailView({
             onSelectSeason={setActiveSeason}
             onWatchEpisode={onWatchNow}
             onDownloadSeason={onDownloadSeason}
-            onFreeSeason={onFreeSeason}
+            onDeleteSeason={onDeleteSeason}
           />
         </div>
       </section>

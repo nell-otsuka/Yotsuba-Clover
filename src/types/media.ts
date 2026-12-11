@@ -21,6 +21,7 @@ export interface EpisodeItem {
   downloaded: boolean;
   watched: boolean;
   progressPct?: number;
+  sizeGB?: number;
   subtitles?: string;
 }
 
@@ -71,9 +72,7 @@ export interface MediaItem {
   downloadEtaMin?: number;
   downloadSeeds?: number;
   downloadRelease?: string;
-  arrQueueSource?: 'sonarr' | 'radarr';
-  arrQueueId?: number;
-  arrMediaId?: number;
+  downloadSeasons?: number[];
   downloadId?: string;
   cast: CastMember[];
   episodes?: EpisodeItem[];

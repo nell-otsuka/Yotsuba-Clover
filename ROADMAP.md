@@ -12,7 +12,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 ## 2. Accounts, Roles & Per-User Data
 - **Auth via Jellyfin (`POST /Users/AuthenticateByName`):** Real login/logout, passwords, and `IsAdministrator` role check.
 - **Role Permissions:**
-  - **Admin:** Full access - `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Download / Request, Free Disk Space, Cancel & Wipe, Replace Release, Switch VPN.
+  - **Admin:** Full access - `Anime`, `Movies`, `TV Shows`, `Schedule`, `Discover`, `Downloads`, `System`, `Settings (All)`, Download / Request, Delete Files, Cancel, Replace Release, Switch VPN.
   - **Member (Watchers Only):** `Anime`, `Movies`, `TV Shows`, `Schedule`, `Settings (Personal)` only. Watchers can browse & watch Installed titles, join Syncplay, set Accent Color/Avatar/Display Name, and link AniList - zero download, request, Discover, or server-management controls.
 - **Per-User Profile Store (`data/users.json`, keyed by Jellyfin `userId`):**
   - Custom **Display Name** (independent from Jellyfin login `@username`)
@@ -62,7 +62,7 @@ A lightweight local **Node.js API + WebSocket server** (`server/`) running along
 - **Per-Season & Per-Title Controls:**
   - **Download Season X:** Monitors & triggers Sonarr `SeasonSearch` for only that season.
   - **Pick Release / Replace Release:** Live Prowlarr/Sonarr/Radarr interactive release search with TRaSH score, seeders, size, and 1-click grab.
-  - **Free Space / Free Season X:** Deletes files via Sonarr/Radarr API (`deleteFiles=true`), refreshes Jellyfin, and keeps the title in the shared library as **Not Installed (`0 MB`)**.
-- **Downloads Queue:** Live polling of qBittorrent + Sonarr/Radarr queue (`%`, MB/s, ETA, seeds) with 1-click **Auto-Swap Faster Torrent** (blocklist + re-search) and **Cancel & Wipe** (removes the torrent, partial files, and Arr entry).
+  - **Delete Files / Delete Season X:** Asks first, then deletes the files and their torrents, stops monitoring, refreshes Jellyfin, and keeps the title in the shared library as **Not Installed (`0 MB`)**.
+- **Downloads Queue:** Live polling of qBittorrent + Sonarr/Radarr queue (`%`, MB/s, ETA, seeds) with **Try Another Release** (blocklist + new search of that season) and **Cancel** (removes the torrents of that download and its episodes, other seasons stay).
 - **Schedule:** Live Sonarr + Radarr calendar feed with Auto-Grab monitoring toggle.
 - **System:** Live Docker/HTTP health checks for all 8 services, real `C:` drive free/used space, 1-click **Switch VPN Node** (`docker compose restart gluetun qbittorrent`), **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Fetch EN Subtitles** via Bazarr API.

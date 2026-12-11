@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
+import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal } from './components/modals/ReleasePickerModal';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
@@ -17,6 +18,7 @@ import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
+import { deleteSeasonRequest, deleteTitleRequest } from './utils/confirmations';
 import { lazyView } from './utils/lazyView';
 
 const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
@@ -64,6 +66,7 @@ export default function App() {
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [watching, setWatching] = useState<WatchingTarget | null>(null);
   const [releaseModalItem, setReleaseModalItem] = useState<MediaItem | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
   const system = useSystemState(notify, currentUser);
@@ -88,7 +91,8 @@ export default function App() {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
-        if (searchOpen) setSearchOpen(false);
+        if (confirmRequest) setConfirmRequest(null);
+        else if (searchOpen) setSearchOpen(false);
         else if (releaseModalItem) setReleaseModalItem(null);
         else if (watching) setWatching(null);
         else if (selectedId) {
@@ -99,7 +103,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, releaseModalItem, watching, selectedId]);
+  }, [confirmRequest, searchOpen, releaseModalItem, watching, selectedId]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
   const signedIn = Boolean(currentUser);
@@ -180,6 +184,14 @@ export default function App() {
     });
     window.scrollTo(0, 0);
   };
+
+  const askDeleteTitle = (item: MediaItem) =>
+    setConfirmRequest(deleteTitleRequest(item, () => library.deleteTitle(item)));
+
+  const askDeleteSeason = (item: MediaItem, seasonNum: number) =>
+    setConfirmRequest(
+      deleteSeasonRequest(item, seasonNum, () => library.deleteSeason(item, seasonNum))
+    );
 
   const handleShuffle = () => {
     const visible = canViewAdmin
@@ -291,11 +303,11 @@ export default function App() {
                 onPlaySyncplay={external.launchSyncplay}
                 onQuickDownload={library.quickDownloadOrRequest}
                 onDownloadSeason={library.downloadSeason}
-                onFreeSeason={library.freeSeason}
+                onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it) => setReleaseModalItem(it)}
-                onSwapTorrent={library.swapTorrent}
+                onTryAnotherRelease={library.tryAnotherRelease}
                 onCancelDownload={library.cancelDownload}
-                onFreeSpace={library.freeSpace}
+                onDeleteTitle={askDeleteTitle}
                 onFetchSubtitles={library.fetchSubtitles}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
@@ -311,7 +323,7 @@ export default function App() {
                 onWatchItem={watchItem}
                 onQuickDownload={library.quickDownloadOrRequest}
                 onOpenReleases={(it) => setReleaseModalItem(it)}
-                onSwapTorrent={library.swapTorrent}
+                onTryAnotherRelease={library.tryAnotherRelease}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
               />
@@ -332,10 +344,10 @@ export default function App() {
                 canSwitchVpn={system.canSwitchVpn}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onSwapTorrent={library.swapTorrent}
+                onTryAnotherRelease={library.tryAnotherRelease}
                 onOpenReleases={(it) => setReleaseModalItem(it)}
                 onCancelDownload={library.cancelDownload}
-                onFreeSpace={library.freeSpace}
+                onDeleteTitle={askDeleteTitle}
                 onSwitchVpn={system.switchVpn}
               />
             ) : activeTab === 'schedule' ? (
@@ -357,7 +369,7 @@ export default function App() {
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
-                onFreeSpace={library.freeSpace}
+                onDeleteTitle={askDeleteTitle}
                 onOpenItem={openItem}
               />
             ) : (
@@ -402,6 +414,8 @@ export default function App() {
         onScanJellyfin={system.scanJellyfin}
         onGoToDownloads={() => openTab('downloads')}
       />
+
+      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
 
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </div>
