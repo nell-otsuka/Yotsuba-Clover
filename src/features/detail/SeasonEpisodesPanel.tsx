@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Play, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, Play, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { MediaItem } from '../../types';
+import { findSeasonDownload, isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatEpisodeCode } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
 
@@ -13,6 +14,7 @@ interface SeasonEpisodesPanelProps {
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
 }
 
 export function SeasonEpisodesPanel({
@@ -24,6 +26,7 @@ export function SeasonEpisodesPanel({
   onWatchEpisode,
   onDownloadSeason,
   onDeleteSeason,
+  onOpenReleases,
 }: SeasonEpisodesPanelProps) {
   const [epQuery, setEpQuery] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -44,6 +47,9 @@ export function SeasonEpisodesPanel({
 
   if (!currentGroup) return null;
 
+  const seasonDownload = findSeasonDownload(item.downloads, currentGroup.seasonNum);
+  const download = seasonDownload && isRunning(seasonDownload) ? seasonDownload : undefined;
+
   return (
     <div className="glass-panel flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3.5">
@@ -51,6 +57,8 @@ export function SeasonEpisodesPanel({
           {isMultiSeason ? (
             seasonGroups.map((g) => {
               const active = g.seasonNum === currentGroup.seasonNum;
+              const own = findSeasonDownload(item.downloads, g.seasonNum);
+              const status = own && summarizeDownloads([own]);
               return (
                 <button
                   key={g.seasonNum}
@@ -70,11 +78,11 @@ export function SeasonEpisodesPanel({
                         : active
                         ? 'bg-black/35'
                         : 'bg-zinc-600'
-                    }`}
+                    } ${status && !status.needsAttention ? 'animate-pulse' : ''}`}
                   />
                   <span>Season {g.seasonNum}</span>
                   <span className={`font-mono text-[10px] ${active ? 'text-black/55' : 'text-zinc-500'}`}>
-                    {g.downloadedCount}/{g.total}
+                    {status?.label ?? `${g.downloadedCount}/${g.total}`}
                   </span>
                 </button>
               );
@@ -90,14 +98,24 @@ export function SeasonEpisodesPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isAdmin && !currentGroup.allReady ? (
-            <button
-              onClick={() => onDownloadSeason(item, currentGroup.seasonNum)}
-              className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download Season {currentGroup.seasonNum}
-            </button>
+          {download ? null : isAdmin && !currentGroup.allReady ? (
+            <>
+              <button
+                onClick={() => onDownloadSeason(item, currentGroup.seasonNum)}
+                className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Season {currentGroup.seasonNum}
+              </button>
+              <button
+                onClick={() => onOpenReleases(item, currentGroup.seasonNum)}
+                aria-label={`Pick a release for Season ${currentGroup.seasonNum}`}
+                title="Pick Release"
+                className="glass-pill inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-300"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </>
           ) : isAdmin && isMultiSeason ? (
             <button
               onClick={() => onDeleteSeason(item, currentGroup.seasonNum)}
@@ -129,6 +147,7 @@ export function SeasonEpisodesPanel({
             item.resumeEpisode === ep.number && (item.resumeSeason || 1) === epSeason;
           const todayIso = new Date().toISOString().slice(0, 10);
           const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
+          const progressPct = download?.episodes.find((e) => e.number === ep.number)?.progressPct;
           const thumbSrc = ep.still || item.backdrop || item.poster;
 
           return (
@@ -176,6 +195,11 @@ export function SeasonEpisodesPanel({
                   {isResume && (
                     <span className="bg-accent text-accent-fg shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase">
                       Resume
+                    </span>
+                  )}
+                  {!ep.downloaded && progressPct !== undefined && (
+                    <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-200">
+                      {progressPct}%
                     </span>
                   )}
                   {isUpcoming && !ep.downloaded && (

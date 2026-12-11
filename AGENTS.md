@@ -22,16 +22,17 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
 
 ## 2. Architecture & Directory Map
 - `src/` - React 19 + TypeScript + Tailwind CSS v4 frontend (Vite)
-  - `src/api/` - Typed HTTP clients (`authApi`, `libraryApi`, `playbackApi`, `arrApi`, `systemApi`, `anilistApi`)
-  - `src/hooks/` - Domain state hooks (`useAccounts`, `useLibrary`, `usePlayer`, `useSyncplay`, `useSystemState`, `useToasts`, `usePresence`, `useClickOutside`)
+  - `src/api/` - Typed HTTP clients (`authApi`, `libraryApi`, `playbackApi`, `arrApi`, `downloadsApi`, `systemApi`, `anilistApi`)
+  - `src/hooks/` - Domain state hooks (`useAccounts`, `useLibrary`, `useDownloads`, `useReleaseSearch`, `usePlayer`, `useSyncplay`, `useSystemState`, `useToasts`, `usePresence`, `useClickOutside`)
   - `src/features/` - Feature modules (`auth`, `home`, `detail`, `watch`, `discover`, `downloads`, `schedule`, `system`, `settings`)
-  - `src/components/` - Shared layout (`Sidebar`, `TopBar`, `AccountMenu`), modals (`CommandPalette`, `ReleasePickerModal`), primitives (`PopoverPanel`, `SelectMenu`, `SliderBar`, `ToggleSwitch`, `ToastStack`, `PosterCard`, `UserAvatar`)
-  - `src/types/` - Shared frontend types (`user.ts`, `media.ts`, `ui.ts`)
-  - `src/utils/` - Pure helpers (`format.ts`, `seasons.ts`, `mediaFilters.ts`, `tauriDesktop.ts`)
+  - `src/components/` - Shared layout (`Sidebar`, `TopBar`, `AccountMenu`), modals (`CommandPalette`, `ReleasePickerModal`), `downloads/` and `releases/` cards, primitives (`PopoverPanel`, `SelectMenu`, `SliderBar`, `ToggleSwitch`, `ToastStack`, `PosterCard`, `UserAvatar`)
+  - `src/types/` - Shared frontend types (`user.ts`, `media.ts`, `downloads.ts`, `ui.ts`)
+  - `src/utils/` - Pure helpers (`format.ts`, `seasons.ts`, `downloads.ts`, `releases.ts`, `mediaFilters.ts`, `tauriDesktop.ts`)
 - `server/` - Express 5 + TypeScript backend (`tsc -p tsconfig.server.json` -> `dist-server/`)
   - `server/routes/` - REST endpoints (`auth`, `user`, `library`, `playback`, `discover`, `downloads`, `schedule`, `system`, `anilist`, `health`)
   - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `streamTickets`)
-  - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`)
+    - `server/services/downloads/` - The whole download: `releaseSearch` (Prowlarr), `releaseReader` (names), `releaseRanking` (choice), `torrentInspector` (files), `downloadManager` (steps), `libraryImporter`, `subtitleFollower`, `downloadOverview` (status)
+  - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`, `downloadStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
 - `flake.nix`, `nix/` - NixOS support: server package (`server.nix`), service module (`module.nix`), desktop app (`desktop.nix`) and virtual machine tests (`test.nix`, `desktop-test.nix`)
 - `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)

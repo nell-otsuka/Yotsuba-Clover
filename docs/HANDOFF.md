@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-11 | Latest change on `main`: one season numbering everywhere | Desktop release: `v0.3.0` | Tests: `157/157` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-11 | Latest change on `main`: the download rework | Desktop release: `v0.3.0` | Tests: `284/284` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- In progress: the download rework, one issue at a time (see Next Up). The live server runs the latest app code.
+- The download rework (#90 to #97) is finished. The live server runs the latest app code.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -63,6 +63,15 @@
 - **Seasons (#90):** seasons come from Seerr with its TVDB provider, the numbering Sonarr and the files use.
   - The System page offers the change while Seerr still uses TMDB for series or anime.
   - Download on a series with several seasons opens `SeasonPickerModal.tsx`. Nothing requests all seasons by default anymore.
+- **Download rework (#91 to #96):** the app searches, chooses, downloads and imports by itself. Sonarr and Radarr only read names, hold the library and fetch new episodes.
+  - `releaseSearch.ts` asks every Prowlarr site at once and only keeps releases of the right title. The first results arrive within seconds.
+  - `releaseRanking.ts` holds the rules for the best choice: 1080p, original audio, enough seeders, fits on the disk, English subtitles first. Pick Release shows everything with clear labels.
+  - `torrentInspector.ts` reads the files before anything is downloaded and only downloads the wanted episodes. `libraryImporter.ts` imports every file to its exact episode.
+  - `downloadManager.ts` runs the steps and continues after a restart (`server/data/downloads.json`). `downloadOverview.ts` adds what Sonarr and Radarr started by themselves.
+  - In the app: `useDownloads.ts` (status), `useReleaseSearch.ts` (live search), `DownloadCard.tsx` (the same card on the title page and the Downloads page).
+  - Links from Prowlarr contain its key, so they never leave the server.
+  - The top bar fits on a phone now.
+  - `docs/DEPLOYMENT.md` lists the download settings for Sonarr, Radarr and Bazarr.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -77,8 +86,7 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Download rework, in this order:** #91 (search), #93 (exact release), #94 (automatic choice), #95 (status per step), #92 (Pick Release window), #96 (Downloads page). The issues hold the checked facts and decisions.
-- **Then #89** (General settings tab).
+- **Next: #89** (General settings tab).
 - **Bugs:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
 - **Then #77** (keep the page and filters on refresh). Discover (#78) and page navigation (#79) build on it.
 - **#83 before #84:** the fullscreen chat uses the chat component of the new Syncplay panel.
@@ -86,7 +94,7 @@
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
-- Searching releases for a whole anime season can take over 5 minutes, because Sonarr searches every episode under every title. The app waits without showing progress.
+- The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
 - Install desktop `v0.3.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only.

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Clock, Star } from 'lucide-react';
+import { DownloadCard } from '../../components/downloads/DownloadCard';
+import { DownloadActions } from '../../components/downloads/downloadActions';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { MediaItem } from '../../types';
+import { isOpen } from '../../utils/downloads';
 import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
@@ -14,6 +17,8 @@ interface DetailViewProps {
   allItems: MediaItem[];
   isAdmin: boolean;
   canViewAdmin: boolean;
+  /** Missing for people who can only look. */
+  downloadActions?: DownloadActions;
   syncplayEnabled: boolean;
   hasExternalPlayers: boolean;
   onBack: () => void;
@@ -24,9 +29,7 @@ interface DetailViewProps {
   onQuickDownload: (item: MediaItem) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
-  onOpenReleases: (item: MediaItem) => void;
-  onTryAnotherRelease: (item: MediaItem) => void;
-  onCancelDownload: (item: MediaItem) => void;
+  onOpenReleases: (item: MediaItem, season?: number) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -37,6 +40,7 @@ export function DetailView({
   allItems,
   isAdmin,
   canViewAdmin,
+  downloadActions,
   syncplayEnabled,
   hasExternalPlayers,
   onBack,
@@ -48,20 +52,16 @@ export function DetailView({
   onDownloadSeason,
   onDeleteSeason,
   onOpenReleases,
-  onTryAnotherRelease,
-  onCancelDownload,
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
 }: DetailViewProps) {
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
-  const [activeSeason, setActiveSeason] = useState<number>(
-    item.resumeSeason || seasonGroups[0]?.seasonNum || 1
-  );
+  const [chosenSeason, setChosenSeason] = useState<number | null>(null);
+  const activeSeason = chosenSeason ?? item.resumeSeason ?? seasonGroups[0]?.seasonNum ?? 1;
+  const downloads = item.downloads?.filter(isOpen) ?? [];
 
-  useEffect(() => {
-    setActiveSeason(item.resumeSeason || seasonGroups[0]?.seasonNum || 1);
-  }, [item.id, item.resumeSeason, seasonGroups]);
+  useEffect(() => setChosenSeason(null), [item.tmdbId, item.format]);
 
   const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 6), [item, allItems]);
 
@@ -83,17 +83,21 @@ export function DetailView({
         <div className="flex flex-col gap-5">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-              <span className="text-zinc-200">{item.year}</span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-white">
-                <Star className="h-3.5 w-3.5 fill-white text-white" />
-                {item.rating.toFixed(1)}
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1 text-zinc-300">
-                <Clock className="h-3.5 w-3.5 text-zinc-500" />
-                {item.runtimeMin} min
-              </span>
+              {item.year && (
+                <>
+                  <span className="text-zinc-200">{item.year}</span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-white">
+                    <Star className="h-3.5 w-3.5 fill-white text-white" />
+                    {item.rating.toFixed(1)}
+                  </span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 text-zinc-300">
+                    <Clock className="h-3.5 w-3.5 text-zinc-500" />
+                    {item.runtimeMin} min
+                  </span>
+                </>
+              )}
               {item.episodesCount && (
                 <>
                   <span>•</span>
@@ -129,7 +133,6 @@ export function DetailView({
             item={item}
             isMultiSeason={seasonGroups.length > 1}
             isAdmin={isAdmin}
-            canViewAdmin={canViewAdmin}
             syncplayEnabled={syncplayEnabled}
             hasExternalPlayers={hasExternalPlayers}
             onWatchNow={onWatchNow}
@@ -137,21 +140,28 @@ export function DetailView({
             onPlaySyncplay={onPlaySyncplay}
             onQuickDownload={onQuickDownload}
             onOpenReleases={onOpenReleases}
-            onTryAnotherRelease={onTryAnotherRelease}
-            onCancelDownload={onCancelDownload}
             onDeleteTitle={onDeleteTitle}
             onFetchSubtitles={onFetchSubtitles}
             onToggleInCatalog={onToggleInCatalog}
           />
+
+          {downloads.length > 0 && (
+            <section aria-label="Downloads" className="relative z-10 flex flex-col gap-3">
+              {downloads.map((download) => (
+                <DownloadCard key={download.id} download={download} actions={downloadActions} />
+              ))}
+            </section>
+          )}
 
           <SeasonEpisodesPanel
             item={item}
             seasonGroups={seasonGroups}
             activeSeason={activeSeason}
             isAdmin={isAdmin}
-            onSelectSeason={setActiveSeason}
+            onSelectSeason={setChosenSeason}
             onWatchEpisode={onWatchNow}
             onDownloadSeason={onDownloadSeason}
+            onOpenReleases={onOpenReleases}
             onDeleteSeason={onDeleteSeason}
           />
         </div>

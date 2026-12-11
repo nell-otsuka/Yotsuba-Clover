@@ -1,0 +1,105 @@
+import { MediaFormat } from './media';
+
+export type DownloadStep =
+  | 'searching'
+  | 'checking'
+  | 'waiting'
+  | 'downloading'
+  | 'importing'
+  | 'ready'
+  | 'nothing'
+  | 'failed';
+
+export interface DownloadEpisode {
+  number: number;
+  progressPct?: number;
+}
+
+/** Numbers that no service knows are missing. */
+export interface Download {
+  id: string;
+  startedBy: 'app' | 'sonarr' | 'radarr';
+  tmdbId: number;
+  format: MediaFormat;
+  title: string;
+  poster: string;
+  /** Null for movies. */
+  season: number | null;
+  step: DownloadStep;
+  /** Only while there is no progress to show yet. */
+  elapsedSeconds?: number;
+  detail?: string;
+  reason?: string;
+  choice?: string;
+  note?: string;
+  isStuck: boolean;
+  release?: { title: string; resolution: number | null; source: string | null; group: string | null };
+  releaseCount: number;
+  sizeGB?: number;
+  progressPct?: number;
+  speedMBs?: number;
+  etaSeconds?: number;
+  seeders?: number;
+  episodes: DownloadEpisode[];
+  subtitles?: 'searching' | 'found' | 'missing';
+  torrentHashes: string[];
+}
+
+export interface DownloadOverview {
+  downloads: Download[];
+  speedMBs: number | null;
+  freeGB: number | null;
+  /** Services that do not answer. */
+  unreachable: string[];
+}
+
+export interface RecentImport {
+  tmdbId: number;
+  format: MediaFormat;
+  title: string;
+  season: number | null;
+  episodes: number[];
+  addedAt: string;
+}
+
+export type ReleaseProblem =
+  | 'quality'
+  | 'dubbed'
+  | 'burnedIn'
+  | 'noEnglishSubtitles'
+  | 'unknownSubtitles'
+  | 'fewSeeders'
+  | 'tooBig'
+  | 'moreThanSeason'
+  | 'unconfirmed';
+
+export interface Release {
+  id: string;
+  title: string;
+  indexer: string;
+  sizeGB: number;
+  /** Less than the whole size when only one season of it is downloaded. */
+  needsGB: number;
+  seeders: number;
+  resolution: number | null;
+  source: string | null;
+  group: string | null;
+  audio: 'original' | 'dual' | 'dubbed' | 'unknown';
+  subtitles: 'english' | 'other' | 'none' | 'unknown';
+  /** Empty for movies. */
+  seasons: number[];
+  /** Null when it holds whole seasons. */
+  episodes: number[] | null;
+  problems: ReleaseProblem[];
+}
+
+export interface ReleaseSearchState {
+  releases: Release[];
+  recommendedId: string | null;
+  /** Why a better release was not recommended. */
+  skipped: string | null;
+  /** False when the original language is English anyway. */
+  needsSubtitles: boolean;
+  sites: { name: string; state: 'searching' | 'done' | 'failed' }[];
+  finished: boolean;
+}

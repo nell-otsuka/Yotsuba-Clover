@@ -36,6 +36,11 @@ export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
     });
 }
 
+/** The first season with missing episodes that is not chosen already. */
+export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): number | undefined {
+  return groups.find((g) => !g.allReady && !taken.includes(g.seasonNum))?.seasonNum;
+}
+
 export function getAdjacentDownloadedEpisodes(
   episodes: EpisodeItem[] | undefined,
   season: number,

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import {
+  describeContent,
+  describeLanguage,
+  describeQuality,
+  filterReleases,
+  keepOrder,
+  listProblems,
+  NO_FILTERS,
+} from '../releases';
+import { createRelease } from './fixtures';
+
+const season = createRelease({ id: 'season' });
+const episode = createRelease({ id: 'episode', episodes: [3], needsGB: 1, seeders: 90, resolution: 720 });
+const foreign = createRelease({ id: 'foreign', subtitles: 'other', needsGB: 30, resolution: 2160 });
+const releases = [season, episode, foreign];
+const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+describe('filterReleases', () => {
+  it('keeps the order of the server unless another one is chosen', () => {
+    expect(filterReleases(releases, NO_FILTERS)).toEqual(releases);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'size' }))).toEqual(['episode', 'season', 'foreign']);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'seeders' }))[0]).toBe('episode');
+  });
+
+  it('filters by quality, subtitles and content', () => {
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, quality: '2160' }))).toEqual(['foreign']);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, subtitles: 'english' }))).toEqual(['season', 'episode']);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, content: 'whole' }))).toEqual(['season', 'foreign']);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, content: 'single' }))).toEqual(['episode']);
+  });
+});
+
+describe('keepOrder', () => {
+  it('adds new releases at the end and drops those that are gone', () => {
+    expect(ids(keepOrder(['foreign', 'gone', 'season'], releases))).toEqual(['foreign', 'season', 'episode']);
+  });
+});
+
+describe('release texts', () => {
+  it('names the quality', () => {
+    expect(describeQuality(foreign)).toBe('4K');
+    expect(describeQuality(createRelease({ resolution: null }))).toBe('Quality not known');
+  });
+
+  it('names the content', () => {
+    expect(describeContent(season)).toBe('Whole season');
+    expect(describeContent(episode)).toBe('Episode 3');
+    expect(describeContent(createRelease({ seasons: [1, 2, 3] }))).toBe('Seasons 1-3');
+    expect(describeContent(createRelease({ seasons: [] }))).toBe('');
+  });
+
+  it('leaves subtitles out when the original language is English', () => {
+    expect(describeLanguage(season, true)).toEqual(['Original audio', 'English subtitles']);
+    expect(describeLanguage(season, false)).toEqual(['Original audio']);
+  });
+
+  it('does not repeat as a problem what the row says already', () => {
+    const release = createRelease({ problems: ['quality', 'noEnglishSubtitles', 'fewSeeders'] });
+    expect(listProblems(release)).toEqual(['No English subtitles', 'Few seeders']);
+  });
+});

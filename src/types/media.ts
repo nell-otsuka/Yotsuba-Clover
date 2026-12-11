@@ -1,7 +1,8 @@
+import { Download } from './downloads';
 import { CategoryTab } from './user';
 
 export type MediaFormat = 'anime-series' | 'anime-movie' | 'movie' | 'tv';
-export type LibraryStatus = 'ready' | 'saved' | 'downloading' | 'discover';
+export type LibraryStatus = 'ready' | 'saved' | 'discover';
 
 export interface CastMember {
   name: string;
@@ -23,21 +24,6 @@ export interface EpisodeItem {
   progressPct?: number;
   sizeGB?: number;
   subtitles?: string;
-}
-
-export interface ReleaseCandidate {
-  id: string;
-  guid?: string;
-  indexerId?: number;
-  source?: 'sonarr' | 'radarr' | 'prowlarr';
-  title: string;
-  indexer: string;
-  quality: string;
-  sizeGB: number;
-  seeders: number;
-  score: number;
-  tags: string[];
-  recommended?: boolean;
 }
 
 export interface MediaItem {
@@ -67,13 +53,8 @@ export interface MediaItem {
   resumeMinutes?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
-  downloadProgress?: number;
-  downloadSpeedMBs?: number;
-  downloadEtaMin?: number;
-  downloadSeeds?: number;
-  downloadRelease?: string;
-  downloadSeasons?: number[];
-  downloadId?: string;
+  /** What is downloading for this title, or went wrong. */
+  downloads?: Download[];
   cast: CastMember[];
   episodes?: EpisodeItem[];
 }

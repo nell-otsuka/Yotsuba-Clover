@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAirDate,
-  clampDownloadPct,
   formatEpisodeCode,
   formatHeroBadge,
   formatTime,
@@ -31,12 +30,6 @@ describe('format utilities', () => {
   it('formats single-season and multi-season episode badges', () => {
     expect(formatEpisodeCode(3, 1, false)).toBe('EP 3');
     expect(formatEpisodeCode(4, 2, true)).toBe('S2·E4');
-  });
-
-  it('clamps active download progress safely between 0 and 99', () => {
-    expect(clampDownloadPct(undefined)).toBe(0);
-    expect(clampDownloadPct(58.9)).toBe(58);
-    expect(clampDownloadPct(100)).toBe(99);
   });
 
   it('formats hero category labels accurately', () => {

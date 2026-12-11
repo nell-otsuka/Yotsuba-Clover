@@ -6,7 +6,7 @@ Obsidian-minimal all-in-one homeserver media streaming & management client for J
 - **Per-Category Libraries:** Dedicated homepages for **Anime** (Series & Movies unified), **Movies**, and **TV Shows** with hybrid **Installed** (live Jellyfin) and **Not Installed (`0 MB`)** shared server catalog browsing.
 - **Integrated Cinema Player:** Built-in `hls.js` + Direct Play web player with Theater Mode, custom seek/volume controls, keyboard shortcuts (`Space`, `M`, `T`, `F`, `←`/`→`), multi-season episode switching, real audio/subtitle tracks, Intro Skipper support, live Jellyfin progress sync, and native WebSocket ↔ TCP/TLS Syncplay bridge. The desktop app can also open videos in MPV or Syncplay on your own computer.
 - **Multi-User Roles:** Jellyfin-backed **Admin**, view-only **Moderator**, and **Watcher** roles that Admins can switch in Settings, custom display names, avatars synced to Jellyfin, per-user **Accent Colors**, playback preferences, and automatic **AniList** GraphQL scrobbling.
-- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (qBittorrent + Sonarr/Radarr queue, release picker, cancel or replace a running download, download or delete single seasons), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, live disk space, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
+- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (one click picks the best 1080p release with original audio, or choose one yourself from a list that says what is inside, and follow every step until it is ready to watch), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, live disk space, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
 
 ## Architecture
 ```text
@@ -15,6 +15,7 @@ server/
 ├── middleware/     # HttpOnly session cookie & role guards
 ├── store/          # Persistent JSON stores (sessions, user prefs, Not Installed catalog)
 ├── services/       # Jellyfin, Seerr, Arr (Sonarr/Radarr/Prowlarr/Bazarr), qBit, System, Syncplay bridge, AniList
+│   └── downloads/  # Release search, choice, download, import and status
 └── routes/         # Thin REST endpoints under /api/*
 
 src/
@@ -39,6 +40,8 @@ npm start               # Serves UI + API + WebSocket on http://0.0.0.0:5175
 ```
 
 If you use Seerr, open **System** once after the setup. When Seerr counts seasons differently than Sonarr, the page shows a button that fixes it.
+
+For downloads, see [Download settings](docs/DEPLOYMENT.md#download-settings).
 
 To keep it running after a restart, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for NixOS, Linux (systemd), Docker Compose and Windows.
 

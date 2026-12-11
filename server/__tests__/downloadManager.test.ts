@@ -1,0 +1,362 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnreachableError } from '../services/arrRequest.js';
+import { ArrTitles } from '../services/downloads/arrTitles.js';
+import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
+import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
+import { Release } from '../services/downloads/releaseReader.js';
+import { DownloadStore } from '../store/downloadStore.js';
+import { createEpisodes, createInfo, createRelease } from './helpers/downloads.js';
+
+type ManagerDeps = ConstructorParameters<typeof DownloadManager>[0];
+
+const target = { tmdbId: 46195, format: 'anime-series', title: 'Monogatari' };
+const MB = 1024 ** 2;
+const episode = (name: string, number: number) => `R/${name} - 0${number}.mkv`;
+const season1 = [1, 2, 3].map((n) => episode('Bakemonogatari', n));
+const season2 = [1, 2].map((n) => episode('Nisemonogatari', n));
+
+describe('DownloadManager', () => {
+  let dir: string;
+  let releases: Release[];
+  /** Files inside each release. */
+  let contents: Record<string, string[]>;
+  let info = createInfo();
+  let torrents: Map<string, { progress: number; dlspeed: number; state: string; wanted: Set<number> }>;
+  let isQbitDown: boolean;
+  let manager: DownloadManager;
+  const importFiles = vi.fn();
+  const removerCancel = vi.fn();
+  const inspect = vi.fn();
+  const followSubtitles = vi.fn();
+  const followUpcoming = vi.fn();
+  const parse = vi.fn(async () => ({}));
+  const arrRequest = vi.fn();
+
+  const createManager = () => {
+    const titles = { parse, removeUnused: vi.fn(), request: arrRequest } as unknown as ArrTitles;
+    const search = async () => ({
+      releases,
+      sites: [{ name: 'Nyaa', state: 'done' }],
+      finished: true,
+      info,
+    });
+    const listFiles = (hash: string) =>
+      contents[hash].map((name, index) => ({
+        index,
+        name,
+        size: 300 * MB,
+        progress: torrents.get(hash)?.progress ?? 0,
+        priority: 1,
+      }));
+    const deps = {
+      store: new DownloadStore(dir),
+      titles,
+      search: { search, findResult: (id: string) => ({ infoHash: id }) },
+      inspector: {
+        inspect: async (result: { infoHash: string }, opts: unknown) => {
+          await inspect(result, opts);
+          const hash = result.infoHash;
+          if (!torrents.has(hash)) {
+            torrents.set(hash, { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set() });
+          }
+          return { hash, files: listFiles(hash) };
+        },
+      },
+      importer: { findSaveFolder: async () => '/data', import: importFiles, followUpcoming },
+      remover: { cancel: removerCancel },
+      qbit: {
+        getTorrents: async () => {
+          if (isQbitDown) throw new UnreachableError('qBittorrent does not answer');
+          return [...torrents].map(([hash, t]) => ({
+            hash,
+            ...t,
+            amount_left: 0,
+            category: 'mieru',
+            num_seeds: 4,
+            eta: 60,
+            size: 900 * MB,
+          }));
+        },
+        getFiles: async (hash: string) => listFiles(hash),
+        setWanted: async (hash: string, indexes: number[], wanted: boolean) =>
+          indexes.forEach((i) =>
+            wanted ? torrents.get(hash)!.wanted.add(i) : torrents.get(hash)!.wanted.delete(i)
+          ),
+        start: async (hash: string) => void (torrents.get(hash)!.state = 'downloading'),
+        stop: async () => undefined,
+        deleteTorrents: async (hashes: string[]) => hashes.forEach((h) => torrents.delete(h)),
+      },
+      subtitles: { follow: followSubtitles },
+      storagePath: dir,
+      getMinSeeders: async () => 3,
+      refreshLibrary: async () => undefined,
+    };
+    return new DownloadManager(deps as unknown as ManagerDeps);
+  };
+
+  const record = (season = 1) => manager.list().find((r) => r.season === season)!;
+  const reach = (step: string, season = 1) =>
+    vi.waitFor(() => expect(record(season).step).toBe(step), { timeout: 2000, interval: 5 });
+  /** Lets the watcher look at qBittorrent once. */
+  const look = () => (manager as unknown as { watch(): Promise<void> }).watch();
+  const finish = async (hash: string) => {
+    Object.assign(torrents.get(hash)!, { progress: 1, dlspeed: 0, state: 'stalledUP' });
+    await look();
+  };
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-downloads-'));
+    info = createInfo();
+    releases = [createRelease({ id: 'good' })];
+    contents = { good: season1, second: season1, big: [...season1, ...season2] };
+    torrents = new Map();
+    isQbitDown = false;
+    importFiles.mockReset().mockResolvedValue([1, 2, 3]);
+    removerCancel.mockReset().mockResolvedValue(undefined);
+    inspect.mockReset().mockResolvedValue(undefined);
+    followSubtitles.mockReset().mockResolvedValue(true);
+    followUpcoming.mockReset().mockResolvedValue(false);
+    arrRequest.mockReset().mockImplementation(async (_source: string, url: string) =>
+      url.startsWith('queue') ? { records: [] } : []
+    );
+    manager = createManager();
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('goes from the search to the library, one step after the other', async () => {
+    await manager.start(target, 1);
+    expect(record().step).toBe('searching');
+    await reach('waiting');
+    expect(record().choice).toBe('1080p, Blu-ray, original audio, English subtitles, 10 seeders');
+
+    Object.assign(torrents.get('good')!, { progress: 0.5, dlspeed: 2 * MB });
+    await look();
+    expect(record().step).toBe('downloading');
+
+    await finish('good');
+    await reach('ready');
+    expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(torrents.size).toBe(0);
+    await vi.waitFor(() => expect(record().subtitles).toBe('found'));
+  });
+
+  it('downloads exactly the release that was picked, whatever its quality', async () => {
+    releases.push(createRelease({ id: 'second', resolution: 720, subtitles: 'other' }));
+    await manager.start(target, 1, { pickedId: 'second' });
+    await reach('waiting');
+    expect([...torrents.keys()]).toEqual(['second']);
+  });
+
+  it('opens the next release when the first one holds another season', async () => {
+    releases = [createRelease({ id: 'wrong', seeders: 20 }), createRelease({ id: 'good' })];
+    contents.wrong = season2;
+    await manager.start(target, 1);
+    await reach('waiting');
+    expect([...torrents.keys()]).toEqual(['good']);
+  });
+
+  it('says why a picked release was refused', async () => {
+    releases = [createRelease({ id: 'wrong' })];
+    contents.wrong = season2;
+    await manager.start(target, 1, { pickedId: 'wrong' });
+    await reach('failed');
+    expect(record().reason).toBe('This release contains Season 2, not Season 1');
+    expect(torrents.size).toBe(0);
+  });
+
+  it('puts a season together from single episodes and names what is missing', async () => {
+    releases = [1, 2].map((n) => createRelease({ id: `e${n}`, episodes: [n] }));
+    contents = { e1: [season1[0]], e2: [season1[1]] };
+    await manager.start(target, 1);
+    await reach('waiting');
+    expect(record().parts).toHaveLength(2);
+    expect(record().note).toBe('Nothing was found for episode 3.');
+  });
+
+  it('explains when nothing was found', async () => {
+    releases = [createRelease({ resolution: 720 })];
+    await manager.start(target, 1);
+    await reach('nothing');
+    expect(record().reason).toBe('1 release was found, but none fits: 1 not 1080p.');
+  });
+
+  it('waits for a season that has not aired', async () => {
+    info = createInfo({ episodes: createEpisodes([3], { airDateUtc: '2999-01-01T00:00:00Z' }) });
+    followUpcoming.mockResolvedValue(true);
+    await manager.start(target, 1);
+    await reach('nothing');
+    expect(record().reason).toBe(
+      'No episode has aired yet. New episodes will download by themselves.'
+    );
+  });
+
+  it('does not blame the releases when qBittorrent is off', async () => {
+    inspect.mockRejectedValue(new UnreachableError('qBittorrent does not answer'));
+    await manager.start(target, 1);
+    await reach('failed');
+    expect(record().reason).toBe('qBittorrent does not answer');
+    expect(record().refusedIds).toEqual([]);
+  });
+
+  it('keeps a failed import and tries only that part again', async () => {
+    importFiles.mockRejectedValueOnce(new Error('Sonarr does not answer'));
+    await manager.start(target, 1);
+    await reach('waiting');
+    await finish('good');
+    await reach('failed');
+    expect(torrents.has('good')).toBe(true);
+
+    await manager.retry(record().id, { refuseCurrent: false });
+    await look();
+    await reach('ready');
+    expect(inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes another release when asked to', async () => {
+    releases.push(createRelease({ id: 'second', seeders: 5 }));
+    await manager.start(target, 1);
+    await reach('waiting');
+    await manager.retry(record().id, { refuseCurrent: true });
+    await reach('waiting');
+    expect([...torrents.keys()]).toEqual(['second']);
+  });
+
+  it('does not start the same season twice', async () => {
+    await manager.start(target, 1);
+    await expect(manager.start(target, 1)).rejects.toThrow(AlreadyRunningError);
+    await manager.start(target, 2).catch(() => {});
+    expect(manager.list()).toHaveLength(2);
+  });
+
+  it('cancels one season and leaves the other in the same torrent', async () => {
+    releases = [createRelease({ id: 'big', seasons: [1, 2] })];
+    await manager.start(target, 1);
+    await manager.start(target, 2);
+    await reach('waiting');
+    await reach('waiting', 2);
+    expect([...torrents.get('big')!.wanted].sort()).toEqual([0, 1, 2, 3, 4]);
+
+    await manager.cancel(record().id);
+    expect([...torrents.get('big')!.wanted].sort()).toEqual([3, 4]);
+    expect(removerCancel).toHaveBeenCalledWith(target, expect.objectContaining({ seasons: [1], torrentHashes: [] }));
+    expect(record(2).step).toBe('waiting');
+  });
+
+  it('removes what was just added when a cancel comes during the import', async () => {
+    let finishImport = (_ids: number[]) => {};
+    importFiles.mockReturnValue(new Promise<number[]>((resolve) => (finishImport = resolve)));
+    await manager.start(target, 1);
+    await reach('waiting');
+    await finish('good');
+    const cancelled = manager.cancel(record().id);
+    finishImport([91, 92]);
+    await cancelled;
+    expect(removerCancel).toHaveBeenCalledWith(target, {
+      seasons: [1],
+      torrentHashes: ['good'],
+      libraryFileIds: [91, 92],
+    });
+    expect(manager.list()).toEqual([]);
+  });
+
+  it('starts nothing after a cancel during the search', async () => {
+    await manager.start(target, 1);
+    await manager.cancel(record().id);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(manager.list()).toEqual([]);
+    expect(torrents.size).toBe(0);
+    expect(removerCancel).not.toHaveBeenCalled();
+  });
+
+  it('notices a torrent that was removed in qBittorrent', async () => {
+    await manager.start(target, 1);
+    await reach('waiting');
+    torrents.clear();
+    await look();
+    expect(record()).toMatchObject({ step: 'failed', reason: 'The torrent was removed in qBittorrent.' });
+  });
+
+  it('continues after a restart', async () => {
+    await manager.start(target, 1);
+    await reach('waiting');
+    manager = createManager();
+    expect(record().step).toBe('waiting');
+    await finish('good');
+    await reach('ready');
+  });
+
+  describe('overview', () => {
+    const read = () =>
+      new DownloadOverviewReader(manager, { request: arrRequest } as unknown as ArrTitles).read();
+
+    it('shows the real numbers of a running download', async () => {
+      await manager.start(target, 1);
+      await reach('waiting');
+      Object.assign(torrents.get('good')!, { progress: 0.5, dlspeed: 2 * MB });
+      await look();
+      const { downloads, speedMBs, unreachable } = await read();
+      expect(unreachable).toEqual([]);
+      expect(speedMBs).toBe(2);
+      expect(downloads[0]).toMatchObject({
+        startedBy: 'app',
+        step: 'downloading',
+        progressPct: 50,
+        speedMBs: 2,
+        etaSeconds: 60,
+        seeders: 4,
+        episodes: [1, 2, 3].map((number) => ({ number, progressPct: 50 })),
+      });
+    });
+
+    it('leaves out numbers that nobody knows', async () => {
+      await manager.start(target, 1);
+      await reach('waiting');
+      const [view] = (await read()).downloads;
+      for (const key of ['progressPct', 'speedMBs', 'etaSeconds', 'seeders'] as const) {
+        expect(view[key]).toBeUndefined();
+      }
+    });
+
+    it('names the services that do not answer', async () => {
+      isQbitDown = true;
+      await look();
+      arrRequest.mockImplementation(async (source: string, url: string) => {
+        if (source === 'radarr') throw new UnreachableError('Radarr does not answer');
+        return url.startsWith('queue') ? { records: [] } : [];
+      });
+      const { unreachable, speedMBs } = await read();
+      expect(unreachable).toEqual(['Radarr', 'qBittorrent']);
+      expect(speedMBs).toBeNull();
+    });
+
+    it('lists what Sonarr started by itself, with the reason when it is blocked', async () => {
+      arrRequest.mockImplementation(async (source: string, url: string) => {
+        if (source === 'radarr' || !url.startsWith('queue')) return url.startsWith('queue') ? {} : [];
+        const series = { tmdbId: 5, title: 'Frieren', path: '/data/anime/Frieren' };
+        const entry = { downloadId: 'ABC', seasonNumber: 2, series, title: 'Frieren S02 1080p WEB-DL' };
+        return {
+          records: [1, 2].map((n) => ({
+            ...entry,
+            id: n,
+            episode: { episodeNumber: n },
+            trackedDownloadState: 'importBlocked',
+            statusMessages: [{ messages: ['No files found'] }],
+          })),
+        };
+      });
+      expect((await read()).downloads).toMatchObject([
+        {
+          startedBy: 'sonarr',
+          format: 'anime-series',
+          season: 2,
+          step: 'failed',
+          reason: 'No files found',
+          episodes: [{ number: 1 }, { number: 2 }],
+        },
+      ]);
+    });
+  });
+});

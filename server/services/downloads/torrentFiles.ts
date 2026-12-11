@@ -1,0 +1,199 @@
+import { mapLimit } from '../../utils/mapLimit.js';
+import { QbitFileDto } from '../qbitClient.js';
+import { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
+import { formatGB } from './releaseRanking.js';
+import { findKnownTitles } from './releaseName.js';
+import { readContents, Release } from './releaseReader.js';
+
+const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
+const SUBTITLE = /\.(?:ass|ssa|srt|sup|sub|idx|vtt)$/i;
+const EXTRA =
+  /(?:^|[\s_.([-])(?:sample|nc(?:op|ed)|creditless|menu|trailer|teaser|preview|pv|cm|promo|interview|commentary only)\d*(?=[\s_.)\]v-]|$)|(?:^|\/)(?:extras?|bonus|featurettes?|specials?|sps?|trailers?|samples?|nc|creditless)\//i;
+const MOVIE = /\b(?:movie|film|gekijou-?ban)\b|劇場版/i;
+const FEATURE_MIN_BYTES = 150 * 1024 ** 2;
+const PARSE_AT_ONCE = 6;
+
+export interface WantedFile {
+  index: number;
+  /** Path inside the torrent. */
+  path: string;
+  sizeBytes: number;
+  /** Empty for movies. */
+  episodeIds: number[];
+  episodes: number[];
+}
+
+export interface FileMatch {
+  files: WantedFile[];
+  subtitleIndexes: number[];
+  /** What the torrent holds instead, when nothing fits. */
+  contains: string;
+}
+
+export interface FileRequest {
+  info: TitleInfo;
+  /** Null for movies. */
+  season: number | null;
+  episodeIds: Set<number>;
+  release: Pick<Release, 'title' | 'seasons' | 'confirmed'>;
+}
+
+/** Reads what is really inside a torrent, because the name of a release can be wrong. */
+export async function matchFiles(
+  files: QbitFileDto[],
+  request: FileRequest,
+  titles: ArrTitles
+): Promise<FileMatch> {
+  const videos = files.filter((f) => VIDEO.test(f.name) && !EXTRA.test(f.name));
+  const matched =
+    request.season === null
+      ? matchMovie(videos, await parseAll(videos, request.info, titles), request.info)
+      : await matchEpisodes(videos, request, titles);
+
+  const stems = matched.files.map((f) => stemOf(f.path));
+  const subtitles = files.filter(
+    (f) =>
+      SUBTITLE.test(f.name) &&
+      (request.season === null ? stems.length > 0 : stems.some((stem) => f.name.includes(stem)))
+  );
+  return { ...matched, subtitleIndexes: subtitles.map((f) => f.index) };
+}
+
+async function matchEpisodes(
+  videos: QbitFileDto[],
+  { info, season, episodeIds, release }: FileRequest,
+  titles: ArrTitles
+): Promise<Omit<FileMatch, 'subtitleIndexes'>> {
+  const parsed = await parseAll(videos, info, titles);
+  const byEpisode = new Map<number, WantedFile>();
+  const found = new Set<number>();
+  for (const video of videos) {
+    const episodes = readFileEpisodes(video.name, parsed.get(video.index), info, release);
+    episodes.forEach((e) => found.add(e.seasonNumber));
+    const inSeason = episodes.filter((e) => e.seasonNumber === season);
+    if (inSeason.length === 0 || !inSeason.some((e) => episodeIds.has(e.id))) continue;
+    const file: WantedFile = {
+      index: video.index,
+      path: video.name,
+      sizeBytes: video.size,
+      episodeIds: inSeason.map((e) => e.id),
+      episodes: inSeason.map((e) => e.episodeNumber),
+    };
+    // Two versions of an episode: the bigger one is the better one
+    const other = byEpisode.get(file.episodeIds[0]);
+    if (!other || other.sizeBytes < file.sizeBytes) {
+      file.episodeIds.forEach((id) => byEpisode.set(id, file));
+    }
+  }
+  return { files: [...new Set(byEpisode.values())], contains: describeSeasons([...found]) };
+}
+
+/** Answers the episodes in a file, or nothing when it is not an episode of this series. */
+export function readFileEpisodes(
+  path: string,
+  parsed: ParsedRelease | undefined,
+  info: TitleInfo,
+  release: FileRequest['release']
+): ArrEpisode[] {
+  const name = stemOf(path);
+  const namedSeason = release.confirmed && release.seasons.length === 1 ? release.seasons[0] : null;
+  const folder = /(?:^|\/)(?:season|s)[ ._]*(\d{1,2})(?=[\s/._)([-]|$)[^/]*\//i.exec(path);
+  const folderSeason = folder ? Number(folder[1]) : null;
+  // A season title that the release does not mention shows that the release has the wrong name
+  const inRelease = findKnownTitles(release.title, info.names);
+  const saysSeason =
+    /\bS\d{1,2}(?:\s*-\s*\d|\s*E\d)|\bseason\s*\d|\d(?:nd|rd|th)\s+season/i.test(
+      name.replace(/_/g, ' ')
+    ) || findKnownTitles(name, info.names).some((t) => t.season !== null && !inRelease.includes(t));
+  const contents = parsed ? readContents(name, parsed, info) : null;
+  const season = folderSeason ?? namedSeason;
+
+  if (contents?.episodes) {
+    const [own] = contents.seasons;
+    // "Season 3/Title - 01": the number counts from the start of the season, not of the series
+    const within = season !== null && !saysSeason && own !== season;
+    const numbers = within ? readNumbers(name) : contents.episodes;
+    const found = episodesOf(info, within ? season : own, numbers);
+    return found.length > 0 ? found : episodesOf(info, own, contents.episodes);
+  }
+  if (contents) return [];
+  if (MOVIE.test(name)) return [];
+
+  // Another series in the same collection. A release of one season holds only that season.
+  if (season === null && parsed?.parsedEpisodeInfo?.seriesTitle) return [];
+
+  const explicit = /\bS(\d{1,2})[ ._-]*E(\d{1,3})(?:[ ._-]*E(\d{1,3}))?/i.exec(name);
+  if (explicit) {
+    const numbers = [explicit[2], explicit[3]].filter(Boolean).map(Number);
+    return episodesOf(info, Number(explicit[1]), numbers);
+  }
+  const numbers = readNumbers(name);
+  if (numbers.length === 0) return [];
+  if (season !== null) return episodesOf(info, season, numbers);
+  return info.episodes.filter(
+    (e) => e.seasonNumber > 0 && numbers.includes(e.absoluteEpisodeNumber ?? e.episodeNumber)
+  );
+}
+
+function readNumbers(name: string): number[] {
+  const text = name
+    .replace(/_/g, ' ')
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, (part) => (/^[[(]\d{1,3}[\])]$/.test(part) ? ` ${part} ` : ' '));
+  const match =
+    /(?:\bE(?:p(?:isode)?)?[ .]*|\s-\s*|^\s*#?|[[(])(\d{1,3})(?:v\d)?(?=[\s.\])-]|$)/i.exec(text) ??
+    /\s(\d{1,3})(?:v\d)?\s*$/.exec(text);
+  return match ? [Number(match[1])] : [];
+}
+
+function matchMovie(
+  videos: QbitFileDto[],
+  parsed: Map<number, ParsedRelease>,
+  info: TitleInfo
+): Omit<FileMatch, 'subtitleIndexes'> {
+  const features = videos
+    .filter((v) => v.size >= FEATURE_MIN_BYTES)
+    .sort((a, b) => b.size - a.size);
+  const ofThisMovie = features.filter((v) => {
+    const result = parsed.get(v.index);
+    return result && readContents(stemOf(v.name), result, info) !== null;
+  });
+  const [file] = features.length === 1 ? features : ofThisMovie;
+  return {
+    files: file
+      ? [{ index: file.index, path: file.name, sizeBytes: file.size, episodeIds: [], episodes: [] }]
+      : [],
+    contains:
+      features.length > 1
+        ? `${features.length} other movies`
+        : videos.length > 0
+          ? `only a short video of ${formatGB(videos[0].size / 1024 ** 3)}`
+          : 'no video',
+  };
+}
+
+async function parseAll(
+  videos: QbitFileDto[],
+  info: TitleInfo,
+  titles: ArrTitles
+): Promise<Map<number, ParsedRelease>> {
+  const parsed = new Map<number, ParsedRelease>();
+  await mapLimit(videos, PARSE_AT_ONCE, async (video) => {
+    const name = video.name.split('/').pop()!;
+    parsed.set(video.index, await titles.parse(info.source, name));
+  });
+  return parsed;
+}
+
+function episodesOf(info: TitleInfo, season: number, numbers: number[]): ArrEpisode[] {
+  return info.episodes.filter((e) => e.seasonNumber === season && numbers.includes(e.episodeNumber));
+}
+
+function stemOf(path: string): string {
+  return path.split('/').pop()!.replace(/\.\w{2,4}$/, '');
+}
+
+function describeSeasons(seasons: number[]): string {
+  const sorted = seasons.sort((a, b) => a - b);
+  if (sorted.length === 0) return 'no episodes of this series';
+  return sorted.length === 1 ? `Season ${sorted[0]}` : `Seasons ${sorted.join(', ')}`;
+}

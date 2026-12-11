@@ -1,174 +1,206 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpDown, Download, HardDrive, Loader2, Sparkles, Users, X } from 'lucide-react';
-import { downloadsApi } from '../../api/arrApi';
+import { useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
-import { MediaItem, ReleaseCandidate } from '../../types';
+import { useReleaseSearch } from '../../hooks/useReleaseSearch';
+import { Download, MediaItem, Release } from '../../types';
+import { findSeasonDownload, formatGB, isRunning, isSameTitle } from '../../utils/downloads';
+import { isMovieFormat } from '../../utils/format';
+import { filterReleases, NO_FILTERS } from '../../utils/releases';
+import { findNextSeason, groupEpisodesBySeason } from '../../utils/seasons';
+import { RecommendedRelease } from '../releases/RecommendedRelease';
+import { ReleaseFilterBar } from '../releases/ReleaseFilterBar';
+import { ReleaseRow } from '../releases/ReleaseRow';
+import { SearchSites } from '../releases/SearchSites';
+import { SelectMenu } from '../ui/SelectMenu';
 
-interface ReleasePickerModalProps {
-  item: MediaItem | null;
-  onClose: () => void;
-  onSelectRelease: (item: MediaItem, release: ReleaseCandidate) => void;
+export interface ReleasePickerRequest {
+  item: MediaItem;
+  /** Without one, the first season that is not complete is shown. */
+  season?: number;
 }
 
-export function ReleasePickerModal({ item, onClose, onSelectRelease }: ReleasePickerModalProps) {
-  const [releases, setReleases] = useState<ReleaseCandidate[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const lastItemRef = useRef<MediaItem | null>(item);
-  if (item) lastItemRef.current = item;
-  const { mounted, closing } = usePresence(Boolean(item), 140);
-  const displayItem = item ?? lastItemRef.current;
+interface PickerProps {
+  downloads: Download[];
+  freeGB: number | null;
+  onClose: () => void;
+  onPick: (item: MediaItem, season: number | null, release: Release) => void;
+}
 
-  useEffect(() => {
-    if (!item) return;
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    downloadsApi
-      .searchReleases(item)
-      .then((res) => {
-        if (!cancelled) setReleases(res.releases);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setReleases([]);
-          setError(err instanceof Error ? err.message : 'Interactive search failed');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [item]);
+interface ReleasePickerModalProps extends PickerProps {
+  request: ReleasePickerRequest | null;
+}
 
-  if (!mounted || !displayItem) return null;
+export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProps) {
+  const lastRequest = useRef(request);
+  if (request) lastRequest.current = request;
+  const { mounted, closing } = usePresence(Boolean(request), 140);
+  if (!mounted || !lastRequest.current) return null;
 
   return (
     <div
-      onClick={onClose}
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md ${
+      onClick={props.onClose}
+      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md sm:p-4 ${
         closing ? 'backdrop-exit' : 'backdrop-enter'
       }`}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Pick release for ${displayItem.title}`}
-        onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
-          closing ? 'modal-exit' : 'modal-enter'
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
-          <div className="flex items-center gap-3">
-            {displayItem.poster && (
-              <img
-                src={displayItem.poster}
-                alt={displayItem.title}
-                className="h-12 w-8 rounded-md border border-white/10 object-cover"
-              />
-            )}
-            <div>
-              <h2 className="font-display text-base font-bold text-white">
-                Pick Release · {displayItem.title}
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Live Prowlarr / Arr interactive search · Filtered by TRaSH profile
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close release picker"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 hover:bg-white/10 hover:text-white"
+      <ReleasePicker {...props} request={lastRequest.current} closing={closing} />
+    </div>
+  );
+}
+
+function ReleasePicker({
+  request: { item, season: requestedSeason },
+  closing,
+  downloads,
+  freeGB,
+  onClose,
+  onPick,
+}: PickerProps & { request: ReleasePickerRequest; closing: boolean }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const seasons = groupEpisodesBySeason(item.episodes);
+  const [season, setSeason] = useState<number | null>(() =>
+    isMovieFormat(item.format)
+      ? null
+      : (requestedSeason ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1)
+  );
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(item, season);
+  useDialogFocus(dialogRef, !closing);
+
+  const running = findSeasonDownload(
+    downloads.filter((d) => isSameTitle(d, item)),
+    season
+  );
+  const runningIds = running && isRunning(running) ? running.torrentHashes : [];
+  // Sorting waits for the end of the search, so that no row moves under the pointer
+  const rows = filterReleases(releases, isSearching ? { ...filters, sort: 'best' } : filters);
+  const pick = (release: Release) => onPick(item, season, release);
+
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="release-picker-title"
+      onClick={(e) => e.stopPropagation()}
+      className={`flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl outline-none sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border ${
+        closing ? 'modal-exit' : 'modal-enter'
+      }`}
+    >
+      <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+        {item.poster && (
+          <img
+            src={item.poster}
+            alt=""
+            className="h-12 w-8 shrink-0 rounded-md border border-white/10 object-cover"
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <h2
+            id="release-picker-title"
+            className="truncate font-display text-base font-bold text-white"
           >
-            <X className="h-4 w-4" />
-          </button>
+            {item.title}
+          </h2>
+          <p className="text-xs tabular-nums text-zinc-400">
+            {freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}
+          </p>
         </div>
+        {seasons.length > 1 && (
+          <SelectMenu
+            ariaLabel="Season"
+            value={String(season)}
+            options={seasons.map((s) => ({
+              value: String(s.seasonNum),
+              label: `Season ${s.seasonNum}`,
+            }))}
+            onChange={(value) => setSeason(Number(value))}
+          />
+        )}
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </header>
 
-        <div className="flex flex-col gap-2.5 overflow-y-auto p-5">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-12 text-xs text-zinc-400">
-              <Loader2 className="h-5 w-5 animate-spin text-white" />
-              Searching indexers via Sonarr / Radarr / Prowlarr...
-            </div>
-          ) : error ? (
-            <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-              {error}
-            </div>
-          ) : releases.length === 0 ? (
-            <div className="py-10 text-center text-xs text-zinc-400">
-              No well-seeded releases found right now. Try 1-click Download to let Seerr + Arr auto-monitor.
-            </div>
+      <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          <SearchSites sites={search.sites} isSearching={isSearching} />
+          {isSearching ? (
+            <span className="shrink-0 text-xs tabular-nums text-zinc-400">
+              {search.elapsedSeconds} s
+            </span>
           ) : (
-            releases.map((rel) => (
-              <div
-                key={rel.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition-colors sm:flex-row sm:items-center ${
-                  rel.recommended
-                    ? 'border-white/25 bg-white/[0.07]'
-                    : 'border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]'
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {rel.recommended && (
-                      <span className="bg-accent text-accent-fg inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                        <Sparkles className="h-2.5 w-2.5" />
-                        Best Match
-                      </span>
-                    )}
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">
-                      {rel.quality}
-                    </span>
-                    <span className="text-[11px] text-zinc-400">{rel.indexer}</span>
-                  </div>
-
-                  <div className="mt-1.5 break-all font-mono text-xs text-zinc-100">{rel.title}</div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
-                    <span className="inline-flex items-center gap-1 text-zinc-200">
-                      <HardDrive className="h-3 w-3 text-zinc-400" />
-                      {rel.sizeGB.toFixed(1)} GB
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-emerald-300">
-                      <Users className="h-3 w-3" />
-                      {rel.seeders} seeds
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-zinc-300">
-                      <ArrowUpDown className="h-3 w-3 text-zinc-500" />
-                      TRaSH {rel.score > 0 ? `+${rel.score}` : rel.score}
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {rel.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded border border-white/10 bg-black/40 px-1.5 py-0.5 text-[10px] text-zinc-300"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => onSelectRelease(displayItem, rel)}
-                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-semibold transition-colors ${
-                    rel.recommended
-                      ? 'bg-accent text-accent-fg border-transparent'
-                      : 'border-white/15 bg-white/[0.06] text-white hover:bg-white/15'
-                  }`}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Grab
-                </button>
-              </div>
-            ))
+            <button
+              onClick={search.searchAgain}
+              className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Search Again
+            </button>
           )}
         </div>
+
+        {!error && (isSearching || releases.length > 0) && (
+          <RecommendedRelease
+            release={releases.find((r) => r.id === search.recommendedId)}
+            isSearching={isSearching}
+            skipped={search.skipped}
+            needsSubtitles={needsSubtitles}
+            isDownloading={runningIds.includes(search.recommendedId ?? '')}
+            onPick={pick}
+          />
+        )}
+
+        <ReleaseFilterBar
+          filters={filters}
+          isSeries={season !== null}
+          needsSubtitles={needsSubtitles}
+          onChange={setFilters}
+        />
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 sm:px-5">
+        <p role="status" className="sr-only">
+          {isSearching ? 'Searching' : `${releases.length} releases found`}
+        </p>
+        {error ? (
+          <p role="alert" className="py-10 text-center text-sm text-amber-200">
+            {error}
+          </p>
+        ) : rows.length > 0 ? (
+          <ul className="flex flex-col gap-2" aria-label="Releases">
+            {rows.map((release) => (
+              <ReleaseRow
+                key={release.id}
+                release={release}
+                season={season}
+                needsSubtitles={needsSubtitles}
+                isDownloading={runningIds.includes(release.id)}
+                onPick={pick}
+              />
+            ))}
+          </ul>
+        ) : isSearching ? null : releases.length > 0 ? (
+          <div className="flex flex-col items-center gap-3 py-10">
+            <p className="text-sm text-zinc-300">No release matches these filters</p>
+            <button
+              onClick={() => setFilters(NO_FILTERS)}
+              className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
+            >
+              Show All
+            </button>
+          </div>
+        ) : (
+          <p className="py-10 text-center text-sm text-zinc-300">
+            No release found for {season === null ? 'this movie' : `Season ${season}`}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -11,6 +11,12 @@ export interface ItemDetailResponse {
 export interface TmdbDetailResponse {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
+  year: string;
+  rating: number;
+  overview: string;
+  poster: string;
+  backdrop: string;
+  genres: string[];
   releaseStatus: string;
   studio?: string;
   runtimeMin?: number;

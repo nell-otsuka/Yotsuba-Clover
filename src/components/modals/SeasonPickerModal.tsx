@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Download } from 'lucide-react';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
-import { groupEpisodesBySeason, SeasonGroup } from '../../utils/seasons';
+import { findSeasonDownload, isRunning } from '../../utils/downloads';
+import { findNextSeason, groupEpisodesBySeason, SeasonGroup } from '../../utils/seasons';
 
 interface SeasonPickerModalProps {
   item: MediaItem | null;
@@ -16,6 +17,11 @@ function describeState(group: SeasonGroup, downloading: boolean): string {
   return group.partial ? `${group.downloadedCount} of ${group.total} installed` : '';
 }
 
+function isDownloading(item: MediaItem, season: number): boolean {
+  const download = findSeasonDownload(item.downloads, season);
+  return Boolean(download && isRunning(download));
+}
+
 export function SeasonPickerModal({ item, onClose, onDownload }: SeasonPickerModalProps) {
   const lastItemRef = useRef(item);
   if (item) lastItemRef.current = item;
@@ -25,10 +31,10 @@ export function SeasonPickerModal({ item, onClose, onDownload }: SeasonPickerMod
 
   useEffect(() => {
     if (!item) return;
-    const missing = groupEpisodesBySeason(item.episodes).find(
-      (g) => !g.allReady && !item.downloadSeasons?.includes(g.seasonNum)
-    );
-    setSelected(missing ? [missing.seasonNum] : []);
+    const groups = groupEpisodesBySeason(item.episodes);
+    const taken = groups.map((g) => g.seasonNum).filter((season) => isDownloading(item, season));
+    const next = findNextSeason(groups, taken);
+    setSelected(next === undefined ? [] : [next]);
   }, [item]);
 
   if (!mounted || !shown) return null;
@@ -62,7 +68,7 @@ export function SeasonPickerModal({ item, onClose, onDownload }: SeasonPickerMod
 
         <div className="flex flex-col gap-1.5 overflow-y-auto p-3">
           {groupEpisodesBySeason(shown.episodes).map((group) => {
-            const downloading = Boolean(shown.downloadSeasons?.includes(group.seasonNum));
+            const downloading = isDownloading(shown, group.seasonNum);
             const unavailable = group.allReady || downloading;
             const checked = selected.includes(group.seasonNum);
             return (

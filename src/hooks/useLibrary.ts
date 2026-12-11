@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { discoverApi, downloadsApi, LiveQueueItem, scheduleApi } from '../api/arrApi';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { scheduleApi } from '../api/arrApi';
+import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
-import { MediaItem, ReleaseCandidate, ScheduleEvent, UserAccount } from '../types';
-import { canViewAdminPages } from '../utils/roles';
+import { MediaItem, ScheduleEvent, UserAccount } from '../types';
 import { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
@@ -12,74 +12,6 @@ interface UseLibraryOptions {
   onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
 }
 
-function mergeQueueIntoItems(baseItems: MediaItem[], queue: LiveQueueItem[]): MediaItem[] {
-  if (queue.length === 0) return baseItems;
-  const matchedQueueIds = new Set<string>();
-
-  const merged = baseItems.map((item) => {
-    const q = queue.find(
-      (qi) =>
-        (item.tmdbId > 0 && qi.tmdbId === item.tmdbId) ||
-        qi.title.toLowerCase() === item.title.toLowerCase()
-    );
-    if (!q) return item;
-    matchedQueueIds.add(q.id);
-    return {
-      ...item,
-      libraryStatus: 'downloading' as const,
-      downloadProgress: q.progressPct,
-      downloadSpeedMBs: q.speedMBs,
-      downloadEtaMin: q.etaMin,
-      downloadSeeds: q.seeds,
-      downloadRelease: q.releaseTitle,
-      sizeGB: q.sizeGB || item.sizeGB,
-      downloadSeasons: q.seasons,
-      downloadId: q.downloadId,
-    };
-  });
-
-  // Append active queue entries not yet in Jellyfin or catalog
-  for (const q of queue) {
-    if (matchedQueueIds.has(q.id)) continue;
-    merged.unshift({
-      id: `queue-${q.id}`,
-      tmdbId: q.tmdbId,
-      category: q.category,
-      format:
-        q.category === 'anime'
-          ? q.source === 'radarr'
-            ? 'anime-movie'
-            : 'anime-series'
-          : q.source === 'radarr'
-          ? 'movie'
-          : 'tv',
-      title: q.title,
-      year: '',
-      rating: 0,
-      poster: '',
-      backdrop: '',
-      overview: q.releaseTitle,
-      genres: [q.category === 'anime' ? 'Anime' : 'Downloading'],
-      runtimeMin: q.source === 'radarr' ? 110 : 24,
-      releaseStatus: 'Downloading',
-      studio: q.source === 'radarr' ? 'Radarr' : 'Sonarr',
-      libraryStatus: 'downloading',
-      inWatchlist: true,
-      sizeGB: q.sizeGB,
-      downloadProgress: q.progressPct,
-      downloadSpeedMBs: q.speedMBs,
-      downloadEtaMin: q.etaMin,
-      downloadSeeds: q.seeds,
-      downloadRelease: q.releaseTitle,
-      downloadSeasons: q.seasons,
-      downloadId: q.downloadId,
-      cast: [],
-    });
-  }
-
-  return merged;
-}
-
 export function useLibrary({
   notify,
   adjustFreeSpace,
@@ -87,17 +19,14 @@ export function useLibrary({
   onItemMutated,
 }: UseLibraryOptions) {
   const isAdmin = currentUser?.role === 'admin';
-  const canViewAdmin = canViewAdminPages(currentUser?.role);
-  const [baseItems, setBaseItems] = useState<MediaItem[]>([]);
-  const [queueItems, setQueueItems] = useState<LiveQueueItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<MediaItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
   const inFlightCatalogRef = useRef<Set<string>>(new Set());
   const onItemMutatedRef = useRef(onItemMutated);
   onItemMutatedRef.current = onItemMutated;
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
-    setBaseItems((prev) =>
+    setItems((prev) =>
       prev.map((m) =>
         m.id === item.id || (item.tmdbId > 0 && m.tmdbId === item.tmdbId && m.format === item.format)
           ? { ...m, ...patch }
@@ -109,16 +38,14 @@ export function useLibrary({
 
   const refreshLibrary = useCallback(async () => {
     if (!currentUser) {
-      setBaseItems([]);
-      setQueueItems([]);
+      setItems([]);
       setSchedule([]);
       return;
     }
-    setLoading(true);
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
       // Preserve hydrated episodes/cast/studio/status across background refreshes
-      setBaseItems((prev) => {
+      setItems((prev) => {
         if (prev.length === 0) return liveItems;
         const prevById = new Map(prev.map((m) => [m.id, m]));
         return liveItems.map((fresh) => {
@@ -148,20 +75,8 @@ export function useLibrary({
         err instanceof Error ? err.message : 'Check Jellyfin connection',
         'warning'
       );
-    } finally {
-      setLoading(false);
     }
   }, [currentUser, notify]);
-
-  const refreshQueue = useCallback(async () => {
-    if (!canViewAdmin) return;
-    try {
-      const { items } = await downloadsApi.getQueue();
-      setQueueItems(items);
-    } catch {
-      // Non-fatal if qBit/Arr restarting
-    }
-  }, [canViewAdmin]);
 
   const refreshSchedule = useCallback(async () => {
     if (!currentUser) return;
@@ -177,16 +92,6 @@ export function useLibrary({
     void refreshLibrary();
     void refreshSchedule();
   }, [refreshLibrary, refreshSchedule]);
-
-  // Poll live download queue every 6 seconds for Admins and Moderators
-  useEffect(() => {
-    if (!canViewAdmin) return;
-    void refreshQueue();
-    const timer = setInterval(() => void refreshQueue(), 6000);
-    return () => clearInterval(timer);
-  }, [canViewAdmin, refreshQueue]);
-
-  const items = useMemo(() => mergeQueueIntoItems(baseItems, queueItems), [baseItems, queueItems]);
 
   // Lazily hydrate Jellyfin episodes/size AND TMDB seasons/cast/status (including Discover & Not Installed)
   const loadItemDetail = useCallback(
@@ -248,6 +153,12 @@ export function useLibrary({
               : item.studio,
           runtimeMin: item.runtimeMin || tmdbDetail?.runtimeMin || 24,
           cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
+          year: item.year || tmdbDetail?.year || '',
+          rating: item.rating || tmdbDetail?.rating || 0,
+          overview: item.overview || tmdbDetail?.overview || '',
+          poster: item.poster || tmdbDetail?.poster || '',
+          backdrop: item.backdrop || tmdbDetail?.backdrop || '',
+          genres: item.genres.length > 0 ? item.genres : tmdbDetail?.genres || [],
         };
 
         patchItem(item, patch);
@@ -258,97 +169,6 @@ export function useLibrary({
     },
     [patchItem]
   );
-
-  const activeDownloadsCount = useMemo(
-    () => items.filter((i) => i.libraryStatus === 'downloading').length,
-    [items]
-  );
-
-  const startReleaseDownload = (item: MediaItem, release: ReleaseCandidate) => {
-    if (!isAdmin) return;
-    void downloadsApi
-      .grabRelease(item, release)
-      .then(() => {
-        patchItem(item, {
-          libraryStatus: 'downloading',
-          inWatchlist: true,
-          downloadProgress: 1,
-          downloadRelease: release.title,
-          downloadSeeds: release.seeders,
-        });
-        notify(
-          `Queued: ${item.title}`,
-          `${release.indexer} · ${release.sizeGB.toFixed(1)} GB · ${release.seeders} seeds`,
-          'success'
-        );
-        setTimeout(() => {
-          void refreshQueue();
-          void refreshSchedule();
-        }, 2000);
-      })
-      .catch((err) => {
-        notify('Grab Failed', err instanceof Error ? err.message : 'Check Arr connection', 'warning');
-      });
-  };
-
-  const downloadMovie = (item: MediaItem) => {
-    if (!isAdmin) return;
-    void discoverApi
-      .requestMovie({ tmdbId: item.tmdbId, format: item.format })
-      .then(() => {
-        patchItem(item, {
-          libraryStatus: 'downloading',
-          inWatchlist: true,
-          downloadProgress: 0,
-          downloadRelease: 'Looking for a release...',
-        });
-        notify('Looking for a Release', item.title, 'success');
-        setTimeout(() => {
-          void refreshQueue();
-          void refreshSchedule();
-        }, 2500);
-      })
-      .catch((err) => {
-        notify(
-          'Could Not Start Download',
-          err instanceof Error ? err.message : 'Server error',
-          'warning'
-        );
-      });
-  };
-
-  const downloadSeasons = (item: MediaItem, seasons: number[]) => {
-    if (!isAdmin) return;
-    void downloadsApi
-      .downloadSeasons(item, seasons)
-      .then(() => {
-        if (item.libraryStatus !== 'ready') {
-          patchItem(item, {
-            libraryStatus: 'downloading',
-            inWatchlist: true,
-            downloadProgress: 0,
-            downloadSeasons: seasons,
-            downloadRelease: 'Looking for a release...',
-          });
-        }
-        notify(
-          'Looking for a Release',
-          `${item.title} · ${seasons.map((s) => `Season ${s}`).join(', ')}`,
-          'success'
-        );
-        setTimeout(() => {
-          void refreshQueue();
-          void refreshSchedule();
-        }, 2500);
-      })
-      .catch((err) => {
-        notify(
-          'Could Not Start Download',
-          err instanceof Error ? err.message : 'Server error',
-          'warning'
-        );
-      });
-  };
 
   const deleteSeason = (item: MediaItem, seasonNum: number) => {
     if (!isAdmin) return;
@@ -367,52 +187,6 @@ export function useLibrary({
       })
       .catch((err) => {
         notify('Could Not Delete Season', err instanceof Error ? err.message : 'Server error', 'warning');
-      });
-  };
-
-  const tryAnotherRelease = (item: MediaItem) => {
-    if (!isAdmin) return;
-    void downloadsApi
-      .tryAnotherRelease(item)
-      .then(() => {
-        notify('Looking for Another Release', item.title, 'success');
-        setTimeout(() => void refreshQueue(), 2500);
-      })
-      .catch((err) => {
-        notify(
-          'Could Not Replace It',
-          err instanceof Error ? err.message : 'Server error',
-          'warning'
-        );
-      });
-  };
-
-  const cancelDownload = (item: MediaItem) => {
-    if (!isAdmin) return;
-    void downloadsApi
-      .cancel(item)
-      .then(() => {
-        setQueueItems((prev) =>
-          prev.filter(
-            (q) =>
-              q.tmdbId !== item.tmdbId || (item.downloadSeasons ?? []).join() !== q.seasons.join()
-          )
-        );
-        patchItem(item, {
-          libraryStatus: item.jellyfinId ? 'ready' : item.inWatchlist ? 'saved' : 'discover',
-          downloadProgress: undefined,
-          downloadSpeedMBs: undefined,
-          downloadEtaMin: undefined,
-          downloadRelease: undefined,
-        });
-        notify('Download Cancelled', item.title, 'success');
-        setTimeout(() => {
-          void refreshLibrary();
-          void refreshSchedule();
-        }, 2500);
-      })
-      .catch((err) => {
-        notify('Could Not Cancel', err instanceof Error ? err.message : 'Server error', 'warning');
       });
   };
 
@@ -469,7 +243,7 @@ export function useLibrary({
           episodes: item.episodes,
           cast: item.cast.length > 0 ? item.cast : saved.cast,
         };
-        setBaseItems((prev) =>
+        setItems((prev) =>
           prev.some((m) => m.id === mergedSaved.id)
             ? prev.map((m) => (m.id === mergedSaved.id ? mergedSaved : m))
             : [...prev, mergedSaved]
@@ -480,7 +254,7 @@ export function useLibrary({
         );
       } else {
         await libraryApi.removeFromCatalog(item.id);
-        setBaseItems((prev) =>
+        setItems((prev) =>
           prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved'))
         );
         onItemMutatedRef.current?.(
@@ -512,18 +286,11 @@ export function useLibrary({
 
   return {
     items,
-    loading,
     schedule,
-    activeDownloadsCount,
     refreshLibrary,
-    refreshQueue,
+    refreshSchedule,
     loadItemDetail,
-    startReleaseDownload,
-    downloadMovie,
-    downloadSeasons,
     deleteSeason,
-    tryAnotherRelease,
-    cancelDownload,
     deleteTitle,
     fetchSubtitles,
     toggleInCatalog,

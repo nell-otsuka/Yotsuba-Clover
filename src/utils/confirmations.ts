@@ -1,13 +1,15 @@
 import { ConfirmRequest } from '../components/modals/ConfirmDialog';
 import { MediaItem } from '../types';
+import { isMovieFormat } from './format';
 
 function describeSpace(sizeGB: number): string {
   return sizeGB >= 0.1 ? ` This frees ${sizeGB.toFixed(1)} GB.` : '';
 }
 
 export function deleteTitleRequest(item: MediaItem, onConfirm: () => void): ConfirmRequest {
-  const isMovie = item.format === 'movie' || item.format === 'anime-movie';
-  const what = isMovie ? `the movie file of ${item.title}` : `every downloaded episode of ${item.title}`;
+  const what = isMovieFormat(item.format)
+    ? `the movie file of ${item.title}`
+    : `every downloaded episode of ${item.title}`;
   return {
     title: `Delete ${item.title}?`,
     message: `This deletes ${what}.${describeSpace(item.sizeGB ?? 0)} The title stays in your library.`,
@@ -28,6 +30,15 @@ export function deleteSeasonRequest(
     title: `Delete Season ${season}?`,
     message: `This deletes ${count} of ${item.title}.${describeSpace(sizeGB)} Other seasons stay.`,
     confirmLabel: `Delete Season ${season}`,
+    onConfirm,
+  };
+}
+
+export function replaceDownloadRequest(onConfirm: () => void): ConfirmRequest {
+  return {
+    title: 'Already downloading',
+    message: 'This stops the current download and starts again with the new choice.',
+    confirmLabel: 'Replace',
     onConfirm,
   };
 }

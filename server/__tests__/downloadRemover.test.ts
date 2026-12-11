@@ -48,7 +48,6 @@ function createWorld() {
     queue: [{ id: 50, seriesId: 7, movieId: 7, seasonNumber: 2, downloadId: 'E2' }],
     commands: [] as { name: string; status: string; body: object }[],
     torrents: ['s1', 'e2'],
-    searches: [] as object[],
     queueRemovals: [] as string[],
     deletedTitles: [] as string[],
   };
@@ -71,7 +70,7 @@ describe('DownloadRemover', () => {
     if (method === 'PUT') {
       world.titles = world.titles.map((t) => (path.endsWith(`/${t.id}`) ? body : t));
     } else if (method === 'POST') {
-      world.searches.push(body);
+      // Commands finish right away
     } else if (method === 'DELETE' && path === 'queue/bulk') {
       world.queueRemovals.push(url.search);
       world.queue = world.queue.filter((q) => !body.ids.includes(q.id));
@@ -121,7 +120,7 @@ describe('DownloadRemover', () => {
   const fileIds = () => world.files.map((f) => f.id);
 
   it('cancels season 2 with its added episodes and leaves season 1 alone', async () => {
-    await remover.cancel(series, { seasons: [2] });
+    await remover.cancel(series, { seasons: [2], torrentHashes: [] });
     expect(fileIds()).toEqual([10, 11]);
     expect(world.torrents).toEqual(['s1']);
     expect(world.titles[0].seasons).toMatchObject([{ monitored: true }, { monitored: false }]);
@@ -136,7 +135,7 @@ describe('DownloadRemover', () => {
       { season: 2, eventType: 'grabbed', downloadId: 'OLD', date: LAST_MONTH },
       { season: 2, eventType: 'downloadFolderImported', downloadId: 'OLD', date: LAST_MONTH, data: { fileId: '21' } }
     );
-    await remover.cancel(series, { seasons: [2] });
+    await remover.cancel(series, { seasons: [2], torrentHashes: [] });
     expect(fileIds()).toEqual([10, 11, 21]);
   });
 
@@ -145,12 +144,12 @@ describe('DownloadRemover', () => {
     world.torrents = ['s1'];
     world.files.push({ id: 22, seasonNumber: 2 });
     world.history.push({ ...world.history[3], downloadId: 'E2', data: { fileId: '22' } });
-    await remover.cancel(series, { seasons: [2], torrentHash: 'E2' });
+    await remover.cancel(series, { seasons: [2], torrentHashes: ['E2'] });
     expect(fileIds()).toEqual([10, 11]);
   });
 
   it('does not touch an installed season while only a search is running', async () => {
-    await remover.cancel(series, { seasons: [1] });
+    await remover.cancel(series, { seasons: [1], torrentHashes: [] });
     expect(fileIds()).toEqual([10, 11, 20]);
     expect(world.torrents).toEqual(['s1', 'e2']);
   });
@@ -172,7 +171,7 @@ describe('DownloadRemover', () => {
       world.history = [{ season: 1, eventType: 'grabbed', downloadId: 'LATE', date: NOW }];
       world.torrents = ['late'];
     };
-    await remover.cancel(series, { seasons: [] });
+    await remover.cancel(series, { seasons: [], torrentHashes: [] });
     expect(world.torrents).toEqual([]);
     expect(world.deletedTitles).toHaveLength(1);
     expect(forgetRequest).toHaveBeenCalledWith(1, 'tv');
@@ -191,24 +190,30 @@ describe('DownloadRemover', () => {
         return Reflect.get(target, key, receiver);
       },
     });
-    await remover.cancel(series, { seasons: [2] });
+    await remover.cancel(series, { seasons: [2], torrentHashes: [] });
     expect(fileIds()).toEqual([10, 11]);
   });
 
   it('cancels a movie and forgets it when nothing is left', async () => {
     world.titles = [{ id: 7, title: 'Mononoke', tmdbId: 2, monitored: true }];
     world.files = [];
-    await remover.cancel(movie, { seasons: [] });
+    await remover.cancel(movie, { seasons: [], torrentHashes: [] });
     expect(world.torrents).toEqual(['s1']);
     expect(world.deletedTitles).toEqual(['movie/7']);
     expect(forgetRequest).toHaveBeenCalledWith(2, 'movie');
   });
 
-  it('looks for another release of the same season only', async () => {
-    await remover.tryAnother(series, { seasons: [2] });
+  it('makes room for another release of the same season only', async () => {
+    await remover.clear(series, { seasons: [2], torrentHashes: ['E2'] });
     expect(world.queueRemovals[0]).toContain('blocklist=true');
-    expect(world.searches.slice(1)).toEqual([{ name: 'SeasonSearch', seriesId: 7, seasonNumber: 2 }]);
-    expect(fileIds()).toContain(10);
+    expect(world.torrents).toEqual(['s1']);
+    expect(fileIds()).toEqual([10, 11, 20]);
+  });
+
+  it('removes files that were added without a torrent in the history', async () => {
+    world.files.push({ id: 23, seasonNumber: 2 });
+    await remover.cancel(series, { seasons: [2], torrentHashes: [], libraryFileIds: [23] });
+    expect(fileIds()).toEqual([10, 11]);
   });
 
   it('deletes one season with its torrents and stops monitoring it', async () => {
@@ -234,6 +239,6 @@ describe('DownloadRemover', () => {
       )
     );
     await expect(remover.deleteSeason(series, 1)).rejects.toThrow('500');
-    await expect(remover.cancel(series, { seasons: [2] })).rejects.toThrow('500');
+    await expect(remover.cancel(series, { seasons: [2], torrentHashes: [] })).rejects.toThrow('500');
   });
 });

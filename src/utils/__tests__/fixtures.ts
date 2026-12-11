@@ -1,0 +1,56 @@
+import { Download, MediaItem, Release } from '../../types';
+
+export const createItem = (patch: Partial<MediaItem> = {}): MediaItem => ({
+  id: `item-${patch.tmdbId ?? 1}`,
+  tmdbId: 1,
+  category: 'anime',
+  format: 'anime-series',
+  title: 'Sample Show',
+  year: '2023',
+  rating: 8,
+  poster: 'poster.jpg',
+  backdrop: 'backdrop.jpg',
+  overview: '',
+  genres: ['Fantasy'],
+  runtimeMin: 24,
+  releaseStatus: 'Completed',
+  studio: '',
+  libraryStatus: 'ready',
+  inWatchlist: false,
+  cast: [],
+  ...patch,
+});
+
+export const createDownload = (patch: Partial<Download> = {}): Download => ({
+  id: 'd1',
+  startedBy: 'app',
+  tmdbId: 1,
+  format: 'anime-series',
+  title: 'Sample Show',
+  poster: '',
+  season: 1,
+  step: 'downloading',
+  isStuck: false,
+  releaseCount: 1,
+  episodes: [],
+  torrentHashes: [],
+  ...patch,
+});
+
+export const createRelease = (patch: Partial<Release> = {}): Release => ({
+  id: 'r1',
+  title: '[Group] Sample Show S01 (BD 1080p)',
+  indexer: 'Nyaa',
+  sizeGB: 12,
+  needsGB: 12,
+  seeders: 40,
+  resolution: 1080,
+  source: 'Blu-ray',
+  group: 'Group',
+  audio: 'original',
+  subtitles: 'english',
+  seasons: [1],
+  episodes: null,
+  problems: [],
+  ...patch,
+});

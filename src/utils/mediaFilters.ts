@@ -1,4 +1,5 @@
 import { MediaItem } from '../types';
+import { summarizeDownloads } from './downloads';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'recent' | 'rating' | 'year' | 'title';
@@ -7,9 +8,9 @@ export function getLibraryItems(items: MediaItem[]): MediaItem[] {
   return items.filter(
     (i) =>
       i.libraryStatus === 'ready' ||
-      i.libraryStatus === 'downloading' ||
       i.libraryStatus === 'saved' ||
-      i.inWatchlist
+      i.inWatchlist ||
+      Boolean(i.downloads)
   );
 }
 
@@ -44,9 +45,9 @@ export function filterAndSortLibrary(
   } else if (sortMode === 'title') {
     list.sort((a, b) => a.title.localeCompare(b.title));
   } else {
-    const rank = (s: MediaItem['libraryStatus']) =>
-      s === 'downloading' ? 3 : s === 'ready' ? 2 : 1;
-    list.sort((a, b) => rank(b.libraryStatus) - rank(a.libraryStatus));
+    const rank = (i: MediaItem) =>
+      summarizeDownloads(i.downloads) ? 3 : i.libraryStatus === 'ready' ? 2 : 1;
+    list.sort((a, b) => rank(b) - rank(a));
   }
 
   return list;
@@ -54,11 +55,12 @@ export function filterAndSortLibrary(
 
 export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]): MediaItem[] {
   const pool = libraryItems.length > 0 ? libraryItems : fallback;
-  return [...pool]
+  return pool
+    .filter((i) => i.backdrop)
     .sort((a, b) => {
-      const rank = (s: MediaItem['libraryStatus']) =>
-        s === 'ready' ? 3 : s === 'downloading' ? 2 : s === 'saved' ? 1 : 0;
-      const diff = rank(b.libraryStatus) - rank(a.libraryStatus);
+      const rank = (i: MediaItem) =>
+        i.libraryStatus === 'ready' ? 3 : i.downloads ? 2 : i.libraryStatus === 'saved' ? 1 : 0;
+      const diff = rank(b) - rank(a);
       return diff !== 0 ? diff : b.rating - a.rating;
     })
     .slice(0, 6);

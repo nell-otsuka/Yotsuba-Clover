@@ -5,12 +5,12 @@ import {
   Download,
   Info,
   Play,
-  RefreshCw,
   SlidersHorizontal,
   Star,
 } from 'lucide-react';
 import { MediaItem } from '../../types';
-import { clampDownloadPct, formatHeroBadge, formatResumeCta } from '../../utils/format';
+import { summarizeDownloads } from '../../utils/downloads';
+import { formatHeroBadge, formatResumeCta } from '../../utils/format';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -22,7 +22,6 @@ interface HeroCarouselProps {
   onOpen: (item: MediaItem) => void;
   onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
-  onTryAnotherRelease: (item: MediaItem) => void;
 }
 
 export function HeroCarousel({
@@ -35,11 +34,11 @@ export function HeroCarousel({
   onOpen,
   onQuickDownload,
   onOpenReleases,
-  onTryAnotherRelease,
 }: HeroCarouselProps) {
   const hero = slides[activeIndex % Math.max(1, slides.length)];
   if (!hero) return null;
 
+  const download = summarizeDownloads(hero.downloads);
   const isMultiSeason = (hero.seasonsCount || 1) > 1;
 
   return (
@@ -119,25 +118,14 @@ export function HeroCarousel({
                 <Play className="h-4 w-4 fill-current" />
                 {formatResumeCta(hero, isMultiSeason)}
               </button>
-            ) : hero.libraryStatus === 'downloading' ? (
-              <>
-                <button
-                  onClick={() => onOpen(hero)}
-                  className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  Downloading {clampDownloadPct(hero.downloadProgress)}%
-                </button>
-                {isAdmin && (
-                  <button
-                    onClick={() => onTryAnotherRelease(hero)}
-                    className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-100"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    Try Another Release
-                  </button>
-                )}
-              </>
+            ) : download && !download.needsAttention ? (
+              <button
+                onClick={() => onOpen(hero)}
+                className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold tabular-nums shadow-lg transition-colors"
+              >
+                <Download className="h-4 w-4" />
+                {download.progressPct === undefined ? download.label : `Downloading ${download.label}`}
+              </button>
             ) : isAdmin ? (
               <>
                 <button

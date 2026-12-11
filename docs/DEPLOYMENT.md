@@ -198,3 +198,25 @@ Stop-Process -Id (Get-NetTCPConnection -LocalPort 5175 -State Listen).OwningProc
 ```
 
 To keep the server off, run `Disable-ScheduledTask -TaskName 'Mieru-Stream'` before stopping the process.
+
+## Download settings
+
+Downloads need Prowlarr, qBittorrent, Seerr, and Sonarr (series) or Radarr (movies). Set them up once:
+
+- **Folders and quality profiles:** choose the defaults for series, anime and movies in Seerr under Settings -> Services. New titles are added with them.
+- **Shared folder:** Sonarr and Radarr must see the download folder of qBittorrent under the same path, and it should be on the same disk as the library.
+- **Subtitle files:** in Sonarr and Radarr, turn on Settings -> Media Management -> Import Extra Files and enter `srt,ass`.
+- **Minimum seeders:** change it in Mieru Stream under Settings -> Automatic Downloads.
+
+The Download button only takes 1080p releases with the original audio that fit on the disk, and prefers English subtitles. Pick Release shows every release of the title.
+
+### New episodes
+
+Sonarr and Radarr download new episodes and movies by themselves when they come out, with their own rules. To get the same result there:
+
+1. **Quality:** in the quality profile, allow only `WEB 1080p` and `Bluray-1080p`.
+2. **Original audio:** add a custom format with the condition Language: Original, and give it a high score in the profile.
+3. **Dub only:** add a custom format for release names with `Dubbed` or `English Dub`, and give it a score of `-10000`.
+4. **English subtitles:** add a custom format for release names with `Spanish`, `VOSTFR` or `Legendado`, and give it a negative score.
+
+Sonarr cannot read the subtitles inside a file. Set an English language profile in Bazarr so that it finds missing ones afterwards.

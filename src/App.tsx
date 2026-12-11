@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
-import { ReleasePickerModal } from './components/modals/ReleasePickerModal';
+import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
 import { SeasonPickerModal } from './components/modals/SeasonPickerModal';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
@@ -14,13 +14,26 @@ import { CategoryHome } from './features/home/CategoryHome';
 import { ScheduleView } from './features/schedule/ScheduleView';
 import type { SettingsSectionId } from './features/settings/SettingsView';
 import { useAccounts } from './hooks/useAccounts';
+import { useDownloads } from './hooks/useDownloads';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useLibrary } from './hooks/useLibrary';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
-import { CategoryTab, MediaItem, NavTab, WatchingTarget } from './types';
+import { CategoryTab, Download, MediaItem, NavTab, WatchingTarget } from './types';
+import {
+  deleteSeasonRequest,
+  deleteTitleRequest,
+  replaceDownloadRequest,
+} from './utils/confirmations';
+import {
+  addDownloadingTitles,
+  attachDownloads,
+  isOpen,
+  isSameTitle,
+  itemFromDownload,
+} from './utils/downloads';
+import { isMovieFormat } from './utils/format';
 import { groupEpisodesBySeason } from './utils/seasons';
-import { deleteSeasonRequest, deleteTitleRequest } from './utils/confirmations';
 import { lazyView } from './utils/lazyView';
 
 const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
@@ -38,6 +51,7 @@ const SystemView = lazyView(() =>
 );
 
 const PRELOAD_DELAY_MS = 1500;
+const LIBRARY_RELOAD_MS = [3_000, 15_000, 35_000];
 
 const isCategoryTab = (t: NavTab): t is CategoryTab =>
   t === 'anime' || t === 'movies' || t === 'tv';
@@ -67,7 +81,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [watching, setWatching] = useState<WatchingTarget | null>(null);
-  const [releaseModalItem, setReleaseModalItem] = useState<MediaItem | null>(null);
+  const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [seasonPickerItem, setSeasonPickerItem] = useState<MediaItem | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -87,6 +101,30 @@ export default function App() {
     },
   });
 
+  // Jellyfin needs a while to read new files, so the library is loaded a few times
+  const openedItemRef = useRef<MediaItem | null>(null);
+  const reloadAfterDownload = () => {
+    for (const delay of LIBRARY_RELOAD_MS) {
+      setTimeout(() => {
+        void library.refreshSchedule();
+        void library.refreshLibrary().then(() => {
+          if (openedItemRef.current) void library.loadItemDetail(openedItemRef.current);
+        });
+      }, delay);
+    }
+  };
+
+  const downloads = useDownloads({
+    notify,
+    currentUser,
+    onFinished: reloadAfterDownload,
+    onAlreadyRunning: (replace) => setConfirmRequest(replaceDownloadRequest(replace)),
+  });
+  const items = useMemo(
+    () => attachDownloads(library.items, downloads.downloads),
+    [library.items, downloads.downloads]
+  );
+
   // Global keyboard shortcuts (Ctrl+K, Escape)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -97,7 +135,7 @@ export default function App() {
         if (confirmRequest) setConfirmRequest(null);
         else if (searchOpen) setSearchOpen(false);
         else if (seasonPickerItem) setSeasonPickerItem(null);
-        else if (releaseModalItem) setReleaseModalItem(null);
+        else if (releaseRequest) setReleaseRequest(null);
         else if (watching) setWatching(null);
         else if (selectedId) {
           setSelectedId(null);
@@ -107,7 +145,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmRequest, searchOpen, seasonPickerItem, releaseModalItem, watching, selectedId]);
+  }, [confirmRequest, searchOpen, seasonPickerItem, releaseRequest, watching, selectedId]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
   const signedIn = Boolean(currentUser);
@@ -136,19 +174,18 @@ export default function App() {
   const selectedItem = useMemo(() => {
     if (!selectedId) return null;
     const fromLibrary =
-      library.items.find((i) => i.id === selectedId) ||
-      (openedExternalItem && openedExternalItem.tmdbId > 0
-        ? library.items.find(
-            (i) => i.tmdbId === openedExternalItem.tmdbId && i.format === openedExternalItem.format
-          )
-        : undefined);
+      items.find((i) => i.id === selectedId) ||
+      (openedExternalItem && items.find((i) => isSameTitle(i, openedExternalItem)));
     if (fromLibrary) return fromLibrary;
-    return openedExternalItem && openedExternalItem.id === selectedId ? openedExternalItem : null;
-  }, [library.items, selectedId, openedExternalItem]);
+    return openedExternalItem?.id === selectedId
+      ? attachDownloads([openedExternalItem], downloads.downloads)[0]
+      : null;
+  }, [items, downloads.downloads, selectedId, openedExternalItem]);
+  openedItemRef.current = selectedItem;
 
   const watchingItem = useMemo(
-    () => (watching ? library.items.find((i) => i.id === watching.itemId) || null : null),
-    [library.items, watching]
+    () => (watching ? items.find((i) => i.id === watching.itemId) || null : null),
+    [items, watching]
   );
 
   const openTab = (tab: NavTab) => {
@@ -189,20 +226,47 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
+  /** The same item with its episodes, or null when nobody knows them. */
+  const loadSeasons = async (item: MediaItem): Promise<MediaItem | null> => {
+    if (item.episodes?.length) return item;
+    const full = { ...item, ...(await library.loadItemDetail(item)) };
+    if (full.episodes?.length) return full;
+    notify('Could Not Load Seasons', item.title, 'warning');
+    return null;
+  };
+
   const startDownload = async (item: MediaItem) => {
-    if (item.format === 'movie' || item.format === 'anime-movie') {
-      library.downloadMovie(item);
+    if (isMovieFormat(item.format)) {
+      await downloads.start(item, null);
       return;
     }
-    const full = { ...item, ...(await library.loadItemDetail(item)) };
+    const full = await loadSeasons(item);
+    if (!full) return;
     const seasons = groupEpisodesBySeason(full.episodes);
-    if (seasons.length === 0) notify('Could Not Load Seasons', item.title, 'warning');
-    else if (seasons.length === 1) library.downloadSeasons(full, [seasons[0].seasonNum]);
+    if (seasons.length === 1) await downloads.start(full, seasons[0].seasonNum);
     else setSeasonPickerItem(full);
   };
 
-  const downloadSeason = (item: MediaItem, season: number) =>
-    library.downloadSeasons(item, [season]);
+  const openReleases = async (item: MediaItem, season?: number) => {
+    const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
+    if (full) setReleaseRequest({ item: full, season });
+  };
+
+  const findItem = (download: Download) =>
+    items.find((i) => isSameTitle(i, download)) ?? itemFromDownload(download);
+
+  const downloadActions = isAdmin
+    ? {
+        onRetry: downloads.retry,
+        onTryAnotherRelease: downloads.tryAnotherRelease,
+        onPickRelease: (d: Download) => void openReleases(findItem(d), d.season ?? undefined),
+        onSearchSubtitles: downloads.searchSubtitles,
+        onCancel: downloads.cancel,
+        onDismiss: downloads.dismiss,
+      }
+    : undefined;
+
+  const downloadSeason = (item: MediaItem, season: number) => void downloads.start(item, season);
 
   const askDeleteTitle = (item: MediaItem) =>
     setConfirmRequest(deleteTitleRequest(item, () => library.deleteTitle(item)));
@@ -214,8 +278,8 @@ export default function App() {
 
   const handleShuffle = () => {
     const visible = canViewAdmin
-      ? library.items
-      : library.items.filter((i) => i.libraryStatus !== 'discover');
+      ? items
+      : items.filter((i) => i.libraryStatus !== 'discover');
     const pool = isCategoryTab(activeTab)
       ? visible.filter((i) => i.category === activeTab)
       : visible;
@@ -269,7 +333,7 @@ export default function App() {
       <Sidebar
         activeTab={activeTab}
         onSelect={openTab}
-        activeDownloadsCount={library.activeDownloadsCount}
+        activeDownloadsCount={downloads.downloads.filter(isOpen).length}
         allHealthy={system.allHealthy}
         currentUser={currentUser}
       />
@@ -307,9 +371,10 @@ export default function App() {
             ) : selectedItem ? (
               <DetailView
                 item={selectedItem}
-                allItems={library.items}
+                allItems={items}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
+                downloadActions={downloadActions}
                 syncplayEnabled={currentUser.syncplayEnabled}
                 onBack={() => {
                   setSelectedId(null);
@@ -323,9 +388,7 @@ export default function App() {
                 onQuickDownload={(it) => void startDownload(it)}
                 onDownloadSeason={downloadSeason}
                 onDeleteSeason={askDeleteSeason}
-                onOpenReleases={(it) => setReleaseModalItem(it)}
-                onTryAnotherRelease={library.tryAnotherRelease}
-                onCancelDownload={library.cancelDownload}
+                onOpenReleases={(it, season) => void openReleases(it, season)}
                 onDeleteTitle={askDeleteTitle}
                 onFetchSubtitles={library.fetchSubtitles}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
@@ -335,44 +398,48 @@ export default function App() {
                 category={activeTab}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
-                items={library.items.filter((i) => i.category === activeTab)}
-                allItems={library.items}
+                items={addDownloadingTitles(items, downloads.downloads).filter(
+                  (i) => i.category === activeTab
+                )}
+                allItems={items}
                 schedule={library.schedule}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
                 onQuickDownload={(it) => void startDownload(it)}
-                onOpenReleases={(it) => setReleaseModalItem(it)}
-                onTryAnotherRelease={library.tryAnotherRelease}
+                onOpenReleases={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
               />
             ) : activeTab === 'discover' && canViewAdmin ? (
               <DiscoverView
                 isAdmin={isAdmin}
-                items={library.items}
+                items={items}
+                downloads={downloads.downloads}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
                 onQuickDownload={(it) => void startDownload(it)}
               />
             ) : activeTab === 'downloads' && canViewAdmin ? (
               <DownloadsView
-                isAdmin={isAdmin}
-                items={library.items}
-                vpnNode={system.vpnNode}
-                vpnStatus={system.vpnStatus}
-                canSwitchVpn={system.canSwitchVpn}
+                items={items}
+                downloads={downloads.downloads}
+                recent={downloads.recent}
+                speedMBs={downloads.speedMBs}
+                freeGB={downloads.freeGB}
+                unreachable={downloads.unreachable}
+                isLoaded={downloads.isLoaded}
+                isServerAnswering={downloads.isServerAnswering}
+                hasVpnProblem={system.vpnStatus === 'warning'}
+                actions={downloadActions}
+                onOpenDownload={(d) => openItem(findItem(d))}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onTryAnotherRelease={library.tryAnotherRelease}
-                onOpenReleases={(it) => setReleaseModalItem(it)}
-                onCancelDownload={library.cancelDownload}
-                onDeleteTitle={askDeleteTitle}
-                onSwitchVpn={system.switchVpn}
+                onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
               />
             ) : activeTab === 'schedule' ? (
               <ScheduleView
                 events={library.schedule}
-                allItems={library.items}
+                allItems={items}
                 isAdmin={isAdmin}
                 onToggleMonitor={library.toggleScheduleMonitor}
                 onOpenItem={openItem}
@@ -385,7 +452,7 @@ export default function App() {
                 seasonsMatch={system.seasonsMatch}
                 freeSpaceGB={system.freeSpaceGB}
                 totalSpaceGB={system.totalSpaceGB}
-                readyItems={library.items.filter((i) => i.libraryStatus === 'ready')}
+                readyItems={items.filter((i) => i.libraryStatus === 'ready')}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
@@ -416,11 +483,13 @@ export default function App() {
       </div>
 
       <ReleasePickerModal
-        item={releaseModalItem}
-        onClose={() => setReleaseModalItem(null)}
-        onSelectRelease={(it, rel) => {
-          library.startReleaseDownload(it, rel);
-          setReleaseModalItem(null);
+        request={releaseRequest}
+        downloads={downloads.downloads}
+        freeGB={downloads.freeGB}
+        onClose={() => setReleaseRequest(null)}
+        onPick={(item, season, release) => {
+          setReleaseRequest(null);
+          void downloads.start(item, season, { releaseId: release.id });
         }}
       />
 
@@ -428,7 +497,7 @@ export default function App() {
         open={searchOpen}
         isAdmin={isAdmin}
         canViewAdmin={canViewAdmin}
-        items={library.items}
+        items={items}
         onClose={() => setSearchOpen(false)}
         onOpenItem={openItem}
         onSwitchVpn={system.switchVpn}
@@ -439,7 +508,9 @@ export default function App() {
       <SeasonPickerModal
         item={seasonPickerItem}
         onClose={() => setSeasonPickerItem(null)}
-        onDownload={library.downloadSeasons}
+        onDownload={(item, seasons) => {
+          for (const season of seasons) void downloads.start(item, season);
+        }}
       />
 
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />

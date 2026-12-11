@@ -7,6 +7,16 @@ export class ApiError extends Error {
   }
 }
 
+export async function readError(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: string };
+    if (data.error) return data.error;
+  } catch {
+    // ignore non-JSON errors
+  }
+  return `Request failed (${res.status})`;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     credentials: 'include',
@@ -17,16 +27,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     },
   });
 
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // ignore non-JSON errors
-    }
-    throw new ApiError(msg, res.status);
-  }
+  if (!res.ok) throw new ApiError(await readError(res), res.status);
 
   return (await res.json()) as T;
 }

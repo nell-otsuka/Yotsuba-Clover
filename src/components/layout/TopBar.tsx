@@ -34,8 +34,8 @@ export function TopBar({
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
-    <header className="sticky top-0 z-[38] flex h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#08080b]/85 px-6 backdrop-blur-xl">
-      <div className="min-w-[120px]">
+    <header className="sticky top-0 z-[38] flex h-16 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#08080b]/85 px-4 sm:gap-4 sm:px-6 backdrop-blur-xl">
+      <div className="sm:min-w-[120px]">
         <span className="font-display text-base font-bold tracking-tight text-white">
           {TAB_TITLES[activeTab]}
         </span>
@@ -44,11 +44,12 @@ export function TopBar({
       <div className="flex flex-1 max-w-xl items-center gap-2">
         <button
           onClick={onOpenSearch}
-          className="flex h-10 flex-1 items-center justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200"
+          aria-label="Search"
+          className="flex h-10 min-w-0 flex-1 items-center justify-center sm:justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200"
         >
-          <span className="flex items-center gap-2.5">
-            <Search className="h-4 w-4 text-zinc-500" />
-            <span>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Search className="h-4 w-4 shrink-0 text-zinc-500" />
+            <span className="hidden truncate sm:inline">
               {canViewAdmin
                 ? 'Search Anime, Movies, TV, or Discover...'
                 : 'Search Anime, Movies, or TV...'}
@@ -61,7 +62,7 @@ export function TopBar({
         <button
           onClick={onShuffle}
           title="Pick something random"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
         >
           <Shuffle className="h-4 w-4" />
         </button>
