@@ -10,6 +10,7 @@ import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createAuthRoutes } from '../routes/authRoutes.js';
 import { createDiscoverRoutes } from '../routes/discoverRoutes.js';
 import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
+import { createSettingsRoutes } from '../routes/settingsRoutes.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
 import { ArrClient } from '../services/arrClient.js';
@@ -23,6 +24,7 @@ import { SeerrClient } from '../services/seerrClient.js';
 import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
 import { CatalogStore } from '../store/catalogStore.js';
+import { ServerSettingsStore } from '../store/serverSettingsStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { JellyfinUserDto } from '../types.js';
@@ -133,8 +135,6 @@ describe('role permissions', () => {
     } as unknown as SeerrClient;
     const arr = {
       syncProwlarrIndexers: mutation,
-      getDownloadSettings: async () => ({ minSeeders: 5 }),
-      updateDownloadSettings: mutation,
     } as unknown as ArrClient;
     const system = {
       getStatus: async () => ({ services: [] }),
@@ -172,7 +172,8 @@ describe('role permissions', () => {
         ...guards,
       })
     );
-    app.use('/api/system', createSystemRoutes({ system, vpn, jellyfin, arr, ...guards }));
+    app.use('/api/settings', createSettingsRoutes({ settings: new ServerSettingsStore(dir), ...guards }));
+    app.use('/api/system', createSystemRoutes({ system, vpn, jellyfin, arr, seerr, ...guards }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -191,7 +192,6 @@ describe('role permissions', () => {
     '/api/downloads/recent',
     '/api/downloads/releases?tmdbId=1&format=movie&title=Alien',
     '/api/system/status',
-    '/api/system/download-settings',
   ])('lets Admins and Moderators read %s but not Watchers', async (url) => {
     expect((await call('admin', 'GET', url)).status).toBe(200);
     expect((await call('mod', 'GET', url)).status).toBe(200);
@@ -216,7 +216,7 @@ describe('role permissions', () => {
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],
-    ['PUT', '/api/system/download-settings'],
+    ['PUT', '/api/settings/general'],
   ])('blocks Moderators from %s %s', async (method, url) => {
     expect((await call('mod', method, url, { role: 'admin' })).status).toBe(403);
     expect(mutation).not.toHaveBeenCalled();
@@ -234,13 +234,27 @@ describe('role permissions', () => {
     expect((await start({ season: 2 })).status).toBe(200);
   });
 
-  it('accepts only whole minimum seeders from 1 to 50', async () => {
-    const save = (minSeeders: unknown) =>
-      call('admin', 'PUT', '/api/system/download-settings', { minSeeders });
-    for (const bad of [0, 51, 2.5, '5', null]) expect((await save(bad)).status).toBe(400);
-    expect(mutation).not.toHaveBeenCalled();
-    expect((await save(10)).status).toBe(200);
-    expect(mutation).toHaveBeenCalledWith({ minSeeders: 10 });
+  it('lets every signed-in user read general settings, but only Admins change them', async () => {
+    expect((await call('admin', 'GET', '/api/settings/general')).status).toBe(200);
+    expect((await call('mod', 'GET', '/api/settings/general')).status).toBe(200);
+    expect((await call('watcher', 'GET', '/api/settings/general')).status).toBe(200);
+    expect((await call(null, 'GET', '/api/settings/general')).status).toBe(401);
+    expect((await call('watcher', 'PUT', '/api/settings/general', { bannerRotationSec: 12 })).status).toBe(403);
+
+    const save = (bannerRotationSec: unknown) =>
+      call('admin', 'PUT', '/api/settings/general', { bannerRotationSec });
+    for (const bad of [-1, 1, 2, 61, 8.5, '8', null]) expect((await save(bad)).status).toBe(400);
+
+    const off = await save(0);
+    expect(off.status).toBe(200);
+    expect(await off.json()).toEqual({ bannerRotationSec: 0 });
+
+    const twelve = await save(12);
+    expect(twelve.status).toBe(200);
+    expect(await twelve.json()).toEqual({ bannerRotationSec: 12 });
+    expect(await (await call('watcher', 'GET', '/api/settings/general')).json()).toEqual({
+      bannerRotationSec: 12,
+    });
   });
 
   it('falls back to public users when Jellyfin refuses a Moderator the full list', async () => {

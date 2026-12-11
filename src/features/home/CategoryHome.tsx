@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
@@ -16,6 +16,7 @@ import { HeroCarousel } from './HeroCarousel';
 
 interface CategoryHomeProps {
   category: CategoryTab;
+  bannerRotationSec: number;
   isAdmin: boolean;
   canViewAdmin: boolean;
   items: MediaItem[];
@@ -31,6 +32,7 @@ interface CategoryHomeProps {
 
 export function CategoryHome({
   category,
+  bannerRotationSec,
   isAdmin,
   canViewAdmin,
   items,
@@ -83,16 +85,23 @@ export function CategoryHome({
     return (catSched.length > 0 ? catSched : schedule).slice(0, 4);
   }, [schedule, category]);
 
+  const handlePrevHero = useCallback(() => {
+    setHeroIndex((idx) => (idx - 1 + heroSlides.length) % Math.max(1, heroSlides.length));
+  }, [heroSlides.length]);
+
+  const handleNextHero = useCallback(() => {
+    setHeroIndex((idx) => (idx + 1) % Math.max(1, heroSlides.length));
+  }, [heroSlides.length]);
+
   return (
     <div className="flex flex-col gap-6 pb-14">
       <HeroCarousel
         slides={heroSlides}
         activeIndex={heroIndex}
+        bannerRotationSec={bannerRotationSec}
         isAdmin={isAdmin}
-        onPrev={() =>
-          setHeroIndex((idx) => (idx - 1 + heroSlides.length) % Math.max(1, heroSlides.length))
-        }
-        onNext={() => setHeroIndex((idx) => (idx + 1) % Math.max(1, heroSlides.length))}
+        onPrev={handlePrevHero}
+        onNext={handleNextHero}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
         onQuickDownload={onQuickDownload}

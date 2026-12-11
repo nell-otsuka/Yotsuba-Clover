@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Download, Link2, PlayCircle, Shield, User, Users } from 'lucide-react';
+import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
+import { GeneralSettings } from '../../api/settingsApi';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
-import { DownloadSettingsSection } from './DownloadSettingsSection';
+import { GeneralSettingsSection } from './GeneralSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
 import { SyncplaySection } from './SyncplaySection';
@@ -17,13 +18,16 @@ export type SettingsSectionId =
   | 'syncplay'
   | 'anilist'
   | 'users'
-  | 'downloads';
+  | 'general';
 
 interface SettingsViewProps {
   currentUser: UserAccount;
   accounts: UserAccount[];
   initialSection?: SettingsSectionId;
   externalPlayers: ExternalPlayers | null;
+  generalSettings: GeneralSettings;
+  generalSaving: boolean;
+  onUpdateBannerRotation: (seconds: number) => void;
   onChooseExternalPlayer: (player: ExternalPlayer) => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
@@ -47,7 +51,7 @@ const NAV_ITEMS: {
   { id: 'syncplay', label: 'Syncplay', icon: Users },
   { id: 'anilist', label: 'AniList Tracking', icon: Link2 },
   { id: 'users', label: 'Users & Permissions', icon: Shield, adminOnly: true },
-  { id: 'downloads', label: 'Automatic Downloads', icon: Download, adminOnly: true },
+  { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];
 
 export function SettingsView({
@@ -55,6 +59,9 @@ export function SettingsView({
   accounts,
   initialSection = 'profile',
   externalPlayers,
+  generalSettings,
+  generalSaving,
+  onUpdateBannerRotation,
   onChooseExternalPlayer,
   onUpdateProfile,
   onUploadAvatar,
@@ -75,7 +82,7 @@ export function SettingsView({
   }, [initialSection]);
 
   const activeSection: SettingsSectionId =
-    !canViewAdmin && (section === 'users' || section === 'downloads') ? 'profile' : section;
+    !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
 
   return (
     <div className="grid grid-cols-1 gap-6 pb-16 lg:grid-cols-[230px_1fr]">
@@ -171,8 +178,13 @@ export function SettingsView({
             onDeleteUser={onDeleteUser}
           />
         )}
-        {activeSection === 'downloads' && canViewAdmin && (
-          <DownloadSettingsSection isAdmin={isAdmin} onNotify={onNotify} />
+        {activeSection === 'general' && canViewAdmin && (
+          <GeneralSettingsSection
+            isAdmin={isAdmin}
+            settings={generalSettings}
+            saving={generalSaving}
+            onUpdateBannerRotation={onUpdateBannerRotation}
+          />
         )}
       </div>
     </div>

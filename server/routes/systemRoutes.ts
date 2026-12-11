@@ -82,36 +82,5 @@ export function createSystemRoutes({
     }
   });
 
-  router.get('/download-settings', requireAdminOrMod, async (_req, res) => {
-    try {
-      res.json(await arr.getDownloadSettings());
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Could not load settings' });
-    }
-  });
-
-  router.put('/download-settings', requireAdmin, async (req, res) => {
-    const { minSeeders } = (req.body ?? {}) as { minSeeders?: unknown };
-    if (
-      typeof minSeeders !== 'number' ||
-      !Number.isInteger(minSeeders) ||
-      minSeeders < 1 ||
-      minSeeders > 50
-    ) {
-      res.status(400).json({ error: 'Minimum seeders must be between 1 and 50' });
-      return;
-    }
-    try {
-      await arr.updateDownloadSettings({ minSeeders });
-      res.json(await arr.getDownloadSettings());
-    } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'Could not save settings' });
-    }
-  });
-
   return router;
 }
