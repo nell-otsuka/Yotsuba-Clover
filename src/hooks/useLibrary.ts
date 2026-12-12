@@ -159,7 +159,9 @@ export function useLibrary({
             (!item.studio || item.studio === 'Anime' || item.studio === 'Unknown')
               ? tmdbDetail.studio
               : item.studio,
-          runtimeMin: item.runtimeMin || tmdbDetail?.runtimeMin || 24,
+          runtimeMin: item.jellyfinId
+            ? item.runtimeMin || tmdbDetail?.runtimeMin || 0
+            : tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0),
           cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
           year: item.year || tmdbDetail?.year || '',
           rating: item.rating || tmdbDetail?.rating || 0,

@@ -15,6 +15,7 @@ export interface CatalogMediaEntry {
   overview: string;
   genres: string[];
   runtimeMin: number;
+  runtimeVerified?: boolean;
   episodesCount?: number;
   seasonsCount?: number;
   releaseStatus: string;
@@ -59,6 +60,22 @@ export class CatalogStore {
     }
     this.save();
     return record;
+  }
+
+  updateRuntime(tmdbId: number, mediaType: 'movie' | 'tv', runtimeMin: number): boolean {
+    let changed = false;
+    for (const entry of this.entries) {
+      const isMovie = entry.format === 'movie' || entry.format === 'anime-movie';
+      if (entry.tmdbId === tmdbId && (isMovie ? 'movie' : 'tv') === mediaType) {
+        if (entry.runtimeMin !== runtimeMin || !entry.runtimeVerified) {
+          entry.runtimeMin = runtimeMin;
+          entry.runtimeVerified = true;
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.save();
+    return changed;
   }
 
   remove(idOrTmdb: string | number): boolean {

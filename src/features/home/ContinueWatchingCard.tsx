@@ -1,6 +1,6 @@
 import { Play } from 'lucide-react';
 import { MediaItem } from '../../types';
-import { formatEpisodeCode } from '../../utils/format';
+import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
 
 interface ContinueWatchingCardProps {
   items: MediaItem[];
@@ -42,7 +42,8 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-500">
                   {epPrefix}
-                  {item.resumeMinutes}m / {item.runtimeMin}m
+                  {formatDurationMinutes(item.resumeMinutes)}
+                  {item.runtimeMin > 0 ? ` / ${formatDurationMinutes(item.runtimeMin)}` : ''}
                 </div>
                 <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
                   <div className="bg-accent h-full rounded-full" style={{ width: `${pct}%` }} />

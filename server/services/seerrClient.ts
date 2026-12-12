@@ -165,7 +165,7 @@ function mapSeerrItem(
     backdrop,
     overview: raw.overview || 'No synopsis available.',
     genres: genres.length > 0 ? genres : [anime ? 'Anime' : 'General'],
-    runtimeMin: mediaType === 'movie' ? 115 : 24,
+    runtimeMin: 0,
     releaseStatus: 'Released',
     studio: anime ? 'Anime' : mediaType === 'movie' ? 'Feature Film' : 'TV Series',
     libraryStatus: 'discover',
@@ -296,10 +296,12 @@ export class SeerrClient {
         profile: normalizeTmdbImage(p.profilePath, 'w185') || null,
       }));
 
-    const defaultRuntime =
+    let defaultRuntime =
       mediaType === 'movie'
-        ? raw.runtime || undefined
-        : raw.episodeRunTime?.[0] || 24;
+        ? raw.runtime && raw.runtime > 0
+          ? raw.runtime
+          : undefined
+        : raw.episodeRunTime?.find((n) => n > 0) || undefined;
 
     const episodes: TmdbDetailEpisodeDto[] = [];
     let seasonsCount = mediaType === 'tv' ? raw.numberOfSeasons || 1 : undefined;
@@ -346,7 +348,7 @@ export class SeerrClient {
               season: ep.seasonNumber || 1,
               title: ep.name || `Episode ${ep.episodeNumber}`,
               overview: ep.overview || '',
-              durationMin: ep.runtime || defaultRuntime || 24,
+              durationMin: ep.runtime && ep.runtime > 0 ? ep.runtime : defaultRuntime || 0,
               airDate: ep.airDate || '',
               still: normalizeTmdbImage(ep.stillPath, 'w500'),
               downloaded: false,
@@ -355,6 +357,10 @@ export class SeerrClient {
           }
         }
       }
+    }
+
+    if (!defaultRuntime && episodes.length > 0) {
+      defaultRuntime = episodes.find((ep) => ep.durationMin > 0)?.durationMin;
     }
 
     const result: TmdbDetailDto = {

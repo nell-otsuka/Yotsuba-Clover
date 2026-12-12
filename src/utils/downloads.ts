@@ -1,5 +1,5 @@
 import { Download, DownloadStep, MediaFormat, MediaItem, RecentImport } from '../types';
-import { isMovieFormat } from './format';
+import { formatDurationMinutes, isMovieFormat } from './format';
 
 const RUNNING_STEPS: DownloadStep[] = ['searching', 'checking', 'waiting', 'downloading', 'importing'];
 /** Jellyfin needs a moment before it knows a new file. */
@@ -173,11 +173,7 @@ export function formatEpisodes(numbers: number[]): string {
 }
 
 export function formatDuration(seconds: number): string {
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours >= 24) return 'more than a day';
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  return formatDurationMinutes(Math.max(1, Math.ceil(seconds / 60)));
 }
 
 function formatElapsed(seconds: number): string {

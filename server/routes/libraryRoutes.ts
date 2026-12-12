@@ -57,9 +57,7 @@ function mapJellyfinItem(
   const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
   const runtimeMin = item.RunTimeTicks
     ? Math.max(1, Math.round(item.RunTimeTicks / TICKS_PER_MINUTE))
-    : format === 'movie' || format === 'anime-movie'
-    ? 110
-    : 24;
+    : 0;
 
   const primarySource = item.MediaSources?.[0];
   const sizeGB = primarySource?.Size
@@ -203,10 +201,33 @@ export function createLibraryRoutes({
       }
 
       // Append Not Installed shared catalog titles not already installed in Jellyfin
-      const catalogOnly = catalog
+      const rawCatalog = catalog
         .list()
-        .filter((e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`))
-        .map(mapCatalogEntry);
+        .filter((e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`));
+
+      // Backfill real TMDB runtimes once for legacy catalog entries saved with placeholders
+      await Promise.all(
+        rawCatalog
+          .filter((entry) => !entry.runtimeVerified && entry.tmdbId > 0)
+          .map(async (entry) => {
+            const mediaType =
+              entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
+            try {
+              const detail = await seerr.getMediaDetail(mediaType, entry.tmdbId);
+              if (detail) {
+                const realRuntime =
+                  detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : 0;
+                catalog.updateRuntime(entry.tmdbId, mediaType, realRuntime);
+                entry.runtimeMin = realRuntime;
+                entry.runtimeVerified = true;
+              }
+            } catch {
+              // Seerr unavailable; keep existing entry until next refresh
+            }
+          })
+      );
+
+      const catalogOnly = rawCatalog.map(mapCatalogEntry);
 
       res.json({
         items: [...installedItems, ...catalogOnly],
@@ -250,7 +271,7 @@ export function createLibraryRoutes({
         if (src?.Size) totalBytes += src.Size;
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
-          : 24;
+          : 0;
         const posTicks = ep.UserData?.PlaybackPositionTicks || 0;
         const progressPct =
           !ep.UserData?.Played && ep.RunTimeTicks && posTicks > 0
@@ -311,6 +332,9 @@ export function createLibraryRoutes({
         res.status(404).json({ error: 'TMDB metadata not found' });
         return;
       }
+      if (detail.runtimeMin && detail.runtimeMin > 0) {
+        catalog.updateRuntime(tmdbId, mediaType, detail.runtimeMin);
+      }
       res.json(detail);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';
@@ -337,7 +361,8 @@ export function createLibraryRoutes({
       backdrop: body.backdrop || body.poster || '',
       overview: body.overview || '',
       genres: Array.isArray(body.genres) ? body.genres : ['General'],
-      runtimeMin: Number(body.runtimeMin || 24),
+      runtimeMin: Number(body.runtimeMin || 0),
+      runtimeVerified: Number(body.runtimeMin || 0) > 0,
       episodesCount: body.episodesCount,
       seasonsCount: body.seasonsCount,
       releaseStatus: body.releaseStatus || 'Released',
