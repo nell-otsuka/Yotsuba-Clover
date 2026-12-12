@@ -9,6 +9,12 @@ export type AccentId =
 
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
+export interface CastMemberDto {
+  name: string;
+  character: string;
+  profile: string | null;
+}
+
 export type UserRole = 'admin' | 'moderator' | 'member';
 
 export interface UserProfilePrefs {

@@ -7,7 +7,7 @@ import {
 } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
-import { CategoryTab } from '../types.js';
+import { CastMemberDto, CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
   jellyfin: JellyfinClient;
@@ -81,7 +81,7 @@ function mapJellyfinItem(
     ? `/api/library/image/${encodeURIComponent(item.Id)}/Backdrop?w=1280`
     : poster;
 
-  const cast = (item.People || [])
+  const cast: CastMemberDto[] = (item.People || [])
     .filter((p) => p.Type === 'Actor' || !p.Type)
     .slice(0, 12)
     .map((p) => ({
