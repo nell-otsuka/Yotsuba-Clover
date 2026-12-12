@@ -4,7 +4,7 @@ import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
 import { AccentId, UserAccount } from '../../types';
-import { formatRoleLabel } from '../../utils/roles';
+import { formatRoleLabel, formatUsername } from '../../utils/roles';
 import { PasswordCard } from './PasswordCard';
 
 interface ProfileSectionProps {
@@ -89,7 +89,7 @@ export function ProfileSection({
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-zinc-400">Jellyfin Account</span>
             <div className="flex h-10 items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs text-zinc-400">
-              <span>@{currentUser.username}</span>
+              <span>@{formatUsername(currentUser.username)}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
                 {formatRoleLabel(currentUser.role)}
               </span>

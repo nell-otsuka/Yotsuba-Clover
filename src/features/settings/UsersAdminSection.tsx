@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount, UserRole } from '../../types';
-import { formatRoleLabel, ROLE_OPTIONS } from '../../utils/roles';
+import {
+  formatRoleLabel,
+  formatUsername,
+  ROLE_OPTIONS,
+  sortUsersByRoleAndName,
+} from '../../utils/roles';
 
 interface UsersAdminSectionProps {
   currentUserId: string;
@@ -30,6 +35,8 @@ export function UsersAdminSection({
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [resetPw, setResetPw] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
+
+  const sortedAccounts = useMemo(() => sortUsersByRoleAndName(accounts), [accounts]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +74,7 @@ export function UsersAdminSection({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {accounts.map((acc) => {
+        {sortedAccounts.map((acc) => {
           const isResetting = resetUserId === acc.id;
           return (
             <div
@@ -89,7 +96,9 @@ export function UsersAdminSection({
                         {formatRoleLabel(acc.role)}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-500">@{acc.username}</div>
+                    <div className="text-[11px] text-zinc-500">
+                      @{formatUsername(acc.username)}
+                    </div>
                   </div>
                 </div>
 

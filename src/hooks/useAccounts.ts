@@ -3,7 +3,7 @@ import { authApi } from '../api/authApi';
 import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { UserAccount, UserRole } from '../types';
-import { canViewAdminPages, formatRoleLabel } from '../utils/roles';
+import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 export function useAccounts(notify: NotifyFn) {
@@ -140,7 +140,11 @@ export function useAccounts(notify: NotifyFn) {
     try {
       const { user } = await authApi.createUser(username, password, displayName);
       setAccounts((prev) => [...prev, user]);
-      notify('Created Jellyfin User', `${user.displayName} (@${user.username})`, 'success');
+      notify(
+        'Created Jellyfin User',
+        `${user.displayName} (@${formatUsername(user.username)})`,
+        'success'
+      );
     } catch (err) {
       notify(
         'Could not create user',

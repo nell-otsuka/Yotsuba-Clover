@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { UserAccount } from '../../types';
+import { formatUsername } from '../../utils/roles';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { UserAvatar } from '../ui/UserAvatar';
 
@@ -50,7 +51,7 @@ export function AccountMenu({
                 {currentUser.displayName}
               </div>
               <div className="truncate text-[11px] text-zinc-500">
-                @{currentUser.username}
+                @{formatUsername(currentUser.username)}
               </div>
             </div>
           </div>
