@@ -1,4 +1,4 @@
-import { CategoryTab } from '../types.js';
+import { CastMemberDto, CategoryTab } from '../types.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 const TMDB_GENRES: Record<number, string> = {
@@ -70,7 +70,7 @@ export interface TmdbDetailDto {
   runtimeMin?: number;
   seasonsCount?: number;
   episodesCount?: number;
-  cast: { name: string; role: string; photo?: string }[];
+  cast: CastMemberDto[];
   episodes: TmdbDetailEpisodeDto[];
 }
 
@@ -287,13 +287,13 @@ export class SeerrClient {
       raw.networks?.find((n) => n.name)?.name ||
       undefined;
 
-    const cast = (raw.credits?.cast || [])
+    const cast: CastMemberDto[] = (raw.credits?.cast || [])
       .filter((p) => Boolean(p.name))
       .slice(0, 12)
       .map((p) => ({
         name: p.name!,
-        role: p.character || 'Cast',
-        photo: normalizeTmdbImage(p.profilePath, 'w185') || undefined,
+        character: p.character || '',
+        profile: normalizeTmdbImage(p.profilePath, 'w185') || null,
       }));
 
     const defaultRuntime =
