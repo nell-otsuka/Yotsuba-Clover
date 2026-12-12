@@ -43,7 +43,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
       <div>
         <h2 className="font-display text-base font-bold text-white">Password</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Update the password for your Jellyfin account.
+          Update your account password.
         </p>
       </div>
 

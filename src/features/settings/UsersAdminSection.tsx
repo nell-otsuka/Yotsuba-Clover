@@ -157,7 +157,7 @@ export function UsersAdminSection({
                     data-1p-ignore="true"
                     value={resetPw}
                     onChange={(e) => setResetPw(e.target.value)}
-                    placeholder="New password (min 4 chars)"
+                    placeholder="At least 4 characters"
                     className="h-8 min-w-[200px] flex-1 rounded-lg border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
                   />
                   <button
@@ -219,7 +219,7 @@ export function UsersAdminSection({
             autoComplete="off"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Display name (optional)"
+            placeholder="Display name"
             className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
           />
           <button

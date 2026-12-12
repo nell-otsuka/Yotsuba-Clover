@@ -12,8 +12,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
       <div>
         <h2 className="font-display text-base font-bold text-white">Syncplay</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Watch in real-time sync with friends right inside the player. Turn off to hide all
-          Syncplay UI.
+          Watch in sync with friends right inside the player.
         </p>
       </div>
 

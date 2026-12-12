@@ -51,11 +51,7 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
         {canViewAdmin && (
           <div className="flex items-center justify-between text-zinc-400">
             <span>Storage</span>
-            <span
-              className={`font-medium ${
-                isReady && item.sizeGB ? 'text-emerald-300' : 'text-zinc-300'
-              }`}
-            >
+            <span className="font-medium text-zinc-200">
               {isReady && item.sizeGB ? `${item.sizeGB.toFixed(1)} GB` : '0 MB'}
             </span>
           </div>

@@ -87,7 +87,7 @@ export function ProfileSection({
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-400">Jellyfin Account</span>
+            <span className="text-xs font-medium text-zinc-400">Account</span>
             <div className="flex h-10 items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs text-zinc-400">
               <span>@{formatUsername(currentUser.username)}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">

@@ -74,8 +74,8 @@ export function useLibrary({
       });
     } catch (err) {
       notify(
-        'Could not load Jellyfin library',
-        err instanceof Error ? err.message : 'Check Jellyfin connection',
+        'Could not load library',
+        err instanceof Error ? err.message : 'Could not reach the server',
         'warning'
       );
     } finally {
@@ -231,12 +231,12 @@ export function useLibrary({
     void downloadsApi
       .fetchSubtitles(item)
       .then(() => {
-        notify('Bazarr Search Started', `Searching English subtitles for ${item.title}`, 'success');
+        notify('Searching Subtitles', item.title, 'success');
       })
       .catch((err) => {
         notify(
-          'Bazarr Search Failed',
-          err instanceof Error ? err.message : 'Check Bazarr status',
+          'Could Not Search Subtitles',
+          err instanceof Error ? err.message : 'Try again later',
           'warning'
         );
       });
@@ -277,13 +277,13 @@ export function useLibrary({
         );
       }
       notify(
-        nextInCatalog ? 'Added to Library (Not Installed)' : 'Removed from Library',
+        nextInCatalog ? 'Added to Library' : 'Removed from Library',
         item.title,
         'success'
       );
     } catch (err) {
       notify(
-        'Catalog update failed',
+        'Could Not Update Library',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );

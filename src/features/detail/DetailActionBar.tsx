@@ -115,7 +115,7 @@ export function DetailActionBar({
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                   >
                     <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                    Fetch EN Subtitles
+                    Search Subtitles
                   </button>
                   <button
                     onClick={() => {
@@ -150,7 +150,7 @@ export function DetailActionBar({
   if (!isAdmin) {
     return (
       <div className="inline-flex h-10 w-fit items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-medium text-zinc-400">
-        Not Installed on Server
+        Not Installed
       </div>
     );
   }
@@ -186,7 +186,7 @@ export function DetailActionBar({
         {item.inWatchlist ? (
           <>
             <Check className="h-3.5 w-3.5" />
-            In Library (Not Installed)
+            In Library
           </>
         ) : (
           <>
