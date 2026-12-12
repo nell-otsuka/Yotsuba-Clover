@@ -929,8 +929,10 @@ export function WatchView({
             ) : (
               <SyncplayPanel
                 currentUser={currentUser}
+                currentFileName={syncFileName}
                 connected={sync.connected}
                 connecting={sync.connecting}
+                connectionError={sync.connectionError}
                 isReady={sync.isReady}
                 peers={sync.peers}
                 messages={sync.messages}

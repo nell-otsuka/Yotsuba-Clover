@@ -3,6 +3,7 @@ interface UserAvatarProps {
   avatarUrl?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   useAccent?: boolean;
+  className?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<UserAvatarProps['size']>, string> = {
@@ -18,6 +19,7 @@ export function UserAvatar({
   avatarUrl,
   size = 'sm',
   useAccent = true,
+  className = '',
 }: UserAvatarProps) {
   const cls = SIZE_CLASSES[size];
 
@@ -26,7 +28,7 @@ export function UserAvatar({
       <img
         src={avatarUrl}
         alt={name}
-        className={`${cls} shrink-0 border border-white/10 object-cover`}
+        className={`${cls} shrink-0 border border-white/10 object-cover ${className}`}
       />
     );
   }
@@ -35,7 +37,7 @@ export function UserAvatar({
     <div
       className={`${cls} flex shrink-0 items-center justify-center font-bold ${
         useAccent ? 'bg-accent text-accent-fg' : 'bg-white/15 text-white'
-      }`}
+      } ${className}`}
     >
       {name[0]?.toUpperCase() || 'U'}
     </div>

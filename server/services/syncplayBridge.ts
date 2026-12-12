@@ -134,8 +134,8 @@ class SyncplaySessionBridge {
         newlineIdx = this.buffer.indexOf('\n');
       }
     });
-    sock.on('error', (err) => {
-      this.sendWs({ type: 'error', message: err.message });
+    sock.on('error', () => {
+      this.sendWs({ type: 'error', message: 'Could not connect to the room.' });
     });
     sock.on('close', () => {
       this.sendWs({ type: 'disconnected' });
@@ -252,7 +252,7 @@ class SyncplaySessionBridge {
       if (chat.message) {
         this.sendWs({
           type: 'chat',
-          username: chat.username || 'Peer',
+          username: chat.username || 'Guest',
           message: chat.message,
         });
       }

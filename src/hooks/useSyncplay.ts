@@ -32,19 +32,14 @@ export function useSyncplay({
 }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(currentUser.syncplayAutoReady);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
-  const [messages, setMessages] = useState<SyncMessage[]>([
-    {
-      id: 1,
-      sender: 'System',
-      text: `Native Syncplay bridge ready (${currentUser.syncplayServer})`,
-      time: 'Now',
-      system: true,
-    },
-  ]);
+  const [messages, setMessages] = useState<SyncMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const intentionalCloseRef = useRef(false);
+  const hadConnectedRef = useRef(false);
   const onRemoteStateRef = useRef(onRemoteState);
   onRemoteStateRef.current = onRemoteState;
 
@@ -62,6 +57,8 @@ export function useSyncplay({
   }, []);
 
   const disconnect = useCallback(() => {
+    intentionalCloseRef.current = true;
+    hadConnectedRef.current = false;
     if (wsRef.current) {
       try {
         wsRef.current.send(JSON.stringify({ type: 'leave' }));
@@ -73,12 +70,14 @@ export function useSyncplay({
     }
     setConnected(false);
     setConnecting(false);
+    setConnectionError(null);
     setPeers([]);
   }, []);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {
     return () => {
+      intentionalCloseRef.current = true;
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
@@ -99,6 +98,9 @@ export function useSyncplay({
       return;
     }
 
+    intentionalCloseRef.current = false;
+    hadConnectedRef.current = false;
+    setConnectionError(null);
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${window.location.host}/api/ws/syncplay`);
     wsRef.current = ws;
@@ -134,10 +136,13 @@ export function useSyncplay({
         };
 
         if (msg.type === 'connected') {
+          hadConnectedRef.current = true;
           setConnecting(false);
           setConnected(true);
+          setConnectionError(null);
           setIsReady(currentUser.syncplayAutoReady);
-          pushSystem(`Joined "${msg.room || currentUser.syncplayRoom}" as ${msg.username}`);
+          setMessages([]);
+          pushSystem(`Joined "${msg.room || currentUser.syncplayRoom || 'Watch Party'}"`);
         } else if (msg.type === 'peers' && msg.peers) {
           setPeers(msg.peers);
         } else if (msg.type === 'chat' && msg.message) {
@@ -145,7 +150,7 @@ export function useSyncplay({
             ...prev.slice(-60),
             {
               id: Date.now() + Math.random(),
-              sender: msg.username || 'Peer',
+              sender: msg.username || 'Guest',
               text: msg.message!,
               time: 'Now',
             },
@@ -161,16 +166,16 @@ export function useSyncplay({
           });
         } else if (msg.type === 'error') {
           setConnecting(false);
-          pushSystem(`Connection error: ${msg.message || 'Could not reach server'}`);
-          notify(
-            'Syncplay Connection Failed',
-            msg.message || `Could not reach ${currentUser.syncplayServer}`,
-            'warning'
-          );
+          setConnected(false);
+          setConnectionError('Could not join the room. Try again.');
+          notify('Could not join room', 'Check your Syncplay settings and try again.', 'warning');
         } else if (msg.type === 'disconnected') {
           setConnected(false);
           setConnecting(false);
           setPeers([]);
+          if (!intentionalCloseRef.current && hadConnectedRef.current) {
+            setConnectionError('Connection to the room was lost.');
+          }
         }
       } catch {
         // Ignore malformed frame
@@ -180,13 +185,19 @@ export function useSyncplay({
     ws.onerror = () => {
       setConnecting(false);
       setConnected(false);
-      notify('Syncplay Bridge Error', 'WebSocket bridge disconnected', 'warning');
+      if (!intentionalCloseRef.current) {
+        setConnectionError('Could not connect to the room.');
+        notify('Syncplay disconnected', 'Could not connect to the room.', 'warning');
+      }
     };
 
     ws.onclose = () => {
       setConnecting(false);
       setConnected(false);
       setPeers([]);
+      if (!intentionalCloseRef.current && hadConnectedRef.current) {
+        setConnectionError('Connection to the room was lost.');
+      }
     };
   }, [
     connected,
@@ -230,6 +241,7 @@ export function useSyncplay({
   return {
     connected,
     connecting,
+    connectionError,
     isReady,
     peers,
     messages,
