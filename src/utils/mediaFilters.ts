@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 import { summarizeDownloads } from './downloads';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
@@ -64,6 +64,20 @@ export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]):
       return diff !== 0 ? diff : b.rating - a.rating;
     })
     .slice(0, 6);
+}
+
+export function getContinueWatching(libraryItems: MediaItem[], limit = 3): MediaItem[] {
+  return libraryItems
+    .filter((i) => i.libraryStatus === 'ready' && Boolean(i.resumeMinutes))
+    .slice(0, limit);
+}
+
+export function getComingSoon(
+  schedule: ScheduleEvent[],
+  category: CategoryTab,
+  limit = 4
+): ScheduleEvent[] {
+  return schedule.filter((s) => s.category === category).slice(0, limit);
 }
 
 export function getRelatedMedia(item: MediaItem, allItems: MediaItem[], limit = 6): MediaItem[] {

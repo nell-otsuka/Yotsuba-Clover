@@ -5,6 +5,8 @@ import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
   extractTopGenres,
   filterAndSortLibrary,
+  getComingSoon,
+  getContinueWatching,
   getHeroSlides,
   getLibraryItems,
   LibrarySortMode,
@@ -73,17 +75,13 @@ export function CategoryHome({
     [libraryItems]
   );
 
-  const continueWatching = useMemo(() => {
-    const inCat = libraryItems.filter((i) => i.libraryStatus === 'ready' && i.resumeMinutes);
-    return inCat.length > 0
-      ? inCat
-      : allItems.filter((i) => i.libraryStatus === 'ready' && i.resumeMinutes).slice(0, 3);
-  }, [libraryItems, allItems]);
-
-  const upcomingSchedule = useMemo(() => {
-    const catSched = schedule.filter((s) => s.category === category);
-    return (catSched.length > 0 ? catSched : schedule).slice(0, 4);
-  }, [schedule, category]);
+  const continueWatching = useMemo(() => getContinueWatching(libraryItems), [libraryItems]);
+  const upcomingSchedule = useMemo(
+    () => getComingSoon(schedule, category),
+    [schedule, category]
+  );
+  const hasSidebar = continueWatching.length > 0 || upcomingSchedule.length > 0;
+  const isCollectionEmpty = libraryItems.length === 0;
 
   const handlePrevHero = useCallback(() => {
     setHeroIndex((idx) => (idx - 1 + heroSlides.length) % Math.max(1, heroSlides.length));
@@ -108,70 +106,92 @@ export function CategoryHome({
         onOpenReleases={onOpenReleases}
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_300px]">
+      <div
+        className={`grid grid-cols-1 gap-6 ${hasSidebar ? 'xl:grid-cols-[1fr_300px]' : ''}`}
+      >
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
-              {(
-                [
-                  { id: 'all', label: 'All', count: counts.all },
-                  { id: 'ready', label: 'Installed', count: counts.ready },
-                  { id: 'saved', label: 'Not Installed', count: counts.saved },
-                ] as { id: LibraryStatusFilter; label: string; count: number }[]
-              ).map((pill) => (
-                <button
-                  key={pill.id}
-                  onClick={() => setStatusFilter(pill.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    statusFilter === pill.id
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                  }`}
-                >
-                  <span>{pill.label}</span>
-                  <span
-                    className={`text-[10px] tabular-nums ${
-                      statusFilter === pill.id ? 'text-black/60' : 'text-zinc-600'
+          {!isCollectionEmpty && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+                {(
+                  [
+                    { id: 'all', label: 'All', count: counts.all },
+                    { id: 'ready', label: 'Installed', count: counts.ready },
+                    { id: 'saved', label: 'Not Installed', count: counts.saved },
+                  ] as { id: LibraryStatusFilter; label: string; count: number }[]
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    onClick={() => setStatusFilter(pill.id)}
+                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      statusFilter === pill.id
+                        ? 'bg-accent text-accent-fg'
+                        : 'text-zinc-400 hover:text-zinc-100'
                     }`}
                   >
-                    {pill.count}
-                  </span>
-                </button>
-              ))}
-            </div>
+                    <span>{pill.label}</span>
+                    <span
+                      className={`text-[10px] tabular-nums ${
+                        statusFilter === pill.id ? 'text-black/60' : 'text-zinc-600'
+                      }`}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              {genres.length > 1 && (
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                {genres.length > 1 && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-zinc-500">Genre</span>
+                    <SelectMenu
+                      ariaLabel="Filter by genre"
+                      value={selectedGenre}
+                      options={genres.map((g) => ({ value: g, label: g }))}
+                      onChange={setSelectedGenre}
+                    />
+                  </div>
+                )}
+
                 <div className="flex items-center gap-2">
-                  <span className="text-zinc-500">Genre</span>
-                  <SelectMenu
-                    ariaLabel="Filter by genre"
-                    value={selectedGenre}
-                    options={genres.map((g) => ({ value: g, label: g }))}
-                    onChange={setSelectedGenre}
+                  <span className="text-zinc-500">Sort</span>
+                  <SelectMenu<LibrarySortMode>
+                    ariaLabel="Sort library"
+                    value={sortMode}
+                    options={[
+                      { value: 'recent', label: 'Library Priority' },
+                      { value: 'rating', label: 'Top Rated' },
+                      { value: 'year', label: 'Newest Year' },
+                      { value: 'title', label: 'A - Z' },
+                    ]}
+                    onChange={setSortMode}
                   />
                 </div>
-              )}
-
-              <div className="flex items-center gap-2">
-                <span className="text-zinc-500">Sort</span>
-                <SelectMenu<LibrarySortMode>
-                  ariaLabel="Sort library"
-                  value={sortMode}
-                  options={[
-                    { value: 'recent', label: 'Library Priority' },
-                    { value: 'rating', label: 'Top Rated' },
-                    { value: 'year', label: 'Newest Year' },
-                    { value: 'title', label: 'A - Z' },
-                  ]}
-                  onChange={setSortMode}
-                />
               </div>
             </div>
-          </div>
+          )}
 
-          {filteredItems.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5">
+          {isCollectionEmpty ? (
+            <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+              <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
+              {canViewAdmin && (
+                <div className="mt-4">
+                  <button
+                    onClick={onGoToDiscover}
+                    className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    Open Discover
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : filteredItems.length > 0 ? (
+            <div
+              className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
+                hasSidebar ? '2xl:grid-cols-5' : 'lg:grid-cols-5 2xl:grid-cols-6'
+              }`}
+            >
               {filteredItems.map((item) => (
                 <PosterCard
                   key={item.id}
@@ -185,42 +205,40 @@ export function CategoryHome({
           ) : (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
               <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
-              <div className="mt-4 flex items-center gap-2">
+              <div className="mt-4">
                 <button
                   onClick={() => {
                     setSelectedGenre('All');
                     setStatusFilter('all');
                   }}
-                  className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200"
+                  className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
                 >
                   Reset Filters
                 </button>
-                {canViewAdmin && (
-                  <button
-                    onClick={onGoToDiscover}
-                    className="bg-accent text-accent-fg rounded-xl px-3.5 py-1.5 text-xs font-semibold"
-                  >
-                    Open Discover
-                  </button>
-                )}
               </div>
             </div>
           )}
         </div>
 
-        <aside className="flex flex-col gap-5">
-          <ContinueWatchingCard
-            items={continueWatching}
-            onOpen={onOpenItem}
-            onResume={onWatchItem}
-          />
-          <ComingSoonCard
-            events={upcomingSchedule}
-            allItems={allItems}
-            onOpenItem={onOpenItem}
-            onGoToSchedule={onGoToSchedule}
-          />
-        </aside>
+        {hasSidebar && (
+          <aside className="flex flex-col gap-5">
+            {continueWatching.length > 0 && (
+              <ContinueWatchingCard
+                items={continueWatching}
+                onOpen={onOpenItem}
+                onResume={onWatchItem}
+              />
+            )}
+            {upcomingSchedule.length > 0 && (
+              <ComingSoonCard
+                events={upcomingSchedule}
+                allItems={allItems}
+                onOpenItem={onOpenItem}
+                onGoToSchedule={onGoToSchedule}
+              />
+            )}
+          </aside>
+        )}
       </div>
     </div>
   );
