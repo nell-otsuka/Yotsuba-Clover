@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   extractTopGenres,
   filterAndSortLibrary,
+  getComingSoon,
+  getContinueWatching,
   getHeroSlides,
   getLibraryItems,
   getRelatedMedia,
 } from '../mediaFilters';
+import { ScheduleEvent } from '../../types';
 import { createDownload, createItem } from './fixtures';
 
 const installed = createItem({ tmdbId: 1, title: 'B', rating: 7 });
@@ -41,5 +44,42 @@ describe('media filtering utilities', () => {
     const related = getRelatedMedia(installed, all, 2);
     expect(related).toHaveLength(2);
     expect(related).not.toContain(installed);
+  });
+
+  it('keeps Continue Watching strictly within the current collection', () => {
+    const watching = createItem({ tmdbId: 10, category: 'anime', resumeMinutes: 14 });
+    expect(getContinueWatching([installed, watching, saved])).toEqual([watching]);
+    expect(getContinueWatching([installed, saved])).toEqual([]);
+  });
+
+  it('keeps Coming Soon strictly within the current collection', () => {
+    const events: ScheduleEvent[] = [
+      {
+        id: 'e1',
+        mediaId: 'm1',
+        title: 'Anime Ep',
+        category: 'anime',
+        subtitle: 'S1 E2',
+        airDate: '2026-12-20T00:00:00Z',
+        countdown: 'In 2d',
+        poster: '',
+        monitored: true,
+        source: 'sonarr',
+      },
+      {
+        id: 'e2',
+        mediaId: 'm2',
+        title: 'Movie Release',
+        category: 'movies',
+        subtitle: 'Cinema',
+        airDate: '2026-12-22T00:00:00Z',
+        countdown: 'In 4d',
+        poster: '',
+        monitored: true,
+        source: 'radarr',
+      },
+    ];
+    expect(getComingSoon(events, 'anime').map((e) => e.id)).toEqual(['e1']);
+    expect(getComingSoon(events, 'tv')).toEqual([]);
   });
 });

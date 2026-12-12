@@ -9,6 +9,8 @@ interface ContinueWatchingCardProps {
 }
 
 export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchingCardProps) {
+  if (items.length === 0) return null;
+
   return (
     <div className="glass-panel rounded-2xl p-4">
       <div className="mb-3 flex items-center justify-between">
