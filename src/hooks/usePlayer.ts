@@ -24,6 +24,7 @@ interface UsePlayerOptions {
   playerRef: RefObject<HTMLDivElement | null>;
   onKeyboardSeek?: (sec: number) => void;
   onKeyboardTogglePlay?: () => void;
+  onBeforeEscape?: () => boolean;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -43,6 +44,7 @@ export function usePlayer({
   playerRef,
   onKeyboardSeek,
   onKeyboardTogglePlay,
+  onBeforeEscape,
 }: UsePlayerOptions) {
   const defaultSub =
     currentUser.preferredSubs === 'off'
@@ -74,6 +76,8 @@ export function usePlayer({
   speedLockedRef.current = speedLocked;
   const togglePlayCbRef = useRef(onKeyboardTogglePlay);
   togglePlayCbRef.current = onKeyboardTogglePlay;
+  const beforeEscapeRef = useRef(onBeforeEscape);
+  beforeEscapeRef.current = onBeforeEscape;
 
   // Persist volume & muted state across episodes, titles, and reloads
   useEffect(() => {
@@ -179,6 +183,11 @@ export function usePlayer({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && beforeEscapeRef.current?.()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (isEditableTarget(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();

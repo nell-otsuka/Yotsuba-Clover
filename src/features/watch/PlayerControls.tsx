@@ -1,6 +1,7 @@
 import { RefObject, useEffect, useRef } from 'react';
 import {
   Maximize,
+  MessageSquare,
   Minimize,
   PanelRightClose,
   PanelRightOpen,
@@ -44,6 +45,10 @@ interface PlayerControlsProps {
   theaterMode: boolean;
   canToggleTheater?: boolean;
   isFullscreen: boolean;
+  showFullscreenChat?: boolean;
+  fullscreenChatOpen?: boolean;
+  hasUnreadChat?: boolean;
+  onToggleFullscreenChat?: () => void;
   openMenu: PlayerPopoverId;
   onToggleMenu: (id: PlayerPopoverId) => void;
   onTogglePlay: () => void;
@@ -89,6 +94,10 @@ export function PlayerControls({
   theaterMode,
   canToggleTheater = true,
   isFullscreen,
+  showFullscreenChat = false,
+  fullscreenChatOpen = false,
+  hasUnreadChat = false,
+  onToggleFullscreenChat,
   openMenu,
   onToggleMenu,
   onTogglePlay,
@@ -258,6 +267,25 @@ export function PlayerControls({
             onToggleAutoNext={onToggleAutoNext}
             onFetchSubtitles={onFetchSubtitles}
           />
+
+          {showFullscreenChat && onToggleFullscreenChat && (
+            <button
+              type="button"
+              onClick={onToggleFullscreenChat}
+              title={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
+              aria-label={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
+              className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                fullscreenChatOpen
+                  ? 'bg-white/20 text-white'
+                  : 'text-zinc-200 hover:bg-white/15 hover:text-white'
+              }`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              {hasUnreadChat && !fullscreenChatOpen && (
+                <span className="bg-accent absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-black/80" />
+              )}
+            </button>
+          )}
 
           {canToggleTheater && !isFullscreen && (
             <button
