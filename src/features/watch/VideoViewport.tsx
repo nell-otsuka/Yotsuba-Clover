@@ -69,6 +69,8 @@ export function VideoViewport({
   const trackElRef = useRef<HTMLTrackElement | null>(null);
   const clickTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(0);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const resumeAppliedRef = useRef(false);
   const [buffering, setBuffering] = useState(false);
   const [forceHls, setForceHls] = useState(false);
@@ -275,7 +277,7 @@ export function VideoViewport({
     lastTimeRef.current = seekRequest.sec;
   }, [seekRequest, playbackInfo]);
 
-  // Periodic Jellyfin progress sync (every 8s + on unmount)
+  // Periodic Jellyfin progress sync (every 8s + on unmount / item switch)
   useEffect(() => {
     if (!playbackInfo) return;
     const report = (stopped = false) => {
@@ -284,21 +286,21 @@ export function VideoViewport({
           itemId: playbackInfo.itemId,
           mediaSourceId: playbackInfo.mediaSourceId,
           positionSec: lastTimeRef.current,
-          isPaused: !isPlaying,
+          isPaused: !isPlayingRef.current,
           stopped,
         })
         .catch(() => {});
     };
 
     const interval = setInterval(() => {
-      if (isPlaying && lastTimeRef.current > 1) report(false);
+      if (isPlayingRef.current && lastTimeRef.current > 1) report(false);
     }, 8000);
 
     return () => {
       clearInterval(interval);
       if (lastTimeRef.current > 1) report(true);
     };
-  }, [playbackInfo, isPlaying]);
+  }, [playbackInfo]);
 
   if (!playbackInfo) {
     return (

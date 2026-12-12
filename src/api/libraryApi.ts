@@ -6,6 +6,9 @@ export interface ItemDetailResponse {
   seasonsCount?: number;
   episodesCount?: number;
   sizeGB?: number;
+  resumeMinutes?: number;
+  resumeSeason?: number;
+  resumeEpisode?: number;
 }
 
 export interface TmdbDetailResponse {
