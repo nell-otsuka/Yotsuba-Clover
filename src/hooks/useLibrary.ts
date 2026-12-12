@@ -3,6 +3,7 @@ import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
 import { MediaItem, ScheduleEvent, UserAccount } from '../types';
+import { applyWatchProgress, WatchProgressUpdate } from '../utils/watchProgress';
 import { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
@@ -145,6 +146,13 @@ export function useLibrary({
               ? mergedEpisodes.length
               : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
+          ...(jfDetail
+            ? {
+                resumeMinutes: jfDetail.resumeMinutes,
+                resumeSeason: jfDetail.resumeSeason,
+                resumeEpisode: jfDetail.resumeEpisode,
+              }
+            : {}),
           releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
           studio:
             tmdbDetail?.studio &&
@@ -278,6 +286,13 @@ export function useLibrary({
     }
   };
 
+  const recordWatchProgress = useCallback(
+    (item: MediaItem, update: WatchProgressUpdate) => {
+      patchItem(item, applyWatchProgress(item, update));
+    },
+    [patchItem]
+  );
+
   const toggleScheduleMonitor = (eventId: string) => {
     setSchedule((prev) =>
       prev.map((ev) => (ev.id === eventId ? { ...ev, monitored: !ev.monitored } : ev))
@@ -290,6 +305,7 @@ export function useLibrary({
     refreshLibrary,
     refreshSchedule,
     loadItemDetail,
+    recordWatchProgress,
     deleteSeason,
     deleteTitle,
     fetchSubtitles,

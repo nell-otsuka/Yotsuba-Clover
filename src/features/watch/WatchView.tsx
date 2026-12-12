@@ -27,6 +27,7 @@ import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
@@ -40,10 +41,21 @@ interface WatchViewProps {
   initialSeason?: number;
   initialEpisode?: number;
   onBackToDetail: () => void;
+  onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   hasExternalPlayers: boolean;
-  onLaunchExternalMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onLaunchExternalSyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onLaunchExternalMpv: (
+    item: MediaItem,
+    epNumber?: number,
+    seasonNumber?: number,
+    startSec?: number
+  ) => void;
+  onLaunchExternalSyncplay: (
+    item: MediaItem,
+    epNumber?: number,
+    seasonNumber?: number,
+    startSec?: number
+  ) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onNotify: NotifyFn;
 }
@@ -54,6 +66,7 @@ export function WatchView({
   initialSeason,
   initialEpisode,
   onBackToDetail,
+  onWatchProgress,
   onDownloadSeason,
   hasExternalPlayers,
   onLaunchExternalMpv,
@@ -97,6 +110,16 @@ export function WatchView({
   const hideControlsTimerRef = useRef<number | null>(null);
   const autoSkippedRef = useRef(false);
   const scrobbledKeyRef = useRef<string | null>(null);
+  const progressDirtyRef = useRef(false);
+  const latestProgressRef = useRef<{
+    item: MediaItem;
+    positionSec: number;
+    durationSec: number;
+    seasonNumber?: number;
+    episodeNumber?: number;
+  }>({ item, positionSec: 0, durationSec: 0 });
+  const onWatchProgressRef = useRef(onWatchProgress);
+  onWatchProgressRef.current = onWatchProgress;
 
   useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
 
@@ -175,6 +198,7 @@ export function WatchView({
     : 0;
 
   const triggerSeek = useCallback((sec: number) => {
+    progressDirtyRef.current = true;
     setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1 }));
   }, []);
 
@@ -187,6 +211,28 @@ export function WatchView({
     playerRef,
     onKeyboardSeek: triggerSeek,
   });
+
+  latestProgressRef.current = {
+    item,
+    positionSec: player.currentTime,
+    durationSec,
+    seasonNumber: currentEpisode ? playingSeason : undefined,
+    episodeNumber: currentEpisode?.number,
+  };
+
+  // Flush the latest watch position into the library state whenever the player closes
+  useEffect(() => {
+    return () => {
+      if (!progressDirtyRef.current) return;
+      const snap = latestProgressRef.current;
+      onWatchProgressRef.current(snap.item, {
+        positionSec: snap.positionSec,
+        durationSec: snap.durationSec,
+        seasonNumber: snap.seasonNumber,
+        episodeNumber: snap.episodeNumber,
+      });
+    };
+  }, []);
 
   const syncFileName = currentEpisode
     ? `${item.title} - ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
@@ -314,6 +360,7 @@ export function WatchView({
 
   const handleSeek = useCallback(
     (sec: number) => {
+      progressDirtyRef.current = true;
       player.setCurrentTime(sec);
       triggerSeek(sec);
       if (sync.connected) {
@@ -333,6 +380,16 @@ export function WatchView({
 
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
+      if (progressDirtyRef.current) {
+        const snap = latestProgressRef.current;
+        onWatchProgressRef.current(snap.item, {
+          positionSec: snap.positionSec,
+          durationSec: snap.durationSec,
+          seasonNumber: snap.seasonNumber,
+          episodeNumber: snap.episodeNumber,
+        });
+        progressDirtyRef.current = false;
+      }
       setPlayingSeason(nextSeason);
       setBrowsingSeason(nextSeason);
       setEpNum(nextEp);
@@ -476,7 +533,13 @@ export function WatchView({
             >
               <button
                 onClick={() => {
-                  onLaunchExternalMpv(item, currentEpisode?.number, playingSeason);
+                  player.setIsPlaying(false);
+                  onLaunchExternalMpv(
+                    item,
+                    currentEpisode?.number,
+                    playingSeason,
+                    player.currentTime
+                  );
                   setOpenMenu(null);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
@@ -487,7 +550,13 @@ export function WatchView({
               {currentUser.syncplayEnabled && (
                 <button
                   onClick={() => {
-                    onLaunchExternalSyncplay(item, currentEpisode?.number, playingSeason);
+                    player.setIsPlaying(false);
+                    onLaunchExternalSyncplay(
+                      item,
+                      currentEpisode?.number,
+                      playingSeason,
+                      player.currentTime
+                    );
                     setOpenMenu(null);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
@@ -545,11 +614,21 @@ export function WatchView({
               seekRequest={seekRequest}
               onTogglePlay={handleTogglePlay}
               onToggleFullscreen={player.toggleFullscreen}
-              onTimeUpdate={player.setCurrentTime}
+              onTimeUpdate={(sec) => {
+                progressDirtyRef.current = true;
+                player.setCurrentTime(sec);
+              }}
               onDurationChange={setLiveDurationSec}
               onBufferedChange={setBufferedPct}
               onPlayingStateChange={player.setIsPlaying}
               onEnded={() => {
+                progressDirtyRef.current = false;
+                onWatchProgressRef.current(item, {
+                  positionSec: durationSec,
+                  durationSec,
+                  seasonNumber: currentEpisode ? playingSeason : undefined,
+                  episodeNumber: currentEpisode?.number,
+                });
                 if (player.autoNext && nextEpObj) {
                   selectEpisode(nextEpObj.number, nextEpObj.season || 1);
                 } else {

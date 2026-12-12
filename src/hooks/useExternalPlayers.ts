@@ -49,7 +49,8 @@ export function useExternalPlayers(
     player: ExternalPlayer,
     item: MediaItem,
     epNumber?: number,
-    seasonNumber?: number
+    seasonNumber?: number,
+    startSecOverride?: number
   ) => {
     if (!currentUser || !players) return;
     const label = PLAYER_LABELS[player];
@@ -72,13 +73,20 @@ export function useExternalPlayers(
     const isResumePoint =
       !epNumber || (epNumber === item.resumeEpisode && season === (item.resumeSeason || 1));
 
+    const startSec =
+      startSecOverride !== undefined
+        ? Math.max(0, Math.floor(startSecOverride))
+        : isResumePoint
+        ? Math.floor((item.resumeMinutes || 0) * 60)
+        : 0;
+
     try {
       const { streamPath } = await playbackApi.getNativeSource(playableId);
       await launchExternalPlayer({
         player,
         streamPath,
         title,
-        startSec: isResumePoint ? Math.floor((item.resumeMinutes || 0) * 60) : 0,
+        startSec,
         room:
           player === 'syncplay'
             ? {
@@ -97,9 +105,17 @@ export function useExternalPlayers(
   return {
     players,
     choose,
-    launchMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) =>
-      void launch('mpv', item, epNumber, seasonNumber),
-    launchSyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) =>
-      void launch('syncplay', item, epNumber, seasonNumber),
+    launchMpv: (
+      item: MediaItem,
+      epNumber?: number,
+      seasonNumber?: number,
+      startSec?: number
+    ) => void launch('mpv', item, epNumber, seasonNumber, startSec),
+    launchSyncplay: (
+      item: MediaItem,
+      epNumber?: number,
+      seasonNumber?: number,
+      startSec?: number
+    ) => void launch('syncplay', item, epNumber, seasonNumber, startSec),
   };
 }

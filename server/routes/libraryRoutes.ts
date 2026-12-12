@@ -224,12 +224,26 @@ export function createLibraryRoutes({
     try {
       const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
       if (jfItem.Type !== 'Series') {
-        res.json({ episodes: [], sizeGB: jfItem.MediaSources?.[0]?.Size ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1)) : undefined });
+        const posTicks = jfItem.UserData?.PlaybackPositionTicks || 0;
+        const resumeMinutes =
+          !jfItem.UserData?.Played && posTicks > 0
+            ? Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE))
+            : undefined;
+        res.json({
+          episodes: [],
+          sizeGB: jfItem.MediaSources?.[0]?.Size
+            ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1))
+            : undefined,
+          resumeMinutes,
+        });
         return;
       }
 
       const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
       let totalBytes = 0;
+      let resumeMinutes: number | undefined;
+      let resumeSeason: number | undefined;
+      let resumeEpisode: number | undefined;
 
       const episodes = eps.map((ep) => {
         const src = ep.MediaSources?.[0];
@@ -242,6 +256,11 @@ export function createLibraryRoutes({
           !ep.UserData?.Played && ep.RunTimeTicks && posTicks > 0
             ? Math.min(95, Math.round((posTicks / ep.RunTimeTicks) * 100))
             : undefined;
+        if (progressPct !== undefined) {
+          resumeMinutes = Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE));
+          resumeSeason = ep.ParentIndexNumber || 1;
+          resumeEpisode = ep.IndexNumber || 1;
+        }
         const hasSub = src?.MediaStreams?.some((s) => s.Type === 'Subtitle');
         const subCodec = src?.MediaStreams?.find((s) => s.Type === 'Subtitle')?.Codec;
 
@@ -268,6 +287,9 @@ export function createLibraryRoutes({
         seasonsCount: Math.max(1, seasonSet.size),
         episodesCount: episodes.length,
         sizeGB: totalBytes > 0 ? Number((totalBytes / 1024 ** 3).toFixed(1)) : undefined,
+        resumeMinutes,
+        resumeSeason,
+        resumeEpisode,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load item detail';

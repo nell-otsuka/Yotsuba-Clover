@@ -363,6 +363,10 @@ export default function App() {
                 initialSeason={watching?.seasonNumber}
                 initialEpisode={watching?.epNumber}
                 onBackToDetail={() => setWatching(null)}
+                onWatchProgress={(it, update) => {
+                  library.recordWatchProgress(it, update);
+                  window.setTimeout(() => void library.refreshLibrary(), 600);
+                }}
                 onDownloadSeason={downloadSeason}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}
