@@ -30,11 +30,12 @@ export class UserProfileStore {
   }
 
   getPrefs(userId: string): UserProfilePrefs {
-    const existing = this.cache[userId];
+    const raw = this.cache[userId] as (Partial<UserProfilePrefs> & Record<string, unknown>) | undefined;
+    const existing = raw ? { ...raw } : undefined;
+    if (existing) delete existing.defaultTab;
     const base: UserProfilePrefs = {
       accent: 'white',
       detailBackdrop: true,
-      defaultTab: 'anime',
       defaultPlayer: 'web',
       preferredSubs: 'always-en',
       autoPlay: true,
@@ -94,7 +95,6 @@ export class UserProfileStore {
       avatarUrl,
       accent: prefs.accent,
       detailBackdrop: prefs.detailBackdrop,
-      defaultTab: prefs.defaultTab,
       defaultPlayer: prefs.defaultPlayer,
       preferredSubs: prefs.preferredSubs,
       autoPlay: prefs.autoPlay,

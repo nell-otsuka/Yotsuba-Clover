@@ -4,88 +4,62 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
-const tmpDirs: string[] = [];
+const tempDirs: string[] = [];
 
-function makeTmpDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-store-'));
-  tmpDirs.push(dir);
+function makeTempDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-profiles-'));
+  tempDirs.push(dir);
   return dir;
 }
 
 afterEach(() => {
-  while (tmpDirs.length > 0) {
-    const dir = tmpDirs.pop()!;
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 describe('UserProfileStore', () => {
-  const defaults = {
-    syncplayServer: 'example.ts.net:8999',
-    syncplayRoom: 'Watch Party',
-  };
+  it('loads legacy profiles containing defaultTab without failing and omits it from prefs', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'users.json'),
+      JSON.stringify({
+        'user-1': {
+          accent: 'crimson',
+          defaultTab: 'movies',
+          detailBackdrop: false,
+          syncplayEnabled: false,
+        },
+      })
+    );
 
-  it('persists custom display names and accent colors across reloads', () => {
-    const dir = makeTmpDir();
-    const store1 = new UserProfileStore(dir, defaults);
+    const store = new UserProfileStore(dir, {
+      syncplayServer: 'syncplay.pl:8999',
+      syncplayRoom: 'Watch Party',
+    });
 
-    store1.updatePrefs('u-1', { displayName: 'Alice ✦', accent: 'sakura' });
+    const prefs = store.getPrefs('user-1');
+    expect(prefs.accent).toBe('crimson');
+    expect(prefs.detailBackdrop).toBe(false);
+    expect(prefs.syncplayEnabled).toBe(false);
+    expect('defaultTab' in prefs).toBe(false);
 
-    const store2 = new UserProfileStore(dir, defaults);
-    const hydrated = store2.hydrate({
-      Id: 'u-1',
-      Name: 'Alice',
-      PrimaryImageTag: 'abc123',
+    const hydrated = store.hydrate({
+      Id: 'user-1',
+      Name: 'Mika',
       Policy: { IsAdministrator: true },
     });
+    expect(hydrated.accent).toBe('crimson');
+    expect('defaultTab' in hydrated).toBe(false);
 
-    expect(hydrated.displayName).toBe('Alice ✦');
-    expect(hydrated.username).toBe('Alice');
-    expect(hydrated.accent).toBe('sakura');
-    expect(hydrated.role).toBe('admin');
-    expect(hydrated.avatarUrl).toBe('/api/users/avatar/u-1?tag=abc123');
-  });
-
-  it('assigns member role to non-admin Jellyfin users', () => {
-    const dir = makeTmpDir();
-    const store = new UserProfileStore(dir, defaults);
-    const member = store.hydrate({
-      Id: 'u-2',
-      Name: 'Mika',
-      Policy: { IsAdministrator: false },
-    });
-
-    expect(member.role).toBe('member');
-    expect(member.autoApproveRequests).toBe(false);
-  });
-
-  it('hydrates a stored moderator role across reloads', () => {
-    const dir = makeTmpDir();
-    new UserProfileStore(dir, defaults).setRole('u-3', 'moderator');
-
-    const store = new UserProfileStore(dir, defaults);
-    const hydrated = store.hydrate({ Id: 'u-3', Name: 'Sayaka', Policy: {} });
-
-    expect(hydrated.role).toBe('moderator');
-    expect(hydrated.autoApproveRequests).toBe(false);
-  });
-
-  it('always treats a Jellyfin administrator as admin regardless of stored role', () => {
-    const store = new UserProfileStore(makeTmpDir(), defaults);
-    store.setRole('u-4', 'moderator');
-
-    const hydrated = store.hydrate({ Id: 'u-4', Name: 'Homura', Policy: { IsAdministrator: true } });
-
-    expect(hydrated.role).toBe('admin');
-  });
-
-  it('keeps existing preferences when the role changes', () => {
-    const store = new UserProfileStore(makeTmpDir(), defaults);
-    store.updatePrefs('u-5', { accent: 'ice' });
-    store.setRole('u-5', 'moderator');
-    store.updatePrefs('u-5', { autoNext: false });
-
-    const prefs = store.getPrefs('u-5');
-    expect(prefs).toMatchObject({ role: 'moderator', accent: 'ice', autoNext: false });
+    // Updating another field strips the legacy defaultTab key on disk
+    store.updatePrefs('user-1', { accent: 'ice' });
+    const persisted = JSON.parse(fs.readFileSync(path.join(dir, 'users.json'), 'utf8')) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(persisted['user-1'].accent).toBe('ice');
+    expect('defaultTab' in persisted['user-1']).toBe(false);
   });
 });

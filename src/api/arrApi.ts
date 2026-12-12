@@ -12,9 +12,10 @@ export interface LiveSystemStatus {
 }
 
 export const discoverApi = {
-  browse: (tab: 'all' | CategoryTab, query?: string) => {
+  browse: (tab: 'all' | CategoryTab, query?: string, page?: number) => {
     const params = new URLSearchParams({ tab });
     if (query?.trim()) params.set('q', query.trim());
+    if (page && page > 1) params.set('page', String(page));
     return apiFetch<{ items: MediaItem[] }>(`/api/discover?${params.toString()}`);
   },
 };

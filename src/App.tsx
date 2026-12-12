@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { libraryApi } from './api/libraryApi';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -12,15 +13,15 @@ import { LoginScreen } from './features/auth/LoginScreen';
 import { DetailView } from './features/detail/DetailView';
 import { CategoryHome } from './features/home/CategoryHome';
 import { ScheduleView } from './features/schedule/ScheduleView';
-import type { SettingsSectionId } from './features/settings/SettingsView';
 import { useAccounts } from './hooks/useAccounts';
 import { useDownloads } from './hooks/useDownloads';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
+import { useRouter } from './hooks/useRouter';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
-import { CategoryTab, Download, MediaItem, NavTab, WatchingTarget } from './types';
+import { Download, MediaItem, NavTab } from './types';
 import {
   deleteSeasonRequest,
   deleteTitleRequest,
@@ -34,8 +35,16 @@ import {
   itemFromDownload,
 } from './utils/downloads';
 import { isMovieFormat } from './utils/format';
-import { groupEpisodesBySeason } from './utils/seasons';
 import { lazyView } from './utils/lazyView';
+import {
+  canAccessRoute,
+  DEFAULT_ROUTE,
+  parseTmdbItemId,
+  routeForTab,
+  routeToActiveTab,
+  SettingsSectionId,
+} from './utils/routes';
+import { groupEpisodesBySeason } from './utils/seasons';
 
 const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
 const SettingsView = lazyView(() =>
@@ -53,9 +62,6 @@ const SystemView = lazyView(() =>
 
 const PRELOAD_DELAY_MS = 1500;
 const LIBRARY_RELOAD_MS = [3_000, 15_000, 35_000];
-
-const isCategoryTab = (t: NavTab): t is CategoryTab =>
-  t === 'anime' || t === 'movies' || t === 'tv';
 
 export default function App() {
   const { toasts, notify, dismiss } = useToasts();
@@ -77,11 +83,11 @@ export default function App() {
     deleteUser,
   } = useAccounts(notify);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('anime');
-  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('profile');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { route, isInitialCanonical, pushRoute, replaceRoute, goBackOr, consumePendingScroll } =
+    useRouter();
+
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
-  const [watching, setWatching] = useState<WatchingTarget | null>(null);
+  const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [seasonPickerItem, setSeasonPickerItem] = useState<MediaItem | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
@@ -126,6 +132,165 @@ export default function App() {
     () => attachDownloads(library.items, downloads.downloads),
     [library.items, downloads.downloads]
   );
+  const allVisibleItems = useMemo(
+    () => addDownloadingTitles(items, downloads.downloads),
+    [items, downloads.downloads]
+  );
+
+  const routeItemId = route.kind === 'title' || route.kind === 'watch' ? route.itemId : null;
+
+  const resolvedItem = useMemo(() => {
+    if (!routeItemId) return null;
+    const tmdb = parseTmdbItemId(routeItemId);
+    const matchTmdb = (i: MediaItem) =>
+      Boolean(
+        tmdb &&
+          i.tmdbId === tmdb.tmdbId &&
+          (isMovieFormat(i.format) ? 'movie' : 'tv') === tmdb.mediaType
+      );
+    const fromLibrary =
+      items.find((i) => i.id === routeItemId || matchTmdb(i)) ||
+      allVisibleItems.find((i) => i.id === routeItemId || matchTmdb(i)) ||
+      (openedExternalItem?.id === routeItemId &&
+        items.find((i) => isSameTitle(i, openedExternalItem)));
+    if (fromLibrary) return fromLibrary;
+    return openedExternalItem?.id === routeItemId
+      ? attachDownloads([openedExternalItem], downloads.downloads)[0]
+      : null;
+  }, [routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]);
+
+  const selectedItem = route.kind === 'title' ? resolvedItem : null;
+  const watchingItem = route.kind === 'watch' ? resolvedItem : null;
+  openedItemRef.current = resolvedItem;
+
+  const activeTab = routeToActiveTab(route, resolvedItem?.category);
+
+  // Canonicalize non-canonical initial URLs once signed in (preserves shared links while signed out)
+  const canonicalizedRef = useRef(false);
+  useEffect(() => {
+    if (!currentUser || canonicalizedRef.current) return;
+    canonicalizedRef.current = true;
+    if (!canAccessRoute(route, canViewAdmin)) {
+      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+    } else if (!isInitialCanonical) {
+      replaceRoute(route);
+    }
+  }, [currentUser, canViewAdmin, route, isInitialCanonical, replaceRoute]);
+
+  // Redirect away from unauthorized routes whenever signed in
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!canAccessRoute(route, canViewAdmin)) {
+      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+    }
+  }, [currentUser, canViewAdmin, route, replaceRoute]);
+
+  const { libraryLoaded, loadItemDetail } = library;
+
+  // Hydrate detail metadata on title/watch visits and resolve direct Discover links after refresh
+  const hydratedDetailRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentUser || !routeItemId) {
+      hydratedDetailRef.current = null;
+      setResolvingTitleId(null);
+      return;
+    }
+
+    if (resolvedItem) {
+      setResolvingTitleId(null);
+      if (
+        route.kind === 'watch' &&
+        !resolvedItem.jellyfinId &&
+        resolvedItem.libraryStatus !== 'ready'
+      ) {
+        replaceRoute({ kind: 'title', itemId: resolvedItem.id }, { scrollTop: true });
+        return;
+      }
+      if (hydratedDetailRef.current !== routeItemId) {
+        hydratedDetailRef.current = routeItemId;
+        void loadItemDetail(resolvedItem);
+      }
+      return;
+    }
+
+    if (!libraryLoaded) return;
+
+    const tmdb = route.kind === 'title' && canViewAdmin ? parseTmdbItemId(routeItemId) : null;
+    if (!tmdb) {
+      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+      return;
+    }
+
+    let cancelled = false;
+    setResolvingTitleId(routeItemId);
+    libraryApi
+      .getTmdbDetail(tmdb.mediaType, tmdb.tmdbId)
+      .then((detail) => {
+        if (cancelled) return;
+        const hydrated: MediaItem = {
+          id: routeItemId,
+          tmdbId: tmdb.tmdbId,
+          category: detail.category,
+          format: detail.format,
+          title: detail.title,
+          year: detail.year,
+          rating: detail.rating,
+          poster: detail.poster,
+          backdrop: detail.backdrop || detail.poster,
+          overview: detail.overview || 'No synopsis available.',
+          genres: detail.genres.length > 0 ? detail.genres : ['General'],
+          runtimeMin: detail.runtimeMin || 0,
+          seasonsCount: detail.seasonsCount,
+          episodesCount: detail.episodesCount,
+          releaseStatus: detail.releaseStatus,
+          studio: detail.studio || 'Unknown',
+          libraryStatus: 'discover',
+          inWatchlist: false,
+          cast: detail.cast,
+          episodes: detail.episodes,
+        };
+        hydratedDetailRef.current = routeItemId;
+        setOpenedExternalItem(hydrated);
+      })
+      .catch(() => {
+        if (!cancelled) replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingTitleId(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentUser,
+    canViewAdmin,
+    route.kind,
+    routeItemId,
+    resolvedItem,
+    libraryLoaded,
+    loadItemDetail,
+    replaceRoute,
+  ]);
+
+  // Restore exact scroll position after Browser Back/Forward or Back from a title
+  const readyForScroll =
+    route.kind === 'collection'
+      ? library.libraryLoaded
+      : route.kind === 'title'
+      ? Boolean(selectedItem)
+      : route.kind === 'watch'
+      ? Boolean(watchingItem)
+      : true;
+  useEffect(() => {
+    if (!currentUser || !readyForScroll) return;
+    const savedY = consumePendingScroll();
+    if (savedY === null) return;
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo(0, savedY);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [currentUser, route, readyForScroll, consumePendingScroll]);
 
   // Global keyboard shortcuts (Ctrl+K, Escape)
   useEffect(() => {
@@ -138,16 +303,22 @@ export default function App() {
         else if (searchOpen) setSearchOpen(false);
         else if (seasonPickerItem) setSeasonPickerItem(null);
         else if (releaseRequest) setReleaseRequest(null);
-        else if (watching) setWatching(null);
-        else if (selectedId) {
-          setSelectedId(null);
-          setOpenedExternalItem(null);
-        }
+        else if (watchingItem) pushRoute({ kind: 'title', itemId: watchingItem.id });
+        else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmRequest, searchOpen, seasonPickerItem, releaseRequest, watching, selectedId]);
+  }, [
+    confirmRequest,
+    searchOpen,
+    seasonPickerItem,
+    releaseRequest,
+    watchingItem,
+    selectedItem,
+    pushRoute,
+    goBackOr,
+  ]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
   const signedIn = Boolean(currentUser);
@@ -162,55 +333,23 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [signedIn, canViewAdmin]);
 
-  // Leave admin tabs when the signed-in role cannot view them
-  useEffect(() => {
-    if (
-      currentUser &&
-      !canViewAdmin &&
-      (activeTab === 'discover' || activeTab === 'downloads' || activeTab === 'system')
-    ) {
-      setActiveTab(currentUser.defaultTab);
-    }
-  }, [currentUser, canViewAdmin, activeTab]);
-
-  const selectedItem = useMemo(() => {
-    if (!selectedId) return null;
-    const fromLibrary =
-      items.find((i) => i.id === selectedId) ||
-      (openedExternalItem && items.find((i) => isSameTitle(i, openedExternalItem)));
-    if (fromLibrary) return fromLibrary;
-    return openedExternalItem?.id === selectedId
-      ? attachDownloads([openedExternalItem], downloads.downloads)[0]
-      : null;
-  }, [items, downloads.downloads, selectedId, openedExternalItem]);
-  openedItemRef.current = selectedItem;
-
-  const watchingItem = useMemo(
-    () => (watching ? items.find((i) => i.id === watching.itemId) || null : null),
-    [items, watching]
-  );
-
   const openTab = (tab: NavTab) => {
-    setActiveTab(tab);
-    setSelectedId(null);
     setOpenedExternalItem(null);
-    setWatching(null);
-    window.scrollTo(0, 0);
+    pushRoute(routeForTab(tab));
   };
 
-  const openSettingsAt = (sec: SettingsSectionId) => {
-    setSettingsSection(sec);
-    openTab('settings');
+  const openSettingsAt = (section: SettingsSectionId) => {
+    setOpenedExternalItem(null);
+    pushRoute({ kind: 'settings', section });
   };
 
   const external = useExternalPlayers(notify, currentUser, () => openSettingsAt('playback'));
 
   const openItem = (item: MediaItem) => {
-    setWatching(null);
-    setSelectedId(item.id);
     setOpenedExternalItem(item);
+    hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
-    window.scrollTo(0, 0);
+    pushRoute({ kind: 'title', itemId: item.id });
   };
 
   const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
@@ -218,14 +357,12 @@ export default function App() {
       external.launchMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
       return;
     }
-    setSelectedId(item.id);
+    hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
-    setWatching({
-      itemId: item.id,
-      epNumber: epNumber || item.resumeEpisode,
-      seasonNumber: seasonNumber || item.resumeSeason || 1,
-    });
-    window.scrollTo(0, 0);
+    const isMovie = isMovieFormat(item.format);
+    const episode = isMovie ? undefined : epNumber || item.resumeEpisode;
+    const season = isMovie ? undefined : seasonNumber || item.resumeSeason || (episode ? 1 : undefined);
+    pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 
   /** The same item with its episodes, or null when nobody knows them. */
@@ -282,9 +419,10 @@ export default function App() {
     const visible = canViewAdmin
       ? items
       : items.filter((i) => i.libraryStatus !== 'discover');
-    const pool = isCategoryTab(activeTab)
-      ? visible.filter((i) => i.category === activeTab)
-      : visible;
+    const pool =
+      route.kind === 'collection'
+        ? visible.filter((i) => i.category === route.category)
+        : visible;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       openItem(pick);
@@ -292,11 +430,8 @@ export default function App() {
   };
 
   const handleLogin = async (username: string, password: string) => {
-    const acc = await login(username, password);
-    setSelectedId(null);
-    setWatching(null);
-    setActiveTab(acc.defaultTab);
-    return acc;
+    canonicalizedRef.current = false;
+    return login(username, password);
   };
 
   if (authLoading) {
@@ -310,6 +445,11 @@ export default function App() {
   if (!currentUser) {
     return <LoginScreen onLogin={handleLogin} />;
   }
+
+  const waitingForRouteItem =
+    Boolean(routeItemId) &&
+    !resolvedItem &&
+    (!library.libraryLoaded || resolvingTitleId === routeItemId);
 
   const detailBackdropUrl =
     !watchingItem && selectedItem && currentUser.detailBackdrop ? selectedItem.backdrop : null;
@@ -349,20 +489,30 @@ export default function App() {
           onOpenProfileSettings={() => openSettingsAt('profile')}
           onSignOut={() => {
             void signOut();
-            setSelectedId(null);
-            setWatching(null);
+            setOpenedExternalItem(null);
+            replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
           }}
         />
 
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-5 pt-6 sm:px-7">
-          <ViewBoundary viewKey={watchingItem ? 'watch' : selectedItem ? 'detail' : activeTab}>
-            {watchingItem ? (
+          <ViewBoundary viewKey={route.kind === 'collection' ? route.category : route.kind}>
+            {waitingForRouteItem ? (
+              <div className="flex min-h-[50vh] items-center justify-center text-zinc-400">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : route.kind === 'watch' && watchingItem ? (
               <WatchView
                 item={watchingItem}
                 currentUser={currentUser}
-                initialSeason={watching?.seasonNumber}
-                initialEpisode={watching?.epNumber}
-                onBackToDetail={() => setWatching(null)}
+                initialSeason={route.season}
+                initialEpisode={route.episode}
+                onEpisodeChange={(season, episode) =>
+                  replaceRoute(
+                    { kind: 'watch', itemId: watchingItem.id, season, episode },
+                    { scrollTop: false }
+                  )
+                }
+                onBackToDetail={() => pushRoute({ kind: 'title', itemId: watchingItem.id })}
                 onWatchProgress={(it, update) => {
                   library.recordWatchProgress(it, update);
                   window.setTimeout(() => void library.refreshLibrary(), 600);
@@ -374,7 +524,7 @@ export default function App() {
                 onFetchSubtitles={library.fetchSubtitles}
                 onNotify={notify}
               />
-            ) : selectedItem ? (
+            ) : route.kind === 'title' && selectedItem ? (
               <DetailView
                 item={selectedItem}
                 allItems={items}
@@ -382,10 +532,7 @@ export default function App() {
                 canViewAdmin={canViewAdmin}
                 downloadActions={downloadActions}
                 syncplayEnabled={currentUser.syncplayEnabled}
-                onBack={() => {
-                  setSelectedId(null);
-                  setOpenedExternalItem(null);
-                }}
+                onBack={() => goBackOr(routeForTab(selectedItem.category))}
                 onOpenItem={openItem}
                 onWatchNow={watchItem}
                 hasExternalPlayers={Boolean(external.players)}
@@ -399,15 +546,17 @@ export default function App() {
                 onFetchSubtitles={library.fetchSubtitles}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
-            ) : isCategoryTab(activeTab) ? (
+            ) : route.kind === 'collection' ? (
               <CategoryHome
-                category={activeTab}
+                category={route.category}
+                query={route.query}
+                onQueryChange={(query) =>
+                  replaceRoute({ kind: 'collection', category: route.category, query })
+                }
                 bannerRotationSec={general.settings.bannerRotationSec}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
-                items={addDownloadingTitles(items, downloads.downloads).filter(
-                  (i) => i.category === activeTab
-                )}
+                items={allVisibleItems.filter((i) => i.category === route.category)}
                 allItems={items}
                 schedule={library.schedule}
                 onOpenItem={openItem}
@@ -417,8 +566,10 @@ export default function App() {
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
               />
-            ) : activeTab === 'discover' && canViewAdmin ? (
+            ) : route.kind === 'discover' && canViewAdmin ? (
               <DiscoverView
+                query={route.query}
+                onQueryChange={(query) => replaceRoute({ kind: 'discover', query })}
                 isAdmin={isAdmin}
                 items={items}
                 downloads={downloads.downloads}
@@ -426,7 +577,7 @@ export default function App() {
                 onWatchItem={watchItem}
                 onQuickDownload={(it) => void startDownload(it)}
               />
-            ) : activeTab === 'downloads' && canViewAdmin ? (
+            ) : route.kind === 'downloads' && canViewAdmin ? (
               <DownloadsView
                 items={items}
                 downloads={downloads.downloads}
@@ -443,7 +594,7 @@ export default function App() {
                 onWatchItem={watchItem}
                 onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
               />
-            ) : activeTab === 'schedule' ? (
+            ) : route.kind === 'schedule' ? (
               <ScheduleView
                 events={library.schedule}
                 allItems={items}
@@ -451,7 +602,7 @@ export default function App() {
                 onToggleMonitor={library.toggleScheduleMonitor}
                 onOpenItem={openItem}
               />
-            ) : activeTab === 'system' && canViewAdmin ? (
+            ) : route.kind === 'system' && canViewAdmin ? (
               <SystemView
                 isAdmin={isAdmin}
                 canSwitchVpn={system.canSwitchVpn}
@@ -467,7 +618,7 @@ export default function App() {
                 onDeleteTitle={askDeleteTitle}
                 onOpenItem={openItem}
               />
-            ) : (
+            ) : route.kind === 'settings' ? (
               <SettingsView
                 externalPlayers={external.players}
                 generalSettings={general.settings}
@@ -476,7 +627,8 @@ export default function App() {
                 onChooseExternalPlayer={external.choose}
                 currentUser={currentUser}
                 accounts={accounts}
-                initialSection={settingsSection}
+                section={route.section}
+                onSelectSection={openSettingsAt}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
                 onRemoveAvatar={() => void removeAvatar()}
@@ -487,7 +639,7 @@ export default function App() {
                 onDeleteUser={(id) => void deleteUser(id)}
                 onNotify={notify}
               />
-            )}
+            ) : null}
           </ViewBoundary>
         </main>
       </div>

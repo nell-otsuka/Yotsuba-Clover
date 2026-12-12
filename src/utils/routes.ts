@@ -1,0 +1,279 @@
+import { CategoryTab, NavTab } from '../types';
+import { LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
+
+export type SettingsSectionId =
+  | 'profile'
+  | 'playback'
+  | 'syncplay'
+  | 'anilist'
+  | 'users'
+  | 'general';
+
+export type DiscoverTab = 'all' | CategoryTab;
+
+export interface CollectionQuery {
+  status: LibraryStatusFilter;
+  genre: string;
+  sort: LibrarySortMode;
+  page: number;
+}
+
+export interface DiscoverQuery {
+  tab: DiscoverTab;
+  genre: string;
+  sort: string;
+  q: string;
+  page: number;
+}
+
+export type AppRoute =
+  | { kind: 'collection'; category: CategoryTab; query: CollectionQuery }
+  | { kind: 'discover'; query: DiscoverQuery }
+  | { kind: 'schedule' }
+  | { kind: 'downloads' }
+  | { kind: 'system' }
+  | { kind: 'settings'; section: SettingsSectionId }
+  | { kind: 'title'; itemId: string }
+  | { kind: 'watch'; itemId: string; season?: number; episode?: number };
+
+export interface ParsedRoute {
+  route: AppRoute;
+  canonical: boolean;
+}
+
+export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
+  status: 'all',
+  genre: 'All',
+  sort: 'recent',
+  page: 1,
+};
+
+export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
+  tab: 'all',
+  genre: 'All',
+  sort: '',
+  q: '',
+  page: 1,
+};
+
+export const DEFAULT_ROUTE: AppRoute = {
+  kind: 'collection',
+  category: 'anime',
+  query: DEFAULT_COLLECTION_QUERY,
+};
+
+const VALID_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
+  'profile',
+  'playback',
+  'syncplay',
+  'anilist',
+  'users',
+  'general',
+]);
+
+function parsePositiveInt(raw: string | null): number | undefined {
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
+}
+
+function safeDecode(segment: string): string | null {
+  try {
+    const decoded = decodeURIComponent(segment).trim();
+    return decoded.length > 0 ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
+  const statusRaw = params.get('status');
+  const status: LibraryStatusFilter =
+    statusRaw === 'ready' || statusRaw === 'saved' ? statusRaw : 'all';
+
+  const genreRaw = params.get('genre')?.trim();
+  const genre = genreRaw && genreRaw.toLowerCase() !== 'all' ? genreRaw : 'All';
+
+  const sortRaw = params.get('sort');
+  const sort: LibrarySortMode =
+    sortRaw === 'rating' || sortRaw === 'year' || sortRaw === 'title' ? sortRaw : 'recent';
+
+  const page = parsePositiveInt(params.get('page')) ?? 1;
+
+  return { status, genre, sort, page };
+}
+
+function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
+  const tabRaw = params.get('tab');
+  const tab: DiscoverTab =
+    tabRaw === 'anime' || tabRaw === 'movies' || tabRaw === 'tv' ? tabRaw : 'all';
+
+  const genreRaw = params.get('genre')?.trim();
+  const genre = genreRaw && genreRaw.toLowerCase() !== 'all' ? genreRaw : 'All';
+
+  const sort = params.get('sort')?.trim() || '';
+  const q = params.get('q') || '';
+  const page = parsePositiveInt(params.get('page')) ?? 1;
+
+  return { tab, genre, sort, q, page };
+}
+
+export function formatRoute(route: AppRoute): string {
+  switch (route.kind) {
+    case 'collection': {
+      const params = new URLSearchParams();
+      if (route.query.status !== 'all') params.set('status', route.query.status);
+      if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
+      if (route.query.sort !== 'recent') params.set('sort', route.query.sort);
+      if (route.query.page > 1) params.set('page', String(route.query.page));
+      const qs = params.toString();
+      return qs ? `/${route.category}?${qs}` : `/${route.category}`;
+    }
+    case 'discover': {
+      const params = new URLSearchParams();
+      if (route.query.tab !== 'all') params.set('tab', route.query.tab);
+      if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
+      if (route.query.sort) params.set('sort', route.query.sort);
+      if (route.query.q) params.set('q', route.query.q);
+      if (route.query.page > 1) params.set('page', String(route.query.page));
+      const qs = params.toString();
+      return qs ? `/discover?${qs}` : '/discover';
+    }
+    case 'schedule':
+      return '/schedule';
+    case 'downloads':
+      return '/downloads';
+    case 'system':
+      return '/system';
+    case 'settings':
+      return `/settings/${route.section}`;
+    case 'title':
+      return `/title/${encodeURIComponent(route.itemId)}`;
+    case 'watch': {
+      const params = new URLSearchParams();
+      if (route.season && route.season >= 1) params.set('s', String(route.season));
+      if (route.episode && route.episode >= 1) params.set('e', String(route.episode));
+      const qs = params.toString();
+      const base = `/watch/${encodeURIComponent(route.itemId)}`;
+      return qs ? `${base}?${qs}` : base;
+    }
+  }
+}
+
+export function parseRoute(pathname: string, search = ''): ParsedRoute {
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const segments = cleanPath === '/' ? [] : cleanPath.slice(1).split('/');
+  const fullInput = `${cleanPath}${search}`;
+
+  const finish = (route: AppRoute): ParsedRoute => ({
+    route,
+    canonical: formatRoute(route) === fullInput,
+  });
+
+  if (segments.length === 0) {
+    return {
+      route: { kind: 'collection', category: 'anime', query: parseCollectionQuery(params) },
+      canonical: false,
+    };
+  }
+
+  const [first, second, ...rest] = segments;
+
+  if (rest.length === 0) {
+    if (first === 'anime' || first === 'movies' || first === 'tv') {
+      if (!second) {
+        return finish({
+          kind: 'collection',
+          category: first,
+          query: parseCollectionQuery(params),
+        });
+      }
+    } else if (first === 'discover' && !second) {
+      return finish({ kind: 'discover', query: parseDiscoverQuery(params) });
+    } else if (first === 'schedule' && !second) {
+      return finish({ kind: 'schedule' });
+    } else if (first === 'downloads' && !second) {
+      return finish({ kind: 'downloads' });
+    } else if (first === 'system' && !second) {
+      return finish({ kind: 'system' });
+    } else if (first === 'settings') {
+      if (!second) {
+        return { route: { kind: 'settings', section: 'profile' }, canonical: false };
+      }
+      if (VALID_SETTINGS_SECTIONS.has(second as SettingsSectionId)) {
+        return finish({ kind: 'settings', section: second as SettingsSectionId });
+      }
+    } else if (first === 'title' && second) {
+      const itemId = safeDecode(second);
+      if (itemId) {
+        return finish({ kind: 'title', itemId });
+      }
+    } else if (first === 'watch' && second) {
+      const itemId = safeDecode(second);
+      if (itemId) {
+        const season = parsePositiveInt(params.get('s'));
+        const episode = parsePositiveInt(params.get('e'));
+        return finish({ kind: 'watch', itemId, season, episode });
+      }
+    }
+  }
+
+  return { route: DEFAULT_ROUTE, canonical: false };
+}
+
+export function canAccessRoute(route: AppRoute, canViewAdmin: boolean): boolean {
+  if (canViewAdmin) return true;
+  if (route.kind === 'discover' || route.kind === 'downloads' || route.kind === 'system') {
+    return false;
+  }
+  if (route.kind === 'settings' && (route.section === 'users' || route.section === 'general')) {
+    return false;
+  }
+  return true;
+}
+
+export function routeForTab(tab: NavTab): AppRoute {
+  switch (tab) {
+    case 'anime':
+    case 'movies':
+    case 'tv':
+      return { kind: 'collection', category: tab, query: { ...DEFAULT_COLLECTION_QUERY } };
+    case 'discover':
+      return { kind: 'discover', query: { ...DEFAULT_DISCOVER_QUERY } };
+    case 'schedule':
+      return { kind: 'schedule' };
+    case 'downloads':
+      return { kind: 'downloads' };
+    case 'system':
+      return { kind: 'system' };
+    case 'settings':
+      return { kind: 'settings', section: 'profile' };
+  }
+}
+
+export function routeToActiveTab(route: AppRoute, itemCategory?: CategoryTab): NavTab {
+  switch (route.kind) {
+    case 'collection':
+      return route.category;
+    case 'discover':
+    case 'schedule':
+    case 'downloads':
+    case 'system':
+    case 'settings':
+      return route.kind;
+    case 'title':
+    case 'watch':
+      return itemCategory ?? 'anime';
+  }
+}
+
+export function parseTmdbItemId(
+  itemId: string
+): { mediaType: 'movie' | 'tv'; tmdbId: number } | null {
+  const match = /^tmdb-(movie|tv)-(\d+)$/.exec(itemId);
+  if (!match) return null;
+  const tmdbId = Number.parseInt(match[2], 10);
+  if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) return null;
+  return { mediaType: match[1] as 'movie' | 'tv', tmdbId };
+}

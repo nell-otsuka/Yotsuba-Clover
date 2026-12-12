@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AppRoute,
+  canAccessRoute,
+  DEFAULT_COLLECTION_QUERY,
+  DEFAULT_DISCOVER_QUERY,
+  DEFAULT_ROUTE,
+  formatRoute,
+  parseRoute,
+  parseTmdbItemId,
+  routeForTab,
+  routeToActiveTab,
+} from '../routes';
+
+describe('parseRoute & formatRoute', () => {
+  it('canonicalizes root to the anime collection', () => {
+    const parsed = parseRoute('/');
+    expect(parsed.canonical).toBe(false);
+    expect(parsed.route).toEqual(DEFAULT_ROUTE);
+    expect(formatRoute(parsed.route)).toBe('/anime');
+  });
+
+  it('parses and formats collection routes with filters, sorting, and page', () => {
+    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&sort=rating&page=3');
+    expect(parsed.canonical).toBe(true);
+    expect(parsed.route).toEqual({
+      kind: 'collection',
+      category: 'movies',
+      query: { status: 'ready', genre: 'Sci-Fi', sort: 'rating', page: 3 },
+    });
+    expect(formatRoute(parsed.route)).toBe('/movies?status=ready&genre=Sci-Fi&sort=rating&page=3');
+  });
+
+  it('omits default collection query params in canonical URLs', () => {
+    const parsed = parseRoute('/tv', '?status=all&genre=All&sort=recent&page=1');
+    expect(parsed.canonical).toBe(false);
+    expect(parsed.route).toEqual({
+      kind: 'collection',
+      category: 'tv',
+      query: DEFAULT_COLLECTION_QUERY,
+    });
+    expect(formatRoute(parsed.route)).toBe('/tv');
+  });
+
+  it('falls back invalid collection query values to defaults', () => {
+    const parsed = parseRoute('/anime', '?status=bogus&sort=nope&page=-2');
+    expect(parsed.canonical).toBe(false);
+    expect(parsed.route).toEqual({
+      kind: 'collection',
+      category: 'anime',
+      query: DEFAULT_COLLECTION_QUERY,
+    });
+  });
+
+  it('parses and formats discover routes with tab, genre, sort, query, and page', () => {
+    const parsed = parseRoute('/discover', '?tab=anime&genre=Drama&sort=rating&q=frieren&page=2');
+    expect(parsed.canonical).toBe(true);
+    expect(parsed.route).toEqual({
+      kind: 'discover',
+      query: { tab: 'anime', genre: 'Drama', sort: 'rating', q: 'frieren', page: 2 },
+    });
+    expect(formatRoute(parsed.route)).toBe(
+      '/discover?tab=anime&genre=Drama&sort=rating&q=frieren&page=2'
+    );
+  });
+
+  it('parses top-level utility routes', () => {
+    expect(parseRoute('/schedule')).toEqual({ route: { kind: 'schedule' }, canonical: true });
+    expect(parseRoute('/downloads')).toEqual({ route: { kind: 'downloads' }, canonical: true });
+    expect(parseRoute('/system')).toEqual({ route: { kind: 'system' }, canonical: true });
+  });
+
+  it('parses settings routes and defaults bare /settings to profile', () => {
+    const bare = parseRoute('/settings');
+    expect(bare).toEqual({ route: { kind: 'settings', section: 'profile' }, canonical: false });
+    expect(formatRoute(bare.route)).toBe('/settings/profile');
+
+    expect(parseRoute('/settings/syncplay')).toEqual({
+      route: { kind: 'settings', section: 'syncplay' },
+      canonical: true,
+    });
+    expect(parseRoute('/settings/unknown')).toEqual({
+      route: DEFAULT_ROUTE,
+      canonical: false,
+    });
+  });
+
+  it('parses and encodes title and watch routes', () => {
+    const title = parseRoute('/title/jf-abc123');
+    expect(title).toEqual({ route: { kind: 'title', itemId: 'jf-abc123' }, canonical: true });
+    expect(formatRoute(title.route)).toBe('/title/jf-abc123');
+
+    const watchMovie = parseRoute('/watch/jf-movie1');
+    expect(watchMovie).toEqual({
+      route: { kind: 'watch', itemId: 'jf-movie1', season: undefined, episode: undefined },
+      canonical: true,
+    });
+    expect(formatRoute(watchMovie.route)).toBe('/watch/jf-movie1');
+
+    const watchEp = parseRoute('/watch/jf-series1', '?s=2&e=5');
+    expect(watchEp).toEqual({
+      route: { kind: 'watch', itemId: 'jf-series1', season: 2, episode: 5 },
+      canonical: true,
+    });
+    expect(formatRoute(watchEp.route)).toBe('/watch/jf-series1?s=2&e=5');
+  });
+
+  it('routes unknown paths and malformed encoding to the anime page', () => {
+    expect(parseRoute('/does-not-exist')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
+    expect(parseRoute('/anime/extra')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
+    expect(parseRoute('/title/%E0%A4%A')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
+  });
+});
+
+describe('canAccessRoute', () => {
+  it('allows admins and moderators everywhere', () => {
+    const adminRoutes: AppRoute[] = [
+      { kind: 'discover', query: DEFAULT_DISCOVER_QUERY },
+      { kind: 'downloads' },
+      { kind: 'system' },
+      { kind: 'settings', section: 'users' },
+      { kind: 'settings', section: 'general' },
+    ];
+    for (const r of adminRoutes) {
+      expect(canAccessRoute(r, true)).toBe(true);
+    }
+  });
+
+  it('blocks watchers from admin pages and admin settings sections', () => {
+    expect(canAccessRoute({ kind: 'discover', query: DEFAULT_DISCOVER_QUERY }, false)).toBe(false);
+    expect(canAccessRoute({ kind: 'downloads' }, false)).toBe(false);
+    expect(canAccessRoute({ kind: 'system' }, false)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'users' }, false)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'general' }, false)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'profile' }, false)).toBe(true);
+    expect(canAccessRoute({ kind: 'schedule' }, false)).toBe(true);
+    expect(canAccessRoute(DEFAULT_ROUTE, false)).toBe(true);
+  });
+});
+
+describe('route helpers', () => {
+  it('builds fresh routes for sidebar tabs without filters', () => {
+    expect(formatRoute(routeForTab('anime'))).toBe('/anime');
+    expect(formatRoute(routeForTab('discover'))).toBe('/discover');
+    expect(formatRoute(routeForTab('settings'))).toBe('/settings/profile');
+  });
+
+  it('maps routes back to sidebar active tabs', () => {
+    expect(routeToActiveTab({ kind: 'title', itemId: 'jf-1' }, 'movies')).toBe('movies');
+    expect(routeToActiveTab({ kind: 'watch', itemId: 'jf-1' }, 'tv')).toBe('tv');
+    expect(routeToActiveTab({ kind: 'title', itemId: 'jf-1' })).toBe('anime');
+    expect(routeToActiveTab({ kind: 'settings', section: 'anilist' })).toBe('settings');
+  });
+
+  it('parses TMDB item ids safely', () => {
+    expect(parseTmdbItemId('tmdb-tv-12345')).toEqual({ mediaType: 'tv', tmdbId: 12345 });
+    expect(parseTmdbItemId('tmdb-movie-99')).toEqual({ mediaType: 'movie', tmdbId: 99 });
+    expect(parseTmdbItemId('jf-12345')).toBeNull();
+    expect(parseTmdbItemId('tmdb-tv-0')).toBeNull();
+  });
+});

@@ -269,15 +269,26 @@ export function VideoViewport({
     video.playbackRate = playbackRate;
   }, [volume, muted, playbackRate]);
 
-  // Apply explicit user seeks
+  // Apply explicit user seeks and flush progress immediately so refresh resumes accurately
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !seekRequest || !playbackInfo) return;
     video.currentTime = seekRequest.sec;
     lastTimeRef.current = seekRequest.sec;
+    if (seekRequest.sec > 1) {
+      void playbackApi
+        .reportProgress({
+          itemId: playbackInfo.itemId,
+          mediaSourceId: playbackInfo.mediaSourceId,
+          positionSec: seekRequest.sec,
+          isPaused: !isPlayingRef.current,
+          stopped: false,
+        })
+        .catch(() => {});
+    }
   }, [seekRequest, playbackInfo]);
 
-  // Periodic Jellyfin progress sync (every 8s + on unmount / item switch)
+  // Periodic Jellyfin progress sync (every 8s + on pause, pagehide/refresh, unmount, or item switch)
   useEffect(() => {
     if (!playbackInfo) return;
     const report = (stopped = false) => {
@@ -292,12 +303,32 @@ export function VideoViewport({
         .catch(() => {});
     };
 
+    const handlePageHide = () => {
+      if (lastTimeRef.current <= 1) return;
+      void fetch('/api/playback/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        keepalive: true,
+        body: JSON.stringify({
+          itemId: playbackInfo.itemId,
+          mediaSourceId: playbackInfo.mediaSourceId,
+          positionSec: lastTimeRef.current,
+          isPaused: !isPlayingRef.current,
+          stopped: true,
+        }),
+      }).catch(() => {});
+    };
+
     const interval = setInterval(() => {
       if (isPlayingRef.current && lastTimeRef.current > 1) report(false);
     }, 8000);
 
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
       clearInterval(interval);
+      window.removeEventListener('pagehide', handlePageHide);
       if (lastTimeRef.current > 1) report(true);
     };
   }, [playbackInfo]);

@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Compass, Film, Loader2, Search, Sparkles, Tv } from 'lucide-react';
 import { discoverApi } from '../../api/arrApi';
 import { PosterCard } from '../../components/ui/PosterCard';
-import { CategoryTab, Download, MediaItem } from '../../types';
+import { Download, MediaItem } from '../../types';
 import { attachDownloads } from '../../utils/downloads';
+import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
 
 interface DiscoverViewProps {
+  query: DiscoverQuery;
+  onQueryChange: (next: DiscoverQuery) => void;
   isAdmin: boolean;
   items: MediaItem[];
   downloads: Download[];
@@ -14,9 +17,9 @@ interface DiscoverViewProps {
   onQuickDownload: (item: MediaItem) => void;
 }
 
-type DiscoverFilter = 'all' | CategoryTab;
-
 export function DiscoverView({
+  query,
+  onQueryChange,
   isAdmin,
   items,
   downloads,
@@ -24,9 +27,7 @@ export function DiscoverView({
   onWatchItem,
   onQuickDownload,
 }: DiscoverViewProps) {
-  const [catFilter, setCatFilter] = useState<DiscoverFilter>('all');
-  const [genreFilter, setGenreFilter] = useState('All');
-  const [query, setQuery] = useState('');
+  const { tab: catFilter, genre: genreFilter, q: searchQuery } = query;
   const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -36,7 +37,7 @@ export function DiscoverView({
     const timer = setTimeout(() => {
       setLoading(true);
       discoverApi
-        .browse(catFilter, query)
+        .browse(catFilter, searchQuery, query.page)
         .then((res) => {
           if (!cancelled) setRemoteItems(res.items);
         })
@@ -46,13 +47,13 @@ export function DiscoverView({
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, query.trim() ? 320 : 0);
+    }, searchQuery.trim() ? 320 : 0);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [catFilter, query]);
+  }, [catFilter, searchQuery, query.page]);
 
   // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
   const merged = useMemo(() => {
@@ -93,17 +94,16 @@ export function DiscoverView({
                 { id: 'anime', label: 'Anime', icon: Sparkles },
                 { id: 'movies', label: 'Movies', icon: Film },
                 { id: 'tv', label: 'TV Shows', icon: Tv },
-              ] as { id: DiscoverFilter; label: string; icon: typeof Compass }[]
+              ] as { id: DiscoverTab; label: string; icon: typeof Compass }[]
             ).map((tab) => {
               const Icon = tab.icon;
               const active = catFilter === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => {
-                    setCatFilter(tab.id);
-                    setGenreFilter('All');
-                  }}
+                  onClick={() =>
+                    onQueryChange({ ...query, tab: tab.id, genre: 'All', page: 1 })
+                  }
                   className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-accent text-accent-fg border-transparent shadow-sm'
@@ -122,8 +122,8 @@ export function DiscoverView({
             <input
               type="text"
               autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={searchQuery}
+              onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
               placeholder="Search TMDB / Seerr..."
               className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
             />
@@ -134,7 +134,7 @@ export function DiscoverView({
           {genres.map((g) => (
             <button
               key={g}
-              onClick={() => setGenreFilter(g)}
+              onClick={() => onQueryChange({ ...query, genre: g, page: 1 })}
               className={`shrink-0 rounded-lg border px-3 py-1 text-[11px] font-medium transition-colors ${
                 genreFilter === g
                   ? 'border-transparent bg-white/20 text-white'

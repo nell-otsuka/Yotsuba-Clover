@@ -59,6 +59,9 @@ export interface TmdbDetailEpisodeDto {
 export interface TmdbDetailDto {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
+  title: string;
+  category: CategoryTab;
+  format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
   year: string;
   rating: number;
   overview: string;
@@ -262,6 +265,10 @@ export class SeerrClient {
     if (!res.ok) return null;
 
     const raw = (await res.json()) as {
+      title?: string;
+      name?: string;
+      originalLanguage?: string;
+      originCountry?: string[];
       status?: string;
       firstAirDate?: string;
       releaseDate?: string;
@@ -269,7 +276,7 @@ export class SeerrClient {
       overview?: string;
       posterPath?: string | null;
       backdropPath?: string | null;
-      genres?: { name: string }[];
+      genres?: { id?: number; name: string }[];
       runtime?: number;
       episodeRunTime?: number[];
       numberOfSeasons?: number;
@@ -363,9 +370,29 @@ export class SeerrClient {
       defaultRuntime = episodes.find((ep) => ep.durationMin > 0)?.durationMin;
     }
 
+    const genreIds = (raw.genres ?? [])
+      .map((g) => g.id)
+      .filter((id): id is number => typeof id === 'number');
+    const anime = isSeerrItemAnime({
+      genreIds,
+      originalLanguage: raw.originalLanguage,
+      originCountry: raw.originCountry,
+    });
+    const category: CategoryTab = anime ? 'anime' : mediaType === 'movie' ? 'movies' : 'tv';
+    const format: TmdbDetailDto['format'] = anime
+      ? mediaType === 'movie'
+        ? 'anime-movie'
+        : 'anime-series'
+      : mediaType === 'movie'
+      ? 'movie'
+      : 'tv';
+
     const result: TmdbDetailDto = {
       tmdbId,
       mediaType,
+      title: raw.title || raw.name || 'Untitled',
+      category,
+      format,
       year: (raw.firstAirDate ?? raw.releaseDate ?? '').slice(0, 4),
       rating: Number((raw.voteAverage ?? 0).toFixed(1)),
       overview: raw.overview ?? '',

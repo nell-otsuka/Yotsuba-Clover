@@ -27,7 +27,6 @@ export interface UserAccount {
   avatarUrl?: string;
   accent: AccentId;
   detailBackdrop: boolean;
-  defaultTab: CategoryTab;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
   autoPlay: boolean;
