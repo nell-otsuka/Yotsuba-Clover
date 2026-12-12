@@ -4,6 +4,7 @@ import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
 import { getRelatedMedia } from '../../utils/mediaFilters';
@@ -64,7 +65,7 @@ export function DetailView({
 
   useEffect(() => setChosenSeason(null), [item.tmdbId, item.format]);
 
-  const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 6), [item, allItems]);
+  const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 12), [item, allItems]);
 
   return (
     <div className="flex flex-col gap-8 pb-16">
@@ -154,17 +155,18 @@ export function DetailView({
           <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
             More Like This
           </h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          <ScrollRow label="More like this" className="gap-4">
             {relatedItems.map((rel) => (
-              <PosterCard
-                key={rel.id}
-                item={rel}
-                onOpen={onOpenItem}
-                onQuickPlay={(it) => onWatchNow(it, it.resumeEpisode, it.resumeSeason)}
-                onQuickDownload={isAdmin ? onQuickDownload : undefined}
-              />
+              <div key={rel.id} className="w-[152px] shrink-0 sm:w-[168px]">
+                <PosterCard
+                  item={rel}
+                  onOpen={onOpenItem}
+                  onQuickPlay={(it) => onWatchNow(it, it.resumeEpisode, it.resumeSeason)}
+                  onQuickDownload={isAdmin ? onQuickDownload : undefined}
+                />
+              </div>
             ))}
-          </div>
+          </ScrollRow>
         </section>
       )}
     </div>
