@@ -1,3 +1,4 @@
+import { ScrollRow } from '../../components/ui/ScrollRow';
 import { CastMember } from '../../types';
 
 interface CastStripProps {
@@ -5,15 +6,16 @@ interface CastStripProps {
 }
 
 export function CastStrip({ cast }: CastStripProps) {
-  if (cast.length === 0) return null;
+  const visibleCast = cast.slice(0, 12);
+  if (visibleCast.length === 0) return null;
 
   return (
     <section className="flex flex-col gap-3">
       <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
         Cast &amp; Voice Actors
       </h2>
-      <div className="no-scrollbar flex items-start gap-4 overflow-x-auto pb-2">
-        {cast.map((member) => (
+      <ScrollRow label="Cast and voice actors" className="gap-4">
+        {visibleCast.map((member) => (
           <div
             key={`${member.name}-${member.character}`}
             className="flex w-24 shrink-0 flex-col items-center text-center"
@@ -36,7 +38,7 @@ export function CastStrip({ cast }: CastStripProps) {
             <div className="line-clamp-1 text-[10px] text-zinc-500">{member.character}</div>
           </div>
         ))}
-      </div>
+      </ScrollRow>
     </section>
   );
 }
