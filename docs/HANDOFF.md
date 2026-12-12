@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-11 | Latest change on `main`: the download rework | Desktop release: `v0.3.0` | Tests: `284/284` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-12 | Latest change on `main`: `1a886de` (PR #107) | Desktop release: `v0.3.0` | Tests: `290/290` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- The download rework (#90 to #97) is finished. The live server runs the latest app code.
+- Issues #81, #89, #73, #74, #75, and #76 are complete and merged on `main`. The live server on `:5175` runs the latest build (`1a886de`).
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -73,6 +73,12 @@
   - The top bar fits on a phone now.
   - `docs/DEPLOYMENT.md` lists the download settings for Sonarr, Radarr and Bazarr.
 
+- **PR #103 (#81, #89):** Replaced Settings -> Automatic Downloads with Settings -> General backed by a shared server settings store (`server/store/serverSettingsStore.ts`, `/api/settings/general`). Removed Minimum Seeders from UI/routes/docs while keeping automatic downloads reading Prowlarr's configured seeder floor (`ProwlarrClient.getConfiguredMinSeeders`). Added HeroCarousel auto-rotation (default 8s, configurable or off, staggered pure-opacity fade, preloaded next backdrop, bottom-right locked controls, pause/reset on hover, focus, hidden tab, or reduced motion).
+- **PR #104 (#73):** Shared `CastMemberDto` (`name`, `character`, `profile`) across TMDB (`seerrClient.ts`) and Jellyfin (`libraryRoutes.ts`) so cast photos and character names render on Discover and Not Installed titles (`server/__tests__/castFields.test.ts`).
+- **PR #105 (#74):** Synced watch progress immediately when leaving the player, switching episodes, or finishing playback (`src/utils/watchProgress.ts`), returned live Jellyfin resume pointers from `/api/library/:jellyfinId/detail`, fixed `VideoViewport` pause cleanup, and launched MPV/Syncplay at `player.currentTime` from the Watch page.
+- **PR #106 (#75):** Added `formatDurationMinutes` (`45m`, `1h`, `1h 33m`, `1d 2h`) across the banner, detail page, Resume button, Continue Watching, episode lists, and download ETA. Removed fake `115`/`24` runtime placeholders, hid unknown durations, and added one-time automatic TMDB runtime backfill for saved catalog items.
+- **PR #107 (#76):** Scoped Continue Watching and Coming Soon strictly to the active collection (`getContinueWatching`, `getComingSoon`), hid empty sidebar sections and expanded the title grid to full width when both are empty, and separated empty-collection vs filtered no-results states.
+
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
 
@@ -86,11 +92,9 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Next: #89** (General settings tab).
-- **Bugs:** #73 (cast photos), #74 (old watch progress), #75 (durations), #76 (collection pages).
-- **Then #77** (keep the page and filters on refresh). Discover (#78) and page navigation (#79) build on it.
+- **Next: #77** (keep the page, filters and position on refresh). Discover (#78) and page navigation (#79) build on it.
 - **#83 before #84:** the fullscreen chat uses the chat component of the new Syncplay panel.
-- **Any time:** #80, #81, #82, #85, #86, #87.
+- **Any time:** #80, #82, #85, #86, #87.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
