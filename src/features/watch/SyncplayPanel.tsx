@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { CheckCircle2, Circle, Loader2, Send } from 'lucide-react';
+import { Check, Loader2, LogOut, Users } from 'lucide-react';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import { SyncMessage, UserAccount } from '../../types';
+import { SyncplayChat } from './SyncplayChat';
 
 interface SyncplayPanelProps {
   currentUser: UserAccount;
+  currentFileName: string;
   connected: boolean;
   connecting?: boolean;
+  connectionError?: string | null;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
@@ -17,8 +20,10 @@ interface SyncplayPanelProps {
 
 export function SyncplayPanel({
   currentUser,
+  currentFileName,
   connected,
   connecting = false,
+  connectionError = null,
   isReady,
   peers,
   messages,
@@ -26,128 +31,144 @@ export function SyncplayPanel({
   onToggleReady,
   onSendMessage,
 }: SyncplayPanelProps) {
-  const [chatInput, setChatInput] = useState('');
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-    onSendMessage(chatInput);
-    setChatInput('');
-  };
-
-  const otherPeers = peers.filter(
+  const roomName = currentUser.syncplayRoom?.trim() || 'Watch Party';
+  const otherMembers = peers.filter(
     (p) => p.username.toLowerCase() !== currentUser.displayName.toLowerCase()
   );
+  const totalCount = 1 + otherMembers.length;
+
+  if (!connected) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-300">
+          <Users className="h-5 w-5" />
+        </div>
+        <div className="space-y-1">
+          <h3 className="font-display text-sm font-bold text-white">{roomName}</h3>
+          <p className="max-w-[220px] text-xs leading-relaxed text-zinc-400">
+            Watch in sync and chat with everyone in this room.
+          </p>
+        </div>
+        {connectionError && (
+          <p className="max-w-[240px] rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+            {connectionError}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onToggleConnect}
+          disabled={connecting}
+          className="bg-accent text-accent-fg inline-flex h-9 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-opacity disabled:opacity-60"
+        >
+          {connecting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {connecting ? 'Joining...' : 'Join Room'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-col gap-2.5 border-b border-white/[0.08] p-3.5">
+      <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-xs font-semibold text-white">
-              {currentUser.syncplayRoom || 'Syncplay Room'}
-            </div>
-            <div className="truncate font-mono text-[10px] text-zinc-500">
-              {currentUser.syncplayServer}
-            </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <span className="truncate text-xs font-semibold text-white">{roomName}</span>
+            <span className="shrink-0 text-[11px] tabular-nums text-zinc-500">· {totalCount}</span>
           </div>
-          <button
-            onClick={onToggleConnect}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              connected
-                ? 'border-red-400/30 bg-red-500/15 text-red-200 hover:bg-red-500/25'
-                : 'bg-accent text-accent-fg border-transparent'
-            }`}
-          >
-            {connecting && <Loader2 className="h-3 w-3 animate-spin" />}
-            {connected ? 'Leave' : connecting ? 'Connecting...' : 'Connect'}
-          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleReady}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                isReady
+                  ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {isReady && <Check className="h-3 w-3" />}
+              {isReady ? 'Ready' : 'Not Ready'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleConnect}
+              title="Leave room"
+              aria-label="Leave room"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        {connected && (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-white/[0.07] bg-black/35 p-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={onToggleReady}
-                  title="Toggle Ready state"
-                  className="text-emerald-400"
-                >
-                  {isReady ? (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <Circle className="h-3.5 w-3.5 text-zinc-500" />
-                  )}
-                </button>
-                <span className="font-medium text-white">{currentUser.displayName} (You)</span>
-              </div>
-              <span className="text-[10px] text-zinc-400">Web Player</span>
+        <div className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] py-0.5 pl-1 pr-2.5 text-[11px]">
+            <div className="relative">
+              <UserAvatar
+                name={currentUser.displayName}
+                avatarUrl={currentUser.avatarUrl}
+                size="sm"
+                className="!h-5 !w-5 !rounded-full !text-[9px]"
+              />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[#0c0c12] ${
+                  isReady ? 'bg-emerald-400' : 'bg-zinc-500'
+                }`}
+              />
             </div>
-
-            {otherPeers.map((peer) => (
-              <div key={peer.username} className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  {peer.isReady ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                  )}
-                  <span className="truncate text-zinc-200">{peer.username}</span>
-                </div>
-                <span className="max-w-[110px] truncate text-[10px] text-zinc-500">
-                  {peer.fileName || 'In room'}
-                </span>
-              </div>
-            ))}
-
-            {otherPeers.length === 0 && (
-              <div className="text-[10px] text-zinc-500">Waiting for peers to join room...</div>
-            )}
+            <span className="max-w-[96px] truncate font-medium text-white">
+              {currentUser.displayName}
+            </span>
           </div>
-        )}
+
+          {otherMembers.map((member) => {
+            const differentTitle =
+              member.fileName &&
+              member.fileName.trim() !== '' &&
+              member.fileName.trim().toLowerCase() !== currentFileName.trim().toLowerCase()
+                ? member.fileName
+                : null;
+            return (
+              <div
+                key={member.username}
+                title={differentTitle ? `Watching: ${differentTitle}` : member.username}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] py-0.5 pl-1 pr-2.5 text-[11px]"
+              >
+                <div className="relative shrink-0">
+                  <UserAvatar
+                    name={member.username}
+                    size="sm"
+                    useAccent={false}
+                    className="!h-5 !w-5 !rounded-full !text-[9px]"
+                  />
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[#0c0c12] ${
+                      member.isReady ? 'bg-emerald-400' : 'bg-zinc-500'
+                    }`}
+                  />
+                </div>
+                <span className="max-w-[96px] truncate text-zinc-200">{member.username}</span>
+                {differentTitle && (
+                  <span className="max-w-[110px] truncate text-[10px] text-amber-300/85">
+                    · {differentTitle}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+
+          {otherMembers.length === 0 && (
+            <span className="px-1 text-[11px] text-zinc-500">Waiting for others to join...</span>
+          )}
+        </div>
       </div>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-3.5 text-xs">
-        {messages.map((msg) => (
-          <div key={msg.id}>
-            {msg.system ? (
-              <div className="rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400">
-                {msg.text}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-semibold text-zinc-300">{msg.sender}</span>
-                <div className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1.5 text-zinc-100">
-                  {msg.text}
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <form
-        onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-white/[0.08] p-2.5"
-      >
-        <input
-          type="text"
-          autoComplete="off"
-          value={chatInput}
-          onChange={(e) => setChatInput(e.target.value)}
-          disabled={!connected}
-          placeholder={connected ? 'Message Syncplay room...' : 'Connect to chat...'}
-          className="h-8 flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25 disabled:opacity-40"
-        />
-        <button
-          type="submit"
-          disabled={!connected}
-          aria-label="Send message"
-          className="bg-accent text-accent-fg flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-35"
-        >
-          <Send className="h-3.5 w-3.5" />
-        </button>
-      </form>
+      <SyncplayChat
+        messages={messages}
+        currentUserName={currentUser.displayName}
+        onSendMessage={onSendMessage}
+      />
     </div>
   );
 }
