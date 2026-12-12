@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-12 | Latest change on `main`: `1a886de` (PR #107) | Desktop release: `v0.3.0` | Tests: `290/290` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-12 | Latest change on `main`: `59948c3` (PR #127) | Desktop release: `v0.3.0` | Tests: `328/328` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- Issues #81, #89, #73, #74, #75, and #76 are complete and merged on `main`. The live server on `:5175` runs the latest build (`1a886de`).
+- All tracked roadmap issues (#77 - #80, #82 - #87, #109 - #112, and #114) are complete and merged on `main` (0 open GitHub Issues). The live server on `:5175` runs the latest build (`59948c3`).
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -78,6 +78,20 @@
 - **PR #105 (#74):** Synced watch progress immediately when leaving the player, switching episodes, or finishing playback (`src/utils/watchProgress.ts`), returned live Jellyfin resume pointers from `/api/library/:jellyfinId/detail`, fixed `VideoViewport` pause cleanup, and launched MPV/Syncplay at `player.currentTime` from the Watch page.
 - **PR #106 (#75):** Added `formatDurationMinutes` (`45m`, `1h`, `1h 33m`, `1d 2h`) across the banner, detail page, Resume button, Continue Watching, episode lists, and download ETA. Removed fake `115`/`24` runtime placeholders, hid unknown durations, and added one-time automatic TMDB runtime backfill for saved catalog items.
 - **PR #107 (#76):** Scoped Continue Watching and Coming Soon strictly to the active collection (`getContinueWatching`, `getComingSoon`), hid empty sidebar sections and expanded the title grid to full width when both are empty, and separated empty-collection vs filtered no-results states.
+- **PR #113:** Required tracking planned work as GitHub Issues in `AGENTS.md`.
+- **PR #115 (#114):** Replaced the `M` monogram with the four-leaf clover icon app-wide (`src/components/ui/BrandIcon.tsx`, `src/utils/brandIcon.ts`), synced the browser tab favicon to each user's accent color, and regenerated all Tauri desktop bundle icons (`src-tauri/icons/*`, crimson `#fb7185` on `#08080b`, included `public/` in `nix/server.nix`).
+- **PR #116 (#77):** Added full URL routing (`src/utils/routes.ts`, `src/hooks/useRouter.ts`) so every page, title, watch episode, settings section, filter, sort, search query, and page number persists across refresh and browser Back/Forward; restored filters and scroll position on Back; flushed watch progress on `pagehide` and seek; and removed Default Home Tab (`defaultTab`) from the UI and profile schema.
+- **PR #117 (#79):** Added shared `Pagination` (`src/utils/pagination.ts`, `src/components/ui/Pagination.tsx`) to collection pages (`COLLECTION_PAGE_SIZE = 60`), instant scroll to grid top, auto-hide on 1 page, full-collection counts, and out-of-range page clamping.
+- **PR #118 (#78):** Reworked Discover with shared `MediaFilterBar` (`src/components/ui/MediaFilterBar.tsx`), server-side Seerr genre and sort filtering (`Most Popular`, `Top Rated`, `Newest`), URL-encoded multi-genre params, 500-page TMDB cap, interleaved anime TV+Movie pagination, plain search placeholder, and distinct error state with `Try Again`.
+- **PR #119 (#112):** Extracted subtitle cleanup to `src/utils/subtitles.ts`, unwrapping Aegisub honorific markers (`{**-kun}` -> `-kun`), stripping all remaining `{...}` ASS tags/comments, and normalizing `\h` / `\N` / `\n`.
+- **PR #120 (#109, #110, #111):** Persisted player volume and mute state (`src/utils/playerVolume.ts`), added hold-Spacebar (`>= 220ms`) temporary 2x playback speed with top-center pill, and locked playback speed to 1x (hiding Speed menu and disabling 2x hold) while connected to Syncplay.
+- **PR #121 (#82):** Added shared `MediaMetaBar` (`src/components/ui/MediaMetaBar.tsx`), upgraded the Watch page title and episode details section (larger cover, full description, metadata bar, genres, Prev/Next), and removed Lights Off.
+- **PR #122 (#80):** Added shared `ScrollRow` (`src/components/ui/ScrollRow.tsx`) with dynamic edge fades, Prev/Next buttons, and up to 12 items for Cast and More Like This on the Detail page.
+- **PR #123 (#85):** Removed quick actions from search (`CommandPalette.tsx`), removed `"actions"` from placeholder, removed play icon from Installed badge, and aligned status badges to uniform width.
+- **PR #124 (#87):** Sorted accounts by role (Admin -> Moderator -> Watcher) then display name (`src/utils/roles.ts`) and displayed `@username` handles in lowercase across user views.
+- **PR #125 (#83):** Reworked `SyncplayPanel.tsx` (clean pre-join screen, compact connected header with `Ready`/`Not Ready` and `Leave`, avatar chips showing other titles only when different), extracted shared `SyncplayChat.tsx`, and cleaned technical wording from Syncplay notifications.
+- **PR #126 (#84):** Removed floating `Synced` badge, added fullscreen-only toolbar Chat button with unread dot (`src/utils/syncplayUnread.ts`), and added side-by-side fullscreen Syncplay chat inside the fullscreen player container (closing chat first on `Escape`, preserving messages/unread state across fullscreen toggles).
+- **PR #127 (#86):** Replaced developer jargon, service names, and notes in parentheses with plain words across everyday screens and notifications, unified Detail page Storage text color, and removed the static `1x auto-move active` note from System storage.
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
@@ -92,9 +106,7 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Next: #77** (keep the page, filters and position on refresh). Discover (#78) and page navigation (#79) build on it.
-- **#83 before #84:** the fullscreen chat uses the chat component of the new Syncplay panel.
-- **Any time:** #80, #82, #85, #86, #87.
+- All tracked roadmap issues are closed (`0` open). Note that desktop `v0.3.0` predates the clover icon (`#115`); cut `v0.3.1` or `v0.4.0` when ready to ship updated desktop binaries.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
