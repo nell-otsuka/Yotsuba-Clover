@@ -657,14 +657,10 @@ export default function App() {
 
       <CommandPalette
         open={searchOpen}
-        isAdmin={isAdmin}
         canViewAdmin={canViewAdmin}
         items={items}
         onClose={() => setSearchOpen(false)}
         onOpenItem={openItem}
-        onSwitchVpn={system.switchVpn}
-        onScanJellyfin={system.scanJellyfin}
-        onGoToDownloads={() => openTab('downloads')}
       />
 
       <SeasonPickerModal
