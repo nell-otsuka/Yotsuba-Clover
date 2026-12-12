@@ -1,5 +1,5 @@
 import { RequestHandler, Router } from 'express';
-import { SeerrClient } from '../services/seerrClient.js';
+import { DiscoverSortMode, DiscoverTab, SeerrClient } from '../services/seerrClient.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
@@ -16,14 +16,20 @@ export function createDiscoverRoutes({
   router.get('/', requireAdminOrMod, async (req, res) => {
     const tabRaw = String(req.query.tab || 'all');
     const q = String(req.query.q || '').trim();
+    const genre = String(req.query.genre || '').trim();
+    const sortRaw = String(req.query.sort || 'popular');
     const page = Math.max(1, Number(req.query.page) || 1);
 
-    const tab: 'all' | 'anime' | 'movies' | 'tv' =
+    const tab: DiscoverTab =
       tabRaw === 'anime' || tabRaw === 'movies' || tabRaw === 'tv' ? tabRaw : 'all';
+    const sort: DiscoverSortMode =
+      sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
 
     try {
-      const items = q ? await seerr.search(q, page) : await seerr.discover(tab, page);
-      res.json({ items });
+      const result = q
+        ? await seerr.search(q, page)
+        : await seerr.discover(tab, page, { genre, sort });
+      res.json(result);
     } catch (err) {
       res
         .status(502)
