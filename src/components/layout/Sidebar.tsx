@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
+import { BrandIcon } from '../ui/BrandIcon';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -56,9 +57,7 @@ export function Sidebar({
           className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
         >
           <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-            <div className="bg-accent text-accent-fg flex h-7 w-7 items-center justify-center rounded-lg text-xs font-extrabold tracking-tight">
-              M
-            </div>
+            <BrandIcon className="text-accent h-[22px] w-[22px]" />
           </div>
           <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
             Mieru Stream

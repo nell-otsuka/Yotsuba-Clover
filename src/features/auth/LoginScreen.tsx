@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Loader2, Server } from 'lucide-react';
+import { BrandIcon } from '../../components/ui/BrandIcon';
 import { UserAccount } from '../../types';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
@@ -38,9 +39,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
     <div className="flex min-h-screen items-center justify-center bg-[#08080b] px-4 text-zinc-100">
       <div className="glass-panel flex w-full max-w-md flex-col gap-6 rounded-3xl p-7 shadow-2xl">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-base font-extrabold text-black">
-            M
-          </div>
+          <BrandIcon className="h-10 w-10 text-[#fb7185]" />
           <h1 className="mt-3 font-display text-xl font-bold text-white">Mieru Stream</h1>
           <p className="mt-1 text-xs text-zinc-400">Sign in with your Jellyfin account</p>
         </div>

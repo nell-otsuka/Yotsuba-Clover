@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authApi } from '../api/authApi';
+import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { UserAccount, UserRole } from '../types';
 import { canViewAdminPages, formatRoleLabel } from '../utils/roles';
@@ -13,13 +14,24 @@ export function useAccounts(notify: NotifyFn) {
   const isAdmin = currentUser?.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser?.role);
 
-  // Apply per-user dynamic CSS accent variables
+  // Apply per-user dynamic CSS accent variables and sync the browser tab favicon
+  const hasUser = Boolean(currentUser);
+  const activeAccent = currentUser?.accent;
   useEffect(() => {
     const preset =
-      ACCENT_PRESETS.find((p) => p.id === (currentUser?.accent || 'white')) || ACCENT_PRESETS[0];
+      ACCENT_PRESETS.find((p) => p.id === (activeAccent || 'white')) || ACCENT_PRESETS[0];
     document.documentElement.style.setProperty('--accent', preset.hex);
     document.documentElement.style.setProperty('--accent-fg', preset.fg);
-  }, [currentUser?.accent]);
+
+    const faviconLink = document.querySelector<HTMLLinkElement>(
+      'link[rel="icon"][type="image/svg+xml"]'
+    );
+    if (faviconLink) {
+      faviconLink.href = hasUser
+        ? buildFaviconDataUrl(preset.hex)
+        : buildFaviconDataUrl(BRAND_DEFAULT_COLOR);
+    }
+  }, [hasUser, activeAccent]);
 
   const refreshAdminUsers = useCallback(async () => {
     try {

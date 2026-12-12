@@ -15,6 +15,7 @@ buildNpmPackage {
       ../index.html
       ../package.json
       ../package-lock.json
+      ../public
       ../server
       ../src
       ../tsconfig.json
