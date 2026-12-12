@@ -141,14 +141,14 @@ export function useAccounts(notify: NotifyFn) {
       const { user } = await authApi.createUser(username, password, displayName);
       setAccounts((prev) => [...prev, user]);
       notify(
-        'Created Jellyfin User',
+        'Account Created',
         `${user.displayName} (@${formatUsername(user.username)})`,
         'success'
       );
     } catch (err) {
       notify(
-        'Could not create user',
-        err instanceof Error ? err.message : 'Jellyfin rejected request',
+        'Could not create account',
+        err instanceof Error ? err.message : 'Server error',
         'warning'
       );
     }
@@ -160,7 +160,7 @@ export function useAccounts(notify: NotifyFn) {
   ): Promise<boolean> => {
     try {
       await authApi.changeMyPassword(currentPassword, newPassword);
-      notify('Password Updated', 'Your Jellyfin password has been changed', 'success');
+      notify('Password Updated', 'Your password has been changed', 'success');
       return true;
     } catch (err) {
       notify(
@@ -212,7 +212,7 @@ export function useAccounts(notify: NotifyFn) {
       await authApi.deleteUser(userId);
       setAccounts((prev) => prev.filter((a) => a.id !== userId));
       if (target) {
-        notify('Deleted Jellyfin User', `${target.displayName} removed`, 'warning');
+        notify('Account Deleted', `${target.displayName} removed`, 'warning');
       }
     } catch (err) {
       notify(

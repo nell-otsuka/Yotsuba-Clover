@@ -66,10 +66,10 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         anilistUsername: res.username,
       });
       setTokenInput('');
-      onNotify('AniList Connected', `Verified as @${res.username} · Auto-sync enabled`, 'success');
+      onNotify('AniList Connected', `Connected as @${res.username}`, 'success');
     } catch (err) {
       onNotify(
-        'AniList Verification Failed',
+        'Could Not Connect AniList',
         err instanceof Error ? err.message : 'Check your access token',
         'warning'
       );
@@ -107,7 +107,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
           className="flex flex-col gap-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-zinc-300">OAuth2 Access Token</span>
+            <span className="font-medium text-zinc-300">Access Token</span>
             <button
               type="button"
               onClick={openAniListPopup}
@@ -143,7 +143,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
             </button>
           </div>
           <p className="text-[11px] text-zinc-500">
-            Stored securely on your server and never sent back to browsers.
+            Saved on your server.
           </p>
         </form>
       ) : (

@@ -233,7 +233,7 @@ export function createLibraryRoutes({
         items: [...installedItems, ...catalogOnly],
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load Jellyfin library';
+      const message = err instanceof Error ? err.message : 'Could not load library';
       res.status(502).json({ error: message });
     }
   });

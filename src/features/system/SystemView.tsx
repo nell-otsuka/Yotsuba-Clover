@@ -146,7 +146,6 @@ export function SystemView({
             <span>
               {usedPct}% allocated · Media library: {totalMediaGB.toFixed(1)} GB
             </span>
-            <span>1× auto-move active (0 GB duplicate seeds)</span>
           </div>
         </div>
 

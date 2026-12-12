@@ -55,7 +55,7 @@ export function ScheduleView({
           <div className="glass-panel rounded-2xl px-6 py-12 text-center">
             <p className="text-sm font-medium text-zinc-300">No upcoming releases in the next 3 weeks</p>
             <p className="mt-1 text-xs text-zinc-500">
-              Airing episodes and upcoming movies tracked in Sonarr &amp; Radarr appear here automatically.
+              Upcoming episodes and movies in your library appear here automatically.
             </p>
           </div>
         ) : (
@@ -106,12 +106,12 @@ export function ScheduleView({
                   {ev.monitored ? (
                     <>
                       <Bell className="h-3.5 w-3.5" />
-                      Auto-Grab On
+                      Tracking
                     </>
                   ) : (
                     <>
                       <BellOff className="h-3.5 w-3.5" />
-                      Monitor
+                      Track
                     </>
                   )}
                 </button>

@@ -151,7 +151,7 @@ export function CategoryHome({
               selectedGenre={selectedGenre}
               onSelectGenre={setSelectedGenre}
               sortOptions={[
-                { value: 'recent', label: 'Library Priority' },
+                { value: 'recent', label: 'Default' },
                 { value: 'rating', label: 'Top Rated' },
                 { value: 'year', label: 'Newest Year' },
                 { value: 'title', label: 'A - Z' },

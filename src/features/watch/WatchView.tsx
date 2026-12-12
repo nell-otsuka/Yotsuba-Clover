@@ -327,7 +327,7 @@ export function WatchView({
             setSyncedPromptKey(scrobbleKey);
             onNotify(
               'AniList Updated',
-              `${res.result.title} · Ep ${res.result.progress} (${res.result.status})`,
+              `${res.result.title} · Episode ${res.result.progress}`,
               'success'
             );
           }
@@ -370,13 +370,13 @@ export function WatchView({
         setSyncedPromptKey(scrobbleKey);
         onNotify(
           'AniList Updated',
-          `${res.result.title} · Ep ${res.result.progress} (${res.result.status})`,
+          `${res.result.title} · Episode ${res.result.progress}`,
           'success'
         );
       }
     } catch (err) {
       onNotify(
-        'AniList Sync Failed',
+        'Could Not Update AniList',
         err instanceof Error ? err.message : 'Could not update AniList',
         'warning'
       );
