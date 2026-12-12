@@ -3,7 +3,7 @@ import { Check, Upload } from 'lucide-react';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
-import { AccentId, CategoryTab, UserAccount } from '../../types';
+import { AccentId, UserAccount } from '../../types';
 import { formatRoleLabel } from '../../utils/roles';
 import { PasswordCard } from './PasswordCard';
 
@@ -136,30 +136,6 @@ export function ProfileSection({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-medium text-zinc-300">Default Home Tab</span>
-          <div className="flex items-center gap-2">
-            {(
-              [
-                { id: 'anime', label: 'Anime' },
-                { id: 'movies', label: 'Movies' },
-                { id: 'tv', label: 'TV Shows' },
-              ] as { id: CategoryTab; label: string }[]
-            ).map((t) => (
-              <button
-                key={t.id}
-                onClick={() => onUpdateProfile({ defaultTab: t.id })}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  currentUser.defaultTab === t.id
-                    ? 'bg-accent text-accent-fg border-transparent'
-                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
           <div>
             <div className="text-xs font-medium text-zinc-200">Ambient detail backdrop</div>

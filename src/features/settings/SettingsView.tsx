@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
 import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
 import { GeneralSettings } from '../../api/settingsApi';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
+import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
@@ -12,18 +12,13 @@ import { ProfileSection } from './ProfileSection';
 import { SyncplaySection } from './SyncplaySection';
 import { UsersAdminSection } from './UsersAdminSection';
 
-export type SettingsSectionId =
-  | 'profile'
-  | 'playback'
-  | 'syncplay'
-  | 'anilist'
-  | 'users'
-  | 'general';
+export type { SettingsSectionId };
 
 interface SettingsViewProps {
   currentUser: UserAccount;
   accounts: UserAccount[];
-  initialSection?: SettingsSectionId;
+  section: SettingsSectionId;
+  onSelectSection: (section: SettingsSectionId) => void;
   externalPlayers: ExternalPlayers | null;
   generalSettings: GeneralSettings;
   generalSaving: boolean;
@@ -57,7 +52,8 @@ const NAV_ITEMS: {
 export function SettingsView({
   currentUser,
   accounts,
-  initialSection = 'profile',
+  section,
+  onSelectSection,
   externalPlayers,
   generalSettings,
   generalSaving,
@@ -75,11 +71,6 @@ export function SettingsView({
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser.role);
-  const [section, setSection] = useState<SettingsSectionId>(initialSection);
-
-  useEffect(() => {
-    setSection(initialSection);
-  }, [initialSection]);
 
   const activeSection: SettingsSectionId =
     !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
@@ -96,7 +87,7 @@ export function SettingsView({
           return (
             <button
               key={item.id}
-              onClick={() => setSection(item.id)}
+              onClick={() => onSelectSection(item.id)}
               className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
                 active
                   ? 'bg-accent text-accent-fg'
@@ -120,7 +111,7 @@ export function SettingsView({
               return (
                 <button
                   key={item.id}
-                  onClick={() => setSection(item.id)}
+                  onClick={() => onSelectSection(item.id)}
                   className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-accent text-accent-fg'

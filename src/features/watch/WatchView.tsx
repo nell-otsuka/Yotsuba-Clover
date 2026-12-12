@@ -40,6 +40,7 @@ interface WatchViewProps {
   currentUser: UserAccount;
   initialSeason?: number;
   initialEpisode?: number;
+  onEpisodeChange?: (seasonNumber: number, episodeNumber: number) => void;
   onBackToDetail: () => void;
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
@@ -65,6 +66,7 @@ export function WatchView({
   currentUser,
   initialSeason,
   initialEpisode,
+  onEpisodeChange,
   onBackToDetail,
   onWatchProgress,
   onDownloadSeason,
@@ -393,13 +395,14 @@ export function WatchView({
       setPlayingSeason(nextSeason);
       setBrowsingSeason(nextSeason);
       setEpNum(nextEp);
+      onEpisodeChange?.(nextSeason, nextEp);
       player.setCurrentTime(0);
       player.setIsPlaying(true);
       if (sync.connected) {
         sync.pushSystem(`Switched to ${formatEpisodeCode(nextEp, nextSeason, isMultiSeason)}`);
       }
     },
-    [playingSeason, player, sync, isMultiSeason]
+    [playingSeason, onEpisodeChange, player, sync, isMultiSeason]
   );
 
   const handleTogglePlay = useCallback(() => {

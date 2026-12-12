@@ -22,6 +22,7 @@ export function useLibrary({
   const isAdmin = currentUser?.role === 'admin';
   const [items, setItems] = useState<MediaItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
   const inFlightCatalogRef = useRef<Set<string>>(new Set());
   const onItemMutatedRef = useRef(onItemMutated);
   onItemMutatedRef.current = onItemMutated;
@@ -41,6 +42,7 @@ export function useLibrary({
     if (!currentUser) {
       setItems([]);
       setSchedule([]);
+      setLibraryLoaded(false);
       return;
     }
     try {
@@ -76,6 +78,8 @@ export function useLibrary({
         err instanceof Error ? err.message : 'Check Jellyfin connection',
         'warning'
       );
+    } finally {
+      setLibraryLoaded(true);
     }
   }, [currentUser, notify]);
 
@@ -303,6 +307,7 @@ export function useLibrary({
 
   return {
     items,
+    libraryLoaded,
     schedule,
     refreshLibrary,
     refreshSchedule,

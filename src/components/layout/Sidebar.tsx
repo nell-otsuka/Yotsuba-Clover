@@ -53,7 +53,7 @@ export function Sidebar({
     <aside className="group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-all duration-200 ease-out">
       <div className="flex flex-col gap-2 px-2.5 pt-4">
         <button
-          onClick={() => onSelect(currentUser.defaultTab)}
+          onClick={() => onSelect('anime')}
           className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
         >
           <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">

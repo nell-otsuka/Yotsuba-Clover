@@ -12,12 +12,15 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
+import { CollectionQuery, DEFAULT_COLLECTION_QUERY } from '../../utils/routes';
 import { ComingSoonCard } from './ComingSoonCard';
 import { ContinueWatchingCard } from './ContinueWatchingCard';
 import { HeroCarousel } from './HeroCarousel';
 
 interface CategoryHomeProps {
   category: CategoryTab;
+  query: CollectionQuery;
+  onQueryChange: (next: CollectionQuery) => void;
   bannerRotationSec: number;
   isAdmin: boolean;
   canViewAdmin: boolean;
@@ -34,6 +37,8 @@ interface CategoryHomeProps {
 
 export function CategoryHome({
   category,
+  query,
+  onQueryChange,
   bannerRotationSec,
   isAdmin,
   canViewAdmin,
@@ -48,15 +53,16 @@ export function CategoryHome({
   onGoToSchedule,
 }: CategoryHomeProps) {
   const [heroIndex, setHeroIndex] = useState(0);
-  const [selectedGenre, setSelectedGenre] = useState('All');
-  const [statusFilter, setStatusFilter] = useState<LibraryStatusFilter>('all');
-  const [sortMode, setSortMode] = useState<LibrarySortMode>('recent');
+  const { status: statusFilter, genre: selectedGenre, sort: sortMode } = query;
 
   useEffect(() => {
     setHeroIndex(0);
-    setSelectedGenre('All');
-    setStatusFilter('all');
   }, [category]);
+
+  const setStatusFilter = (status: LibraryStatusFilter) =>
+    onQueryChange({ ...query, status, page: 1 });
+  const setSelectedGenre = (genre: string) => onQueryChange({ ...query, genre, page: 1 });
+  const setSortMode = (sort: LibrarySortMode) => onQueryChange({ ...query, sort, page: 1 });
 
   const libraryItems = useMemo(() => getLibraryItems(items), [items]);
   const heroSlides = useMemo(() => getHeroSlides(libraryItems, items), [libraryItems, items]);
@@ -207,10 +213,7 @@ export function CategoryHome({
               <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
               <div className="mt-4">
                 <button
-                  onClick={() => {
-                    setSelectedGenre('All');
-                    setStatusFilter('all');
-                  }}
+                  onClick={() => onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode })}
                   className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
                 >
                   Reset Filters

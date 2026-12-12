@@ -1,4 +1,4 @@
-import { CastMember, EpisodeItem, MediaItem } from '../types';
+import { CastMember, CategoryTab, EpisodeItem, MediaFormat, MediaItem } from '../types';
 import { apiFetch } from './client';
 
 export interface ItemDetailResponse {
@@ -14,6 +14,9 @@ export interface ItemDetailResponse {
 export interface TmdbDetailResponse {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
+  title: string;
+  category: CategoryTab;
+  format: MediaFormat;
   year: string;
   rating: number;
   overview: string;

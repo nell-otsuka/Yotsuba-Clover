@@ -18,7 +18,6 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'displayName',
   'accent',
   'detailBackdrop',
-  'defaultTab',
   'defaultPlayer',
   'preferredSubs',
   'autoPlay',
