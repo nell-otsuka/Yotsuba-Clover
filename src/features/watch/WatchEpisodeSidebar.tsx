@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, Download, Search } from 'lucide-react';
 import { MediaItem } from '../../types';
 import { describeStep, findSeasonDownload, getProgress, isRunning } from '../../utils/downloads';
-import { formatEpisodeCode } from '../../utils/format';
+import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
 
 interface WatchEpisodeSidebarProps {
@@ -161,11 +161,15 @@ export function WatchEpisodeSidebar({
                   {ep.title}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-zinc-500">
-                  <span>{ep.durationMin}m</span>
+                  {ep.durationMin > 0 && <span>{formatDurationMinutes(ep.durationMin)}</span>}
                   {active ? (
-                    <span className="font-semibold text-emerald-400">· Playing</span>
+                    <span className="font-semibold text-emerald-400">
+                      {ep.durationMin > 0 ? '· Playing' : 'Playing'}
+                    </span>
                   ) : ep.watched ? (
-                    <span className="text-emerald-400/75">· Watched</span>
+                    <span className="text-emerald-400/75">
+                      {ep.durationMin > 0 ? '· Watched' : 'Watched'}
+                    </span>
                   ) : null}
                 </div>
               </div>

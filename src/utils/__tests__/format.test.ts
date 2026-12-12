@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAirDate,
+  formatDurationMinutes,
   formatEpisodeCode,
   formatHeroBadge,
+  formatResumeCta,
   formatTime,
 } from '../format';
+import { MediaItem } from '../../types';
 
 describe('formatAirDate', () => {
   it('shows episodes on the day they air for the viewer', () => {
@@ -30,6 +33,25 @@ describe('format utilities', () => {
   it('formats single-season and multi-season episode badges', () => {
     expect(formatEpisodeCode(3, 1, false)).toBe('EP 3');
     expect(formatEpisodeCode(4, 2, true)).toBe('S2·E4');
+  });
+
+  it('formats durations across minutes, hours, and days', () => {
+    expect(formatDurationMinutes(0)).toBe('');
+    expect(formatDurationMinutes(-10)).toBe('');
+    expect(formatDurationMinutes(undefined)).toBe('');
+    expect(formatDurationMinutes(45)).toBe('45m');
+    expect(formatDurationMinutes(59)).toBe('59m');
+    expect(formatDurationMinutes(60)).toBe('1h');
+    expect(formatDurationMinutes(61)).toBe('1h 1m');
+    expect(formatDurationMinutes(93)).toBe('1h 33m');
+    expect(formatDurationMinutes(1440)).toBe('1d');
+    expect(formatDurationMinutes(1560)).toBe('1d 2h');
+  });
+
+  it('formats movie resume CTA with hours when 60m or more', () => {
+    const movie = { resumeMinutes: 93 } as MediaItem;
+    expect(formatResumeCta(movie, false)).toBe('Resume (1h 33m)');
+    expect(formatResumeCta({ resumeMinutes: 45 } as MediaItem, false)).toBe('Resume (45m)');
   });
 
   it('formats hero category labels accurately', () => {

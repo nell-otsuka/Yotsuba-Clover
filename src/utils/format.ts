@@ -4,6 +4,21 @@ export function isMovieFormat(format: MediaFormat): boolean {
   return format === 'movie' || format === 'anime-movie';
 }
 
+export function formatDurationMinutes(minutes?: number | null): string {
+  if (!minutes || !Number.isFinite(minutes) || minutes <= 0) return '';
+  const total = Math.round(minutes);
+  if (total <= 0) return '';
+  if (total < 60) return `${total}m`;
+  if (total < 1440) {
+    const hours = Math.floor(total / 60);
+    const remMin = total % 60;
+    return remMin > 0 ? `${hours}h ${remMin}m` : `${hours}h`;
+  }
+  const days = Math.floor(total / 1440);
+  const remHours = Math.floor((total % 1440) / 60);
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
 export function formatTime(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
   const hrs = Math.floor(s / 3600);
@@ -68,7 +83,7 @@ export function formatResumeCta(item: MediaItem, isMultiSeason: boolean): string
       : `Resume Episode ${item.resumeEpisode}`;
   }
   if (item.resumeMinutes) {
-    return `Resume (${item.resumeMinutes}m)`;
+    return `Resume (${formatDurationMinutes(item.resumeMinutes)})`;
   }
   return 'Watch Now';
 }

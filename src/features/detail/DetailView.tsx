@@ -5,6 +5,7 @@ import { DownloadActions } from '../../components/downloads/downloadActions';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
+import { formatDurationMinutes } from '../../utils/format';
 import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
@@ -87,14 +88,18 @@ export function DetailView({
                 <>
                   <span className="text-zinc-200">{item.year}</span>
                   <span>•</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-white">
-                    <Star className="h-3.5 w-3.5 fill-white text-white" />
-                    {item.rating.toFixed(1)}
-                  </span>
+                </>
+              )}
+              <span className="inline-flex items-center gap-1 font-semibold text-white">
+                <Star className="h-3.5 w-3.5 fill-white text-white" />
+                {item.rating.toFixed(1)}
+              </span>
+              {item.runtimeMin > 0 && (
+                <>
                   <span>•</span>
                   <span className="inline-flex items-center gap-1 text-zinc-300">
                     <Clock className="h-3.5 w-3.5 text-zinc-500" />
-                    {item.runtimeMin} min
+                    {formatDurationMinutes(item.runtimeMin)}
                   </span>
                 </>
               )}

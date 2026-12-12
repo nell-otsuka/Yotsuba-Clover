@@ -111,7 +111,7 @@ describe('status of one download', () => {
       describeNumbers(
         createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
       )
-    ).toBe('5.0 GB of 20 GB · 4.0 MB/s · 2 min left · 1 seeder');
+    ).toBe('5.0 GB of 20 GB · 4.0 MB/s · 2m left · 1 seeder');
   });
 });
 
@@ -144,10 +144,10 @@ describe('texts', () => {
   });
 
   it('rounds durations', () => {
-    expect(formatDuration(30)).toBe('1 min');
-    expect(formatDuration(3600)).toBe('1 h');
-    expect(formatDuration(5400)).toBe('1 h 30 min');
-    expect(formatDuration(200_000)).toBe('more than a day');
+    expect(formatDuration(30)).toBe('1m');
+    expect(formatDuration(3600)).toBe('1h');
+    expect(formatDuration(5400)).toBe('1h 30m');
+    expect(formatDuration(200_000)).toBe('2d 7h');
   });
 
   it('tells how long ago something was', () => {

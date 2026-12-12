@@ -12,7 +12,7 @@ import {
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
-import { formatHeroBadge, formatResumeCta } from '../../utils/format';
+import { formatDurationMinutes, formatHeroBadge, formatResumeCta } from '../../utils/format';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -119,11 +119,15 @@ export function HeroCarousel({
                       <span>{slide.episodesCount} Episodes</span>
                     </>
                   )}
-                  <span className="text-zinc-600">•</span>
-                  <span className="inline-flex items-center gap-1 text-zinc-200">
-                    <Clock className="h-3 w-3 text-zinc-400" />
-                    {slide.runtimeMin} min
-                  </span>
+                  {slide.runtimeMin > 0 && (
+                    <>
+                      <span className="text-zinc-600">•</span>
+                      <span className="inline-flex items-center gap-1 text-zinc-200">
+                        <Clock className="h-3 w-3 text-zinc-400" />
+                        {formatDurationMinutes(slide.runtimeMin)}
+                      </span>
+                    </>
+                  )}
                   <span className="text-zinc-600">•</span>
                   <span className="inline-flex items-center gap-1 font-semibold text-white">
                     <Star className="h-3 w-3 fill-white text-white" />
