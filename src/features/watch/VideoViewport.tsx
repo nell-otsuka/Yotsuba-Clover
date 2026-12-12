@@ -9,6 +9,7 @@ import {
   PlaybackInfo,
   PlaybackSubtitleTrack,
 } from '../../api/playbackApi';
+import { cleanCueText } from '../../utils/subtitles';
 
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
@@ -32,14 +33,6 @@ interface VideoViewportProps {
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
   onEnded: () => void;
-}
-
-function cleanCueText(raw: string): string {
-  return raw
-    .replace(/\{\\[^}]*\}/g, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/\\N/gi, '\n')
-    .trim();
 }
 
 export function VideoViewport({
