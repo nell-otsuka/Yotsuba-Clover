@@ -20,6 +20,7 @@ interface PlayerMenusProps {
   audioTrack: string;
   onSelectAudio: (trackId: string) => void;
   speedIdx: number;
+  speedLocked?: boolean;
   onSelectSpeedIdx: (idx: number) => void;
   autoPlay: boolean;
   onToggleAutoPlay: () => void;
@@ -40,6 +41,7 @@ export function PlayerMenus({
   audioTrack,
   onSelectAudio,
   speedIdx,
+  speedLocked = false,
   onSelectSpeedIdx,
   autoPlay,
   onToggleAutoPlay,
@@ -201,25 +203,29 @@ export function PlayerMenus({
               {autoNext ? 'On' : 'Off'}
             </span>
           </button>
-          <div className="my-1.5 h-px bg-white/[0.08]" />
-          <div className="flex items-center justify-between px-2 py-1">
-            <span className="text-xs text-zinc-400">Speed</span>
-            <div className="flex items-center gap-1">
-              {PLAYBACK_SPEEDS.map((s, idx) => (
-                <button
-                  key={s}
-                  onClick={() => onSelectSpeedIdx(idx)}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                    speedIdx === idx
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-400 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  {s}x
-                </button>
-              ))}
-            </div>
-          </div>
+          {!speedLocked && (
+            <>
+              <div className="my-1.5 h-px bg-white/[0.08]" />
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-xs text-zinc-400">Speed</span>
+                <div className="flex items-center gap-1">
+                  {PLAYBACK_SPEEDS.map((s, idx) => (
+                    <button
+                      key={s}
+                      onClick={() => onSelectSpeedIdx(idx)}
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        speedIdx === idx
+                          ? 'bg-accent text-accent-fg'
+                          : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {s}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
           {!showSubMenu && onFetchSubtitles && (
             <>
               <div className="my-1.5 h-px bg-white/[0.08]" />

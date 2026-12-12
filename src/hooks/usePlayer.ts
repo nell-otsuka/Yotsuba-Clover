@@ -1,10 +1,18 @@
-import { RefObject, useCallback, useEffect, useState } from 'react';
+import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { MediaItem, UserAccount } from '../types';
+import {
+  clampVolume,
+  loadPlayerVolume,
+  resolvePlaybackRate,
+  savePlayerVolume,
+} from '../utils/playerVolume';
 import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriDesktop';
 
 export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
 export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
 export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const NORMAL_SPEED_IDX = 1;
+const SPACE_HOLD_MS = 220;
 
 interface UsePlayerOptions {
   item: MediaItem;
@@ -12,8 +20,17 @@ interface UsePlayerOptions {
   durationSec: number;
   initialTimeSec: number;
   isLiveVideo: boolean;
+  speedLocked?: boolean;
   playerRef: RefObject<HTMLDivElement | null>;
   onKeyboardSeek?: (sec: number) => void;
+  onKeyboardTogglePlay?: () => void;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
 export function usePlayer({
@@ -22,8 +39,10 @@ export function usePlayer({
   durationSec,
   initialTimeSec,
   isLiveVideo,
+  speedLocked = false,
   playerRef,
   onKeyboardSeek,
+  onKeyboardTogglePlay,
 }: UsePlayerOptions) {
   const defaultSub =
     currentUser.preferredSubs === 'off'
@@ -36,17 +55,43 @@ export function usePlayer({
 
   const [isPlaying, setIsPlaying] = useState(currentUser.autoPlay);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
-  const [volume, setVolume] = useState(82);
-  const [muted, setMuted] = useState(false);
+  const [initialVol] = useState(() => loadPlayerVolume());
+  const [volume, setVolume] = useState(initialVol.volume);
+  const [muted, setMuted] = useState(initialVol.muted);
   const [subTrack, setSubTrack] = useState(defaultSub);
   const [audioTrack, setAudioTrack] = useState(defaultAudio);
-  const [speedIdx, setSpeedIdx] = useState(1);
+  const [speedIdx, setSpeedIdx] = useState(NORMAL_SPEED_IDX);
+  const [isBoosted, setIsBoosted] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [lightsOff, setLightsOff] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(currentUser.autoPlay);
   const [autoSkipIntro, setAutoSkipIntro] = useState(currentUser.autoSkipIntro);
   const [autoNext, setAutoNext] = useState(currentUser.autoNext);
+
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const speedLockedRef = useRef(speedLocked);
+  speedLockedRef.current = speedLocked;
+  const togglePlayCbRef = useRef(onKeyboardTogglePlay);
+  togglePlayCbRef.current = onKeyboardTogglePlay;
+
+  // Persist volume & muted state across episodes, titles, and reloads
+  useEffect(() => {
+    savePlayerVolume({ volume, muted });
+  }, [volume, muted]);
+
+  // Reset speed to 1x and cancel temporary 2x boost while Syncplay is connected
+  useEffect(() => {
+    if (!speedLocked) return;
+    setSpeedIdx(NORMAL_SPEED_IDX);
+    setIsBoosted(false);
+  }, [speedLocked]);
+
+  // Cancel 2x boost if playback pauses
+  useEffect(() => {
+    if (!isPlaying) setIsBoosted(false);
+  }, [isPlaying]);
 
   useEffect(() => {
     setCurrentTime(initialTimeSec);
@@ -67,21 +112,26 @@ export function usePlayer({
     currentUser.autoNext,
   ]);
 
+  const playbackRate = resolvePlaybackRate({
+    selectedRate: PLAYBACK_SPEEDS[speedIdx] ?? 1,
+    isBoosted,
+    speedLocked,
+  });
+
   // Fallback preview ticker only when no live <video> is attached
   useEffect(() => {
     if (isLiveVideo || !isPlaying) return;
-    const speed = PLAYBACK_SPEEDS[speedIdx];
     const id = setInterval(() => {
       setCurrentTime((t) => {
-        if (t + speed >= durationSec) {
+        if (t + playbackRate >= durationSec) {
           setIsPlaying(false);
           return durationSec;
         }
-        return t + speed;
+        return t + playbackRate;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [isLiveVideo, isPlaying, speedIdx, durationSec]);
+  }, [isLiveVideo, isPlaying, playbackRate, durationSec]);
 
   const toggleFullscreen = useCallback(() => {
     if (isTauriRuntime()) {
@@ -103,14 +153,58 @@ export function usePlayer({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
-  // Cinema keyboard shortcuts
+  // Cinema keyboard shortcuts (including hold-Space for temporary 2x playback speed)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
-        e.preventDefault();
+    let spaceDown = false;
+    let spaceHeldBoost = false;
+    let holdTimer: number | null = null;
+
+    const clearSpaceHold = () => {
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      if (spaceHeldBoost) {
+        spaceHeldBoost = false;
+        setIsBoosted(false);
+      }
+      spaceDown = false;
+    };
+
+    const triggerTogglePlay = () => {
+      if (togglePlayCbRef.current) {
+        togglePlayCbRef.current();
+      } else {
         setIsPlaying((p) => !p);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+
+        // When paused or locked in Syncplay, toggle play/pause immediately on press
+        if (!isPlayingRef.current || speedLockedRef.current) {
+          triggerTogglePlay();
+          return;
+        }
+
+        spaceDown = true;
+        spaceHeldBoost = false;
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          if (!spaceDown || !isPlayingRef.current || speedLockedRef.current) return;
+          spaceHeldBoost = true;
+          setIsBoosted(true);
+        }, SPACE_HOLD_MS);
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        triggerTogglePlay();
       } else if (e.key.toLowerCase() === 'm') {
         setMuted((m) => !m);
       } else if (e.key.toLowerCase() === 't') {
@@ -146,16 +240,51 @@ export function usePlayer({
         });
       }
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !spaceDown) return;
+      e.preventDefault();
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      const wasBoost = spaceHeldBoost;
+      spaceDown = false;
+      spaceHeldBoost = false;
+      if (wasBoost) {
+        setIsBoosted(false);
+      } else {
+        triggerTogglePlay();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', clearSpaceHold);
+    document.addEventListener('visibilitychange', clearSpaceHold);
+    return () => {
+      clearSpaceHold();
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', clearSpaceHold);
+      document.removeEventListener('visibilitychange', clearSpaceHold);
+    };
   }, [durationSec, isFullscreen, toggleFullscreen, onKeyboardSeek]);
 
-  const setVolumeSafe = (nextVol: number) => {
-    const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));
+  const setVolumeSafe = useCallback((nextVol: number) => {
+    const clamped = clampVolume(nextVol);
     setVolume(clamped);
-    if (clamped > 0 && muted) setMuted(false);
+    if (clamped > 0) setMuted(false);
     if (clamped === 0) setMuted(true);
-  };
+  }, []);
+
+  const setSpeedIdxSafe = useCallback((nextIdx: number) => {
+    if (speedLockedRef.current) {
+      setSpeedIdx(NORMAL_SPEED_IDX);
+      return;
+    }
+    setSpeedIdx(nextIdx);
+  }, []);
 
   return {
     isPlaying,
@@ -171,7 +300,9 @@ export function usePlayer({
     audioTrack,
     setAudioTrack,
     speedIdx,
-    setSpeedIdx,
+    setSpeedIdx: setSpeedIdxSafe,
+    playbackRate,
+    isBoosted,
     theaterMode,
     setTheaterMode,
     lightsOff,

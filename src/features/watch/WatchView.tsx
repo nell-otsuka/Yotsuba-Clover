@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  FastForward,
   Lightbulb,
   MoreHorizontal,
   Sparkles,
@@ -20,7 +21,7 @@ import {
 } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { PLAYBACK_SPEEDS, usePlayer } from '../../hooks/usePlayer';
+import { usePlayer } from '../../hooks/usePlayer';
 import { useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
@@ -105,6 +106,7 @@ export function WatchView({
   const [anilistSyncBusy, setAnilistSyncBusy] = useState(false);
   const [dismissedPromptKey, setDismissedPromptKey] = useState<string | null>(null);
   const [syncedPromptKey, setSyncedPromptKey] = useState<string | null>(null);
+  const [syncConnected, setSyncConnected] = useState(false);
 
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
@@ -204,14 +206,19 @@ export function WatchView({
     setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1 }));
   }, []);
 
+  const speedLocked = currentUser.syncplayEnabled && syncConnected;
+  const togglePlayRef = useRef<() => void>(() => {});
+
   const player = usePlayer({
     item,
     currentUser,
     durationSec,
     initialTimeSec: startSec,
     isLiveVideo: Boolean(playbackInfo),
+    speedLocked,
     playerRef,
     onKeyboardSeek: triggerSeek,
+    onKeyboardTogglePlay: () => togglePlayRef.current(),
   });
 
   latestProgressRef.current = {
@@ -253,6 +260,10 @@ export function WatchView({
       player.setIsPlaying(!remote.paused);
     },
   });
+
+  useEffect(() => {
+    setSyncConnected(sync.connected);
+  }, [sync.connected]);
 
   const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
   const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
@@ -412,6 +423,7 @@ export function WatchView({
       sync.sendState(player.currentTime, !next, false);
     }
   }, [player, sync]);
+  togglePlayRef.current = handleTogglePlay;
 
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
   const controlsVisible = !player.isPlaying || Boolean(openMenu) || mouseActive;
@@ -609,7 +621,7 @@ export function WatchView({
               controlsVisible={controlsVisible}
               volume={player.volume}
               muted={player.muted}
-              playbackRate={PLAYBACK_SPEEDS[player.speedIdx]}
+              playbackRate={player.playbackRate}
               theaterMode={effectiveTheaterMode}
               isFullscreen={player.isFullscreen}
               selectedAudioIndex={selectedAudioIdx}
@@ -639,6 +651,15 @@ export function WatchView({
                 }
               }}
             />
+
+            {player.isBoosted && (
+              <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+                  <FastForward className="h-3.5 w-3.5 text-accent" />
+                  2x
+                </span>
+              </div>
+            )}
 
             <AniListPromptPill
               visible={showManualAniListPrompt}
@@ -711,6 +732,7 @@ export function WatchView({
               subTrack={activeSubId}
               audioTrack={activeAudioId}
               speedIdx={player.speedIdx}
+              speedLocked={speedLocked}
               autoPlay={player.autoPlay}
               autoSkipIntro={player.autoSkipIntro}
               autoNext={player.autoNext}
