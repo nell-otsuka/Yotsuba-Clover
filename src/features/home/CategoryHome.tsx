@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
@@ -12,6 +13,7 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
+import { COLLECTION_PAGE_SIZE, getPageSlice } from '../../utils/pagination';
 import { CollectionQuery, DEFAULT_COLLECTION_QUERY } from '../../utils/routes';
 import { ComingSoonCard } from './ComingSoonCard';
 import { ContinueWatchingCard } from './ContinueWatchingCard';
@@ -53,6 +55,7 @@ export function CategoryHome({
   onGoToSchedule,
 }: CategoryHomeProps) {
   const [heroIndex, setHeroIndex] = useState(0);
+  const gridTopRef = useRef<HTMLDivElement>(null);
   const { status: statusFilter, genre: selectedGenre, sort: sortMode } = query;
 
   useEffect(() => {
@@ -71,6 +74,25 @@ export function CategoryHome({
     () => filterAndSortLibrary(libraryItems, statusFilter, selectedGenre, sortMode),
     [libraryItems, statusFilter, selectedGenre, sortMode]
   );
+  const paged = useMemo(
+    () => getPageSlice(filteredItems, query.page, COLLECTION_PAGE_SIZE),
+    [filteredItems, query.page]
+  );
+
+  useEffect(() => {
+    if (libraryItems.length > 0 && query.page > paged.totalPages) {
+      onQueryChange({ ...query, page: paged.totalPages });
+    }
+  }, [libraryItems.length, query, paged.totalPages, onQueryChange]);
+
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage === paged.page) return;
+    onQueryChange({ ...query, page: nextPage });
+    const top = gridTopRef.current
+      ? Math.max(0, gridTopRef.current.getBoundingClientRect().top + window.scrollY - 80)
+      : 0;
+    window.scrollTo(0, top);
+  };
 
   const counts = useMemo(
     () => ({
@@ -115,7 +137,7 @@ export function CategoryHome({
       <div
         className={`grid grid-cols-1 gap-6 ${hasSidebar ? 'xl:grid-cols-[1fr_300px]' : ''}`}
       >
-        <div className="flex flex-col gap-4">
+        <div ref={gridTopRef} className="flex flex-col gap-4">
           {!isCollectionEmpty && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
@@ -192,22 +214,29 @@ export function CategoryHome({
                 </div>
               )}
             </div>
-          ) : filteredItems.length > 0 ? (
-            <div
-              className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
-                hasSidebar ? '2xl:grid-cols-5' : 'lg:grid-cols-5 2xl:grid-cols-6'
-              }`}
-            >
-              {filteredItems.map((item) => (
-                <PosterCard
-                  key={item.id}
-                  item={item}
-                  onOpen={onOpenItem}
-                  onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-                  onQuickDownload={isAdmin ? onQuickDownload : undefined}
-                />
-              ))}
-            </div>
+          ) : paged.items.length > 0 ? (
+            <>
+              <div
+                className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
+                  hasSidebar ? '2xl:grid-cols-5' : 'lg:grid-cols-5 2xl:grid-cols-6'
+                }`}
+              >
+                {paged.items.map((item) => (
+                  <PosterCard
+                    key={item.id}
+                    item={item}
+                    onOpen={onOpenItem}
+                    onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+                    onQuickDownload={isAdmin ? onQuickDownload : undefined}
+                  />
+                ))}
+              </div>
+              <Pagination
+                page={paged.page}
+                totalPages={paged.totalPages}
+                onPageChange={handlePageChange}
+              />
+            </>
           ) : (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
               <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
