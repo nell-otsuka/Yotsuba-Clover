@@ -37,6 +37,7 @@ interface PlayerControlsProps {
   subTrack: string;
   audioTrack: string;
   speedIdx: number;
+  speedLocked?: boolean;
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
@@ -81,6 +82,7 @@ export function PlayerControls({
   subTrack,
   audioTrack,
   speedIdx,
+  speedLocked = false,
   autoPlay,
   autoSkipIntro,
   autoNext,
@@ -246,6 +248,7 @@ export function PlayerControls({
             audioTrack={audioTrack}
             onSelectAudio={onSelectAudio}
             speedIdx={speedIdx}
+            speedLocked={speedLocked}
             onSelectSpeedIdx={onSelectSpeedIdx}
             autoPlay={autoPlay}
             onToggleAutoPlay={onToggleAutoPlay}
