@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
 import {
@@ -26,11 +27,13 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
+import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
+import { SyncplayChat } from './SyncplayChat';
 import { SyncplayPanel } from './SyncplayPanel';
 import { VideoViewport } from './VideoViewport';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
@@ -106,6 +109,8 @@ export function WatchView({
   const [dismissedPromptKey, setDismissedPromptKey] = useState<string | null>(null);
   const [syncedPromptKey, setSyncedPromptKey] = useState<string | null>(null);
   const [syncConnected, setSyncConnected] = useState(false);
+  const [fsChatOpen, setFsChatOpen] = useState(false);
+  const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
 
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
@@ -207,6 +212,8 @@ export function WatchView({
 
   const speedLocked = currentUser.syncplayEnabled && syncConnected;
   const togglePlayRef = useRef<() => void>(() => {});
+  const fsChatOpenRef = useRef(fsChatOpen);
+  fsChatOpenRef.current = fsChatOpen;
 
   const player = usePlayer({
     item,
@@ -218,6 +225,11 @@ export function WatchView({
     playerRef,
     onKeyboardSeek: triggerSeek,
     onKeyboardTogglePlay: () => togglePlayRef.current(),
+    onBeforeEscape: () => {
+      if (!fsChatOpenRef.current) return false;
+      setFsChatOpen(false);
+      return true;
+    },
   });
 
   latestProgressRef.current = {
@@ -262,7 +274,32 @@ export function WatchView({
 
   useEffect(() => {
     setSyncConnected(sync.connected);
+    if (!sync.connected) setFsChatOpen(false);
   }, [sync.connected]);
+
+  useEffect(() => {
+    if (!player.isFullscreen) setFsChatOpen(false);
+  }, [player.isFullscreen]);
+
+  const effectiveTheaterMode = !hasRightRail || player.theaterMode;
+  const isChatVisible =
+    currentUser.syncplayEnabled &&
+    sync.connected &&
+    (player.isFullscreen
+      ? fsChatOpen
+      : !effectiveTheaterMode && (!hasEpisodes || railTab === 'syncplay'));
+
+  useEffect(() => {
+    if (!isChatVisible) return;
+    const latestId = getLatestIncomingMessageId(sync.messages, currentUser.displayName);
+    if (latestId !== null) setLastSeenMsgId(latestId);
+  }, [isChatVisible, sync.messages, currentUser.displayName]);
+
+  const hasUnreadChat =
+    currentUser.syncplayEnabled &&
+    sync.connected &&
+    !isChatVisible &&
+    hasUnreadIncomingMessages(sync.messages, currentUser.displayName, lastSeenMsgId);
 
   const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
   const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
@@ -492,7 +529,6 @@ export function WatchView({
       : String(playbackInfo.audioTracks[0]?.index ?? '')
     : player.audioTrack;
 
-  const effectiveTheaterMode = !hasRightRail || player.theaterMode;
   const infoRuntimeMin = currentEpisode?.durationMin || item.runtimeMin || 0;
   const infoDescription = (currentEpisode?.overview || item.overview || '').trim();
 
@@ -586,17 +622,10 @@ export function WatchView({
         }`}
       >
         <div className="flex flex-col gap-3.5">
-          {/* Viewport */}
+          {/* Viewport (+ optional side-by-side fullscreen Syncplay chat) */}
           <div
             ref={playerRef}
-            onMouseMove={bumpControlsVisibility}
-            onMouseLeave={() => {
-              if (player.isPlaying && !openMenu) setMouseActive(false);
-            }}
-            onClick={() => setOpenMenu(null)}
-            className={`group w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
-              !controlsVisible ? 'cursor-none' : ''
-            } ${
+            className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
               player.isFullscreen
                 ? isTauriRuntime()
                   ? 'window-fullscreen fixed inset-0 h-screen w-screen rounded-none border-0'
@@ -606,164 +635,201 @@ export function WatchView({
                 : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
-            <VideoViewport
-              playbackInfo={playbackInfo}
-              loadingStream={loadingStream}
-              fallbackImage={currentEpisode?.still || item.backdrop}
-              title={item.title}
-              isPlaying={player.isPlaying}
-              controlsVisible={controlsVisible}
-              volume={player.volume}
-              muted={player.muted}
-              playbackRate={player.playbackRate}
-              theaterMode={effectiveTheaterMode}
-              isFullscreen={player.isFullscreen}
-              selectedAudioIndex={selectedAudioIdx}
-              selectedSubtitle={selectedSubtitleObj}
-              seekRequest={seekRequest}
-              onTogglePlay={handleTogglePlay}
-              onToggleFullscreen={player.toggleFullscreen}
-              onTimeUpdate={(sec) => {
-                progressDirtyRef.current = true;
-                player.setCurrentTime(sec);
+            <div
+              onMouseMove={bumpControlsVisibility}
+              onMouseLeave={() => {
+                if (player.isPlaying && !openMenu) setMouseActive(false);
               }}
-              onDurationChange={setLiveDurationSec}
-              onBufferedChange={setBufferedPct}
-              onPlayingStateChange={player.setIsPlaying}
-              onEnded={() => {
-                progressDirtyRef.current = false;
-                onWatchProgressRef.current(item, {
-                  positionSec: durationSec,
-                  durationSec,
-                  seasonNumber: currentEpisode ? playingSeason : undefined,
-                  episodeNumber: currentEpisode?.number,
-                });
-                if (player.autoNext && nextEpObj) {
-                  selectEpisode(nextEpObj.number, nextEpObj.season || 1);
-                } else {
-                  player.setIsPlaying(false);
-                }
-              }}
-            />
-
-            {player.isBoosted && (
-              <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg backdrop-blur-md">
-                  <FastForward className="h-3.5 w-3.5 text-accent" />
-                  2x
-                </span>
-              </div>
-            )}
-
-            <AniListPromptPill
-              visible={showManualAniListPrompt}
-              label={
-                currentEpisode
-                  ? `AniList · ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
-                  : 'AniList'
-              }
-              busy={anilistSyncBusy}
-              onConfirm={() => void handleManualAniListSync()}
-              onDismiss={() => setDismissedPromptKey(scrobbleKey)}
-            />
-
-            {currentUser.syncplayEnabled && sync.connected && (
-              <div className="pointer-events-none absolute right-4 top-4 z-20">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-black/70 px-2.5 py-1 text-[11px] font-medium text-emerald-300 backdrop-blur-md">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                  Synced · {currentUser.syncplayRoom}
-                </span>
-              </div>
-            )}
-
-            {inIntro && introEnd !== undefined && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSeek(introEnd + 1);
+              onClick={() => setOpenMenu(null)}
+              className={`relative h-full min-w-0 flex-1 ${!controlsVisible ? 'cursor-none' : ''}`}
+            >
+              <VideoViewport
+                playbackInfo={playbackInfo}
+                loadingStream={loadingStream}
+                fallbackImage={currentEpisode?.still || item.backdrop}
+                title={item.title}
+                isPlaying={player.isPlaying}
+                controlsVisible={controlsVisible}
+                volume={player.volume}
+                muted={player.muted}
+                playbackRate={player.playbackRate}
+                theaterMode={effectiveTheaterMode}
+                isFullscreen={player.isFullscreen}
+                selectedAudioIndex={selectedAudioIdx}
+                selectedSubtitle={selectedSubtitleObj}
+                seekRequest={seekRequest}
+                onTogglePlay={handleTogglePlay}
+                onToggleFullscreen={player.toggleFullscreen}
+                onTimeUpdate={(sec) => {
+                  progressDirtyRef.current = true;
+                  player.setCurrentTime(sec);
                 }}
-                className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Skip Intro
-              </button>
-            )}
-
-            {!inIntro && inOutro && outroEnd !== undefined && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (outroEndsVideo && nextEpObj) {
+                onDurationChange={setLiveDurationSec}
+                onBufferedChange={setBufferedPct}
+                onPlayingStateChange={player.setIsPlaying}
+                onEnded={() => {
+                  progressDirtyRef.current = false;
+                  onWatchProgressRef.current(item, {
+                    positionSec: durationSec,
+                    durationSec,
+                    seasonNumber: currentEpisode ? playingSeason : undefined,
+                    episodeNumber: currentEpisode?.number,
+                  });
+                  if (player.autoNext && nextEpObj) {
                     selectEpisode(nextEpObj.number, nextEpObj.season || 1);
                   } else {
-                    handleSeek(Math.min(durationSec - 1, outroEnd + 1));
+                    player.setIsPlaying(false);
                   }
                 }}
-                className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-                {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Outro'}
-              </button>
-            )}
+              />
 
-            <PlayerControls
-              menusRef={playerMenusRef}
-              visible={controlsVisible}
-              isPlaying={player.isPlaying}
-              currentTime={player.currentTime}
-              durationSec={durationSec}
-              bufferedPct={playbackInfo ? bufferedPct : undefined}
-              introStart={introStart}
-              introEnd={introEnd}
-              outroStart={outroStart}
-              outroEnd={outroEnd}
-              trickplay={playbackInfo?.trickplay}
-              showSeekThumbnails={currentUser.seekThumbnails}
-              volume={player.volume}
-              muted={player.muted}
-              subOptions={subOptions}
-              audioOptions={audioOptions}
-              subTrack={activeSubId}
-              audioTrack={activeAudioId}
-              speedIdx={player.speedIdx}
-              speedLocked={speedLocked}
-              autoPlay={player.autoPlay}
-              autoSkipIntro={player.autoSkipIntro}
-              autoNext={player.autoNext}
-              theaterMode={effectiveTheaterMode}
-              canToggleTheater={hasRightRail && !player.isFullscreen}
-              isFullscreen={player.isFullscreen}
-              openMenu={openMenu}
-              onToggleMenu={setOpenMenu}
-              onTogglePlay={handleTogglePlay}
-              onSeekSec={handleSeek}
-              onSkipDelta={(d) =>
-                handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
-              }
-              onToggleMute={() => player.setMuted((m) => !m)}
-              onChangeVolume={player.setVolumeSafe}
-              onSelectSub={(id) => {
-                if (playbackInfo) {
-                  setSelectedSubIdx(id === 'off' ? null : Number(id));
-                } else {
-                  player.setSubTrack(id);
+              {player.isBoosted && (
+                <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+                    <FastForward className="h-3.5 w-3.5 text-accent" />
+                    2x
+                  </span>
+                </div>
+              )}
+
+              <AniListPromptPill
+                visible={showManualAniListPrompt}
+                label={
+                  currentEpisode
+                    ? `AniList · ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
+                    : 'AniList'
                 }
-              }}
-              onSelectAudio={(id) => {
-                if (playbackInfo) {
-                  setSelectedAudioIdx(Number(id));
-                } else {
-                  player.setAudioTrack(id);
+                busy={anilistSyncBusy}
+                onConfirm={() => void handleManualAniListSync()}
+                onDismiss={() => setDismissedPromptKey(scrobbleKey)}
+              />
+
+              {inIntro && introEnd !== undefined && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSeek(introEnd + 1);
+                  }}
+                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Skip Intro
+                </button>
+              )}
+
+              {!inIntro && inOutro && outroEnd !== undefined && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (outroEndsVideo && nextEpObj) {
+                      selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+                    } else {
+                      handleSeek(Math.min(durationSec - 1, outroEnd + 1));
+                    }
+                  }}
+                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                  {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Outro'}
+                </button>
+              )}
+
+              <PlayerControls
+                menusRef={playerMenusRef}
+                visible={controlsVisible}
+                isPlaying={player.isPlaying}
+                currentTime={player.currentTime}
+                durationSec={durationSec}
+                bufferedPct={playbackInfo ? bufferedPct : undefined}
+                introStart={introStart}
+                introEnd={introEnd}
+                outroStart={outroStart}
+                outroEnd={outroEnd}
+                trickplay={playbackInfo?.trickplay}
+                showSeekThumbnails={currentUser.seekThumbnails}
+                volume={player.volume}
+                muted={player.muted}
+                subOptions={subOptions}
+                audioOptions={audioOptions}
+                subTrack={activeSubId}
+                audioTrack={activeAudioId}
+                speedIdx={player.speedIdx}
+                speedLocked={speedLocked}
+                autoPlay={player.autoPlay}
+                autoSkipIntro={player.autoSkipIntro}
+                autoNext={player.autoNext}
+                theaterMode={effectiveTheaterMode}
+                canToggleTheater={hasRightRail && !player.isFullscreen}
+                isFullscreen={player.isFullscreen}
+                showFullscreenChat={
+                  player.isFullscreen && currentUser.syncplayEnabled && sync.connected
                 }
-              }}
-              onSelectSpeedIdx={player.setSpeedIdx}
-              onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
-              onToggleAutoSkipIntro={() => player.setAutoSkipIntro((v) => !v)}
-              onToggleAutoNext={() => player.setAutoNext((v) => !v)}
-              onToggleTheater={() => player.setTheaterMode((v) => !v)}
-              onToggleFullscreen={player.toggleFullscreen}
-              onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
-            />
+                fullscreenChatOpen={fsChatOpen}
+                hasUnreadChat={hasUnreadChat}
+                onToggleFullscreenChat={() => setFsChatOpen((v) => !v)}
+                openMenu={openMenu}
+                onToggleMenu={setOpenMenu}
+                onTogglePlay={handleTogglePlay}
+                onSeekSec={handleSeek}
+                onSkipDelta={(d) =>
+                  handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
+                }
+                onToggleMute={() => player.setMuted((m) => !m)}
+                onChangeVolume={player.setVolumeSafe}
+                onSelectSub={(id) => {
+                  if (playbackInfo) {
+                    setSelectedSubIdx(id === 'off' ? null : Number(id));
+                  } else {
+                    player.setSubTrack(id);
+                  }
+                }}
+                onSelectAudio={(id) => {
+                  if (playbackInfo) {
+                    setSelectedAudioIdx(Number(id));
+                  } else {
+                    player.setAudioTrack(id);
+                  }
+                }}
+                onSelectSpeedIdx={player.setSpeedIdx}
+                onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
+                onToggleAutoSkipIntro={() => player.setAutoSkipIntro((v) => !v)}
+                onToggleAutoNext={() => player.setAutoNext((v) => !v)}
+                onToggleTheater={() => player.setTheaterMode((v) => !v)}
+                onToggleFullscreen={player.toggleFullscreen}
+                onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
+              />
+            </div>
+
+            {player.isFullscreen && currentUser.syncplayEnabled && sync.connected && fsChatOpen && (
+              <aside
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-[#0c0c12] select-text sm:w-[340px]"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                    <span className="truncate text-xs font-semibold text-white">
+                      {currentUser.syncplayRoom?.trim() || 'Watch Party'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFsChatOpen(false)}
+                    aria-label="Close chat"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <SyncplayChat
+                  messages={sync.messages}
+                  currentUserName={currentUser.displayName}
+                  onSendMessage={sync.sendMessage}
+                  autoFocusInput
+                />
+              </aside>
+            )}
           </div>
 
           {/* Title & Episode Info Section */}
