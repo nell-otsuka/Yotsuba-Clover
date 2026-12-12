@@ -11,12 +11,31 @@ export interface LiveSystemStatus {
   seasonsMatch: boolean;
 }
 
+export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
+
+export interface DiscoverBrowseParams {
+  tab: 'all' | CategoryTab;
+  query?: string;
+  genre?: string;
+  sort?: DiscoverSortMode;
+  page?: number;
+}
+
+export interface DiscoverBrowseResponse {
+  items: MediaItem[];
+  page: number;
+  totalPages: number;
+  genres: string[];
+}
+
 export const discoverApi = {
-  browse: (tab: 'all' | CategoryTab, query?: string, page?: number) => {
+  browse: ({ tab, query, genre, sort, page }: DiscoverBrowseParams) => {
     const params = new URLSearchParams({ tab });
     if (query?.trim()) params.set('q', query.trim());
+    if (genre && genre !== 'All') params.set('genre', genre);
+    if (sort && sort !== 'popular') params.set('sort', sort);
     if (page && page > 1) params.set('page', String(page));
-    return apiFetch<{ items: MediaItem[] }>(`/api/discover?${params.toString()}`);
+    return apiFetch<DiscoverBrowseResponse>(`/api/discover?${params.toString()}`);
   },
 };
 

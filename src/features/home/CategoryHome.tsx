@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
-import { SelectMenu } from '../../components/ui/SelectMenu';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
   extractTopGenres,
@@ -139,65 +139,27 @@ export function CategoryHome({
       >
         <div ref={gridTopRef} className="flex flex-col gap-4">
           {!isCollectionEmpty && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
-                {(
-                  [
-                    { id: 'all', label: 'All', count: counts.all },
-                    { id: 'ready', label: 'Installed', count: counts.ready },
-                    { id: 'saved', label: 'Not Installed', count: counts.saved },
-                  ] as { id: LibraryStatusFilter; label: string; count: number }[]
-                ).map((pill) => (
-                  <button
-                    key={pill.id}
-                    onClick={() => setStatusFilter(pill.id)}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      statusFilter === pill.id
-                        ? 'bg-accent text-accent-fg'
-                        : 'text-zinc-400 hover:text-zinc-100'
-                    }`}
-                  >
-                    <span>{pill.label}</span>
-                    <span
-                      className={`text-[10px] tabular-nums ${
-                        statusFilter === pill.id ? 'text-black/60' : 'text-zinc-600'
-                      }`}
-                    >
-                      {pill.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                {genres.length > 1 && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-zinc-500">Genre</span>
-                    <SelectMenu
-                      ariaLabel="Filter by genre"
-                      value={selectedGenre}
-                      options={genres.map((g) => ({ value: g, label: g }))}
-                      onChange={setSelectedGenre}
-                    />
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2">
-                  <span className="text-zinc-500">Sort</span>
-                  <SelectMenu<LibrarySortMode>
-                    ariaLabel="Sort library"
-                    value={sortMode}
-                    options={[
-                      { value: 'recent', label: 'Library Priority' },
-                      { value: 'rating', label: 'Top Rated' },
-                      { value: 'year', label: 'Newest Year' },
-                      { value: 'title', label: 'A - Z' },
-                    ]}
-                    onChange={setSortMode}
-                  />
-                </div>
-              </div>
-            </div>
+            <MediaFilterBar<LibraryStatusFilter, LibrarySortMode>
+              tabs={[
+                { id: 'all', label: 'All', count: counts.all },
+                { id: 'ready', label: 'Installed', count: counts.ready },
+                { id: 'saved', label: 'Not Installed', count: counts.saved },
+              ]}
+              activeTab={statusFilter}
+              onSelectTab={setStatusFilter}
+              genres={genres}
+              selectedGenre={selectedGenre}
+              onSelectGenre={setSelectedGenre}
+              sortOptions={[
+                { value: 'recent', label: 'Library Priority' },
+                { value: 'rating', label: 'Top Rated' },
+                { value: 'year', label: 'Newest Year' },
+                { value: 'title', label: 'A - Z' },
+              ]}
+              sortValue={sortMode}
+              onSelectSort={setSortMode}
+              sortAriaLabel="Sort library"
+            />
           )}
 
           {isCollectionEmpty ? (

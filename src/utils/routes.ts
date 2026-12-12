@@ -1,3 +1,4 @@
+import { DiscoverSortMode } from '../api/arrApi';
 import { CategoryTab, NavTab } from '../types';
 import { LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
 
@@ -21,7 +22,7 @@ export interface CollectionQuery {
 export interface DiscoverQuery {
   tab: DiscoverTab;
   genre: string;
-  sort: string;
+  sort: DiscoverSortMode;
   q: string;
   page: number;
 }
@@ -51,7 +52,7 @@ export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
 export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   tab: 'all',
   genre: 'All',
-  sort: '',
+  sort: 'popular',
   q: '',
   page: 1,
 };
@@ -111,7 +112,9 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const genreRaw = params.get('genre')?.trim();
   const genre = genreRaw && genreRaw.toLowerCase() !== 'all' ? genreRaw : 'All';
 
-  const sort = params.get('sort')?.trim() || '';
+  const sortRaw = params.get('sort');
+  const sort: DiscoverSortMode =
+    sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
   const q = params.get('q') || '';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
@@ -133,7 +136,7 @@ export function formatRoute(route: AppRoute): string {
       const params = new URLSearchParams();
       if (route.query.tab !== 'all') params.set('tab', route.query.tab);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
-      if (route.query.sort) params.set('sort', route.query.sort);
+      if (route.query.sort !== 'popular') params.set('sort', route.query.sort);
       if (route.query.q) params.set('q', route.query.q);
       if (route.query.page > 1) params.set('page', String(route.query.page));
       const qs = params.toString();

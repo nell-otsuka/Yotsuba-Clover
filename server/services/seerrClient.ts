@@ -1,6 +1,129 @@
 import { CastMemberDto, CategoryTab } from '../types.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
+const MAX_DISCOVER_PAGES = 500;
+
+export type DiscoverTab = 'all' | CategoryTab;
+export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
+
+export interface DiscoverOptions {
+  genre?: string;
+  sort?: DiscoverSortMode;
+}
+
+export interface DiscoverPageDto {
+  items: DiscoverMediaDto[];
+  page: number;
+  totalPages: number;
+  genres: string[];
+}
+
+const MOVIE_DISCOVER_GENRES: Record<string, number> = {
+  Action: 28,
+  Adventure: 12,
+  Animation: 16,
+  Comedy: 35,
+  Crime: 80,
+  Documentary: 99,
+  Drama: 18,
+  Family: 10751,
+  Fantasy: 14,
+  History: 36,
+  Horror: 27,
+  Music: 10402,
+  Mystery: 9648,
+  Romance: 10749,
+  'Sci-Fi': 878,
+  Thriller: 53,
+  War: 10752,
+  Western: 37,
+};
+
+const TV_DISCOVER_GENRES: Record<string, number> = {
+  'Action & Adventure': 10759,
+  Animation: 16,
+  Comedy: 35,
+  Crime: 80,
+  Drama: 18,
+  Family: 10751,
+  Kids: 10762,
+  Mystery: 9648,
+  'Sci-Fi & Fantasy': 10765,
+  'War & Politics': 10768,
+  Western: 37,
+};
+
+const ANIME_DISCOVER_GENRES: Record<string, { tv?: number; movie?: number }> = {
+  Action: { tv: 10759, movie: 28 },
+  Adventure: { tv: 10759, movie: 12 },
+  Comedy: { tv: 35, movie: 35 },
+  Crime: { tv: 80, movie: 80 },
+  Drama: { tv: 18, movie: 18 },
+  Family: { tv: 10751, movie: 10751 },
+  Fantasy: { tv: 10765, movie: 14 },
+  Horror: { movie: 27 },
+  Music: { movie: 10402 },
+  Mystery: { tv: 9648, movie: 9648 },
+  Romance: { movie: 10749 },
+  'Sci-Fi': { tv: 10765, movie: 878 },
+  Thriller: { movie: 53 },
+};
+
+export function getDiscoverGenres(tab: DiscoverTab): string[] {
+  if (tab === 'movies') return Object.keys(MOVIE_DISCOVER_GENRES);
+  if (tab === 'tv') return Object.keys(TV_DISCOVER_GENRES);
+  if (tab === 'anime') return Object.keys(ANIME_DISCOVER_GENRES);
+  return [];
+}
+
+function buildDiscoverEndpoint(
+  mediaType: 'movie' | 'tv',
+  page: number,
+  genreIds: number[],
+  sort: DiscoverSortMode,
+  language?: string
+): string {
+  const params = new URLSearchParams({ page: String(page) });
+  if (genreIds.length > 0) {
+    params.set('genre', genreIds.join(','));
+  }
+  if (language) {
+    params.set('language', language);
+  }
+  if (sort === 'rating') {
+    params.set('sortBy', 'vote_average.desc');
+    params.set('voteCountGte', mediaType === 'movie' ? '200' : '100');
+  } else if (sort === 'newest') {
+    const today = new Date().toISOString().slice(0, 10);
+    if (mediaType === 'movie') {
+      params.set('sortBy', 'primary_release_date.desc');
+      params.set('primaryReleaseDateLte', today);
+    } else {
+      params.set('sortBy', 'first_air_date.desc');
+      params.set('firstAirDateLte', today);
+    }
+  }
+  const base = mediaType === 'movie' ? '/api/v1/discover/movies' : '/api/v1/discover/tv';
+  return `${base}?${params.toString()}`;
+}
+
+function interleaveUnique(a: DiscoverMediaDto[], b: DiscoverMediaDto[]): DiscoverMediaDto[] {
+  const out: DiscoverMediaDto[] = [];
+  const seen = new Set<string>();
+  const maxLen = Math.max(a.length, b.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < a.length && !seen.has(a[i].id)) {
+      seen.add(a[i].id);
+      out.push(a[i]);
+    }
+    if (i < b.length && !seen.has(b[i].id)) {
+      seen.add(b[i].id);
+      out.push(b[i]);
+    }
+  }
+  return out;
+}
+
 const TMDB_GENRES: Record<number, string> = {
   12: 'Adventure',
   14: 'Fantasy',
@@ -212,42 +335,121 @@ export class SeerrClient {
     };
   }
 
-  private async fetchList(endpoint: string, fallbackType: 'movie' | 'tv') {
-    const res = await fetch(`${this.baseUrl}${endpoint}`, { headers: this.headers() });
+  private async fetchPage(
+    endpoint: string,
+    fallbackType: 'movie' | 'tv',
+    page: number
+  ): Promise<{ items: DiscoverMediaDto[]; totalPages: number }> {
+    const res = await fetch(`${this.baseUrl}${endpoint}`, {
+      headers: this.headers(),
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) throw new Error(`Seerr error (${res.status})`);
-    const data = (await res.json()) as { results?: SeerrResultDto[] };
-    return (data.results || [])
+    const data = (await res.json()) as {
+      results?: SeerrResultDto[];
+      totalPages?: number;
+      totalResults?: number;
+    };
+    const items = (data.results || [])
       .map((r) => mapSeerrItem(r, fallbackType))
       .filter((x): x is DiscoverMediaDto => Boolean(x && x.poster));
+    const rawTotal = Number(data.totalPages) || (items.length > 0 ? page : 1);
+    const totalPages =
+      data.totalResults === 0 ? 1 : Math.min(MAX_DISCOVER_PAGES, Math.max(1, rawTotal));
+    return { items, totalPages };
   }
 
   async discover(
-    tab: 'all' | 'anime' | 'movies' | 'tv',
-    page = 1
-  ): Promise<DiscoverMediaDto[]> {
+    tab: DiscoverTab,
+    page = 1,
+    options: DiscoverOptions = {}
+  ): Promise<DiscoverPageDto> {
+    const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
+    const sort: DiscoverSortMode = options.sort || 'popular';
+    const genreName = options.genre && options.genre !== 'All' ? options.genre.trim() : '';
+    const genres = getDiscoverGenres(tab);
+
     if (tab === 'movies') {
-      return this.fetchList(`/api/v1/discover/movies?page=${page}`, 'movie');
+      const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
+      const endpoint = buildDiscoverEndpoint(
+        'movie',
+        safePage,
+        genreId ? [genreId] : [],
+        sort
+      );
+      const res = await this.fetchPage(endpoint, 'movie', safePage);
+      return { items: res.items, page: safePage, totalPages: res.totalPages, genres };
     }
+
     if (tab === 'tv') {
-      return this.fetchList(`/api/v1/discover/tv?page=${page}`, 'tv');
+      const genreId = genreName ? TV_DISCOVER_GENRES[genreName] : undefined;
+      const endpoint = buildDiscoverEndpoint('tv', safePage, genreId ? [genreId] : [], sort);
+      const res = await this.fetchPage(endpoint, 'tv', safePage);
+      return { items: res.items, page: safePage, totalPages: res.totalPages, genres };
     }
+
     if (tab === 'anime') {
-      const [tvAnime, movieAnime] = await Promise.all([
-        this.fetchList(`/api/v1/discover/tv?page=${page}&genre=16&language=ja`, 'tv').catch(
-          () => []
-        ),
-        this.fetchList(`/api/v1/discover/movies?page=${page}&genre=16&language=ja`, 'movie').catch(
-          () => []
-        ),
+      const mapping = genreName ? ANIME_DISCOVER_GENRES[genreName] : undefined;
+      const wantTv = !genreName || Boolean(mapping?.tv);
+      const wantMovie = !genreName || Boolean(mapping?.movie);
+      const tvGenres = mapping?.tv ? [16, mapping.tv] : [16];
+      const movieGenres = mapping?.movie ? [16, mapping.movie] : [16];
+
+      const tasks: [
+        Promise<{ items: DiscoverMediaDto[]; totalPages: number }> | null,
+        Promise<{ items: DiscoverMediaDto[]; totalPages: number }> | null,
+      ] = [
+        wantTv
+          ? this.fetchPage(
+              buildDiscoverEndpoint('tv', safePage, tvGenres, sort, 'ja'),
+              'tv',
+              safePage
+            )
+          : null,
+        wantMovie
+          ? this.fetchPage(
+              buildDiscoverEndpoint('movie', safePage, movieGenres, sort, 'ja'),
+              'movie',
+              safePage
+            )
+          : null,
+      ];
+
+      const [tvSettled, movieSettled] = await Promise.allSettled([
+        tasks[0] ?? Promise.resolve(null),
+        tasks[1] ?? Promise.resolve(null),
       ]);
-      return [...tvAnime, ...movieAnime].slice(0, 24);
+
+      const tvOk = tvSettled.status === 'fulfilled' ? tvSettled.value : null;
+      const movieOk = movieSettled.status === 'fulfilled' ? movieSettled.value : null;
+
+      if (!tvOk && !movieOk) {
+        const err =
+          tvSettled.status === 'rejected'
+            ? tvSettled.reason
+            : movieSettled.status === 'rejected'
+            ? movieSettled.reason
+            : new Error('Failed to load anime titles');
+        throw err instanceof Error ? err : new Error(String(err));
+      }
+
+      const items = interleaveUnique(tvOk?.items ?? [], movieOk?.items ?? []);
+      const totalPages = Math.min(
+        MAX_DISCOVER_PAGES,
+        Math.max(1, tvOk?.totalPages ?? 0, movieOk?.totalPages ?? 0)
+      );
+      return { items, page: safePage, totalPages, genres };
     }
-    return this.fetchList(`/api/v1/discover/trending?page=${page}`, 'movie');
+
+    const res = await this.fetchPage(`/api/v1/discover/trending?page=${safePage}`, 'movie', safePage);
+    return { items: res.items, page: safePage, totalPages: res.totalPages, genres: [] };
   }
 
-  async search(query: string, page = 1): Promise<DiscoverMediaDto[]> {
+  async search(query: string, page = 1): Promise<DiscoverPageDto> {
+    const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
     const q = encodeURIComponent(query.trim());
-    return this.fetchList(`/api/v1/search?query=${q}&page=${page}`, 'movie');
+    const res = await this.fetchPage(`/api/v1/search?query=${q}&page=${safePage}`, 'movie', safePage);
+    return { items: res.items, page: safePage, totalPages: res.totalPages, genres: [] };
   }
 
   async getMediaDetail(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TmdbDetailDto | null> {
