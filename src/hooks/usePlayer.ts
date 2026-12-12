@@ -63,7 +63,6 @@ export function usePlayer({
   const [speedIdx, setSpeedIdx] = useState(NORMAL_SPEED_IDX);
   const [isBoosted, setIsBoosted] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
-  const [lightsOff, setLightsOff] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(currentUser.autoPlay);
   const [autoSkipIntro, setAutoSkipIntro] = useState(currentUser.autoSkipIntro);
@@ -305,8 +304,6 @@ export function usePlayer({
     isBoosted,
     theaterMode,
     setTheaterMode,
-    lightsOff,
-    setLightsOff,
     isFullscreen,
     toggleFullscreen,
     autoPlay,

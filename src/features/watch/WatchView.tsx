@@ -5,10 +5,8 @@ import {
   ChevronRight,
   ExternalLink,
   FastForward,
-  Lightbulb,
   MoreHorizontal,
   Sparkles,
-  Star,
   Users,
 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
@@ -19,6 +17,7 @@ import {
   PlaybackInfo,
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
+import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -494,16 +493,11 @@ export function WatchView({
     : player.audioTrack;
 
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
+  const infoRuntimeMin = currentEpisode?.durationMin || item.runtimeMin || 0;
+  const infoDescription = (currentEpisode?.overview || item.overview || '').trim();
 
   return (
     <div className="relative flex flex-col gap-5 pb-16">
-      {player.lightsOff && (
-        <div
-          onClick={() => player.setLightsOff(false)}
-          className="fixed inset-0 z-20 bg-black/85 transition-opacity"
-        />
-      )}
-
       {/* Top Strip (z-[35] floats above z-[25] cinema grid) */}
       <div className="relative z-[35] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -772,71 +766,103 @@ export function WatchView({
             />
           </div>
 
-          {/* Compact Info + Lights Off / Prev-Next Bar */}
-          <div className="glass-panel relative z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <button
-                type="button"
-                onClick={onBackToDetail}
-                className="shrink-0 overflow-hidden rounded-md border border-white/10"
-              >
-                <img src={item.poster} alt={item.title} className="h-12 w-8 object-cover" />
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={onBackToDetail}
-                    className="truncate font-display text-sm font-bold text-white hover:underline"
-                  >
-                    {item.title}
-                  </button>
-                  <span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-zinc-300">
-                    <Star className="h-3 w-3 fill-zinc-300" />
-                    {item.rating.toFixed(1)}
-                  </span>
+          {/* Title & Episode Info Section */}
+          <div className="glass-panel relative z-10 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-start sm:gap-5 sm:p-5">
+            <button
+              type="button"
+              onClick={onBackToDetail}
+              className="w-20 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
+            >
+              <img
+                src={item.poster}
+                alt={item.title}
+                className="aspect-[2/3] w-full object-cover"
+              />
+            </button>
+
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  {currentEpisode ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={onBackToDetail}
+                        className="block max-w-full truncate text-left text-xs font-semibold text-zinc-400 transition-colors hover:text-white"
+                      >
+                        {item.title}
+                      </button>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="shrink-0 rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                          {formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
+                        </span>
+                        <h2 className="font-display text-base font-bold text-white sm:text-lg">
+                          {currentEpisode.title}
+                        </h2>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onBackToDetail}
+                      className="block max-w-full text-left font-display text-base font-bold text-white transition-colors hover:underline sm:text-lg"
+                    >
+                      {item.title}
+                    </button>
+                  )}
                 </div>
-                <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">
-                  {currentEpisode ? currentEpisode.overview : item.overview}
-                </p>
+
+                {hasEpisodes && (
+                  <div className="flex shrink-0 items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      disabled={!prevEpObj}
+                      onClick={() =>
+                        prevEpObj && selectEpisode(prevEpObj.number, prevEpObj.season || 1)
+                      }
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!nextEpObj}
+                      onClick={() =>
+                        nextEpObj && selectEpisode(nextEpObj.number, nextEpObj.season || 1)
+                      }
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-35"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
 
-            <div className="flex shrink-0 items-center gap-2 text-xs">
-              <button
-                onClick={() => player.setLightsOff((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 font-medium transition-colors ${
-                  player.lightsOff
-                    ? 'border-transparent bg-accent text-accent-fg'
-                    : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Lightbulb className="h-3.5 w-3.5" />
-                Lights Off
-              </button>
+              <MediaMetaBar
+                year={item.year}
+                rating={item.rating}
+                runtimeMin={infoRuntimeMin}
+              />
 
-              {hasEpisodes && (
-                <>
-                  <button
-                    disabled={!prevEpObj}
-                    onClick={() =>
-                      prevEpObj && selectEpisode(prevEpObj.number, prevEpObj.season || 1)
-                    }
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 disabled:opacity-35 hover:bg-white/10"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                    Prev
-                  </button>
-                  <button
-                    disabled={!nextEpObj}
-                    onClick={() =>
-                      nextEpObj && selectEpisode(nextEpObj.number, nextEpObj.season || 1)
-                    }
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 disabled:opacity-35 hover:bg-white/10"
-                  >
-                    Next
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </>
+              {item.genres.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {item.genres.map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                    >
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {infoDescription && (
+                <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {infoDescription}
+                </p>
               )}
             </div>
           </div>

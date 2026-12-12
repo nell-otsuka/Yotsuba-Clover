@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Clock, Star } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
+import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
-import { formatDurationMinutes } from '../../utils/format';
 import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
@@ -83,38 +83,13 @@ export function DetailView({
 
         <div className="flex flex-col gap-5">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-              {item.year && (
-                <>
-                  <span className="text-zinc-200">{item.year}</span>
-                  <span>•</span>
-                </>
-              )}
-              <span className="inline-flex items-center gap-1 font-semibold text-white">
-                <Star className="h-3.5 w-3.5 fill-white text-white" />
-                {item.rating.toFixed(1)}
-              </span>
-              {item.runtimeMin > 0 && (
-                <>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1 text-zinc-300">
-                    <Clock className="h-3.5 w-3.5 text-zinc-500" />
-                    {formatDurationMinutes(item.runtimeMin)}
-                  </span>
-                </>
-              )}
-              {item.episodesCount && (
-                <>
-                  <span>•</span>
-                  <span className="text-zinc-300">
-                    {item.seasonsCount
-                      ? `${item.seasonsCount} Season${item.seasonsCount > 1 ? 's' : ''} · `
-                      : ''}
-                    {item.episodesCount} Episodes
-                  </span>
-                </>
-              )}
-            </div>
+            <MediaMetaBar
+              year={item.year}
+              rating={item.rating}
+              runtimeMin={item.runtimeMin}
+              seasonsCount={item.seasonsCount}
+              episodesCount={item.episodesCount}
+            />
 
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {item.title}
