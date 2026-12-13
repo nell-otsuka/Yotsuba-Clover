@@ -78,7 +78,7 @@ export function createUserRoutes({
     }
   });
 
-  // Update signed-in user's personal Mieru profile preferences
+  // Update signed-in user's personal profile preferences
   router.patch('/me/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {

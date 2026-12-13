@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 const SETTINGS_FILE: &str = "screenshots.json";
-const FOLDER_NAME: &str = "Mieru Stream";
+const FOLDER_NAME: &str = "Yotsuba Clover";
 const NAME_HEADER: &str = "x-file-name";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn never_replaces_an_older_screenshot() {
-        let dir = std::env::temp_dir().join(format!("mieru-shots-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("yotsuba-shots-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Shot.png"), "").unwrap();
         std::fs::write(dir.join("Shot (2).png"), "").unwrap();

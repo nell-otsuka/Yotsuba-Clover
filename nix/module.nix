@@ -5,7 +5,7 @@
   ...
 }:
 let
-  cfg = config.services.mieru-stream;
+  cfg = config.services.yotsuba-clover;
 
   # Where each service listens and keeps its API key. Option names differ between NixOS releases.
   servarr = name: service: {
@@ -45,32 +45,32 @@ let
   withKey = lib.filter (service: service ? keyFile) (lib.attrValues found);
 
   # Only each service can read its own key, so root hands them over. On a first boot the services may
-  # take minutes to create them, which is why Mieru Stream does not wait for this.
-  copyKeys = pkgs.writeShellScript "mieru-stream-keys" ''
+  # take minutes to create them, which is why Yotsuba Clover does not wait for this.
+  copyKeys = pkgs.writeShellScript "yotsuba-clover-keys" ''
     PATH=${
       lib.makeBinPath [
         pkgs.coreutils
         pkgs.gnugrep
       ]
     }
-    owner=$(stat -c %u /run/mieru-stream/)
+    owner=$(stat -c %u /run/yotsuba-clover/)
     copy() {
       until grep -qis apikey "$1"; do sleep 2; done
-      install -D -m 0400 -o "$owner" "$1" "/run/mieru-stream/config/$2"
+      install -D -m 0400 -o "$owner" "$1" "/run/yotsuba-clover/config/$2"
     }
     ${lib.concatMapStrings (service: "copy ${service.keyFile} ${service.target} &\n") withKey}
     wait
   '';
 in
 {
-  options.services.mieru-stream = {
-    enable = lib.mkEnableOption "Mieru Stream";
+  options.services.yotsuba-clover = {
+    enable = lib.mkEnableOption "Yotsuba Clover";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = pkgs.callPackage ./server.nix { };
       defaultText = lib.literalMD "the server from this repository";
-      description = "The Mieru Stream server to run.";
+      description = "The Yotsuba Clover server to run.";
     };
 
     port = lib.mkOption {
@@ -82,7 +82,7 @@ in
     openFirewall = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Let other devices on the network open Mieru Stream.";
+      description = "Let other devices on the network open Yotsuba Clover.";
     };
 
     autoDiscover = lib.mkOption {
@@ -103,14 +103,14 @@ in
       };
       description = ''
         Any setting from `.env.example`. These are readable by every user on the computer, so API
-        keys belong in {option}`services.mieru-stream.environmentFile`.
+        keys belong in {option}`services.yotsuba-clover.environmentFile`.
       '';
     };
 
     environmentFile = lib.mkOption {
       type = lib.types.nullOr lib.types.externalPath;
       default = null;
-      example = "/etc/mieru-stream.env";
+      example = "/etc/yotsuba-clover.env";
       description = ''
         File with API keys that could not be found automatically, one `NAME=value` per line.
       '';
@@ -121,11 +121,11 @@ in
     assertions = [
       {
         assertion = !lib.any (lib.hasSuffix "_API_KEY") (lib.attrNames cfg.settings);
-        message = "services.mieru-stream.settings is readable by everyone. Put API keys in services.mieru-stream.environmentFile.";
+        message = "services.yotsuba-clover.settings is readable by everyone. Put API keys in services.yotsuba-clover.environmentFile.";
       }
     ];
 
-    services.mieru-stream.settings = lib.mkMerge [
+    services.yotsuba-clover.settings = lib.mkMerge [
       { STORAGE_PATH = lib.mkDefault "/"; }
       (lib.mkIf cfg.autoDiscover (
         lib.mapAttrs' (
@@ -134,16 +134,16 @@ in
       ))
     ];
 
-    systemd.services.mieru-stream = {
-      description = "Mieru Stream";
+    systemd.services.yotsuba-clover = {
+      description = "Yotsuba Clover";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
 
       environment = lib.mapAttrs (_: toString) cfg.settings // {
         PORT = toString cfg.port;
-        MIERU_DATA_DIR = "/var/lib/mieru-stream";
-        HOMESERVER_ROOT = "/run/mieru-stream";
+        YOTSUBA_DATA_DIR = "/var/lib/yotsuba-clover";
+        HOMESERVER_ROOT = "/run/yotsuba-clover";
       };
 
       serviceConfig = {
@@ -153,12 +153,12 @@ in
         RestartSec = 5;
 
         DynamicUser = true;
-        StateDirectory = "mieru-stream";
+        StateDirectory = "yotsuba-clover";
         StateDirectoryMode = "0700";
-        RuntimeDirectory = "mieru-stream";
+        RuntimeDirectory = "yotsuba-clover";
         RuntimeDirectoryMode = "0700";
         RuntimeDirectoryPreserve = "restart";
-        WorkingDirectory = "/var/lib/mieru-stream";
+        WorkingDirectory = "/var/lib/yotsuba-clover";
 
         CapabilityBoundingSet = "";
         LockPersonality = true;
@@ -187,11 +187,11 @@ in
       };
     };
 
-    systemd.services.mieru-stream-keys = lib.mkIf (cfg.autoDiscover && withKey != [ ]) {
-      description = "API keys for Mieru Stream";
-      wantedBy = [ "mieru-stream.service" ];
-      partOf = [ "mieru-stream.service" ];
-      after = [ "mieru-stream.service" ];
+    systemd.services.yotsuba-clover-keys = lib.mkIf (cfg.autoDiscover && withKey != [ ]) {
+      description = "API keys for Yotsuba Clover";
+      wantedBy = [ "yotsuba-clover.service" ];
+      partOf = [ "yotsuba-clover.service" ];
+      after = [ "yotsuba-clover.service" ];
       serviceConfig = {
         Type = "exec";
         ExecStart = copyKeys;

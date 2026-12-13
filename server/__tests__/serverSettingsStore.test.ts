@@ -15,7 +15,7 @@ describe('ServerSettingsStore', () => {
   });
 
   const makeDir = () => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-settings-'));
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-settings-'));
     dirs.push(d);
     return d;
   };

@@ -75,7 +75,7 @@ export function parseBrowserCommand(raw: string): BrowserCommand | null {
 class SyncplaySessionBridge {
   private tcp: net.Socket | tls.TLSSocket | null = null;
   private buffer = '';
-  private username = 'Mieru';
+  private username = 'Yotsuba';
   private room = 'Watch Party';
   private fileName = '';
   private durationSec = 0;
@@ -324,7 +324,7 @@ class SyncplaySessionBridge {
     if (cmd.type === 'join') {
       this.close();
       this.names.release(this.username, this.userId);
-      this.username = cmd.username || 'Mieru';
+      this.username = cmd.username || 'Yotsuba';
       this.names.claim(this.username, this.userId);
       this.room = cmd.room || 'Watch Party';
       this.fileName = cmd.fileName || '';

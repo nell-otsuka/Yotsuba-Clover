@@ -1,4 +1,4 @@
-# Start Mieru Stream in production mode on http://0.0.0.0:5175
+# Start Yotsuba Clover in production mode on http://0.0.0.0:5175
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot

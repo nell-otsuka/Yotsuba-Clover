@@ -7,7 +7,7 @@ COPY . .
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
-LABEL org.opencontainers.image.source=https://github.com/nell-otsuka/Mieru-Stream \
+LABEL org.opencontainers.image.source=https://github.com/nell-otsuka/Yotsuba-Clover \
       org.opencontainers.image.description="Self-hosted streaming and homeserver management for Jellyfin"
 # The Docker CLI is only used for the optional Switch VPN Node button
 RUN apk add --no-cache docker-cli
@@ -16,7 +16,7 @@ WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=5175 \
-    MIERU_DATA_DIR=/data \
+    YOTSUBA_DATA_DIR=/data \
     HOMESERVER_ROOT=/homeserver \
     STORAGE_PATH=/media \
     UV_THREADPOOL_SIZE=16

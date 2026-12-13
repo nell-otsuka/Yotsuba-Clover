@@ -77,7 +77,7 @@ export function loadConfig(): ServerConfig {
   const storagePath = process.env.STORAGE_PATH || homeserverRoot;
   const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
   const dataDir =
-    process.env.MIERU_DATA_DIR || path.resolve(process.cwd(), 'server', 'data');
+    process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data');
 
   const syncIniPath = process.env.APPDATA
     ? path.join(process.env.APPDATA, 'syncplay.ini')

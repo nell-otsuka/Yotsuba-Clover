@@ -1,5 +1,5 @@
 {
-  description = "Mieru Stream, a self-hosted streaming and homeserver app";
+  description = "Yotsuba Clover, a self-hosted streaming and homeserver app";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

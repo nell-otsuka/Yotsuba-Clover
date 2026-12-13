@@ -28,7 +28,7 @@ describe('keepTitle', () => {
   let catalog: CatalogStore;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-kept-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-kept-'));
     catalog = new CatalogStore(dir);
   });
 

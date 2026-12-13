@@ -92,7 +92,7 @@ export function SubtitleAccountCard() {
               <span className="text-xs font-medium text-zinc-400">Username</span>
               <input
                 type="text"
-                name="mieru-opensubtitles-user"
+                name="yotsuba-opensubtitles-user"
                 autoComplete="off"
                 data-lpignore="true"
                 data-1p-ignore="true"
@@ -105,7 +105,7 @@ export function SubtitleAccountCard() {
               <span className="text-xs font-medium text-zinc-400">Password</span>
               <input
                 type="password"
-                name="mieru-opensubtitles-password"
+                name="yotsuba-opensubtitles-password"
                 autoComplete="new-password"
                 data-lpignore="true"
                 data-1p-ignore="true"

@@ -6,7 +6,7 @@
   nodejs_22,
 }:
 buildNpmPackage {
-  pname = "mieru-stream-server";
+  pname = "yotsuba-clover-server";
   inherit (lib.importJSON ../package.json) version;
 
   src = lib.fileset.toSource {
@@ -36,10 +36,10 @@ buildNpmPackage {
     runHook preInstall
 
     npm prune --omit=dev --no-audit --no-fund
-    mkdir -p $out/lib/mieru-stream
-    cp -r package.json node_modules dist dist-server $out/lib/mieru-stream
-    makeWrapper ${lib.getExe nodejs_22} $out/bin/mieru-stream-server \
-      --add-flags $out/lib/mieru-stream/dist-server/index.js \
+    mkdir -p $out/lib/yotsuba-clover
+    cp -r package.json node_modules dist dist-server $out/lib/yotsuba-clover
+    makeWrapper ${lib.getExe nodejs_22} $out/bin/yotsuba-clover-server \
+      --add-flags $out/lib/yotsuba-clover/dist-server/index.js \
       --set NODE_ENV production
 
     runHook postInstall
@@ -47,8 +47,8 @@ buildNpmPackage {
 
   meta = {
     description = "Self-hosted streaming and homeserver app for Jellyfin";
-    homepage = "https://github.com/nell-otsuka/Mieru-Stream";
-    mainProgram = "mieru-stream-server";
+    homepage = "https://github.com/nell-otsuka/Yotsuba-Clover";
+    mainProgram = "yotsuba-clover-server";
     platforms = lib.platforms.linux;
   };
 }

@@ -3,7 +3,7 @@ import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SessionRecord } from '../types.js';
 
-export const SESSION_COOKIE = 'mieru_session';
+export const SESSION_COOKIE = 'yotsuba_session';
 
 export interface AuthenticatedRequest extends Request {
   session?: SessionRecord;

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { JellyfinUserDto } from '../types.js';
 import { APP_VERSION } from '../version.js';
 
-const CLIENT_HEADER = `MediaBrowser Client="Mieru Stream", Device="Web", Version="${APP_VERSION}"`;
+const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Version="${APP_VERSION}"`;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export class JellyfinError extends Error {
@@ -141,7 +141,7 @@ export class JellyfinClient {
       headers: {
         'Content-Type': 'application/json',
         // Jellyfin keeps one sign-in per device, so a shared id would sign out the user's other browsers
-        Authorization: `${CLIENT_HEADER}, DeviceId="mieru-${crypto.randomUUID()}"`,
+        Authorization: `${CLIENT_HEADER}, DeviceId="yotsuba-${crypto.randomUUID()}"`,
       },
       body: JSON.stringify({ Username: username, Pw: password }),
     });

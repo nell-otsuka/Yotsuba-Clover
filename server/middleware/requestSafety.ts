@@ -22,7 +22,7 @@ export const handleRequestError: ErrorRequestHandler = (err, _req, res, next) =>
   } else if (status >= 400 && status < 500) {
     res.status(status).json({ error: 'Invalid request' });
   } else {
-    console.error('[mieru-server] request failed:', err);
+    console.error('[yotsuba-server] request failed:', err);
     res.status(500).json({ error: 'Something went wrong' });
   }
 };

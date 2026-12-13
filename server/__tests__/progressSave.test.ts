@@ -23,7 +23,7 @@ describe('saving the playback position', () => {
   let saved: JellyfinItemDto;
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-progress-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-progress-'));
     const sessions = new SessionStore(dir);
     const profiles = new UserProfileStore(dir, { syncplayServer: '', syncplayRoom: '' });
     jellyfinStatus = 204;
@@ -57,10 +57,10 @@ describe('saving the playback position', () => {
         requireAuth: createAuthMiddleware(sessions, profiles).requireAuth,
       }),
     );
-    const mieru = http.createServer(app);
-    await new Promise<void>((resolve) => mieru.listen(0, '127.0.0.1', resolve));
-    base = `http://127.0.0.1:${(mieru.address() as AddressInfo).port}`;
-    servers = [upstream, mieru];
+    const yotsuba = http.createServer(app);
+    await new Promise<void>((resolve) => yotsuba.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(yotsuba.address() as AddressInfo).port}`;
+    servers = [upstream, yotsuba];
     cookie = `${SESSION_COOKIE}=${
       sessions.create({ userId: 'u', username: 'u', isAdmin: false, jellyfinToken: 't' }).sessionId
     }`;

@@ -93,7 +93,7 @@ describe('OpenSubtitles.com account in Settings', () => {
     });
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-subs-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-subs-'));
     fakes = startFakes();
     fakes.server.listen(0, '127.0.0.1');
     await new Promise((resolve) => fakes.server.once('listening', resolve));

@@ -53,7 +53,7 @@ describe('cast fields stay identical for TMDB and Jellyfin', () => {
     ]);
 
     // Compare exact property keys against Jellyfin library cast mapping
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-cast-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-cast-'));
     const jellyfin = {
       getUserViews: async () => [{ Id: 'v1', Name: 'Anime Movies', CollectionType: 'movies' }],
       getLibraryItems: async () => [

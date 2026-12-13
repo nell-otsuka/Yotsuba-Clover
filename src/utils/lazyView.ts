@@ -1,6 +1,6 @@
 import { ComponentType, createElement, lazy, useState } from 'react';
 
-const RELOAD_KEY = 'mieru_view_reload_at';
+const RELOAD_KEY = 'yotsuba_view_reload_at';
 const RELOAD_COOLDOWN_MS = 30_000;
 
 /** True at most once per cooldown, so a file that stays missing cannot cause a reload loop. */

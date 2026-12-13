@@ -40,7 +40,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
       <div className="glass-panel flex w-full max-w-md flex-col gap-6 rounded-3xl p-7 shadow-2xl">
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="h-10 w-10 text-[#fb7185]" />
-          <h1 className="mt-3 font-display text-xl font-bold text-white">Mieru Stream</h1>
+          <h1 className="mt-3 font-display text-xl font-bold text-white">Yotsuba Clover</h1>
           <p className="mt-1 text-xs text-zinc-400">Sign in with your Jellyfin account</p>
         </div>
 
