@@ -1,7 +1,7 @@
 import { fetchFrom } from './arrRequest.js';
 
 const API = 'https://api.opensubtitles.com/api/v1';
-const USER_AGENT = 'MieruStream v1';
+const USER_AGENT = 'YotsubaClover v1';
 
 export type LoginResult = 'ok' | 'wrong';
 

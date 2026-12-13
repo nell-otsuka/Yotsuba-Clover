@@ -11,7 +11,7 @@
   wrapGAppsHook3,
 }:
 rustPlatform.buildRustPackage {
-  pname = "mieru-stream";
+  pname = "yotsuba-clover";
   inherit (lib.importJSON ../package.json) version;
 
   src = lib.fileset.toSource {
@@ -55,9 +55,9 @@ rustPlatform.buildRustPackage {
   ]);
 
   meta = {
-    description = "Desktop app for Mieru Stream servers";
-    homepage = "https://github.com/nell-otsuka/Mieru-Stream";
-    mainProgram = "mieru-stream";
+    description = "Desktop app for Yotsuba Clover servers";
+    homepage = "https://github.com/nell-otsuka/Yotsuba-Clover";
+    mainProgram = "yotsuba-clover";
     platforms = lib.platforms.linux;
   };
 }

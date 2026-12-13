@@ -3,7 +3,7 @@ import { sleep } from '../../utils/sleep.js';
 import { QbitClient, QbitFileDto } from '../qbitClient.js';
 import { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
 
-export const TORRENT_CATEGORY = 'mieru';
+export const TORRENT_CATEGORY = 'yotsuba';
 const ADD_TIMEOUT_MS = 20_000;
 const FILES_TIMEOUT_MS = 90_000;
 const POLL_MS = 500;

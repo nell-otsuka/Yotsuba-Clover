@@ -354,17 +354,17 @@ mod tests {
 
     #[test]
     fn players_do_not_use_bundled_libraries() {
-        let bundle = "/tmp/.mount_Mieru";
+        let bundle = "/tmp/.mount_Yotsuba";
         assert_eq!(
-            without_bundle("/tmp/.mount_Mieru/usr/lib:/usr/lib", bundle),
+            without_bundle("/tmp/.mount_Yotsuba/usr/lib:/usr/lib", bundle),
             "/usr/lib"
         );
-        assert_eq!(without_bundle("/tmp/.mount_Mieru/usr/lib", bundle), "");
+        assert_eq!(without_bundle("/tmp/.mount_Yotsuba/usr/lib", bundle), "");
     }
 
     #[test]
     fn finds_programs_in_absolute_folders_only() {
-        let dir = std::env::temp_dir().join(format!("mieru-players-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("yotsuba-players-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = Player::Mpv.file_name();
         std::fs::write(dir.join(name), "").unwrap();

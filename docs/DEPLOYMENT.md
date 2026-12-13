@@ -1,17 +1,17 @@
 # Deployment
 
-Four ways to keep Mieru Stream running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler).
+Four ways to keep Yotsuba Clover running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler).
 
-Linux and Windows need the server files and a `.env` file first. Download `mieru-stream-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest). It is ready to run and only needs Node.js 22:
+Linux and Windows need the server files and a `.env` file first. Download `yotsuba-clover-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest). It is ready to run and only needs Node.js 22:
 
 ```bash
-tar -xzf mieru-stream-server-*.tar.gz
-mv mieru-stream-server-*/ Mieru-Stream
-cd Mieru-Stream
+tar -xzf yotsuba-clover-server-*.tar.gz
+mv yotsuba-clover-server-*/ Yotsuba-Clover
+cd Yotsuba-Clover
 cp .env.example .env    # Set JELLYFIN_URL and any optional services
 ```
 
-To build from source instead, run `git clone https://github.com/nell-otsuka/Mieru-Stream.git`, then `npm ci` and `npm run build` in the folder.
+To build from source instead, run `git clone https://github.com/nell-otsuka/Yotsuba-Clover.git`, then `npm ci` and `npm run build` in the folder.
 
 Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
 
@@ -19,20 +19,20 @@ Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `
 
 ## NixOS
 
-**1.** Add Mieru Stream to your system `flake.nix`. Replace `my-computer` with the name you already use there:
+**1.** Add Yotsuba Clover to your system `flake.nix`. Replace `my-computer` with the name you already use there:
 
 ```nix
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    mieru-stream.url = "github:nell-otsuka/Mieru-Stream";
+    yotsuba-clover.url = "github:nell-otsuka/Yotsuba-Clover";
   };
 
-  outputs = { nixpkgs, mieru-stream, ... }: {
+  outputs = { nixpkgs, yotsuba-clover, ... }: {
     nixosConfigurations.my-computer = nixpkgs.lib.nixosSystem {
       modules = [
         ./configuration.nix
-        mieru-stream.nixosModules.default
+        yotsuba-clover.nixosModules.default
       ];
     };
   };
@@ -42,7 +42,7 @@ Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `
 **2.** Turn it on in `configuration.nix`:
 
 ```nix
-services.mieru-stream = {
+services.yotsuba-clover = {
   enable = true;
   openFirewall = true; # Let other devices on your network open it
 };
@@ -58,57 +58,57 @@ Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent are found auto
 Enter their addresses yourself. All settings from [`.env.example`](../.env.example) work here:
 
 ```nix
-services.mieru-stream = {
+services.yotsuba-clover = {
   enable = true;
   settings = {
     JELLYFIN_URL = "http://192.168.1.20:8096";
     SONARR_URL = "http://192.168.1.20:8989";
     STORAGE_PATH = "/mnt/media"; # Folder for the free space display
   };
-  environmentFile = "/etc/mieru-stream.env";
+  environmentFile = "/etc/yotsuba-clover.env";
 };
 ```
 
-API keys go in the `environmentFile`, because everything in `settings` can be read by all users of the computer. Create the file before rebuilding, and allow only root to read it (`sudo chmod 600 /etc/mieru-stream.env`):
+API keys go in the `environmentFile`, because everything in `settings` can be read by all users of the computer. Create the file before rebuilding, and allow only root to read it (`sudo chmod 600 /etc/yotsuba-clover.env`):
 
 ```
 SONARR_API_KEY=your-key
 ```
 
 ### Good to know
-- **Update:** `nix flake update mieru-stream`, then `sudo nixos-rebuild switch`.
-- **Logs:** `journalctl -u mieru-stream -f`
-- **Data:** accounts, sessions and the catalog are kept in `/var/lib/mieru-stream`.
+- **Update:** `nix flake update yotsuba-clover`, then `sudo nixos-rebuild switch`.
+- **Logs:** `journalctl -u yotsuba-clover -f`
+- **Data:** accounts, sessions and the catalog are kept in `/var/lib/yotsuba-clover`.
 - **Other options:** `port` (default 5175), and `autoDiscover = false` to enter every address yourself.
 - **VPN status:** set `GLUETUN_URL` if you use Gluetun. The Switch VPN Node button needs Docker and is hidden.
-- **Without flakes:** add `"${fetchTarball "https://github.com/nell-otsuka/Mieru-Stream/archive/main.tar.gz"}/nix/module.nix"` to `imports` instead of step 1.
+- **Without flakes:** add `"${fetchTarball "https://github.com/nell-otsuka/Yotsuba-Clover/archive/main.tar.gz"}/nix/module.nix"` to `imports` instead of step 1.
 
 ## Linux with systemd
 
-Needs Node.js 22. These steps install to `/opt/mieru-stream` and run the server as its own user.
+Needs Node.js 22. These steps install to `/opt/yotsuba-clover` and run the server as its own user.
 
 ```bash
-sudo useradd --system --home-dir /opt/mieru-stream --shell /usr/sbin/nologin mieru
-sudo mv Mieru-Stream /opt/mieru-stream
-cd /opt/mieru-stream
+sudo useradd --system --home-dir /opt/yotsuba-clover --shell /usr/sbin/nologin yotsuba
+sudo mv Yotsuba-Clover /opt/yotsuba-clover
+cd /opt/yotsuba-clover
 sudo mkdir -p server/data
-sudo chown -R mieru: /opt/mieru-stream
+sudo chown -R yotsuba: /opt/yotsuba-clover
 sudo chmod 600 .env
 ```
 
-When you built from source, also run `sudo -u mieru npm ci` and `sudo -u mieru npm run build` there.
+When you built from source, also run `sudo -u yotsuba npm ci` and `sudo -u yotsuba npm run build` there.
 
-Create `/etc/systemd/system/mieru-stream.service`:
+Create `/etc/systemd/system/yotsuba-clover.service`:
 
 ```ini
 [Unit]
-Description=Mieru Stream
+Description=Yotsuba Clover
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=mieru
-WorkingDirectory=/opt/mieru-stream
+User=yotsuba
+WorkingDirectory=/opt/yotsuba-clover
 ExecStart=/usr/bin/env node dist-server/index.js
 Restart=always
 RestartSec=5
@@ -116,7 +116,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/opt/mieru-stream/server/data
+ReadWritePaths=/opt/yotsuba-clover/server/data
 
 [Install]
 WantedBy=multi-user.target
@@ -124,8 +124,8 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now mieru-stream
-journalctl -u mieru-stream -f    # Logs
+sudo systemctl enable --now yotsuba-clover
+journalctl -u yotsuba-clover -f    # Logs
 ```
 
 If Node.js was installed with a version manager, replace `/usr/bin/env node` with the full path to `node`.
@@ -133,19 +133,19 @@ If Node.js was installed with a version manager, replace `/usr/bin/env node` wit
 To update:
 
 ```bash
-cd /opt/mieru-stream
-sudo -u mieru git pull
-sudo -u mieru npm ci
-sudo -u mieru npm run build
-sudo systemctl restart mieru-stream
+cd /opt/yotsuba-clover
+sudo -u yotsuba git pull
+sudo -u yotsuba npm ci
+sudo -u yotsuba npm run build
+sudo systemctl restart yotsuba-clover
 ```
 
 ### VPN status and API keys on Linux
-The `mieru` user has no access to Docker, so set these in `.env`:
+The `yotsuba` user has no access to Docker, so set these in `.env`:
 - The API key of each service you use.
 - `GLUETUN_URL` for the VPN status. Publish the Gluetun control port on the host first, for local use only: `127.0.0.1:8000:8000`.
 
-Adding `mieru` to the `docker` group also enables key auto-discovery and the Switch VPN Node button. Members of that group have full control of the machine, so only do this if you accept that.
+Adding `yotsuba` to the `docker` group also enables key auto-discovery and the Switch VPN Node button. Members of that group have full control of the machine, so only do this if you accept that.
 
 ## Docker Compose
 
@@ -160,18 +160,18 @@ docker network ls                  # Find the network of your media stack
 docker compose up -d
 ```
 
-The image `ghcr.io/nell-otsuka/mieru-stream` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
+The image `ghcr.io/nell-otsuka/yotsuba-clover` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
 
 Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. The service names in it (`jellyfin`, `sonarr` and so on) must match your own stack. Remove the lines for services you do not use.
 
 - **API keys:** set them in `.env`.
-- **Data:** accounts, sessions and the catalog are kept in the `mieru-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
-- **System page links:** they open the same port on the address you use for Mieru Stream, so publish the ports of the services you want to open from there.
+- **Data:** accounts, sessions and the catalog are kept in the `yotsuba-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
+- **System page links:** they open the same port on the address you use for Yotsuba Clover, so publish the ports of the services you want to open from there.
 - **Update:** `docker compose pull`, then `docker compose up -d`.
 - **Build from source:** in a clone of the repository, replace the `image:` line with `build: .` and add `--build` to the commands.
 
 ### Switch VPN Node in Docker
-Mieru Stream never needs the Docker socket itself. The optional `docker-proxy` service only lets it restart or stop existing containers. To turn it on, uncomment `DOCKER_HOST` in `docker-compose.yml`, then run:
+Yotsuba Clover never needs the Docker socket itself. The optional `docker-proxy` service only lets it restart or stop existing containers. To turn it on, uncomment `DOCKER_HOST` in `docker-compose.yml`, then run:
 
 ```bash
 docker compose --profile vpn-switch up -d
@@ -198,8 +198,8 @@ $triggers = @(
 )
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
   -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask -TaskName 'Mieru-Stream' -Action $action -Trigger $triggers -Settings $settings
-Start-ScheduledTask -TaskName 'Mieru-Stream'
+Register-ScheduledTask -TaskName 'Yotsuba-Clover' -Action $action -Trigger $triggers -Settings $settings
+Start-ScheduledTask -TaskName 'Yotsuba-Clover'
 ```
 
 After an update, stop the process that uses the port. The task starts the new version:
@@ -208,7 +208,7 @@ After an update, stop the process that uses the port. The task starts the new ve
 Stop-Process -Id (Get-NetTCPConnection -LocalPort 5175 -State Listen).OwningProcess -Force
 ```
 
-To keep the server off, run `Disable-ScheduledTask -TaskName 'Mieru-Stream'` before stopping the process.
+To keep the server off, run `Disable-ScheduledTask -TaskName 'Yotsuba-Clover'` before stopping the process.
 
 ## Download settings
 

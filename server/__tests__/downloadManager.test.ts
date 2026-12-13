@@ -83,7 +83,7 @@ describe('DownloadManager', () => {
             hash,
             ...t,
             amount_left: 0,
-            category: 'mieru',
+            category: 'yotsuba',
             num_seeds: 4,
             eta: 60,
             size: 900 * MB,
@@ -117,7 +117,7 @@ describe('DownloadManager', () => {
   };
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-downloads-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-downloads-'));
     info = createInfo();
     releases = [createRelease({ id: 'good' })];
     contents = { good: season1, second: season1, big: [...season1, ...season2] };

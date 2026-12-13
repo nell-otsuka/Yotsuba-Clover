@@ -338,8 +338,8 @@ export function createPlaybackRoutes({
       params.set('EnableVideoStreamCopy', 'true');
       params.set('BreakOnNonKeyFrames', 'true');
       params.set('MaxStreamingBitrate', '120000000');
-      params.set('DeviceId', 'mieru-stream-web');
-      params.set('PlaySessionId', `mieru-${playSessionKey(session.sessionId)}-${itemId}`);
+      params.set('DeviceId', 'yotsuba-clover-web');
+      params.set('PlaySessionId', `yotsuba-${playSessionKey(session.sessionId)}-${itemId}`);
     }
     params.set('api_key', session.jellyfinToken);
 

@@ -91,7 +91,7 @@ describe('role permissions', () => {
     });
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-roles-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-roles-'));
     sessions = new SessionStore(dir);
     profiles = new UserProfileStore(dir, {
       syncplayServer: '',

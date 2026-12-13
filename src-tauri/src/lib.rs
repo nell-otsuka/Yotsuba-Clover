@@ -33,5 +33,5 @@ pub fn run() {
             screenshots::save_screenshot
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Mieru Stream desktop");
+        .expect("error while running Yotsuba Clover desktop");
 }

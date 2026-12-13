@@ -18,7 +18,7 @@ fn is_server_listening() -> bool {
 }
 
 fn resolve_node_binary() -> String {
-    if let Ok(custom) = std::env::var("MIERU_NODE_PATH") {
+    if let Ok(custom) = std::env::var("YOTSUBA_NODE_PATH") {
         let trimmed = custom.trim();
         if !trimmed.is_empty() && PathBuf::from(trimmed).exists() {
             return trimmed.to_string();
@@ -48,7 +48,7 @@ fn resolve_project_root() -> Option<PathBuf> {
     None
 }
 
-/// If running on a host with the built Mieru Stream Node server next to the app,
+/// If running on a host with the built Yotsuba Clover Node server next to the app,
 /// auto-start it on :5175. On remote client PCs this is a fast no-op.
 pub fn ensure_local_server() {
     if is_server_listening() {

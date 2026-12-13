@@ -64,7 +64,7 @@ describe('AniList routes', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-anilist-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-anilist-'));
     profiles = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });
     profiles.updatePrefs('u1', {
       anilistConnected: true,

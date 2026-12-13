@@ -1,12 +1,12 @@
 [package]
-name = "mieru-stream"
+name = "yotsuba-clover"
 version = "0.4.0"
-description = "Mieru Stream desktop client"
+description = "Yotsuba Clover desktop client"
 authors = ["nell-otsuka"]
 edition = "2021"
 
 [lib]
-name = "mieru_stream_lib"
+name = "yotsuba_clover_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

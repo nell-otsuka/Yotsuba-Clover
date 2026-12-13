@@ -3,8 +3,8 @@
 # See docs/DEPLOYMENT.md for details.
 
 services:
-  mieru-stream:
-    image: ghcr.io/nell-otsuka/mieru-stream:latest
+  yotsuba-clover:
+    image: ghcr.io/nell-otsuka/yotsuba-clover:latest
     restart: unless-stopped
     ports:
       - "5175:5175"
@@ -22,17 +22,17 @@ services:
       # DOCKER_HOST: tcp://docker-proxy:2375 # Uncomment only together with docker-proxy below
       HOST: 0.0.0.0
       PORT: 5175
-      MIERU_DATA_DIR: /data
+      YOTSUBA_DATA_DIR: /data
       HOMESERVER_ROOT: /homeserver
       STORAGE_PATH: /media
     volumes:
-      - mieru-data:/data
+      - yotsuba-data:/data
       - /path/to/media:/media:ro # CHANGE: used for the free space display
     networks:
       - media
       - docker-proxy
 
-  # Optional: enables the Switch VPN Node button without giving Mieru Stream the Docker socket.
+  # Optional: enables the Switch VPN Node button without giving Yotsuba Clover the Docker socket.
   # Uncomment DOCKER_HOST above, then run: docker compose --profile vpn-switch up -d
   docker-proxy:
     image: tecnativa/docker-socket-proxy:latest
@@ -48,7 +48,7 @@ services:
       - docker-proxy
 
 volumes:
-  mieru-data:
+  yotsuba-data:
 
 networks:
   media:

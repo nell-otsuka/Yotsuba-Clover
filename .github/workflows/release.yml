@@ -10,7 +10,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/mieru-stream
+  IMAGE: ghcr.io/${{ github.repository_owner }}/yotsuba-clover
 
 jobs:
   # Everything is added to a draft first, so nobody sees a half-finished release
@@ -34,11 +34,11 @@ jobs:
 
           **Server** (one per home server)
           - **Docker:** \`docker pull ${IMAGE}:${version}\`. See [Docker Compose](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/DEPLOYMENT.md#docker-compose).
-          - **Without Docker:** \`mieru-stream-server-${version}.tar.gz\`. Needs Node.js 22. Unpack it, copy \`.env.example\` to \`.env\`, set \`JELLYFIN_URL\`, then run \`node dist-server/index.js\`.
+          - **Without Docker:** \`yotsuba-clover-server-${version}.tar.gz\`. Needs Node.js 22. Unpack it, copy \`.env.example\` to \`.env\`, set \`JELLYFIN_URL\`, then run \`node dist-server/index.js\`.
 
           **Desktop app** (optional, for each viewer)
-          - **Windows:** \`Mieru.Stream_${version}_x64-setup.exe\`
-          - **Linux:** \`Mieru.Stream_${version}_amd64.AppImage\`, or \`Mieru.Stream_${version}_amd64.deb\` on Ubuntu and Debian
+          - **Windows:** \`Yotsuba.Clover_${version}_x64-setup.exe\`
+          - **Linux:** \`Yotsuba.Clover_${version}_amd64.AppImage\`, or \`Yotsuba.Clover_${version}_amd64.deb\` on Ubuntu and Debian
 
           Any browser works too. \`SHA256SUMS\` lists the checksums of all files.
 
@@ -46,7 +46,7 @@ jobs:
           # Changes since the last release go below the file guide
           changes=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$TAG" --jq .body)
           printf '%s\n' "$changes" >> notes.md
-          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" -f tag_name="$TAG" -f name="Mieru Stream $TAG" \
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" -f tag_name="$TAG" -f name="Yotsuba Clover $TAG" \
             -F body=@notes.md -F draft=true --jq .id)
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -174,8 +174,8 @@ jobs:
           ls -l files
           # Never publish a release that is missing a file
           version="${TAG#v}"
-          for file in "mieru-stream-server-${version}.tar.gz" "Mieru.Stream_${version}_x64-setup.exe" \
-            "Mieru.Stream_${version}_amd64.AppImage" "Mieru.Stream_${version}_amd64.deb"; do
+          for file in "yotsuba-clover-server-${version}.tar.gz" "Yotsuba.Clover_${version}_x64-setup.exe" \
+            "Yotsuba.Clover_${version}_amd64.AppImage" "Yotsuba.Clover_${version}_amd64.deb"; do
             test -f "files/$file" || { echo "Missing $file"; exit 1; }
           done
           (cd files && sha256sum * > ../SHA256SUMS)

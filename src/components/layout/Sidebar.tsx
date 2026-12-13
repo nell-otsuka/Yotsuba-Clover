@@ -60,7 +60,7 @@ export function Sidebar({
             <BrandIcon className="text-accent h-[22px] w-[22px]" />
           </div>
           <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-            Mieru Stream
+            Yotsuba Clover
           </span>
         </button>
 
