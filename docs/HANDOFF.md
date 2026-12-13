@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `cfbf30d` (PR #131) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `328/328` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `432a2ea` (PR #152) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `390/390` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
-- All tracked roadmap issues (#77 - #80, #82 - #87, #109 - #112, and #114) are complete and merged on `main` (0 open GitHub Issues). The live server on `:5175` runs the latest build (`cfbf30d`).
+- Open issues: #153 (subtitle search error) and #154 (wrong subtitle on Taxi Driver). The live server on `:5175` runs the latest build (`432a2ea`).
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -92,6 +92,13 @@
 - **PR #125 (#83):** Reworked `SyncplayPanel.tsx` (clean pre-join screen, compact connected header with `Ready`/`Not Ready` and `Leave`, avatar chips showing other titles only when different), extracted shared `SyncplayChat.tsx`, and cleaned technical wording from Syncplay notifications.
 - **PR #126 (#84):** Removed floating `Synced` badge, added fullscreen-only toolbar Chat button with unread dot (`src/utils/syncplayUnread.ts`), and added side-by-side fullscreen Syncplay chat inside the fullscreen player container (closing chat first on `Escape`, preserving messages/unread state across fullscreen toggles).
 - **PR #130, #131 (#129), `v0.4.0`:** Every `v*` tag now publishes `ghcr.io/nell-otsuka/mieru-stream` (`amd64` and `arm64`, tags `X.Y.Z`, `X.Y`, `latest`, public), `mieru-stream-server-<version>.tar.gz` (`scripts/package-server.sh`, needs only Node.js 22), the desktop apps and `SHA256SUMS`. The release is filled as a draft and only published when all four files are there. README, `docs/DEPLOYMENT.md` and `docker-compose.example.yml` start with the image and the download. The server reads its version from `package.json` (`server/version.ts`). The download manager tests mock the free disk space.
+- **PR #134:** Deleted titles keep their TMDB pictures in the catalog.
+- **PR #142, #143 (#138, #139):** Switching episodes keeps the saved position and the saved volume; episode controls moved to the player's top bar.
+- **PR #147 (#135, #140, #141):** Subtitle size and Keep honorifics settings (Playback settings and the player's subtitle menu), subtitles sized from the picture, and screenshots (copied to the clipboard; the desktop app can also save them to a folder, `src-tauri/src/screenshots.rs`).
+- **PR #148 (#146):** AniList never moves an entry backwards. `server/services/anilistProgress.ts` (`planAniListUpdate`) reads the entry first and only sends fields that move forward. Completed entries are never touched.
+- **PR #150 (#149):** AniList matches are visible and fixable per user. `server/services/anilistMatcher.ts` decides sure matches (name, year and kind agree, no tie). Unsure matches are never synced until confirmed in the player's `AniListPanel` (Confirm, Change, Don't sync this title). Settings -> AniList Tracking lists saved matches. The server only writes for a saved match (`/api/anilist/scrobble`).
+- **PR #151 (#144):** Watch progress has one confirmed source. `server/services/watchState.ts` holds the rule (a saved position means in progress, rewatches included; a series resumes at its most recently played episode). A stop answers with what Jellyfin saved, which replaces the local guess, and `src/utils/watchSaveGuard.ts` keeps reloads from overwriting newer progress. Continue Watching is sorted by last played. Note: Jellyfin does not keep a position for videos shorter than its minimum resume duration (5 minutes by default).
+- **PR #152 (#145):** Theater mode shows the show info and the Episodes / Syncplay pane side by side under the player. The player keeps its place in the page, so switching never restarts the video.
 - **PR #127 (#86):** Replaced developer jargon, service names, and notes in parentheses with plain words across everyday screens and notifications, unified Detail page Storage text color, and removed the static `1x auto-move active` note from System storage.
 
 ## Desktop Releases
@@ -108,9 +115,12 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- All tracked roadmap issues are closed (`0` open).
+- #153: subtitle search shows "Unexpected end of JSON input". Likely `arrRequest` parsing Bazarr's empty reply as JSON.
+- #154: the subtitle on *Taxi Driver* does not match. Find where it came from (Bazarr history), raise the match bar, and allow replacing a subtitle from the app.
 
 ## Small Verification / Cleanup Items
+- The Madoka Magica entry on the owner's AniList was downgraded by the old sync before #148 and has to be set back to Completed by hand on AniList.
+- Screenshot saving to a folder in the desktop app was not run by hand yet.
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
