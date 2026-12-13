@@ -23,16 +23,16 @@ export function segmentAt(ranges: SkipRanges, positionSec: number): SkipKind | n
 }
 
 /**
- * What to skip right now. Each opening and ending is skipped once per episode, wherever playback
- * runs into it, also after resuming. One the viewer seeked into by hand is left to play.
+ * What to skip right now: the opening or ending that playback is in, every time, however it got
+ * there. A part the viewer chose to unskip is left to play.
  */
 export function segmentToSkip(
   enabled: boolean,
   ranges: SkipRanges,
   positionSec: number,
-  handled: ReadonlySet<SkipKind>,
+  unskipped: ReadonlySet<SkipKind>,
 ): SkipKind | null {
   if (!enabled) return null;
   const kind = segmentAt(ranges, positionSec);
-  return kind && !handled.has(kind) ? kind : null;
+  return kind && !unskipped.has(kind) ? kind : null;
 }

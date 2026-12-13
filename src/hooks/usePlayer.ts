@@ -76,6 +76,11 @@ export function usePlayer({
   speedLockedRef.current = speedLocked;
   const togglePlayCbRef = useRef(onKeyboardTogglePlay);
   togglePlayCbRef.current = onKeyboardTogglePlay;
+  // Kept in refs so the keyboard listener is not restarted, which would drop a held Space
+  const keyboardSeekRef = useRef(onKeyboardSeek);
+  keyboardSeekRef.current = onKeyboardSeek;
+  const durationRef = useRef(durationSec);
+  durationRef.current = durationSec;
   const beforeEscapeRef = useRef(onBeforeEscape);
   beforeEscapeRef.current = onBeforeEscape;
 
@@ -225,14 +230,14 @@ export function usePlayer({
         toggleFullscreen();
       } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
         setCurrentTime((t) => {
-          const next = Math.min(durationSec, t + 10);
-          onKeyboardSeek?.(next);
+          const next = Math.min(durationRef.current, t + 10);
+          keyboardSeekRef.current?.(next);
           return next;
         });
       } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
         setCurrentTime((t) => {
           const next = Math.max(0, t - 10);
-          onKeyboardSeek?.(next);
+          keyboardSeekRef.current?.(next);
           return next;
         });
       } else if (e.key === 'ArrowUp') {
@@ -277,7 +282,7 @@ export function usePlayer({
       window.removeEventListener('blur', clearSpaceHold);
       document.removeEventListener('visibilitychange', clearSpaceHold);
     };
-  }, [durationSec, isFullscreen, toggleFullscreen, onKeyboardSeek]);
+  }, [isFullscreen, toggleFullscreen]);
 
   const setVolumeSafe = useCallback((nextVol: number) => {
     const clamped = clampVolume(nextVol);

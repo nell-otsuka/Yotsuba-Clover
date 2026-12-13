@@ -13,12 +13,18 @@ describe('skipSegments', () => {
     expect(segmentToSkip(true, madoka, 1437, new Set())).toBe('outro');
   });
 
-  it('skips after resuming inside the opening', () => {
+  it('skips every time playback is inside, also after seeking back or resuming', () => {
     expect(segmentToSkip(true, madoka, 200, new Set())).toBe('intro');
+    expect(segmentToSkip(true, madoka, 179, new Set())).toBe('intro');
   });
 
-  it('skips each one only once, and never when turned off', () => {
-    expect(segmentToSkip(true, madoka, 200, new Set(['intro']))).toBeNull();
+  it('leaves only the unskipped part to play', () => {
+    const unskipped = new Set(['intro'] as const);
+    expect(segmentToSkip(true, madoka, 200, unskipped)).toBeNull();
+    expect(segmentToSkip(true, madoka, 1440, unskipped)).toBe('outro');
+  });
+
+  it('never skips when turned off', () => {
     expect(segmentToSkip(false, madoka, 200, new Set())).toBeNull();
   });
 
