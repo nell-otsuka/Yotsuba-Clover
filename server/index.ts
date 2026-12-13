@@ -159,7 +159,16 @@ export function createApp(config: ServerConfig) {
     })
   );
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
-  app.use('/api/settings', createSettingsRoutes({ settings: serverSettings, requireAuth, requireAdmin }));
+  app.use(
+    '/api/settings',
+    createSettingsRoutes({
+      settings: serverSettings,
+      bazarr,
+      openSubtitlesApiKey: config.openSubtitlesApiKey,
+      requireAuth,
+      requireAdmin,
+    })
+  );
   app.use(
     '/api/system',
     createSystemRoutes({ system, vpn, jellyfin, arr, seerr, requireAdmin, requireAdminOrMod })

@@ -174,7 +174,19 @@ describe('role permissions', () => {
         ...guards,
       })
     );
-    app.use('/api/settings', createSettingsRoutes({ settings: new ServerSettingsStore(dir), ...guards }));
+    app.use(
+      '/api/settings',
+      createSettingsRoutes({
+        settings: new ServerSettingsStore(dir),
+        bazarr: {
+          getOpenSubtitles: async () => ({ username: null, loginFailed: false }),
+          saveOpenSubtitles: mutation,
+          removeOpenSubtitles: mutation,
+        },
+        openSubtitlesApiKey: '',
+        ...guards,
+      })
+    );
     app.use('/api/system', createSystemRoutes({ system, vpn, jellyfin, arr, seerr, ...guards }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
@@ -218,9 +230,17 @@ describe('role permissions', () => {
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],
     ['PUT', '/api/settings/general'],
+    ['PUT', '/api/settings/subtitles'],
+    ['DELETE', '/api/settings/subtitles'],
   ])('blocks Moderators from %s %s', async (method, url) => {
     expect((await call('mod', method, url, { role: 'admin' })).status).toBe(403);
     expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it('shows the subtitle account to Admins only', async () => {
+    expect((await call('admin', 'GET', '/api/settings/subtitles')).status).toBe(200);
+    expect((await call('mod', 'GET', '/api/settings/subtitles')).status).toBe(403);
+    expect((await call('watcher', 'GET', '/api/settings/subtitles')).status).toBe(403);
   });
 
   it('asks before it replaces a running download', async () => {
