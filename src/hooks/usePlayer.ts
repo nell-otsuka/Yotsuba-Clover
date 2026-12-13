@@ -67,7 +67,7 @@ export function usePlayer({
   const [theaterMode, setTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(currentUser.autoPlay);
-  const [autoSkipIntro, setAutoSkipIntro] = useState(currentUser.autoSkipIntro);
+  const [autoSkipSegments, setAutoSkipSegments] = useState(currentUser.autoSkipSegments);
   const [autoNext, setAutoNext] = useState(currentUser.autoNext);
 
   const isPlayingRef = useRef(isPlaying);
@@ -102,7 +102,7 @@ export function usePlayer({
     setSubTrack(defaultSub);
     setAudioTrack(defaultAudio);
     setAutoPlay(currentUser.autoPlay);
-    setAutoSkipIntro(currentUser.autoSkipIntro);
+    setAutoSkipSegments(currentUser.autoSkipSegments);
     setAutoNext(currentUser.autoNext);
   }, [
     item.id,
@@ -111,7 +111,7 @@ export function usePlayer({
     defaultSub,
     defaultAudio,
     currentUser.autoPlay,
-    currentUser.autoSkipIntro,
+    currentUser.autoSkipSegments,
     currentUser.autoNext,
   ]);
 
@@ -317,8 +317,8 @@ export function usePlayer({
     toggleFullscreen,
     autoPlay,
     setAutoPlay,
-    autoSkipIntro,
-    setAutoSkipIntro,
+    autoSkipSegments,
+    setAutoSkipSegments,
     autoNext,
     setAutoNext,
   };

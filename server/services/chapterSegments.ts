@@ -14,19 +14,57 @@ export interface JellyfinMediaSegmentDto {
   EndTicks?: number;
 }
 
+export interface SkipSegments {
+  intro: TimeSegment | null;
+  outro: TimeSegment | null;
+}
+
 const TICKS_PER_SEC = 10_000_000;
+/** An anime opening or ending runs about a minute and a half. */
+const TYPICAL_SONG_SEC = 90;
 
 const EXPLICIT_OP_RE = /^(op|opening)(\s*\d*|\b)/i;
 const FALLBACK_INTRO_RE = /^(intro|theme|title\s*sequence)$/i;
-const OUTRO_RE = /^(ed|ending|outro|credits|end\s*credits|ending\s*theme)(\s*\d*|\b)/i;
+const EXPLICIT_ED_RE = /^(ed|ending|ending\s*theme)(\s*\d*|\b)/i;
+const FALLBACK_OUTRO_RE = /^(outro|credits|end\s*credits)(\s*\d*|\b)/i;
 
-export function extractSegmentsFromMediaSegments(items: JellyfinMediaSegmentDto[] | undefined): {
-  intro: TimeSegment | null;
-  outro: TimeSegment | null;
-} {
-  let intro: TimeSegment | null = null;
-  let outro: TimeSegment | null = null;
+const length = (s: TimeSegment) => s.endSec - s.startSec;
 
+function looksLikeOpening(s: TimeSegment, durationSec: number): boolean {
+  const len = length(s);
+  return len >= 20 && len <= 180 && (durationSec <= 0 || s.startSec < durationSec * 0.45);
+}
+
+function looksLikeEnding(s: TimeSegment, durationSec: number): boolean {
+  const len = length(s);
+  return len >= 15 && len <= 240 && (durationSec <= 0 || s.startSec >= durationSec * 0.4);
+}
+
+/** Of several candidates, the one closest to the length of a theme song. */
+function closestToSong(candidates: TimeSegment[]): TimeSegment | null {
+  let best: TimeSegment | null = null;
+  for (const c of candidates) {
+    if (
+      !best ||
+      Math.abs(length(c) - TYPICAL_SONG_SEC) < Math.abs(length(best) - TYPICAL_SONG_SEC)
+    ) {
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * Openings and endings from Jellyfin's segments. Plugins can mark several openings for one
+ * episode (a prologue chapter named "Intro" and the real OP), so the one that looks like a
+ * theme song is chosen.
+ */
+export function extractSegmentsFromMediaSegments(
+  items: JellyfinMediaSegmentDto[] | undefined,
+  durationSec = 0,
+): SkipSegments {
+  const intros: TimeSegment[] = [];
+  const outros: TimeSegment[] = [];
   for (const seg of items || []) {
     if (seg.StartTicks === undefined || !seg.EndTicks || seg.EndTicks <= seg.StartTicks) continue;
     const range: TimeSegment = {
@@ -34,67 +72,71 @@ export function extractSegmentsFromMediaSegments(items: JellyfinMediaSegmentDto[
       endSec: Math.round(seg.EndTicks / TICKS_PER_SEC),
     };
     const type = (seg.Type || '').toLowerCase();
-    if (!intro && type === 'intro') {
-      intro = range;
-    } else if (!outro && type === 'outro') {
-      outro = range;
-    }
+    if (type === 'intro' && looksLikeOpening(range, durationSec)) intros.push(range);
+    if (type === 'outro' && looksLikeEnding(range, durationSec)) outros.push(range);
   }
+  return { intro: closestToSong(intros), outro: closestToSong(outros) };
+}
 
-  return { intro, outro };
+interface ChapterSegments extends SkipSegments {
+  /** True when the chapter was named OP / Opening or ED / Ending, which is never a guess. */
+  explicitIntro: boolean;
+  explicitOutro: boolean;
 }
 
 export function extractSegmentsFromChapters(
   chapters: JellyfinChapterDto[] | undefined,
-  durationSec: number
-): { intro: TimeSegment | null; outro: TimeSegment | null } {
-  if (!chapters || chapters.length === 0 || durationSec <= 0) {
-    return { intro: null, outro: null };
-  }
+  durationSec: number,
+): ChapterSegments {
+  const none = { intro: null, outro: null, explicitIntro: false, explicitOutro: false };
+  if (!chapters || chapters.length === 0 || durationSec <= 0) return none;
 
-  const normalized = chapters
+  const sorted = chapters
     .map((ch) => ({
       name: (ch.Name || '').trim(),
       startSec: Math.round((ch.StartPositionTicks || 0) / TICKS_PER_SEC),
     }))
     .sort((a, b) => a.startSec - b.startSec);
+  const intervals = sorted.map((ch, idx) => ({
+    name: ch.name,
+    startSec: ch.startSec,
+    endSec: Math.min(durationSec, Math.max(ch.startSec, sorted[idx + 1]?.startSec ?? durationSec)),
+  }));
+  const find = (re: RegExp, fits: (s: TimeSegment) => boolean) => {
+    const found = intervals.find((iv) => re.test(iv.name) && fits(iv));
+    return found ? { startSec: found.startSec, endSec: found.endSec } : null;
+  };
 
-  const intervals = normalized.map((ch, idx) => {
-    const nextStart = normalized[idx + 1]?.startSec ?? durationSec;
-    return {
-      name: ch.name,
-      startSec: ch.startSec,
-      endSec: Math.min(durationSec, Math.max(ch.startSec, nextStart)),
-    };
-  });
-
-  // Prefer explicit OP / Opening over generic "Intro" (which is often a cold open in anime)
-  const explicitOp = intervals.find((iv) => {
-    const len = iv.endSec - iv.startSec;
-    return EXPLICIT_OP_RE.test(iv.name) && len >= 30 && len <= 200;
-  });
-
-  const fallbackIntro = !explicitOp
-    ? intervals.find((iv) => {
-        const len = iv.endSec - iv.startSec;
-        return FALLBACK_INTRO_RE.test(iv.name) && len >= 30 && len <= 180;
-      })
-    : undefined;
-
-  const matchedIntro = explicitOp || fallbackIntro;
-
-  const matchedOutro = intervals.find((iv) => {
-    const len = iv.endSec - iv.startSec;
-    return (
-      OUTRO_RE.test(iv.name) &&
-      len >= 20 &&
-      len <= 240 &&
-      iv.startSec >= durationSec * 0.5
-    );
-  });
-
+  // A chapter called "Intro" is often a prologue in anime, so OP / Opening wins over it
+  const opening = (s: TimeSegment) => looksLikeOpening(s, durationSec);
+  const ending = (s: TimeSegment) => looksLikeEnding(s, durationSec);
+  const explicitIntro = find(EXPLICIT_OP_RE, opening);
+  const explicitOutro = find(EXPLICIT_ED_RE, ending);
   return {
-    intro: matchedIntro ? { startSec: matchedIntro.startSec, endSec: matchedIntro.endSec } : null,
-    outro: matchedOutro ? { startSec: matchedOutro.startSec, endSec: matchedOutro.endSec } : null,
+    intro: explicitIntro ?? find(FALLBACK_INTRO_RE, opening),
+    outro: explicitOutro ?? find(FALLBACK_OUTRO_RE, ending),
+    explicitIntro: Boolean(explicitIntro),
+    explicitOutro: Boolean(explicitOutro),
+  };
+}
+
+/**
+ * The opening and ending to skip. Chapters named OP or ED are exact, so they come first. Then
+ * Jellyfin's segments, then chapters with looser names such as "Intro" or "Credits".
+ */
+export function pickSkipSegments(
+  chapters: JellyfinChapterDto[] | undefined,
+  mediaSegments: JellyfinMediaSegmentDto[] | undefined,
+  durationSec: number,
+): SkipSegments {
+  const fromChapters = extractSegmentsFromChapters(chapters, durationSec);
+  const fromSegments = extractSegmentsFromMediaSegments(mediaSegments, durationSec);
+  return {
+    intro: fromChapters.explicitIntro
+      ? fromChapters.intro
+      : (fromSegments.intro ?? fromChapters.intro),
+    outro: fromChapters.explicitOutro
+      ? fromChapters.outro
+      : (fromSegments.outro ?? fromChapters.outro),
   };
 }

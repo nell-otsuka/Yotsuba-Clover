@@ -20,6 +20,19 @@ afterEach(() => {
 });
 
 describe('UserProfileStore', () => {
+  it('keeps the choice saved under the old skip setting name', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'users.json'),
+      JSON.stringify({ 'user-1': { autoSkipIntro: false }, 'user-2': {} })
+    );
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });
+
+    expect(store.getPrefs('user-1').autoSkipSegments).toBe(false);
+    expect('autoSkipIntro' in store.getPrefs('user-1')).toBe(false);
+    expect(store.getPrefs('user-2').autoSkipSegments).toBe(true);
+  });
+
   it('keeps subtitle settings and falls back from bad saved values', () => {
     const dir = makeTempDir();
     const store = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });

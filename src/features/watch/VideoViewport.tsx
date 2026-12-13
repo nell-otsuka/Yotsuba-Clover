@@ -9,7 +9,7 @@ import {
   PlaybackSubtitleTrack,
   ProgressReport,
 } from '../../api/playbackApi';
-import { MIN_RESUME_SEC } from '../../utils/introSkip';
+import { MIN_RESUME_SEC } from '../../utils/skipSegments';
 import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { SubtitleSize } from '../../types';
