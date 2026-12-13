@@ -120,31 +120,33 @@ export function DiscoverView({
     window.scrollTo(0, top);
   };
 
+  const searchField = (
+    <div className="relative w-full sm:w-56">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+      <input
+        type="text"
+        autoComplete="off"
+        value={searchQuery}
+        onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
+        placeholder="Search titles..."
+        className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          onClick={() => onQueryChange({ ...query, q: '', page: 1 })}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div ref={gridTopRef} className="flex flex-col gap-5 pb-14">
       <div className="flex flex-col gap-3">
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            autoComplete="off"
-            value={searchQuery}
-            onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
-            placeholder="Search titles..."
-            className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onQueryChange({ ...query, q: '', page: 1 })}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
           tabs={DISCOVER_TABS}
           activeTab={activeTab}
@@ -165,6 +167,7 @@ export function DiscoverView({
           sortValue={sortMode}
           onSelectSort={(sort) => onQueryChange({ ...query, sort, page: 1 })}
           sortAriaLabel="Sort discover results"
+          trailing={searchField}
         />
       </div>
 
