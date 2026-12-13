@@ -1,4 +1,4 @@
-import { arrRequest, ArrSource } from './arrRequest.js';
+import { arrRequest, ArrSource, fetchFrom } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 interface BazarrVideo {
@@ -13,6 +13,21 @@ interface BazarrHistoryEvent {
   provider?: string | null;
   subs_id?: string | null;
   language?: { code2?: string; forced?: boolean } | null;
+}
+
+/** Bazarr's name for OpenSubtitles.com. */
+const OPENSUBTITLES = 'opensubtitlescom';
+
+export interface OpenSubtitlesState {
+  /** The saved username, when an account is set and turned on. */
+  username: string | null;
+  /** Bazarr's last sign-in to it failed. */
+  loginFailed: boolean;
+}
+
+interface BazarrSettings {
+  general?: { enabled_providers?: string[] };
+  opensubtitlescom?: { username?: string };
 }
 
 export interface EpisodeNumber {
@@ -105,6 +120,58 @@ export class BazarrClient {
     return data.find((v) => v.season === episode.season && v.episode === episode.episode);
   }
 
+  async getOpenSubtitles(): Promise<OpenSubtitlesState> {
+    const [settings, throttled] = await Promise.all([
+      this.request<BazarrSettings>('system/settings'),
+      this.request<{ data?: { name?: string; status?: string }[] }>('providers'),
+    ]);
+    const username = settings.opensubtitlescom?.username?.trim() || '';
+    const isOn = (settings.general?.enabled_providers || []).includes(OPENSUBTITLES);
+    const status = throttled.data?.find((p) => p.name === OPENSUBTITLES)?.status;
+    return {
+      username: isOn && username ? username : null,
+      loginFailed: isOn && status === 'AuthenticationError',
+    };
+  }
+
+  /** Saves the account and turns OpenSubtitles.com on, keeping the other sites. */
+  async saveOpenSubtitles(username: string, password: string): Promise<void> {
+    const providers = await this.enabledProviders();
+    await this.saveSettings([
+      ['settings-opensubtitlescom-username', username],
+      ['settings-opensubtitlescom-password', password],
+      ...providerFields([...providers.filter((p) => p !== OPENSUBTITLES), OPENSUBTITLES]),
+    ]);
+  }
+
+  /** Clears the account and turns OpenSubtitles.com off. */
+  async removeOpenSubtitles(): Promise<void> {
+    const providers = await this.enabledProviders();
+    await this.saveSettings([
+      ['settings-opensubtitlescom-username', ''],
+      ['settings-opensubtitlescom-password', ''],
+      ...providerFields(providers.filter((p) => p !== OPENSUBTITLES)),
+    ]);
+  }
+
+  private async enabledProviders(): Promise<string[]> {
+    const settings = await this.request<BazarrSettings>('system/settings');
+    return settings.general?.enabled_providers || [];
+  }
+
+  /** Bazarr's settings page sends form fields named `settings-<section>-<key>`. */
+  private async saveSettings(fields: [string, string][]): Promise<void> {
+    const { bazarr } = this.keyLoader.getKeys();
+    if (!bazarr) throw new Error('Bazarr is not connected');
+    const res = await fetchFrom('Bazarr', `${this.baseUrl}/api/system/settings`, {
+      method: 'POST',
+      headers: { 'X-Api-Key': bazarr },
+      body: new URLSearchParams(fields),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`Bazarr refused the settings (${res.status})`);
+  }
+
   private request<T>(path: string, method = 'GET', timeoutMs = 20_000): Promise<T> {
     const { bazarr } = this.keyLoader.getKeys();
     if (!bazarr) throw new Error('Bazarr is not connected');
@@ -114,4 +181,10 @@ export class BazarrClient {
       signal: AbortSignal.timeout(timeoutMs),
     });
   }
+}
+
+/** One field per site; an empty value tells Bazarr the list is empty. */
+function providerFields(providers: string[]): [string, string][] {
+  const values = providers.length > 0 ? providers : [''];
+  return values.map((p) => ['settings-general-enabled_providers', p]);
 }
