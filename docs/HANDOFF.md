@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-12 | Latest change on `main`: `59948c3` (PR #127) | Desktop release: `v0.3.0` | Tests: `328/328` Vitest, `6/6` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `cfbf30d` (PR #131) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `328/328` Vitest, `6/6` desktop (`cargo test`)
 
 ## Current State
-- All tracked roadmap issues (#77 - #80, #82 - #87, #109 - #112, and #114) are complete and merged on `main` (0 open GitHub Issues). The live server on `:5175` runs the latest build (`59948c3`).
+- All tracked roadmap issues (#77 - #80, #82 - #87, #109 - #112, and #114) are complete and merged on `main` (0 open GitHub Issues). The live server on `:5175` runs the latest build (`cfbf30d`).
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -91,10 +91,12 @@
 - **PR #124 (#87):** Sorted accounts by role (Admin -> Moderator -> Watcher) then display name (`src/utils/roles.ts`) and displayed `@username` handles in lowercase across user views.
 - **PR #125 (#83):** Reworked `SyncplayPanel.tsx` (clean pre-join screen, compact connected header with `Ready`/`Not Ready` and `Leave`, avatar chips showing other titles only when different), extracted shared `SyncplayChat.tsx`, and cleaned technical wording from Syncplay notifications.
 - **PR #126 (#84):** Removed floating `Synced` badge, added fullscreen-only toolbar Chat button with unread dot (`src/utils/syncplayUnread.ts`), and added side-by-side fullscreen Syncplay chat inside the fullscreen player container (closing chat first on `Escape`, preserving messages/unread state across fullscreen toggles).
+- **PR #130, #131 (#129), `v0.4.0`:** Every `v*` tag now publishes `ghcr.io/nell-otsuka/mieru-stream` (`amd64` and `arm64`, tags `X.Y.Z`, `X.Y`, `latest`, public), `mieru-stream-server-<version>.tar.gz` (`scripts/package-server.sh`, needs only Node.js 22), the desktop apps and `SHA256SUMS`. The release is filled as a draft and only published when all four files are there. README, `docs/DEPLOYMENT.md` and `docker-compose.example.yml` start with the image and the download. The server reads its version from `package.json` (`server/version.ts`). The download manager tests mock the free disk space.
 - **PR #127 (#86):** Replaced developer jargon, service names, and notes in parentheses with plain words across everyday screens and notifications, unified Detail page Storage text color, and removed the static `1x auto-move active` note from System storage.
 
 ## Desktop Releases
-- Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag.
+- Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag. `.github/workflows/release.yml` does the rest.
+- `v0.4.0` was installed from the published files on a throwaway setup: the image through the documented Compose steps and the download in a clean Node.js 22 container both signed in to a fresh Jellyfin, and all checksums matched. The `arm64` image was not started (this host cannot run ARM containers), but its build ran commands inside it.
 
 ## Role System Reference
 - **Admin (`admin`):** sees and does everything. Always follows Jellyfin `Policy.IsAdministrator`.
@@ -106,11 +108,11 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- All tracked roadmap issues are closed (`0` open). Note that desktop `v0.3.0` predates the clover icon (`#115`); cut `v0.3.1` or `v0.4.0` when ready to ship updated desktop binaries.
+- All tracked roadmap issues are closed (`0` open).
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
-- Install desktop `v0.3.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
+- Install desktop `v0.4.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
 - Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only.
