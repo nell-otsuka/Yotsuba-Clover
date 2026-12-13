@@ -1,19 +1,55 @@
-name: Release Desktop Client
+name: Release
 
 on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
   contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/mieru-stream
 
 jobs:
-  release:
+  # Everything is added to a draft first, so nobody sees a half-finished release
+  draft:
+    runs-on: ubuntu-latest
+    outputs:
+      release-id: ${{ steps.create.outputs.id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create draft release
+        id: create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          cat > notes.md <<NOTES
+          ## Which file do I need?
+
+          **Server** (one per home server)
+          - **Docker:** \`docker pull ${IMAGE}:${version}\`. See [Docker Compose](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/DEPLOYMENT.md#docker-compose).
+          - **Without Docker:** \`mieru-stream-server-${version}.tar.gz\`. Needs Node.js 22. Unpack it, copy \`.env.example\` to \`.env\`, set \`JELLYFIN_URL\`, then run \`node dist-server/index.js\`.
+
+          **Desktop app** (optional, for each viewer)
+          - **Windows:** \`Mieru.Stream_${version}_x64-setup.exe\`
+          - **Linux:** \`Mieru.Stream_${version}_amd64.AppImage\`, or \`Mieru.Stream_${version}_amd64.deb\` on Ubuntu and Debian
+
+          Any browser works too. \`SHA256SUMS\` lists the checksums of all files.
+
+          NOTES
+          gh release create "$TAG" --draft --verify-tag --title "Mieru Stream $TAG" --notes-file notes.md --generate-notes
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: draft
     strategy:
-      # One after the other, so both add their files to the same release
-      max-parallel: 1
       matrix:
         # The oldest supported Ubuntu, so the AppImage also runs on older systems
         platform: [windows-latest, ubuntu-22.04]
@@ -46,24 +82,92 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build and publish desktop app
+      - name: Build desktop app and add it to the release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Mieru Stream ${{ github.ref_name }}'
-          releaseBody: |
-            ## Mieru Stream Desktop Client (${{ github.ref_name }})
+          releaseId: ${{ needs.draft.outputs.release-id }}
 
-            Desktop app for Windows and Linux that connects to any Mieru Stream server.
+  server:
+    needs: draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-            ### How to use
-            1. Download the file for your system:
-               - **Windows:** `Mieru.Stream_*_x64-setup.exe`
-               - **Linux:** `Mieru.Stream_*_amd64.AppImage`. Allow it to run in the file properties (or with `chmod +x`), then open it.
-               - **Ubuntu and Debian:** `Mieru.Stream_*_amd64.deb`, if you prefer an installed app.
-            2. Enter your homeserver URL (e.g. `http://127.0.0.1:5175` on the host PC, or your Tailscale/LAN address).
-            3. Sign in with your Jellyfin account and watch!
-          releaseDraft: false
-          prerelease: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Pack server and add it to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          archive=$(sh scripts/package-server.sh "${TAG#v}" | tail -n 1)
+          gh release upload "$TAG" "$archive"
+
+  docker:
+    needs: draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    needs: [desktop, server, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add checksums and publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir files
+          (cd files && sha256sum * > ../SHA256SUMS)
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

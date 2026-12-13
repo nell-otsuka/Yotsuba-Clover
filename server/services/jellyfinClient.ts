@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 
 import { JellyfinUserDto } from '../types.js';
+import { APP_VERSION } from '../version.js';
 
-const CLIENT_HEADER = 'MediaBrowser Client="Mieru Stream", Device="Web", Version="0.3.0"';
+const CLIENT_HEADER = `MediaBrowser Client="Mieru Stream", Device="Web", Version="${APP_VERSION}"`;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export class JellyfinError extends Error {

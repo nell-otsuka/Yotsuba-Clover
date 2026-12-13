@@ -1,4 +1,5 @@
-FROM node:22-alpine AS build
+# The app is built once on the build machine. Only the final image is made for each platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -6,6 +7,8 @@ COPY . .
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
+LABEL org.opencontainers.image.source=https://github.com/nell-otsuka/Mieru-Stream \
+      org.opencontainers.image.description="Self-hosted streaming and homeserver management for Jellyfin"
 # The Docker CLI is only used for the optional Switch VPN Node button
 RUN apk add --no-cache docker-cli
 WORKDIR /app
