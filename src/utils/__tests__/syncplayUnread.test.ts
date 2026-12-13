@@ -4,10 +4,10 @@ import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../syncpl
 
 describe('syncplayUnread', () => {
   const msgs: SyncMessage[] = [
-    { id: 1, sender: 'System', text: 'Joined room', time: 'Now', system: true },
-    { id: 2, sender: 'Nelly', text: 'hey', time: 'Now' },
-    { id: 3, sender: 'Alice', text: 'ready!', time: 'Now' },
-    { id: 4, sender: 'System', text: 'Bob joined', time: 'Now', system: true },
+    { id: 1, sender: 'System', text: 'Joined room', at: 0, system: true },
+    { id: 2, sender: 'Nelly', text: 'hey', at: 0 },
+    { id: 3, sender: 'Alice', text: 'ready!', at: 0 },
+    { id: 4, sender: 'System', text: 'Bob joined', at: 0, system: true },
   ];
 
   it('ignores system notices and messages sent by the current user', () => {
@@ -22,7 +22,7 @@ describe('syncplayUnread', () => {
   });
 
   it('flags unread again when another incoming message arrives later', () => {
-    const next = [...msgs, { id: 5, sender: 'Bob', text: 'starting?', time: 'Now' }];
+    const next = [...msgs, { id: 5, sender: 'Bob', text: 'starting?', at: 0 }];
     expect(hasUnreadIncomingMessages(next, 'Nelly', 3)).toBe(true);
     expect(hasUnreadIncomingMessages(next, 'Nelly', 5)).toBe(false);
   });
