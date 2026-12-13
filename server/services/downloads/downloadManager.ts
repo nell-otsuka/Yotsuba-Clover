@@ -308,7 +308,6 @@ export class DownloadManager {
     const { info, ...state } = await this.deps.search.search(target, season, { signal });
     const ranking = this.rank(state, info, season, await this.deps.getMinSeeders());
     record.arrId = info.arrId;
-    record.note = ranking.skipped ?? undefined;
     this.setStep(record, 'checking');
 
     const missing = findMissing(info, season);
