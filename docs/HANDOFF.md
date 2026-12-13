@@ -1,9 +1,11 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `5bb63f7` (PR #195) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `417/417` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `b3a3e35` (PR #201) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `417/417` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
-- No open issues. The live server on `:5175` runs the latest build (`5bb63f7`).
+- The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
+- Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
+- No open issues. The live server on `:5175` runs the latest build (`b3a3e35`).
 - Latest batch (PR #185 - #195, issues #176 - #184 and #186):
   - Popups lock the page behind them (`src/hooks/useScrollLock.ts`).
   - Release cards show the upload date (`Release.uploadedAt`).
