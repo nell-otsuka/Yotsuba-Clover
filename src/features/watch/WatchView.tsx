@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronLeft,
   ChevronRight,
   ExternalLink,
   FastForward,
@@ -18,7 +17,6 @@ import {
   PlaybackInfo,
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
-import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -35,9 +33,10 @@ import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
-import { SyncplayPanel } from './SyncplayPanel';
 import { VideoViewport } from './VideoViewport';
-import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
+import { EpisodePager } from './EpisodePager';
+import { WatchRailTab, WatchSideRail } from './WatchSideRail';
+import { WatchShowInfo } from './WatchShowInfo';
 
 interface WatchViewProps {
   item: MediaItem;
@@ -93,7 +92,7 @@ export function WatchView({
   const [epNum, setEpNum] = useState(
     initialEpisode || item.resumeEpisode || (hasEpisodes ? 1 : 0)
   );
-  const [railTab, setRailTab] = useState<'episodes' | 'syncplay'>(
+  const [railTab, setRailTab] = useState<WatchRailTab>(
     hasEpisodes ? 'episodes' : 'syncplay'
   );
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
@@ -292,7 +291,7 @@ export function WatchView({
     sync.connected &&
     (player.isFullscreen
       ? fsChatOpen
-      : !effectiveTheaterMode && (!hasEpisodes || railTab === 'syncplay'));
+      : hasRightRail && (!hasEpisodes || railTab === 'syncplay'));
 
   useEffect(() => {
     if (!isChatVisible) return;
@@ -545,9 +544,6 @@ export function WatchView({
       : String(playbackInfo.audioTracks[0]?.index ?? '')
     : player.audioTrack;
 
-  const infoRuntimeMin = currentEpisode?.durationMin || item.runtimeMin || 0;
-  const infoDescription = (currentEpisode?.overview || item.overview || '').trim();
-
   return (
     <div className="relative flex flex-col gap-5 pb-16">
       {/* Top Strip (z-[35] floats above z-[25] cinema grid) */}
@@ -561,58 +557,47 @@ export function WatchView({
             Details
           </button>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate font-display text-sm font-bold text-white sm:text-base">
-                {item.title}
-              </h1>
-              {currentEpisode && (
-                <span className="shrink-0 rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                  {formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
-                </span>
-              )}
-            </div>
+            <h1 className="truncate font-display text-sm font-bold text-white sm:text-base">
+              {item.title}
+            </h1>
             {currentEpisode && (
               <p className="truncate text-xs text-zinc-400">{currentEpisode.title}</p>
             )}
           </div>
         </div>
 
-        {hasExternalPlayers && (
-          <div ref={externalMenuRef} className="relative">
-            <button
-              onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
-              aria-label="External players"
-              className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-              <span className="hidden sm:inline">External</span>
-            </button>
+        <div className="flex items-center gap-2">
+          {hasEpisodes && currentEpisode && (
+            <EpisodePager
+              episodeCode={formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
+              onPrevious={
+                prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season || 1) : undefined
+              }
+              onNext={
+                nextEpObj ? () => selectEpisode(nextEpObj.number, nextEpObj.season || 1) : undefined
+              }
+            />
+          )}
 
-            <PopoverPanel
-              open={openMenu === 'external'}
-              className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-            >
+          {hasExternalPlayers && (
+            <div ref={externalMenuRef} className="relative">
               <button
-                onClick={() => {
-                  player.setIsPlaying(false);
-                  onLaunchExternalMpv(
-                    item,
-                    currentEpisode?.number,
-                    playingSeason,
-                    player.currentTime
-                  );
-                  setOpenMenu(null);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
+                aria-label="External players"
+                className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                Open in MPV
+                <MoreHorizontal className="h-4 w-4" />
+                <span className="hidden sm:inline">External</span>
               </button>
-              {currentUser.syncplayEnabled && (
+
+              <PopoverPanel
+                open={openMenu === 'external'}
+                className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+              >
                 <button
                   onClick={() => {
                     player.setIsPlaying(false);
-                    onLaunchExternalSyncplay(
+                    onLaunchExternalMpv(
                       item,
                       currentEpisode?.number,
                       playingSeason,
@@ -622,13 +607,31 @@ export function WatchView({
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                 >
-                  <Users className="h-3.5 w-3.5 text-zinc-400" />
-                  Open in Syncplay
+                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  Open in MPV
                 </button>
-              )}
-            </PopoverPanel>
-          </div>
-        )}
+                {currentUser.syncplayEnabled && (
+                  <button
+                    onClick={() => {
+                      player.setIsPlaying(false);
+                      onLaunchExternalSyncplay(
+                        item,
+                        currentEpisode?.number,
+                        playingSeason,
+                        player.currentTime
+                      );
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                  >
+                    <Users className="h-3.5 w-3.5 text-zinc-400" />
+                    Open in Syncplay
+                  </button>
+                )}
+              </PopoverPanel>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main Cinema Grid */}
@@ -848,182 +851,28 @@ export function WatchView({
             )}
           </div>
 
-          {/* Title & Episode Info Section */}
-          <div className="glass-panel relative z-10 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-start sm:gap-5 sm:p-5">
-            <button
-              type="button"
-              onClick={onBackToDetail}
-              className="w-20 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
-            >
-              <img
-                src={item.poster}
-                alt={item.title}
-                className="aspect-[2/3] w-full object-cover"
-              />
-            </button>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  {currentEpisode ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={onBackToDetail}
-                        className="block max-w-full truncate text-left text-xs font-semibold text-zinc-400 transition-colors hover:text-white"
-                      >
-                        {item.title}
-                      </button>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <span className="shrink-0 rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                          {formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
-                        </span>
-                        <h2 className="font-display text-base font-bold text-white sm:text-lg">
-                          {currentEpisode.title}
-                        </h2>
-                      </div>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onBackToDetail}
-                      className="block max-w-full text-left font-display text-base font-bold text-white transition-colors hover:underline sm:text-lg"
-                    >
-                      {item.title}
-                    </button>
-                  )}
-                </div>
-
-                {hasEpisodes && (
-                  <div className="flex shrink-0 items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      disabled={!prevEpObj}
-                      onClick={() =>
-                        prevEpObj && selectEpisode(prevEpObj.number, prevEpObj.season || 1)
-                      }
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-35"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!nextEpObj}
-                      onClick={() =>
-                        nextEpObj && selectEpisode(nextEpObj.number, nextEpObj.season || 1)
-                      }
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-35"
-                    >
-                      Next
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <MediaMetaBar
-                year={item.year}
-                rating={item.rating}
-                runtimeMin={infoRuntimeMin}
-              />
-
-              {item.genres.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {item.genres.map((g) => (
-                    <span
-                      key={g}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
-                    >
-                      {g}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {infoDescription && (
-                <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">
-                  {infoDescription}
-                </p>
-              )}
-            </div>
-          </div>
+          <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
         </div>
 
-        {/* Right Sidebar */}
-        {!effectiveTheaterMode && hasRightRail && (
-          <aside className="glass-panel relative z-10 flex h-[540px] xl:h-[620px] flex-col overflow-hidden rounded-2xl">
-            {hasEpisodes && currentUser.syncplayEnabled ? (
-              <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
-                <button
-                  onClick={() => setRailTab('episodes')}
-                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                    railTab === 'episodes'
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
-                  }`}
-                >
-                  Episodes ({item.episodes?.length})
-                </button>
-                <button
-                  onClick={() => setRailTab('syncplay')}
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                    railTab === 'syncplay'
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Syncplay
-                  {sync.connected && (
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        railTab === 'syncplay' ? 'bg-emerald-600' : 'bg-emerald-400'
-                      }`}
-                    />
-                  )}
-                </button>
-              </div>
-            ) : hasEpisodes ? (
-              <div className="border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
-                Episodes ({item.episodes?.length})
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
-                <Users className="h-3.5 w-3.5 text-zinc-400" />
-                Syncplay
-                {sync.connected && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-              </div>
-            )}
-
-            {(hasEpisodes && (!currentUser.syncplayEnabled || railTab === 'episodes')) ? (
-              <WatchEpisodeSidebar
-                item={item}
-                seasonGroups={seasonGroups}
-                browsingSeason={browsingSeason}
-                playingSeason={playingSeason}
-                playingEpisode={epNum}
-                isAdmin={isAdmin}
-                onSelectBrowsingSeason={setBrowsingSeason}
-                onSelectEpisode={selectEpisode}
-                onDownloadSeason={onDownloadSeason}
-              />
-            ) : (
-              <SyncplayPanel
-                currentUser={currentUser}
-                currentFileName={syncFileName}
-                connected={sync.connected}
-                connecting={sync.connecting}
-                connectionError={sync.connectionError}
-                isReady={sync.isReady}
-                peers={sync.peers}
-                messages={sync.messages}
-                onToggleConnect={sync.toggleConnect}
-                onToggleReady={sync.toggleReady}
-                onSendMessage={sync.sendMessage}
-              />
-            )}
-          </aside>
+        {hasRightRail && (
+          <WatchSideRail
+            below={effectiveTheaterMode}
+            item={item}
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            hasEpisodes={hasEpisodes}
+            tab={railTab}
+            onSelectTab={setRailTab}
+            seasonGroups={seasonGroups}
+            browsingSeason={browsingSeason}
+            playingSeason={playingSeason}
+            playingEpisode={epNum}
+            onSelectBrowsingSeason={setBrowsingSeason}
+            onSelectEpisode={selectEpisode}
+            onDownloadSeason={onDownloadSeason}
+            sync={sync}
+            syncFileName={syncFileName}
+          />
         )}
       </div>
     </div>
