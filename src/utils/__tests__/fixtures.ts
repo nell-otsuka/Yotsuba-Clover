@@ -39,6 +39,7 @@ export const createDownload = (patch: Partial<Download> = {}): Download => ({
 
 export const createRelease = (patch: Partial<Release> = {}): Release => ({
   id: 'r1',
+  uploadedAt: null,
   title: '[Group] Sample Show S01 (BD 1080p)',
   indexer: 'Nyaa',
   sizeGB: 12,

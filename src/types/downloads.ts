@@ -79,6 +79,8 @@ export interface Release {
   /** Less than the whole size when only one season of it is downloaded. */
   needsGB: number;
   seeders: number;
+  /** When the site got it, null when the site does not say. */
+  uploadedAt: string | null;
   resolution: number | null;
   source: string | null;
   group: string | null;

@@ -71,6 +71,15 @@ export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
   ];
 }
 
+/** "Dec 1, 2026" */
+export function formatUploadDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function describeQuality({ resolution }: Release): string {
   if (!resolution) return 'Quality not known';
   return resolution === 2160 ? '4K' : `${resolution}p`;

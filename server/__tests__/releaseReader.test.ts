@@ -80,6 +80,26 @@ describe.each(Object.entries(recorded))('releases of %s', (title, { info, releas
   });
 });
 
+describe('upload date', () => {
+  const { info, releases } = recorded.Monogatari;
+  const sample = releases.find((r) => r.expected)!;
+  const read = (publishDate?: string) =>
+    readRelease(
+      { title: sample.name, guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: sample.categories, publishDate },
+      createParsed(sample.parsed),
+      toInfo('Monogatari', info)
+    )!.uploadedAt;
+
+  it('keeps the date the site gives', () => {
+    expect(read('2026-12-01T03:54:00Z')).toBe('2026-12-01T03:54:00.000Z');
+  });
+
+  it('has no date when the site gives none or a broken one', () => {
+    expect(read(undefined)).toBeNull();
+    expect(read('soon')).toBeNull();
+  });
+});
+
 describe('release names', () => {
   it.each([
     ['[DB] Title [10bit BD1080p][HEVC-x265]', 1080],
