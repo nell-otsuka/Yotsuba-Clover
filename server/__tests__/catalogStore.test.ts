@@ -7,7 +7,7 @@ import { CatalogStore } from '../store/catalogStore.js';
 const tmpDirs: string[] = [];
 
 function makeTmpDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-cat-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-cat-'));
   tmpDirs.push(dir);
   return dir;
 }

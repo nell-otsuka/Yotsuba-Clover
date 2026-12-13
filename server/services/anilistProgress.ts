@@ -1,7 +1,7 @@
 /**
  * Decides how a watched episode may change a user's AniList entry.
  *
- * Mieru Stream only ever moves an entry forward: it never lowers progress, never turns a status
+ * Yotsuba Clover only ever moves an entry forward: it never lowers progress, never turns a status
  * back (Completed stays Completed), and never touches a status the user chose such as Paused,
  * Dropped or Repeating. Anything it does not need to change is left out of the update.
  */

@@ -212,8 +212,8 @@ if (isMain) {
   importWatcher.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
-    console.log(`[mieru-server] listening on http://${config.host}:${config.port}`);
-    console.log(`[mieru-server] Jellyfin upstream: ${config.jellyfinUrl}`);
+    console.log(`[yotsuba-server] listening on http://${config.host}:${config.port}`);
+    console.log(`[yotsuba-server] Jellyfin upstream: ${config.jellyfinUrl}`);
   });
 
   // Containers run this as the main process, which ignores stop signals unless they are handled

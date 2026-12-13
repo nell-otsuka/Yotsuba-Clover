@@ -31,7 +31,7 @@ describe('external player streams', () => {
   let upstreamUrls: string[];
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-stream-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-clover-'));
     sessions = new SessionStore(dir);
     const profiles = new UserProfileStore(dir, { syncplayServer: '', syncplayRoom: '' });
     upstreamUrls = [];
@@ -57,9 +57,9 @@ describe('external player streams', () => {
         requireAuth: createAuthMiddleware(sessions, profiles).requireAuth,
       })
     );
-    const mieru = await listen(app);
-    base = mieru.url;
-    servers = [jellyfin.server, mieru.server];
+    const yotsuba = await listen(app);
+    base = yotsuba.url;
+    servers = [jellyfin.server, yotsuba.server];
   });
 
   afterEach(async () => {

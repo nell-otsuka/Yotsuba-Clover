@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mieru Stream",
+  "productName": "Yotsuba Clover",
   "version": "0.4.0",
-  "identifier": "com.mierustream.desktop",
+  "identifier": "com.yotsubaclover.desktop",
   "build": {
     "beforeDevCommand": "",
     "devUrl": "http://127.0.0.1:5175",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Mieru Stream",
+        "title": "Yotsuba Clover",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,

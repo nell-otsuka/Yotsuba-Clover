@@ -3,7 +3,7 @@
   "bundle": {
     "targets": ["appimage", "deb"],
     "category": "Video",
-    "shortDescription": "Desktop client for Mieru Stream servers",
+    "shortDescription": "Desktop client for Yotsuba Clover servers",
     "linux": {
       "appimage": {
         "bundleMediaFramework": true

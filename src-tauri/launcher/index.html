@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#08080b" />
-    <title>Mieru Stream</title>
+    <title>Yotsuba Clover</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -123,7 +123,7 @@
           </svg>
         </div>
         <div>
-          <h1>Mieru Stream</h1>
+          <h1>Yotsuba Clover</h1>
           <div class="sub">Connect to your homeserver</div>
         </div>
       </div>
@@ -150,7 +150,7 @@
     </div>
 
     <script>
-      const KEY = 'mieru_server_url';
+      const KEY = 'yotsuba_server_url';
       const DEFAULT_URL = 'http://127.0.0.1:5175';
       const input = document.getElementById('server-url');
       const btn = document.getElementById('connect-btn');
@@ -181,7 +181,7 @@
         } catch {
           btn.disabled = false;
           if (silent) {
-            statusEl.textContent = 'Enter your Mieru Stream server URL to connect.';
+            statusEl.textContent = 'Enter your Yotsuba Clover server URL to connect.';
           } else {
             statusEl.className = 'status err';
             statusEl.textContent = 'Could not reach ' + url + '. Make sure the server is online.';
@@ -201,7 +201,7 @@
       if (params.get('switch') !== '1') {
         tryConnect(saved, true);
       } else {
-        statusEl.textContent = 'Switch to another Mieru Stream server address.';
+        statusEl.textContent = 'Switch to another Yotsuba Clover server address.';
       }
     </script>
   </body>

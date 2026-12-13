@@ -56,14 +56,14 @@
   - Schedule dates use the viewer's time zone instead of the server's (`formatAirDate` in `src/utils/format.ts`).
 - **NixOS server (#68):** `flake.nix` and `nix/` let anyone host the server on NixOS. The guide is in `docs/DEPLOYMENT.md`.
   - Services enabled in the same NixOS configuration are found with their API keys. Services elsewhere are entered by hand.
-  - `mieru-stream-keys` (in `nix/module.nix`) copies the keys to `/run/mieru-stream`, because only each service can read its own.
+  - `yotsuba-clover-keys` (in `nix/module.nix`) copies the keys to `/run/yotsuba-clover`, because only each service can read its own.
   - CI starts two virtual machines with the real services (`nix/test.nix`). `nix flake update` moves to newer service versions.
   - The qBittorrent line on the System page only mentions Gluetun when the VPN is confirmed.
 - **Linux desktop app (#66), `v0.3.0`:** AppImage and `.deb`, set up in `src-tauri/tauri.linux.conf.json`.
   - There is no `.rpm`: Fedora ships without H.264 and HEVC, so most videos would not play. The AppImage includes the codecs and works there.
   - The AppImage changes library paths for itself. `leave_bundle` in `external_players.rs` removes them before starting MPV or Syncplay.
   - Fullscreen in the desktop app no longer shows the menus on top of the video. This also affected Windows (`.window-fullscreen` in `src/index.css`).
-- **NixOS desktop app (#67):** `nix run github:nell-otsuka/Mieru-Stream` starts it. It is the default package in `flake.nix`, built from `src-tauri` by `nix/desktop.nix`.
+- **NixOS desktop app (#67):** `nix run github:nell-otsuka/Yotsuba-Clover` starts it. It is the default package in `flake.nix`, built from `src-tauri` by `nix/desktop.nix`.
   - It does not need the server package. CI opens it in a virtual machine and connects it to a server (`nix/desktop-test.nix`).
 - **Up Next:** removed from the Syncplay panel. It only listed other titles of the same collection.
 - **Finished downloads:** `server/services/importWatcher.ts` refreshes Jellyfin after every import. The message Sonarr and Radarr send by themselves does nothing for the first title of an empty library.
@@ -103,7 +103,7 @@
 - **PR #124 (#87):** Sorted accounts by role (Admin -> Moderator -> Watcher) then display name (`src/utils/roles.ts`) and displayed `@username` handles in lowercase across user views.
 - **PR #125 (#83):** Reworked `SyncplayPanel.tsx` (clean pre-join screen, compact connected header with `Ready`/`Not Ready` and `Leave`, avatar chips showing other titles only when different), extracted shared `SyncplayChat.tsx`, and cleaned technical wording from Syncplay notifications.
 - **PR #126 (#84):** Removed floating `Synced` badge, added fullscreen-only toolbar Chat button with unread dot (`src/utils/syncplayUnread.ts`), and added side-by-side fullscreen Syncplay chat inside the fullscreen player container (closing chat first on `Escape`, preserving messages/unread state across fullscreen toggles).
-- **PR #130, #131 (#129), `v0.4.0`:** Every `v*` tag now publishes `ghcr.io/nell-otsuka/mieru-stream` (`amd64` and `arm64`, tags `X.Y.Z`, `X.Y`, `latest`, public), `mieru-stream-server-<version>.tar.gz` (`scripts/package-server.sh`, needs only Node.js 22), the desktop apps and `SHA256SUMS`. The release is filled as a draft and only published when all four files are there. README, `docs/DEPLOYMENT.md` and `docker-compose.example.yml` start with the image and the download. The server reads its version from `package.json` (`server/version.ts`). The download manager tests mock the free disk space.
+- **PR #130, #131 (#129), `v0.4.0`:** Every `v*` tag now publishes `ghcr.io/nell-otsuka/yotsuba-clover` (`amd64` and `arm64`, tags `X.Y.Z`, `X.Y`, `latest`, public), `yotsuba-clover-server-<version>.tar.gz` (`scripts/package-server.sh`, needs only Node.js 22), the desktop apps and `SHA256SUMS`. The release is filled as a draft and only published when all four files are there. README, `docs/DEPLOYMENT.md` and `docker-compose.example.yml` start with the image and the download. The server reads its version from `package.json` (`server/version.ts`). The download manager tests mock the free disk space.
 - **PR #134:** Deleted titles keep their TMDB pictures in the catalog.
 - **PR #142, #143 (#138, #139):** Switching episodes keeps the saved position and the saved volume; episode controls moved to the player's top bar.
 - **PR #147 (#135, #140, #141):** Subtitle size and Keep honorifics settings (Playback settings and the player's subtitle menu), subtitles sized from the picture, and screenshots (copied to the clipboard; the desktop app can also save them to a folder, `src-tauri/src/screenshots.rs`).

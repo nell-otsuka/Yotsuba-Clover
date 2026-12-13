@@ -7,7 +7,7 @@ import { UserProfileStore } from '../store/userProfileStore.js';
 const tempDirs: string[] = [];
 
 function makeTempDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-profiles-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-profiles-'));
   tempDirs.push(dir);
   return dir;
 }

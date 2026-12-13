@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Mieru Stream desktop client",
+  "description": "Default capability for Yotsuba Clover desktop client",
   "windows": ["main"],
   "remote": {
     "urls": [

@@ -1,6 +1,6 @@
-# Mieru Stream - Phase 2 Implementation Roadmap
+# Yotsuba Clover - Phase 2 Implementation Roadmap
 
-Everything below was designed for Mieru Stream and wired to the live backend in Phase 2.
+Everything below was designed for Yotsuba Clover and wired to the live backend in Phase 2.
 
 ---
 

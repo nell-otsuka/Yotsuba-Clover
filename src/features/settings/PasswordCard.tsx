@@ -53,7 +53,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
             <span className="text-xs font-medium text-zinc-400">Current Password</span>
             <input
               type="password"
-              name="mieru-current-password"
+              name="yotsuba-current-password"
               autoComplete="off"
               data-lpignore="true"
               data-1p-ignore="true"
@@ -68,7 +68,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
             <span className="text-xs font-medium text-zinc-400">New Password</span>
             <input
               type="password"
-              name="mieru-new-password"
+              name="yotsuba-new-password"
               autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"
@@ -83,7 +83,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
             <span className="text-xs font-medium text-zinc-400">Confirm Password</span>
             <input
               type="password"
-              name="mieru-confirm-password"
+              name="yotsuba-confirm-password"
               autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"

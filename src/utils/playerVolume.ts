@@ -1,4 +1,4 @@
-export const PLAYER_VOLUME_STORAGE_KEY = 'mieru_player_volume';
+export const PLAYER_VOLUME_STORAGE_KEY = 'yotsuba_player_volume';
 
 export interface PlayerVolumeState {
   volume: number;

@@ -1,6 +1,6 @@
-# AGENTS.md - Mieru Stream
+# AGENTS.md - Yotsuba Clover
 
-Repository engineering contract and architectural reference for **Mieru Stream**.
+Repository engineering contract and architectural reference for **Yotsuba Clover**.
 
 ## 0. Hard Rules (Never Violate)
 1. **Zero AI / Tool Attribution or Mentions:**
@@ -14,7 +14,7 @@ Repository engineering contract and architectural reference for **Mieru Stream**
    - Keep interface text short, natural, and human. If a section is self-explanatory, omit the subtitle completely.
 
 ## 1. Project Overview
-Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streaming and homeserver management app (Web + Tauri v2 desktop wrapper) unifying:
+Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted streaming and homeserver management app (Web + Tauri v2 desktop wrapper) unifying:
 - **Media & Playback:** Jellyfin (Direct Play + HLS/NVENC transcoding + Trickplay seekbar previews + MKV chapter/MediaSegments OP & ED skip)
 - **Discovery & Requests:** Seerr (TMDB metadata, live season/episode hydration, requests)
 - **Media Automation:** Sonarr (Anime & TV), Radarr (Movies & Anime Movies), Prowlarr (Indexers), Bazarr (EN subtitles), qBittorrent (Downloads), Gluetun (ProtonVPN WireGuard)
@@ -35,7 +35,7 @@ Mieru Stream is an obsidian-minimal (`#08080b`), all-in-one self-hosted streamin
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`, `downloadStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
 - `flake.nix`, `nix/` - NixOS support: server package (`server.nix`), service module (`module.nix`), desktop app (`desktop.nix`) and virtual machine tests (`test.nix`, `desktop-test.nix`)
-- `src-tauri/` - Tauri v2 desktop wrapper (connects to any Mieru Stream server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
+- `src-tauri/` - Tauri v2 desktop wrapper (connects to any Yotsuba Clover server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
 
 ## 3. Non-Negotiable Engineering & UI Rules
 - **Strict Separation of Concerns (SoC):** Views render UI only; keep network/business logic in `src/api/`, `src/hooks/`, `src/utils/`, and `server/services/`. No god components, god hooks, or dead code.

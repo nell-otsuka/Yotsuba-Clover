@@ -3,7 +3,7 @@
 # Run after `npm run build`: scripts/package-server.sh <version>
 set -eu
 version="$1"
-name="mieru-stream-server-$version"
+name="yotsuba-clover-server-$version"
 out="release/$name"
 
 rm -rf "$out" "release/$name.tar.gz"

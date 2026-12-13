@@ -43,7 +43,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
     const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
     const popup = window.open(
       targetUrl,
-      'mieru-anilist-oauth',
+      'yotsuba-anilist-oauth',
       `popup=yes,width=${w},height=${h},left=${left},top=${top},noopener=no`
     );
     if (!popup) {

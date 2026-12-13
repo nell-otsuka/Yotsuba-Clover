@@ -52,7 +52,7 @@ describe('server resilience', () => {
     });
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-resilience-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-resilience-'));
     deviceIds.length = 0;
     answer = (_req, res) => res.end('{}');
     jellyfin = http.createServer((req, res) => {
@@ -82,9 +82,9 @@ describe('server resilience', () => {
   });
 
   it.each(['__proto__', 'constructor', 'toString'])('does not accept %s as a session', async (id) => {
-    const res = await get('/api/anilist/config', { cookie: `mieru_session=${id}` });
+    const res = await get('/api/anilist/config', { cookie: `yotsuba_session=${id}` });
     expect(res.status).toBe(401);
-    expect(await upgrade('/api/ws/syncplay', `mieru_session=${id}`)).toContain('401');
+    expect(await upgrade('/api/ws/syncplay', `yotsuba_session=${id}`)).toContain('401');
   });
 
   it('answers live connections with damaged cookies or unknown addresses', async () => {
@@ -180,7 +180,7 @@ describe('Syncplay commands', () => {
 describe('saved files', () => {
   let file: string;
   beforeEach(() => {
-    file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mieru-json-')), 'sessions.json');
+    file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-json-')), 'sessions.json');
   });
   afterEach(() => {
     vi.restoreAllMocks();

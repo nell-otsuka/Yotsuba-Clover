@@ -1,4 +1,4 @@
-# Mieru Stream
+# Yotsuba Clover
 
 Obsidian-minimal all-in-one homeserver media streaming & management client for Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, Gluetun, Syncplay, and AniList.
 
@@ -32,17 +32,17 @@ Only **Jellyfin** is required to sign in, browse libraries, stream, use Syncplay
 
 Pick one way to install the server:
 
-- **Docker:** `docker run -d -p 5175:5175 -e JELLYFIN_URL=http://your-jellyfin:8096 ghcr.io/nell-otsuka/mieru-stream`. For a full setup with your media stack, see [Docker Compose](docs/DEPLOYMENT.md#docker-compose).
-- **Download:** get `mieru-stream-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest). It only needs Node.js 22:
+- **Docker:** `docker run -d -p 5175:5175 -e JELLYFIN_URL=http://your-jellyfin:8096 ghcr.io/nell-otsuka/yotsuba-clover`. For a full setup with your media stack, see [Docker Compose](docs/DEPLOYMENT.md#docker-compose).
+- **Download:** get `yotsuba-clover-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest). It only needs Node.js 22:
   ```bash
-  tar -xzf mieru-stream-server-*.tar.gz && cd mieru-stream-server-*/
+  tar -xzf yotsuba-clover-server-*.tar.gz && cd yotsuba-clover-server-*/
   cp .env.example .env    # Set JELLYFIN_URL (and optional *Arr URLs/keys)
   node dist-server/index.js
   ```
 - **From source:**
   ```bash
-  git clone https://github.com/nell-otsuka/Mieru-Stream.git
-  cd Mieru-Stream
+  git clone https://github.com/nell-otsuka/Yotsuba-Clover.git
+  cd Yotsuba-Clover
   cp .env.example .env
   npm install
   npm run build
@@ -65,11 +65,11 @@ npm run dev         # Vite frontend on http://127.0.0.1:5175 (proxies /api + WS)
 ```
 
 ## Desktop App (Tauri v2 Client)
-Opens any Mieru Stream server in its own window, and can start MPV and Syncplay on your computer. Download it from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest):
+Opens any Yotsuba Clover server in its own window, and can start MPV and Syncplay on your computer. Download it from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest):
 - **Windows:** run the `.exe` installer.
 - **Linux:** allow the `.AppImage` to run (`chmod +x`), then open it. It includes all video formats, so it is the best choice for most systems.
 - **Ubuntu and Debian:** install the `.deb` if you prefer an installed app.
-- **NixOS:** run `nix run github:nell-otsuka/Mieru-Stream`, or [install it](#nixos).
+- **NixOS:** run `nix run github:nell-otsuka/Yotsuba-Clover`, or [install it](#nixos).
 
 To build it yourself:
 ```powershell
@@ -80,9 +80,9 @@ npm run tauri:build  # Build the installers for your system
 Pushing a version tag (e.g. `v0.4.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml). It publishes the Docker image, the server download and the Windows and Linux apps on GitHub Releases.
 
 ### NixOS
-With `mieru-stream.url = "github:nell-otsuka/Mieru-Stream"` in the inputs of your system `flake.nix`, add this to `modules`:
+With `yotsuba-clover.url = "github:nell-otsuka/Yotsuba-Clover"` in the inputs of your system `flake.nix`, add this to `modules`:
 ```nix
-{ environment.systemPackages = [ mieru-stream.packages.x86_64-linux.default ]; }
+{ environment.systemPackages = [ yotsuba-clover.packages.x86_64-linux.default ]; }
 ```
 MPV and Syncplay are found when they are installed on the system. To host the server on NixOS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#nixos).
 
