@@ -12,6 +12,7 @@ import {
   seriesWatchState,
   watchStateOf,
 } from '../services/watchState.js';
+import { mergeCast } from '../services/castList.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -81,17 +82,19 @@ function mapJellyfinItem(
     ? `/api/library/image/${encodeURIComponent(item.Id)}/Backdrop?w=1280`
     : poster;
 
-  const cast: CastMemberDto[] = (item.People || [])
-    .filter((p) => p.Type === 'Actor' || !p.Type)
-    .slice(0, 12)
-    .map((p) => ({
-      name: p.Name,
-      character: p.Role || '',
-      profile:
-        p.Id && p.PrimaryImageTag
-          ? `/api/library/image/${encodeURIComponent(p.Id)}/Primary?w=200`
-          : null,
-    }));
+  const cast: CastMemberDto[] = mergeCast(
+    (item.People || [])
+      .filter((p) => p.Type === 'Actor' || !p.Type)
+      .map((p) => ({
+        personId: p.Id,
+        name: p.Name,
+        character: p.Role || '',
+        profile:
+          p.Id && p.PrimaryImageTag
+            ? `/api/library/image/${encodeURIComponent(p.Id)}/Primary?w=200`
+            : null,
+      }))
+  );
 
   return {
     id: `jf-${item.Id}`,

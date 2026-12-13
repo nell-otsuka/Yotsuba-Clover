@@ -1,4 +1,5 @@
 import { CastMemberDto, CategoryTab } from '../types.js';
+import { mergeCast } from './castList.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 const MAX_DISCOVER_PAGES = 500;
@@ -486,7 +487,7 @@ export class SeerrClient {
       productionCompanies?: { name?: string }[];
       networks?: { name?: string }[];
       credits?: {
-        cast?: { name?: string; character?: string; profilePath?: string | null }[];
+        cast?: { id?: number; name?: string; character?: string; profilePath?: string | null }[];
       };
       seasons?: { seasonNumber: number; episodeCount?: number }[];
     };
@@ -496,14 +497,16 @@ export class SeerrClient {
       raw.networks?.find((n) => n.name)?.name ||
       undefined;
 
-    const cast: CastMemberDto[] = (raw.credits?.cast || [])
-      .filter((p) => Boolean(p.name))
-      .slice(0, 12)
-      .map((p) => ({
-        name: p.name!,
-        character: p.character || '',
-        profile: normalizeTmdbImage(p.profilePath, 'w185') || null,
-      }));
+    const cast: CastMemberDto[] = mergeCast(
+      (raw.credits?.cast || [])
+        .filter((p) => Boolean(p.name))
+        .map((p) => ({
+          personId: p.id,
+          name: p.name!,
+          character: p.character || '',
+          profile: normalizeTmdbImage(p.profilePath, 'w185') || null,
+        }))
+    );
 
     let defaultRuntime =
       mediaType === 'movie'
