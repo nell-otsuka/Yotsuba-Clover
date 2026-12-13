@@ -1,9 +1,10 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `432a2ea` (PR #152) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `390/390` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `aa1ce63` (PR #166) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `400/400` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
-- Open issues: #153 (subtitle search error) and #154 (wrong subtitle on Taxi Driver). The live server on `:5175` runs the latest build (`432a2ea`).
+- No open issues. The live server on `:5175` runs the latest build (`aa1ce63`).
+- Bazarr: automatic subtitle sync is on (`subsync.use_subsync`). The Taxi Driver subtitle was synced (it was 4.1 s early); Rocky was already in time. OpenSubtitles.com is not added yet: the owner creates the account and enters it in Bazarr.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -99,6 +100,11 @@
 - **PR #150 (#149):** AniList matches are visible and fixable per user. `server/services/anilistMatcher.ts` decides sure matches (name, year and kind agree, no tie). Unsure matches are never synced until confirmed in the player's `AniListPanel` (Confirm, Change, Don't sync this title). Settings -> AniList Tracking lists saved matches. The server only writes for a saved match (`/api/anilist/scrobble`).
 - **PR #151 (#144):** Watch progress has one confirmed source. `server/services/watchState.ts` holds the rule (a saved position means in progress, rewatches included; a series resumes at its most recently played episode). A stop answers with what Jellyfin saved, which replaces the local guess, and `src/utils/watchSaveGuard.ts` keeps reloads from overwriting newer progress. Continue Watching is sorted by last played. Note: Jellyfin does not keep a position for videos shorter than its minimum resume duration (5 minutes by default).
 - **PR #152 (#145):** Theater mode shows the show info and the Episodes / Syncplay pane side by side under the player. The player keeps its place in the page, so switching never restarts the video.
+- **PR #158 (#153):** Bazarr's empty 204 reply after starting a subtitle search no longer fails as JSON (`server/services/arrRequest.ts`).
+- **PR #159, #161 (#157):** The AniList panel is a thin grip at the top center of the player that grows into the panel on hover and fades with the controls. The grip is amber when a match needs confirming.
+- **PR #160, #163 (#156, #162):** Openings and endings. `pickSkipSegments` in `server/services/chapterSegments.ts` prefers chapters named OP / ED, then Jellyfin's segments (the song-length one when there are several, so a prologue named Intro is not taken), then loose names. The player (`src/utils/skipSegments.ts`) skips an opening or ending every time playback is inside it; after an automatic skip, Unskip goes back and stops skipping that part only until reload. An ending at the end of the file goes to the next episode. The setting is now `autoSkipSegments` ("Skip openings and endings"), migrated from `autoSkipIntro`. Skip buttons sit above the controls bar.
+- **PR #163, #166 (#162, #165):** Hold Space for 2x works again, also from pause (play on press, 2x while held). The keyboard listener in `usePlayer.ts` reads callbacks from refs so it is never restarted during playback. The title under the player is only as wide as its text.
+- **PR #164 (#154):** Replace Subtitle in the player's subtitle menu (admins). `BazarrClient.replaceEnglish` blacklists the downloaded English subtitle (provider and id from Bazarr's history, path from the real file, since history paths can differ) and Bazarr downloads another one. `docs/DEPLOYMENT.md` lists the Bazarr settings. Not run against the live Bazarr yet.
 - **PR #127 (#86):** Replaced developer jargon, service names, and notes in parentheses with plain words across everyday screens and notifications, unified Detail page Storage text color, and removed the static `1x auto-move active` note from System storage.
 
 ## Desktop Releases
@@ -115,8 +121,7 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- #153: subtitle search shows "Unexpected end of JSON input". Likely `arrRequest` parsing Bazarr's empty reply as JSON.
-- #154: the subtitle on *Taxi Driver* does not match. Find where it came from (Bazarr history), raise the match bar, and allow replacing a subtitle from the app.
+- Nothing open. Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items
 - The Madoka Magica entry on the owner's AniList was downgraded by the old sync before #148 and has to be set back to Completed by hand on AniList.
