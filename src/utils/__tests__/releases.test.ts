@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeContent,
   describeLanguage,
+  describeMissingSpace,
   describeQuality,
   filterReleases,
   holdsEpisode,
@@ -16,6 +17,26 @@ const episode = createRelease({ id: 'episode', episodes: [3], needsGB: 1, seeder
 const foreign = createRelease({ id: 'foreign', subtitles: 'other', needsGB: 30, resolution: 2160 });
 const releases = [season, episode, foreign];
 const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+describe('describeMissingSpace', () => {
+  const big = createRelease({ id: 'big', needsGB: 4 });
+  const small = createRelease({ id: 'small', needsGB: 1 });
+
+  it('says when a better release does not fit', () => {
+    expect(describeMissingSpace([big, small], 'small', ['big'], 3)).toBe(
+      'A better version needs 4.0 GB, 3.0 GB is free.'
+    );
+    expect(describeMissingSpace([big], undefined, ['big'], 3)).toBe(
+      'A better version needs 4.0 GB, 3.0 GB is free.'
+    );
+  });
+
+  it('stays quiet when Best choice ranks higher or everything fits', () => {
+    expect(describeMissingSpace([small, big], 'small', ['big'], 3)).toBeNull();
+    expect(describeMissingSpace([big, small], 'small', [], 3)).toBeNull();
+    expect(describeMissingSpace([big, small], 'small', ['big'], null)).toBeNull();
+  });
+});
 
 describe('holdsEpisode', () => {
   it('finds the episode in a single release or a whole season', () => {

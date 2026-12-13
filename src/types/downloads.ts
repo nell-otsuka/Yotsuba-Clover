@@ -95,6 +95,8 @@ export interface ReleaseSearchState {
   releases: Release[];
   /** Releases fit to be the Best choice, best first. */
   choiceIds: string[];
+  /** Releases that would be fit too, if there was enough free space. */
+  needSpaceIds: string[];
   /** False when the original language is English anyway. */
   needsSubtitles: boolean;
   sites: { name: string; state: 'searching' | 'done' | 'failed' }[];

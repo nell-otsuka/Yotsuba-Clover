@@ -102,4 +102,16 @@ describe('rankReleases', () => {
     );
     expect(choiceIds).toEqual(['small']);
   });
+
+  it('names the releases that only lack free space', () => {
+    const { needSpaceIds } = rank(
+      [
+        { id: 'big', sizeGB: 40, seeders: 90 },
+        { id: 'bigAndDubbed', sizeGB: 40, audio: 'dubbed' },
+        { id: 'small', sizeGB: 5 },
+      ],
+      { freeGB: 20 }
+    );
+    expect(needSpaceIds).toEqual(['big']);
+  });
 });

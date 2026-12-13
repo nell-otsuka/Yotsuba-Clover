@@ -7,6 +7,8 @@ interface RecommendedReleaseProps {
   season: number | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
+  /** Says when a better release does not fit on the disk. */
+  note: string | null;
   onPick: (release: Release) => void;
 }
 
@@ -19,6 +21,7 @@ export function RecommendedRelease({
   season,
   needsSubtitles,
   isDownloading,
+  note,
   onPick,
 }: RecommendedReleaseProps) {
   if (isSearching) {
@@ -38,7 +41,7 @@ export function RecommendedRelease({
       <div className={`${BOX} flex-col justify-center border-white/[0.08] bg-white/[0.03]`}>
         <div className="text-sm font-semibold text-white">No best choice</div>
         <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
-          None has 1080p, original audio and enough seeders.
+          {note ?? 'None has 1080p, original audio and enough seeders.'}
         </p>
       </div>
     );
@@ -51,6 +54,7 @@ export function RecommendedRelease({
       needsSubtitles={needsSubtitles}
       isDownloading={isDownloading}
       isBest
+      note={note}
       onPick={onPick}
     />
   );
