@@ -335,6 +335,7 @@ export function WatchView({
         .then((res) => {
           if (res.ok && res.result) {
             setSyncedPromptKey(scrobbleKey);
+            if (!res.result.changed) return;
             onNotify(
               'AniList Updated',
               `${res.result.title} · Episode ${res.result.progress}`,
@@ -379,9 +380,9 @@ export function WatchView({
         scrobbledKeyRef.current = scrobbleKey;
         setSyncedPromptKey(scrobbleKey);
         onNotify(
-          'AniList Updated',
+          res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
           `${res.result.title} · Episode ${res.result.progress}`,
-          'success'
+          res.result.changed ? 'success' : 'neutral'
         );
       }
     } catch (err) {

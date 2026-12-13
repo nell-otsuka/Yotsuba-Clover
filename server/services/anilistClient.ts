@@ -1,3 +1,5 @@
+import { AniListEntry, AniListStatus, planAniListUpdate } from './anilistProgress.js';
+
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 export interface AniListViewer {
@@ -8,18 +10,11 @@ export interface AniListViewer {
 export interface AniListScrobbleResult {
   mediaId: number;
   title: string;
+  /** The entry as it is on AniList after this call. */
   progress: number;
-  status: 'CURRENT' | 'COMPLETED';
-}
-
-export function computeAniListStatus(
-  progress: number,
-  totalEpisodes?: number | null,
-  isMovie?: boolean
-): 'CURRENT' | 'COMPLETED' {
-  if (isMovie) return 'COMPLETED';
-  if (totalEpisodes && totalEpisodes > 0 && progress >= totalEpisodes) return 'COMPLETED';
-  return 'CURRENT';
+  status: AniListStatus;
+  /** False when the entry was already at or past this episode and was left untouched. */
+  changed: boolean;
 }
 
 export class AniListClient {
@@ -87,26 +82,52 @@ export class AniListClient {
       throw new Error(`No AniList match found for "${opts.title}"`);
     }
 
-    const progress = opts.isMovie ? 1 : Math.max(1, Math.floor(opts.episodeNumber));
-    const status = computeAniListStatus(progress, match.episodes, opts.isMovie);
+    // Read the user's entry first. If it cannot be read, nothing is written.
+    const entryData = await this.gql<{ Media: { mediaListEntry: AniListEntry | null } | null }>(
+      token,
+      `query ($mediaId: Int) {
+        Media(id: $mediaId, type: ANIME) {
+          mediaListEntry { status progress }
+        }
+      }`,
+      { mediaId: match.id }
+    );
+    if (!entryData.Media) throw new Error('Could not read the AniList entry');
+    const entry = entryData.Media.mediaListEntry;
 
-    await this.gql(
+    const update = planAniListUpdate(entry, {
+      episode: opts.episodeNumber,
+      totalEpisodes: match.episodes,
+      isMovie: Boolean(opts.isMovie),
+    });
+    const title = match.title.english || match.title.romaji || opts.title;
+    if (!update) {
+      return {
+        mediaId: match.id,
+        title,
+        progress: entry?.progress ?? 0,
+        status: entry?.status ?? 'PLANNING',
+        changed: false,
+      };
+    }
+
+    const saved = await this.gql<{ SaveMediaListEntry: AniListEntry }>(
       token,
       `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus) {
         SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status) {
-          id
-          progress
           status
+          progress
         }
       }`,
-      { mediaId: match.id, progress, status }
+      { mediaId: match.id, ...update }
     );
 
     return {
       mediaId: match.id,
-      title: match.title.english || match.title.romaji || opts.title,
-      progress,
-      status,
+      title,
+      progress: saved.SaveMediaListEntry.progress,
+      status: saved.SaveMediaListEntry.status,
+      changed: true,
     };
   }
 }
