@@ -165,6 +165,8 @@ export function usePlayer({
   useEffect(() => {
     let spaceDown = false;
     let spaceHeldBoost = false;
+    // Space started playback on press, so letting go must not pause it again
+    let playedOnPress = false;
     let holdTimer: number | null = null;
 
     const clearSpaceHold = () => {
@@ -177,6 +179,7 @@ export function usePlayer({
         setIsBoosted(false);
       }
       spaceDown = false;
+      playedOnPress = false;
     };
 
     const triggerTogglePlay = () => {
@@ -198,11 +201,15 @@ export function usePlayer({
         e.preventDefault();
         if (e.repeat) return;
 
-        // When paused or locked in Syncplay, toggle play/pause immediately on press
-        if (!isPlayingRef.current || speedLockedRef.current) {
+        // Locked in Syncplay there is no 2x, so Space only toggles play and pause
+        if (speedLockedRef.current) {
           triggerTogglePlay();
           return;
         }
+
+        // When paused, play right away; holding on still speeds up like when playing
+        playedOnPress = !isPlayingRef.current;
+        if (playedOnPress) triggerTogglePlay();
 
         spaceDown = true;
         spaceHeldBoost = false;
@@ -266,9 +273,10 @@ export function usePlayer({
       spaceHeldBoost = false;
       if (wasBoost) {
         setIsBoosted(false);
-      } else {
+      } else if (!playedOnPress) {
         triggerTogglePlay();
       }
+      playedOnPress = false;
     };
 
     window.addEventListener('keydown', onKeyDown, true);

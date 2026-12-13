@@ -24,7 +24,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
         <button
           type="button"
           onClick={onOpenDetails}
-          className="block max-w-full text-left font-display text-base font-bold text-white transition-colors hover:underline sm:text-lg"
+          className="max-w-full self-start text-left font-display text-base font-bold text-white transition-colors hover:underline sm:text-lg"
         >
           {item.title}
         </button>
