@@ -1,9 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `aa1ce63` (PR #166) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `400/400` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `6cb24c9` (PR #174) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `405/405` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
-- No open issues. The live server on `:5175` runs the latest build (`aa1ce63`).
+- No open issues. The live server on `:5175` runs the latest build (`6cb24c9`).
 - Bazarr: automatic subtitle sync is on (`subsync.use_subsync`). OpenSubtitles.com is not added yet: the owner creates the account and enters it in Bazarr.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
@@ -59,7 +59,7 @@
 - **Cancel and delete (#97):** `server/services/downloadRemover.ts` holds every removal.
   - Cancel removes the torrents of that download and the episodes that were added from them. Other seasons and earlier downloads stay.
   - The app sends the season and the torrent it was showing, so a download that finishes during the click is still removed.
-  - Try Another Release blocks the current release and searches that season only.
+  - Try Another Release was removed later (PR #172): Pick Release replaces it.
   - Deleting a season or a title asks first (`ConfirmDialog.tsx`), and also removes its torrents.
 - **Seasons (#90):** seasons come from Seerr with its TVDB provider, the numbering Sonarr and the files use.
   - The System page offers the change while Seerr still uses TMDB for series or anime.
@@ -106,6 +106,14 @@
 - **PR #163, #166 (#162, #165):** Hold Space for 2x works again, also from pause (play on press, 2x while held). The keyboard listener in `usePlayer.ts` reads callbacks from refs so it is never restarted during playback. The title under the player is only as wide as its text.
 - **PR #164 (#154):** Replace Subtitle in the player's subtitle menu (admins). `BazarrClient.replaceEnglish` blacklists the downloaded English subtitle (provider and id from Bazarr's history, path from the real file, since history paths can differ) and Bazarr downloads another one. `docs/DEPLOYMENT.md` lists the Bazarr settings. Not run against the live Bazarr yet.
 - **PR #127 (#86):** Replaced developer jargon, service names, and notes in parentheses with plain words across everyday screens and notifications, unified Detail page Storage text color, and removed the static `1x auto-move active` note from System storage.
+
+- **PR #171 (#168):** Releases rank by seeders inside the hard rules. Over 10 GB per episode or 40 GB per movie goes below every normal-sized release (`releaseRanking.ts`).
+- **PR #172 (#169, #170):** No automatic pick anywhere.
+  - Every Download button opens Pick Release. The automatic pick, the season picker and Try Another Release are gone. Retry downloads the same release again.
+  - Best choice uses the same card as the list (`ReleaseRow` with `isBest`), and every card shows the full release name.
+  - An airing season has an episode selector with the aired episodes, starting with the first one neither downloaded nor downloading (`listAiredEpisodes`, `pickStartEpisode` in `src/utils/seasons.ts`).
+  - Episodes of one season download side by side. A download record keeps its `episodes`; only downloads that share episodes clash (`sharesEpisodes` in `downloadManager.ts`).
+- **PR #174 (#173):** "A better version needs X GB, Y GB is free." is back, as a line on the Best choice card (`describeMissingSpace`).
 
 ## Desktop Releases
 - Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag. `.github/workflows/release.yml` does the rest.
