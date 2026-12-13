@@ -77,13 +77,12 @@ export function formatEpisodeCode(
 }
 
 export function formatResumeCta(item: MediaItem, isMultiSeason: boolean): string {
+  const time = item.resumeMinutes ? ` (${formatDurationMinutes(item.resumeMinutes)})` : '';
   if (item.resumeEpisode) {
-    return isMultiSeason
-      ? `Resume S${item.resumeSeason || 1}·E${item.resumeEpisode}`
-      : `Resume Episode ${item.resumeEpisode}`;
+    const episode = isMultiSeason
+      ? `S${item.resumeSeason || 1}·E${item.resumeEpisode}`
+      : `Episode ${item.resumeEpisode}`;
+    return `Resume ${episode}${time}`;
   }
-  if (item.resumeMinutes) {
-    return `Resume (${formatDurationMinutes(item.resumeMinutes)})`;
-  }
-  return 'Watch Now';
+  return time ? `Resume${time}` : 'Watch Now';
 }
