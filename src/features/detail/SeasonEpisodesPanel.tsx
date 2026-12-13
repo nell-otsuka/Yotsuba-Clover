@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Play, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Play, Search, Trash2 } from 'lucide-react';
 import { MediaItem } from '../../types';
 import { listSeasonDownloads, summarizeDownloads } from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
-import { listAiredEpisodes, SeasonGroup } from '../../utils/seasons';
+import { SeasonGroup } from '../../utils/seasons';
 
 interface SeasonEpisodesPanelProps {
   item: MediaItem;
@@ -13,7 +13,6 @@ interface SeasonEpisodesPanelProps {
   onSelectSeason: (seasonNum: number) => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
-  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
 }
 
 export function SeasonEpisodesPanel({
@@ -24,7 +23,6 @@ export function SeasonEpisodesPanel({
   onSelectSeason,
   onWatchEpisode,
   onDeleteSeason,
-  onOpenReleases,
 }: SeasonEpisodesPanelProps) {
   const [epQuery, setEpQuery] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -47,9 +45,6 @@ export function SeasonEpisodesPanel({
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const running = listSeasonDownloads(item.downloads, currentGroup.seasonNum);
-  // While a season is airing, other episodes can be picked during a download
-  const isAiring = listAiredEpisodes(currentGroup, todayIso) !== null;
-  const canDownload = isAdmin && !currentGroup.allReady && (running.length === 0 || isAiring);
 
   return (
     <div className="glass-panel flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5">
@@ -98,15 +93,7 @@ export function SeasonEpisodesPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canDownload ? (
-            <button
-              onClick={() => onOpenReleases(item, currentGroup.seasonNum)}
-              className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download Season {currentGroup.seasonNum}
-            </button>
-          ) : isAdmin && isMultiSeason && running.length === 0 ? (
+          {isAdmin && isMultiSeason && currentGroup.downloadedCount > 0 && running.length === 0 && (
             <button
               onClick={() => onDeleteSeason(item, currentGroup.seasonNum)}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
@@ -114,7 +101,7 @@ export function SeasonEpisodesPanel({
               <Trash2 className="h-3.5 w-3.5" />
               Delete Season {currentGroup.seasonNum}
             </button>
-          ) : null}
+          )}
 
           <div className="relative w-44 sm:w-52">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
