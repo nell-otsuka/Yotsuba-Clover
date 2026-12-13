@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 interface UserAvatarProps {
   name: string;
   avatarUrl?: string;
@@ -22,12 +24,15 @@ export function UserAvatar({
   className = '',
 }: UserAvatarProps) {
   const cls = SIZE_CLASSES[size];
+  // A picture that fails to load falls back to the initial
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  if (avatarUrl) {
+  if (avatarUrl && avatarUrl !== failedUrl) {
     return (
       <img
         src={avatarUrl}
         alt={name}
+        onError={() => setFailedUrl(avatarUrl)}
         className={`${cls} shrink-0 border border-white/10 object-cover ${className}`}
       />
     );

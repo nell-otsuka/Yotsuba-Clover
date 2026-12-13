@@ -46,7 +46,7 @@ export function useSyncplay({
   const pushSystem = useCallback((text: string) => {
     setMessages((prev) => [
       ...prev.slice(-60),
-      { id: Date.now() + Math.random(), sender: 'System', text, time: 'Now', system: true },
+      { id: Date.now() + Math.random(), sender: 'System', text, at: Date.now(), system: true },
     ]);
   }, []);
 
@@ -128,6 +128,7 @@ export function useSyncplay({
           room?: string;
           peers?: SyncplayPeerInfo[];
           message?: string;
+          avatarUrl?: string;
           text?: string;
           position?: number;
           paused?: boolean;
@@ -152,7 +153,8 @@ export function useSyncplay({
               id: Date.now() + Math.random(),
               sender: msg.username || 'Guest',
               text: msg.message!,
-              time: 'Now',
+              at: Date.now(),
+              avatarUrl: msg.avatarUrl,
             },
           ]);
         } else if (msg.type === 'system' && msg.text) {

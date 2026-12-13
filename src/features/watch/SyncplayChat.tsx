@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { SyncMessage } from '../../types';
+import { formatChatTime, startsChatGroup } from '../../utils/chat';
 
 interface SyncplayChatProps {
   messages: SyncMessage[];
@@ -41,8 +43,6 @@ export function SyncplayChat({
     setChatInput('');
   };
 
-  const meLower = currentUserName.trim().toLowerCase();
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
@@ -67,31 +67,37 @@ export function SyncplayChat({
             }
 
             const prev = index > 0 ? messages[index - 1] : null;
-            const grouped = Boolean(
-              prev && !prev.system && prev.sender.toLowerCase() === msg.sender.toLowerCase()
-            );
-            const isSelf = msg.sender.toLowerCase() === meLower;
+            const isSelf =
+              msg.sender.trim().toLowerCase() === currentUserName.trim().toLowerCase();
 
-            return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'} ${
-                  grouped ? 'mt-1' : index === 0 ? '' : 'mt-3'
-                }`}
-              >
-                {!grouped && (
-                  <span className="mb-1 px-1 text-[10px] font-semibold text-zinc-400">
-                    {msg.sender}
-                  </span>
-                )}
-                <div
-                  className={`max-w-[88%] break-words rounded-xl border px-2.5 py-1.5 leading-relaxed ${
-                    isSelf
-                      ? 'border-white/15 bg-white/[0.11] text-white'
-                      : 'border-white/[0.08] bg-white/[0.05] text-zinc-100'
-                  }`}
+            if (!startsChatGroup(prev, msg)) {
+              return (
+                <p
+                  key={msg.id}
+                  className="mt-0.5 break-words pl-[38px] leading-relaxed text-zinc-100"
                 >
                   {msg.text}
+                </p>
+              );
+            }
+
+            return (
+              <div key={msg.id} className={`flex gap-2.5 ${index === 0 ? '' : 'mt-3'}`}>
+                <UserAvatar
+                  name={msg.sender}
+                  avatarUrl={msg.avatarUrl}
+                  size="sm"
+                  useAccent={isSelf}
+                  className="mt-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate font-semibold text-white">{msg.sender}</span>
+                    <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+                      {formatChatTime(msg.at)}
+                    </span>
+                  </div>
+                  <p className="break-words leading-relaxed text-zinc-100">{msg.text}</p>
                 </div>
               </div>
             );
