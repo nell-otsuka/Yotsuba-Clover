@@ -520,6 +520,7 @@ export default function App() {
                 onLaunchExternalMpv={external.launchMpv}
                 onLaunchExternalSyncplay={external.launchSyncplay}
                 onFetchSubtitles={library.fetchSubtitles}
+                onReplaceSubtitles={library.replaceSubtitles}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onNotify={notify}
               />

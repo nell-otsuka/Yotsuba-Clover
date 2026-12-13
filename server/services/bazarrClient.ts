@@ -3,7 +3,21 @@ import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 interface BazarrVideo {
   sonarrEpisodeId?: number;
-  subtitles?: { code2?: string; forced?: boolean }[];
+  season?: number;
+  episode?: number;
+  /** Embedded subtitles have no path. */
+  subtitles?: { code2?: string; forced?: boolean; path?: string | null }[];
+}
+
+interface BazarrHistoryEvent {
+  provider?: string | null;
+  subs_id?: string | null;
+  language?: { code2?: string; forced?: boolean } | null;
+}
+
+export interface EpisodeNumber {
+  season: number;
+  episode: number;
 }
 
 export class BazarrClient {
@@ -31,13 +45,73 @@ export class BazarrClient {
     await this.request(`${path}&action=search-missing`, 'PATCH');
   }
 
-  private request<T>(path: string, method = 'GET'): Promise<T> {
+  /**
+   * Blacklists the English subtitle Bazarr downloaded, so the same file is never picked again,
+   * and lets Bazarr search for another one. True when Bazarr found a new subtitle.
+   */
+  async replaceEnglish(
+    source: ArrSource,
+    arrId: number,
+    episode?: EpisodeNumber
+  ): Promise<boolean> {
+    const video = await this.findVideo(source, arrId, episode);
+    const subtitle = video?.subtitles?.find((s) => s.code2 === 'en' && !s.forced && s.path);
+    if (!video || !subtitle?.path) throw new Error('There is no downloaded English subtitle');
+
+    const historyPath =
+      source === 'sonarr'
+        ? `episodes/history?episodeid=${video.sonarrEpisodeId}`
+        : `movies/history?radarrid=${arrId}`;
+    const { data: events } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
+    // The newest download of this subtitle; history paths can differ from the file on disk
+    const download = events.find(
+      (e) => e.provider && e.subs_id && e.language?.code2 === 'en' && !e.language.forced
+    );
+    if (!download?.provider || !download.subs_id) {
+      throw new Error('This subtitle was not downloaded by Bazarr');
+    }
+
+    const params = new URLSearchParams({
+      provider: download.provider,
+      subs_id: download.subs_id,
+      language: 'en',
+      subtitles_path: subtitle.path,
+    });
+    if (source === 'sonarr') {
+      params.set('seriesid', String(arrId));
+      params.set('episodeid', String(video.sonarrEpisodeId));
+    } else {
+      params.set('radarrid', String(arrId));
+    }
+    const blacklist = source === 'sonarr' ? 'episodes/blacklist' : 'movies/blacklist';
+    // Bazarr searches for the next subtitle before it answers
+    await this.request(`${blacklist}?${params}`, 'POST', 180_000);
+
+    const after = await this.findVideo(source, arrId, episode);
+    return Boolean(after?.subtitles?.some((s) => s.code2 === 'en' && !s.forced && s.path));
+  }
+
+  private async findVideo(
+    source: ArrSource,
+    arrId: number,
+    episode?: EpisodeNumber
+  ): Promise<BazarrVideo | undefined> {
+    if (source === 'radarr') {
+      const { data } = await this.request<{ data: BazarrVideo[] }>(`movies?radarrid%5B%5D=${arrId}`);
+      return data[0];
+    }
+    if (!episode) return undefined;
+    const { data } = await this.request<{ data: BazarrVideo[] }>(`episodes?seriesid%5B%5D=${arrId}`);
+    return data.find((v) => v.season === episode.season && v.episode === episode.episode);
+  }
+
+  private request<T>(path: string, method = 'GET', timeoutMs = 20_000): Promise<T> {
     const { bazarr } = this.keyLoader.getKeys();
     if (!bazarr) throw new Error('Bazarr is not connected');
     return arrRequest<T>(`${this.baseUrl}/api/${path}`, bazarr, {
       method,
       service: 'Bazarr',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 }

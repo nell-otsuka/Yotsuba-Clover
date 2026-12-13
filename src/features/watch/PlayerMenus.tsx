@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, Download, Languages, Settings, Subtitles } from 'lucide-react';
+import { ChevronLeft, Download, Languages, RefreshCw, Settings, Subtitles } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
@@ -37,6 +37,7 @@ interface PlayerMenusProps {
   autoNext: boolean;
   onToggleAutoNext: () => void;
   onFetchSubtitles?: () => void;
+  onReplaceSubtitles?: () => void;
 }
 
 export function PlayerMenus({
@@ -62,6 +63,7 @@ export function PlayerMenus({
   autoNext,
   onToggleAutoNext,
   onFetchSubtitles,
+  onReplaceSubtitles,
 }: PlayerMenusProps) {
   const [subSettingsOpen, setSubSettingsOpen] = useState(false);
   const showSubMenu = subOptions.length > 1;
@@ -144,6 +146,18 @@ export function PlayerMenus({
                       <Download className="h-3.5 w-3.5 text-zinc-400" />
                       Search Subtitles
                     </button>
+                    {onReplaceSubtitles && (
+                      <button
+                        onClick={() => {
+                          onReplaceSubtitles();
+                          onToggleMenu(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5 text-zinc-400" />
+                        Replace Subtitle
+                      </button>
+                    )}
                   </>
                 )}
               </>
