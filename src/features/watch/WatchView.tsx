@@ -26,7 +26,7 @@ import { useScreenshot } from '../../hooks/useScreenshot';
 import { useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
-import { formatEpisodeCode } from '../../utils/format';
+import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
@@ -68,6 +68,7 @@ interface WatchViewProps {
     startSec?: number
   ) => void;
   onFetchSubtitles: (item: MediaItem) => void;
+  onReplaceSubtitles: (item: MediaItem, episode?: { season: number; episode: number }) => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
 }
@@ -86,6 +87,7 @@ export function WatchView({
   onLaunchExternalMpv,
   onLaunchExternalSyncplay,
   onFetchSubtitles,
+  onReplaceSubtitles,
   onUpdateProfile,
   onNotify,
 }: WatchViewProps) {
@@ -811,6 +813,17 @@ export function WatchView({
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}
                 onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
+                onReplaceSubtitles={
+                  isAdmin
+                    ? () =>
+                        onReplaceSubtitles(
+                          item,
+                          isMovieFormat(item.format)
+                            ? undefined
+                            : { season: playingSeason, episode: epNum }
+                        )
+                    : undefined
+                }
                 onScreenshot={() =>
                   void screenshot.takeScreenshot(
                     screenshotFileName(

@@ -198,6 +198,27 @@ export function createDownloadsRoutes({
   );
 
   router.post(
+    '/subtitles/replace',
+    requireAdmin,
+    answer(async ({ body }) => {
+      const target = readTarget(body);
+      const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
+      const found = await titles.findExisting(source, target.tmdbId);
+      if (!found) throw new Error('This title is not in the library');
+      const season = Number(body.season);
+      const episode = Number(body.episode);
+      const isEpisode = source === 'sonarr' && Number.isInteger(season) && Number.isInteger(episode);
+      if (source === 'sonarr' && !isEpisode) throw new Error('Choose an episode first');
+      const replaced = await bazarr.replaceEnglish(
+        source,
+        found.id,
+        isEpisode ? { season, episode } : undefined
+      );
+      return { ok: true, replaced };
+    })
+  );
+
+  router.post(
     '/free',
     requireAdmin,
     answer(async ({ body }) => {

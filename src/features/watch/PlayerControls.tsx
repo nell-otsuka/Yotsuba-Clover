@@ -71,6 +71,7 @@ interface PlayerControlsProps {
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
   onFetchSubtitles?: () => void;
+  onReplaceSubtitles?: () => void;
   onScreenshot: () => void;
 }
 
@@ -125,6 +126,7 @@ export function PlayerControls({
   onToggleTheater,
   onToggleFullscreen,
   onFetchSubtitles,
+  onReplaceSubtitles,
   onScreenshot,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
@@ -292,6 +294,7 @@ export function PlayerControls({
             autoNext={autoNext}
             onToggleAutoNext={onToggleAutoNext}
             onFetchSubtitles={onFetchSubtitles}
+            onReplaceSubtitles={onReplaceSubtitles}
           />
 
           {showFullscreenChat && onToggleFullscreenChat && (

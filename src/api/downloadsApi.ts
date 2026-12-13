@@ -77,6 +77,13 @@ export const downloadsApi = {
 
   fetchSubtitles: (item: MediaItem) => post('/api/downloads/subtitles', targetOf(item)),
 
+  /** Swaps a downloaded English subtitle that does not fit for another one. */
+  replaceSubtitles: (item: MediaItem, episode?: { season: number; episode: number }) =>
+    post<{ ok: boolean; replaced: boolean }>('/api/downloads/subtitles/replace', {
+      ...targetOf(item),
+      ...episode,
+    }),
+
   /** A whole title stays on the list, with new pictures because Jellyfin deletes its own. */
   deleteFiles: (item: MediaItem, season?: number) =>
     post<{ ok: boolean; poster?: string; backdrop?: string }>('/api/downloads/free', {

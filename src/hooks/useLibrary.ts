@@ -252,6 +252,24 @@ export function useLibrary({
       });
   };
 
+  const replaceSubtitles = (item: MediaItem, episode?: { season: number; episode: number }) => {
+    if (!isAdmin) return;
+    notify('Finding Another Subtitle', item.title, 'success');
+    void downloadsApi
+      .replaceSubtitles(item, episode)
+      .then(({ replaced }) => {
+        if (replaced) notify('Subtitle Replaced', item.title, 'success');
+        else notify('No Other Subtitle Found', item.title, 'warning');
+      })
+      .catch((err) => {
+        notify(
+          'Could Not Replace Subtitle',
+          err instanceof Error ? err.message : 'Try again later',
+          'warning'
+        );
+      });
+  };
+
   const fetchSubtitles = (item: MediaItem) => {
     if (!isAdmin) return;
     void downloadsApi
@@ -367,6 +385,7 @@ export function useLibrary({
     deleteSeason,
     deleteTitle,
     fetchSubtitles,
+    replaceSubtitles,
     toggleInCatalog,
     toggleScheduleMonitor,
   };
