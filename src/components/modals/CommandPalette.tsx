@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Star, X } from 'lucide-react';
 import { usePresence } from '../../hooks/usePresence';
+import { useScrollLock } from '../../hooks/useScrollLock';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 
@@ -22,6 +23,7 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const { mounted, closing } = usePresence(open, 140);
+  useScrollLock(mounted);
 
   useEffect(() => {
     if (open) {
