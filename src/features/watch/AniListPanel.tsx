@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
-import { AlertTriangle, Check, ChevronLeft, Loader2, Search } from 'lucide-react';
-import { AniListMedia, AniListMatchResponse } from '../../api/anilistApi';
+import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
+import { AniListMedia } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import {
   aniListDetails,
@@ -32,17 +32,7 @@ function Cover({ media, size }: { media?: AniListMedia; size: 'sm' | 'md' }) {
   );
 }
 
-function summaryOf(match: AniListMatchResponse | null, loading: boolean, error: string | null) {
-  if (loading && !match) return 'Checking';
-  if (error) return 'Unavailable';
-  if (!match) return '';
-  if (match.state === 'ignored') return 'Not synced';
-  if (match.state === 'unsure') return 'Confirm match';
-  if (match.state === 'none') return 'No match';
-  return aniListEntryLabel(match);
-}
-
-/** A small tab at the top of the player. It shows the AniList state and opens on hover. */
+/** A thin tab at the top edge of the player that grows into the AniList panel on hover. */
 export function AniListPanel({
   sync,
   isMovie,
@@ -66,120 +56,133 @@ export function AniListPanel({
       onDoubleClick={stop}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`absolute left-1/2 top-0 z-30 flex w-72 max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col items-center transition-opacity duration-200 ${
+      className={`absolute left-1/2 top-0 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 transition-opacity duration-200 ${
         controlsVisible || open ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
-      <button
-        type="button"
-        onClick={() => setHovered((v) => !v)}
-        aria-expanded={open}
-        className="flex max-w-full items-center gap-1.5 rounded-b-xl border border-t-0 border-white/15 bg-[#111117]/90 px-3 py-1 text-[11px] text-zinc-300 shadow-2xl backdrop-blur-md"
+      <div
+        className={`overflow-hidden rounded-b-xl border border-t-0 border-white/15 bg-[#111117]/95 shadow-2xl backdrop-blur-md transition-[width] duration-200 ${
+          open ? 'w-72' : 'w-20'
+        }`}
       >
-        <span className="font-semibold text-white">AniList</span>
-        <span className="text-zinc-600">·</span>
-        {loading && !match ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-zinc-400" />
-        ) : needsUser ? (
-          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-300" />
-        ) : null}
-        <span className={`truncate ${needsUser ? 'text-amber-200' : ''}`}>
-          {summaryOf(match, loading, error)}
-        </span>
-      </button>
-
-      {open && (
-        <div className="popover-down-enter mt-1.5 w-full rounded-xl border border-white/15 bg-[#111117] p-2.5 text-xs shadow-2xl">
-          {searching ? (
-            <AniListSearch
-              onSearch={sync.search}
-              onPick={(id) => {
-                setSearching(false);
-                sync.choose(id);
-              }}
-              onBack={() => setSearching(false)}
-            />
-          ) : error ? (
-            <p className="text-zinc-300">AniList did not answer. Nothing is synced for now.</p>
-          ) : match?.state === 'ignored' ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-zinc-300">Not synced for this title</span>
-              <button type="button" onClick={sync.forget} className={BUTTON}>
-                Sync again
-              </button>
-            </div>
-          ) : match ? (
-            <>
-              {match.media ? (
-                <div className="flex gap-2.5">
-                  <Cover media={match.media} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="truncate font-medium text-white"
-                      title={aniListTitle(match.media)}
-                    >
-                      {aniListTitle(match.media)}
-                    </div>
-                    <div className="text-[11px] text-zinc-500">{aniListDetails(match.media)}</div>
-                    <div className="mt-0.5 text-[11px] text-zinc-300">
-                      {aniListEntryLabel(match)}
-                    </div>
-                  </div>
+        <button
+          type="button"
+          onClick={() => setHovered((v) => !v)}
+          aria-label="AniList"
+          aria-expanded={open}
+          className="flex h-3 w-full items-center justify-center"
+        >
+          <span
+            className={`h-0.5 w-8 rounded-full ${needsUser ? 'bg-amber-300' : 'bg-white/40'}`}
+          />
+        </button>
+        <div
+          className={`grid transition-[grid-template-rows] duration-200 ${
+            open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          }`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="w-72 max-w-full px-2.5 pb-2.5 text-xs">
+              {searching ? (
+                <AniListSearch
+                  onSearch={sync.search}
+                  onPick={(id) => {
+                    setSearching(false);
+                    sync.choose(id);
+                  }}
+                  onBack={() => setSearching(false)}
+                />
+              ) : error ? (
+                <p className="text-zinc-300">AniList did not answer. Nothing is synced for now.</p>
+              ) : match?.state === 'ignored' ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-300">Not synced for this title</span>
+                  <button type="button" onClick={sync.forget} className={BUTTON}>
+                    Sync again
+                  </button>
                 </div>
-              ) : (
-                <p className="text-zinc-300">No AniList entry found for this title.</p>
-              )}
+              ) : match ? (
+                <>
+                  {match.media ? (
+                    <div className="flex gap-2.5">
+                      <Cover media={match.media} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className="truncate font-medium text-white"
+                          title={aniListTitle(match.media)}
+                        >
+                          {aniListTitle(match.media)}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {aniListDetails(match.media)}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-300">
+                          {aniListEntryLabel(match)}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-zinc-300">No AniList entry found for this title.</p>
+                  )}
 
-              <p className={`mt-2 text-[11px] ${needsUser ? 'text-amber-200' : 'text-zinc-400'}`}>
-                {needsUser
-                  ? match.media
-                    ? 'Nothing is synced until you confirm this entry.'
-                    : 'Pick the entry to sync this title.'
-                  : `${aniListPlanLabel(match, isMovie)}${match.plan && autoSync ? ` at ${thresholdPct}%` : ''}`}
-              </p>
+                  <p
+                    className={`mt-2 text-[11px] ${needsUser ? 'text-amber-200' : 'text-zinc-400'}`}
+                  >
+                    {needsUser
+                      ? match.media
+                        ? 'Nothing is synced until you confirm this entry.'
+                        : 'Pick the entry to sync this title.'
+                      : `${aniListPlanLabel(match, isMovie)}${match.plan && autoSync ? ` at ${thresholdPct}%` : ''}`}
+                  </p>
 
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {match.state === 'unsure' && match.media && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => sync.choose(match.media!.id)}
-                    className={PRIMARY}
-                  >
-                    <Check className="h-3 w-3" strokeWidth={2.5} /> Confirm
-                  </button>
-                )}
-                {!autoSync && sync.canSync && match.plan && (
-                  <button
-                    type="button"
-                    disabled={busy || !sync.thresholdReached || sync.synced}
-                    onClick={sync.syncNow}
-                    className={PRIMARY}
-                  >
-                    {busy ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Check className="h-3 w-3" strokeWidth={2.5} />
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {match.state === 'unsure' && match.media && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => sync.choose(match.media!.id)}
+                        className={PRIMARY}
+                      >
+                        <Check className="h-3 w-3" strokeWidth={2.5} /> Confirm
+                      </button>
                     )}
-                    Update AniList
-                  </button>
-                )}
-                <button type="button" onClick={() => setSearching(true)} className={BUTTON}>
-                  Change
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => sync.choose(null)}
-                  className="rounded-lg border border-transparent px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-white/10 hover:text-zinc-200"
-                >
-                  Don't sync
-                </button>
-              </div>
-            </>
-          ) : null}
+                    {!autoSync && sync.canSync && match.plan && (
+                      <button
+                        type="button"
+                        disabled={busy || !sync.thresholdReached || sync.synced}
+                        onClick={sync.syncNow}
+                        className={PRIMARY}
+                      >
+                        {busy ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Check className="h-3 w-3" strokeWidth={2.5} />
+                        )}
+                        Update AniList
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setSearching(true)} className={BUTTON}>
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => sync.choose(null)}
+                      className="rounded-lg border border-transparent px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-white/10 hover:text-zinc-200"
+                    >
+                      Don't sync
+                    </button>
+                  </div>
+                </>
+              ) : loading ? (
+                <div className="flex items-center gap-2 text-zinc-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking AniList
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
