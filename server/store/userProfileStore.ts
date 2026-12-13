@@ -1,6 +1,16 @@
 import path from 'node:path';
-import { HydratedUser, JellyfinUserDto, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
+import {
+  HydratedUser,
+  JellyfinUserDto,
+  SavedAniListMatch,
+  SubtitleSize,
+  UserProfilePrefs,
+  UserRole,
+} from '../types.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
+
+/** Enough for any library, and a bound on what one account can store. */
+const MAX_ANILIST_MATCHES = 5000;
 
 const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 
@@ -67,6 +77,26 @@ export class UserProfileStore {
     this.cache[userId] = { ...this.getPrefs(userId), ...patch };
     this.save();
     return this.getPrefs(userId);
+  }
+
+  getAniListMatches(userId: string): Record<string, SavedAniListMatch> {
+    return { ...(this.getPrefs(userId).anilistMatches || {}) };
+  }
+
+  setAniListMatch(userId: string, key: string, match: SavedAniListMatch) {
+    const matches = this.getAniListMatches(userId);
+    if (!(key in matches) && Object.keys(matches).length >= MAX_ANILIST_MATCHES) {
+      throw new Error('Too many saved AniList matches');
+    }
+    matches[key] = match;
+    this.updatePrefs(userId, { anilistMatches: matches });
+  }
+
+  removeAniListMatch(userId: string, key: string) {
+    const matches = this.getAniListMatches(userId);
+    if (!(key in matches)) return;
+    delete matches[key];
+    this.updatePrefs(userId, { anilistMatches: matches });
   }
 
   getRole(userId: string, isAdmin: boolean): UserRole {

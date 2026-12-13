@@ -17,6 +17,21 @@ export interface CastMemberDto {
 
 export type SubtitleSize = 'small' | 'normal' | 'large' | 'xlarge';
 
+export interface SavedAniListMatch {
+  /** Null means the user chose not to sync this title. */
+  mediaId: number | null;
+  /** The title in the library and its season, to list matches in Settings. */
+  localTitle: string;
+  season: number;
+  /** The AniList entry as shown to the user. */
+  title?: string;
+  cover?: string | null;
+  format?: string | null;
+  year?: number | null;
+  /** False when the app picked it as a sure match, true when the user chose it. */
+  confirmed: boolean;
+}
+
 export type UserRole = 'admin' | 'moderator' | 'member';
 
 export interface UserProfilePrefs {
@@ -40,6 +55,8 @@ export interface UserProfilePrefs {
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistToken?: string;
+  /** The AniList entry this user chose or accepted per title and season, keyed `itemId:season`. */
+  anilistMatches?: Record<string, SavedAniListMatch>;
   anilistAutoSync: boolean;
   anilistThresholdPct: number;
 }

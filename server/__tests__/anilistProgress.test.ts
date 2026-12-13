@@ -59,71 +59,61 @@ describe('planAniListUpdate', () => {
   });
 });
 
-describe('AniListClient.scrobbleAnime', () => {
-  const search = {
-    data: { Page: { media: [{ id: 9756, episodes: 12, title: { romaji: 'Madoka' } }] } },
+describe('AniListClient.saveWatched', () => {
+  const media = {
+    id: 9756,
+    format: 'TV',
+    episodes: 12,
+    seasonYear: 2011,
+    startDate: { year: 2011 },
+    title: { romaji: 'Madoka', english: null, native: null },
+    synonyms: [],
+    coverImage: null,
   };
+  const state = (mediaListEntry: AniListEntry | null) => ({
+    data: { Media: { ...media, mediaListEntry } },
+  });
 
-  function mockAniList(responses: unknown[]) {
-    const calls: string[] = [];
+  function mockAniList(answer: (query: string, variables: Record<string, unknown>) => unknown) {
+    const writes: Record<string, unknown>[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, init: { body: string }) => {
-        calls.push((JSON.parse(init.body) as { query: string }).query);
-        const next = responses.shift();
+        const body = JSON.parse(init.body) as { query: string; variables: Record<string, unknown> };
+        if (body.query.includes('SaveMediaListEntry')) writes.push(body.variables);
+        const next = answer(body.query, body.variables);
         if (next instanceof Error) throw next;
-        return new Response(JSON.stringify(next), { status: 200 });
-      }),
+        return new Response(JSON.stringify(next));
+      })
     );
-    return calls;
+    return writes;
   }
 
   afterEach(() => vi.unstubAllGlobals());
 
   it('leaves a completed entry untouched', async () => {
-    const calls = mockAniList([
-      search,
-      { data: { Media: { mediaListEntry: entry('COMPLETED', 12) } } },
-    ]);
-    const result = await new AniListClient().scrobbleAnime('t', {
-      title: 'Madoka',
-      episodeNumber: 2,
-    });
+    const writes = mockAniList(() => state(entry('COMPLETED', 12)));
+    const result = await new AniListClient().saveWatched('t', 9756, { episode: 2, isMovie: false });
     expect(result).toMatchObject({ changed: false, status: 'COMPLETED', progress: 12 });
-    expect(calls.some((q) => q.includes('SaveMediaListEntry'))).toBe(false);
+    expect(writes).toEqual([]);
   });
 
   it('writes nothing when the entry cannot be read', async () => {
-    const calls = mockAniList([search, new Error('offline')]);
+    const writes = mockAniList(() => new Error('offline'));
     await expect(
-      new AniListClient().scrobbleAnime('t', { title: 'Madoka', episodeNumber: 2 }),
+      new AniListClient().saveWatched('t', 9756, { episode: 2, isMovie: false })
     ).rejects.toThrow();
-    expect(calls.some((q) => q.includes('SaveMediaListEntry'))).toBe(false);
+    expect(writes).toEqual([]);
   });
 
   it('sends only the fields that move forward', async () => {
-    let saved: Record<string, unknown> = {};
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init: { body: string }) => {
-        const body = JSON.parse(init.body) as { query: string; variables: Record<string, unknown> };
-        if (body.query.includes('Page(')) return new Response(JSON.stringify(search));
-        if (body.query.includes('mediaListEntry')) {
-          return new Response(
-            JSON.stringify({ data: { Media: { mediaListEntry: entry('CURRENT', 4) } } }),
-          );
-        }
-        saved = body.variables;
-        return new Response(
-          JSON.stringify({ data: { SaveMediaListEntry: { status: 'CURRENT', progress: 5 } } }),
-        );
-      }),
+    const writes = mockAniList((query) =>
+      query.includes('SaveMediaListEntry')
+        ? { data: { SaveMediaListEntry: { status: 'CURRENT', progress: 5 } } }
+        : state(entry('CURRENT', 4))
     );
-    const result = await new AniListClient().scrobbleAnime('t', {
-      title: 'Madoka',
-      episodeNumber: 5,
-    });
-    expect(saved).toEqual({ mediaId: 9756, progress: 5 });
+    const result = await new AniListClient().saveWatched('t', 9756, { episode: 5, isMovie: false });
+    expect(writes).toEqual([{ mediaId: 9756, progress: 5 }]);
     expect(result).toMatchObject({ changed: true, progress: 5, status: 'CURRENT' });
   });
 });
