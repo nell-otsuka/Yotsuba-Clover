@@ -153,6 +153,7 @@ export function createApp(config: ServerConfig) {
       titles,
       bazarr,
       catalog,
+      seerr,
       requireAdmin,
       requireAdminOrMod,
     })

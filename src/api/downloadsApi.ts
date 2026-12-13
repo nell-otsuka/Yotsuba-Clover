@@ -12,8 +12,8 @@ interface SearchOptions {
 
 const targetOf = ({ tmdbId, format, title, poster }: Target) => ({ tmdbId, format, title, poster });
 
-const post = (path: string, body?: object) =>
-  apiFetch<{ ok: boolean }>(path, {
+const post = <T = { ok: boolean }>(path: string, body?: object) =>
+  apiFetch<T>(path, {
     method: 'POST',
     body: body && JSON.stringify(body),
   });
@@ -77,8 +77,9 @@ export const downloadsApi = {
 
   fetchSubtitles: (item: MediaItem) => post('/api/downloads/subtitles', targetOf(item)),
 
+  /** A whole title stays on the list, with new pictures because Jellyfin deletes its own. */
   deleteFiles: (item: MediaItem, season?: number) =>
-    post('/api/downloads/free', {
+    post<{ ok: boolean; poster?: string; backdrop?: string }>('/api/downloads/free', {
       ...targetOf(item),
       season,
       keepInCatalog:
@@ -91,8 +92,6 @@ export const downloadsApi = {
               title: item.title,
               year: item.year,
               rating: item.rating,
-              poster: item.poster,
-              backdrop: item.backdrop,
               overview: item.overview,
               genres: item.genres,
               runtimeMin: item.runtimeMin,

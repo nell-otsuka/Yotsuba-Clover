@@ -5,7 +5,9 @@ import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
-import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
+import { KeptTitle, keepTitle } from '../services/keptTitle.js';
+import { SeerrClient } from '../services/seerrClient.js';
+import { CatalogStore } from '../store/catalogStore.js';
 
 interface DownloadsRoutesDeps {
   manager: DownloadManager;
@@ -14,6 +16,7 @@ interface DownloadsRoutesDeps {
   titles: ArrTitles;
   bazarr: BazarrClient;
   catalog: CatalogStore;
+  seerr: SeerrClient;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
@@ -56,6 +59,7 @@ export function createDownloadsRoutes({
   titles,
   bazarr,
   catalog,
+  seerr,
   requireAdmin,
   requireAdminOrMod,
 }: DownloadsRoutesDeps): Router {
@@ -199,11 +203,13 @@ export function createDownloadsRoutes({
     answer(async ({ body }) => {
       const target = readTarget(body);
       const season = body.season === undefined ? undefined : Number(body.season);
-      const keepInCatalog = body.keepInCatalog as CatalogMediaEntry | undefined;
+      const kept = body.keepInCatalog as KeptTitle | undefined;
       await manager.forget(target, season);
       if (season === undefined) await remover.deleteTitle(target);
       else await remover.deleteSeason(target, season);
-      if (keepInCatalog?.id && keepInCatalog.title) catalog.upsert(keepInCatalog);
+      if (!kept?.id || !kept.title) return { ok: true };
+      const { poster, backdrop } = await keepTitle(catalog, seerr, kept);
+      return { ok: true, poster, backdrop };
     })
   );
 

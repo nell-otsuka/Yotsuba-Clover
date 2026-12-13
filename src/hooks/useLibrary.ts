@@ -209,9 +209,11 @@ export function useLibrary({
     const reclaimed = item.sizeGB || 0;
     void downloadsApi
       .deleteFiles(item)
-      .then(() => {
+      .then(({ poster = '', backdrop = '' }) => {
         if (reclaimed > 0) adjustFreeSpace(reclaimed);
         patchItem(item, {
+          poster,
+          backdrop,
           libraryStatus: 'saved',
           inWatchlist: true,
           sizeGB: 0,
