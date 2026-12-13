@@ -95,6 +95,32 @@
   scrollbar-width: none;
 }
 
+/* Registered so the edge fades of scroll rows can ease in and out */
+@property --fade-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.scroll-row-fade {
+  --fade-mask: linear-gradient(
+    to right,
+    transparent 0,
+    black var(--fade-left),
+    black calc(100% - var(--fade-right)),
+    transparent 100%
+  );
+  mask-image: var(--fade-mask);
+  -webkit-mask-image: var(--fade-mask);
+  transition:
+    --fade-left 300ms ease,
+    --fade-right 300ms ease;
+}
+
 .glass-panel {
   background: rgba(14, 14, 18, 0.68);
   backdrop-filter: blur(20px);
