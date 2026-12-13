@@ -290,7 +290,7 @@ export function PlayerControls({
           {canToggleTheater && !isFullscreen && (
             <button
               onClick={onToggleTheater}
-              title={theaterMode ? 'Show Sidebar (T)' : 'Theater Mode (T)'}
+              title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
               className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white xl:flex"
             >
               {theaterMode ? (

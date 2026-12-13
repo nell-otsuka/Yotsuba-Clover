@@ -15,6 +15,8 @@ interface WatchEpisodeSidebarProps {
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
+  /** A grid when the list sits below the player and has the full width. */
+  layout: 'list' | 'grid';
 }
 
 export function WatchEpisodeSidebar({
@@ -27,6 +29,7 @@ export function WatchEpisodeSidebar({
   onSelectBrowsingSeason,
   onSelectEpisode,
   onDownloadSeason,
+  layout,
 }: WatchEpisodeSidebarProps) {
   const [epSearch, setEpSearch] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -113,7 +116,13 @@ export function WatchEpisodeSidebar({
         )}
       </div>
 
-      <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+      <div
+        className={`min-h-0 flex-1 overflow-y-auto p-2.5 ${
+          layout === 'grid'
+            ? 'grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
+            : 'space-y-1.5'
+        }`}
+      >
         {filteredEpisodes.map((ep) => {
           const epS = ep.season || 1;
           const active = epS === playingSeason && ep.number === playingEpisode;
