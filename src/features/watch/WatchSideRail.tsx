@@ -8,8 +8,6 @@ import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
 export type WatchRailTab = 'episodes' | 'syncplay';
 
 interface WatchSideRailProps {
-  /** Under the player in cinema mode, instead of next to it. */
-  below: boolean;
   item: MediaItem;
   currentUser: UserAccount;
   isAdmin: boolean;
@@ -27,9 +25,8 @@ interface WatchSideRailProps {
   syncFileName: string;
 }
 
-/** Episodes and Syncplay, next to the player or below it in cinema mode. */
+/** Episodes and Syncplay, next to the player, or next to the show info in theater mode. */
 export function WatchSideRail({
-  below,
   item,
   currentUser,
   isAdmin,
@@ -47,13 +44,9 @@ export function WatchSideRail({
   syncFileName,
 }: WatchSideRailProps) {
   const showEpisodes = hasEpisodes && (!currentUser.syncplayEnabled || tab === 'episodes');
-  // Below the player a short episode list takes only the room it needs. The chat keeps a fixed height.
-  const height = !below ? 'h-[540px] xl:h-[620px]' : showEpisodes ? 'max-h-[460px]' : 'h-[460px]';
 
   return (
-    <aside
-      className={`glass-panel relative z-10 flex flex-col overflow-hidden rounded-2xl ${height}`}
-    >
+    <aside className="glass-panel relative z-10 flex h-[540px] flex-col overflow-hidden rounded-2xl xl:h-[620px]">
       {hasEpisodes && currentUser.syncplayEnabled ? (
         <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
           <button
@@ -108,7 +101,6 @@ export function WatchSideRail({
           onSelectBrowsingSeason={onSelectBrowsingSeason}
           onSelectEpisode={onSelectEpisode}
           onDownloadSeason={onDownloadSeason}
-          layout={below ? 'grid' : 'list'}
         />
       ) : (
         <SyncplayPanel

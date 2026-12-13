@@ -575,13 +575,15 @@ export function WatchView({
         </div>
       </div>
 
-      {/* Main Cinema Grid */}
+      {/* The player keeps its place in the page in both modes, so switching never restarts it.
+          In theater mode the column dissolves: the player spans the full width and the show info
+          sits next to the side pane under it. */}
       <div
         className={`relative z-[25] grid grid-cols-1 gap-5 ${
-          effectiveTheaterMode ? '' : 'xl:grid-cols-[1fr_340px]'
+          hasRightRail ? 'xl:grid-cols-[1fr_340px]' : ''
         }`}
       >
-        <div className="flex flex-col gap-3.5">
+        <div className={effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5'}>
           {/* Viewport (+ optional side-by-side fullscreen Syncplay chat) */}
           <div
             ref={playerRef}
@@ -591,7 +593,7 @@ export function WatchView({
                   ? 'window-fullscreen fixed inset-0 h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : effectiveTheaterMode
-                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl'
+                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl xl:col-span-2'
                 : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
@@ -814,12 +816,13 @@ export function WatchView({
             )}
           </div>
 
-          <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
+          <div className={`min-w-0 ${effectiveTheaterMode ? 'xl:self-start' : ''}`}>
+            <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
+          </div>
         </div>
 
         {hasRightRail && (
           <WatchSideRail
-            below={effectiveTheaterMode}
             item={item}
             currentUser={currentUser}
             isAdmin={isAdmin}

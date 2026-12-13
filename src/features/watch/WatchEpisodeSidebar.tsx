@@ -15,8 +15,6 @@ interface WatchEpisodeSidebarProps {
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
-  /** A grid when the list sits below the player and has the full width. */
-  layout: 'list' | 'grid';
 }
 
 export function WatchEpisodeSidebar({
@@ -29,7 +27,6 @@ export function WatchEpisodeSidebar({
   onSelectBrowsingSeason,
   onSelectEpisode,
   onDownloadSeason,
-  layout,
 }: WatchEpisodeSidebarProps) {
   const [epSearch, setEpSearch] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -116,13 +113,7 @@ export function WatchEpisodeSidebar({
         )}
       </div>
 
-      <div
-        className={`min-h-0 flex-1 overflow-y-auto p-2.5 ${
-          layout === 'grid'
-            ? 'grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
-            : 'space-y-1.5'
-        }`}
-      >
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
         {filteredEpisodes.map((ep) => {
           const epS = ep.season || 1;
           const active = epS === playingSeason && ep.number === playingEpisode;
@@ -155,7 +146,7 @@ export function WatchEpisodeSidebar({
                     <CheckCircle2 className="h-3.5 w-3.5 fill-black/80" />
                   </span>
                 )}
-                {ep.progressPct && !ep.watched && (
+                {ep.progressPct && (
                   <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/25">
                     <div className="bg-accent h-full" style={{ width: `${ep.progressPct}%` }} />
                   </div>
