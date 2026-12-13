@@ -5,6 +5,9 @@ import { Release } from './releaseReader.js';
 const UNWANTED_SCORE = -1000;
 /** Space that has to stay free after a download. */
 export const DISK_RESERVE_GB = 2;
+/** Above this, a release goes below every normal-sized one, however many seeders it has. */
+const MAX_EPISODE_GB = 10;
+const MAX_MOVIE_GB = 40;
 
 export type ReleaseProblem =
   | 'quality'
@@ -40,27 +43,13 @@ export interface Ranking {
   /** Best first. */
   releases: RankedRelease[];
   recommendedId: string | null;
-  /** Why the best release was not chosen, if only the disk was in the way. */
-  skipped: string | null;
 }
 
 export function rankReleases(releases: Release[], context: RankingContext): Ranking {
   const ranked = releases
     .map((release) => describe(release, context))
     .sort((a, b) => compareReleases(a, b, context));
-  const recommended = ranked.find(isAutomatic);
-  const better = ranked.find(
-    (r) => r.problems.includes('tooBig') && r.problems.filter(isBlocking).length === 1
-  );
-  const isSkipped =
-    better && (!recommended || ranked.indexOf(better) < ranked.indexOf(recommended));
-  return {
-    releases: ranked,
-    recommendedId: recommended?.id ?? null,
-    skipped: isSkipped
-      ? `A better version needs ${formatGB(better.needsGB)}, ${formatGB(context.freeGB ?? 0)} is free.`
-      : null,
-  };
+  return { releases: ranked, recommendedId: ranked.find(isAutomatic)?.id ?? null };
 }
 
 export function isAutomatic(release: RankedRelease): boolean {
@@ -96,6 +85,14 @@ function shareOfSeason({ sizeGB, seasons }: Release, { season, episodes }: Ranki
   return total > 0 ? Number(((sizeGB * count([season])) / total).toFixed(2)) : sizeGB;
 }
 
+/** Huge files such as remuxes are rarely what anyone wants, so they never win by default. */
+function isOversized(r: RankedRelease, { season, episodes }: RankingContext): boolean {
+  if (season === null) return r.needsGB > MAX_MOVIE_GB;
+  const count = r.episodes?.length ?? episodes.filter((e) => e.seasonNumber === season).length;
+  return r.needsGB / Math.max(1, count) > MAX_EPISODE_GB;
+}
+
+/** Inside the hard rules, the most seeded release wins. The rest only breaks ties. */
 function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingContext): number {
   const keys = (r: RankedRelease) => [
     r.problems.includes('quality') || r.problems.includes('dubbed') ? 0 : 1,
@@ -104,12 +101,12 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
     r.episodes === null ? 1 : 0,
     r.problems.includes('fewSeeders') ? 0 : 1,
     r.score > UNWANTED_SCORE ? 1 : 0,
+    isOversized(r, context) ? 0 : 1,
+    r.seeders,
     r.score,
     { 'Blu-ray': 3, Web: 2, TV: 1, DVD: 0 }[r.source ?? 'TV'],
     r.confirmed ? 1 : 0,
-    Math.min(r.seeders, 20),
     r.resolution ?? 0,
-    r.seeders,
   ];
   const [left, right] = [keys(a), keys(b)];
   const i = left.findIndex((value, at) => value !== right[at]);

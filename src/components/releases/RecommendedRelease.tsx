@@ -6,8 +6,6 @@ import { describeContent, describeLanguage, describeQuality, listProblems } from
 interface RecommendedReleaseProps {
   release: Release | undefined;
   isSearching: boolean;
-  /** Why a better release was not chosen. */
-  skipped: string | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
   onPick: (release: Release) => void;
@@ -19,7 +17,6 @@ const BOX = 'flex h-[104px] shrink-0 rounded-xl border px-4 py-3';
 export function RecommendedRelease({
   release,
   isSearching,
-  skipped,
   needsSubtitles,
   isDownloading,
   onPick,
@@ -41,7 +38,7 @@ export function RecommendedRelease({
       <div className={`${BOX} flex-col justify-center border-white/[0.08] bg-white/[0.03]`}>
         <div className="text-sm font-semibold text-white">No best choice</div>
         <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
-          {skipped ?? 'None has 1080p, original audio and enough seeders.'}
+          None has 1080p, original audio and enough seeders.
         </p>
       </div>
     );
@@ -72,7 +69,7 @@ export function RecommendedRelease({
           {facts.filter(Boolean).join(' · ')}
         </div>
         <div className="mt-1 truncate text-[11px] tabular-nums text-zinc-400">
-          {skipped ?? numbers.filter(Boolean).join(' · ')}
+          {numbers.filter(Boolean).join(' · ')}
         </div>
       </div>
       <button

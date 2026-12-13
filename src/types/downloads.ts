@@ -96,8 +96,6 @@ export interface Release {
 export interface ReleaseSearchState {
   releases: Release[];
   recommendedId: string | null;
-  /** Why a better release was not recommended. */
-  skipped: string | null;
   /** False when the original language is English anyway. */
   needsSubtitles: boolean;
   sites: { name: string; state: 'searching' | 'done' | 'failed' }[];

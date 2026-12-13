@@ -150,7 +150,6 @@ function ReleasePicker({
           <RecommendedRelease
             release={releases.find((r) => r.id === search.recommendedId)}
             isSearching={isSearching}
-            skipped={search.skipped}
             needsSubtitles={needsSubtitles}
             isDownloading={runningIds.includes(search.recommendedId ?? '')}
             onPick={pick}

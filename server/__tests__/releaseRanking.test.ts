@@ -42,22 +42,49 @@ describe('rankReleases', () => {
     expect(releases[0].problems).toEqual([]);
   });
 
-  it('prefers a whole season over single episodes, and Blu-ray over web', () => {
+  it('prefers a whole season over single episodes, then the most seeders', () => {
     const { releases } = rank([
       { id: 'episode', episodes: [1], seeders: 900 },
-      { id: 'web', source: 'Web', seeders: 900 },
-      { id: 'bluray' },
+      { id: 'bluray', seeders: 40 },
+      { id: 'web', source: 'Web', seeders: 600 },
     ]);
-    expect(releases.map((r) => r.id)).toEqual(['bluray', 'web', 'episode']);
+    expect(releases.map((r) => r.id)).toEqual(['web', 'bluray', 'episode']);
   });
 
-  it('follows the scores of the quality profile and avoids unwanted groups', () => {
+  it('puts huge files below normal ones, however many seeders they have', () => {
+    // The real case: a 148 GB remux season above 2 GB web episodes
+    const season = rank(
+      [
+        { id: 'remux', sizeGB: 148, seeders: 900 },
+        { id: 'encode', sizeGB: 30, seeders: 20 },
+      ],
+      { freeGB: 500 }
+    );
+    expect(season.releases.map((r) => r.id)).toEqual(['encode', 'remux']);
+    expect(season.recommendedId).toBe('encode');
+
+    const movie = rank(
+      [
+        { id: 'remux', sizeGB: 60, seasons: [], seeders: 900 },
+        { id: 'encode', sizeGB: 12, seasons: [], seeders: 20 },
+      ],
+      { season: null, freeGB: 500 }
+    );
+    expect(movie.releases.map((r) => r.id)).toEqual(['encode', 'remux']);
+  });
+
+  it('still offers a huge file when nothing else exists', () => {
+    expect(rank([{ id: 'remux', sizeGB: 148 }], { freeGB: 500 }).recommendedId).toBe('remux');
+  });
+
+  it('breaks ties with the quality profile, then Blu-ray over web, and avoids unwanted groups', () => {
     const { releases } = rank([
-      { id: 'unwanted', score: -10_000 },
+      { id: 'unwanted', score: -10_000, seeders: 900 },
+      { id: 'web', source: 'Web' },
       { id: 'plain' },
       { id: 'liked', score: 50, source: 'Web' },
     ]);
-    expect(releases.map((r) => r.id)).toEqual(['liked', 'plain', 'unwanted']);
+    expect(releases.map((r) => r.id)).toEqual(['liked', 'plain', 'web', 'unwanted']);
   });
 
   it('counts only the chosen season of a collection', () => {
@@ -66,13 +93,15 @@ describe('rankReleases', () => {
     expect(release.problems).toEqual(['moreThanSeason']);
   });
 
-  it('says when a better release did not fit on the disk', () => {
-    const { recommendedId, skipped } = rank([
-      { id: 'big', sizeGB: 40 },
-      { id: 'small', sizeGB: 5, source: 'Web' },
-    ], { freeGB: 20 });
+  it('chooses a release that fits on the disk', () => {
+    const { recommendedId } = rank(
+      [
+        { id: 'big', sizeGB: 40, seeders: 90 },
+        { id: 'small', sizeGB: 5 },
+      ],
+      { freeGB: 20 }
+    );
     expect(recommendedId).toBe('small');
-    expect(skipped).toBe('A better version needs 40 GB, 20 GB is free.');
   });
 
   it('explains the choice', () => {

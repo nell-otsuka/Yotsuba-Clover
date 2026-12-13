@@ -6,7 +6,6 @@ import { keepOrder } from '../utils/releases';
 const EMPTY: ReleaseSearchState = {
   releases: [],
   recommendedId: null,
-  skipped: null,
   needsSubtitles: true,
   sites: [],
   finished: false,
