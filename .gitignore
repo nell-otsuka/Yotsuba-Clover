@@ -24,3 +24,6 @@ server/data/
 Thumbs.db
 *.log
 release/
+
+# Built programs never belong in the repository
+/*.exe
