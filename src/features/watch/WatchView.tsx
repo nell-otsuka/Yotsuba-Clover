@@ -649,7 +649,7 @@ export function WatchView({
               />
 
               {player.isBoosted && (
-                <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2">
+                <div className="pointer-events-none absolute left-1/2 top-10 z-20 -translate-x-1/2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg backdrop-blur-md">
                     <FastForward className="h-3.5 w-3.5 text-accent" />
                     2x
@@ -662,10 +662,10 @@ export function WatchView({
               {item.category === 'anime' && currentUser.anilistConnected && (
                 <AniListPanel
                   sync={anilist}
-                  titleKey={`${item.id}:${anilistSeason}`}
                   isMovie={isAnimeMovie}
                   autoSync={currentUser.anilistAutoSync}
                   thresholdPct={currentUser.anilistThresholdPct}
+                  controlsVisible={controlsVisible}
                 />
               )}
 
