@@ -32,8 +32,8 @@ interface PlayerMenusProps {
   onSelectSpeedIdx: (idx: number) => void;
   autoPlay: boolean;
   onToggleAutoPlay: () => void;
-  autoSkipIntro: boolean;
-  onToggleAutoSkipIntro: () => void;
+  autoSkipSegments: boolean;
+  onToggleAutoSkipSegments: () => void;
   autoNext: boolean;
   onToggleAutoNext: () => void;
   onFetchSubtitles?: () => void;
@@ -57,8 +57,8 @@ export function PlayerMenus({
   onSelectSpeedIdx,
   autoPlay,
   onToggleAutoPlay,
-  autoSkipIntro,
-  onToggleAutoSkipIntro,
+  autoSkipSegments,
+  onToggleAutoSkipSegments,
   autoNext,
   onToggleAutoNext,
   onFetchSubtitles,
@@ -222,12 +222,12 @@ export function PlayerMenus({
             </span>
           </button>
           <button
-            onClick={onToggleAutoSkipIntro}
+            onClick={onToggleAutoSkipSegments}
             className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
           >
-            <span>Auto Skip Intro</span>
-            <span className={`font-semibold ${autoSkipIntro ? 'text-accent' : 'text-zinc-500'}`}>
-              {autoSkipIntro ? 'On' : 'Off'}
+            <span>Skip Openings & Endings</span>
+            <span className={`font-semibold ${autoSkipSegments ? 'text-accent' : 'text-zinc-500'}`}>
+              {autoSkipSegments ? 'On' : 'Off'}
             </span>
           </button>
           <button

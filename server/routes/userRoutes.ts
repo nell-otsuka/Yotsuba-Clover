@@ -23,7 +23,7 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'subtitleSize',
   'subtitleHonorifics',
   'autoPlay',
-  'autoSkipIntro',
+  'autoSkipSegments',
   'autoNext',
   'seekThumbnails',
   'syncplayEnabled',

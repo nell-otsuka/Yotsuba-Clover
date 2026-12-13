@@ -30,7 +30,7 @@ import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../util
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
-import { shouldAutoSkipIntro } from '../../utils/introSkip';
+import { MIN_RESUME_SEC, segmentAt, segmentToSkip, SkipKind } from '../../utils/skipSegments';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPanel } from './AniListPanel';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
@@ -125,7 +125,9 @@ export function WatchView({
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
-  const autoSkippedRef = useRef(false);
+  // Openings and endings already skipped, or played on purpose, in this episode
+  const skipHandledRef = useRef(new Set<SkipKind>());
+  const markHandSeekRef = useRef<(sec: number) => void>(() => {});
   const progressDirtyRef = useRef(false);
   const latestProgressRef = useRef<{
     item: MediaItem;
@@ -169,7 +171,7 @@ export function WatchView({
 
   // Load real Jellyfin stream metadata + audio/subtitle tracks
   useEffect(() => {
-    autoSkippedRef.current = false;
+    skipHandledRef.current = new Set();
     // A seek in the last episode must not be replayed onto this one, and saved there
     setSeekRequest(null);
     setLiveDurationSec(null);
@@ -233,7 +235,10 @@ export function WatchView({
     isLiveVideo: Boolean(playbackInfo),
     speedLocked,
     playerRef,
-    onKeyboardSeek: triggerSeek,
+    onKeyboardSeek: (sec) => {
+      markHandSeekRef.current(sec);
+      triggerSeek(sec);
+    },
     onKeyboardTogglePlay: () => togglePlayRef.current(),
     onBeforeEscape: () => {
       if (!fsChatOpenRef.current) return false;
@@ -367,23 +372,6 @@ export function WatchView({
     [player, triggerSeek, sync]
   );
 
-  // Skip the opening of an episode that starts from the beginning
-  useEffect(() => {
-    if (
-      chosenInfo?.intro &&
-      shouldAutoSkipIntro({
-        enabled: player.autoSkipIntro,
-        alreadySkipped: autoSkippedRef.current,
-        resumeSec: chosenInfo.resumeSec,
-        positionSec: player.currentTime,
-        intro: chosenInfo.intro,
-      })
-    ) {
-      autoSkippedRef.current = true;
-      handleSeek(chosenInfo.intro.endSec + 1);
-    }
-  }, [chosenInfo, player.autoSkipIntro, player.currentTime, handleSeek]);
-
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
       if (progressDirtyRef.current) {
@@ -408,6 +396,51 @@ export function WatchView({
     },
     [playingSeason, onEpisodeChange, player, sync, isMultiSeason]
   );
+
+  const skipRanges = useMemo(
+    () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
+    [chosenInfo]
+  );
+
+  // A seek by hand into an opening or ending means the viewer wants to watch it
+  markHandSeekRef.current = (sec: number) => {
+    const kind = segmentAt(skipRanges, sec);
+    if (kind) skipHandledRef.current.add(kind);
+  };
+  const seekByHand = useCallback(
+    (sec: number) => {
+      markHandSeekRef.current(sec);
+      handleSeek(sec);
+    },
+    [handleSeek]
+  );
+
+  const skipSegment = useCallback(
+    (kind: SkipKind) => {
+      const range = skipRanges[kind];
+      if (!range) return;
+      skipHandledRef.current.add(kind);
+      if (kind === 'outro' && outroEndsVideo && nextEpObj && player.autoNext) {
+        selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+      } else {
+        handleSeek(Math.min(Math.max(0, durationSec - 1), range.endSec + 1));
+      }
+    },
+    [skipRanges, outroEndsVideo, nextEpObj, player.autoNext, selectEpisode, handleSeek, durationSec]
+  );
+
+  // Skip openings and endings whenever playback runs into them, also after resuming
+  const waitingForResume = (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && player.currentTime < 1;
+  useEffect(() => {
+    if (waitingForResume) return;
+    const kind = segmentToSkip(
+      player.autoSkipSegments,
+      skipRanges,
+      player.currentTime,
+      skipHandledRef.current
+    );
+    if (kind) skipSegment(kind);
+  }, [waitingForResume, player.autoSkipSegments, skipRanges, player.currentTime, skipSegment]);
 
   const handleTogglePlay = useCallback(() => {
     const next = !player.isPlaying;
@@ -673,12 +706,12 @@ export function WatchView({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleSeek(introEnd + 1);
+                    skipSegment('intro');
                   }}
                   className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Skip Intro
+                  Skip Opening
                 </button>
               )}
 
@@ -687,15 +720,16 @@ export function WatchView({
                   onClick={(e) => {
                     e.stopPropagation();
                     if (outroEndsVideo && nextEpObj) {
+                      skipHandledRef.current.add('outro');
                       selectEpisode(nextEpObj.number, nextEpObj.season || 1);
                     } else {
-                      handleSeek(Math.min(durationSec - 1, outroEnd + 1));
+                      skipSegment('outro');
                     }
                   }}
                   className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
-                  {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Outro'}
+                  {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Ending'}
                 </button>
               )}
 
@@ -721,7 +755,7 @@ export function WatchView({
                 speedIdx={player.speedIdx}
                 speedLocked={speedLocked}
                 autoPlay={player.autoPlay}
-                autoSkipIntro={player.autoSkipIntro}
+                autoSkipSegments={player.autoSkipSegments}
                 autoNext={player.autoNext}
                 theaterMode={effectiveTheaterMode}
                 canToggleTheater={hasRightRail && !player.isFullscreen}
@@ -735,9 +769,9 @@ export function WatchView({
                 openMenu={openMenu}
                 onToggleMenu={setOpenMenu}
                 onTogglePlay={handleTogglePlay}
-                onSeekSec={handleSeek}
+                onSeekSec={seekByHand}
                 onSkipDelta={(d) =>
-                  handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
+                  seekByHand(Math.max(0, Math.min(durationSec, player.currentTime + d)))
                 }
                 onToggleMute={() => player.setMuted((m) => !m)}
                 onChangeVolume={player.setVolumeSafe}
@@ -761,7 +795,7 @@ export function WatchView({
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
                 onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
-                onToggleAutoSkipIntro={() => player.setAutoSkipIntro((v) => !v)}
+                onToggleAutoSkipSegments={() => player.setAutoSkipSegments((v) => !v)}
                 onToggleAutoNext={() => player.setAutoNext((v) => !v)}
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}

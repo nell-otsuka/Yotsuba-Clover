@@ -44,7 +44,14 @@ export class UserProfileStore {
   getPrefs(userId: string): UserProfilePrefs {
     const raw = this.cache[userId] as (Partial<UserProfilePrefs> & Record<string, unknown>) | undefined;
     const existing = raw ? { ...raw } : undefined;
-    if (existing) delete existing.defaultTab;
+    if (existing) {
+      delete existing.defaultTab;
+      // The setting used to be called autoSkipIntro; keep each user's choice
+      if (typeof existing.autoSkipIntro === 'boolean' && existing.autoSkipSegments === undefined) {
+        existing.autoSkipSegments = existing.autoSkipIntro;
+      }
+      delete existing.autoSkipIntro;
+    }
     const base: UserProfilePrefs = {
       accent: 'white',
       detailBackdrop: true,
@@ -53,7 +60,7 @@ export class UserProfileStore {
       subtitleSize: 'normal',
       subtitleHonorifics: true,
       autoPlay: true,
-      autoSkipIntro: true,
+      autoSkipSegments: true,
       autoNext: true,
       seekThumbnails: true,
       syncplayEnabled: true,
@@ -136,7 +143,7 @@ export class UserProfileStore {
       subtitleSize: prefs.subtitleSize,
       subtitleHonorifics: prefs.subtitleHonorifics,
       autoPlay: prefs.autoPlay,
-      autoSkipIntro: prefs.autoSkipIntro,
+      autoSkipSegments: prefs.autoSkipSegments,
       autoNext: prefs.autoNext,
       seekThumbnails: prefs.seekThumbnails,
       syncplayEnabled: prefs.syncplayEnabled,

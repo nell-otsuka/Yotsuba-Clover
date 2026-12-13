@@ -54,7 +54,7 @@ export function PlaybackSection({
             [
               { key: 'seekThumbnails', label: 'Show preview thumbnails on seek bar' },
               { key: 'autoPlay', label: 'Autoplay videos on open' },
-              { key: 'autoSkipIntro', label: 'Auto-skip anime openings & intros' },
+              { key: 'autoSkipSegments', label: 'Skip openings and endings' },
               { key: 'autoNext', label: 'Auto-advance to next episode' },
             ] as const
           ).map((toggle) => (
