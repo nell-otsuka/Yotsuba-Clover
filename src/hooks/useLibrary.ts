@@ -2,8 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
+import { playbackApi, ProgressReport } from '../api/playbackApi';
 import { MediaItem, ScheduleEvent, UserAccount } from '../types';
-import { applyWatchProgress, WatchProgressUpdate } from '../utils/watchProgress';
+import {
+  applySavedWatchState,
+  applyWatchProgress,
+  keepEpisodeProgress,
+  pickWatchFields,
+  WatchProgressUpdate,
+} from '../utils/watchProgress';
+import { WatchSaveGuard } from '../utils/watchSaveGuard';
 import { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
@@ -26,6 +34,9 @@ export function useLibrary({
   const inFlightCatalogRef = useRef<Set<string>>(new Set());
   const onItemMutatedRef = useRef(onItemMutated);
   onItemMutatedRef.current = onItemMutated;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const watchGuardRef = useRef(new WatchSaveGuard());
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
     setItems((prev) =>
@@ -45,6 +56,8 @@ export function useLibrary({
       setLibraryLoaded(false);
       return;
     }
+    const guard = watchGuardRef.current;
+    const reloadStart = guard.reloadStarted();
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
       // Preserve hydrated episodes/cast/studio/status across background refreshes
@@ -69,6 +82,8 @@ export function useLibrary({
                 ? old.studio
                 : fresh.studio,
             cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
+            // Progress saved after this reload started is newer than what it brought
+            ...(guard.keepsLocal(fresh.id, reloadStart) ? pickWatchFields(old) : {}),
           };
         });
       });
@@ -103,6 +118,7 @@ export function useLibrary({
     async (item: MediaItem): Promise<Partial<MediaItem> | null> => {
       const isSeries = item.format === 'anime-series' || item.format === 'tv';
       const mediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
+      const reloadStart = watchGuardRef.current.reloadStarted();
 
       try {
         const [jfDetail, tmdbDetail] = await Promise.all([
@@ -142,6 +158,11 @@ export function useLibrary({
             ? seasonSet.size
             : tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
 
+        // Progress saved after this load started is newer than what it brought
+        const current = itemsRef.current.find((m) => m.id === item.id) || item;
+        const keepsLocal = watchGuardRef.current.keepsLocal(item.id, reloadStart);
+        if (keepsLocal) mergedEpisodes = keepEpisodeProgress(mergedEpisodes, current.episodes);
+
         const patch: Partial<MediaItem> = {
           episodes: mergedEpisodes,
           seasonsCount,
@@ -150,13 +171,16 @@ export function useLibrary({
               ? mergedEpisodes.length
               : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
-          ...(jfDetail
-            ? {
-                resumeMinutes: jfDetail.resumeMinutes,
-                resumeSeason: jfDetail.resumeSeason,
-                resumeEpisode: jfDetail.resumeEpisode,
-              }
-            : {}),
+          ...(keepsLocal
+            ? pickWatchFields(current)
+            : jfDetail
+              ? {
+                  resumeMinutes: jfDetail.resumeMinutes,
+                  resumeSeason: jfDetail.resumeSeason,
+                  resumeEpisode: jfDetail.resumeEpisode,
+                  lastPlayedAt: jfDetail.lastPlayedAt,
+                }
+              : {}),
           releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
           studio:
             tmdbDetail?.studio &&
@@ -294,9 +318,33 @@ export function useLibrary({
     }
   };
 
+  // Shows the new position right away, until Jellyfin confirms what it saved
   const recordWatchProgress = useCallback(
     (item: MediaItem, update: WatchProgressUpdate) => {
+      watchGuardRef.current.changed(item.id);
       patchItem(item, applyWatchProgress(item, update));
+    },
+    [patchItem]
+  );
+
+  // Saves the position in Jellyfin. A stop then shows what Jellyfin actually saved.
+  const saveWatchProgress = useCallback(
+    async (item: MediaItem, report: ProgressReport) => {
+      if (!report.stopped) {
+        await playbackApi.reportProgress(report);
+        return;
+      }
+      const guard = watchGuardRef.current;
+      guard.saveStarted(item.id);
+      try {
+        const { saved } = await playbackApi.reportProgress(report);
+        if (saved) {
+          const current = itemsRef.current.find((m) => m.id === saved.id) || item;
+          patchItem(current, applySavedWatchState(current, saved));
+        }
+      } finally {
+        guard.saveEnded(item.id);
+      }
     },
     [patchItem]
   );
@@ -315,6 +363,7 @@ export function useLibrary({
     refreshSchedule,
     loadItemDetail,
     recordWatchProgress,
+    saveWatchProgress,
     deleteSeason,
     deleteTitle,
     fetchSubtitles,

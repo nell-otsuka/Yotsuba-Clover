@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MediaItem } from '../../types';
-import { applyWatchProgress } from '../watchProgress';
+import { applySavedWatchState, applyWatchProgress } from '../watchProgress';
 
 const baseMovie: MediaItem = {
   id: 'jf-m1',
@@ -68,6 +68,7 @@ describe('applyWatchProgress', () => {
       resumeMinutes: 45,
       resumeSeason: undefined,
       resumeEpisode: undefined,
+      lastPlayedAt: expect.any(String),
     });
   });
 
@@ -105,5 +106,51 @@ describe('applyWatchProgress', () => {
     expect(patch.resumeSeason).toBeUndefined();
     expect(patch.resumeEpisode).toBeUndefined();
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
+  });
+
+  it('keeps the watched mark while rewatching an episode', () => {
+    const watched = {
+      ...baseSeries,
+      episodes: baseSeries.episodes!.map((ep) => ({ ...ep, watched: true })),
+    };
+    const patch = applyWatchProgress(watched, {
+      positionSec: 600,
+      durationSec: 1440,
+      seasonNumber: 1,
+      episodeNumber: 1,
+    });
+    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: 42 });
+    expect(patch).toMatchObject({ resumeEpisode: 1, resumeMinutes: 10 });
+  });
+});
+
+describe('applySavedWatchState', () => {
+  it('replaces the local guess with what Jellyfin saved', () => {
+    const series = {
+      ...baseSeries,
+      resumeMinutes: 3,
+      resumeSeason: 1,
+      resumeEpisode: 1,
+      episodes: baseSeries.episodes!.map((ep, i) => ({ ...ep, jellyfinEpisodeId: `e${i + 1}` })),
+    };
+    const patch = applySavedWatchState(series, {
+      id: series.id,
+      resumeMinutes: 7,
+      resumeSeason: 1,
+      resumeEpisode: 2,
+      lastPlayedAt: '2026-12-04T00:00:00Z',
+      episodes: [
+        { jellyfinEpisodeId: 'e1', watched: true },
+        { jellyfinEpisodeId: 'e2', watched: false, progressPct: 30 },
+      ],
+    });
+    expect(patch).toMatchObject({ resumeMinutes: 7, resumeEpisode: 2 });
+    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
+    expect(patch.episodes?.[1]).toMatchObject({ watched: false, progressPct: 30 });
+  });
+
+  it('clears the resume point when Jellyfin has none', () => {
+    const patch = applySavedWatchState({ ...baseMovie, resumeMinutes: 40 }, { id: baseMovie.id });
+    expect(patch.resumeMinutes).toBeUndefined();
   });
 });

@@ -52,6 +52,13 @@ describe('media filtering utilities', () => {
     expect(getContinueWatching([installed, saved])).toEqual([]);
   });
 
+  it('lists Continue Watching by last played, newest first', () => {
+    const older = createItem({ tmdbId: 11, resumeMinutes: 3, lastPlayedAt: '2026-12-01T00:00:00Z' });
+    const newer = createItem({ tmdbId: 12, resumeMinutes: 3, lastPlayedAt: '2026-12-05T00:00:00Z' });
+    const unknown = createItem({ tmdbId: 13, resumeMinutes: 3 });
+    expect(getContinueWatching([unknown, older, newer])).toEqual([newer, older, unknown]);
+  });
+
   it('keeps Coming Soon strictly within the current collection', () => {
     const events: ScheduleEvent[] = [
       {

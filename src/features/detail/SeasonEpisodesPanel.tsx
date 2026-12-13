@@ -180,7 +180,7 @@ export function SeasonEpisodesPanel({
                     <CheckCircle2 className="h-3.5 w-3.5 fill-black/70" />
                   </span>
                 )}
-                {ep.progressPct && !ep.watched && (
+                {ep.progressPct && (
                   <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
                     <div className="bg-accent h-full" style={{ width: `${ep.progressPct}%` }} />
                   </div>
