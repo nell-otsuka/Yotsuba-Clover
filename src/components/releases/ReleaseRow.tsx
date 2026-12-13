@@ -5,6 +5,7 @@ import {
   describeContent,
   describeLanguage,
   describeQuality,
+  formatUploadDate,
   listProblems,
 } from '../../utils/releases';
 
@@ -31,7 +32,13 @@ export function ReleaseRow({
   onPick,
 }: ReleaseRowProps) {
   const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
-  const origin = [release.group, release.indexer].filter(Boolean).join(' · ');
+  const origin = [
+    release.group,
+    release.indexer,
+    release.uploadedAt && formatUploadDate(release.uploadedAt),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div

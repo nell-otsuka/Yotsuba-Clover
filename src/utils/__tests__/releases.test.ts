@@ -5,6 +5,7 @@ import {
   describeMissingSpace,
   describeQuality,
   filterReleases,
+  formatUploadDate,
   holdsEpisode,
   keepOrder,
   listProblems,
@@ -35,6 +36,12 @@ describe('describeMissingSpace', () => {
     expect(describeMissingSpace([small, big], 'small', ['big'], 3)).toBeNull();
     expect(describeMissingSpace([big, small], 'small', [], 3)).toBeNull();
     expect(describeMissingSpace([big, small], 'small', ['big'], null)).toBeNull();
+  });
+});
+
+describe('formatUploadDate', () => {
+  it('shows the exact date', () => {
+    expect(formatUploadDate('2026-12-01T12:00:00.000Z')).toBe('Dec 1, 2026');
   });
 });
 

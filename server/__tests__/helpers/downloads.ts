@@ -41,6 +41,7 @@ export function createInfo(change: Partial<TitleInfo> = {}): TitleInfo {
 export function createRelease(change: Partial<Release> = {}): Release {
   return {
     id: 'aaa',
+    uploadedAt: null,
     title: '[Group] Bakemonogatari S01 (BD 1080p)',
     indexer: 'Site',
     sizeGB: 10,
