@@ -1,5 +1,5 @@
 import { Release, ReleaseProblem } from '../types';
-import { formatEpisodes, formatNumbers } from './downloads';
+import { formatEpisodes, formatGB, formatNumbers } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
 export type SubtitleFilter = 'all' | 'english';
@@ -44,6 +44,22 @@ export function filterReleases(releases: Release[], filters: ReleaseFilters): Re
 /** Keeps rows where they are while more are coming in, so that nothing moves under the pointer. */
 export function holdsEpisode({ episodes }: Release, episode: number): boolean {
   return episodes === null || episodes.includes(episode);
+}
+
+/**
+ * "A better version needs 4.0 GB, 3.0 GB is free." when the disk keeps out a release that
+ * ranks above Best choice. The releases come best first.
+ */
+export function describeMissingSpace(
+  releases: Release[],
+  bestId: string | undefined,
+  needSpaceIds: string[],
+  freeGB: number | null
+): string | null {
+  const better = releases.findIndex((r) => needSpaceIds.includes(r.id));
+  const best = releases.findIndex((r) => r.id === bestId);
+  if (better === -1 || freeGB === null || (best !== -1 && best < better)) return null;
+  return `A better version needs ${formatGB(releases[better].needsGB)}, ${formatGB(freeGB)} is free.`;
 }
 
 export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
