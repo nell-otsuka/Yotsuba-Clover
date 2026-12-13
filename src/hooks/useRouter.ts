@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { HistoryEntry, isRightBelow, readHistoryEntry } from '../utils/historyEntry';
 import { AppRoute, formatRoute, parseRoute } from '../utils/routes';
 
-interface HistoryEntryState {
-  idx: number;
-  scrollY: number;
+function readHistoryState(): HistoryEntry {
+  return readHistoryEntry(window.history.state);
 }
 
-function readHistoryState(): HistoryEntryState {
-  const raw = window.history.state as Partial<HistoryEntryState> | null;
-  return {
-    idx: typeof raw?.idx === 'number' && Number.isFinite(raw.idx) ? raw.idx : 0,
-    scrollY: typeof raw?.scrollY === 'number' && Number.isFinite(raw.scrollY) ? raw.scrollY : 0,
-  };
-}
+const currentUrl = () => `${window.location.pathname}${window.location.search}`;
 
 export function useRouter() {
   const [route, setRoute] = useState<AppRoute>(
@@ -53,10 +47,10 @@ export function useRouter() {
 
   const pushRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
-    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    const fromUrl = currentUrl();
     const shouldScrollTop = options?.scrollTop ?? true;
 
-    if (targetUrl === currentUrl) {
+    if (targetUrl === fromUrl) {
       setRoute(next);
       if (shouldScrollTop) window.scrollTo(0, 0);
       return;
@@ -64,15 +58,15 @@ export function useRouter() {
 
     // Snapshot current page scroll position onto the outgoing history entry before pushing
     window.history.replaceState(
-      { idx: historyIdxRef.current, scrollY: window.scrollY } satisfies HistoryEntryState,
+      { ...readHistoryState(), scrollY: window.scrollY } satisfies HistoryEntry,
       '',
-      currentUrl
+      fromUrl
     );
 
     const nextIdx = historyIdxRef.current + 1;
     historyIdxRef.current = nextIdx;
     window.history.pushState(
-      { idx: nextIdx, scrollY: 0 } satisfies HistoryEntryState,
+      { idx: nextIdx, scrollY: 0, from: fromUrl } satisfies HistoryEntry,
       '',
       targetUrl
     );
@@ -84,13 +78,22 @@ export function useRouter() {
   const replaceRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
     window.history.replaceState(
-      { idx: historyIdxRef.current, scrollY: window.scrollY } satisfies HistoryEntryState,
+      { ...readHistoryState(), scrollY: window.scrollY } satisfies HistoryEntry,
       '',
       targetUrl
     );
     setRoute(next);
     if (options?.scrollTop) window.scrollTo(0, 0);
   }, []);
+
+  /** Opens a parent page, such as the title page from its player, without growing the history. */
+  const goUpTo = useCallback(
+    (parent: AppRoute) => {
+      if (isRightBelow(readHistoryState(), formatRoute(parent))) window.history.back();
+      else replaceRoute(parent, { scrollTop: true });
+    },
+    [replaceRoute]
+  );
 
   const goBackOr = useCallback(
     (fallback: AppRoute) => {
@@ -115,6 +118,7 @@ export function useRouter() {
     pushRoute,
     replaceRoute,
     goBackOr,
+    goUpTo,
     consumePendingScroll,
   };
 }
