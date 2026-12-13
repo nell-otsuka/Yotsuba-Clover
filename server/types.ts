@@ -45,7 +45,7 @@ export interface UserProfilePrefs {
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
   autoPlay: boolean;
-  autoSkipIntro: boolean;
+  autoSkipSegments: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;
@@ -83,7 +83,7 @@ export interface HydratedUser {
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
   autoPlay: boolean;
-  autoSkipIntro: boolean;
+  autoSkipSegments: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;

@@ -3,11 +3,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Request, RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
-import {
-  extractSegmentsFromChapters,
-  extractSegmentsFromMediaSegments,
-  JellyfinMediaSegmentDto,
-} from '../services/chapterSegments.js';
+import { JellyfinMediaSegmentDto, pickSkipSegments } from '../services/chapterSegments.js';
 import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { readSavedWatchState } from '../services/watchState.js';
@@ -203,31 +199,20 @@ export function createPlaybackRoutes({
         ? Math.round(jfItem.UserData.PlaybackPositionTicks / TICKS_PER_SEC)
         : 0;
 
-      // Intro & Outro detection: prefer Jellyfin MediaSegments, fall back to MKV Chapters (OP / ED)
-      let segIntro: { startSec: number; endSec: number } | null = null;
-      let segOutro: { startSec: number; endSec: number } | null = null;
+      // Openings and endings from the chapters and Jellyfin's segments (from its plugins, if any)
+      let mediaSegments: JellyfinMediaSegmentDto[] | undefined;
       try {
         const segRes = await fetch(
           `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro`,
-          {
-            headers: {
-              Authorization: jellyfin.authHeader(session.jellyfinToken),
-            },
-          }
+          { headers: { Authorization: jellyfin.authHeader(session.jellyfinToken) } }
         );
         if (segRes.ok) {
-          const segData = (await segRes.json()) as { Items?: JellyfinMediaSegmentDto[] };
-          const parsed = extractSegmentsFromMediaSegments(segData.Items);
-          segIntro = parsed.intro;
-          segOutro = parsed.outro;
+          mediaSegments = ((await segRes.json()) as { Items?: JellyfinMediaSegmentDto[] }).Items;
         }
       } catch {
-        // MediaSegments plugin optional
+        // Segments are optional; chapters still work without them
       }
-
-      const chapterSegs = extractSegmentsFromChapters(jfItem.Chapters, durationSec);
-      const intro = segIntro ?? chapterSegs.intro;
-      const outro = segOutro ?? chapterSegs.outro;
+      const { intro, outro } = pickSkipSegments(jfItem.Chapters, mediaSegments, durationSec);
 
       // Extract Jellyfin Trickplay sprite metadata if available for seekbar hover previews
       let trickplay: {

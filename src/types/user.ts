@@ -34,7 +34,7 @@ export interface UserAccount {
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
   autoPlay: boolean;
-  autoSkipIntro: boolean;
+  autoSkipSegments: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;

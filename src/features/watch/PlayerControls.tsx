@@ -42,7 +42,7 @@ interface PlayerControlsProps {
   speedIdx: number;
   speedLocked?: boolean;
   autoPlay: boolean;
-  autoSkipIntro: boolean;
+  autoSkipSegments: boolean;
   autoNext: boolean;
   theaterMode: boolean;
   canToggleTheater?: boolean;
@@ -66,7 +66,7 @@ interface PlayerControlsProps {
   onSelectAudio: (t: string) => void;
   onSelectSpeedIdx: (idx: number) => void;
   onToggleAutoPlay: () => void;
-  onToggleAutoSkipIntro: () => void;
+  onToggleAutoSkipSegments: () => void;
   onToggleAutoNext: () => void;
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
@@ -96,7 +96,7 @@ export function PlayerControls({
   speedIdx,
   speedLocked = false,
   autoPlay,
-  autoSkipIntro,
+  autoSkipSegments,
   autoNext,
   theaterMode,
   canToggleTheater = true,
@@ -120,7 +120,7 @@ export function PlayerControls({
   onSelectAudio,
   onSelectSpeedIdx,
   onToggleAutoPlay,
-  onToggleAutoSkipIntro,
+  onToggleAutoSkipSegments,
   onToggleAutoNext,
   onToggleTheater,
   onToggleFullscreen,
@@ -287,8 +287,8 @@ export function PlayerControls({
             onSelectSpeedIdx={onSelectSpeedIdx}
             autoPlay={autoPlay}
             onToggleAutoPlay={onToggleAutoPlay}
-            autoSkipIntro={autoSkipIntro}
-            onToggleAutoSkipIntro={onToggleAutoSkipIntro}
+            autoSkipSegments={autoSkipSegments}
+            onToggleAutoSkipSegments={onToggleAutoSkipSegments}
             autoNext={autoNext}
             onToggleAutoNext={onToggleAutoNext}
             onFetchSubtitles={onFetchSubtitles}

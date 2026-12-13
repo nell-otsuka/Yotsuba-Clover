@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractSegmentsFromChapters,
   extractSegmentsFromMediaSegments,
+  pickSkipSegments,
 } from '../services/chapterSegments.js';
 
 const T = 10_000_000;
@@ -40,5 +41,56 @@ describe('chapterSegments', () => {
     ]);
     expect(segs.intro).toEqual({ startSec: 50, endSec: 140 });
     expect(segs.outro).toEqual({ startSec: 1436, endSec: 1526 });
+  });
+});
+
+// Madoka Magica episode 1 as it is on disk and in Jellyfin: the Chapter Segments plugin turns both
+// the "Intro" prologue chapter and the "OP" chapter into Intro segments.
+const madokaChapters = [
+  { Name: 'Intro', StartPositionTicks: 0 },
+  { Name: 'OP', StartPositionTicks: 178 * T },
+  { Name: 'Episode', StartPositionTicks: 268 * T },
+  { Name: 'ED', StartPositionTicks: 1436 * T },
+  { Name: 'Preview', StartPositionTicks: 1526 * T },
+];
+const madokaSegments = [
+  { Type: 'Intro', StartTicks: 0, EndTicks: 178 * T },
+  { Type: 'Intro', StartTicks: 178 * T, EndTicks: 268 * T },
+  { Type: 'Intro', StartTicks: 178 * T, EndTicks: 268 * T },
+  { Type: 'Outro', StartTicks: 1436 * T, EndTicks: 1526 * T },
+];
+
+describe('pickSkipSegments', () => {
+  it('skips the real opening of Madoka, not its prologue', () => {
+    expect(pickSkipSegments(madokaChapters, madokaSegments, 1542)).toEqual({
+      intro: { startSec: 178, endSec: 268 },
+      outro: { startSec: 1436, endSec: 1526 },
+    });
+  });
+
+  it('picks the song-length opening from segments alone', () => {
+    expect(extractSegmentsFromMediaSegments(madokaSegments, 1542).intro).toEqual({
+      startSec: 178,
+      endSec: 268,
+    });
+  });
+
+  it('uses segments when the chapters have no OP or ED names', () => {
+    const chapters = [
+      { Name: 'Chapter 1', StartPositionTicks: 0 },
+      { Name: 'Chapter 2', StartPositionTicks: 600 * T },
+    ];
+    expect(
+      pickSkipSegments(chapters, [{ Type: 'Intro', StartTicks: 30 * T, EndTicks: 120 * T }], 1400)
+    ).toEqual({ intro: { startSec: 30, endSec: 120 }, outro: null });
+  });
+
+  it('ignores an ending segment in the first half of the episode', () => {
+    expect(
+      extractSegmentsFromMediaSegments(
+        [{ Type: 'Outro', StartTicks: 100 * T, EndTicks: 190 * T }],
+        1400
+      ).outro
+    ).toBeNull();
   });
 });
