@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
+import { useScrollLock } from '../../hooks/useScrollLock';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
 import { Download, MediaItem, Release } from '../../types';
 import {
@@ -50,6 +51,7 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
   const lastRequest = useRef(request);
   if (request) lastRequest.current = request;
   const { mounted, closing } = usePresence(Boolean(request), 140);
+  useScrollLock(mounted);
   if (!mounted || !lastRequest.current) return null;
 
   return (

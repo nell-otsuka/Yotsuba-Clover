@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { usePresence } from '../../hooks/usePresence';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 export interface ConfirmRequest {
   title: string;
@@ -19,6 +20,7 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const { mounted, closing } = usePresence(Boolean(request), 140);
   const shown = request ?? lastRequestRef.current;
+  useScrollLock(mounted);
 
   useEffect(() => {
     if (request) cancelRef.current?.focus();
