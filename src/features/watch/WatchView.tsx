@@ -29,6 +29,7 @@ import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { shouldAutoSkipIntro } from '../../utils/introSkip';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPromptPill } from './AniListPromptPill';
 import { PlayerControls } from './PlayerControls';
@@ -97,7 +98,9 @@ export function WatchView({
   );
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
 
-  const [playbackInfo, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
+  // The last loaded video keeps playing while the next episode loads, so it remembers its episode
+  const [loaded, setLoaded] = useState<{ id: string; info: PlaybackInfo } | null>(null);
+  const playbackInfo = loaded?.info ?? null;
   const [loadingStream, setLoadingStream] = useState(false);
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState<number>(0);
@@ -162,11 +165,13 @@ export function WatchView({
   // Load real Jellyfin stream metadata + audio/subtitle tracks
   useEffect(() => {
     autoSkippedRef.current = false;
+    // A seek in the last episode must not be replayed onto this one, and saved there
+    setSeekRequest(null);
     setLiveDurationSec(null);
     setBufferedPct(0);
 
     if (!playableJellyfinId) {
-      setPlaybackInfo(null);
+      setLoaded(null);
       return;
     }
 
@@ -176,7 +181,7 @@ export function WatchView({
       .getInfo(playableJellyfinId)
       .then((info) => {
         if (cancelled) return;
-        setPlaybackInfo(info);
+        setLoaded({ id: playableJellyfinId, info });
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
         setSelectedAudioIdx(
           pickPreferredAudioIndex(info.audioTracks, item.category === 'anime')
@@ -186,7 +191,7 @@ export function WatchView({
         );
       })
       .catch(() => {
-        if (!cancelled) setPlaybackInfo(null);
+        if (!cancelled) setLoaded(null);
       })
       .finally(() => {
         if (!cancelled) setLoadingStream(false);
@@ -390,16 +395,18 @@ export function WatchView({
     [item.episodes, playingSeason, epNum]
   );
 
-  const introStart = playbackInfo?.intro?.startSec;
-  const introEnd = playbackInfo?.intro?.endSec;
+  // Openings and endings only count for the episode that is chosen, not the one still playing before it
+  const chosenInfo = loaded?.id === playableJellyfinId ? loaded.info : null;
+  const introStart = chosenInfo?.intro?.startSec;
+  const introEnd = chosenInfo?.intro?.endSec;
   const inIntro =
     introStart !== undefined &&
     introEnd !== undefined &&
     player.currentTime >= introStart &&
     player.currentTime <= introEnd;
 
-  const outroStart = playbackInfo?.outro?.startSec;
-  const outroEnd = playbackInfo?.outro?.endSec;
+  const outroStart = chosenInfo?.outro?.startSec;
+  const outroEnd = chosenInfo?.outro?.endSec;
   const inOutro =
     outroStart !== undefined &&
     outroEnd !== undefined &&
@@ -419,13 +426,22 @@ export function WatchView({
     [player, triggerSeek, sync]
   );
 
-  // Auto-skip intro if user enabled it
+  // Skip the opening of an episode that starts from the beginning
   useEffect(() => {
-    if (inIntro && player.autoSkipIntro && !autoSkippedRef.current && introEnd !== undefined) {
+    if (
+      chosenInfo?.intro &&
+      shouldAutoSkipIntro({
+        enabled: player.autoSkipIntro,
+        alreadySkipped: autoSkippedRef.current,
+        resumeSec: chosenInfo.resumeSec,
+        positionSec: player.currentTime,
+        intro: chosenInfo.intro,
+      })
+    ) {
       autoSkippedRef.current = true;
-      handleSeek(introEnd + 1);
+      handleSeek(chosenInfo.intro.endSec + 1);
     }
-  }, [inIntro, player.autoSkipIntro, introEnd, handleSeek]);
+  }, [chosenInfo, player.autoSkipIntro, player.currentTime, handleSeek]);
 
   const selectEpisode = useCallback(
     (nextEp: number, nextSeason = playingSeason) => {
