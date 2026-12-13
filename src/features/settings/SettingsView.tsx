@@ -10,6 +10,7 @@ import { GeneralSettingsSection } from './GeneralSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
 import { ScreenshotSection } from './ScreenshotSection';
+import { SubtitleAccountCard } from './SubtitleAccountCard';
 import { SyncplaySection } from './SyncplaySection';
 import { UsersAdminSection } from './UsersAdminSection';
 
@@ -181,6 +182,7 @@ export function SettingsView({
             onUpdateBannerRotation={onUpdateBannerRotation}
           />
         )}
+        {activeSection === 'general' && isAdmin && <SubtitleAccountCard />}
       </div>
     </div>
   );

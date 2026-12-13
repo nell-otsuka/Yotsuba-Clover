@@ -20,6 +20,7 @@ export interface ServerConfig {
   syncplayServer: string;
   syncplayRoom: string;
   anilistClientId: string;
+  openSubtitlesApiKey: string;
 }
 
 /** Zero-dependency .env loader (does not overwrite existing environment variables). */
@@ -102,5 +103,6 @@ export function loadConfig(): ServerConfig {
     syncplayServer: process.env.SYNCPLAY_SERVER || syncDefaults.server,
     syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
+    openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
   };
 }
