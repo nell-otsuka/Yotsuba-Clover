@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { SelectMenu } from './SelectMenu';
 
 export interface FilterBarTab<T extends string> {
@@ -22,6 +23,8 @@ interface MediaFilterBarProps<T extends string, S extends string> {
   sortValue?: S;
   onSelectSort?: (sort: S) => void;
   sortAriaLabel?: string;
+  /** Shown at the far right, after Genre and Sort. */
+  trailing?: ReactNode;
 }
 
 export function MediaFilterBar<T extends string, S extends string>({
@@ -35,6 +38,7 @@ export function MediaFilterBar<T extends string, S extends string>({
   sortValue,
   onSelectSort,
   sortAriaLabel = 'Sort titles',
+  trailing,
 }: MediaFilterBarProps<T, S>) {
   const showGenres = Boolean(genres && genres.length > 1 && onSelectGenre);
   const showSort = Boolean(sortOptions && sortOptions.length > 0 && sortValue && onSelectSort);
@@ -68,7 +72,7 @@ export function MediaFilterBar<T extends string, S extends string>({
         })}
       </div>
 
-      {(showGenres || showSort) && (
+      {(showGenres || showSort || trailing) && (
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {showGenres && genres && onSelectGenre && (
             <div className="flex items-center gap-2">
@@ -93,6 +97,8 @@ export function MediaFilterBar<T extends string, S extends string>({
               />
             </div>
           )}
+
+          {trailing}
         </div>
       )}
     </div>
