@@ -43,8 +43,12 @@ jobs:
           Any browser works too. \`SHA256SUMS\` lists the checksums of all files.
 
           NOTES
-          gh release create "$TAG" --draft --verify-tag --title "Mieru Stream $TAG" --notes-file notes.md --generate-notes
-          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          # Changes since the last release go below the file guide
+          changes=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$TAG" --jq .body)
+          printf '%s\n' "$changes" >> notes.md
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" -f tag_name="$TAG" -f name="Mieru Stream $TAG" \
+            -F body=@notes.md -F draft=true --jq .id)
+          test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   desktop:
@@ -167,6 +171,13 @@ jobs:
         run: |
           mkdir files
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir files
+          ls -l files
+          # Never publish a release that is missing a file
+          version="${TAG#v}"
+          for file in "mieru-stream-server-${version}.tar.gz" "Mieru.Stream_${version}_x64-setup.exe" \
+            "Mieru.Stream_${version}_amd64.AppImage" "Mieru.Stream_${version}_amd64.deb"; do
+            test -f "files/$file" || { echo "Missing $file"; exit 1; }
+          done
           (cd files && sha256sum * > ../SHA256SUMS)
           cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
