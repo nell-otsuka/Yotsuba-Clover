@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Search } from 'lucide-react';
+import { CheckCircle2, Search } from 'lucide-react';
 import { MediaItem } from '../../types';
 import {
   describeStep,
@@ -110,15 +110,6 @@ export function WatchEpisodeSidebar({
             {getProgress(download) !== undefined && ` · ${getProgress(download)}%`}
           </p>
         ))}
-        {isAdmin && running.length === 0 && browsingGroup.downloadedCount === 0 && (
-          <button
-            onClick={() => onOpenReleases(item, browsingGroup.seasonNum)}
-            className="bg-accent text-accent-fg mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Download Season {browsingGroup.seasonNum}
-          </button>
-        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">

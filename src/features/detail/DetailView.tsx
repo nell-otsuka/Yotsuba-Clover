@@ -115,7 +115,8 @@ export function DetailView({
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}
             onPlaySyncplay={onPlaySyncplay}
-            onOpenReleases={onOpenReleases}
+            // A season picked in the episode panel is the one to download
+            onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
             onDeleteTitle={onDeleteTitle}
             onFetchSubtitles={onFetchSubtitles}
             onToggleInCatalog={onToggleInCatalog}
@@ -136,7 +137,6 @@ export function DetailView({
             isAdmin={isAdmin}
             onSelectSeason={setChosenSeason}
             onWatchEpisode={onWatchNow}
-            onOpenReleases={onOpenReleases}
             onDeleteSeason={onDeleteSeason}
           />
         </div>
