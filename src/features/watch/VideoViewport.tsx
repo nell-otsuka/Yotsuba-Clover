@@ -9,6 +9,7 @@ import {
   PlaybackInfo,
   PlaybackSubtitleTrack,
 } from '../../api/playbackApi';
+import { MIN_RESUME_SEC } from '../../utils/introSkip';
 import { cleanCueText } from '../../utils/subtitles';
 
 interface VideoViewportProps {
@@ -132,7 +133,7 @@ export function VideoViewport({
 
     const applyResumeAndPlay = () => {
       setBuffering(false);
-      if (resumePosition > 3) {
+      if (resumePosition > MIN_RESUME_SEC) {
         if (!Number.isFinite(video.duration) || resumePosition < video.duration - 5) {
           video.currentTime = resumePosition;
         }
@@ -159,7 +160,7 @@ export function VideoViewport({
     if (Hls.isSupported()) {
       hls = new Hls({
         enableWorker: true,
-        startPosition: resumePosition > 3 ? resumePosition : -1,
+        startPosition: resumePosition > MIN_RESUME_SEC ? resumePosition : -1,
         maxBufferLength: 30,
         backBufferLength: 30,
       });
@@ -253,14 +254,17 @@ export function VideoViewport({
     }
   }, [isPlaying, playbackInfo, onPlayingStateChange]);
 
-  // Sync volume, muted, speed
+  // Volume, mute and speed, also for a video element that was just created or got a new source.
+  // Loading a source resets the speed to defaultPlaybackRate, so that is set too.
+  const hasVideo = Boolean(playbackInfo);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.volume = Math.max(0, Math.min(1, volume / 100));
     video.muted = muted;
+    video.defaultPlaybackRate = playbackRate;
     video.playbackRate = playbackRate;
-  }, [volume, muted, playbackRate]);
+  }, [volume, muted, playbackRate, hasVideo, hlsUrl, shouldDirectPlay]);
 
   // Apply explicit user seeks and flush progress immediately so refresh resumes accurately
   useEffect(() => {
