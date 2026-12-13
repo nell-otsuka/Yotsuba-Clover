@@ -13,6 +13,7 @@ import {
   watchStateOf,
 } from '../services/watchState.js';
 import { mergeCast } from '../services/castList.js';
+import { episodeBytes, sumSeriesBytes, toGB } from '../services/seriesSize.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -179,11 +180,13 @@ export function createLibraryRoutes({
       for (const view of views) {
         const mapped = classifyView(view);
         if (!mapped) continue;
-        const jfItems = await jellyfin.getLibraryItems(
-          session.userId,
-          session.jellyfinToken,
-          view.Id
-        );
+        const [jfItems, seriesBytes] = await Promise.all([
+          jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.Id),
+          jellyfin
+            .getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id)
+            .then(sumSeriesBytes)
+            .catch(() => new Map<string, number>()),
+        ]);
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
             jfItem,
@@ -191,6 +194,7 @@ export function createLibraryRoutes({
             mapped.defaultFormat,
             resumeBySeries
           );
+          if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
           installedItems.push(item);
           if (item.tmdbId > 0) {
             installedTmdbKeys.add(`${item.category}:${item.tmdbId}`);
@@ -258,7 +262,7 @@ export function createLibraryRoutes({
 
       const episodes = eps.map((ep) => {
         const src = ep.MediaSources?.[0];
-        if (src?.Size) totalBytes += src.Size;
+        totalBytes += episodeBytes(ep);
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
           : 0;
@@ -287,7 +291,7 @@ export function createLibraryRoutes({
         episodes,
         seasonsCount: Math.max(1, seasonSet.size),
         episodesCount: episodes.length,
-        sizeGB: totalBytes > 0 ? Number((totalBytes / 1024 ** 3).toFixed(1)) : undefined,
+        sizeGB: toGB(totalBytes),
         ...seriesWatchState(eps),
       });
     } catch (err) {

@@ -375,6 +375,29 @@ export class JellyfinClient {
     return data.Items || [];
   }
 
+  /** Every episode in a library, with only what is needed to size each series. */
+  async getLibraryEpisodes(
+    userId: string,
+    token: string,
+    parentId: string
+  ): Promise<JellyfinItemDto[]> {
+    const params = new URLSearchParams({
+      ParentId: parentId,
+      IncludeItemTypes: 'Episode',
+      Recursive: 'true',
+      Fields: 'MediaSources',
+      EnableImages: 'false',
+      EnableUserData: 'false',
+    });
+    const res = await this.request(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to load library episodes (${res.status})`);
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    return data.Items || [];
+  }
+
   async getItem(userId: string, token: string, itemId: string): Promise<JellyfinItemDto> {
     const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
