@@ -53,7 +53,7 @@ export function useDownloads({
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
         if (d.step === 'ready') notify('Ready to Watch', nameOf(d), 'success');
-        if (d.step === 'nothing' || d.step === 'failed') {
+        if (d.step === 'failed') {
           notify(describeStep(d), [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
         }
       }
@@ -106,11 +106,11 @@ export function useDownloads({
     }
   };
 
-  /** Without a release, the best one is chosen automatically. */
+  /** Downloads the release picked in Pick Release. */
   const start = async (
     item: MediaItem,
     season: number | null,
-    options: { releaseId?: string; replace?: boolean } = {}
+    options: { releaseId: string; replace?: boolean }
   ): Promise<void> => {
     try {
       await downloadsApi.start(item, season, options);
@@ -131,8 +131,6 @@ export function useDownloads({
     isServerAnswering,
     start,
     retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
-    tryAnotherRelease: (d: Download) =>
-      void act(() => downloadsApi.tryAnotherRelease(d.id), 'Could Not Replace It'),
     cancel: (d: Download) => void act(() => downloadsApi.cancel(d.id), 'Could Not Cancel'),
     dismiss: (d: Download) => void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove It'),
     searchSubtitles: (d: Download) =>

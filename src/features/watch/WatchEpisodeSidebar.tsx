@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Download, Search } from 'lucide-react';
 import { MediaItem } from '../../types';
-import { describeStep, findSeasonDownload, getProgress, isRunning } from '../../utils/downloads';
+import {
+  describeStep,
+  formatEpisodes,
+  getProgress,
+  isEpisodeDownloading,
+  listSeasonDownloads,
+} from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
 
@@ -14,7 +20,7 @@ interface WatchEpisodeSidebarProps {
   isAdmin: boolean;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
-  onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
 }
 
 export function WatchEpisodeSidebar({
@@ -26,7 +32,7 @@ export function WatchEpisodeSidebar({
   isAdmin,
   onSelectBrowsingSeason,
   onSelectEpisode,
-  onDownloadSeason,
+  onOpenReleases,
 }: WatchEpisodeSidebarProps) {
   const [epSearch, setEpSearch] = useState('');
   const isMultiSeason = seasonGroups.length > 1;
@@ -44,8 +50,7 @@ export function WatchEpisodeSidebar({
 
   if (!browsingGroup) return null;
 
-  const download = findSeasonDownload(item.downloads, browsingGroup.seasonNum);
-  const isDownloading = Boolean(download && isRunning(download));
+  const running = listSeasonDownloads(item.downloads, browsingGroup.seasonNum);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -96,15 +101,18 @@ export function WatchEpisodeSidebar({
           />
         </div>
 
-        {download && isDownloading && (
-          <p className="mt-2.5 text-xs tabular-nums text-zinc-300">
+        {running.map((download) => (
+          <p key={download.id} className="mt-2.5 text-xs tabular-nums text-zinc-300">
+            {running.length > 1 &&
+              download.episodes.length > 0 &&
+              `${formatEpisodes(download.episodes.map((e) => e.number))}: `}
             {describeStep(download)}
             {getProgress(download) !== undefined && ` · ${getProgress(download)}%`}
           </p>
-        )}
-        {isAdmin && !isDownloading && browsingGroup.downloadedCount === 0 && (
+        ))}
+        {isAdmin && running.length === 0 && browsingGroup.downloadedCount === 0 && (
           <button
-            onClick={() => onDownloadSeason(item, browsingGroup.seasonNum)}
+            onClick={() => onOpenReleases(item, browsingGroup.seasonNum)}
             className="bg-accent text-accent-fg mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold"
           >
             <Download className="h-3.5 w-3.5" />
@@ -122,7 +130,9 @@ export function WatchEpisodeSidebar({
               key={`${epS}-${ep.number}`}
               onClick={() => {
                 if (ep.downloaded) onSelectEpisode(ep.number, epS);
-                else if (isAdmin && !isDownloading) onDownloadSeason(item, epS);
+                else if (isAdmin && !isEpisodeDownloading(running, ep.number)) {
+                  onOpenReleases(item, epS);
+                }
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${
                 active

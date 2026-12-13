@@ -36,6 +36,25 @@ export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
     });
 }
 
+/**
+ * The aired episodes of a season that is still airing, or null when every episode is out.
+ * An episode without a date counts as not aired unless it is downloaded already.
+ */
+export function listAiredEpisodes(group: SeasonGroup, today: string): EpisodeItem[] | null {
+  const aired = group.episodes.filter(
+    (e) => e.downloaded || (e.airDate !== '' && e.airDate.slice(0, 10) <= today)
+  );
+  return aired.length === group.episodes.length ? null : aired;
+}
+
+/** The first one that is neither downloaded nor downloading, or else the latest one. */
+export function pickStartEpisode(
+  aired: EpisodeItem[],
+  isDownloading: (episode: number) => boolean
+): number | undefined {
+  return (aired.find((e) => !e.downloaded && !isDownloading(e.number)) ?? aired.at(-1))?.number;
+}
+
 /** The first season with missing episodes that is not chosen already. */
 export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): number | undefined {
   return groups.find((g) => !g.allReady && !taken.includes(g.seasonNum))?.seasonNum;

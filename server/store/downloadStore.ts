@@ -11,7 +11,6 @@ export type DownloadStep =
   | 'downloading'
   | 'importing'
   | 'ready'
-  | 'nothing'
   | 'failed';
 
 export type SubtitleState = 'searching' | 'found' | 'missing';
@@ -35,18 +34,16 @@ export interface DownloadRecord {
   step: DownloadStep;
   startedAt: number;
   changedAt: number;
-  /** Set when the release was picked by hand. */
-  pickedId?: string;
+  /** The release the admin picked. */
+  pickedId: string;
+  /** The episodes of the season it holds, null for all of them and for movies. */
+  episodes: number[] | null;
   /** One torrent for a whole season, or one for each episode. */
   parts: DownloadPart[];
-  /** Why this release was chosen. */
-  choice?: string;
   /** Something worth knowing that does not stop the download. */
   note?: string;
-  /** Why nothing was found, or what went wrong. */
+  /** What went wrong. */
   reason?: string;
-  /** Releases that are not tried again. */
-  refusedIds: string[];
   subtitles?: SubtitleState;
 }
 

@@ -155,6 +155,8 @@ describe('role permissions', () => {
           searchReleases: async () => ({ releases: [] }),
           list: () => [{ id: 'd1' }],
           start: mutation,
+          episodesOf: () => null,
+          isRunning: (_target: unknown, season: number) => season === 1,
           retry: mutation,
           cancel: mutation,
           dismiss: mutation,
@@ -207,7 +209,6 @@ describe('role permissions', () => {
     ['POST', '/api/system/seerr/seasons'],
     ['POST', '/api/downloads'],
     ['POST', '/api/downloads/d1/retry'],
-    ['POST', '/api/downloads/d1/replace'],
     ['POST', '/api/downloads/d1/cancel'],
     ['POST', '/api/downloads/d1/subtitles'],
     ['DELETE', '/api/downloads/d1'],
@@ -225,13 +226,17 @@ describe('role permissions', () => {
   it('asks before it replaces a running download', async () => {
     const start = (body: object) =>
       call('admin', 'POST', '/api/downloads', { tmdbId: 5, format: 'tv', season: 1, ...body });
-    expect((await start({})).status).toBe(409);
+    expect((await start({ releaseId: 'abc' })).status).toBe(409);
     expect(mutation).not.toHaveBeenCalled();
     expect((await start({ replace: true, releaseId: 'abc' })).status).toBe(200);
-    expect(mutation).toHaveBeenLastCalledWith(expect.objectContaining({ tmdbId: 5 }), 1, {
-      pickedId: 'abc',
-    });
-    expect((await start({ season: 2 })).status).toBe(200);
+    expect(mutation).toHaveBeenLastCalledWith(expect.objectContaining({ tmdbId: 5 }), 1, 'abc');
+    expect((await start({ season: 2, releaseId: 'abc' })).status).toBe(200);
+  });
+
+  it('never downloads without a picked release', async () => {
+    const res = await call('admin', 'POST', '/api/downloads', { tmdbId: 5, format: 'tv', season: 2 });
+    expect(res.status).not.toBe(200);
+    expect(mutation).not.toHaveBeenCalled();
   });
 
   it('lets every signed-in user read general settings, but only Admins change them', async () => {

@@ -20,7 +20,7 @@ interface WatchSideRailProps {
   playingEpisode: number;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
-  onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
   sync: ReturnType<typeof useSyncplay>;
   syncFileName: string;
 }
@@ -39,7 +39,7 @@ export function WatchSideRail({
   playingEpisode,
   onSelectBrowsingSeason,
   onSelectEpisode,
-  onDownloadSeason,
+  onOpenReleases,
   sync,
   syncFileName,
 }: WatchSideRailProps) {
@@ -100,7 +100,7 @@ export function WatchSideRail({
           isAdmin={isAdmin}
           onSelectBrowsingSeason={onSelectBrowsingSeason}
           onSelectEpisode={onSelectEpisode}
-          onDownloadSeason={onDownloadSeason}
+          onOpenReleases={onOpenReleases}
         />
       ) : (
         <SyncplayPanel

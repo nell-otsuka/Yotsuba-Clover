@@ -16,7 +16,7 @@ interface DiscoverViewProps {
   downloads: Download[];
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onQuickDownload: (item: MediaItem) => void;
+  onDownload: (item: MediaItem) => void;
 }
 
 const DISCOVER_TABS: { id: DiscoverTab; label: string }[] = [
@@ -40,7 +40,7 @@ export function DiscoverView({
   downloads,
   onOpenItem,
   onWatchItem,
-  onQuickDownload,
+  onDownload,
 }: DiscoverViewProps) {
   const { tab: activeTab, genre: selectedGenre, sort: sortMode, q: searchQuery, page } = query;
   const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
@@ -194,7 +194,7 @@ export function DiscoverView({
                 item={item}
                 onOpen={onOpenItem}
                 onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-                onQuickDownload={isAdmin ? onQuickDownload : undefined}
+                onDownload={isAdmin ? onDownload : undefined}
               />
             ))}
           </div>

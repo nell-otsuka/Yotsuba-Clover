@@ -20,7 +20,7 @@ export type ReleaseProblem =
   | 'moreThanSeason'
   | 'unconfirmed';
 
-/** With one of these, a release is never chosen automatically. */
+/** With one of these, a release is never the Best choice. */
 const BLOCKING: ReleaseProblem[] = ['quality', 'dubbed', 'burnedIn', 'fewSeeders', 'tooBig'];
 
 export interface RankingContext {
@@ -42,17 +42,18 @@ export interface RankedRelease extends Release {
 export interface Ranking {
   /** Best first. */
   releases: RankedRelease[];
-  recommendedId: string | null;
+  /** Releases fit to be the Best choice, best first. */
+  choiceIds: string[];
 }
 
 export function rankReleases(releases: Release[], context: RankingContext): Ranking {
   const ranked = releases
     .map((release) => describe(release, context))
     .sort((a, b) => compareReleases(a, b, context));
-  return { releases: ranked, recommendedId: ranked.find(isAutomatic)?.id ?? null };
+  return { releases: ranked, choiceIds: ranked.filter(canRecommend).map((r) => r.id) };
 }
 
-export function isAutomatic(release: RankedRelease): boolean {
+function canRecommend(release: RankedRelease): boolean {
   return !release.problems.some(isBlocking);
 }
 
@@ -111,25 +112,6 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
   const [left, right] = [keys(a), keys(b)];
   const i = left.findIndex((value, at) => value !== right[at]);
   return i === -1 ? a.sizeGB - b.sizeGB : right[i] - left[i];
-}
-
-/** Short reasons in plain words: "1080p, English subtitles, 61 seeders". */
-export function explainChoice(release: RankedRelease, originalEnglish: boolean): string {
-  const subtitles = {
-    english: 'English subtitles',
-    unknown: 'subtitles not known',
-    none: 'no subtitles',
-    other: 'no English subtitles',
-  }[release.subtitles];
-  return [
-    release.resolution && `${release.resolution}p`,
-    release.source,
-    release.audio === 'dual' ? 'original audio and a dub' : 'original audio',
-    !originalEnglish && subtitles,
-    `${release.seeders} ${release.seeders === 1 ? 'seeder' : 'seeders'}`,
-  ]
-    .filter(Boolean)
-    .join(', ');
 }
 
 export function formatGB(value: number): string {

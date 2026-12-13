@@ -36,7 +36,6 @@ export interface DownloadView {
   /** More about the step, for example "Finding seeders". */
   detail?: string;
   reason?: string;
-  choice?: string;
   note?: string;
   isStuck: boolean;
   release?: ReleaseSummary;
@@ -189,7 +188,6 @@ export class DownloadOverviewReader {
           : undefined,
       detail: isActive ? describeTorrents(live.map((l) => l.torrent)) : undefined,
       reason: isStuck ? 'Nobody has shared this release for 30 minutes.' : record.reason,
-      choice: record.choice,
       note: record.note,
       isStuck,
       release: first?.release,
@@ -197,14 +195,17 @@ export class DownloadOverviewReader {
       sizeGB: totalBytes > 0 ? toGB(totalBytes) : undefined,
       progressPct: isActive && live.length > 0 ? Math.floor((doneBytes / totalBytes) * 100) : undefined,
       ...(isActive ? measure(live) : {}),
-      episodes: files
-        .flatMap(({ file, progress }) =>
-          file.episodes.map((number) => ({
-            number,
-            progressPct: progress === undefined ? undefined : Math.floor(progress * 100),
-          }))
-        )
-        .sort((a, b) => a.number - b.number),
+      episodes:
+        files.length > 0
+          ? files
+              .flatMap(({ file, progress }) =>
+                file.episodes.map((number) => ({
+                  number,
+                  progressPct: progress === undefined ? undefined : Math.floor(progress * 100),
+                }))
+              )
+              .sort((a, b) => a.number - b.number)
+          : (record.episodes ?? []).map((number) => ({ number })),
       subtitles: record.subtitles,
       torrentHashes: record.parts.map((p) => p.hash),
     };

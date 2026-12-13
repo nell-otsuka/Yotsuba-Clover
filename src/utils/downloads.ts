@@ -12,7 +12,6 @@ const STEP_LABELS: Record<DownloadStep, string> = {
   downloading: 'Downloading',
   importing: 'Adding to the library',
   ready: 'Ready to watch',
-  nothing: 'Nothing found',
   failed: 'Download failed',
 };
 
@@ -24,7 +23,6 @@ const SHORT_LABELS: Record<DownloadStep, string> = {
   downloading: 'Downloading',
   importing: 'Adding',
   ready: 'Ready',
-  nothing: 'Nothing found',
   failed: 'Failed',
 };
 
@@ -50,7 +48,6 @@ export function isRunning(download: Download): boolean {
 export function needsAttention(download: Download): boolean {
   return (
     download.isStuck ||
-    download.step === 'nothing' ||
     download.step === 'failed' ||
     (download.step === 'ready' && download.subtitles === 'missing')
   );
@@ -84,12 +81,17 @@ export function attachDownloads(items: MediaItem[], downloads: Download[]): Medi
   });
 }
 
-export function findSeasonDownload(
+/** The running downloads of one season. Several episodes can download side by side. */
+export function listSeasonDownloads(
   downloads: Download[] | undefined,
   season: number | null
-): Download | undefined {
-  const own = downloads?.filter((d) => d.season === season) ?? [];
-  return own.find(isRunning) ?? own[0];
+): Download[] {
+  return downloads?.filter((d) => d.season === season && isRunning(d)) ?? [];
+}
+
+/** A download whose episodes are not known yet may hold any of them. */
+export function isEpisodeDownloading(running: Download[], episode: number): boolean {
+  return running.some((d) => d.episodes.length === 0 || d.episodes.some((e) => e.number === episode));
 }
 
 /** One short status for a title, also when several seasons are downloading. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { explainNothing } from '../services/downloads/downloadReasons.js';
 import { Release } from '../services/downloads/releaseReader.js';
-import { explainChoice, rankReleases, RankingContext } from '../services/downloads/releaseRanking.js';
+import { rankReleases, RankingContext } from '../services/downloads/releaseRanking.js';
 import { createEpisodes, createRelease } from './helpers/downloads.js';
 
 const context: RankingContext = {
@@ -24,16 +23,16 @@ describe('rankReleases', () => {
     ['too few seeders', { seeders: 2 }],
     ['more than the free space', { sizeGB: 99 }],
   ])('never chooses %s by itself, but still lists it', (_, change) => {
-    const { releases, recommendedId } = rank([change]);
+    const { releases, choiceIds } = rank([change]);
     expect(releases).toHaveLength(1);
-    expect(recommendedId).toBeNull();
+    expect(choiceIds).toEqual([]);
   });
 
   it('prefers English subtitles, but takes a release without them when nothing else exists', () => {
     const other = { id: 'other', subtitles: 'other', seeders: 500, score: 100 } as const;
-    expect(rank([other, { id: 'english' }]).recommendedId).toBe('english');
+    expect(rank([other, { id: 'english' }]).choiceIds[0]).toBe('english');
     const alone = rank([other]);
-    expect(alone.recommendedId).toBe('other');
+    expect(alone.choiceIds[0]).toBe('other');
     expect(alone.releases[0].problems).toContain('noEnglishSubtitles');
   });
 
@@ -61,7 +60,7 @@ describe('rankReleases', () => {
       { freeGB: 500 }
     );
     expect(season.releases.map((r) => r.id)).toEqual(['encode', 'remux']);
-    expect(season.recommendedId).toBe('encode');
+    expect(season.choiceIds[0]).toBe('encode');
 
     const movie = rank(
       [
@@ -74,7 +73,7 @@ describe('rankReleases', () => {
   });
 
   it('still offers a huge file when nothing else exists', () => {
-    expect(rank([{ id: 'remux', sizeGB: 148 }], { freeGB: 500 }).recommendedId).toBe('remux');
+    expect(rank([{ id: 'remux', sizeGB: 148 }], { freeGB: 500 }).choiceIds[0]).toBe('remux');
   });
 
   it('breaks ties with the quality profile, then Blu-ray over web, and avoids unwanted groups', () => {
@@ -94,40 +93,13 @@ describe('rankReleases', () => {
   });
 
   it('chooses a release that fits on the disk', () => {
-    const { recommendedId } = rank(
+    const { choiceIds } = rank(
       [
         { id: 'big', sizeGB: 40, seeders: 90 },
         { id: 'small', sizeGB: 5 },
       ],
       { freeGB: 20 }
     );
-    expect(recommendedId).toBe('small');
-  });
-
-  it('explains the choice', () => {
-    const [release] = rank([{ subtitles: 'other', seeders: 1 }]).releases;
-    expect(explainChoice(release, false)).toBe(
-      '1080p, Blu-ray, original audio, no English subtitles, 1 seeder'
-    );
-  });
-});
-
-describe('explainNothing', () => {
-  const sites = [
-    { name: 'Nyaa', state: 'done' as const },
-    { name: 'YTS', state: 'failed' as const },
-  ];
-
-  it('counts why nothing fits and names the sites that failed', () => {
-    const { releases } = rank([{ resolution: 720 }, { resolution: 720 }, { sizeGB: 300 }]);
-    expect(explainNothing({ sites, releases, refusals: [] })).toBe(
-      '3 releases were found, but none fits: 2 not 1080p, 1 too big for the disk. YTS did not answer.'
-    );
-  });
-
-  it('says when nothing exists at all', () => {
-    expect(explainNothing({ sites: sites.slice(0, 1), releases: [], refusals: [] })).toBe(
-      'No release was found.'
-    );
+    expect(choiceIds).toEqual(['small']);
   });
 });

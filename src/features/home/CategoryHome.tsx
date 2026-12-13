@@ -31,7 +31,7 @@ interface CategoryHomeProps {
   schedule: ScheduleEvent[];
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onQuickDownload: (item: MediaItem) => void;
+  onDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
   onGoToDiscover: () => void;
   onGoToSchedule: () => void;
@@ -49,7 +49,7 @@ export function CategoryHome({
   schedule,
   onOpenItem,
   onWatchItem,
-  onQuickDownload,
+  onDownload,
   onOpenReleases,
   onGoToDiscover,
   onGoToSchedule,
@@ -130,7 +130,7 @@ export function CategoryHome({
         onNext={handleNextHero}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
-        onQuickDownload={onQuickDownload}
+        onDownload={onDownload}
         onOpenReleases={onOpenReleases}
       />
 
@@ -189,7 +189,7 @@ export function CategoryHome({
                     item={item}
                     onOpen={onOpenItem}
                     onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-                    onQuickDownload={isAdmin ? onQuickDownload : undefined}
+                    onDownload={isAdmin ? onDownload : undefined}
                   />
                 ))}
               </div>

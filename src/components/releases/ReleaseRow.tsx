@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { AlertTriangle, ChevronDown, Download } from 'lucide-react';
+import { AlertTriangle, Download, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -14,22 +13,37 @@ interface ReleaseRowProps {
   season: number | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
+  /** The Best choice card above the list. */
+  isBest?: boolean;
   onPick: (release: Release) => void;
 }
 
+/** One release with everything worth knowing, the same in the list and as Best choice. */
 export function ReleaseRow({
   release,
   season,
   needsSubtitles,
   isDownloading,
+  isBest = false,
   onPick,
 }: ReleaseRowProps) {
-  const [showName, setShowName] = useState(false);
   const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
   const origin = [release.group, release.indexer].filter(Boolean).join(' · ');
 
   return (
-    <li className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 transition-colors hover:border-white/20 hover:bg-white/[0.05]">
+    <div
+      className={`rounded-xl border p-3 transition-colors ${
+        isBest
+          ? 'border-white/25 bg-white/[0.07]'
+          : 'border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]'
+      }`}
+    >
+      {isBest && (
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-white">
+          <Sparkles className="h-3 w-3" />
+          Best choice
+        </div>
+      )}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-xs">
@@ -53,16 +67,6 @@ export function ReleaseRow({
                 {problem}
               </span>
             ))}
-            <button
-              aria-expanded={showName}
-              onClick={() => setShowName((v) => !v)}
-              className="inline-flex items-center gap-0.5 text-zinc-500 transition-colors hover:text-zinc-200"
-            >
-              Full name
-              <ChevronDown
-                className={`h-3 w-3 transition-transform duration-150 ${showName ? 'rotate-180' : ''}`}
-              />
-            </button>
           </div>
         </div>
 
@@ -75,17 +79,19 @@ export function ReleaseRow({
           onClick={() => onPick(release)}
           disabled={isDownloading || release.problems.includes('tooBig')}
           aria-label={`Download ${release.title}`}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] text-xs font-semibold text-white transition-colors enabled:hover:bg-white/15 disabled:opacity-40 sm:w-32"
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
+            isBest
+              ? 'bg-accent text-accent-fg border-transparent'
+              : 'border-white/15 bg-white/[0.06] text-white enabled:hover:bg-white/15'
+          }`}
         >
           <Download className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{isDownloading ? 'Downloading' : 'Download'}</span>
         </button>
       </div>
-      {showName && (
-        <div className="mt-2 break-all border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
-          {release.title}
-        </div>
-      )}
-    </li>
+      <div className="mt-2 break-all border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
+        {release.title}
+      </div>
+    </div>
   );
 }
