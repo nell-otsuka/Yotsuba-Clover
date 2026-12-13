@@ -7,7 +7,9 @@ export interface AniListScrobbleResponse {
     mediaId: number;
     title: string;
     progress: number;
-    status: 'CURRENT' | 'COMPLETED';
+    status: 'CURRENT' | 'PLANNING' | 'COMPLETED' | 'DROPPED' | 'PAUSED' | 'REPEATING';
+    /** False when the entry was already at or past this episode and was left as it was. */
+    changed: boolean;
   };
 }
 

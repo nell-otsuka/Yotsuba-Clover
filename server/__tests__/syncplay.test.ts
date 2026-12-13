@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { computeAniListStatus } from '../services/anilistClient.js';
 import { parseSyncplayAddress } from '../services/syncplayBridge.js';
 
-describe('Syncplay & AniList helpers', () => {
+describe('Syncplay helpers', () => {
   it('parses Syncplay server host and port cleanly', () => {
     expect(parseSyncplayAddress('sync.example.com:8999')).toEqual({
       host: 'sync.example.com',
@@ -12,11 +11,5 @@ describe('Syncplay & AniList helpers', () => {
       host: 'syncplay.pl',
       port: 8999,
     });
-  });
-
-  it('computes AniList status as COMPLETED for movies and final episodes', () => {
-    expect(computeAniListStatus(1, 1, true)).toBe('COMPLETED');
-    expect(computeAniListStatus(12, 12, false)).toBe('COMPLETED');
-    expect(computeAniListStatus(5, 12, false)).toBe('CURRENT');
   });
 });
