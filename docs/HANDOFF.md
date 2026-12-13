@@ -1,9 +1,20 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `6cb24c9` (PR #174) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `405/405` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-13 | Latest change on `main`: `5bb63f7` (PR #195) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `417/417` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
-- No open issues. The live server on `:5175` runs the latest build (`6cb24c9`).
+- No open issues. The live server on `:5175` runs the latest build (`5bb63f7`).
+- Latest batch (PR #185 - #195, issues #176 - #184 and #186):
+  - Popups lock the page behind them (`src/hooks/useScrollLock.ts`).
+  - Release cards show the upload date (`Release.uploadedAt`).
+  - Download Season buttons removed. The title page Download opens Pick Release on the picked season tab.
+  - Discover search sits at the end of the filter row (`MediaFilterBar` `trailing`).
+  - Details in the player steps back or replaces, never pushes (`goUpTo` in `src/hooks/useRouter.ts`, `src/utils/historyEntry.ts`).
+  - Cast lists each person once (`server/services/castList.ts`).
+  - Scroll rows can be dragged (`src/hooks/useDragScroll.ts`), and their fades and arrows ease (`.scroll-row-fade` in `src/index.css`).
+  - Series sizes come from one episode query per library (`server/services/seriesSize.ts`), so System > Largest Media is complete.
+  - Watch Party chat is left aligned with avatar, name and time (`src/utils/chat.ts`). The bridge maps chat names to signed-in users (`server/services/chatNames.ts`).
+  - Series Resume buttons show the time, like "Resume Episode 3 (14m)".
 - Bazarr: automatic subtitle sync is on (`subsync.use_subsync`). The Taxi Driver subtitle was synced (it was 4.1 s early); Rocky was already in time. OpenSubtitles.com is not added yet: the owner creates the account and enters it in Bazarr.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
