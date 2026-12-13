@@ -15,6 +15,8 @@ export interface CastMemberDto {
   profile: string | null;
 }
 
+export type SubtitleSize = 'small' | 'normal' | 'large' | 'xlarge';
+
 export type UserRole = 'admin' | 'moderator' | 'member';
 
 export interface UserProfilePrefs {
@@ -25,6 +27,8 @@ export interface UserProfilePrefs {
   detailBackdrop: boolean;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
+  subtitleSize: SubtitleSize;
+  subtitleHonorifics: boolean;
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;
@@ -59,6 +63,8 @@ export interface HydratedUser {
   detailBackdrop: boolean;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
+  subtitleSize: SubtitleSize;
+  subtitleHonorifics: boolean;
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;

@@ -1,6 +1,8 @@
 import path from 'node:path';
-import { HydratedUser, JellyfinUserDto, UserProfilePrefs, UserRole } from '../types.js';
+import { HydratedUser, JellyfinUserDto, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
+
+const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 
 interface ProfileDefaults {
   syncplayServer: string;
@@ -38,6 +40,8 @@ export class UserProfileStore {
       detailBackdrop: true,
       defaultPlayer: 'web',
       preferredSubs: 'always-en',
+      subtitleSize: 'normal',
+      subtitleHonorifics: true,
       autoPlay: true,
       autoSkipIntro: true,
       autoNext: true,
@@ -54,6 +58,8 @@ export class UserProfileStore {
     if (merged.preferredSubs !== 'off') {
       merged.preferredSubs = 'always-en';
     }
+    if (!SUBTITLE_SIZES.includes(merged.subtitleSize)) merged.subtitleSize = 'normal';
+    merged.subtitleHonorifics = merged.subtitleHonorifics !== false;
     return merged;
   }
 
@@ -97,6 +103,8 @@ export class UserProfileStore {
       detailBackdrop: prefs.detailBackdrop,
       defaultPlayer: prefs.defaultPlayer,
       preferredSubs: prefs.preferredSubs,
+      subtitleSize: prefs.subtitleSize,
+      subtitleHonorifics: prefs.subtitleHonorifics,
       autoPlay: prefs.autoPlay,
       autoSkipIntro: prefs.autoSkipIntro,
       autoNext: prefs.autoNext,

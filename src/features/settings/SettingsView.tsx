@@ -4,11 +4,12 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
-import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
+import { ExternalPlayer, ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
+import { ScreenshotSection } from './ScreenshotSection';
 import { SyncplaySection } from './SyncplaySection';
 import { UsersAdminSection } from './UsersAdminSection';
 
@@ -144,6 +145,9 @@ export function SettingsView({
             externalPlayers={externalPlayers}
             onChooseExternalPlayer={onChooseExternalPlayer}
           />
+        )}
+        {activeSection === 'playback' && isTauriRuntime() && (
+          <ScreenshotSection onNotify={onNotify} />
         )}
         {activeSection === 'syncplay' && (
           <SyncplaySection

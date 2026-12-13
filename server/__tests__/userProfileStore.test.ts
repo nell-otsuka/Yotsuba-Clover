@@ -20,6 +20,26 @@ afterEach(() => {
 });
 
 describe('UserProfileStore', () => {
+  it('keeps subtitle settings and falls back from bad saved values', () => {
+    const dir = makeTempDir();
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });
+
+    expect(store.getPrefs('user-1').subtitleSize).toBe('normal');
+    expect(store.getPrefs('user-1').subtitleHonorifics).toBe(true);
+
+    store.updatePrefs('user-1', { subtitleSize: 'xlarge', subtitleHonorifics: false });
+    const saved = store.hydrate({ Id: 'user-1', Name: 'Mika', Policy: {} });
+    expect(saved.subtitleSize).toBe('xlarge');
+    expect(saved.subtitleHonorifics).toBe(false);
+
+    store.updatePrefs('user-1', {
+      subtitleSize: 'huge',
+      subtitleHonorifics: 'no',
+    } as unknown as Parameters<UserProfileStore['updatePrefs']>[1]);
+    expect(store.getPrefs('user-1').subtitleSize).toBe('normal');
+    expect(store.getPrefs('user-1').subtitleHonorifics).toBe(true);
+  });
+
   it('loads legacy profiles containing defaultTab without failing and omits it from prefs', () => {
     const dir = makeTempDir();
     fs.writeFileSync(
@@ -47,7 +67,7 @@ describe('UserProfileStore', () => {
 
     const hydrated = store.hydrate({
       Id: 'user-1',
-      Name: 'Mika',
+      Name: 'Yuna',
       Policy: { IsAdministrator: true },
     });
     expect(hydrated.accent).toBe('crimson');

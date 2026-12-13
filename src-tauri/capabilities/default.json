@@ -17,6 +17,10 @@
     "allow-open-server-picker",
     "allow-external-players",
     "allow-choose-external-player",
-    "allow-launch-external-player"
+    "allow-launch-external-player",
+    "allow-screenshot-settings",
+    "allow-set-screenshot-saving",
+    "allow-choose-screenshot-folder",
+    "allow-save-screenshot"
   ]
 }
