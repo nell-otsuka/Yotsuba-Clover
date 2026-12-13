@@ -56,8 +56,10 @@ export async function arrRequest<T>(
     const txt = await res.text().catch(() => '');
     throw new Error(`${service} refused the request (${res.status}): ${readErrorMessage(txt)}`);
   }
+  // Some answers are marked as JSON but empty, such as Bazarr's 204 after starting a search
   const ct = res.headers.get('content-type') || '';
-  return (ct.includes('application/json') ? res.json() : {}) as Promise<T>;
+  const text = ct.includes('application/json') ? await res.text() : '';
+  return (text.trim() ? JSON.parse(text) : {}) as T;
 }
 
 export function isMovieFormat(format: string): boolean {
