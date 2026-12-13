@@ -231,3 +231,13 @@ Sonarr and Radarr download new episodes and movies by themselves when they come 
 4. **English subtitles:** add a custom format for release names with `Spanish`, `VOSTFR` or `Legendado`, and give it a negative score.
 
 Sonarr cannot read the subtitles inside a file. Set an English language profile in Bazarr so that it finds missing ones afterwards.
+
+### Subtitles
+
+Bazarr downloads missing English subtitles. A subtitle made for another release of the same movie can run seconds early or late, so set Bazarr up like this:
+
+- **Language profile:** English, used for series, anime and movies.
+- **Subtitle sync:** turn on Settings -> Subtitles -> Automatic Subtitles Synchronization. Bazarr then lines up every new subtitle with the audio.
+- **Providers:** add OpenSubtitles.com with your own account. It knows which release a subtitle belongs to, which gives better matches than sites that only go by title. YIFY Subtitles alone often picks subtitles made for other releases.
+
+In the player, an admin can use Replace Subtitle in the subtitle menu when a downloaded subtitle does not fit. Bazarr then blacklists it, so it is never picked again, and downloads another one. Subtitles inside the video file cannot be replaced this way.
