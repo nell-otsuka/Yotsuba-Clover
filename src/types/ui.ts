@@ -16,6 +16,8 @@ export interface SyncMessage {
   id: number;
   sender: string;
   text: string;
-  time: string;
+  /** When it arrived, in milliseconds. */
+  at: number;
+  avatarUrl?: string;
   system?: boolean;
 }

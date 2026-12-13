@@ -4,6 +4,7 @@ import tls from 'node:tls';
 import { WebSocket, WebSocketServer } from 'ws';
 import { SESSION_COOKIE } from '../middleware/auth.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { ChatNames } from './chatNames.js';
 
 export interface SyncplayPeer {
   username: string;
@@ -85,7 +86,11 @@ class SyncplaySessionBridge {
   private helloSent = false;
   private peers = new Map<string, SyncplayPeer>();
 
-  constructor(private readonly ws: WebSocket) {}
+  constructor(
+    private readonly ws: WebSocket,
+    private readonly userId: string,
+    private readonly names: ChatNames
+  ) {}
 
   private sendWs(payload: Record<string, unknown>) {
     if (this.ws.readyState === WebSocket.OPEN) {
@@ -178,7 +183,12 @@ class SyncplaySessionBridge {
     // 2. Hello accepted
     if (msg.Hello && typeof msg.Hello === 'object') {
       const hello = msg.Hello as { username?: string; room?: { name?: string } };
-      if (hello.username) this.username = hello.username;
+      // The server may rename someone whose name is taken
+      if (hello.username && hello.username !== this.username) {
+        this.names.release(this.username, this.userId);
+        this.username = hello.username;
+        this.names.claim(this.username, this.userId);
+      }
       if (hello.room?.name) this.room = hello.room.name;
       this.sendWs({ type: 'connected', username: this.username, room: this.room });
       if (this.fileName) {
@@ -250,10 +260,12 @@ class SyncplaySessionBridge {
     if (msg.Chat && typeof msg.Chat === 'object') {
       const chat = msg.Chat as { username?: string; message?: string };
       if (chat.message) {
+        const username = chat.username || 'Guest';
         this.sendWs({
           type: 'chat',
-          username: chat.username || 'Guest',
+          username,
           message: chat.message,
+          avatarUrl: this.names.avatarFor(username),
         });
       }
       return;
@@ -311,7 +323,9 @@ class SyncplaySessionBridge {
 
     if (cmd.type === 'join') {
       this.close();
+      this.names.release(this.username, this.userId);
       this.username = cmd.username || 'Mieru';
+      this.names.claim(this.username, this.userId);
       this.room = cmd.room || 'Watch Party';
       this.fileName = cmd.fileName || '';
       this.durationSec = Number(cmd.durationSec || 0);
@@ -381,10 +395,17 @@ class SyncplaySessionBridge {
     this.buffer = '';
     this.peers.clear();
   }
+
+  /** The page left: drops the connection and frees the chat name. */
+  leave() {
+    this.close();
+    this.names.release(this.username, this.userId);
+  }
 }
 
 export function attachSyncplayBridge(server: http.Server, sessions: SessionStore) {
   const wss = new WebSocketServer({ noServer: true });
+  const names = new ChatNames();
 
   server.on('upgrade', (req, socket, head) => {
     // Nothing else listens for errors on this socket, and an unhandled one stops the server
@@ -404,14 +425,10 @@ export function attachSyncplayBridge(server: http.Server, sessions: SessionStore
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit('connection', ws, req);
+      const bridge = new SyncplaySessionBridge(ws, session.userId, names);
+      ws.on('message', (data) => bridge.handleBrowserMessage(data.toString('utf8')));
+      ws.on('close', () => bridge.leave());
+      ws.on('error', () => ws.terminate());
     });
-  });
-
-  wss.on('connection', (ws) => {
-    const bridge = new SyncplaySessionBridge(ws);
-    ws.on('message', (data) => bridge.handleBrowserMessage(data.toString('utf8')));
-    ws.on('close', () => bridge.close());
-    ws.on('error', () => ws.terminate());
   });
 }
