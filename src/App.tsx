@@ -81,8 +81,15 @@ export default function App() {
     deleteUser,
   } = useAccounts(notify);
 
-  const { route, isInitialCanonical, pushRoute, replaceRoute, goBackOr, consumePendingScroll } =
-    useRouter();
+  const {
+    route,
+    isInitialCanonical,
+    pushRoute,
+    replaceRoute,
+    goBackOr,
+    goUpTo,
+    consumePendingScroll,
+  } = useRouter();
 
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
@@ -299,7 +306,7 @@ export default function App() {
         if (confirmRequest) setConfirmRequest(null);
         else if (searchOpen) setSearchOpen(false);
         else if (releaseRequest) setReleaseRequest(null);
-        else if (watchingItem) pushRoute({ kind: 'title', itemId: watchingItem.id });
+        else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
         else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
       }
     };
@@ -313,6 +320,7 @@ export default function App() {
     selectedItem,
     pushRoute,
     goBackOr,
+    goUpTo,
   ]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
@@ -492,7 +500,7 @@ export default function App() {
                     { scrollTop: false }
                   )
                 }
-                onBackToDetail={() => pushRoute({ kind: 'title', itemId: watchingItem.id })}
+                onBackToDetail={() => goUpTo({ kind: 'title', itemId: watchingItem.id })}
                 onWatchProgress={library.recordWatchProgress}
                 onSaveProgress={library.saveWatchProgress}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
