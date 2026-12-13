@@ -31,7 +31,7 @@ interface FoundRelease {
 /** Asks every site for a title at the same time and keeps only what belongs to it. */
 export class ReleaseSearch {
   private readonly finished = new Map<string, { at: number; search: FinishedSearch }>();
-  private readonly results = new Map<string, { at: number; result: IndexerResult }>();
+  private readonly results = new Map<string, { at: number } & FoundRelease>();
 
   constructor(
     private readonly prowlarr: ProwlarrClient,
@@ -84,7 +84,9 @@ export class ReleaseSearch {
               const release = readRelease(result, await this.titles.parse(info.source, name), info);
               if (!release || (season !== null && !release.seasons.includes(season))) return;
               const known = found.get(release.id);
-              if (!known || known.release.seeders < release.seeders) found.set(release.id, { release, result });
+              if (known && known.release.seeders >= release.seeders) return;
+              found.set(release.id, { release, result });
+              this.results.set(release.id, { at: Date.now(), release, result });
             });
             update();
           })
@@ -98,11 +100,14 @@ export class ReleaseSearch {
       })
     );
 
-    const at = Date.now();
-    for (const { release, result } of found.values()) this.results.set(release.id, { at, result });
     const search: FinishedSearch = { ...state(true), info };
-    if (sites.every((s) => s.state === 'done')) this.finished.set(key, { at, search });
+    if (sites.every((s) => s.state === 'done')) this.finished.set(key, { at: Date.now(), search });
     return search;
+  }
+
+  /** A release that a recent search found. */
+  findRelease(releaseId: string): Release | undefined {
+    return this.results.get(releaseId)?.release;
   }
 
   /** The links stay on the server, because they contain the key of Prowlarr. */

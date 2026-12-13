@@ -28,8 +28,6 @@ interface DetailViewProps {
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onQuickDownload: (item: MediaItem) => void;
-  onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, season?: number) => void;
   onDeleteTitle: (item: MediaItem) => void;
@@ -50,8 +48,6 @@ export function DetailView({
   onWatchNow,
   onPlayMpv,
   onPlaySyncplay,
-  onQuickDownload,
-  onDownloadSeason,
   onDeleteSeason,
   onOpenReleases,
   onDeleteTitle,
@@ -119,7 +115,6 @@ export function DetailView({
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}
             onPlaySyncplay={onPlaySyncplay}
-            onQuickDownload={onQuickDownload}
             onOpenReleases={onOpenReleases}
             onDeleteTitle={onDeleteTitle}
             onFetchSubtitles={onFetchSubtitles}
@@ -141,7 +136,6 @@ export function DetailView({
             isAdmin={isAdmin}
             onSelectSeason={setChosenSeason}
             onWatchEpisode={onWatchNow}
-            onDownloadSeason={onDownloadSeason}
             onOpenReleases={onOpenReleases}
             onDeleteSeason={onDeleteSeason}
           />
@@ -162,7 +156,7 @@ export function DetailView({
                   item={rel}
                   onOpen={onOpenItem}
                   onQuickPlay={(it) => onWatchNow(it, it.resumeEpisode, it.resumeSeason)}
-                  onQuickDownload={isAdmin ? onQuickDownload : undefined}
+                  onDownload={isAdmin ? onOpenReleases : undefined}
                 />
               </div>
             ))}

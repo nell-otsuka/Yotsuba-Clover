@@ -53,7 +53,7 @@ interface WatchViewProps {
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   /** Saves the position in Jellyfin and shows what it saved. */
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
-  onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
   hasExternalPlayers: boolean;
   onLaunchExternalMpv: (
     item: MediaItem,
@@ -82,7 +82,7 @@ export function WatchView({
   onBackToDetail,
   onWatchProgress,
   onSaveProgress,
-  onDownloadSeason,
+  onOpenReleases,
   hasExternalPlayers,
   onLaunchExternalMpv,
   onLaunchExternalSyncplay,
@@ -893,7 +893,7 @@ export function WatchView({
             playingEpisode={epNum}
             onSelectBrowsingSeason={setBrowsingSeason}
             onSelectEpisode={selectEpisode}
-            onDownloadSeason={onDownloadSeason}
+            onOpenReleases={onOpenReleases}
             sync={sync}
             syncFileName={syncFileName}
           />

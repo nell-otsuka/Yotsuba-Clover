@@ -7,7 +7,8 @@ interface PosterCardProps {
   item: MediaItem;
   onOpen: (item: MediaItem) => void;
   onQuickPlay?: (item: MediaItem) => void;
-  onQuickDownload?: (item: MediaItem) => void;
+  /** Opens Pick Release. */
+  onDownload?: (item: MediaItem) => void;
   downloadLabel?: string;
 }
 
@@ -15,7 +16,7 @@ export function PosterCard({
   item,
   onOpen,
   onQuickPlay,
-  onQuickDownload,
+  onDownload,
   downloadLabel = 'Download',
 }: PosterCardProps) {
   const isReady = item.libraryStatus === 'ready';
@@ -64,11 +65,11 @@ export function PosterCard({
             >
               <Play className="ml-0.5 h-5 w-5 fill-current" />
             </button>
-          ) : !isReady && (!download || download.needsAttention) && onQuickDownload ? (
+          ) : !isReady && (!download || download.needsAttention) && onDownload ? (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onQuickDownload(item);
+                onDownload(item);
               }}
               title={downloadLabel}
               className="bg-accent text-accent-fg flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold shadow-xl transition-transform duration-200 hover:scale-105"

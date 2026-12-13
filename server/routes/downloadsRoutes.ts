@@ -3,7 +3,11 @@ import { isMovieFormat } from '../services/arrRequest.js';
 import { BazarrClient } from '../services/bazarrClient.js';
 import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
-import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
+import {
+  AlreadyRunningError,
+  DownloadManager,
+  sharesEpisodes,
+} from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import { KeptTitle, keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
@@ -118,45 +122,35 @@ export function createDownloadsRoutes({
       const target = readTarget(body);
       const season = readSeason(target, body.season);
       if (!target.tmdbId || season === undefined) throw new Error('Choose a title and a season');
+      if (!body.releaseId) throw new Error('Pick a release first');
+      const releaseId = String(body.releaseId);
+      const episodes = manager.episodesOf(releaseId, season);
 
+      // Downloads of other episodes of the same season keep going
       const { downloads } = await overview.read();
-      const running = downloads.find(
+      const others = downloads.filter(
         (d) =>
+          d.startedBy !== 'app' &&
           d.tmdbId === target.tmdbId &&
           isMovieFormat(d.format) === isMovieFormat(target.format) &&
           d.season === season &&
-          !['ready', 'nothing', 'failed'].includes(d.step)
+          !['ready', 'failed'].includes(d.step) &&
+          sharesEpisodes(listEpisodes(d), episodes)
       );
-      if (running) {
+      const isOwnRunning = manager.isRunning(target, season, episodes);
+      if (isOwnRunning || others.length > 0) {
         if (!body.replace) throw new AlreadyRunningError('This is already downloading');
-        if (running.startedBy === 'app') await manager.forget(target, season ?? undefined);
-        else await remover.clear(target, toRunning(running));
+        await manager.forget(target, season, episodes);
+        for (const other of others) await remover.clear(target, toRunning(other));
       }
-      await manager.start(target, season, {
-        pickedId: body.releaseId ? String(body.releaseId) : undefined,
-      });
+      await manager.start(target, season, releaseId);
     })
   );
 
   router.post(
     '/:id/retry',
     requireAdmin,
-    answer(({ params }) => manager.retry(String(params.id), { refuseCurrent: false }))
-  );
-
-  router.post(
-    '/:id/replace',
-    requireAdmin,
-    answer(async ({ params }) => {
-      const id = String(params.id);
-      if (isOwn(id)) {
-        await manager.retry(id, { refuseCurrent: true });
-        return;
-      }
-      const other = await findOther(id);
-      await remover.clear(other, toRunning(other));
-      await manager.start(other, other.season, { refusedIds: other.torrentHashes });
-    })
+    answer(({ params }) => manager.retry(String(params.id)))
   );
 
   router.post(
@@ -235,6 +229,11 @@ export function createDownloadsRoutes({
   );
 
   return router;
+}
+
+/** Null when it is not known, which counts as the whole season. */
+function listEpisodes({ episodes }: DownloadView): number[] | null {
+  return episodes.length > 0 ? episodes.map((e) => e.number) : null;
 }
 
 function toRunning({ season, torrentHashes }: DownloadView) {

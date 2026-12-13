@@ -23,7 +23,7 @@ interface HeroCarouselProps {
   onNext: () => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
-  onQuickDownload: (item: MediaItem) => void;
+  onDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
 }
 
@@ -36,7 +36,7 @@ export function HeroCarousel({
   onNext,
   onWatch,
   onOpen,
-  onQuickDownload,
+  onDownload,
   onOpenReleases,
 }: HeroCarouselProps) {
   const [hovered, setHovered] = useState(false);
@@ -165,7 +165,7 @@ export function HeroCarousel({
                   ) : isAdmin ? (
                     <>
                       <button
-                        onClick={() => onQuickDownload(slide)}
+                        onClick={() => onDownload(slide)}
                         className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
                       >
                         <Download className="h-4 w-4" />

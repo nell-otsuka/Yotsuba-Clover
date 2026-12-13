@@ -6,7 +6,6 @@ import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
-import { SeasonPickerModal } from './components/modals/SeasonPickerModal';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
@@ -44,7 +43,6 @@ import {
   routeToActiveTab,
   SettingsSectionId,
 } from './utils/routes';
-import { groupEpisodesBySeason } from './utils/seasons';
 
 const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
 const SettingsView = lazyView(() =>
@@ -89,7 +87,6 @@ export default function App() {
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
-  const [seasonPickerItem, setSeasonPickerItem] = useState<MediaItem | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -301,7 +298,6 @@ export default function App() {
       } else if (e.key === 'Escape') {
         if (confirmRequest) setConfirmRequest(null);
         else if (searchOpen) setSearchOpen(false);
-        else if (seasonPickerItem) setSeasonPickerItem(null);
         else if (releaseRequest) setReleaseRequest(null);
         else if (watchingItem) pushRoute({ kind: 'title', itemId: watchingItem.id });
         else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
@@ -312,7 +308,6 @@ export default function App() {
   }, [
     confirmRequest,
     searchOpen,
-    seasonPickerItem,
     releaseRequest,
     watchingItem,
     selectedItem,
@@ -374,18 +369,6 @@ export default function App() {
     return null;
   };
 
-  const startDownload = async (item: MediaItem) => {
-    if (isMovieFormat(item.format)) {
-      await downloads.start(item, null);
-      return;
-    }
-    const full = await loadSeasons(item);
-    if (!full) return;
-    const seasons = groupEpisodesBySeason(full.episodes);
-    if (seasons.length === 1) await downloads.start(full, seasons[0].seasonNum);
-    else setSeasonPickerItem(full);
-  };
-
   const openReleases = async (item: MediaItem, season?: number) => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
     if (full) setReleaseRequest({ item: full, season });
@@ -397,15 +380,12 @@ export default function App() {
   const downloadActions = isAdmin
     ? {
         onRetry: downloads.retry,
-        onTryAnotherRelease: downloads.tryAnotherRelease,
         onPickRelease: (d: Download) => void openReleases(findItem(d), d.season ?? undefined),
         onSearchSubtitles: downloads.searchSubtitles,
         onCancel: downloads.cancel,
         onDismiss: downloads.dismiss,
       }
     : undefined;
-
-  const downloadSeason = (item: MediaItem, season: number) => void downloads.start(item, season);
 
   const askDeleteTitle = (item: MediaItem) =>
     setConfirmRequest(deleteTitleRequest(item, () => library.deleteTitle(item)));
@@ -515,7 +495,7 @@ export default function App() {
                 onBackToDetail={() => pushRoute({ kind: 'title', itemId: watchingItem.id })}
                 onWatchProgress={library.recordWatchProgress}
                 onSaveProgress={library.saveWatchProgress}
-                onDownloadSeason={downloadSeason}
+                onOpenReleases={(it, season) => void openReleases(it, season)}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}
                 onLaunchExternalSyncplay={external.launchSyncplay}
@@ -538,8 +518,6 @@ export default function App() {
                 hasExternalPlayers={Boolean(external.players)}
                 onPlayMpv={external.launchMpv}
                 onPlaySyncplay={external.launchSyncplay}
-                onQuickDownload={(it) => void startDownload(it)}
-                onDownloadSeason={downloadSeason}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 onDeleteTitle={askDeleteTitle}
@@ -561,7 +539,7 @@ export default function App() {
                 schedule={library.schedule}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onQuickDownload={(it) => void startDownload(it)}
+                onDownload={(it) => void openReleases(it)}
                 onOpenReleases={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
@@ -575,7 +553,7 @@ export default function App() {
                 downloads={downloads.downloads}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onQuickDownload={(it) => void startDownload(it)}
+                onDownload={(it) => void openReleases(it)}
               />
             ) : route.kind === 'downloads' && canViewAdmin ? (
               <DownloadsView
@@ -661,14 +639,6 @@ export default function App() {
         items={items}
         onClose={() => setSearchOpen(false)}
         onOpenItem={openItem}
-      />
-
-      <SeasonPickerModal
-        item={seasonPickerItem}
-        onClose={() => setSeasonPickerItem(null)}
-        onDownload={(item, seasons) => {
-          for (const season of seasons) void downloads.start(item, season);
-        }}
       />
 
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />

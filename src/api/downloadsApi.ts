@@ -18,7 +18,7 @@ const post = <T = { ok: boolean }>(path: string, body?: object) =>
     body: body && JSON.stringify(body),
   });
 
-const actOn = (id: string, action: 'retry' | 'replace' | 'cancel' | 'subtitles') =>
+const actOn = (id: string, action: 'retry' | 'cancel' | 'subtitles') =>
   post(`/api/downloads/${encodeURIComponent(id)}/${action}`);
 
 export const downloadsApi = {
@@ -64,11 +64,10 @@ export const downloadsApi = {
   start: (
     item: Target,
     season: number | null,
-    options: { releaseId?: string; replace?: boolean } = {}
+    options: { releaseId: string; replace?: boolean }
   ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
 
   retry: (id: string) => actOn(id, 'retry'),
-  tryAnotherRelease: (id: string) => actOn(id, 'replace'),
   cancel: (id: string) => actOn(id, 'cancel'),
   searchSubtitles: (id: string) => actOn(id, 'subtitles'),
 
