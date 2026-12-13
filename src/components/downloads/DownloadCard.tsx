@@ -149,12 +149,6 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
         {expanded && release && (
           <div id={detailsId} className="mt-2.5 flex flex-col gap-3 border-t border-white/[0.07] pt-3">
-            {download.choice && (
-              <p className="text-xs text-zinc-300">
-                <span className="text-zinc-500">Chosen for </span>
-                {download.choice}
-              </p>
-            )}
             <p className="break-all font-mono text-[11px] text-zinc-400">
               {release.title}
               {releaseCount > 1 && ` + ${releaseCount - 1} more`}

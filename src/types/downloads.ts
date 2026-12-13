@@ -7,7 +7,6 @@ export type DownloadStep =
   | 'downloading'
   | 'importing'
   | 'ready'
-  | 'nothing'
   | 'failed';
 
 export interface DownloadEpisode {
@@ -30,7 +29,6 @@ export interface Download {
   elapsedSeconds?: number;
   detail?: string;
   reason?: string;
-  choice?: string;
   note?: string;
   isStuck: boolean;
   release?: { title: string; resolution: number | null; source: string | null; group: string | null };
@@ -95,7 +93,8 @@ export interface Release {
 
 export interface ReleaseSearchState {
   releases: Release[];
-  recommendedId: string | null;
+  /** Releases fit to be the Best choice, best first. */
+  choiceIds: string[];
   /** False when the original language is English anyway. */
   needsSubtitles: boolean;
   sites: { name: string; state: 'searching' | 'done' | 'failed' }[];

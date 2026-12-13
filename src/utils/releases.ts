@@ -42,6 +42,10 @@ export function filterReleases(releases: Release[], filters: ReleaseFilters): Re
 }
 
 /** Keeps rows where they are while more are coming in, so that nothing moves under the pointer. */
+export function holdsEpisode({ episodes }: Release, episode: number): boolean {
+  return episodes === null || episodes.includes(episode);
+}
+
 export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
   const byId = new Map(releases.map((r) => [r.id, r]));
   const known = new Set(shownIds);

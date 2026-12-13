@@ -4,6 +4,7 @@ import {
   describeLanguage,
   describeQuality,
   filterReleases,
+  holdsEpisode,
   keepOrder,
   listProblems,
   NO_FILTERS,
@@ -15,6 +16,14 @@ const episode = createRelease({ id: 'episode', episodes: [3], needsGB: 1, seeder
 const foreign = createRelease({ id: 'foreign', subtitles: 'other', needsGB: 30, resolution: 2160 });
 const releases = [season, episode, foreign];
 const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+describe('holdsEpisode', () => {
+  it('finds the episode in a single release or a whole season', () => {
+    expect(holdsEpisode(episode, 3)).toBe(true);
+    expect(holdsEpisode(episode, 4)).toBe(false);
+    expect(holdsEpisode(season, 4)).toBe(true);
+  });
+});
 
 describe('filterReleases', () => {
   it('keeps the order of the server unless another one is chosen', () => {

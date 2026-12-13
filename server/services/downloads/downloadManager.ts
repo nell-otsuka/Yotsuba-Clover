@@ -7,17 +7,7 @@ import { DownloadRemover } from '../downloadRemover.js';
 import { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
 import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
 import { LibraryImporter } from './libraryImporter.js';
-import { explainNothing, joinSentences, listEpisodes } from './downloadReasons.js';
-import { hasAired } from './releaseReader.js';
-import {
-  DISK_RESERVE_GB,
-  explainChoice,
-  formatGB,
-  isAutomatic,
-  RankedRelease,
-  Ranking,
-  rankReleases,
-} from './releaseRanking.js';
+import { DISK_RESERVE_GB, formatGB, RankedRelease, Ranking, rankReleases } from './releaseRanking.js';
 import { ReleaseSearch, SearchState } from './releaseSearch.js';
 import { SubtitleFollower } from './subtitleFollower.js';
 import { matchFiles } from './torrentFiles.js';
@@ -29,16 +19,19 @@ const TEMPORARY_SERIES_MS = 10 * 60_000;
 const READY_SHOWN_MS = 10 * 60_000;
 const RESULT_SHOWN_MS = 14 * 24 * 60 * 60_000;
 /** Torrents that are opened to look for the right files before giving up. */
-const MAX_INSPECTIONS = 40;
-const MAX_REFUSALS = 8;
 
+const NOT_LISTED = 'This release is no longer listed. Open Pick Release again.';
 const RUNNING_STEPS: DownloadStep[] = ['searching', 'checking', 'waiting', 'downloading', 'importing'];
 const BROKEN_STATES = ['error', 'missingFiles'];
 /** The files are complete, but not in their final place yet. */
 const UNSETTLED_STATE = /^(?:moving|checking|allocating)/i;
 
 export class AlreadyRunningError extends Error {}
-class NothingFoundError extends Error {}
+
+/** Null stands for every episode of the season. */
+export function sharesEpisodes(a: number[] | null, b: number[] | null): boolean {
+  return a === null || b === null || a.some((n) => b.includes(n));
+}
 
 export interface LivePart {
   torrent: QbitTorrentDto;
@@ -83,10 +76,9 @@ export class DownloadManager {
   /** Continues what was running before a restart. */
   resume(): void {
     for (const record of this.list()) {
-      if (record.step === 'searching' || record.step === 'checking') {
+      if (record.step === 'checking') {
         if (record.parts.length > 0) this.setStep(record, 'waiting');
-        else if (record.pickedId) this.setStep(record, 'failed', 'The server restarted too early');
-        else this.run(record);
+        else this.setStep(record, 'failed', 'The server restarted too early');
       } else if (record.step === 'importing') this.setStep(record, 'downloading');
       else if (record.subtitles === 'searching') this.followSubtitles(record);
     }
@@ -146,67 +138,59 @@ export class DownloadManager {
     return ranked(state, info);
   }
 
-  findRunning(target: DownloadTarget, season: number | null): DownloadRecord | undefined {
-    return this.list().find(
-      (r) => isSameTitle(r.target, target) && r.season === season && RUNNING_STEPS.includes(r.step)
+  /** Which episodes of the season a release from a recent search holds, null for all of them. */
+  episodesOf(releaseId: string, season: number | null): number[] | null {
+    const release = this.deps.search.findRelease(releaseId);
+    if (!release) throw new Error(NOT_LISTED);
+    return season === null ? null : release.episodes;
+  }
+
+  /** Whether some of these episodes are downloading already. */
+  isRunning(target: DownloadTarget, season: number | null, episodes: number[] | null): boolean {
+    return this.list().some(
+      (r) => this.isSameSeason(r, target, season, episodes) && RUNNING_STEPS.includes(r.step)
     );
   }
 
-  async start(
-    target: DownloadTarget,
-    season: number | null,
-    opts: { pickedId?: string; refusedIds?: string[] } = {}
-  ): Promise<void> {
-    if (this.findRunning(target, season)) {
+  /** Downloads the release the admin picked in Pick Release. Other episodes of the season keep going. */
+  async start(target: DownloadTarget, season: number | null, pickedId: string): Promise<void> {
+    const episodes = this.episodesOf(pickedId, season);
+    if (this.isRunning(target, season, episodes)) {
       throw new AlreadyRunningError('This is already downloading');
     }
-    for (const old of this.list()) {
-      if (!isSameTitle(old.target, target) || old.season !== season) continue;
-      await this.dropTorrents(old);
-      this.drop(old);
-    }
+    await this.forget(target, season, episodes);
     const now = Date.now();
     const record: DownloadRecord = {
       id: randomUUID(),
       target,
       season,
-      step: opts.pickedId ? 'checking' : 'searching',
+      step: 'checking',
       startedAt: now,
       changedAt: now,
-      pickedId: opts.pickedId,
+      pickedId,
+      episodes,
       parts: [],
-      refusedIds: opts.refusedIds ?? [],
     };
     this.deps.store.records.set(record.id, record);
     this.deps.store.save();
     this.run(record);
   }
 
-  /** Searches again. With `refuseCurrent`, the same release is not chosen twice. */
-  async retry(id: string, { refuseCurrent }: { refuseCurrent: boolean }): Promise<void> {
+  /** Downloads the same release again, or only adds it to the library when that is what failed. */
+  async retry(id: string): Promise<void> {
     const record = this.getRecord(id);
     if (record.step === 'importing') throw new Error('It is being added to the library right now');
     const isDownloaded =
       record.parts.length > 0 &&
       record.parts.every((p) => p.imported || this.live.get(p.hash)?.torrent.progress === 1);
-    if (record.step === 'failed' && isDownloaded && !refuseCurrent) {
+    if (record.step === 'failed' && isDownloaded) {
       // Only the last step went wrong, so there is nothing to download again
       this.setStep(record, 'downloading');
       return;
     }
-    const refusedIds = refuseCurrent
-      ? [...record.refusedIds, ...record.parts.map((p) => p.release.id)]
-      : [];
     await this.dropTorrents(record);
-    Object.assign(record, {
-      startedAt: Date.now(),
-      pickedId: undefined,
-      choice: undefined,
-      note: undefined,
-      subtitles: undefined,
-      refusedIds,
-    });
-    this.setStep(record, 'searching');
+    Object.assign(record, { startedAt: Date.now(), note: undefined, subtitles: undefined });
+    this.setStep(record, 'checking');
     this.run(record);
   }
 
@@ -239,14 +223,31 @@ export class DownloadManager {
     this.drop(record);
   }
 
-  /** Ends everything that belongs to a title or a season, before its files are deleted. */
-  async forget(target: DownloadTarget, season?: number): Promise<void> {
+  /** Ends everything that belongs to a title, a season or some of its episodes. */
+  async forget(
+    target: DownloadTarget,
+    season?: number | null,
+    episodes: number[] | null = null
+  ): Promise<void> {
     for (const record of this.list()) {
       if (!isSameTitle(record.target, target)) continue;
-      if (season !== undefined && record.season !== season) continue;
+      if (season !== undefined && !this.isSameSeason(record, target, season, episodes)) continue;
       await this.dropTorrents(record);
       this.drop(record);
     }
+  }
+
+  private isSameSeason(
+    record: DownloadRecord,
+    target: DownloadTarget,
+    season: number | null,
+    episodes: number[] | null
+  ): boolean {
+    return (
+      isSameTitle(record.target, target) &&
+      record.season === season &&
+      sharesEpisodes(record.episodes, episodes)
+    );
   }
 
   searchSubtitles(id: string): void {
@@ -260,11 +261,7 @@ export class DownloadManager {
   }
 
   private run(record: DownloadRecord): void {
-    this.perform(record, (signal) =>
-      record.pickedId
-        ? this.downloadPicked(record, record.pickedId, signal)
-        : this.downloadBest(record, signal)
-    );
+    this.perform(record, (signal) => this.downloadPicked(record, record.pickedId, signal));
   }
 
   private perform(record: DownloadRecord, work: (signal: AbortSignal) => Promise<void>): void {
@@ -273,7 +270,7 @@ export class DownloadManager {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const reason = err instanceof Error ? err.message : 'Something went wrong';
-        this.setStep(record, err instanceof NothingFoundError ? 'nothing' : 'failed', reason);
+        this.setStep(record, 'failed', reason);
       })
       .finally(() => {
         if (this.tasks.get(record.id)?.controller === controller) this.tasks.delete(record.id);
@@ -291,7 +288,7 @@ export class DownloadManager {
     const { info, ...state } = await this.deps.search.search(target, season, { signal });
     const ranking = this.rank(state, info, season, await this.deps.getMinSeeders());
     const release = ranking.releases.find((r) => r.id === releaseId);
-    if (!release) throw new Error('This release is no longer listed. Open Pick Release again.');
+    if (!release) throw new Error(NOT_LISTED);
 
     record.arrId = info.arrId;
     const wanted = new Set(
@@ -300,56 +297,6 @@ export class DownloadManager {
     const taken = await this.take(record, release, info, wanted, signal);
     if ('refusal' in taken) throw new Error(taken.refusal);
     await this.followUpcoming(record, info);
-    this.setStep(record, 'waiting');
-  }
-
-  private async downloadBest(record: DownloadRecord, signal: AbortSignal): Promise<void> {
-    const { target, season } = record;
-    const { info, ...state } = await this.deps.search.search(target, season, { signal });
-    const ranking = this.rank(state, info, season, await this.deps.getMinSeeders());
-    record.arrId = info.arrId;
-    this.setStep(record, 'checking');
-
-    const missing = findMissing(info, season);
-    if (season !== null && missing.size === 0) {
-      const follows = await this.followUpcoming(record, info);
-      throw new NothingFoundError(
-        follows
-          ? 'No episode has aired yet. New episodes will download by themselves.'
-          : 'This season has no episodes yet.'
-      );
-    }
-
-    const refusals: string[] = [];
-    let inspections = 0;
-    for (const release of ranking.releases) {
-      if (!isAutomatic(release) || record.refusedIds.includes(release.id)) continue;
-      if (!holdsMissing(release, info, season, missing)) continue;
-      if (refusals.length >= MAX_REFUSALS || inspections >= MAX_INSPECTIONS) break;
-
-      inspections += 1;
-      const taken = await this.take(record, release, info, missing, signal);
-      if ('refusal' in taken) {
-        refusals.push(taken.refusal);
-        record.refusedIds.push(release.id);
-        continue;
-      }
-      record.choice ??= explainChoice(release, info.originalEnglish);
-      taken.part.files.flatMap((f) => f.episodeIds).forEach((id) => missing.delete(id));
-      if (missing.size === 0) break;
-    }
-
-    const follows = await this.followUpcoming(record, info);
-    if (record.parts.length === 0) {
-      const reason = explainNothing({ sites: state.sites, releases: ranking.releases, refusals });
-      throw new NothingFoundError(
-        joinSentences(reason, follows && 'New episodes will download by themselves.')
-      );
-    }
-    if (missing.size > 0) {
-      const numbers = info.episodes.filter((e) => missing.has(e.id)).map((e) => e.episodeNumber);
-      record.note = joinSentences(record.note, `Nothing was found for ${listEpisodes(numbers)}.`);
-    }
     this.setStep(record, 'waiting');
   }
 
@@ -637,23 +584,4 @@ function isSameTitle(a: DownloadTarget, b: DownloadTarget): boolean {
 
 function bytesOf(files: { sizeBytes: number }[]): number {
   return files.reduce((sum, f) => sum + f.sizeBytes, 0);
-}
-
-/** Aired episodes without a file, or all aired ones when the season is complete already. */
-function findMissing(info: TitleInfo, season: number | null): Set<number> {
-  const aired = info.episodes.filter((e) => e.seasonNumber === season && hasAired(e));
-  const missing = aired.filter((e) => !e.hasFile);
-  return new Set((missing.length > 0 ? missing : aired).map((e) => e.id));
-}
-
-function holdsMissing(
-  { episodes }: RankedRelease,
-  info: TitleInfo,
-  season: number | null,
-  missing: Set<number>
-): boolean {
-  if (episodes === null) return true;
-  return info.episodes.some(
-    (e) => e.seasonNumber === season && missing.has(e.id) && episodes.includes(e.episodeNumber)
-  );
 }

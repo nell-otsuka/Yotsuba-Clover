@@ -1,22 +1,22 @@
-import { Download, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
-import { formatGB } from '../../utils/downloads';
-import { describeContent, describeLanguage, describeQuality, listProblems } from '../../utils/releases';
+import { ReleaseRow } from './ReleaseRow';
 
 interface RecommendedReleaseProps {
   release: Release | undefined;
   isSearching: boolean;
+  season: number | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
   onPick: (release: Release) => void;
 }
 
-/** The height never changes, so that the list below stays in place when the search ends. */
-const BOX = 'flex h-[104px] shrink-0 rounded-xl border px-4 py-3';
+/** Placeholders keep about the height of a card, so the list below moves little when the search ends. */
+const BOX = 'flex h-[124px] shrink-0 rounded-xl border px-4 py-3';
 
 export function RecommendedRelease({
   release,
   isSearching,
+  season,
   needsSubtitles,
   isDownloading,
   onPick,
@@ -44,42 +44,14 @@ export function RecommendedRelease({
     );
   }
 
-  const facts = [
-    describeQuality(release),
-    release.source,
-    describeContent(release),
-    ...describeLanguage(release, needsSubtitles),
-    ...listProblems(release),
-  ];
-  const numbers = [
-    formatGB(release.needsGB),
-    `${release.seeders} seeders`,
-    release.group,
-    release.indexer,
-  ];
-
   return (
-    <div className={`${BOX} items-center gap-3 border-white/25 bg-white/[0.07]`}>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
-          <Sparkles className="h-3 w-3" />
-          Best choice
-        </div>
-        <div className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-zinc-100">
-          {facts.filter(Boolean).join(' · ')}
-        </div>
-        <div className="mt-1 truncate text-[11px] tabular-nums text-zinc-400">
-          {numbers.filter(Boolean).join(' · ')}
-        </div>
-      </div>
-      <button
-        onClick={() => onPick(release)}
-        disabled={isDownloading}
-        className="bg-accent text-accent-fg inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-40"
-      >
-        <Download className="h-3.5 w-3.5" />
-        {isDownloading ? 'Downloading' : 'Download'}
-      </button>
-    </div>
+    <ReleaseRow
+      release={release}
+      season={season}
+      needsSubtitles={needsSubtitles}
+      isDownloading={isDownloading}
+      isBest
+      onPick={onPick}
+    />
   );
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EpisodeItem } from '../../types';
-import { findNextSeason, getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../seasons';
+import {
+  findNextSeason,
+  getAdjacentDownloadedEpisodes,
+  groupEpisodesBySeason,
+  listAiredEpisodes,
+  pickStartEpisode,
+} from '../seasons';
 
 const mockEpisodes: EpisodeItem[] = [
   { season: 1, number: 1, title: 'S1E1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: true },
@@ -8,6 +14,37 @@ const mockEpisodes: EpisodeItem[] = [
   { season: 2, number: 1, title: 'S2E1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
   { season: 3, number: 1, title: 'S3E1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: false, watched: false },
 ];
+
+describe('airing seasons', () => {
+  const airing = (dates: string[], downloaded: number[] = []) =>
+    groupEpisodesBySeason(
+      dates.map((airDate, i) => ({
+        ...mockEpisodes[3],
+        number: i + 1,
+        airDate,
+        downloaded: downloaded.includes(i + 1),
+      }))
+    )[0];
+
+  it('lists only the episodes that are out', () => {
+    const aired = listAiredEpisodes(airing(['2026-10-01', '2026-12-13', '2026-12-20', '']), '2026-12-13');
+    expect(aired?.map((e) => e.number)).toEqual([1, 2]);
+  });
+
+  it('says nothing about a season that is out completely', () => {
+    expect(listAiredEpisodes(airing(['2020-01-01', '2020-01-08']), '2026-12-13')).toBeNull();
+    expect(listAiredEpisodes(airing(['', ''], [1, 2]), '2026-12-13')).toBeNull();
+  });
+
+  it('starts with the first episode neither downloaded nor downloading, or the latest one', () => {
+    const group = airing(['2026-10-01', '2026-10-08', '2026-10-15', '2027-01-01'], [1]);
+    const aired = listAiredEpisodes(group, '2026-12-13')!;
+    expect(pickStartEpisode(aired, () => false)).toBe(2);
+    expect(pickStartEpisode(aired, (n) => n === 2)).toBe(3);
+    const done = airing(['2026-10-01', '2026-10-08', '2027-01-01'], [1, 2]);
+    expect(pickStartEpisode(listAiredEpisodes(done, '2026-12-13')!, () => false)).toBe(2);
+  });
+});
 
 describe('season utilities', () => {
   it('groups episodes by season with accurate installed counts', () => {

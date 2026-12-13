@@ -4,12 +4,13 @@ import {
   attachDownloads,
   describeNumbers,
   describeStep,
-  findSeasonDownload,
+  isEpisodeDownloading,
   formatAgo,
   formatDuration,
   formatEpisodes,
   isOpen,
   listRecentAdditions,
+  listSeasonDownloads,
   needsAttention,
   summarizeDownloads,
 } from '../downloads';
@@ -44,12 +45,20 @@ describe('addDownloadingTitles', () => {
   });
 });
 
-describe('findSeasonDownload', () => {
-  it('prefers the running download over an old result', () => {
+describe('listSeasonDownloads', () => {
+  it('lists every running download of the season', () => {
     const old = createDownload({ id: 'old', step: 'failed' });
-    const running = createDownload({ id: 'new' });
-    expect(findSeasonDownload([old, running], 1)).toBe(running);
-    expect(findSeasonDownload([old, running], 2)).toBeUndefined();
+    const first = createDownload({ id: 'first', episodes: [{ number: 1 }] });
+    const second = createDownload({ id: 'second', episodes: [{ number: 2 }] });
+    expect(listSeasonDownloads([old, first, second], 1)).toEqual([first, second]);
+    expect(listSeasonDownloads([old, first], 2)).toEqual([]);
+  });
+
+  it('knows which episodes are downloading', () => {
+    const running = [createDownload({ episodes: [{ number: 2 }] })];
+    expect(isEpisodeDownloading(running, 2)).toBe(true);
+    expect(isEpisodeDownloading(running, 3)).toBe(false);
+    expect(isEpisodeDownloading([createDownload({ episodes: [] })], 3)).toBe(true);
   });
 });
 
@@ -70,8 +79,8 @@ describe('summarizeDownloads', () => {
   });
 
   it('shows problems only when nothing is running', () => {
-    const problem = createDownload({ step: 'nothing' });
-    expect(summarizeDownloads([problem])).toEqual({ label: 'Nothing found', needsAttention: true });
+    const problem = createDownload({ step: 'failed' });
+    expect(summarizeDownloads([problem])).toEqual({ label: 'Failed', needsAttention: true });
     expect(summarizeDownloads([problem, createDownload({ season: 2 })])?.needsAttention).toBe(false);
   });
 

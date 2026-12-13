@@ -4,10 +4,20 @@ import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
 import { Download, MediaItem, Release } from '../../types';
-import { findSeasonDownload, formatGB, isRunning, isSameTitle } from '../../utils/downloads';
+import {
+  formatGB,
+  isEpisodeDownloading,
+  isSameTitle,
+  listSeasonDownloads,
+} from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
-import { filterReleases, NO_FILTERS } from '../../utils/releases';
-import { findNextSeason, groupEpisodesBySeason } from '../../utils/seasons';
+import { filterReleases, holdsEpisode, NO_FILTERS } from '../../utils/releases';
+import {
+  findNextSeason,
+  groupEpisodesBySeason,
+  listAiredEpisodes,
+  pickStartEpisode,
+} from '../../utils/seasons';
 import { RecommendedRelease } from '../releases/RecommendedRelease';
 import { ReleaseFilterBar } from '../releases/ReleaseFilterBar';
 import { ReleaseRow } from '../releases/ReleaseRow';
@@ -64,17 +74,30 @@ function ReleasePicker({
       ? null
       : (requestedSeason ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1)
   );
+  const [chosenEpisode, setChosenEpisode] = useState<number | null>(null);
   const [filters, setFilters] = useState(NO_FILTERS);
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(item, season);
   useDialogFocus(dialogRef, !closing);
 
-  const running = findSeasonDownload(
+  const running = listSeasonDownloads(
     downloads.filter((d) => isSameTitle(d, item)),
     season
   );
-  const runningIds = running && isRunning(running) ? running.torrentHashes : [];
+  const runningIds = running.flatMap((d) => d.torrentHashes);
+
+  // A season that is still airing is picked one aired episode at a time
+  const group = seasons.find((s) => s.seasonNum === season);
+  const aired = group ? listAiredEpisodes(group, new Date().toISOString().slice(0, 10)) : null;
+  const episodes = aired && aired.length > 0 ? aired : null;
+  const episode = episodes
+    ? episodes.some((e) => e.number === chosenEpisode)
+      ? chosenEpisode
+      : (pickStartEpisode(episodes, (n) => isEpisodeDownloading(running, n)) ?? null)
+    : null;
+  const shown = episode === null ? releases : releases.filter((r) => holdsEpisode(r, episode));
+  const bestId = search.choiceIds.find((id) => shown.some((r) => r.id === id));
   // Sorting waits for the end of the search, so that no row moves under the pointer
-  const rows = filterReleases(releases, isSearching ? { ...filters, sort: 'best' } : filters);
+  const rows = filterReleases(shown, isSearching ? { ...filters, sort: 'best' } : filters);
   const pick = (release: Release) => onPick(item, season, release);
 
   return (
@@ -116,7 +139,21 @@ function ReleasePicker({
               value: String(s.seasonNum),
               label: `Season ${s.seasonNum}`,
             }))}
-            onChange={(value) => setSeason(Number(value))}
+            onChange={(value) => {
+              setSeason(Number(value));
+              setChosenEpisode(null);
+            }}
+          />
+        )}
+        {episodes && episode !== null && (
+          <SelectMenu
+            ariaLabel="Episode"
+            value={String(episode)}
+            options={episodes.map((e) => ({
+              value: String(e.number),
+              label: `Episode ${e.number}`,
+            }))}
+            onChange={(value) => setChosenEpisode(Number(value))}
           />
         )}
         <button
@@ -146,12 +183,13 @@ function ReleasePicker({
           )}
         </div>
 
-        {!error && (isSearching || releases.length > 0) && (
+        {!error && (isSearching || shown.length > 0) && (
           <RecommendedRelease
-            release={releases.find((r) => r.id === search.recommendedId)}
+            release={shown.find((r) => r.id === bestId)}
             isSearching={isSearching}
+            season={season}
             needsSubtitles={needsSubtitles}
-            isDownloading={runningIds.includes(search.recommendedId ?? '')}
+            isDownloading={runningIds.includes(bestId ?? '')}
             onPick={pick}
           />
         )}
@@ -166,7 +204,7 @@ function ReleasePicker({
 
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 sm:px-5">
         <p role="status" className="sr-only">
-          {isSearching ? 'Searching' : `${releases.length} releases found`}
+          {isSearching ? 'Searching' : `${shown.length} releases found`}
         </p>
         {error ? (
           <p role="alert" className="py-10 text-center text-sm text-amber-200">
@@ -175,17 +213,18 @@ function ReleasePicker({
         ) : rows.length > 0 ? (
           <ul className="flex flex-col gap-2" aria-label="Releases">
             {rows.map((release) => (
-              <ReleaseRow
-                key={release.id}
-                release={release}
-                season={season}
-                needsSubtitles={needsSubtitles}
-                isDownloading={runningIds.includes(release.id)}
-                onPick={pick}
-              />
+              <li key={release.id}>
+                <ReleaseRow
+                  release={release}
+                  season={season}
+                  needsSubtitles={needsSubtitles}
+                  isDownloading={runningIds.includes(release.id)}
+                  onPick={pick}
+                />
+              </li>
             ))}
           </ul>
-        ) : isSearching ? null : releases.length > 0 ? (
+        ) : isSearching ? null : shown.length > 0 ? (
           <div className="flex flex-col items-center gap-3 py-10">
             <p className="text-sm text-zinc-300">No release matches these filters</p>
             <button
@@ -197,7 +236,12 @@ function ReleasePicker({
           </div>
         ) : (
           <p className="py-10 text-center text-sm text-zinc-300">
-            No release found for {season === null ? 'this movie' : `Season ${season}`}
+            No release found for{' '}
+            {season === null
+              ? 'this movie'
+              : episode === null
+                ? `Season ${season}`
+                : `Episode ${episode}`}
           </p>
         )}
       </div>

@@ -26,7 +26,6 @@ interface DetailActionBarProps {
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onQuickDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
@@ -42,7 +41,6 @@ export function DetailActionBar({
   onWatchNow,
   onPlayMpv,
   onPlaySyncplay,
-  onQuickDownload,
   onOpenReleases,
   onDeleteTitle,
   onFetchSubtitles,
@@ -161,19 +159,11 @@ export function DetailActionBar({
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <button
-        onClick={() => onQuickDownload(item)}
+        onClick={() => onOpenReleases(item)}
         className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
       >
         <Download className="h-4 w-4" />
         Download
-      </button>
-
-      <button
-        onClick={() => onOpenReleases(item)}
-        className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200"
-      >
-        <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
-        Pick Release
       </button>
       <button
         onClick={() => onToggleInCatalog(item)}

@@ -8,7 +8,7 @@ import { AlreadyRunningError, DownloadManager } from '../services/downloads/down
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { Release } from '../services/downloads/releaseReader.js';
 import { DownloadStore } from '../store/downloadStore.js';
-import { createEpisodes, createInfo, createRelease } from './helpers/downloads.js';
+import { createInfo, createRelease } from './helpers/downloads.js';
 
 // The real disk of the computer that runs the tests must not decide which release fits
 vi.mock('../utils/diskSpace.js', () => ({
@@ -59,7 +59,11 @@ describe('DownloadManager', () => {
     const deps = {
       store: new DownloadStore(dir),
       titles,
-      search: { search, findResult: (id: string) => ({ infoHash: id }) },
+      search: {
+        search,
+        findRelease: (id: string) => releases.find((r) => r.id === id),
+        findResult: (id: string) => ({ infoHash: id }),
+      },
       inspector: {
         inspect: async (result: { infoHash: string }, opts: unknown) => {
           await inspect(result, opts);
@@ -132,10 +136,9 @@ describe('DownloadManager', () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it('goes from the search to the library, one step after the other', async () => {
-    await manager.start(target, 1);
-    expect(record().step).toBe('searching');
+    await manager.start(target, 1, 'good');
+    expect(record().step).toBe('checking');
     await reach('waiting');
-    expect(record().choice).toBe('1080p, Blu-ray, original audio, English subtitles, 10 seeders');
 
     Object.assign(torrents.get('good')!, { progress: 0.5, dlspeed: 2 * MB });
     await look();
@@ -150,96 +153,84 @@ describe('DownloadManager', () => {
 
   it('downloads exactly the release that was picked, whatever its quality', async () => {
     releases.push(createRelease({ id: 'second', resolution: 720, subtitles: 'other' }));
-    await manager.start(target, 1, { pickedId: 'second' });
+    await manager.start(target, 1, 'second');
     await reach('waiting');
     expect([...torrents.keys()]).toEqual(['second']);
-  });
-
-  it('opens the next release when the first one holds another season', async () => {
-    releases = [createRelease({ id: 'wrong', seeders: 20 }), createRelease({ id: 'good' })];
-    contents.wrong = season2;
-    await manager.start(target, 1);
-    await reach('waiting');
-    expect([...torrents.keys()]).toEqual(['good']);
   });
 
   it('says why a picked release was refused', async () => {
     releases = [createRelease({ id: 'wrong' })];
     contents.wrong = season2;
-    await manager.start(target, 1, { pickedId: 'wrong' });
+    await manager.start(target, 1, 'wrong');
     await reach('failed');
     expect(record().reason).toBe('This release contains Season 2, not Season 1');
     expect(torrents.size).toBe(0);
   });
 
-  it('puts a season together from single episodes and names what is missing', async () => {
-    releases = [1, 2].map((n) => createRelease({ id: `e${n}`, episodes: [n] }));
-    contents = { e1: [season1[0]], e2: [season1[1]] };
-    await manager.start(target, 1);
-    await reach('waiting');
-    expect(record().parts).toHaveLength(2);
-    expect(record().note).toBe('Nothing was found for episode 3.');
-  });
-
-  it('explains when nothing was found', async () => {
-    releases = [createRelease({ resolution: 720 })];
-    await manager.start(target, 1);
-    await reach('nothing');
-    expect(record().reason).toBe('1 release was found, but none fits: 1 not 1080p.');
-  });
-
-  it('waits for a season that has not aired', async () => {
-    info = createInfo({ episodes: createEpisodes([3], { airDateUtc: '2999-01-01T00:00:00Z' }) });
-    followUpcoming.mockResolvedValue(true);
-    await manager.start(target, 1);
-    await reach('nothing');
-    expect(record().reason).toBe(
-      'No episode has aired yet. New episodes will download by themselves.'
-    );
-  });
-
   it('does not blame the releases when qBittorrent is off', async () => {
     inspect.mockRejectedValue(new UnreachableError('qBittorrent does not answer'));
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await reach('failed');
     expect(record().reason).toBe('qBittorrent does not answer');
-    expect(record().refusedIds).toEqual([]);
   });
 
   it('keeps a failed import and tries only that part again', async () => {
     importFiles.mockRejectedValueOnce(new Error('Sonarr does not answer'));
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await reach('waiting');
     await finish('good');
     await reach('failed');
     expect(torrents.has('good')).toBe(true);
 
-    await manager.retry(record().id, { refuseCurrent: false });
+    await manager.retry(record().id);
     await look();
     await reach('ready');
     expect(inspect).toHaveBeenCalledTimes(1);
   });
 
-  it('takes another release when asked to', async () => {
-    releases.push(createRelease({ id: 'second', seeders: 5 }));
-    await manager.start(target, 1);
+  it('downloads the same release again on retry', async () => {
+    releases.push(createRelease({ id: 'second', seeders: 500 }));
+    await manager.start(target, 1, 'good');
     await reach('waiting');
-    await manager.retry(record().id, { refuseCurrent: true });
+    torrents.clear();
+    await look();
+    await reach('failed');
+    await manager.retry(record().id);
     await reach('waiting');
-    expect([...torrents.keys()]).toEqual(['second']);
+    expect([...torrents.keys()]).toEqual(['good']);
   });
 
   it('does not start the same season twice', async () => {
-    await manager.start(target, 1);
-    await expect(manager.start(target, 1)).rejects.toThrow(AlreadyRunningError);
-    await manager.start(target, 2).catch(() => {});
+    await manager.start(target, 1, 'good');
+    await expect(manager.start(target, 1, 'good')).rejects.toThrow(AlreadyRunningError);
+    await manager.start(target, 2, 'good').catch(() => {});
     expect(manager.list()).toHaveLength(2);
+  });
+
+  it('downloads other episodes of the same season side by side', async () => {
+    releases = [1, 2].map((n) => createRelease({ id: `ep${n}`, episodes: [n] }));
+    contents = { ep1: [season1[0]], ep2: [season1[1]] };
+    await manager.start(target, 1, 'ep1');
+    await manager.start(target, 1, 'ep2');
+    await vi.waitFor(() => expect(manager.list().map((r) => r.step)).toEqual(['waiting', 'waiting']));
+    expect([...torrents.keys()].sort()).toEqual(['ep1', 'ep2']);
+    expect(manager.list().map((r) => r.episodes).sort()).toEqual([[1], [2]]);
+  });
+
+  it('does not download an episode twice', async () => {
+    releases = [
+      createRelease({ id: 'ep1', episodes: [1] }),
+      createRelease({ id: 'first', episodes: [1, 2] }),
+    ];
+    await manager.start(target, 1, 'ep1');
+    await expect(manager.start(target, 1, 'first')).rejects.toThrow(AlreadyRunningError);
+    await expect(manager.start(target, 1, 'good')).rejects.toThrow('no longer listed');
   });
 
   it('cancels one season and leaves the other in the same torrent', async () => {
     releases = [createRelease({ id: 'big', seasons: [1, 2] })];
-    await manager.start(target, 1);
-    await manager.start(target, 2);
+    await manager.start(target, 1, 'big');
+    await manager.start(target, 2, 'big');
     await reach('waiting');
     await reach('waiting', 2);
     expect([...torrents.get('big')!.wanted].sort()).toEqual([0, 1, 2, 3, 4]);
@@ -253,7 +244,7 @@ describe('DownloadManager', () => {
   it('removes what was just added when a cancel comes during the import', async () => {
     let finishImport = (_ids: number[]) => {};
     importFiles.mockReturnValue(new Promise<number[]>((resolve) => (finishImport = resolve)));
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await reach('waiting');
     await finish('good');
     const cancelled = manager.cancel(record().id);
@@ -268,7 +259,7 @@ describe('DownloadManager', () => {
   });
 
   it('starts nothing after a cancel during the search', async () => {
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await manager.cancel(record().id);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(manager.list()).toEqual([]);
@@ -277,7 +268,7 @@ describe('DownloadManager', () => {
   });
 
   it('notices a torrent that was removed in qBittorrent', async () => {
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await reach('waiting');
     torrents.clear();
     await look();
@@ -285,7 +276,7 @@ describe('DownloadManager', () => {
   });
 
   it('continues after a restart', async () => {
-    await manager.start(target, 1);
+    await manager.start(target, 1, 'good');
     await reach('waiting');
     manager = createManager();
     expect(record().step).toBe('waiting');
@@ -298,7 +289,7 @@ describe('DownloadManager', () => {
       new DownloadOverviewReader(manager, { request: arrRequest } as unknown as ArrTitles).read();
 
     it('shows the real numbers of a running download', async () => {
-      await manager.start(target, 1);
+      await manager.start(target, 1, 'good');
       await reach('waiting');
       Object.assign(torrents.get('good')!, { progress: 0.5, dlspeed: 2 * MB });
       await look();
@@ -317,7 +308,7 @@ describe('DownloadManager', () => {
     });
 
     it('leaves out numbers that nobody knows', async () => {
-      await manager.start(target, 1);
+      await manager.start(target, 1, 'good');
       await reach('waiting');
       const [view] = (await read()).downloads;
       for (const key of ['progressPct', 'speedMBs', 'etaSeconds', 'seeders'] as const) {

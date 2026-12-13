@@ -219,7 +219,7 @@ Downloads need Prowlarr, qBittorrent, Seerr, and Sonarr (series) or Radarr (movi
 - **Subtitle files:** in Sonarr and Radarr, turn on Settings -> Media Management -> Import Extra Files and enter `srt,ass`.
 - **Minimum seeders:** set it in Prowlarr on your torrent indexers or app profile. Automatic downloads read that value.
 
-The Download button only takes 1080p releases with the original audio that fit on the disk, and prefers English subtitles. Pick Release shows every release of the title.
+Download opens Pick Release, which lists every release of the title. Its Best choice is the most seeded release with 1080p, the original audio and English subtitles that fits on the disk; releases over 10 GB per episode or 40 GB per movie only come first when nothing else exists. For a season that is still airing, Pick Release shows one aired episode at a time.
 
 ### New episodes
 
