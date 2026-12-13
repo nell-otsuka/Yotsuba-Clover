@@ -10,6 +10,7 @@ import {
 } from '../services/chapterSegments.js';
 import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
+import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
 
 interface PlaybackRoutesDeps {
@@ -448,7 +449,8 @@ export function createPlaybackRoutes({
     }
   });
 
-  // Report live playback progress to Jellyfin (keeps Continue Watching & Watched synced)
+  // Saves the playback position in Jellyfin. A stop also answers with what Jellyfin saved for the
+  // movie or series, so the app shows the confirmed resume point instead of guessing.
   router.post('/progress', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const { itemId, mediaSourceId, positionSec, isPaused, stopped } = req.body as {
@@ -458,16 +460,16 @@ export function createPlaybackRoutes({
       isPaused?: boolean;
       stopped?: boolean;
     };
-    if (!itemId) {
+    if (!itemId || typeof itemId !== 'string') {
       res.status(400).json({ error: 'itemId required' });
       return;
     }
 
-    const positionTicks = Math.max(0, Math.floor((positionSec || 0) * TICKS_PER_SEC));
+    const positionTicks = Math.max(0, Math.floor((Number(positionSec) || 0) * TICKS_PER_SEC));
     const endpoint = stopped ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
 
     try {
-      await fetch(`${jellyfin.getBaseUrl()}${endpoint}`, {
+      const upstream = await fetch(`${jellyfin.getBaseUrl()}${endpoint}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -481,9 +483,24 @@ export function createPlaybackRoutes({
           PlayMethod: 'Transcode',
         }),
       });
-      res.json({ ok: true });
+      if (!upstream.ok) {
+        res.status(502).json({ error: `Jellyfin did not save the position (${upstream.status})` });
+        return;
+      }
+      if (!stopped) {
+        res.json({ ok: true });
+        return;
+      }
+      // Jellyfin has stored a stop by the time it answers, so this reads the saved state
+      const saved = await readSavedWatchState(
+        jellyfin,
+        session.userId,
+        session.jellyfinToken,
+        itemId
+      ).catch(() => undefined);
+      res.json({ ok: true, saved });
     } catch {
-      res.status(502).json({ error: 'Failed to report progress' });
+      res.status(502).json({ error: 'Could not reach Jellyfin to save the position' });
     }
   });
 

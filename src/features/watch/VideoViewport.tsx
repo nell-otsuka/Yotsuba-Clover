@@ -5,9 +5,9 @@ import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
   canDirectPlayInBrowser,
-  playbackApi,
   PlaybackInfo,
   PlaybackSubtitleTrack,
+  ProgressReport,
 } from '../../api/playbackApi';
 import { MIN_RESUME_SEC } from '../../utils/introSkip';
 import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
@@ -41,6 +41,8 @@ interface VideoViewportProps {
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
   onEnded: () => void;
+  /** Saves the position in Jellyfin. */
+  saveProgress: (report: ProgressReport) => Promise<void>;
 }
 
 export function VideoViewport({
@@ -67,7 +69,10 @@ export function VideoViewport({
   onBufferedChange,
   onPlayingStateChange,
   onEnded,
+  saveProgress,
 }: VideoViewportProps) {
+  const saveProgressRef = useRef(saveProgress);
+  saveProgressRef.current = saveProgress;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackElRef = useRef<HTMLTrackElement | null>(null);
   const clickTimerRef = useRef<number | null>(null);
@@ -289,8 +294,8 @@ export function VideoViewport({
     video.currentTime = seekRequest.sec;
     lastTimeRef.current = seekRequest.sec;
     if (seekRequest.sec > 1) {
-      void playbackApi
-        .reportProgress({
+      void saveProgressRef
+        .current({
           itemId: playbackInfo.itemId,
           mediaSourceId: playbackInfo.mediaSourceId,
           positionSec: seekRequest.sec,
@@ -305,8 +310,8 @@ export function VideoViewport({
   useEffect(() => {
     if (!playbackInfo) return;
     const report = (stopped = false) => {
-      void playbackApi
-        .reportProgress({
+      void saveProgressRef
+        .current({
           itemId: playbackInfo.itemId,
           mediaSourceId: playbackInfo.mediaSourceId,
           positionSec: lastTimeRef.current,

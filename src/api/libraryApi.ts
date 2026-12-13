@@ -9,6 +9,7 @@ export interface ItemDetailResponse {
   resumeMinutes?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
+  lastPlayedAt?: string;
 }
 
 export interface TmdbDetailResponse {

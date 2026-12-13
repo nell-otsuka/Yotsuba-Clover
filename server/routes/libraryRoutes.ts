@@ -6,6 +6,12 @@ import {
   JellyfinViewDto,
 } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import {
+  latestEpisodeBySeries,
+  progressPercent,
+  seriesWatchState,
+  watchStateOf,
+} from '../services/watchState.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -64,14 +70,10 @@ function mapJellyfinItem(
     ? Number((primarySource.Size / 1024 ** 3).toFixed(1))
     : undefined;
 
-  const resumeEp = resumeBySeriesId.get(item.Id);
-  const posTicks = resumeEp
-    ? resumeEp.UserData?.PlaybackPositionTicks
-    : item.UserData?.PlaybackPositionTicks;
-  const resumeMinutes =
-    posTicks && posTicks > TICKS_PER_MINUTE
-      ? Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE))
-      : undefined;
+  const watchState =
+    item.Type === 'Series'
+      ? watchStateOf(resumeBySeriesId.get(item.Id), true)
+      : watchStateOf(item);
 
   const hasBackdrop = Boolean(item.BackdropImageTags && item.BackdropImageTags.length > 0);
   const poster = `/api/library/image/${encodeURIComponent(item.Id)}/Primary?w=500`;
@@ -113,9 +115,7 @@ function mapJellyfinItem(
     libraryStatus: 'ready' as const,
     inWatchlist: true,
     sizeGB,
-    resumeMinutes,
-    resumeSeason: resumeEp?.ParentIndexNumber || undefined,
-    resumeEpisode: resumeEp?.IndexNumber || undefined,
+    ...watchState,
     cast,
   };
 }
@@ -168,12 +168,7 @@ export function createLibraryRoutes({
         jellyfin.getResumeItems(session.userId, session.jellyfinToken),
       ]);
 
-      const resumeBySeries = new Map<string, JellyfinItemDto>();
-      for (const ep of resumeItems) {
-        if (ep.SeriesId && !resumeBySeries.has(ep.SeriesId)) {
-          resumeBySeries.set(ep.SeriesId, ep);
-        }
-      }
+      const resumeBySeries = latestEpisodeBySeries(resumeItems);
 
       const installedItems = [];
       const installedTmdbKeys = new Set<string>();
@@ -245,26 +240,18 @@ export function createLibraryRoutes({
     try {
       const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
       if (jfItem.Type !== 'Series') {
-        const posTicks = jfItem.UserData?.PlaybackPositionTicks || 0;
-        const resumeMinutes =
-          !jfItem.UserData?.Played && posTicks > 0
-            ? Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE))
-            : undefined;
         res.json({
           episodes: [],
           sizeGB: jfItem.MediaSources?.[0]?.Size
             ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1))
             : undefined,
-          resumeMinutes,
+          ...watchStateOf(jfItem),
         });
         return;
       }
 
       const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
       let totalBytes = 0;
-      let resumeMinutes: number | undefined;
-      let resumeSeason: number | undefined;
-      let resumeEpisode: number | undefined;
 
       const episodes = eps.map((ep) => {
         const src = ep.MediaSources?.[0];
@@ -272,16 +259,6 @@ export function createLibraryRoutes({
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
           : 0;
-        const posTicks = ep.UserData?.PlaybackPositionTicks || 0;
-        const progressPct =
-          !ep.UserData?.Played && ep.RunTimeTicks && posTicks > 0
-            ? Math.min(95, Math.round((posTicks / ep.RunTimeTicks) * 100))
-            : undefined;
-        if (progressPct !== undefined) {
-          resumeMinutes = Math.max(1, Math.round(posTicks / TICKS_PER_MINUTE));
-          resumeSeason = ep.ParentIndexNumber || 1;
-          resumeEpisode = ep.IndexNumber || 1;
-        }
         const hasSub = src?.MediaStreams?.some((s) => s.Type === 'Subtitle');
         const subCodec = src?.MediaStreams?.find((s) => s.Type === 'Subtitle')?.Codec;
 
@@ -296,7 +273,7 @@ export function createLibraryRoutes({
           still: `/api/library/image/${encodeURIComponent(ep.Id)}/Primary?w=600`,
           downloaded: true,
           watched: Boolean(ep.UserData?.Played),
-          progressPct,
+          progressPct: progressPercent(ep),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
           subtitles: hasSub ? `EN ${(subCodec || 'SUB').toUpperCase()}` : undefined,
         };
@@ -308,9 +285,7 @@ export function createLibraryRoutes({
         seasonsCount: Math.max(1, seasonSet.size),
         episodesCount: episodes.length,
         sizeGB: totalBytes > 0 ? Number((totalBytes / 1024 ** 3).toFixed(1)) : undefined,
-        resumeMinutes,
-        resumeSeason,
-        resumeEpisode,
+        ...seriesWatchState(eps),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load item detail';

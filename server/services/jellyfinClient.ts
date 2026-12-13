@@ -102,6 +102,7 @@ export interface JellyfinItemDto {
     Played?: boolean;
     PlayedPercentage?: number;
     UnplayedItemCount?: number;
+    LastPlayedDate?: string;
   };
 }
 
@@ -402,8 +403,9 @@ export class JellyfinClient {
   }
 
   async getResumeItems(userId: string, token: string): Promise<JellyfinItemDto[]> {
+    // Every started movie and episode, not only the first few, so no title is left out
     const params = new URLSearchParams({
-      Limit: '12',
+      Limit: '500',
       MediaTypes: 'Video',
       Fields: 'Overview,MediaSources',
     });

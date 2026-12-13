@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import { MediaItem, SavedWatchState } from '../types';
 import { apiFetch } from './client';
 
 export interface PlaybackAudioTrack {
@@ -158,6 +158,14 @@ export function pickPreferredSubtitleIndex(
   return srt?.index ?? finalPool[0]?.index ?? null;
 }
 
+export interface ProgressReport {
+  itemId: string;
+  mediaSourceId?: string;
+  positionSec: number;
+  isPaused: boolean;
+  stopped?: boolean;
+}
+
 export const playbackApi = {
   getInfo: (itemId: string) =>
     apiFetch<PlaybackInfo>(`/api/playback/${encodeURIComponent(itemId)}/info`),
@@ -165,14 +173,9 @@ export const playbackApi = {
   getNativeSource: (itemId: string) =>
     apiFetch<{ streamPath: string }>(`/api/playback/${encodeURIComponent(itemId)}/native-source`),
 
-  reportProgress: (payload: {
-    itemId: string;
-    mediaSourceId?: string;
-    positionSec: number;
-    isPaused: boolean;
-    stopped?: boolean;
-  }) =>
-    apiFetch<{ ok: boolean }>('/api/playback/progress', {
+  /** Saves the position in Jellyfin. A stop answers with what Jellyfin saved for the title. */
+  reportProgress: (payload: ProgressReport) =>
+    apiFetch<{ ok: boolean; saved?: SavedWatchState }>('/api/playback/progress', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

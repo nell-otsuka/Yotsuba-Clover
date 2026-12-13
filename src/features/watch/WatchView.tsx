@@ -14,6 +14,7 @@ import {
   pickPreferredSubtitleIndex,
   playbackApi,
   PlaybackInfo,
+  ProgressReport,
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
@@ -49,6 +50,8 @@ interface WatchViewProps {
   onEpisodeChange?: (seasonNumber: number, episodeNumber: number) => void;
   onBackToDetail: () => void;
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
+  /** Saves the position in Jellyfin and shows what it saved. */
+  onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
   onDownloadSeason: (item: MediaItem, seasonNum: number) => void;
   hasExternalPlayers: boolean;
   onLaunchExternalMpv: (
@@ -76,6 +79,7 @@ export function WatchView({
   onEpisodeChange,
   onBackToDetail,
   onWatchProgress,
+  onSaveProgress,
   onDownloadSeason,
   hasExternalPlayers,
   onLaunchExternalMpv,
@@ -601,6 +605,7 @@ export function WatchView({
             >
               <VideoViewport
                 playbackInfo={playbackInfo}
+                saveProgress={(report) => onSaveProgress(item, report)}
                 loadingStream={loadingStream}
                 fallbackImage={currentEpisode?.still || item.backdrop}
                 title={item.title}

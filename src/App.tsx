@@ -513,10 +513,8 @@ export default function App() {
                   )
                 }
                 onBackToDetail={() => pushRoute({ kind: 'title', itemId: watchingItem.id })}
-                onWatchProgress={(it, update) => {
-                  library.recordWatchProgress(it, update);
-                  window.setTimeout(() => void library.refreshLibrary(), 600);
-                }}
+                onWatchProgress={library.recordWatchProgress}
+                onSaveProgress={library.saveWatchProgress}
                 onDownloadSeason={downloadSeason}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}

@@ -26,6 +26,17 @@ export interface EpisodeItem {
   subtitles?: string;
 }
 
+/** What Jellyfin saved for a movie or series after playback stopped. */
+export interface SavedWatchState {
+  /** Library id of the movie or series. */
+  id: string;
+  resumeMinutes?: number;
+  resumeSeason?: number;
+  resumeEpisode?: number;
+  lastPlayedAt?: string;
+  episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
+}
+
 export interface MediaItem {
   id: string;
   jellyfinId?: string;
@@ -53,6 +64,8 @@ export interface MediaItem {
   resumeMinutes?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
+  /** When the resume point was last played (ISO time). */
+  lastPlayedAt?: string;
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
