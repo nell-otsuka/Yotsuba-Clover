@@ -9,7 +9,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { anilistApi } from '../../api/anilistApi';
 import {
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
@@ -19,6 +18,7 @@ import {
 } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
 import { useSyncplay } from '../../hooks/useSyncplay';
@@ -31,7 +31,7 @@ import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { shouldAutoSkipIntro } from '../../utils/introSkip';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
-import { AniListPromptPill } from './AniListPromptPill';
+import { AniListPanel } from './AniListPanel';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
@@ -112,9 +112,6 @@ export function WatchView({
   const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
   const [seekRequest, setSeekRequest] = useState<{ sec: number; nonce: number } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
-  const [anilistSyncBusy, setAnilistSyncBusy] = useState(false);
-  const [dismissedPromptKey, setDismissedPromptKey] = useState<string | null>(null);
-  const [syncedPromptKey, setSyncedPromptKey] = useState<string | null>(null);
   const [syncConnected, setSyncConnected] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
@@ -125,7 +122,6 @@ export function WatchView({
   const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
   const autoSkippedRef = useRef(false);
-  const scrobbledKeyRef = useRef<string | null>(null);
   const progressDirtyRef = useRef(false);
   const latestProgressRef = useRef<{
     item: MediaItem;
@@ -311,90 +307,25 @@ export function WatchView({
     !isChatVisible &&
     hasUnreadIncomingMessages(sync.messages, currentUser.displayName, lastSeenMsgId);
 
-  const scrobbleKey = `${item.id}:${playingSeason}:${currentEpisode?.number || 1}`;
   const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
-
-  // Automatic AniList scrobbling when anime crosses user's threshold
-  useEffect(() => {
-    if (
-      item.category !== 'anime' ||
-      !currentUser.anilistConnected ||
-      !currentUser.anilistAutoSync ||
-      durationSec <= 60
-    ) {
-      return;
-    }
-    if (watchedPct >= currentUser.anilistThresholdPct && scrobbledKeyRef.current !== scrobbleKey) {
-      scrobbledKeyRef.current = scrobbleKey;
-      void anilistApi
-        .scrobble({
-          title: item.title,
-          episodeNumber: currentEpisode?.number || 1,
-          isMovie: item.format === 'anime-movie',
-        })
-        .then((res) => {
-          if (res.ok && res.result) {
-            setSyncedPromptKey(scrobbleKey);
-            if (!res.result.changed) return;
-            onNotify(
-              'AniList Updated',
-              `${res.result.title} · Episode ${res.result.progress}`,
-              'success'
-            );
-          }
-        })
-        .catch(() => {});
-    }
-  }, [
-    item.category,
-    item.title,
-    item.format,
-    currentUser.anilistConnected,
-    currentUser.anilistAutoSync,
-    currentUser.anilistThresholdPct,
-    durationSec,
+  const isAnimeMovie = item.format === 'anime-movie';
+  const anilistSeason = isAnimeMovie ? 1 : playingSeason;
+  const anilist = useAniListSync({
+    enabled: item.category === 'anime' && currentUser.anilistConnected,
+    query: {
+      key: `${item.id}:${anilistSeason}`,
+      title: item.title,
+      originalTitle: item.originalTitle,
+      year: Number(item.year) || undefined,
+      isMovie: isAnimeMovie,
+      season: anilistSeason,
+      episode: isAnimeMovie ? 1 : currentEpisode?.number || 1,
+    },
+    autoSync: currentUser.anilistAutoSync,
+    thresholdPct: currentUser.anilistThresholdPct,
     watchedPct,
-    scrobbleKey,
-    currentEpisode?.number,
     onNotify,
-  ]);
-
-  const showManualAniListPrompt =
-    item.category === 'anime' &&
-    currentUser.anilistConnected &&
-    !currentUser.anilistAutoSync &&
-    watchedPct >= currentUser.anilistThresholdPct &&
-    dismissedPromptKey !== scrobbleKey &&
-    syncedPromptKey !== scrobbleKey;
-
-  const handleManualAniListSync = async () => {
-    setAnilistSyncBusy(true);
-    try {
-      const res = await anilistApi.scrobble({
-        title: item.title,
-        episodeNumber: currentEpisode?.number || 1,
-        isMovie: item.format === 'anime-movie',
-        manual: true,
-      });
-      if (res.ok && res.result) {
-        scrobbledKeyRef.current = scrobbleKey;
-        setSyncedPromptKey(scrobbleKey);
-        onNotify(
-          res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
-          `${res.result.title} · Episode ${res.result.progress}`,
-          res.result.changed ? 'success' : 'neutral'
-        );
-      }
-    } catch (err) {
-      onNotify(
-        'Could Not Update AniList',
-        err instanceof Error ? err.message : 'Could not update AniList',
-        'warning'
-      );
-    } finally {
-      setAnilistSyncBusy(false);
-    }
-  };
+  });
 
   const { prev: prevEpObj, next: nextEpObj } = useMemo(
     () => getAdjacentDownloadedEpisodes(item.episodes, playingSeason, epNum),
@@ -721,17 +652,15 @@ export function WatchView({
 
               <ScreenshotNotePill note={screenshot.note} />
 
-              <AniListPromptPill
-                visible={showManualAniListPrompt}
-                label={
-                  currentEpisode
-                    ? `AniList · ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
-                    : 'AniList'
-                }
-                busy={anilistSyncBusy}
-                onConfirm={() => void handleManualAniListSync()}
-                onDismiss={() => setDismissedPromptKey(scrobbleKey)}
-              />
+              {item.category === 'anime' && currentUser.anilistConnected && (
+                <AniListPanel
+                  sync={anilist}
+                  titleKey={`${item.id}:${anilistSeason}`}
+                  isMovie={isAnimeMovie}
+                  autoSync={currentUser.anilistAutoSync}
+                  thresholdPct={currentUser.anilistThresholdPct}
+                />
+              )}
 
               {inIntro && introEnd !== undefined && (
                 <button

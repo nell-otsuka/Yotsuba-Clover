@@ -1,7 +1,64 @@
-import { RequestHandler, Router } from 'express';
+import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
-import { AniListClient } from '../services/anilistClient.js';
+import { AniListClient, mediaTitle } from '../services/anilistClient.js';
+import { AniListMedia, MatchQuery, pickAniListMatch } from '../services/anilistMatcher.js';
+import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
+import { SavedAniListMatch } from '../types.js';
+
+/** `<library item id>:<season>` */
+const MATCH_KEY = /^[\w-]{1,100}:\d{1,3}$/;
+
+type MatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'ignored';
+
+interface MatchResponse {
+  state: MatchState;
+  media?: AniListMedia;
+  entry?: AniListEntry | null;
+  /** What saving the current episode would change, or null when nothing would. */
+  plan?: AniListUpdate | null;
+  candidates?: AniListMedia[];
+}
+
+interface KeyedMatchQuery extends MatchQuery {
+  key: string;
+  episode: number;
+}
+
+function readMatchQuery(body: unknown): KeyedMatchQuery | null {
+  const b = (body || {}) as Record<string, unknown>;
+  const key = typeof b.key === 'string' ? b.key : '';
+  const title = typeof b.title === 'string' ? b.title.trim().slice(0, 300) : '';
+  const season = Number(b.season);
+  if (!MATCH_KEY.test(key) || !title || !Number.isInteger(season) || season < 0) return null;
+  const year = Number(b.year);
+  return {
+    key,
+    title,
+    originalTitle: typeof b.originalTitle === 'string' ? b.originalTitle.slice(0, 300) : undefined,
+    year: Number.isInteger(year) && year > 1900 ? year : undefined,
+    isMovie: Boolean(b.isMovie),
+    season,
+    episode: Number(b.episode) || 1,
+  };
+}
+
+function savedFrom(
+  media: AniListMedia,
+  query: KeyedMatchQuery,
+  confirmed: boolean,
+): SavedAniListMatch {
+  return {
+    mediaId: media.id,
+    localTitle: query.title,
+    season: query.season,
+    title: mediaTitle(media),
+    cover: media.cover,
+    format: media.format,
+    year: media.year,
+    confirmed,
+  };
+}
 
 interface AniListRoutesDeps {
   anilist: AniListClient;
@@ -48,9 +105,7 @@ export function createAniListRoutes({
       });
       res.json({ ok: true, username: viewer.name });
     } catch (err) {
-      res
-        .status(400)
-        .json({ error: err instanceof Error ? err.message : 'Invalid AniList token' });
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid AniList token' });
     }
   });
 
@@ -65,12 +120,130 @@ export function createAniListRoutes({
     res.json({ ok: true });
   });
 
-  // Auto or manual scrobble watched anime episode/movie to AniList
+  const tokenFor = (req: AuthenticatedRequest, res: Response): string | null => {
+    const prefs = profiles.getPrefs(req.session!.userId);
+    if (!prefs.anilistConnected || !prefs.anilistToken) {
+      res.status(409).json({ error: 'AniList is not connected' });
+      return null;
+    }
+    return prefs.anilistToken;
+  };
+
+  // What the user's AniList entry for this title and season is, and what watching would change
+  router.post('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const token = tokenFor(req, res);
+    if (!token) return;
+    const query = readMatchQuery(req.body);
+    if (!query) {
+      res.status(400).json({ error: 'Invalid title' });
+      return;
+    }
+    const userId = req.session!.userId;
+
+    try {
+      const saved = profiles.getAniListMatches(userId)[query.key];
+      if (saved?.mediaId === null) {
+        res.json({ state: 'ignored' } satisfies MatchResponse);
+        return;
+      }
+
+      let mediaId = saved?.mediaId ?? null;
+      let state: MatchState = saved ? (saved.confirmed ? 'confirmed' : 'auto') : 'none';
+      let candidates: AniListMedia[] | undefined;
+      if (!saved) {
+        const search = query.season > 1 ? `${query.title} season ${query.season}` : query.title;
+        candidates = await anilist.searchAnime(token, search);
+        const picked = pickAniListMatch(query, candidates);
+        if (picked.media) {
+          mediaId = picked.media.id;
+          state = picked.sure ? 'auto' : 'unsure';
+          if (picked.sure) {
+            profiles.setAniListMatch(userId, query.key, savedFrom(picked.media, query, false));
+          }
+        }
+      }
+      if (mediaId === null) {
+        res.json({ state: 'none', candidates } satisfies MatchResponse);
+        return;
+      }
+
+      const { media, entry } = await anilist.getEntryState(token, mediaId);
+      const plan = planAniListUpdate(entry, {
+        episode: query.episode,
+        totalEpisodes: media.episodes,
+        isMovie: query.isMovie,
+      });
+      res.json({ state, media, entry, plan, candidates } satisfies MatchResponse);
+    } catch (err) {
+      res
+        .status(502)
+        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+    }
+  });
+
+  router.get('/search', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const token = tokenFor(req, res);
+    if (!token) return;
+    const q = String(req.query.q || '')
+      .trim()
+      .slice(0, 200);
+    if (!q) {
+      res.json({ results: [] });
+      return;
+    }
+    try {
+      res.json({ results: await anilist.searchAnime(token, q) });
+    } catch (err) {
+      res
+        .status(502)
+        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+    }
+  });
+
+  // The user picks the entry for a title, or chooses not to sync it (mediaId null)
+  router.put('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const token = tokenFor(req, res);
+    if (!token) return;
+    const query = readMatchQuery(req.body);
+    const { mediaId } = req.body as { mediaId?: unknown };
+    if (!query || !(mediaId === null || (Number.isInteger(mediaId) && Number(mediaId) > 0))) {
+      res.status(400).json({ error: 'Invalid match' });
+      return;
+    }
+    try {
+      const match =
+        mediaId === null
+          ? { mediaId: null, localTitle: query.title, season: query.season, confirmed: true }
+          : savedFrom((await anilist.getEntryState(token, Number(mediaId))).media, query, true);
+      profiles.setAniListMatch(req.session!.userId, query.key, match);
+      res.json({ ok: true });
+    } catch (err) {
+      res
+        .status(502)
+        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+    }
+  });
+
+  router.get('/matches', requireAuth, (req: AuthenticatedRequest, res) => {
+    res.json({ matches: profiles.getAniListMatches(req.session!.userId) });
+  });
+
+  router.delete('/matches/:key', requireAuth, (req: AuthenticatedRequest, res) => {
+    const key = String(req.params.key);
+    if (!MATCH_KEY.test(key)) {
+      res.status(400).json({ error: 'Invalid match' });
+      return;
+    }
+    profiles.removeAniListMatch(req.session!.userId, key);
+    res.json({ ok: true });
+  });
+
+  // Saves a watched episode, only for a title the user has a saved (sure or chosen) match for
   router.post('/scrobble', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const prefs = profiles.getPrefs(session.userId);
-    const { title, episodeNumber, isMovie, manual } = req.body as {
-      title?: string;
+    const userId = req.session!.userId;
+    const prefs = profiles.getPrefs(userId);
+    const { key, episodeNumber, isMovie, manual } = req.body as {
+      key?: string;
       episodeNumber?: number;
       isMovie?: boolean;
       manual?: boolean;
@@ -79,15 +252,19 @@ export function createAniListRoutes({
       res.json({ skipped: true });
       return;
     }
-    if (!title) {
-      res.status(400).json({ error: 'title required' });
+    if (!key || !MATCH_KEY.test(key)) {
+      res.status(400).json({ error: 'Invalid title' });
+      return;
+    }
+    const match = profiles.getAniListMatches(userId)[key];
+    if (!match || match.mediaId === null) {
+      res.json({ skipped: true });
       return;
     }
 
     try {
-      const result = await anilist.scrobbleAnime(prefs.anilistToken, {
-        title,
-        episodeNumber: Number(episodeNumber || 1),
+      const result = await anilist.saveWatched(prefs.anilistToken, match.mediaId, {
+        episode: Number(episodeNumber),
         isMovie: Boolean(isMovie),
       });
       res.json({ ok: true, result });

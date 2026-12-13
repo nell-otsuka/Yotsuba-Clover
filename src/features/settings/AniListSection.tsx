@@ -5,6 +5,7 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
+import { AniListMatchList } from './AniListMatchList';
 
 interface AniListSectionProps {
   currentUser: UserAccount;
@@ -189,6 +190,8 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
               />
             </div>
           </div>
+
+          <AniListMatchList onNotify={onNotify} />
         </>
       )}
     </section>
