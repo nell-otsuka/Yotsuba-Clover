@@ -30,6 +30,8 @@ export interface Release {
   indexer: string;
   sizeGB: number;
   seeders: number;
+  /** When the site got it, null when the site does not say. */
+  uploadedAt: string | null;
   resolution: Resolution | null;
   source: ReleaseSource | null;
   group: string | null;
@@ -66,6 +68,7 @@ export function readRelease(
     indexer: result.indexer,
     sizeGB: Number((result.size / 1024 ** 3).toFixed(2)),
     seeders: result.seeders ?? 0,
+    uploadedAt: readDate(result.publishDate),
     resolution: readResolution(result.title),
     source: readSource(result.title),
     group: readGroup(result.title),
@@ -73,6 +76,11 @@ export function readRelease(
     ...contents,
     score: parsed.customFormatScore ?? 0,
   };
+}
+
+function readDate(value: string | undefined): string | null {
+  const time = value ? Date.parse(value) : NaN;
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
 
 /** Reads what a release or a file holds. Answers null when it belongs to another title. */
