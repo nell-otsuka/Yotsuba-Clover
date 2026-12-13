@@ -11,7 +11,12 @@ import {
   listSeasonDownloads,
 } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
-import { filterReleases, holdsEpisode, NO_FILTERS } from '../../utils/releases';
+import {
+  describeMissingSpace,
+  filterReleases,
+  holdsEpisode,
+  NO_FILTERS,
+} from '../../utils/releases';
 import {
   findNextSeason,
   groupEpisodesBySeason,
@@ -190,6 +195,7 @@ function ReleasePicker({
             season={season}
             needsSubtitles={needsSubtitles}
             isDownloading={runningIds.includes(bestId ?? '')}
+            note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
             onPick={pick}
           />
         )}

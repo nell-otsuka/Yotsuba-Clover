@@ -44,13 +44,23 @@ export interface Ranking {
   releases: RankedRelease[];
   /** Releases fit to be the Best choice, best first. */
   choiceIds: string[];
+  /** Releases that would be fit too, if there was enough free space. */
+  needSpaceIds: string[];
 }
 
 export function rankReleases(releases: Release[], context: RankingContext): Ranking {
   const ranked = releases
     .map((release) => describe(release, context))
     .sort((a, b) => compareReleases(a, b, context));
-  return { releases: ranked, choiceIds: ranked.filter(canRecommend).map((r) => r.id) };
+  return {
+    releases: ranked,
+    choiceIds: ranked.filter(canRecommend).map((r) => r.id),
+    needSpaceIds: ranked.filter(needsSpaceOnly).map((r) => r.id),
+  };
+}
+
+function needsSpaceOnly({ problems }: RankedRelease): boolean {
+  return problems.includes('tooBig') && problems.filter(isBlocking).length === 1;
 }
 
 function canRecommend(release: RankedRelease): boolean {

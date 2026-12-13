@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, Sparkles } from 'lucide-react';
+import { AlertTriangle, Download, HardDrive, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -15,6 +15,8 @@ interface ReleaseRowProps {
   isDownloading: boolean;
   /** The Best choice card above the list. */
   isBest?: boolean;
+  /** Something worth knowing about the choice, such as a better release that does not fit. */
+  note?: string | null;
   onPick: (release: Release) => void;
 }
 
@@ -25,6 +27,7 @@ export function ReleaseRow({
   needsSubtitles,
   isDownloading,
   isBest = false,
+  note,
   onPick,
 }: ReleaseRowProps) {
   const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
@@ -42,6 +45,12 @@ export function ReleaseRow({
         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-white">
           <Sparkles className="h-3 w-3" />
           Best choice
+        </div>
+      )}
+      {note && (
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-amber-300">
+          <HardDrive className="h-3 w-3 shrink-0" />
+          {note}
         </div>
       )}
       <div className="flex items-center gap-3">
