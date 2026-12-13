@@ -1,12 +1,17 @@
 # Deployment
 
-Four ways to keep Mieru Stream running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler). All except NixOS need a `.env` file first:
+Four ways to keep Mieru Stream running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler).
+
+Linux and Windows need the server files and a `.env` file first. Download `mieru-stream-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest). It is ready to run and only needs Node.js 22:
 
 ```bash
-git clone https://github.com/nell-otsuka/Mieru-Stream.git
+tar -xzf mieru-stream-server-*.tar.gz
+mv mieru-stream-server-*/ Mieru-Stream
 cd Mieru-Stream
 cp .env.example .env    # Set JELLYFIN_URL and any optional services
 ```
+
+To build from source instead, run `git clone https://github.com/nell-otsuka/Mieru-Stream.git`, then `npm ci` and `npm run build` in the folder.
 
 Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
 
@@ -89,9 +94,9 @@ cd /opt/mieru-stream
 sudo mkdir -p server/data
 sudo chown -R mieru: /opt/mieru-stream
 sudo chmod 600 .env
-sudo -u mieru npm ci
-sudo -u mieru npm run build
 ```
+
+When you built from source, also run `sudo -u mieru npm ci` and `sudo -u mieru npm run build` there.
 
 Create `/etc/systemd/system/mieru-stream.service`:
 
@@ -146,24 +151,30 @@ Adding `mieru` to the `docker` group also enables key auto-discovery and the Swi
 
 Works on any Docker host, including Unraid and TrueNAS.
 
+Nothing needs to be built. Get [`docker-compose.example.yml`](../docker-compose.example.yml) and [`.env.example`](../.env.example) from the repository, then:
+
 ```bash
-cp docker-compose.example.yml docker-compose.yml
+mv docker-compose.example.yml docker-compose.yml
+mv .env.example .env               # Add API keys here, or leave them blank
 docker network ls                  # Find the network of your media stack
-docker compose up -d --build
+docker compose up -d
 ```
+
+The image `ghcr.io/nell-otsuka/mieru-stream` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
 
 Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. The service names in it (`jellyfin`, `sonarr` and so on) must match your own stack. Remove the lines for services you do not use.
 
 - **API keys:** set them in `.env`.
 - **Data:** accounts, sessions and the catalog are kept in the `mieru-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
 - **System page links:** they open the same port on the address you use for Mieru Stream, so publish the ports of the services you want to open from there.
-- **Update:** `git pull`, then `docker compose up -d --build`.
+- **Update:** `docker compose pull`, then `docker compose up -d`.
+- **Build from source:** in a clone of the repository, replace the `image:` line with `build: .` and add `--build` to the commands.
 
 ### Switch VPN Node in Docker
 Mieru Stream never needs the Docker socket itself. The optional `docker-proxy` service only lets it restart or stop existing containers. To turn it on, uncomment `DOCKER_HOST` in `docker-compose.yml`, then run:
 
 ```bash
-docker compose --profile vpn-switch up -d --build
+docker compose --profile vpn-switch up -d
 ```
 
 `DOCKER_COMPOSE_PROJECT` in `.env` must be the project name of your media stack, so that the containers are called `<project>-gluetun-1` and `<project>-qbittorrent-1`. Without the proxy everything else works and the button is hidden.
@@ -175,7 +186,7 @@ If the Gluetun control server asks for a key, set the same value as `GLUETUN_API
 
 ## Windows with Task Scheduler
 
-Needs Node.js 22. Build once with `npm install` and `npm run build`, then run this in PowerShell from the project folder. The server starts hidden when you sign in, and comes back within a minute if it stops.
+Needs Node.js 22. Run this in PowerShell from the server folder (when you built from source: after `npm install` and `npm run build`). The server starts hidden when you sign in, and comes back within a minute if it stops.
 
 ```powershell
 $node = (Get-Command node).Source

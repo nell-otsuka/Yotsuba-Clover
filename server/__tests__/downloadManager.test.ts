@@ -10,6 +10,11 @@ import { Release } from '../services/downloads/releaseReader.js';
 import { DownloadStore } from '../store/downloadStore.js';
 import { createEpisodes, createInfo, createRelease } from './helpers/downloads.js';
 
+// The real disk of the computer that runs the tests must not decide which release fits
+vi.mock('../utils/diskSpace.js', () => ({
+  readDiskSpace: () => ({ freeBytes: 500 * 1024 ** 3, totalBytes: 1000 * 1024 ** 3 }),
+}));
+
 type ManagerDeps = ConstructorParameters<typeof DownloadManager>[0];
 
 const target = { tmdbId: 46195, format: 'anime-series', title: 'Monogatari' };

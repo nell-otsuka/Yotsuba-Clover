@@ -30,14 +30,26 @@ src/
 ## Self-Hosting Quickstart (60 Seconds)
 Only **Jellyfin** is required to sign in, browse libraries, stream, use Syncplay, and scrobble AniList. Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, and Gluetun are optional Admin integrations.
 
-```bash
-git clone https://github.com/nell-otsuka/Mieru-Stream.git
-cd Mieru-Stream
-cp .env.example .env    # Set JELLYFIN_URL (and optional *Arr URLs/keys)
-npm install
-npm run build
-npm start               # Serves UI + API + WebSocket on http://0.0.0.0:5175
-```
+Pick one way to install the server:
+
+- **Docker:** `docker run -d -p 5175:5175 -e JELLYFIN_URL=http://your-jellyfin:8096 ghcr.io/nell-otsuka/mieru-stream`. For a full setup with your media stack, see [Docker Compose](docs/DEPLOYMENT.md#docker-compose).
+- **Download:** get `mieru-stream-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Mieru-Stream/releases/latest). It only needs Node.js 22:
+  ```bash
+  tar -xzf mieru-stream-server-*.tar.gz && cd mieru-stream-server-*/
+  cp .env.example .env    # Set JELLYFIN_URL (and optional *Arr URLs/keys)
+  node dist-server/index.js
+  ```
+- **From source:**
+  ```bash
+  git clone https://github.com/nell-otsuka/Mieru-Stream.git
+  cd Mieru-Stream
+  cp .env.example .env
+  npm install
+  npm run build
+  npm start
+  ```
+
+Then open `http://<server-address>:5175` and sign in with your Jellyfin account.
 
 If you use Seerr, open **System** once after the setup. When Seerr counts seasons differently than Sonarr, the page shows a button that fixes it.
 
@@ -65,7 +77,7 @@ npm run tauri:dev    # Launch desktop app in dev mode
 npm run tauri:build  # Build the installers for your system
 ```
 
-Pushing a version tag (e.g. `v0.3.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish the Windows and Linux apps on GitHub Releases.
+Pushing a version tag (e.g. `v0.4.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml). It publishes the Docker image, the server download and the Windows and Linux apps on GitHub Releases.
 
 ### NixOS
 With `mieru-stream.url = "github:nell-otsuka/Mieru-Stream"` in the inputs of your system `flake.nix`, add this to `modules`:

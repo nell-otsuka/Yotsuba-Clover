@@ -1,10 +1,10 @@
 # Copy to docker-compose.yml, adjust the lines marked CHANGE, then run:
-#   docker compose up -d --build
+#   docker compose up -d
 # See docs/DEPLOYMENT.md for details.
 
 services:
   mieru-stream:
-    build: .
+    image: ghcr.io/nell-otsuka/mieru-stream:latest
     restart: unless-stopped
     ports:
       - "5175:5175"
@@ -33,7 +33,7 @@ services:
       - docker-proxy
 
   # Optional: enables the Switch VPN Node button without giving Mieru Stream the Docker socket.
-  # Uncomment DOCKER_HOST above, then run: docker compose --profile vpn-switch up -d --build
+  # Uncomment DOCKER_HOST above, then run: docker compose --profile vpn-switch up -d
   docker-proxy:
     image: tecnativa/docker-socket-proxy:latest
     profiles: [vpn-switch]
