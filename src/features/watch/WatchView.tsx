@@ -20,16 +20,19 @@ import {
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { usePlayer } from '../../hooks/usePlayer';
+import { useScreenshot } from '../../hooks/useScreenshot';
 import { useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
+import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { shouldAutoSkipIntro } from '../../utils/introSkip';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPromptPill } from './AniListPromptPill';
+import { ScreenshotNotePill } from './ScreenshotNotePill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
@@ -61,6 +64,7 @@ interface WatchViewProps {
     startSec?: number
   ) => void;
   onFetchSubtitles: (item: MediaItem) => void;
+  onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
 }
 
@@ -77,6 +81,7 @@ export function WatchView({
   onLaunchExternalMpv,
   onLaunchExternalSyncplay,
   onFetchSubtitles,
+  onUpdateProfile,
   onNotify,
 }: WatchViewProps) {
   const isAdmin = currentUser.role === 'admin';
@@ -117,6 +122,7 @@ export function WatchView({
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
+  const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
   const autoSkippedRef = useRef(false);
   const scrobbledKeyRef = useRef<string | null>(null);
@@ -512,9 +518,8 @@ export function WatchView({
       ...playbackInfo.subtitleTracks.map((t) => ({
         id: String(t.index),
         label: t.label,
-        shortLabel: (t.language || 'SUB').slice(0, 2).toUpperCase(),
       })),
-      { id: 'off', label: 'Off', shortLabel: 'Off' },
+      { id: 'off', label: 'Off' },
     ];
   }, [playbackInfo]);
 
@@ -676,6 +681,8 @@ export function WatchView({
                 isFullscreen={player.isFullscreen}
                 selectedAudioIndex={selectedAudioIdx}
                 selectedSubtitle={selectedSubtitleObj}
+                subtitleSize={currentUser.subtitleSize}
+                keepHonorifics={currentUser.subtitleHonorifics}
                 seekRequest={seekRequest}
                 onTogglePlay={handleTogglePlay}
                 onToggleFullscreen={player.toggleFullscreen}
@@ -710,6 +717,8 @@ export function WatchView({
                   </span>
                 </div>
               )}
+
+              <ScreenshotNotePill note={screenshot.note} />
 
               <AniListPromptPill
                 visible={showManualAniListPrompt}
@@ -802,6 +811,10 @@ export function WatchView({
                     player.setSubTrack(id);
                   }
                 }}
+                subtitleSize={currentUser.subtitleSize}
+                onSelectSubtitleSize={(subtitleSize) => onUpdateProfile({ subtitleSize })}
+                keepHonorifics={currentUser.subtitleHonorifics}
+                onToggleHonorifics={(subtitleHonorifics) => onUpdateProfile({ subtitleHonorifics })}
                 onSelectAudio={(id) => {
                   if (playbackInfo) {
                     setSelectedAudioIdx(Number(id));
@@ -816,6 +829,21 @@ export function WatchView({
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}
                 onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
+                onScreenshot={() =>
+                  void screenshot.takeScreenshot(
+                    screenshotFileName(
+                      item.title,
+                      player.currentTime,
+                      currentEpisode
+                        ? {
+                            season: playingSeason,
+                            number: currentEpisode.number,
+                            multiSeason: isMultiSeason,
+                          }
+                        : undefined
+                    )
+                  )
+                }
               />
             </div>
 

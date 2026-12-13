@@ -1,5 +1,7 @@
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
+export type SubtitleSize = 'small' | 'normal' | 'large' | 'xlarge';
+
 export type UserRole = 'admin' | 'moderator' | 'member';
 
 export type NavTab =
@@ -29,6 +31,8 @@ export interface UserAccount {
   detailBackdrop: boolean;
   defaultPlayer: 'web' | 'mpv';
   preferredSubs: 'always-en' | 'off';
+  subtitleSize: SubtitleSize;
+  subtitleHonorifics: boolean;
   autoPlay: boolean;
   autoSkipIntro: boolean;
   autoNext: boolean;

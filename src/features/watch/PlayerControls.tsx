@@ -1,5 +1,6 @@
 import { RefObject, useEffect, useRef } from 'react';
 import {
+  Camera,
   Maximize,
   MessageSquare,
   Minimize,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { PlaybackTrickplay } from '../../api/playbackApi';
 import { SliderBar } from '../../components/ui/SliderBar';
+import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { TrickplayTooltip } from './TrickplayTooltip';
@@ -57,6 +59,10 @@ interface PlayerControlsProps {
   onToggleMute: () => void;
   onChangeVolume: (vol: number) => void;
   onSelectSub: (t: string) => void;
+  subtitleSize: SubtitleSize;
+  onSelectSubtitleSize: (size: SubtitleSize) => void;
+  keepHonorifics: boolean;
+  onToggleHonorifics: (keep: boolean) => void;
   onSelectAudio: (t: string) => void;
   onSelectSpeedIdx: (idx: number) => void;
   onToggleAutoPlay: () => void;
@@ -65,6 +71,7 @@ interface PlayerControlsProps {
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
   onFetchSubtitles?: () => void;
+  onScreenshot: () => void;
 }
 
 export function PlayerControls({
@@ -106,6 +113,10 @@ export function PlayerControls({
   onToggleMute,
   onChangeVolume,
   onSelectSub,
+  subtitleSize,
+  onSelectSubtitleSize,
+  keepHonorifics,
+  onToggleHonorifics,
   onSelectAudio,
   onSelectSpeedIdx,
   onToggleAutoPlay,
@@ -114,6 +125,7 @@ export function PlayerControls({
   onToggleTheater,
   onToggleFullscreen,
   onFetchSubtitles,
+  onScreenshot,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
   const volumeWrapRef = useRef<HTMLDivElement>(null);
@@ -247,6 +259,16 @@ export function PlayerControls({
         </div>
 
         <div ref={menusRef} className="relative flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onScreenshot}
+            title="Screenshot"
+            aria-label="Screenshot"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <Camera className="h-4 w-4" />
+          </button>
+
           <PlayerMenus
             openMenu={openMenu}
             onToggleMenu={onToggleMenu}
@@ -254,6 +276,10 @@ export function PlayerControls({
             audioOptions={audioOptions}
             subTrack={subTrack}
             onSelectSub={onSelectSub}
+            subtitleSize={subtitleSize}
+            onSelectSubtitleSize={onSelectSubtitleSize}
+            keepHonorifics={keepHonorifics}
+            onToggleHonorifics={onToggleHonorifics}
             audioTrack={audioTrack}
             onSelectAudio={onSelectAudio}
             speedIdx={speedIdx}

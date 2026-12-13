@@ -47,3 +47,37 @@ export async function launchExternalPlayer(request: ExternalLaunchRequest): Prom
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('launch_external_player', { request });
 }
+
+export interface ScreenshotSettings {
+  saveToFolder: boolean;
+  folder: string;
+}
+
+export async function getScreenshotSettings(): Promise<ScreenshotSettings | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<ScreenshotSettings>('screenshot_settings');
+  } catch {
+    return null;
+  }
+}
+
+export async function setScreenshotSaving(enabled: boolean): Promise<ScreenshotSettings> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ScreenshotSettings>('set_screenshot_saving', { enabled });
+}
+
+export async function chooseScreenshotFolder(): Promise<ScreenshotSettings> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ScreenshotSettings>('choose_screenshot_folder');
+}
+
+/** Saves the PNG in the folder chosen in the desktop app. Null when saving is turned off. */
+export async function saveScreenshotToFolder(png: Blob, fileName: string): Promise<string | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const bytes = new Uint8Array(await png.arrayBuffer());
+  return invoke<string | null>('save_screenshot', bytes, {
+    headers: { 'x-file-name': encodeURIComponent(fileName) },
+  });
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { Loader2, Play } from 'lucide-react';
 import {
@@ -10,7 +10,12 @@ import {
   PlaybackSubtitleTrack,
 } from '../../api/playbackApi';
 import { MIN_RESUME_SEC } from '../../utils/introSkip';
-import { cleanCueText } from '../../utils/subtitles';
+import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
+import { usePictureBox } from '../../hooks/usePictureBox';
+import { SubtitleSize } from '../../types';
+
+/** Subtitles stay above the player controls while they are shown. */
+const CONTROLS_CLEARANCE_PX = 80;
 
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
@@ -26,6 +31,8 @@ interface VideoViewportProps {
   isFullscreen: boolean;
   selectedAudioIndex?: number;
   selectedSubtitle: PlaybackSubtitleTrack | null;
+  subtitleSize: SubtitleSize;
+  keepHonorifics: boolean;
   seekRequest: { sec: number; nonce: number } | null;
   onTogglePlay: () => void;
   onToggleFullscreen: () => void;
@@ -50,6 +57,8 @@ export function VideoViewport({
   isFullscreen,
   selectedAudioIndex,
   selectedSubtitle,
+  subtitleSize,
+  keepHonorifics,
   seekRequest,
   onTogglePlay,
   onToggleFullscreen,
@@ -69,7 +78,16 @@ export function VideoViewport({
   const [buffering, setBuffering] = useState(false);
   const [forceHls, setForceHls] = useState(false);
   const [disableHevcHls, setDisableHevcHls] = useState(false);
-  const [cueLines, setCueLines] = useState<string[]>([]);
+  const [cueTexts, setCueTexts] = useState<string[]>([]);
+  const picture = usePictureBox(videoRef, Boolean(playbackInfo));
+  const cueLines = useMemo(() => {
+    const lines: string[] = [];
+    for (const raw of cueTexts) {
+      const line = cleanCueText(raw, keepHonorifics);
+      if (line && !lines.includes(line)) lines.push(line);
+    }
+    return lines;
+  }, [cueTexts, keepHonorifics]);
 
   const hevcOk = !disableHevcHls && browserSupportsHevc(playbackInfo?.videoBitDepth || 8);
 
@@ -88,7 +106,7 @@ export function VideoViewport({
     lastTimeRef.current = 0;
     setForceHls(false);
     setDisableHevcHls(false);
-    setCueLines([]);
+    setCueTexts([]);
   }, [playbackInfo?.itemId]);
 
   useEffect(() => {
@@ -212,7 +230,7 @@ export function VideoViewport({
 
   // Unified custom subtitle cue listener (100% consistent styling across ALL subs!)
   useEffect(() => {
-    setCueLines([]);
+    setCueTexts([]);
     const trackEl = trackElRef.current;
     if (!trackEl || !selectedSubtitle) return;
 
@@ -223,23 +241,21 @@ export function VideoViewport({
     const onCueChange = () => {
       const active = track.activeCues;
       if (!active || active.length === 0) {
-        setCueLines([]);
+        setCueTexts([]);
         return;
       }
       const texts: string[] = [];
       for (let i = 0; i < active.length; i++) {
-        const cue = active[i] as VTTCue;
-        const cleaned = cleanCueText(cue.text || '');
-        if (cleaned && !texts.includes(cleaned)) texts.push(cleaned);
+        texts.push((active[i] as VTTCue).text || '');
       }
-      setCueLines(texts);
+      setCueTexts(texts);
     };
 
     track.addEventListener('cuechange', onCueChange);
     onCueChange();
     return () => {
       track.removeEventListener('cuechange', onCueChange);
-      setCueLines([]);
+      setCueTexts([]);
     };
   }, [selectedSubtitle]);
 
@@ -404,22 +420,27 @@ export function VideoViewport({
         )}
       </video>
 
-      {/* Unified Cinema Subtitle Overlay (divine anime standard: crisp outlined white, zero box) */}
+      {/* Subtitles: outlined white text sized and placed from the picture, not the window */}
       {selectedSubtitle && cueLines.length > 0 && (
         <div
-          className={`pointer-events-none absolute inset-x-8 z-10 flex flex-col items-center gap-0.5 text-center transition-all duration-200 ${
-            controlsVisible ? 'bottom-20' : 'bottom-7'
-          }`}
+          className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
+          style={{
+            width: picture.width * 0.9,
+            fontSize: subtitleFontPx(subtitleSize, picture.height),
+            bottom: Math.max(
+              picture.bottomBar + picture.height * 0.05,
+              controlsVisible ? CONTROLS_CLEARANCE_PX : 0
+            ),
+          }}
         >
           {cueLines.map((line, idx) => (
             <span
               key={idx}
-              className="max-w-4xl whitespace-pre-line px-2 font-sans text-lg font-semibold leading-snug tracking-[0.01em] text-white sm:text-2xl lg:text-[28px]"
+              className="whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
               style={{
                 paintOrder: 'stroke fill',
-                WebkitTextStroke: '4px rgba(0, 0, 0, 0.92)',
-                textShadow:
-                  '0 2px 6px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.95)',
+                WebkitTextStroke: '0.14em rgba(0, 0, 0, 0.92)',
+                textShadow: '0 0.07em 0.2em rgba(0,0,0,0.9), 0 0 0.1em rgba(0,0,0,0.95)',
               }}
             >
               {line}

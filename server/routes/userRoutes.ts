@@ -20,6 +20,8 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'detailBackdrop',
   'defaultPlayer',
   'preferredSubs',
+  'subtitleSize',
+  'subtitleHonorifics',
   'autoPlay',
   'autoSkipIntro',
   'autoNext',

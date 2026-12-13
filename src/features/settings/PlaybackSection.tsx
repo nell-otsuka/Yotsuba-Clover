@@ -1,5 +1,7 @@
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
+import { SUBTITLE_SIZES } from '../../utils/subtitles';
 import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
 
 interface PlaybackSectionProps {
@@ -29,6 +31,23 @@ export function PlaybackSection({
                 onUpdateUser(currentUser.id, { preferredSubs: next ? 'always-en' : 'off' })
               }
               ariaLabel="Show subtitles by default"
+            />
+          </div>
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-xs text-zinc-200">Subtitle size</span>
+            <SelectMenu
+              ariaLabel="Subtitle size"
+              value={currentUser.subtitleSize}
+              options={SUBTITLE_SIZES.map((s) => ({ value: s.id, label: s.label }))}
+              onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
+            />
+          </div>
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-xs text-zinc-200">Keep honorifics in subtitles</span>
+            <ToggleSwitch
+              checked={currentUser.subtitleHonorifics}
+              onChange={(subtitleHonorifics) => onUpdateUser(currentUser.id, { subtitleHonorifics })}
+              ariaLabel="Keep honorifics in subtitles"
             />
           </div>
           {(

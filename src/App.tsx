@@ -522,6 +522,7 @@ export default function App() {
                 onLaunchExternalMpv={external.launchMpv}
                 onLaunchExternalSyncplay={external.launchSyncplay}
                 onFetchSubtitles={library.fetchSubtitles}
+                onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onNotify={notify}
               />
             ) : route.kind === 'title' && selectedItem ? (

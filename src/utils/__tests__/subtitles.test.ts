@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCueText } from '../subtitles';
+import { cleanCueText, fitPicture, subtitleFontPx } from '../subtitles';
 
 describe('cleanCueText', () => {
   it('unwraps Aegisub honorific markers cleanly', () => {
@@ -31,5 +31,64 @@ describe('cleanCueText', () => {
     expect(
       cleanCueText('{\\an8}Hey {comment}Homura{**-chan},\\Nwait\\hfor me!')
     ).toBe('Hey Homura-chan,\nwait for me!');
+  });
+});
+
+describe('cleanCueText without honorifics', () => {
+  const clean = (raw: string) => cleanCueText(raw, false);
+
+  it('removes honorifics joined to a word with a hyphen', () => {
+    expect(clean('Araragi-kun, wait!')).toBe('Araragi, wait!');
+    expect(clean('Madoka-san and Mami-senpai')).toBe('Madoka and Mami');
+    expect(clean('Thank you, Onii-chan.')).toBe('Thank you, Onii.');
+    expect(clean('Saotome-Sensei?')).toBe('Saotome?');
+  });
+
+  it('drops fansub honorific markers', () => {
+    expect(clean('What do you think, Nakazawa{**-kun}?!')).toBe('What do you think, Nakazawa?!');
+  });
+
+  it('keeps names and words that only look like honorifics', () => {
+    expect(clean('Sanji and Kunimitsu')).toBe('Sanji and Kunimitsu');
+    expect(clean('Jean-Luc met Mary-Sanders')).toBe('Jean-Luc met Mary-Sanders');
+    expect(clean('Chan is here')).toBe('Chan is here');
+    expect(clean('a self-sacrifice - san')).toBe('a self-sacrifice - san');
+    expect(clean('Sung Jin-han and Yoo Hee-shi')).toBe('Sung Jin-han and Yoo Hee-shi');
+  });
+
+  it('keeps honorifics when they are on', () => {
+    expect(cleanCueText('Araragi-kun{**-san}')).toBe('Araragi-kun-san');
+  });
+});
+
+describe('subtitle size', () => {
+  it('follows the picture height', () => {
+    expect(subtitleFontPx('normal', 1080)).toBeGreaterThan(subtitleFontPx('normal', 540));
+    expect(subtitleFontPx('normal', 1080) / 1080).toBeCloseTo(
+      subtitleFontPx('normal', 540) / 540,
+      2,
+    );
+    expect(subtitleFontPx('xlarge', 720)).toBeGreaterThan(subtitleFontPx('large', 720));
+    expect(subtitleFontPx('small', 720)).toBeLessThan(subtitleFontPx('normal', 720));
+  });
+
+  it('stays readable on small screens', () => {
+    expect(subtitleFontPx('small', 150)).toBe(12);
+  });
+
+  it('finds the picture inside black bars', () => {
+    expect(fitPicture(1920, 1200, 1920, 1080)).toEqual({
+      width: 1920,
+      height: 1080,
+      bottomBar: 60,
+    });
+    expect(fitPicture(1000, 1000, 0, 0)).toEqual({
+      width: 1000,
+      height: 1000,
+      bottomBar: 0,
+    });
+    const tall = fitPicture(2000, 1000, 1920, 1080);
+    expect(tall.height).toBe(1000);
+    expect(tall.bottomBar).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 mod external_players;
+mod screenshots;
 mod server_launcher;
 
 use tauri::{Url, WebviewWindow};
@@ -25,7 +26,11 @@ pub fn run() {
             open_server_picker,
             external_players::external_players,
             external_players::choose_external_player,
-            external_players::launch_external_player
+            external_players::launch_external_player,
+            screenshots::screenshot_settings,
+            screenshots::set_screenshot_saving,
+            screenshots::choose_screenshot_folder,
+            screenshots::save_screenshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mieru Stream desktop");
