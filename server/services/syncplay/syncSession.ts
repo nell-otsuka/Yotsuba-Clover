@@ -1,5 +1,5 @@
 import { ChatNames } from '../chatNames.js';
-import { PartyRoom } from './partyBoard.js';
+import { PartyRoom, WaitingListener } from './partyBoard.js';
 import { PingService } from './pingService.js';
 import { PlayerCommand, SyncClient } from './syncClient.js';
 
@@ -25,11 +25,20 @@ export interface SessionSettings {
 export interface SessionLinks {
   toServer(message: Record<string, unknown>): void;
   toBrowser(message: Record<string, unknown>): void;
-  party: PartyRoom;
+  joinParty(username: () => string, onWaiting: WaitingListener): PartyRoom;
 }
 
 /** Weight of the old value in the browser round trip average. */
 const BROWSER_RTT_WEIGHT = 0.8;
+
+/** 754 -> "12:34", 3723 -> "1:02:03". */
+export function formatClock(totalSec: number): string {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
 
 type ServerState = {
   playstate?: {
@@ -53,6 +62,11 @@ export class SyncSession {
   private readonly sync: SyncClient;
   private readonly ping: PingService;
   private readonly peers = new Map<string, SyncplayPeer>();
+  private readonly party: PartyRoom;
+  /** Others whose video is loading: the room pauses for them, which is not their doing. */
+  private readonly loadingPeers = new Set<string>();
+  /** Whoever loaded last resumes the room for everyone, which is not their doing either. */
+  private resumeExpectedFrom: string | null = null;
   private clientIgnoringOnTheFly = 0;
   private serverIgnoringOnTheFly = 0;
   private browserRtt = 0;
@@ -79,6 +93,10 @@ export class SyncSession {
     this.ping = new PingService(now);
     this.sync.updatePlayer(settings.position, settings.paused);
     this.names.claim(this.settings.username, this.userId);
+    this.party = links.joinParty(
+      () => this.settings.username,
+      (username, waiting) => this.handlePeerWaiting(username, waiting),
+    );
   }
 
   hello(): Record<string, unknown> {
@@ -101,7 +119,7 @@ export class SyncSession {
   /** The page left: frees the chat name. */
   close() {
     this.names.release(this.settings.username, this.userId);
-    this.links.party.leave();
+    this.party.leave();
     this.peers.clear();
   }
 
@@ -184,11 +202,11 @@ export class SyncSession {
         if (elsewhere && !this.peers.has(username)) continue;
         if (details.event?.left || elsewhere) {
           this.peers.delete(username);
-          this.links.toBrowser({ type: 'system', text: `${username} left the room` });
+          this.links.toBrowser({ type: 'system', text: `${username} left` });
         } else {
           const existing = this.peers.get(username) || { username, isReady: false };
           if (details.event?.joined) {
-            this.links.toBrowser({ type: 'system', text: `${username} joined the room` });
+            this.links.toBrowser({ type: 'system', text: `${username} joined` });
           }
           this.peers.set(username, {
             ...existing,
@@ -240,16 +258,16 @@ export class SyncSession {
     const play = state.playstate;
     if (play && play.paused !== undefined && !this.clientIgnoringOnTheFly && this.memberListKnown) {
       const paused = Boolean(play.paused);
-      if (
-        this.roomPaused !== null &&
-        paused !== this.roomPaused &&
-        play.setBy !== this.settings.username
-      ) {
-        this.resumeAfterLoad = false;
+      const position = Number(play.position ?? 0);
+      const byOther = Boolean(play.setBy) && play.setBy !== this.settings.username;
+      const pauseFlipped = this.roomPaused !== null && paused !== this.roomPaused;
+      if (pauseFlipped && byOther) this.resumeAfterLoad = false;
+      if (byOther && this.roomPaused !== null) {
+        this.announce(play.setBy as string, pauseFlipped, paused, Boolean(play.doSeek), position);
       }
       this.roomPaused = paused;
       const commands = this.sync.updateGlobalState(
-        Number(play.position ?? 0),
+        position,
         paused,
         Boolean(play.doSeek),
         play.setBy ?? null,
@@ -259,6 +277,36 @@ export class SyncSession {
     }
     const local = this.sync.localState();
     this.sendState(local, false, latencyCalculation, false);
+  }
+
+  /** A line in the chat for what someone else did. Pauses and resumes for loading are left out. */
+  private announce(
+    setBy: string,
+    pauseFlipped: boolean,
+    paused: boolean,
+    doSeek: boolean,
+    position: number,
+  ) {
+    let text: string | null = null;
+    if (pauseFlipped && paused) {
+      if (!this.loadingPeers.has(setBy)) text = `${setBy} paused at ${formatClock(position)}`;
+    } else if (pauseFlipped) {
+      if (setBy !== this.resumeExpectedFrom) text = `${setBy} resumed`;
+    } else if (doSeek) {
+      text = `${setBy} jumped to ${formatClock(position)}`;
+    }
+    if (pauseFlipped) this.resumeExpectedFrom = null;
+    if (text) this.links.toBrowser({ type: 'system', text });
+  }
+
+  private handlePeerWaiting(username: string, waiting: boolean) {
+    if (waiting) {
+      this.loadingPeers.add(username);
+      this.links.toBrowser({ type: 'system', text: `Waiting for ${username} to load` });
+    } else {
+      this.loadingPeers.delete(username);
+      this.resumeExpectedFrom = username;
+    }
   }
 
   /** Ported from the official client's `sendState`. */
@@ -355,10 +403,9 @@ export class SyncSession {
     if (this.waitingForLoad || !this.hasCompany()) return;
     const playing = !this.sync.getPlayerPaused();
     // Paused for someone else's loading: whoever loads last resumes
-    if (!playing && !this.links.party.someoneElseWaiting()) return;
+    if (!playing && !this.party.someoneElseWaiting()) return;
     this.waitingForLoad = true;
-    this.links.party.setWaiting(true);
-    this.links.party.tell(`Waiting for ${this.settings.username} to load`);
+    this.party.setWaiting(true);
     if (playing) {
       this.playerAction(position, true, false);
       this.sendCommands([{ kind: 'paused', paused: true }]);
@@ -370,8 +417,8 @@ export class SyncSession {
   playerLoaded() {
     if (!this.waitingForLoad) return;
     this.waitingForLoad = false;
-    this.links.party.setWaiting(false);
-    const resume = this.resumeAfterLoad && !this.links.party.someoneElseWaiting();
+    this.party.setWaiting(false);
+    const resume = this.resumeAfterLoad && !this.party.someoneElseWaiting();
     this.resumeAfterLoad = false;
     if (!resume) return;
     this.roomPaused = false;

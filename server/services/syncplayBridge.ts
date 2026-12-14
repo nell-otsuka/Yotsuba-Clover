@@ -163,9 +163,6 @@ class SyncplayConnection {
     this.disconnect();
     const { host, port } = parseSyncplayAddress(cmd.server || '');
     const room = cmd.room || 'Watch Party';
-    const party = this.board.join(`${host}:${port}/${room}`, (text) =>
-      this.sendWs({ type: 'system', text })
-    );
     this.session = new SyncSession(
       {
         username: cmd.username || 'Yotsuba',
@@ -176,7 +173,12 @@ class SyncplayConnection {
         position: cmd.position ?? 0,
         paused: cmd.paused ?? true,
       },
-      { toServer: (m) => this.sendSyncplay(m), toBrowser: (m) => this.sendWs(m), party },
+      {
+        toServer: (m) => this.sendSyncplay(m),
+        toBrowser: (m) => this.sendWs(m),
+        joinParty: (username, onWaiting) =>
+          this.board.join(`${host}:${port}/${room}`, username, onWaiting),
+      },
       nowSeconds,
       this.names,
       this.userId

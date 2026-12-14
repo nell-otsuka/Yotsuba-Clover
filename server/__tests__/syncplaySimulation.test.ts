@@ -190,4 +190,54 @@ describe('watch party simulation', () => {
       expect(nelly.playing).toBe(true);
     });
   });
+
+  describe('room notices', () => {
+    it('tells the others who joined and left, and nothing about a quiet join', () => {
+      const { party, nelly, peri } = pairPausedAt(600);
+      expect(nelly.notices).toEqual(['perihelie joined']);
+      expect(peri.notices).toEqual([]);
+      party.leave(peri);
+      party.run(2);
+      expect(nelly.notices).toEqual(['perihelie joined', 'perihelie left']);
+    });
+
+    it("announces someone else's pause, resume and jump, never your own", () => {
+      const { party, nelly, peri } = pairPausedAt(723.4);
+      nelly.play();
+      party.run(10);
+      nelly.pause();
+      party.run(2);
+      peri.seek(2410);
+      party.run(2);
+      peri.play();
+      party.run(2);
+      expect(peri.notices).toEqual(['Nelly resumed', 'Nelly paused at 12:13']);
+      expect(nelly.notices).toEqual([
+        'perihelie joined',
+        'perihelie jumped to 40:10',
+        'perihelie resumed',
+      ]);
+    });
+
+    it('does not announce sync corrections', () => {
+      const { party, nelly, peri } = pairPausedAt(600);
+      nelly.play();
+      party.run(20);
+      peri.stall(8, false);
+      party.run(60);
+      expect(nelly.notices).toEqual(['perihelie joined']);
+      expect(peri.notices).toEqual(['Nelly resumed']);
+    });
+
+    it('says who the room waits for, without calling it their pause', () => {
+      const { party, nelly, peri } = pairPausedAt(600);
+      nelly.play();
+      party.run(20);
+      peri.stall(5);
+      party.run(10);
+      expect(nelly.playing).toBe(true);
+      expect(nelly.notices).toEqual(['perihelie joined', 'Waiting for perihelie to load']);
+      expect(peri.notices).toEqual(['Nelly resumed']);
+    });
+  });
 });

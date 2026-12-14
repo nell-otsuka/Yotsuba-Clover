@@ -23,7 +23,7 @@ function setup() {
     {
       toServer: (m) => toServer.push(m),
       toBrowser: (m) => toBrowser.push(m),
-      party: new PartyBoard().join('Room', () => undefined),
+      joinParty: (username, onWaiting) => new PartyBoard().join('Room', username, onWaiting),
     },
     () => time,
     new ChatNames(),
