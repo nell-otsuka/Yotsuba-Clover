@@ -5,7 +5,7 @@
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
-- No open issues. The live server on `:5175` runs the latest build.
+- One open issue: #228. The live server on `:5175` runs the latest build (`a498617`).
 - Watch party sync was rebuilt on the official Syncplay client rules (issue #213, PR #218):
   - `server/services/syncplay/syncClient.ts` holds the rules: the room follows the slowest person, whoever is ahead slows to 0.95x after 1.5 s and jumps back after 4 s, nobody speeds up.
   - `server/services/syncplay/syncSession.ts` speaks the protocol (ignoringOnTheFly handshake, ping and message age, browser round trip). `server/services/syncplayBridge.ts` is transport only.
@@ -19,7 +19,8 @@
   - People on this server share `server/services/syncplay/partyBoard.ts` for loading and episode picks, since the Syncplay protocol cannot carry them.
 - Watch party rooms (issue #224, PR #225): anyone starts a room from the player, the top bar and player list open rooms (`GET /api/watch-parties`), and Join opens the room's title and episode. The room owns what plays (`server/services/syncplay/partyBoard.ts`). There is no room field in Settings.
 - Readiness and panel (issue #226, PR #227): anyone not ready pauses the room and locks Play (`enforceReady` in `syncSession.ts`). Someone in the app pauses for themselves; for Syncplay program users, those in the app do it. The side panel and fullscreen chat share `src/features/watch/SyncplayRoomHeader.tsx`.
-- The Syncplay program marks people not ready by default, so joining from it pauses the room until they click ready.
+- The Syncplay program marks people not ready by default, so joining from it pauses the room until they click ready. Pressing play there usually marks them ready.
+- Checked with the real Syncplay program and MPV: play, pause, jumps and the not ready pause work both ways, within about 0.2 s while playing. Rooms have not been tried by two real people yet.
 - Also shipped since PR #201: wider panels beside posters (PR #204), player and detail layouts from 768 px (PR #206), avatars in the watch party bar (PR #210), arrow key seeks sync (PR #211), play locked until everyone is ready (PR #212).
 - Known: below about 774 px wide the header account button overflows by about 6 px.
 - Latest batch (PR #185 - #195, issues #176 - #184 and #186):
@@ -158,7 +159,11 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- Nothing open. Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
+- #228: the first Syncplay program user to join sends the room back to 0:00. Cause: the app leaves the shared playlist empty, the program fills it, and Syncplay starts a new item from the beginning.
+  - Proposed, not built: in `handleSet` (`server/services/syncplay/syncSession.ts`), when another person fills an empty playlist, send the room back to its position, keeping play or pause. Leave later playlist changes alone. Waiting for the owner to approve building it, locally first.
+  - Rejected: filling the playlist from the app. The program then does not open its own video.
+  - Testing with the real program: run `SyncplayConsole.exe --no-gui --no-store` against `syncplayServer.exe`, pass MPV extra scripts with `--scripts-append` (`--script` replaces Syncplay's own and it quits), and end it with `taskkill /T` or MPV stays open.
+- Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items
 - Screenshot saving to a folder in the desktop app was not run by hand yet.
@@ -166,4 +171,4 @@
 - The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
 - Install desktop `v0.4.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
-- Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. Syncplay is covered by argument tests only.
+- Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. The launch from the desktop app is covered by argument tests only.
