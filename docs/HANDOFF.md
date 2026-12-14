@@ -1,11 +1,11 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-14 | Latest change on `main`: `adf959a` (PR #222) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `481/481` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-14 | Latest change on `main`: PR #227 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `494/494` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
-- No open issues. The live server on `:5175` runs the latest build (`adf959a`).
+- No open issues. The live server on `:5175` runs the latest build.
 - Watch party sync was rebuilt on the official Syncplay client rules (issue #213, PR #218):
   - `server/services/syncplay/syncClient.ts` holds the rules: the room follows the slowest person, whoever is ahead slows to 0.95x after 1.5 s and jumps back after 4 s, nobody speeds up.
   - `server/services/syncplay/syncSession.ts` speaks the protocol (ignoringOnTheFly handshake, ping and message age, browser round trip). `server/services/syncplayBridge.ts` is transport only.
@@ -17,6 +17,9 @@
   - #216 / PR #222: picking an episode moves everyone in the room to it; another title shows "X is watching ...".
   - #217 / PR #221: someone leaving during playback pauses everyone left.
   - People on this server share `server/services/syncplay/partyBoard.ts` for loading and episode picks, since the Syncplay protocol cannot carry them.
+- Watch party rooms (issue #224, PR #225): anyone starts a room from the player, the top bar and player list open rooms (`GET /api/watch-parties`), and Join opens the room's title and episode. The room owns what plays (`server/services/syncplay/partyBoard.ts`). There is no room field in Settings.
+- Readiness and panel (issue #226, PR #227): anyone not ready pauses the room and locks Play (`enforceReady` in `syncSession.ts`). Someone in the app pauses for themselves; for Syncplay program users, those in the app do it. The side panel and fullscreen chat share `src/features/watch/SyncplayRoomHeader.tsx`.
+- The Syncplay program marks people not ready by default, so joining from it pauses the room until they click ready.
 - Also shipped since PR #201: wider panels beside posters (PR #204), player and detail layouts from 768 px (PR #206), avatars in the watch party bar (PR #210), arrow key seeks sync (PR #211), play locked until everyone is ready (PR #212).
 - Known: below about 774 px wide the header account button overflows by about 6 px.
 - Latest batch (PR #185 - #195, issues #176 - #184 and #186):

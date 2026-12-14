@@ -8,6 +8,8 @@ export interface SyncplayPeer {
   isReady: boolean;
   fileName?: string;
   avatarUrl?: string;
+  /** Watching in this app, rather than with the Syncplay program. */
+  inApp?: boolean;
 }
 
 export interface SessionSettings {
@@ -63,6 +65,8 @@ export class SyncSession {
   private readonly ping: PingService;
   private readonly peers = new Map<string, SyncplayPeer>();
   private readonly party: PartyRoom;
+  /** Others who said they are not ready. Whoever has not said yet is not counted. */
+  private readonly unready = new Set<string>();
   /** Others whose video is loading: the room pauses for them, which is not their doing. */
   private readonly loadingPeers = new Set<string>();
   /** Whoever loaded last resumes the room for everyone, which is not their doing either. */
@@ -174,7 +178,9 @@ export class SyncSession {
     >;
     const members = rooms[this.settings.room] || {};
     this.peers.clear();
+    this.unready.clear();
     for (const [username, info] of Object.entries(members)) {
+      if (info?.isReady === false) this.unready.add(username);
       this.peers.set(username, {
         username,
         isReady: Boolean(info?.isReady),
@@ -213,6 +219,7 @@ export class SyncSession {
         if (elsewhere && !this.peers.has(username)) continue;
         if (details.event?.left || elsewhere) {
           this.peers.delete(username);
+          this.unready.delete(username);
           this.handlePeerLeft(username);
         } else {
           const existing = this.peers.get(username) || { username, isReady: false };
@@ -233,7 +240,10 @@ export class SyncSession {
         isReady: false,
       };
       this.peers.set(ready.username, { ...existing, isReady: Boolean(ready.isReady) });
+      if (ready.isReady === false) this.unready.add(ready.username);
+      else this.unready.delete(ready.username);
       this.emitPeers();
+      this.enforceReady();
     }
   }
 
@@ -288,6 +298,45 @@ export class SyncSession {
     }
     const local = this.sync.localState();
     this.sendState(local, false, latencyCalculation, false);
+    this.enforceReady();
+  }
+
+  /** The first person the room waits on before it may play, or null when all are ready. */
+  private notReady(): string | null {
+    if (!this.settings.isReady) return this.settings.username;
+    return [...this.unready].find((name) => name !== this.settings.username) ?? null;
+  }
+
+  private notReadyText(name: string): string {
+    return name === this.settings.username ? "You aren't ready" : `${name} isn't ready`;
+  }
+
+  /**
+   * A watch party only plays while everyone is ready, whoever pressed Play. Someone in this app
+   * pauses the room themselves; for someone on the Syncplay program, those in the app do it.
+   */
+  private enforceReady() {
+    if (this.roomPaused !== false || this.sync.getPlayerPaused()) return;
+    const waitingFor = this.notReady();
+    if (waitingFor === null) return;
+    const theirOwnDoing =
+      waitingFor !== this.settings.username && this.names.avatarFor(waitingFor) !== undefined;
+    if (!theirOwnDoing) this.pauseRoom(this.notReadyText(waitingFor));
+  }
+
+  /** Pauses the room on its own, saying why in the chat. */
+  private pauseRoom(reason: string) {
+    const position = this.sync.getPlayerPosition();
+    this.links.toBrowser({ type: 'system', text: `${reason}, paused at ${formatClock(position)}` });
+    this.resumeAfterLoad = false;
+    this.roomPaused = true;
+    this.sync.updatePlayer(position, true);
+    this.sendState(this.sync.localState(), false, undefined, true);
+    // Our own video steps to the frame the others are told
+    this.sendCommands([
+      { kind: 'seek', position },
+      { kind: 'paused', paused: true },
+    ]);
   }
 
   /** A line in the chat for what someone else did. Pauses and resumes for loading are left out. */
@@ -299,8 +348,13 @@ export class SyncSession {
     position: number,
   ) {
     let text: string | null = null;
+    const waitingFor = this.notReady();
     if (pauseFlipped && paused) {
-      if (!this.loadingPeers.has(setBy)) text = `${setBy} paused at ${formatClock(position)}`;
+      if (waitingFor !== null) {
+        text = `${this.notReadyText(waitingFor)}, paused at ${formatClock(position)}`;
+      } else if (!this.loadingPeers.has(setBy)) {
+        text = `${setBy} paused at ${formatClock(position)}`;
+      }
     } else if (pauseFlipped) {
       if (setBy !== this.resumeExpectedFrom) text = `${setBy} resumed`;
     } else if (doSeek) {
@@ -316,13 +370,7 @@ export class SyncSession {
       this.links.toBrowser({ type: 'system', text: `${username} left` });
       return;
     }
-    const position = this.sync.getPlayerPosition();
-    this.links.toBrowser({
-      type: 'system',
-      text: `${username} left, paused at ${formatClock(position)}`,
-    });
-    this.playerAction(position, true, false);
-    this.sendCommands([{ kind: 'paused', paused: true }]);
+    this.pauseRoom(`${username} left`);
   }
 
   private handlePartyEvent(event: PartyEvent) {
@@ -397,10 +445,10 @@ export class SyncSession {
   }
 
   private emitPeers() {
-    const peers = Array.from(this.peers.values(), (peer) => ({
-      ...peer,
-      avatarUrl: this.names.avatarFor(peer.username),
-    }));
+    const peers = Array.from(this.peers.values(), (peer) => {
+      const avatarUrl = this.names.avatarFor(peer.username);
+      return { ...peer, avatarUrl, inApp: Boolean(avatarUrl) };
+    });
     this.links.toBrowser({ type: 'peers', peers });
   }
 
@@ -450,7 +498,8 @@ export class SyncSession {
     if (!this.waitingForLoad) return;
     this.waitingForLoad = false;
     this.party.setWaiting(false);
-    const resume = this.resumeAfterLoad && !this.party.someoneElseWaiting();
+    const resume =
+      this.resumeAfterLoad && !this.party.someoneElseWaiting() && this.notReady() === null;
     this.resumeAfterLoad = false;
     if (!resume) return;
     this.roomPaused = false;
@@ -467,6 +516,7 @@ export class SyncSession {
   setReady(isReady: boolean) {
     this.settings.isReady = isReady;
     this.links.toServer({ Set: { ready: { isReady, manuallyInitiated: true } } });
+    this.enforceReady();
   }
 
   setFile(fileName: string, durationSec: number) {

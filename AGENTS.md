@@ -48,6 +48,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Autofill hygiene:** Non-login inputs use `autoComplete="off"` or `"new-password"` + `data-lpignore="true"` + `data-1p-ignore="true"`.
   - **Browser vs Desktop:** Hide desktop-only features (local `.exe` paths, external MPV/Syncplay launch) outside `isTauriRuntime()`.
   - **No noisy toasts:** Only show toasts for meaningful state changes or errors (never on trivial actions like shuffle).
+  - **Test screenshots:** Set the test account to the crimson accent before taking screenshots of the app.
 
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
 - **Web Player First:** Standard HTML5/HLS player backed by Jellyfin Direct Play + NVENC transcoding is primary. Do not reintroduce transparent WebView + native HWND MPV overlays.
