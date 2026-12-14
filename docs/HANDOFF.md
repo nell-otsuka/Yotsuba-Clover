@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-14 | Latest change on `main`: PR #233 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `504/504` Vitest, `10/10` desktop (`cargo test`)
+> Updated: 2026-12-14 | Latest change on `main`: PR #235 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `505/505` Vitest, `10/10` desktop (`cargo test`)
 
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
