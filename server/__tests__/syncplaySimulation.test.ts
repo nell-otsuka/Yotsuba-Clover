@@ -240,4 +240,36 @@ describe('watch party simulation', () => {
       expect(peri.notices).toEqual(['Nelly resumed']);
     });
   });
+
+  describe('someone leaving', () => {
+    it('pauses everyone left when it happens during playback', () => {
+      const party = new Simulation();
+      const nelly = party.join('Nelly', { position: 600, playing: false }, NEAR);
+      party.run(3);
+      const peri = party.join('perihelie', { position: 0, playing: false }, FAR);
+      const ann = party.join('Ann', { position: 0, playing: false }, NEAR);
+      party.run(3);
+      nelly.play();
+      party.run(20);
+      party.leave(nelly);
+      party.run(3);
+      expect(peri.playing).toBe(false);
+      expect(ann.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.4);
+      expect(peri.notices.at(-1)).toMatch(/^Nelly left, paused at 10:[12]\d$/);
+      expect(ann.notices.at(-1)).toMatch(/^Nelly left, paused at 10:[12]\d$/);
+      // Each paused on their own, so nobody is told the other paused
+      expect(peri.notices.filter((n) => n.includes('Ann paused'))).toEqual([]);
+      party.run(30);
+      expect(peri.playing).toBe(false);
+    });
+
+    it('just says so when the room is paused', () => {
+      const { party, nelly, peri } = pairPausedAt(600);
+      party.leave(peri);
+      party.run(3);
+      expect(nelly.notices.at(-1)).toBe('perihelie left');
+      expect(nelly.pauses).toBe(0);
+    });
+  });
 });
