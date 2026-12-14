@@ -23,6 +23,8 @@ export interface PlayerSnapshot {
 
 /** How often the player reports where it is, in milliseconds. */
 const REPORT_INTERVAL_MS = 500;
+/** How long the video may be stuck loading before the room waits for it, in milliseconds. */
+const STALL_NOTICE_MS = 1000;
 
 interface UseSyncplayOptions {
   currentUser: UserAccount;
@@ -58,6 +60,9 @@ export function useSyncplay({
   onCommandRef.current = onCommand;
   /** The last command the player followed, so the room can skip reports made before it. */
   const commandSeqRef = useRef(0);
+  const stallTimerRef = useRef<number | null>(null);
+  /** The room was told the video is stuck loading. */
+  const stallReportedRef = useRef(false);
 
   const pushSystem = useCallback((text: string) => {
     setMessages((prev) => [
@@ -72,7 +77,14 @@ export function useSyncplay({
     }
   }, []);
 
+  const clearStall = useCallback(() => {
+    if (stallTimerRef.current !== null) window.clearTimeout(stallTimerRef.current);
+    stallTimerRef.current = null;
+    stallReportedRef.current = false;
+  }, []);
+
   const disconnect = useCallback(() => {
+    clearStall();
     intentionalCloseRef.current = true;
     hadConnectedRef.current = false;
     if (wsRef.current) {
@@ -88,18 +100,19 @@ export function useSyncplay({
     setConnecting(false);
     setConnectionError(null);
     setPeers([]);
-  }, []);
+  }, [clearStall]);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {
     return () => {
+      clearStall();
       intentionalCloseRef.current = true;
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, []);
+  }, [clearStall]);
 
   // Tell the room where the player is, so it can keep everyone together
   useEffect(() => {
@@ -133,6 +146,7 @@ export function useSyncplay({
 
     ws.onopen = () => {
       commandSeqRef.current = 0;
+      clearStall();
       ws.send(
         JSON.stringify({
           type: 'join',
@@ -235,11 +249,32 @@ export function useSyncplay({
     currentUser.syncplayRoom,
     currentUser.syncplayServer,
     disconnect,
+    clearStall,
     durationSec,
     fileName,
     notify,
     pushSystem,
   ]);
+
+  /** The video got stuck loading, or can play again. A long stall makes the room wait. */
+  const reportLoading = useCallback(
+    (loading: boolean) => {
+      if (stallTimerRef.current !== null) window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+      if (!loading) {
+        if (stallReportedRef.current) sendWs({ type: 'loaded' });
+        stallReportedRef.current = false;
+        return;
+      }
+      if (!connected || stallReportedRef.current || getPlayerRef.current().paused) return;
+      stallTimerRef.current = window.setTimeout(() => {
+        stallTimerRef.current = null;
+        stallReportedRef.current = true;
+        sendWs({ type: 'stalled', position: getPlayerRef.current().position });
+      }, STALL_NOTICE_MS);
+    },
+    [connected, sendWs]
+  );
 
   /** The person played, paused or jumped: the room follows them. */
   const sendAction = useCallback(
@@ -277,6 +312,7 @@ export function useSyncplay({
     toggleConnect,
     toggleReady,
     sendAction,
+    reportLoading,
     sendMessage,
     pushSystem,
   };

@@ -687,6 +687,7 @@ export function WatchView({
                 onDurationChange={setLiveDurationSec}
                 onBufferedChange={setBufferedPct}
                 onPlayingStateChange={player.setIsPlaying}
+                onLoadingChange={sync.reportLoading}
                 onEnded={() => {
                   progressDirtyRef.current = false;
                   onWatchProgressRef.current(item, {

@@ -77,11 +77,11 @@ describe('watch party simulation', () => {
     expect(party.spread()).toBeLessThan(0.4);
   });
 
-  it('slows down whoever is ahead after a short stall, then returns to normal speed', () => {
+  it('slows down whoever is ahead when someone falls behind, then returns to normal speed', () => {
     const { party, nelly, peri } = pairPausedAt(600);
     nelly.play();
     party.run(20);
-    peri.stall(2.5);
+    peri.stall(2.5, false);
     party.run(5);
     expect(nelly.rateChanges).toEqual([SYNC_RULES.slowdownRate]);
     // 2.5s at 0.95x takes about 50s to win back
@@ -91,12 +91,12 @@ describe('watch party simulation', () => {
     expect(nelly.seeks + peri.seeks).toBeLessThanOrEqual(2);
   });
 
-  it('jumps whoever is ahead back after a long stall, then evens out the rest slowly', () => {
+  it('jumps whoever is ahead back when someone falls far behind, then evens out the rest slowly', () => {
     const { party, nelly, peri } = pairPausedAt(600);
     nelly.play();
     party.run(20);
     const seeksBefore = nelly.seeks;
-    peri.stall(8);
+    peri.stall(8, false);
     party.run(10);
     expect(nelly.seeks).toBe(seeksBefore + 1);
     expect(party.spread()).toBeLessThan(SYNC_RULES.rewindThreshold);
@@ -118,5 +118,76 @@ describe('watch party simulation', () => {
     const seeks = nelly.seeks + peri.seeks;
     party.run(60);
     expect(nelly.seeks + peri.seeks).toBe(seeks);
+  });
+
+  describe('waiting for someone who is loading', () => {
+    function playing() {
+      const pair = pairPausedAt(600);
+      pair.nelly.play();
+      pair.party.run(20);
+      return pair;
+    }
+
+    it('pauses the room until their video plays again, then everyone resumes together', () => {
+      const { party, nelly, peri } = playing();
+      peri.stall(6);
+      party.run(2);
+      expect(nelly.playing).toBe(false);
+      expect(peri.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.05);
+      expect(nelly.notices).toContain('Waiting for perihelie to load');
+      party.run(6);
+      expect(nelly.playing).toBe(true);
+      expect(peri.playing).toBe(true);
+      party.run(30);
+      expect(party.spread()).toBeLessThan(0.4);
+      expect(nelly.rateChanges).toEqual([]);
+    });
+
+    it('does not pause anyone for a short stall', () => {
+      const { party, nelly, peri } = playing();
+      peri.stall(0.6);
+      party.run(30);
+      expect(nelly.pauses + peri.pauses).toBe(0);
+      expect(nelly.notices).not.toContain('Waiting for perihelie to load');
+    });
+
+    it('does not undo a pause someone makes in the meantime', () => {
+      const { party, nelly, peri } = playing();
+      peri.stall(6);
+      party.run(2);
+      nelly.play();
+      party.run(1);
+      nelly.pause();
+      party.run(10);
+      expect(nelly.playing).toBe(false);
+      expect(peri.playing).toBe(false);
+    });
+
+    it('resumes only once everyone has loaded', () => {
+      const { party, nelly, peri } = playing();
+      peri.stall(5);
+      nelly.stall(9);
+      party.run(7);
+      expect(peri.playing).toBe(false);
+      expect(nelly.playing).toBe(false);
+      party.run(4);
+      expect(peri.playing).toBe(true);
+      expect(nelly.playing).toBe(true);
+      party.run(30);
+      expect(party.spread()).toBeLessThan(0.4);
+    });
+
+    it('does not pause someone who is alone', () => {
+      const party = new Simulation();
+      const nelly = party.join('Nelly', { position: 600, playing: false }, NEAR);
+      party.run(3);
+      nelly.play();
+      party.run(5);
+      nelly.stall(4);
+      party.run(10);
+      expect(nelly.pauses).toBe(0);
+      expect(nelly.playing).toBe(true);
+    });
   });
 });

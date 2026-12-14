@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ChatNames } from '../services/chatNames.js';
+import { PartyBoard } from '../services/syncplay/partyBoard.js';
 import { SyncSession } from '../services/syncplay/syncSession.js';
 
 type Message = Record<string, unknown>;
@@ -19,7 +20,11 @@ function setup() {
       position: 100,
       paused: true,
     },
-    { toServer: (m) => toServer.push(m), toBrowser: (m) => toBrowser.push(m) },
+    {
+      toServer: (m) => toServer.push(m),
+      toBrowser: (m) => toBrowser.push(m),
+      party: new PartyBoard().join('Room', () => undefined),
+    },
     () => time,
     new ChatNames(),
     'user-1',
