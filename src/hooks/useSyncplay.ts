@@ -6,6 +6,7 @@ export interface SyncplayPeerInfo {
   username: string;
   isReady: boolean;
   fileName?: string;
+  avatarUrl?: string;
 }
 
 export interface RemoteSyncState {
