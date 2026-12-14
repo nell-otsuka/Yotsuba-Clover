@@ -1,11 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-14 | Latest change on `main`: PR #227 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `494/494` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-14 | Latest change on `main`: PR #233 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `504/504` Vitest, `10/10` desktop (`cargo test`)
 
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
-- One open issue: #228. The live server on `:5175` runs the latest build (`a498617`).
+- MPV is a screen for the player and watch parties (issue #230, PR #233): `src-tauri/src/mpv_screen.rs` controls it over IPC, `src/hooks/useMpvScreen.ts` keeps it matching the player. It needs a desktop release newer than `v0.4.0`; older apps fall back to a plain MPV launch (not tested). Open in MPV on the title page is still a plain launch.
+- New messages show over the video in web fullscreen and in MPV (issue #231), with a switch in Settings > Syncplay.
+- Open in Syncplay is removed (issue #232). A Syncplay program joining a room no longer restarts it (issue #228).
 - Watch party sync was rebuilt on the official Syncplay client rules (issue #213, PR #218):
   - `server/services/syncplay/syncClient.ts` holds the rules: the room follows the slowest person, whoever is ahead slows to 0.95x after 1.5 s and jumps back after 4 s, nobody speeds up.
   - `server/services/syncplay/syncSession.ts` speaks the protocol (ignoringOnTheFly handshake, ping and message age, browser round trip). `server/services/syncplayBridge.ts` is transport only.
@@ -159,10 +161,9 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- #228: the first Syncplay program user to join sends the room back to 0:00. Cause: the app leaves the shared playlist empty, the program fills it, and Syncplay starts a new item from the beginning.
-  - Proposed, not built: in `handleSet` (`server/services/syncplay/syncSession.ts`), when another person fills an empty playlist, send the room back to its position, keeping play or pause. Leave later playlist changes alone. Waiting for the owner to approve building it, locally first.
-  - Rejected: filling the playlist from the app. The program then does not open its own video.
-  - Testing with the real program: run `SyncplayConsole.exe --no-gui --no-store` against `syncplayServer.exe`, pass MPV extra scripts with `--scripts-append` (`--script` replaces Syncplay's own and it quits), and end it with `taskkill /T` or MPV stays open.
+- Publish a desktop release (`v0.5.0`) so MPV can join rooms outside this computer's own build.
+- Not tried yet: two real people in a room, MPV with a custom skin such as uosc, the MPV screen on Linux.
+- Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items

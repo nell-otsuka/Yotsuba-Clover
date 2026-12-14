@@ -65,7 +65,7 @@ npm run dev         # Vite frontend on http://127.0.0.1:5175 (proxies /api + WS)
 ```
 
 ## Desktop App (Tauri v2 Client)
-Opens any Yotsuba Clover server in its own window, and can start MPV and Syncplay on your computer. Download it from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest):
+Opens any Yotsuba Clover server in its own window, and can play in MPV on your computer. Download it from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest):
 - **Windows:** run the `.exe` installer.
 - **Linux:** allow the `.AppImage` to run (`chmod +x`), then open it. It includes all video formats, so it is the best choice for most systems.
 - **Ubuntu and Debian:** install the `.deb` if you prefer an installed app.
@@ -84,7 +84,7 @@ With `yotsuba-clover.url = "github:nell-otsuka/Yotsuba-Clover"` in the inputs of
 ```nix
 { environment.systemPackages = [ yotsuba-clover.packages.x86_64-linux.default ]; }
 ```
-MPV and Syncplay are found when they are installed on the system. To host the server on NixOS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#nixos).
+MPV is found when it is installed on the system. To host the server on NixOS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#nixos).
 
 ## Verification
 ```bash

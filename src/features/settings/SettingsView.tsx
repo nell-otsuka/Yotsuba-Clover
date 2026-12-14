@@ -4,7 +4,7 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
-import { ExternalPlayer, ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
+import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
@@ -25,7 +25,7 @@ interface SettingsViewProps {
   generalSettings: GeneralSettings;
   generalSaving: boolean;
   onUpdateBannerRotation: (seconds: number) => void;
-  onChooseExternalPlayer: (player: ExternalPlayer) => void;
+  onChooseExternalPlayer: () => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
   onRemoveAvatar: () => void;

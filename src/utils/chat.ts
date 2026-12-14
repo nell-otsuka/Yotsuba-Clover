@@ -14,3 +14,21 @@ export function startsChatGroup(prev: SyncMessage | null, msg: SyncMessage): boo
   if (prev.sender.toLowerCase() !== msg.sender.toLowerCase()) return true;
   return msg.at - prev.at > GROUP_GAP_MS;
 }
+
+/** How long a new message stays over the video. */
+export const POPUP_MS = 6000;
+const POPUP_LIMIT = 3;
+
+/** The messages from others to show over the video: new since `since`, and not yet faded. */
+export function popupMessages(
+  messages: readonly SyncMessage[],
+  currentUserName: string,
+  since: number,
+  now: number,
+): SyncMessage[] {
+  const me = currentUserName.trim().toLowerCase();
+  return messages
+    .filter((m) => !m.system && m.sender.trim().toLowerCase() !== me)
+    .filter((m) => m.at >= since && now - m.at < POPUP_MS)
+    .slice(-POPUP_LIMIT);
+}
