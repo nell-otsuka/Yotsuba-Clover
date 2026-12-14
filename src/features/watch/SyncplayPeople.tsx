@@ -1,0 +1,103 @@
+import { useRef } from 'react';
+import { UserAvatar } from '../../components/ui/UserAvatar';
+import { useDragScroll } from '../../hooks/useDragScroll';
+import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
+import { UserAccount } from '../../types';
+import { peerFileNote } from '../../utils/watchParty';
+
+interface SyncplayPeopleProps {
+  currentUser: UserAccount;
+  isReady: boolean;
+  others: SyncplayPeerInfo[];
+  currentFileName: string;
+}
+
+/**
+ * Everyone in the room on one line that scrolls sideways. The dot is green when ready, blue
+ * when ready in the Syncplay program, grey when not ready. What someone plays shows on hover.
+ */
+export function SyncplayPeople({
+  currentUser,
+  isReady,
+  others,
+  currentFileName,
+}: SyncplayPeopleProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const dragging = useDragScroll(rowRef);
+
+  return (
+    <div
+      ref={rowRef}
+      className={`no-scrollbar flex items-center gap-1.5 overflow-x-auto ${
+        dragging ? 'cursor-grabbing select-none' : ''
+      }`}
+    >
+      <Pill
+        name={currentUser.displayName}
+        avatarUrl={currentUser.avatarUrl}
+        dot={isReady ? 'bg-emerald-400' : 'bg-zinc-500'}
+        useAccent
+        self
+      />
+      {others.map((member) => {
+        const file = peerFileNote(member, currentFileName);
+        const dot = !member.isReady
+          ? 'bg-zinc-500'
+          : member.inApp
+            ? 'bg-emerald-400'
+            : 'bg-sky-400';
+        return (
+          <Pill
+            key={member.username}
+            name={member.username}
+            avatarUrl={member.avatarUrl}
+            dot={dot}
+            title={file ? `Playing ${file}` : undefined}
+          />
+        );
+      })}
+      {others.length === 0 && (
+        <span className="shrink-0 px-1 text-[11px] text-zinc-500">
+          Waiting for others to join...
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface PillProps {
+  name: string;
+  avatarUrl?: string;
+  /** The status dot color class. */
+  dot: string;
+  title?: string;
+  useAccent?: boolean;
+  self?: boolean;
+}
+
+function Pill({ name, avatarUrl, dot, title, useAccent = false, self = false }: PillProps) {
+  return (
+    <div
+      title={title}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] py-0.5 pl-1 pr-2.5 text-[11px]"
+    >
+      <div className="relative shrink-0">
+        <UserAvatar
+          name={name}
+          avatarUrl={avatarUrl}
+          size="sm"
+          useAccent={useAccent}
+          className="!h-5 !w-5 !rounded-full !text-[9px]"
+        />
+        <span
+          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[#0c0c12] ${dot}`}
+        />
+      </div>
+      <span
+        className={`max-w-[96px] truncate ${self ? 'font-medium text-white' : 'text-zinc-200'}`}
+      >
+        {name}
+      </span>
+    </div>
+  );
+}

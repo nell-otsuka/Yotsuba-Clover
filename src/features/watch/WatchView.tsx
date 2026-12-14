@@ -40,6 +40,7 @@ import { ScreenshotNotePill } from './ScreenshotNotePill';
 import { PlayerControls } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
+import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 import { VideoViewport } from './VideoViewport';
 import { EpisodePager } from './EpisodePager';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
@@ -932,22 +933,26 @@ export function WatchView({
                 onDoubleClick={(e) => e.stopPropagation()}
                 className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-[#0c0c12] select-text sm:w-[340px]"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-3.5 py-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-                    <span className="truncate text-xs font-semibold text-white">
-                      {sync.roomName}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setFsChatOpen(false)}
-                    aria-label="Close chat"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+                <SyncplayRoomHeader
+                  currentUser={currentUser}
+                  roomName={sync.roomName}
+                  isReady={sync.isReady}
+                  peers={sync.peers}
+                  currentFileName={syncFileName}
+                  onToggleReady={sync.toggleReady}
+                  onLeave={sync.leave}
+                  trailing={
+                    <button
+                      type="button"
+                      onClick={() => setFsChatOpen(false)}
+                      title="Close chat"
+                      aria-label="Close chat"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  }
+                />
                 <SyncplayChat
                   messages={sync.messages}
                   currentUserName={currentUser.displayName}

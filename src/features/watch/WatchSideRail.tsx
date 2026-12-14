@@ -75,13 +75,6 @@ export function WatchSideRail({
           >
             <Users className="h-3.5 w-3.5" />
             Syncplay
-            {sync.connected && (
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  tab === 'syncplay' ? 'bg-emerald-600' : 'bg-emerald-400'
-                }`}
-              />
-            )}
           </button>
         </div>
       ) : hasEpisodes ? (
@@ -92,7 +85,6 @@ export function WatchSideRail({
         <div className="flex items-center gap-1.5 border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
           <Users className="h-3.5 w-3.5 text-zinc-400" />
           Syncplay
-          {sync.connected && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
         </div>
       )}
 

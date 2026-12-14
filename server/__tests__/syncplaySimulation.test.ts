@@ -273,6 +273,58 @@ describe('watch party simulation', () => {
     });
   });
 
+  describe('when someone is not ready', () => {
+    function playing() {
+      const room = pairPausedAt(600);
+      room.mika.play();
+      room.party.run(10);
+      return room;
+    }
+
+    it('pauses everyone, on the same frame', () => {
+      const { party, mika, haru } = playing();
+      haru.session?.setReady(false);
+      party.run(3);
+      expect(haru.playing).toBe(false);
+      expect(mika.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.05);
+      expect(mika.notices.at(-1)).toMatch(/^haru isn't ready, paused at 10:\d\d$/);
+      expect(haru.notices.at(-1)).toMatch(/^You aren't ready, paused at /);
+      expect(mika.notices.filter((text) => text.startsWith('haru paused'))).toEqual([]);
+    });
+
+    it('pauses again if the room is played anyway', () => {
+      const { party, mika, haru } = playing();
+      haru.session?.setReady(false);
+      party.run(3);
+      mika.play();
+      party.run(3);
+      expect(mika.playing).toBe(false);
+      expect(haru.playing).toBe(false);
+    });
+
+    it('pauses for someone who joins while not ready', () => {
+      const { party, mika } = playing();
+      const sam = party.join('Sam', { position: 0, playing: false }, NEAR);
+      sam.session?.setReady(false);
+      party.run(5);
+      expect(mika.playing).toBe(false);
+      expect(sam.playing).toBe(false);
+    });
+
+    it('plays again once everyone is ready', () => {
+      const { party, mika, haru } = playing();
+      haru.session?.setReady(false);
+      party.run(3);
+      haru.session?.setReady(true);
+      party.run(3);
+      mika.play();
+      party.run(5);
+      expect(mika.playing).toBe(true);
+      expect(haru.playing).toBe(true);
+    });
+  });
+
   it('passes an episode someone picks to the others in the room', () => {
     const { party, mika, haru } = pairPausedAt(600);
     const choice = { itemId: 'show', season: 1, episode: 3, label: 'Show - E3', chosen: true };
