@@ -1021,7 +1021,6 @@ export function WatchView({
                 />
                 <SyncplayChat
                   messages={sync.messages}
-                  currentUserName={currentUser.displayName}
                   onSendMessage={sync.sendMessage}
                   autoFocusInput
                 />

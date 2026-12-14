@@ -6,7 +6,6 @@ import { formatChatTime, startsChatGroup } from '../../utils/chat';
 
 interface SyncplayChatProps {
   messages: SyncMessage[];
-  currentUserName: string;
   onSendMessage: (text: string) => void;
   placeholder?: string;
   autoFocusInput?: boolean;
@@ -14,7 +13,6 @@ interface SyncplayChatProps {
 
 export function SyncplayChat({
   messages,
-  currentUserName,
   onSendMessage,
   placeholder = 'Send a message...',
   autoFocusInput = false,
@@ -50,25 +48,18 @@ export function SyncplayChat({
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3 text-xs"
       >
         {messages.length === 0 ? (
-          <div className="my-auto py-6 text-center text-[11px] text-zinc-500">
-            No messages yet
-          </div>
+          <div className="my-auto py-6 text-center text-[11px] text-zinc-500">No messages yet</div>
         ) : (
           messages.map((msg, index) => {
             if (msg.system) {
               return (
-                <div
-                  key={msg.id}
-                  className="py-1.5 text-center text-[11px] text-zinc-500"
-                >
+                <div key={msg.id} className="py-1.5 text-center text-[11px] text-zinc-500">
                   {msg.text}
                 </div>
               );
             }
 
             const prev = index > 0 ? messages[index - 1] : null;
-            const isSelf =
-              msg.sender.trim().toLowerCase() === currentUserName.trim().toLowerCase();
 
             if (!startsChatGroup(prev, msg)) {
               return (
@@ -87,7 +78,6 @@ export function SyncplayChat({
                   name={msg.sender}
                   avatarUrl={msg.avatarUrl}
                   size="sm"
-                  useAccent={isSelf}
                   className="mt-0.5"
                 />
                 <div className="min-w-0 flex-1">
