@@ -1,0 +1,78 @@
+import { ReactNode } from 'react';
+import { Check, Hourglass, LogOut } from 'lucide-react';
+import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
+import { UserAccount } from '../../types';
+import { SyncplayPeople } from './SyncplayPeople';
+
+interface SyncplayRoomHeaderProps {
+  currentUser: UserAccount;
+  roomName: string;
+  isReady: boolean;
+  peers: SyncplayPeerInfo[];
+  currentFileName: string;
+  onToggleReady: () => void;
+  onLeave: () => void;
+  /** Shown after Leave, such as a close button. */
+  trailing?: ReactNode;
+}
+
+/** The room, the Ready and Leave buttons, and everyone in it, above the chat. */
+export function SyncplayRoomHeader({
+  currentUser,
+  roomName,
+  isReady,
+  peers,
+  currentFileName,
+  onToggleReady,
+  onLeave,
+  trailing,
+}: SyncplayRoomHeaderProps) {
+  const others = peers.filter(
+    (p) => p.username.toLowerCase() !== currentUser.displayName.toLowerCase(),
+  );
+
+  return (
+    <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+          <span className="truncate text-xs font-semibold text-white">{roomName}</span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleReady}
+            title={isReady ? 'Ready' : 'Not ready'}
+            aria-label="Ready"
+            aria-pressed={isReady}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+              isReady
+                ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            {isReady ? <Check className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onLeave}
+            title="Leave room"
+            aria-label="Leave room"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+          {trailing}
+        </div>
+      </div>
+
+      <SyncplayPeople
+        currentUser={currentUser}
+        isReady={isReady}
+        others={others}
+        currentFileName={currentFileName}
+      />
+    </div>
+  );
+}

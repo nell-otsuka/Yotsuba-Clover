@@ -273,6 +273,58 @@ describe('watch party simulation', () => {
     });
   });
 
+  describe('when someone is not ready', () => {
+    function playing() {
+      const room = pairPausedAt(600);
+      room.nelly.play();
+      room.party.run(10);
+      return room;
+    }
+
+    it('pauses everyone, on the same frame', () => {
+      const { party, nelly, peri } = playing();
+      peri.session?.setReady(false);
+      party.run(3);
+      expect(peri.playing).toBe(false);
+      expect(nelly.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.05);
+      expect(nelly.notices.at(-1)).toMatch(/^perihelie isn't ready, paused at 10:\d\d$/);
+      expect(peri.notices.at(-1)).toMatch(/^You aren't ready, paused at /);
+      expect(nelly.notices.filter((text) => text.startsWith('perihelie paused'))).toEqual([]);
+    });
+
+    it('pauses again if the room is played anyway', () => {
+      const { party, nelly, peri } = playing();
+      peri.session?.setReady(false);
+      party.run(3);
+      nelly.play();
+      party.run(3);
+      expect(nelly.playing).toBe(false);
+      expect(peri.playing).toBe(false);
+    });
+
+    it('pauses for someone who joins while not ready', () => {
+      const { party, nelly } = playing();
+      const sam = party.join('Sam', { position: 0, playing: false }, NEAR);
+      sam.session?.setReady(false);
+      party.run(5);
+      expect(nelly.playing).toBe(false);
+      expect(sam.playing).toBe(false);
+    });
+
+    it('plays again once everyone is ready', () => {
+      const { party, nelly, peri } = playing();
+      peri.session?.setReady(false);
+      party.run(3);
+      peri.session?.setReady(true);
+      party.run(3);
+      nelly.play();
+      party.run(5);
+      expect(nelly.playing).toBe(true);
+      expect(peri.playing).toBe(true);
+    });
+  });
+
   it('passes an episode someone picks to the others in the room', () => {
     const { party, nelly, peri } = pairPausedAt(600);
     const choice = { itemId: 'show', season: 1, episode: 3, label: 'Show - E3', chosen: true };

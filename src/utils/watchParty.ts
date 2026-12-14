@@ -14,6 +14,21 @@ export function partyStatus(party: WatchParty): string {
   return `${party.people.length} watching · ${where}`;
 }
 
+/**
+ * The file to show next to someone in the room, or null. People in this app play what the room
+ * plays, so theirs only shows when it differs. What someone plays in the Syncplay program cannot
+ * be matched, so it always shows, as information rather than a warning.
+ */
+export function peerFileNote(
+  peer: { fileName?: string; inApp?: boolean },
+  currentFileName: string,
+): string | null {
+  const file = peer.fileName?.trim();
+  if (!file) return null;
+  if (peer.inApp && file.toLowerCase() === currentFileName.trim().toLowerCase()) return null;
+  return file;
+}
+
 /** Whether this person is in the room already. */
 export function isInParty(party: WatchParty, displayName: string): boolean {
   const name = displayName.toLowerCase();

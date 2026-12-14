@@ -7,6 +7,8 @@ export interface SyncplayPeerInfo {
   isReady: boolean;
   fileName?: string;
   avatarUrl?: string;
+  /** Watching in this app, rather than with the Syncplay program. */
+  inApp?: boolean;
 }
 
 /** What the room asks the player to do to stay in sync. */
