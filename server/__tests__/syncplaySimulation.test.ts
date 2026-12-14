@@ -272,4 +272,13 @@ describe('watch party simulation', () => {
       expect(mika.pauses).toBe(0);
     });
   });
+
+  it('passes an episode someone picks to the others in the room', () => {
+    const { party, mika, haru } = pairPausedAt(600);
+    const choice = { itemId: 'show', season: 1, episode: 3, label: 'Show - E3', chosen: true };
+    mika.session?.pick(choice);
+    party.run(1);
+    expect(haru.picks).toEqual([{ type: 'picked', username: 'Mika', ...choice }]);
+    expect(mika.picks).toEqual([]);
+  });
 });

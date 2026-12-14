@@ -19,12 +19,18 @@ interface BrowserCommand {
     | 'action'
     | 'stalled'
     | 'loaded'
+    | 'pick'
     | 'pong';
   server?: string;
   room?: string;
   username?: string;
   fileName?: string;
   message?: string;
+  itemId?: string;
+  label?: string;
+  season?: number;
+  episode?: number;
+  chosen?: boolean;
   durationSec?: number;
   position?: number;
   seq?: number;
@@ -66,9 +72,9 @@ function parseCookieHeader(header?: string): Record<string, string> {
   return out;
 }
 
-const TEXT_FIELDS = ['server', 'room', 'username', 'message', 'fileName'] as const;
-const NUMBER_FIELDS = ['position', 'durationSec', 'seq', 't'] as const;
-const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked'] as const;
+const TEXT_FIELDS = ['server', 'room', 'username', 'message', 'fileName', 'itemId', 'label'] as const;
+const NUMBER_FIELDS = ['position', 'durationSec', 'seq', 't', 'season', 'episode'] as const;
+const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked', 'chosen'] as const;
 
 /** Returns null for anything that is not a well-formed command. */
 export function parseBrowserCommand(raw: string): BrowserCommand | null {
@@ -176,8 +182,8 @@ class SyncplayConnection {
       {
         toServer: (m) => this.sendSyncplay(m),
         toBrowser: (m) => this.sendWs(m),
-        joinParty: (username, onWaiting) =>
-          this.board.join(`${host}:${port}/${room}`, username, onWaiting),
+        joinParty: (username, onEvent) =>
+          this.board.join(`${host}:${port}/${room}`, username, onEvent),
       },
       nowSeconds,
       this.names,
@@ -219,6 +225,17 @@ class SyncplayConnection {
         break;
       case 'loaded':
         session.playerLoaded();
+        break;
+      case 'pick':
+        if (cmd.itemId && cmd.label) {
+          session.pick({
+            itemId: cmd.itemId,
+            season: cmd.season,
+            episode: cmd.episode,
+            label: cmd.label,
+            chosen: Boolean(cmd.chosen),
+          });
+        }
         break;
       case 'pong':
         if (cmd.t != null) session.pongFromBrowser(cmd.t);
