@@ -1,11 +1,24 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-13 | Latest change on `main`: `b3a3e35` (PR #201) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `417/417` Vitest, `9/9` desktop (`cargo test`)
+> Updated: 2026-12-14 | Latest change on `main`: `adf959a` (PR #222) | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `481/481` Vitest, `9/9` desktop (`cargo test`)
 
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
-- No open issues. The live server on `:5175` runs the latest build (`b3a3e35`).
+- No open issues. The live server on `:5175` runs the latest build (`adf959a`).
+- Watch party sync was rebuilt on the official Syncplay client rules (issue #213, PR #218):
+  - `server/services/syncplay/syncClient.ts` holds the rules: the room follows the slowest person, whoever is ahead slows to 0.95x after 1.5 s and jumps back after 4 s, nobody speeds up.
+  - `server/services/syncplay/syncSession.ts` speaks the protocol (ignoringOnTheFly handshake, ping and message age, browser round trip). `server/services/syncplayBridge.ts` is transport only.
+  - The page reports its real position every 0.5 s with the number of the last command it followed (`src/hooks/useSyncplay.ts`). The old bridge echoed the last click, which made one person loop a few seconds.
+  - `server/__tests__/helpers/syncplaySimulation.ts` ports the Syncplay server's room logic and runs players with network delays in simulated time. Every change was also checked against the real Syncplay server.
+- Watch party features, each its own PR:
+  - #214 / PR #219: a video stuck loading for over 1 s pauses the room ("Waiting for X to load") until it can play.
+  - #215 / PR #220: chat notices for others' pause, resume, jump, join and leave.
+  - #216 / PR #222: picking an episode moves everyone in the room to it; another title shows "X is watching ...".
+  - #217 / PR #221: someone leaving during playback pauses everyone left.
+  - People on this server share `server/services/syncplay/partyBoard.ts` for loading and episode picks, since the Syncplay protocol cannot carry them.
+- Also shipped since PR #201: wider panels beside posters (PR #204), player and detail layouts from 768 px (PR #206), avatars in the watch party bar (PR #210), arrow key seeks sync (PR #211), play locked until everyone is ready (PR #212).
+- Known: below about 774 px wide the header account button overflows by about 6 px.
 - Latest batch (PR #185 - #195, issues #176 - #184 and #186):
   - Popups lock the page behind them (`src/hooks/useScrollLock.ts`).
   - Release cards show the upload date (`Release.uploadedAt`).
