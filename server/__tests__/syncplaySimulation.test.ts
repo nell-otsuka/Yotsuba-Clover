@@ -190,4 +190,54 @@ describe('watch party simulation', () => {
       expect(mika.playing).toBe(true);
     });
   });
+
+  describe('room notices', () => {
+    it('tells the others who joined and left, and nothing about a quiet join', () => {
+      const { party, mika, haru } = pairPausedAt(600);
+      expect(mika.notices).toEqual(['haru joined']);
+      expect(haru.notices).toEqual([]);
+      party.leave(haru);
+      party.run(2);
+      expect(mika.notices).toEqual(['haru joined', 'haru left']);
+    });
+
+    it("announces someone else's pause, resume and jump, never your own", () => {
+      const { party, mika, haru } = pairPausedAt(723.4);
+      mika.play();
+      party.run(10);
+      mika.pause();
+      party.run(2);
+      haru.seek(2410);
+      party.run(2);
+      haru.play();
+      party.run(2);
+      expect(haru.notices).toEqual(['Mika resumed', 'Mika paused at 12:13']);
+      expect(mika.notices).toEqual([
+        'haru joined',
+        'haru jumped to 40:10',
+        'haru resumed',
+      ]);
+    });
+
+    it('does not announce sync corrections', () => {
+      const { party, mika, haru } = pairPausedAt(600);
+      mika.play();
+      party.run(20);
+      haru.stall(8, false);
+      party.run(60);
+      expect(mika.notices).toEqual(['haru joined']);
+      expect(haru.notices).toEqual(['Mika resumed']);
+    });
+
+    it('says who the room waits for, without calling it their pause', () => {
+      const { party, mika, haru } = pairPausedAt(600);
+      mika.play();
+      party.run(20);
+      haru.stall(5);
+      party.run(10);
+      expect(mika.playing).toBe(true);
+      expect(mika.notices).toEqual(['haru joined', 'Waiting for haru to load']);
+      expect(haru.notices).toEqual(['Mika resumed']);
+    });
+  });
 });
