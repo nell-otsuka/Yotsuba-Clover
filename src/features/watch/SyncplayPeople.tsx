@@ -36,7 +36,6 @@ export function SyncplayPeople({
         name={currentUser.displayName}
         avatarUrl={currentUser.avatarUrl}
         dot={isReady ? 'bg-emerald-400' : 'bg-zinc-500'}
-        useAccent
         self
       />
       {others.map((member) => {
@@ -71,11 +70,10 @@ interface PillProps {
   /** The status dot color class. */
   dot: string;
   title?: string;
-  useAccent?: boolean;
   self?: boolean;
 }
 
-function Pill({ name, avatarUrl, dot, title, useAccent = false, self = false }: PillProps) {
+function Pill({ name, avatarUrl, dot, title, self = false }: PillProps) {
   return (
     <div
       title={title}
@@ -86,7 +84,6 @@ function Pill({ name, avatarUrl, dot, title, useAccent = false, self = false }: 
           name={name}
           avatarUrl={avatarUrl}
           size="sm"
-          useAccent={useAccent}
           className="!h-5 !w-5 !rounded-full !text-[9px]"
         />
         <span
