@@ -57,6 +57,8 @@ export function usePlayer({
 
   const [isPlaying, setIsPlaying] = useState(currentUser.autoPlay);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
   const [initialVol] = useState(() => loadPlayerVolume());
   const [volume, setVolume] = useState(initialVol.volume);
   const [muted, setMuted] = useState(initialVol.muted);
@@ -236,17 +238,13 @@ export function usePlayer({
         e.stopPropagation();
         toggleFullscreen();
       } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
-        setCurrentTime((t) => {
-          const next = Math.min(durationRef.current, t + 10);
-          keyboardSeekRef.current?.(next);
-          return next;
-        });
+        const next = Math.min(durationRef.current, currentTimeRef.current + 10);
+        setCurrentTime(next);
+        keyboardSeekRef.current?.(next);
       } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
-        setCurrentTime((t) => {
-          const next = Math.max(0, t - 10);
-          keyboardSeekRef.current?.(next);
-          return next;
-        });
+        const next = Math.max(0, currentTimeRef.current - 10);
+        setCurrentTime(next);
+        keyboardSeekRef.current?.(next);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setVolume((v) => Math.min(100, v + 5));
