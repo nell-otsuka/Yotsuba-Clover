@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Lock, Play } from 'lucide-react';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -35,6 +35,8 @@ interface VideoViewportProps {
   keepHonorifics: boolean;
   seekRequest: { sec: number; nonce: number } | null;
   onTogglePlay: () => void;
+  /** Why Play is locked in a watch party, or null. */
+  playLock: string | null;
   onToggleFullscreen: () => void;
   onTimeUpdate: (sec: number) => void;
   onDurationChange: (sec: number) => void;
@@ -63,6 +65,7 @@ export function VideoViewport({
   keepHonorifics,
   seekRequest,
   onTogglePlay,
+  playLock,
   onToggleFullscreen,
   onTimeUpdate,
   onDurationChange,
@@ -364,7 +367,8 @@ export function VideoViewport({
         <button
           onClick={handleSurfaceClick}
           onDoubleClick={handleSurfaceDoubleClick}
-          aria-label={isPlaying ? 'Pause' : 'Play'}
+          aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
+          title={!isPlaying && playLock ? playLock : undefined}
           className="absolute inset-0 flex items-center justify-center"
         >
           {loadingStream ? (
@@ -372,9 +376,7 @@ export function VideoViewport({
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           ) : !isPlaying ? (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
-              <Play className="ml-1 h-7 w-7 fill-current" />
-            </div>
+            <BigPlayIcon playLock={playLock} />
           ) : null}
         </button>
       </>
@@ -466,14 +468,29 @@ export function VideoViewport({
         <button
           onClick={handleSurfaceClick}
           onDoubleClick={handleSurfaceDoubleClick}
-          aria-label="Play"
+          aria-label={playLock || 'Play'}
+          title={playLock || undefined}
           className="absolute inset-0 flex items-center justify-center"
         >
-          <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
-            <Play className="ml-1 h-7 w-7 fill-current" />
-          </div>
+          <BigPlayIcon playLock={playLock} />
         </button>
       )}
     </>
+  );
+}
+
+/** The big button in the middle of a paused video, a lock while a watch party waits. */
+function BigPlayIcon({ playLock }: { playLock: string | null }) {
+  if (playLock) {
+    return (
+      <div className="flex h-16 w-16 cursor-not-allowed items-center justify-center rounded-full border border-white/15 bg-black/70 text-zinc-300 shadow-2xl backdrop-blur-md">
+        <Lock className="h-6 w-6" />
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
+      <Play className="ml-1 h-7 w-7 fill-current" />
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { RefObject, useEffect, useRef } from 'react';
 import {
   Camera,
+  Lock,
   Maximize,
   MessageSquare,
   Minimize,
@@ -54,6 +55,8 @@ interface PlayerControlsProps {
   openMenu: PlayerPopoverId;
   onToggleMenu: (id: PlayerPopoverId) => void;
   onTogglePlay: () => void;
+  /** Why Play is locked in a watch party, or null. */
+  playLock: string | null;
   onSeekSec: (sec: number) => void;
   onSkipDelta: (delta: number) => void;
   onToggleMute: () => void;
@@ -109,6 +112,7 @@ export function PlayerControls({
   openMenu,
   onToggleMenu,
   onTogglePlay,
+  playLock,
   onSeekSec,
   onSkipDelta,
   onToggleMute,
@@ -203,11 +207,18 @@ export function PlayerControls({
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <button
             onClick={onTogglePlay}
-            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15"
+            title={isPlaying ? 'Pause (Space)' : playLock || 'Play (Space)'}
+            aria-disabled={!isPlaying && Boolean(playLock)}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+              !isPlaying && playLock
+                ? 'cursor-not-allowed text-zinc-400'
+                : 'text-white hover:bg-white/15'
+            }`}
           >
             {isPlaying ? (
               <Pause className="h-4 w-4 fill-current" />
+            ) : playLock ? (
+              <Lock className="h-4 w-4" />
             ) : (
               <Play className="ml-0.5 h-4 w-4 fill-current" />
             )}
