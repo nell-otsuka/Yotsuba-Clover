@@ -138,6 +138,7 @@ export function SyncplayPanel({
                 <div className="relative shrink-0">
                   <UserAvatar
                     name={member.username}
+                    avatarUrl={member.avatarUrl}
                     size="sm"
                     useAccent={false}
                     className="!h-5 !w-5 !rounded-full !text-[9px]"
