@@ -44,6 +44,8 @@ interface VideoViewportProps {
   onDurationChange: (sec: number) => void;
   onBufferedChange: (pct: number) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  /** The video got stuck loading, or can play again. */
+  onLoadingChange?: (loading: boolean) => void;
   onEnded: () => void;
   /** Saves the position in Jellyfin. */
   saveProgress: (report: ProgressReport) => Promise<void>;
@@ -73,6 +75,7 @@ export function VideoViewport({
   onDurationChange,
   onBufferedChange,
   onPlayingStateChange,
+  onLoadingChange,
   onEnded,
   saveProgress,
   videoElementRef,
@@ -403,9 +406,14 @@ export function VideoViewport({
         poster={fallbackImage}
         onClick={handleSurfaceClick}
         onDoubleClick={handleSurfaceDoubleClick}
-        onWaiting={() => setBuffering(true)}
+        onWaiting={() => {
+          setBuffering(true);
+          onLoadingChange?.(true);
+        }}
+        onCanPlay={() => onLoadingChange?.(false)}
         onPlaying={() => {
           setBuffering(false);
+          onLoadingChange?.(false);
           onPlayingStateChange(true);
         }}
         onPause={() => onPlayingStateChange(false)}

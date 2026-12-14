@@ -5,10 +5,21 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { SESSION_COOKIE } from '../middleware/auth.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { ChatNames } from './chatNames.js';
+import { PartyBoard } from './syncplay/partyBoard.js';
 import { SyncSession } from './syncplay/syncSession.js';
 
 interface BrowserCommand {
-  type: 'join' | 'leave' | 'ready' | 'chat' | 'file' | 'player' | 'action' | 'pong';
+  type:
+    | 'join'
+    | 'leave'
+    | 'ready'
+    | 'chat'
+    | 'file'
+    | 'player'
+    | 'action'
+    | 'stalled'
+    | 'loaded'
+    | 'pong';
   server?: string;
   room?: string;
   username?: string;
@@ -86,7 +97,8 @@ class SyncplayConnection {
   constructor(
     private readonly ws: WebSocket,
     private readonly userId: string,
-    private readonly names: ChatNames
+    private readonly names: ChatNames,
+    private readonly board: PartyBoard
   ) {
     this.pingTimer = setInterval(() => this.session?.pingBrowser(), BROWSER_PING_MS);
   }
@@ -149,22 +161,26 @@ class SyncplayConnection {
 
   private join(cmd: BrowserCommand) {
     this.disconnect();
+    const { host, port } = parseSyncplayAddress(cmd.server || '');
+    const room = cmd.room || 'Watch Party';
+    const party = this.board.join(`${host}:${port}/${room}`, (text) =>
+      this.sendWs({ type: 'system', text })
+    );
     this.session = new SyncSession(
       {
         username: cmd.username || 'Yotsuba',
-        room: cmd.room || 'Watch Party',
+        room,
         fileName: cmd.fileName || '',
         durationSec: cmd.durationSec || 0,
         isReady: cmd.isReady ?? true,
         position: cmd.position ?? 0,
         paused: cmd.paused ?? true,
       },
-      { toServer: (m) => this.sendSyncplay(m), toBrowser: (m) => this.sendWs(m) },
+      { toServer: (m) => this.sendSyncplay(m), toBrowser: (m) => this.sendWs(m), party },
       nowSeconds,
       this.names,
       this.userId
     );
-    const { host, port } = parseSyncplayAddress(cmd.server || '');
     const sock = net.createConnection({ host, port }, () => {
       this.sendSyncplay({ TLS: { startTLS: 'send' } });
     });
@@ -195,6 +211,12 @@ class SyncplayConnection {
         if (cmd.position != null && cmd.paused != null) {
           session.playerAction(cmd.position, cmd.paused, Boolean(cmd.seeked));
         }
+        break;
+      case 'stalled':
+        if (cmd.position != null) session.playerStalled(cmd.position);
+        break;
+      case 'loaded':
+        session.playerLoaded();
         break;
       case 'pong':
         if (cmd.t != null) session.pongFromBrowser(cmd.t);
@@ -234,6 +256,7 @@ class SyncplayConnection {
 export function attachSyncplayBridge(server: http.Server, sessions: SessionStore) {
   const wss = new WebSocketServer({ noServer: true });
   const names = new ChatNames();
+  const board = new PartyBoard();
 
   server.on('upgrade', (req, socket, head) => {
     // Nothing else listens for errors on this socket, and an unhandled one stops the server
@@ -253,7 +276,7 @@ export function attachSyncplayBridge(server: http.Server, sessions: SessionStore
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const connection = new SyncplayConnection(ws, session.userId, names);
+      const connection = new SyncplayConnection(ws, session.userId, names, board);
       ws.on('message', (data) => connection.handleBrowserMessage(data.toString('utf8')));
       ws.on('close', () => connection.close());
       ws.on('error', () => ws.terminate());

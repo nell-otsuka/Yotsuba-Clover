@@ -1,4 +1,5 @@
 import { ChatNames } from '../../services/chatNames.js';
+import { PartyBoard } from '../../services/syncplay/partyBoard.js';
 import { PingService } from '../../services/syncplay/pingService.js';
 import { SyncSession } from '../../services/syncplay/syncSession.js';
 
@@ -12,6 +13,8 @@ const STEP = 0.02;
 const SERVER_STATE_INTERVAL = 1;
 const REPORT_INTERVAL = 0.5;
 const BROWSER_PING_INTERVAL = 2;
+/** How long the page lets a stall last before it tells the room, as in useSyncplay. */
+const STALL_NOTICE = 1;
 
 type Message = Record<string, unknown>;
 
@@ -206,7 +209,12 @@ export class SimPlayer {
   rate = 1;
   stalledUntil = 0;
   seeks = 0;
+  pauses = 0;
   rateChanges: number[] = [];
+  notices: string[] = [];
+  private stallStartedAt = 0;
+  private stallNoticed = false;
+  private stallReported = false;
   private commandSeq = 0;
   session: SyncSession | null = null;
 
@@ -224,13 +232,33 @@ export class SimPlayer {
   }
 
   advance(dt: number, now: number) {
-    if (!this.playing || now < this.stalledUntil) return;
+    const stalled = now < this.stalledUntil;
+    if (
+      this.stallNoticed &&
+      stalled &&
+      !this.stallReported &&
+      now - this.stallStartedAt >= STALL_NOTICE
+    ) {
+      this.stallReported = true;
+      const position = this.position;
+      this.toServer(() => this.session?.playerStalled(position));
+    }
+    if (this.stallReported && !stalled) {
+      this.stallReported = false;
+      this.toServer(() => this.session?.playerLoaded());
+    }
+    if (!this.playing || stalled) return;
     this.position += dt * this.rate;
   }
 
-  /** The video stops loading for a while, while still meant to be playing. */
-  stall(seconds: number) {
+  /**
+   * The video stops loading for a while, while meant to be playing. A page sees that happen;
+   * an unnoticed stall stands for anything else that holds a player back.
+   */
+  stall(seconds: number, noticed = true) {
+    this.stallStartedAt = this.party.clock.time;
     this.stalledUntil = this.party.clock.time + seconds;
+    this.stallNoticed = noticed;
   }
 
   // What the page does: act locally at once, then tell the room
@@ -265,11 +293,16 @@ export class SimPlayer {
           this.position = message.seek;
           this.seeks += 1;
         }
-        if (typeof message.paused === 'boolean') this.playing = !message.paused;
+        if (typeof message.paused === 'boolean') {
+          if (message.paused && this.playing) this.pauses += 1;
+          this.playing = !message.paused;
+        }
         if (typeof message.rate === 'number') {
           this.rate = message.rate;
           this.rateChanges.push(message.rate);
         }
+      } else if (message.type === 'system') {
+        this.notices.push(message.text as string);
       } else if (message.type === 'ping') {
         const sentAt = message.t as number;
         this.toServer(() => this.session?.pongFromBrowser(sentAt));
@@ -287,6 +320,7 @@ export class Simulation {
   readonly players: SimPlayer[] = [];
   private readonly room = new ServerRoom('Watch Party', this.clock);
   private readonly names = new ChatNames();
+  private readonly board = new PartyBoard();
   private nextReportAt = 0;
   private nextPingAt = 0;
 
@@ -359,6 +393,9 @@ export class Simulation {
       {
         toServer: (message) => toServerSide(() => serverReceive(message)),
         toBrowser: (message) => player.fromServer(message),
+        party: this.board.join(this.room.name, (text) =>
+          player.fromServer({ type: 'system', text }),
+        ),
       },
       this.clock.now,
       this.names,

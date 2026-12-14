@@ -77,11 +77,11 @@ describe('watch party simulation', () => {
     expect(party.spread()).toBeLessThan(0.4);
   });
 
-  it('slows down whoever is ahead after a short stall, then returns to normal speed', () => {
+  it('slows down whoever is ahead when someone falls behind, then returns to normal speed', () => {
     const { party, mika, haru } = pairPausedAt(600);
     mika.play();
     party.run(20);
-    haru.stall(2.5);
+    haru.stall(2.5, false);
     party.run(5);
     expect(mika.rateChanges).toEqual([SYNC_RULES.slowdownRate]);
     // 2.5s at 0.95x takes about 50s to win back
@@ -91,12 +91,12 @@ describe('watch party simulation', () => {
     expect(mika.seeks + haru.seeks).toBeLessThanOrEqual(2);
   });
 
-  it('jumps whoever is ahead back after a long stall, then evens out the rest slowly', () => {
+  it('jumps whoever is ahead back when someone falls far behind, then evens out the rest slowly', () => {
     const { party, mika, haru } = pairPausedAt(600);
     mika.play();
     party.run(20);
     const seeksBefore = mika.seeks;
-    haru.stall(8);
+    haru.stall(8, false);
     party.run(10);
     expect(mika.seeks).toBe(seeksBefore + 1);
     expect(party.spread()).toBeLessThan(SYNC_RULES.rewindThreshold);
@@ -118,5 +118,76 @@ describe('watch party simulation', () => {
     const seeks = mika.seeks + haru.seeks;
     party.run(60);
     expect(mika.seeks + haru.seeks).toBe(seeks);
+  });
+
+  describe('waiting for someone who is loading', () => {
+    function playing() {
+      const pair = pairPausedAt(600);
+      pair.mika.play();
+      pair.party.run(20);
+      return pair;
+    }
+
+    it('pauses the room until their video plays again, then everyone resumes together', () => {
+      const { party, mika, haru } = playing();
+      haru.stall(6);
+      party.run(2);
+      expect(mika.playing).toBe(false);
+      expect(haru.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.05);
+      expect(mika.notices).toContain('Waiting for haru to load');
+      party.run(6);
+      expect(mika.playing).toBe(true);
+      expect(haru.playing).toBe(true);
+      party.run(30);
+      expect(party.spread()).toBeLessThan(0.4);
+      expect(mika.rateChanges).toEqual([]);
+    });
+
+    it('does not pause anyone for a short stall', () => {
+      const { party, mika, haru } = playing();
+      haru.stall(0.6);
+      party.run(30);
+      expect(mika.pauses + haru.pauses).toBe(0);
+      expect(mika.notices).not.toContain('Waiting for haru to load');
+    });
+
+    it('does not undo a pause someone makes in the meantime', () => {
+      const { party, mika, haru } = playing();
+      haru.stall(6);
+      party.run(2);
+      mika.play();
+      party.run(1);
+      mika.pause();
+      party.run(10);
+      expect(mika.playing).toBe(false);
+      expect(haru.playing).toBe(false);
+    });
+
+    it('resumes only once everyone has loaded', () => {
+      const { party, mika, haru } = playing();
+      haru.stall(5);
+      mika.stall(9);
+      party.run(7);
+      expect(haru.playing).toBe(false);
+      expect(mika.playing).toBe(false);
+      party.run(4);
+      expect(haru.playing).toBe(true);
+      expect(mika.playing).toBe(true);
+      party.run(30);
+      expect(party.spread()).toBeLessThan(0.4);
+    });
+
+    it('does not pause someone who is alone', () => {
+      const party = new Simulation();
+      const mika = party.join('Mika', { position: 600, playing: false }, NEAR);
+      party.run(3);
+      mika.play();
+      party.run(5);
+      mika.stall(4);
+      party.run(10);
+      expect(mika.pauses).toBe(0);
+      expect(mika.playing).toBe(true);
+    });
   });
 });
