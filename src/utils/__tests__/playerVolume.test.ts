@@ -40,16 +40,16 @@ describe('player volume persistence', () => {
 });
 
 describe('resolvePlaybackRate', () => {
-  it('always locks playback to 1x while Syncplay is connected', () => {
-    expect(resolvePlaybackRate({ selectedRate: 1.5, isBoosted: false, speedLocked: true })).toBe(1);
-    expect(resolvePlaybackRate({ selectedRate: 1, isBoosted: true, speedLocked: true })).toBe(1);
+  it('plays at the speed the watch party sets', () => {
+    expect(resolvePlaybackRate({ selectedRate: 1.5, isBoosted: false, syncRate: 1 })).toBe(1);
+    expect(resolvePlaybackRate({ selectedRate: 1, isBoosted: true, syncRate: 0.95 })).toBe(0.95);
   });
 
   it('uses temporary 2x boost while holding Space and restores selected rate on release', () => {
-    expect(resolvePlaybackRate({ selectedRate: 1.25, isBoosted: true, speedLocked: false })).toBe(
+    expect(resolvePlaybackRate({ selectedRate: 1.25, isBoosted: true, syncRate: null })).toBe(
       2
     );
-    expect(resolvePlaybackRate({ selectedRate: 1.25, isBoosted: false, speedLocked: false })).toBe(
+    expect(resolvePlaybackRate({ selectedRate: 1.25, isBoosted: false, syncRate: null })).toBe(
       1.25
     );
   });

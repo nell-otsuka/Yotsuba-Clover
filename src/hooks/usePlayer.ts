@@ -20,7 +20,8 @@ interface UsePlayerOptions {
   durationSec: number;
   initialTimeSec: number;
   isLiveVideo: boolean;
-  speedLocked?: boolean;
+  /** The watch party's speed while in one; it locks the speed controls. */
+  syncRate?: number | null;
   playerRef: RefObject<HTMLDivElement | null>;
   onKeyboardSeek?: (sec: number) => void;
   onKeyboardTogglePlay?: () => void;
@@ -40,7 +41,7 @@ export function usePlayer({
   durationSec,
   initialTimeSec,
   isLiveVideo,
-  speedLocked = false,
+  syncRate = null,
   playerRef,
   onKeyboardSeek,
   onKeyboardTogglePlay,
@@ -74,6 +75,7 @@ export function usePlayer({
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+  const speedLocked = syncRate !== null;
   const speedLockedRef = useRef(speedLocked);
   speedLockedRef.current = speedLocked;
   const togglePlayCbRef = useRef(onKeyboardTogglePlay);
@@ -125,7 +127,7 @@ export function usePlayer({
   const playbackRate = resolvePlaybackRate({
     selectedRate: PLAYBACK_SPEEDS[speedIdx] ?? 1,
     isBoosted,
-    speedLocked,
+    syncRate,
   });
 
   // Fallback preview ticker only when no live <video> is attached
