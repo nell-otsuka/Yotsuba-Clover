@@ -75,7 +75,7 @@ export function DetailView({
         </button>
       </div>
 
-      <section className="grid grid-cols-1 gap-7 lg:grid-cols-[230px_1fr]">
+      <section className="grid grid-cols-1 gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
         <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
 
         <div className="flex flex-col gap-5">

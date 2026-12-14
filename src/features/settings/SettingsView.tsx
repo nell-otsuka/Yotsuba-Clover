@@ -78,7 +78,7 @@ export function SettingsView({
     !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
 
   return (
-    <div className="grid grid-cols-1 gap-6 pb-16 lg:grid-cols-[230px_1fr]">
+    <div className="grid grid-cols-1 gap-6 pb-16 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
       <aside className="flex flex-col gap-1">
         <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
           Preferences

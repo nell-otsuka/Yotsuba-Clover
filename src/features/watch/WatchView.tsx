@@ -614,7 +614,7 @@ export function WatchView({
           sits next to the side pane under it. */}
       <div
         className={`relative z-[25] grid grid-cols-1 gap-5 ${
-          hasRightRail ? 'xl:grid-cols-[1fr_340px]' : ''
+          hasRightRail ? 'md:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]' : ''
         }`}
       >
         <div className={effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5'}>
@@ -627,7 +627,7 @@ export function WatchView({
                   ? 'window-fullscreen fixed inset-0 h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : effectiveTheaterMode
-                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl xl:col-span-2'
+                ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl md:col-span-2'
                 : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
             }`}
           >
@@ -874,7 +874,7 @@ export function WatchView({
             )}
           </div>
 
-          <div className={`min-w-0 ${effectiveTheaterMode ? 'xl:self-start' : ''}`}>
+          <div className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
             <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
           </div>
         </div>
