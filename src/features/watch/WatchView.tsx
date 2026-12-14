@@ -226,7 +226,10 @@ export function WatchView({
     setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1 }));
   }, []);
 
-  const speedLocked = currentUser.syncplayEnabled && syncConnected;
+  const inWatchParty = currentUser.syncplayEnabled && syncConnected;
+  /** The watch party slows us down when we are ahead of the room. */
+  const [syncRate, setSyncRate] = useState(1);
+  const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const togglePlayRef = useRef<() => void>(() => {});
   const seekRef = useRef<(sec: number) => void>(() => {});
   const fsChatOpenRef = useRef(fsChatOpen);
@@ -238,7 +241,7 @@ export function WatchView({
     durationSec,
     initialTimeSec: startSec,
     isLiveVideo: Boolean(playbackInfo),
-    speedLocked,
+    syncRate: inWatchParty ? syncRate : null,
     playerRef,
     // Arrow keys seek like the 10 second buttons, so a watch party follows them
     onKeyboardSeek: (sec) => seekRef.current(sec),
@@ -276,23 +279,35 @@ export function WatchView({
     ? `${item.title} - ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
     : item.title;
 
+  /** The exact time of the video once it has loaded, else the page's own copy. */
+  const playerTime = player.currentTime;
+  const currentPosition = useCallback(() => {
+    const video = videoElementRef.current;
+    return video && video.readyState >= 1 ? video.currentTime : playerTime;
+  }, [playerTime]);
+
   const sync = useSyncplay({
     currentUser,
     fileName: syncFileName,
     durationSec,
     notify: onNotify,
-    onRemoteState: (remote) => {
-      if (remote.doSeek || Math.abs(remote.position - player.currentTime) > 2.5) {
-        player.setCurrentTime(remote.position);
-        triggerSeek(remote.position);
+    getPlayer: () => ({ position: currentPosition(), paused: !player.isPlaying }),
+    onCommand: (command) => {
+      if (command.seek !== undefined) {
+        player.setCurrentTime(command.seek);
+        triggerSeek(command.seek);
       }
-      player.setIsPlaying(!remote.paused);
+      if (command.paused !== undefined) player.setIsPlaying(!command.paused);
+      if (command.rate !== undefined) setSyncRate(command.rate);
     },
   });
 
   useEffect(() => {
     setSyncConnected(sync.connected);
-    if (!sync.connected) setFsChatOpen(false);
+    if (!sync.connected) {
+      setFsChatOpen(false);
+      setSyncRate(1);
+    }
   }, [sync.connected]);
 
   useEffect(() => {
@@ -368,9 +383,7 @@ export function WatchView({
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
       triggerSeek(sec);
-      if (sync.connected) {
-        sync.sendState(sec, !player.isPlaying, true);
-      }
+      sync.sendAction(sec, !player.isPlaying, true);
     },
     [player, triggerSeek, sync]
   );
@@ -453,10 +466,8 @@ export function WatchView({
     // In a watch party, Play waits until everyone is ready. Pausing always works.
     if (next && playLock) return;
     player.setIsPlaying(next);
-    if (sync.connected) {
-      sync.sendState(player.currentTime, !next, false);
-    }
-  }, [player, sync, playLock]);
+    sync.sendAction(currentPosition(), !next, false);
+  }, [player, sync, playLock, currentPosition]);
   togglePlayRef.current = handleTogglePlay;
   seekRef.current = handleSeek;
 
@@ -665,6 +676,7 @@ export function WatchView({
                 subtitleSize={currentUser.subtitleSize}
                 keepHonorifics={currentUser.subtitleHonorifics}
                 seekRequest={seekRequest}
+                videoElementRef={videoElementRef}
                 onTogglePlay={handleTogglePlay}
                 playLock={playLock}
                 onToggleFullscreen={player.toggleFullscreen}
@@ -775,7 +787,7 @@ export function WatchView({
                 subTrack={activeSubId}
                 audioTrack={activeAudioId}
                 speedIdx={player.speedIdx}
-                speedLocked={speedLocked}
+                speedLocked={inWatchParty}
                 autoPlay={player.autoPlay}
                 autoSkipSegments={player.autoSkipSegments}
                 autoNext={player.autoNext}

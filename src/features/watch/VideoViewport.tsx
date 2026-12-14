@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { Loader2, Lock, Play } from 'lucide-react';
 import {
@@ -34,6 +34,8 @@ interface VideoViewportProps {
   subtitleSize: SubtitleSize;
   keepHonorifics: boolean;
   seekRequest: { sec: number; nonce: number } | null;
+  /** Gives the page the video element, to read its exact time. */
+  videoElementRef?: RefObject<HTMLVideoElement | null>;
   onTogglePlay: () => void;
   /** Why Play is locked in a watch party, or null. */
   playLock: string | null;
@@ -73,10 +75,18 @@ export function VideoViewport({
   onPlayingStateChange,
   onEnded,
   saveProgress,
+  videoElementRef,
 }: VideoViewportProps) {
   const saveProgressRef = useRef(saveProgress);
   saveProgressRef.current = saveProgress;
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const setVideoElement = useCallback(
+    (video: HTMLVideoElement | null) => {
+      videoRef.current = video;
+      if (videoElementRef) videoElementRef.current = video;
+    },
+    [videoElementRef]
+  );
   const trackElRef = useRef<HTMLTrackElement | null>(null);
   const clickTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(0);
@@ -386,7 +396,7 @@ export function VideoViewport({
   return (
     <>
       <video
-        ref={videoRef}
+        ref={setVideoElement}
         playsInline
         disablePictureInPicture
         crossOrigin="anonymous"
