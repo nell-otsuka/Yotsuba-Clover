@@ -393,9 +393,7 @@ export class Simulation {
       {
         toServer: (message) => toServerSide(() => serverReceive(message)),
         toBrowser: (message) => player.fromServer(message),
-        party: this.board.join(this.room.name, (text) =>
-          player.fromServer({ type: 'system', text }),
-        ),
+        joinParty: (username, onWaiting) => this.board.join(this.room.name, username, onWaiting),
       },
       this.clock.now,
       this.names,
@@ -404,6 +402,25 @@ export class Simulation {
     player.session = session;
     toServerSide(() => serverReceive(session.hello()));
     return player;
+  }
+
+  /** Someone closes the page: their session ends and the server tells the room. */
+  leave(player: SimPlayer) {
+    this.players.splice(this.players.indexOf(player), 1);
+    player.session?.close();
+    player.session = null;
+    this.clock.after(player.serverDelay, () => {
+      const index = this.room.watchers.findIndex((w) => w.name === player.name);
+      if (index === -1) return;
+      this.room.watchers.splice(index, 1);
+      for (const other of this.room.watchers) {
+        other.send({
+          Set: {
+            user: { [player.name]: { room: { name: this.room.name }, event: { left: true } } },
+          },
+        });
+      }
+    });
   }
 
   /** Runs the party for a while in simulated time. */
