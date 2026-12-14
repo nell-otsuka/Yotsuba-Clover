@@ -320,7 +320,7 @@ export function PlayerControls({
             <button
               onClick={onToggleTheater}
               title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
-              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white xl:flex"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white md:flex"
             >
               {theaterMode ? (
                 <PanelRightOpen className="h-4 w-4" />
