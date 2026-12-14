@@ -10,6 +10,7 @@ export interface SyncplayPeer {
   username: string;
   isReady: boolean;
   fileName?: string;
+  avatarUrl?: string;
 }
 
 interface BrowserCommand {
@@ -105,7 +106,11 @@ class SyncplaySessionBridge {
   }
 
   private emitPeers() {
-    this.sendWs({ type: 'peers', peers: Array.from(this.peers.values()) });
+    const peers = Array.from(this.peers.values(), (peer) => ({
+      ...peer,
+      avatarUrl: this.names.avatarFor(peer.username),
+    }));
+    this.sendWs({ type: 'peers', peers });
   }
 
   private sendHello() {
