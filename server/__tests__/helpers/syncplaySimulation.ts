@@ -212,6 +212,7 @@ export class SimPlayer {
   pauses = 0;
   rateChanges: number[] = [];
   notices: string[] = [];
+  picks: Message[] = [];
   private stallStartedAt = 0;
   private stallNoticed = false;
   private stallReported = false;
@@ -301,6 +302,8 @@ export class SimPlayer {
           this.rate = message.rate;
           this.rateChanges.push(message.rate);
         }
+      } else if (message.type === 'picked') {
+        this.picks.push(message);
       } else if (message.type === 'system') {
         this.notices.push(message.text as string);
       } else if (message.type === 'ping') {
@@ -393,7 +396,7 @@ export class Simulation {
       {
         toServer: (message) => toServerSide(() => serverReceive(message)),
         toBrowser: (message) => player.fromServer(message),
-        joinParty: (username, onWaiting) => this.board.join(this.room.name, username, onWaiting),
+        joinParty: (username, onEvent) => this.board.join(this.room.name, username, onEvent),
       },
       this.clock.now,
       this.names,
