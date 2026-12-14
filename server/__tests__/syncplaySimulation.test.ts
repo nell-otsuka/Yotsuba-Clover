@@ -240,4 +240,36 @@ describe('watch party simulation', () => {
       expect(haru.notices).toEqual(['Mika resumed']);
     });
   });
+
+  describe('someone leaving', () => {
+    it('pauses everyone left when it happens during playback', () => {
+      const party = new Simulation();
+      const mika = party.join('Mika', { position: 600, playing: false }, NEAR);
+      party.run(3);
+      const haru = party.join('haru', { position: 0, playing: false }, FAR);
+      const ann = party.join('Ann', { position: 0, playing: false }, NEAR);
+      party.run(3);
+      mika.play();
+      party.run(20);
+      party.leave(mika);
+      party.run(3);
+      expect(haru.playing).toBe(false);
+      expect(ann.playing).toBe(false);
+      expect(party.spread()).toBeLessThan(0.4);
+      expect(haru.notices.at(-1)).toMatch(/^Mika left, paused at 10:[12]\d$/);
+      expect(ann.notices.at(-1)).toMatch(/^Mika left, paused at 10:[12]\d$/);
+      // Each paused on their own, so nobody is told the other paused
+      expect(haru.notices.filter((n) => n.includes('Ann paused'))).toEqual([]);
+      party.run(30);
+      expect(haru.playing).toBe(false);
+    });
+
+    it('just says so when the room is paused', () => {
+      const { party, mika, haru } = pairPausedAt(600);
+      party.leave(haru);
+      party.run(3);
+      expect(mika.notices.at(-1)).toBe('haru left');
+      expect(mika.pauses).toBe(0);
+    });
+  });
 });
