@@ -201,7 +201,7 @@ describe('watch party simulation', () => {
       expect(mika.notices).toEqual(['haru joined', 'haru left']);
     });
 
-    it("announces someone else's pause, resume and jump, never your own", () => {
+    it('shows everyone the same pause, resume and jump lines', () => {
       const { party, mika, haru } = pairPausedAt(723.4);
       mika.play();
       party.run(10);
@@ -211,12 +211,14 @@ describe('watch party simulation', () => {
       party.run(2);
       haru.play();
       party.run(2);
-      expect(haru.notices).toEqual(['Mika resumed', 'Mika paused at 12:13']);
-      expect(mika.notices).toEqual([
-        'haru joined',
+      const lines = [
+        'Mika resumed',
+        'Mika paused at 12:13',
         'haru jumped to 40:10',
         'haru resumed',
-      ]);
+      ];
+      expect(haru.notices).toEqual(lines);
+      expect(mika.notices).toEqual(['haru joined', ...lines]);
     });
 
     it('does not announce sync corrections', () => {
@@ -225,7 +227,7 @@ describe('watch party simulation', () => {
       party.run(20);
       haru.stall(8, false);
       party.run(60);
-      expect(mika.notices).toEqual(['haru joined']);
+      expect(mika.notices).toEqual(['haru joined', 'Mika resumed']);
       expect(haru.notices).toEqual(['Mika resumed']);
     });
 
@@ -236,8 +238,12 @@ describe('watch party simulation', () => {
       haru.stall(5);
       party.run(10);
       expect(mika.playing).toBe(true);
-      expect(mika.notices).toEqual(['haru joined', 'Waiting for haru to load']);
-      expect(haru.notices).toEqual(['Mika resumed']);
+      expect(mika.notices).toEqual([
+        'haru joined',
+        'Mika resumed',
+        'Waiting for haru to load',
+      ]);
+      expect(haru.notices).toEqual(['Mika resumed', 'Waiting for haru to load']);
     });
   });
 

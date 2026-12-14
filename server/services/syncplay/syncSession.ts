@@ -379,7 +379,7 @@ export class SyncSession {
     ]);
   }
 
-  /** A line in the chat for what someone else did. Pauses and resumes for loading are left out. */
+  /** A line in the chat for what someone did. Pauses and resumes for loading are left out. */
   private announce(
     setBy: string,
     pauseFlipped: boolean,
@@ -508,6 +508,13 @@ export class SyncSession {
 
   /** The person played, paused or jumped: the room follows them. */
   playerAction(position: number, paused: boolean, seeked: boolean) {
+    const pauseFlipped = this.roomPaused !== null && paused !== this.roomPaused;
+    this.moveRoom(position, paused, seeked);
+    // The chat reads the same for everyone, the person who did it included
+    this.announce(this.settings.username, pauseFlipped, paused, seeked, position);
+  }
+
+  private moveRoom(position: number, paused: boolean, seeked: boolean) {
     this.resumeAfterLoad = false;
     this.roomPaused = paused;
     const now = this.reportedNow(position, paused);
@@ -526,8 +533,9 @@ export class SyncSession {
     if (!playing && !this.party.someoneElseWaiting()) return;
     this.waitingForLoad = true;
     this.party.setWaiting(true);
+    this.links.toBrowser({ type: 'system', text: `Waiting for ${this.settings.username} to load` });
     if (playing) {
-      this.playerAction(position, true, false);
+      this.moveRoom(position, true, false);
       this.sendCommands([{ kind: 'paused', paused: true }]);
     }
     this.resumeAfterLoad = true;
