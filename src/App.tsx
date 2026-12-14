@@ -536,7 +536,6 @@ export default function App() {
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 hasExternalPlayers={Boolean(external.players)}
                 onLaunchExternalMpv={external.launchMpv}
-                onLaunchExternalSyncplay={external.launchSyncplay}
                 onFetchSubtitles={library.fetchSubtitles}
                 onReplaceSubtitles={library.replaceSubtitles}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
@@ -553,13 +552,11 @@ export default function App() {
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
                 downloadActions={downloadActions}
-                syncplayEnabled={currentUser.syncplayEnabled}
                 onBack={() => goBackOr(routeForTab(selectedItem.category))}
                 onOpenItem={openItem}
                 onWatchNow={watchItem}
                 hasExternalPlayers={Boolean(external.players)}
                 onPlayMpv={external.launchMpv}
-                onPlaySyncplay={external.launchSyncplay}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 onDeleteTitle={askDeleteTitle}

@@ -21,13 +21,11 @@ interface DetailViewProps {
   canViewAdmin: boolean;
   /** Missing for people who can only look. */
   downloadActions?: DownloadActions;
-  syncplayEnabled: boolean;
   hasExternalPlayers: boolean;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, season?: number) => void;
   onDeleteTitle: (item: MediaItem) => void;
@@ -41,13 +39,11 @@ export function DetailView({
   isAdmin,
   canViewAdmin,
   downloadActions,
-  syncplayEnabled,
   hasExternalPlayers,
   onBack,
   onOpenItem,
   onWatchNow,
   onPlayMpv,
-  onPlaySyncplay,
   onDeleteSeason,
   onOpenReleases,
   onDeleteTitle,
@@ -110,11 +106,9 @@ export function DetailView({
             item={item}
             isMultiSeason={seasonGroups.length > 1}
             isAdmin={isAdmin}
-            syncplayEnabled={syncplayEnabled}
             hasExternalPlayers={hasExternalPlayers}
             onWatchNow={onWatchNow}
             onPlayMpv={onPlayMpv}
-            onPlaySyncplay={onPlaySyncplay}
             // A season picked in the episode panel is the one to download
             onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
             onDeleteTitle={onDeleteTitle}

@@ -33,6 +33,13 @@ export interface SessionLinks {
 /** Weight of the old value in the browser round trip average. */
 const BROWSER_RTT_WEIGHT = 0.8;
 
+/**
+ * The Syncplay program restarts the room at 0:00 when its file is the first in the shared
+ * playlist. States below this many seconds are refused until this long after that.
+ */
+const RESTART_BELOW_SEC = 5;
+const RESTART_WAIT_SEC = 15;
+
 /** 754 -> "12:34", 3723 -> "1:02:03". */
 export function formatClock(totalSec: number): string {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -84,6 +91,9 @@ export class SyncSession {
   private waitingForLoad = false;
   /** The room was paused for loading, and nobody has played or paused since. */
   private resumeAfterLoad = false;
+  private playlistEmpty = false;
+  /** A program that may restart the room joined: we hold our place against it. */
+  private restart: { by: string; until: number } | null = null;
 
   constructor(
     settings: SessionSettings,
@@ -205,12 +215,14 @@ export class SyncSession {
           string,
           {
             room?: { name?: string };
-            event?: { joined?: boolean; left?: boolean };
+            event?: { joined?: boolean; left?: boolean; features?: { sharedPlaylists?: boolean } };
             file?: { name?: string };
           }
         >
       | undefined;
     const ready = set.ready as { username?: string; isReady?: boolean } | undefined;
+    const playlist = set.playlistChange as { user?: string; files?: unknown[] } | undefined;
+    if (playlist?.files) this.handlePlaylist(playlist.files.length === 0);
     if (users) {
       for (const [username, details] of Object.entries(users)) {
         // The server also announces people in other rooms
@@ -220,11 +232,15 @@ export class SyncSession {
         if (details.event?.left || elsewhere) {
           this.peers.delete(username);
           this.unready.delete(username);
+          if (this.restart?.by === username) this.restart = null;
           this.handlePeerLeft(username);
         } else {
           const existing = this.peers.get(username) || { username, isReady: false };
           if (details.event?.joined) {
             this.links.toBrowser({ type: 'system', text: `${username} joined` });
+            if (this.playlistEmpty && details.event.features?.sharedPlaylists) {
+              this.restart = { by: username, until: Infinity };
+            }
           }
           this.peers.set(username, {
             ...existing,
@@ -245,6 +261,13 @@ export class SyncSession {
       this.emitPeers();
       this.enforceReady();
     }
+  }
+
+  private handlePlaylist(empty: boolean) {
+    if (this.restart && this.playlistEmpty && !empty) {
+      this.restart.until = this.now() + RESTART_WAIT_SEC;
+    }
+    this.playlistEmpty = empty;
   }
 
   private handleChat(chat: { username?: string; message?: string }) {
@@ -277,6 +300,8 @@ export class SyncSession {
       messageAge = this.ping.getLastForwardDelay();
     }
     const play = state.playstate;
+    if (this.restart && this.now() > this.restart.until) this.restart = null;
+    if (this.refuseRestart(play, latencyCalculation)) return;
     if (play && play.paused !== undefined && !this.clientIgnoringOnTheFly && this.memberListKnown) {
       const paused = Boolean(play.paused);
       const position = Number(play.position ?? 0);
@@ -299,6 +324,21 @@ export class SyncSession {
     const local = this.sync.localState();
     this.sendState(local, false, latencyCalculation, false);
     this.enforceReady();
+  }
+
+  /**
+   * True for a state that restarts the room: it is not followed, and when the program paused or
+   * jumped there, everyone is sent back to where we are. A jump by anyone else is on purpose.
+   */
+  private refuseRestart(play: ServerState['playstate'], latencyCalculation: number | undefined) {
+    if (!this.restart || !play || Number(play.position ?? 0) >= RESTART_BELOW_SEC) return false;
+    const byProgram = play.setBy === this.restart.by;
+    if (play.doSeek && !byProgram) return false;
+    const sendBack =
+      byProgram && Boolean(play.paused || play.doSeek) && !this.clientIgnoringOnTheFly;
+    if (sendBack) this.roomPaused = this.sync.getPlayerPaused();
+    this.sendState(this.sync.localState(), sendBack, latencyCalculation, sendBack);
+    return true;
   }
 
   /** The first person the room waits on before it may play, or null when all are ready. */

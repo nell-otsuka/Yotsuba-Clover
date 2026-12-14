@@ -1,4 +1,5 @@
 mod external_players;
+mod mpv_screen;
 mod screenshots;
 mod server_launcher;
 
@@ -22,11 +23,17 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(mpv_screen::MpvScreen::default())
         .invoke_handler(tauri::generate_handler![
             open_server_picker,
             external_players::external_players,
             external_players::choose_external_player,
             external_players::launch_external_player,
+            mpv_screen::mpv_open,
+            mpv_screen::mpv_state,
+            mpv_screen::mpv_apply,
+            mpv_screen::mpv_show_text,
+            mpv_screen::mpv_close,
             screenshots::screenshot_settings,
             screenshots::set_screenshot_saving,
             screenshots::choose_screenshot_folder,

@@ -9,7 +9,6 @@ import {
   Play,
   SlidersHorizontal,
   Subtitles,
-  Users,
 } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -21,11 +20,9 @@ interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
   isAdmin: boolean;
-  syncplayEnabled: boolean;
   hasExternalPlayers: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  onPlaySyncplay: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpenReleases: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
@@ -36,11 +33,9 @@ export function DetailActionBar({
   item,
   isMultiSeason,
   isAdmin,
-  syncplayEnabled,
   hasExternalPlayers,
   onWatchNow,
   onPlayMpv,
-  onPlaySyncplay,
   onOpenReleases,
   onDeleteTitle,
   onFetchSubtitles,
@@ -88,18 +83,6 @@ export function DetailActionBar({
                     <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
                     Open in MPV
                   </button>
-                  {syncplayEnabled && (
-                    <button
-                      onClick={() => {
-                        onPlaySyncplay(item, item.resumeEpisode, item.resumeSeason);
-                        setMoreOpen(false);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                    >
-                      <Users className="h-3.5 w-3.5 text-zinc-400" />
-                      Open in Syncplay
-                    </button>
-                  )}
                 </>
               )}
 
