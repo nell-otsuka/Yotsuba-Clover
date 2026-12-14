@@ -28,7 +28,6 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'seekThumbnails',
   'syncplayEnabled',
   'syncplayServer',
-  'syncplayRoom',
   'syncplayAutoReady',
   'anilistConnected',
   'anilistUsername',

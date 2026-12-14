@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
 import { Sidebar } from './components/layout/Sidebar';
@@ -20,7 +20,8 @@ import { useLibrary } from './hooks/useLibrary';
 import { useRouter } from './hooks/useRouter';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
-import { Download, MediaItem, NavTab } from './types';
+import { useWatchParties } from './hooks/useWatchParties';
+import { Download, MediaItem, NavTab, RoomToJoin, WatchParty } from './types';
 import {
   deleteSeasonRequest,
   deleteTitleRequest,
@@ -96,6 +97,9 @@ export default function App() {
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [roomToJoin, setRoomToJoin] = useState<RoomToJoin | null>(null);
+  const clearRoomToJoin = useCallback(() => setRoomToJoin(null), []);
+  const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
 
   const system = useSystemState(notify, currentUser);
   const general = useGeneralSettings(currentUser, notify);
@@ -368,6 +372,30 @@ export default function App() {
     pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 
+  /** Opens the room's title and episode, then joins the room there. */
+  const joinParty = (party: WatchParty) => {
+    const playing = party.playing;
+    const item = playing && items.find((i) => i.id === playing.itemId);
+    if (!playing || !item) {
+      notify('Not in your library', playing?.label || party.name, 'warning');
+      return;
+    }
+    hydratedDetailRef.current = item.id;
+    void library.loadItemDetail(item);
+    setRoomToJoin({ name: party.name, server: party.server, itemId: item.id });
+    const next = {
+      kind: 'watch' as const,
+      itemId: item.id,
+      season: playing.season,
+      episode: playing.episode,
+    };
+    if (route.kind === 'watch' && route.itemId === item.id) {
+      replaceRoute(next, { scrollTop: false });
+    } else {
+      pushRoute(next);
+    }
+  };
+
   /** The same item with its episodes, or null when nobody knows them. */
   const loadSeasons = async (item: MediaItem): Promise<MediaItem | null> => {
     if (item.episodes?.length) return item;
@@ -475,6 +503,8 @@ export default function App() {
           onOpenSearch={() => setSearchOpen(true)}
           onShuffle={handleShuffle}
           onOpenProfileSettings={() => openSettingsAt('profile')}
+          parties={parties}
+          onJoinParty={joinParty}
           onSignOut={() => {
             void signOut();
             setOpenedExternalItem(null);
@@ -511,6 +541,10 @@ export default function App() {
                 onReplaceSubtitles={library.replaceSubtitles}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onNotify={notify}
+                parties={parties}
+                onJoinParty={joinParty}
+                roomToJoin={roomToJoin}
+                onRoomJoinStarted={clearRoomToJoin}
               />
             ) : route.kind === 'title' && selectedItem ? (
               <DetailView

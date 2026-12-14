@@ -26,7 +26,7 @@ describe('UserProfileStore', () => {
       path.join(dir, 'users.json'),
       JSON.stringify({ 'user-1': { autoSkipIntro: false }, 'user-2': {} })
     );
-    const store = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
 
     expect(store.getPrefs('user-1').autoSkipSegments).toBe(false);
     expect('autoSkipIntro' in store.getPrefs('user-1')).toBe(false);
@@ -35,7 +35,7 @@ describe('UserProfileStore', () => {
 
   it('keeps subtitle settings and falls back from bad saved values', () => {
     const dir = makeTempDir();
-    const store = new UserProfileStore(dir, { syncplayServer: 's:1', syncplayRoom: 'r' });
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
 
     expect(store.getPrefs('user-1').subtitleSize).toBe('normal');
     expect(store.getPrefs('user-1').subtitleHonorifics).toBe(true);
@@ -69,7 +69,6 @@ describe('UserProfileStore', () => {
 
     const store = new UserProfileStore(dir, {
       syncplayServer: 'syncplay.pl:8999',
-      syncplayRoom: 'Watch Party',
     });
 
     const prefs = store.getPrefs('user-1');

@@ -25,7 +25,7 @@ describe('saving the playback position', () => {
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-progress-'));
     const sessions = new SessionStore(dir);
-    const profiles = new UserProfileStore(dir, { syncplayServer: '', syncplayRoom: '' });
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
     jellyfinStatus = 204;
     saved = {
       Id: 'movie',

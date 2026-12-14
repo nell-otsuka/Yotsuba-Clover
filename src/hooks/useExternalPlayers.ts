@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { playbackApi, resolvePlayableJellyfinId } from '../api/playbackApi';
 import { MediaItem, UserAccount } from '../types';
 import { formatEpisodeCode } from '../utils/format';
+import { ownRoomName } from '../utils/watchParty';
 import {
   chooseExternalPlayer,
   ExternalPlayer,
@@ -91,7 +92,7 @@ export function useExternalPlayers(
           player === 'syncplay'
             ? {
                 server: currentUser.syncplayServer,
-                name: currentUser.syncplayRoom,
+                name: ownRoomName(currentUser.displayName),
                 username: currentUser.displayName,
               }
             : undefined,

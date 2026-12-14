@@ -182,8 +182,7 @@ class SyncplayConnection {
       {
         toServer: (m) => this.sendSyncplay(m),
         toBrowser: (m) => this.sendWs(m),
-        joinParty: (username, onEvent) =>
-          this.board.join(`${host}:${port}/${room}`, username, onEvent),
+        joinParty: (member) => this.board.join({ name: room, server: `${host}:${port}` }, member),
       },
       nowSeconds,
       this.names,
@@ -272,10 +271,13 @@ class SyncplayConnection {
   }
 }
 
-export function attachSyncplayBridge(server: http.Server, sessions: SessionStore) {
+export function attachSyncplayBridge(
+  server: http.Server,
+  sessions: SessionStore,
+  board: PartyBoard
+) {
   const wss = new WebSocketServer({ noServer: true });
   const names = new ChatNames();
-  const board = new PartyBoard();
 
   server.on('upgrade', (req, socket, head) => {
     // Nothing else listens for errors on this socket, and an unhandled one stops the server

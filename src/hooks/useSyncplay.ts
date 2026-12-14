@@ -67,6 +67,8 @@ export function useSyncplay({
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  /** The room joined, or being joined. */
+  const [roomName, setRoomName] = useState('');
   const [isReady, setIsReady] = useState(currentUser.syncplayAutoReady);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
@@ -124,6 +126,7 @@ export function useSyncplay({
     setConnecting(false);
     setConnectionError(null);
     setPeers([]);
+    setRoomName('');
   }, [clearStall]);
 
   // Cleanup WebSocket on unmount
@@ -154,135 +157,139 @@ export function useSyncplay({
     }
   }, [connected, fileName, durationSec, sendWs]);
 
-  const toggleConnect = useCallback(() => {
-    if (connected || connecting) {
-      disconnect();
-      return;
-    }
+  /** Joins a room, leaving the one we are in. */
+  const join = useCallback(
+    (room: { name: string; server: string }) => {
+      if (wsRef.current) disconnect();
+      intentionalCloseRef.current = false;
+      hadConnectedRef.current = false;
+      setConnectionError(null);
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${window.location.host}/api/ws/syncplay`);
+      wsRef.current = ws;
+      setRoomName(room.name);
+      setConnecting(true);
 
-    intentionalCloseRef.current = false;
-    hadConnectedRef.current = false;
-    setConnectionError(null);
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/api/ws/syncplay`);
-    wsRef.current = ws;
-    setConnecting(true);
+      ws.onopen = () => {
+        commandSeqRef.current = 0;
+        clearStall();
+        ws.send(
+          JSON.stringify({
+            type: 'join',
+            server: room.server,
+            room: room.name,
+            username: currentUser.displayName,
+            fileName,
+            durationSec,
+            isReady: currentUser.syncplayAutoReady,
+            ...getPlayerRef.current(),
+          }),
+        );
+      };
 
-    ws.onopen = () => {
-      commandSeqRef.current = 0;
-      clearStall();
-      ws.send(
-        JSON.stringify({
-          type: 'join',
-          server: currentUser.syncplayServer,
-          room: currentUser.syncplayRoom,
-          username: currentUser.displayName,
-          fileName,
-          durationSec,
-          isReady: currentUser.syncplayAutoReady,
-          ...getPlayerRef.current(),
-        })
-      );
-    };
+      ws.onmessage = (evt) => {
+        // A room we left may still say goodbye
+        if (wsRef.current !== ws) return;
+        try {
+          const msg = JSON.parse(String(evt.data)) as {
+            type: string;
+            username?: string;
+            room?: string;
+            peers?: SyncplayPeerInfo[];
+            message?: string;
+            avatarUrl?: string;
+            text?: string;
+            seq?: number;
+            seek?: number;
+            paused?: boolean;
+            rate?: number;
+            t?: number;
+          };
 
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(String(evt.data)) as {
-          type: string;
-          username?: string;
-          room?: string;
-          peers?: SyncplayPeerInfo[];
-          message?: string;
-          avatarUrl?: string;
-          text?: string;
-          seq?: number;
-          seek?: number;
-          paused?: boolean;
-          rate?: number;
-          t?: number;
-        };
-
-        if (msg.type === 'connected') {
-          hadConnectedRef.current = true;
-          setConnecting(false);
-          setConnected(true);
-          setConnectionError(null);
-          setIsReady(currentUser.syncplayAutoReady);
-          setMessages([]);
-          pushSystem(`Joined "${msg.room || currentUser.syncplayRoom || 'Watch Party'}"`);
-          ws.send(JSON.stringify({ type: 'pick', ...watchingRef.current, chosen: false }));
-        } else if (msg.type === 'peers' && msg.peers) {
-          setPeers(msg.peers);
-        } else if (msg.type === 'chat' && msg.message) {
-          setMessages((prev) => [
-            ...prev.slice(-60),
-            {
-              id: Date.now() + Math.random(),
-              sender: msg.username || 'Guest',
-              text: msg.message!,
-              at: Date.now(),
-              avatarUrl: msg.avatarUrl,
-            },
-          ]);
-        } else if (msg.type === 'system' && msg.text) {
-          pushSystem(msg.text);
-        } else if (msg.type === 'command' && typeof msg.seq === 'number') {
-          commandSeqRef.current = msg.seq;
-          onCommandRef.current({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
-        } else if (msg.type === 'picked') {
-          const pick = msg as unknown as RoomPick;
-          if (pick.itemId && pick.label && pick.username) onPickedRef.current(pick);
-        } else if (msg.type === 'ping') {
-          ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
-        } else if (msg.type === 'error') {
-          setConnecting(false);
-          setConnected(false);
-          setConnectionError('Could not join the room. Try again.');
-          notify('Could not join room', 'Check your Syncplay settings and try again.', 'warning');
-        } else if (msg.type === 'disconnected') {
-          setConnected(false);
-          setConnecting(false);
-          setPeers([]);
-          if (!intentionalCloseRef.current && hadConnectedRef.current) {
-            setConnectionError('Connection to the room was lost.');
+          if (msg.type === 'connected') {
+            hadConnectedRef.current = true;
+            setConnecting(false);
+            setConnected(true);
+            setConnectionError(null);
+            setIsReady(currentUser.syncplayAutoReady);
+            setMessages([]);
+            if (msg.room) setRoomName(msg.room);
+            pushSystem(`Joined ${msg.room || room.name}`);
+            ws.send(JSON.stringify({ type: 'pick', ...watchingRef.current, chosen: false }));
+          } else if (msg.type === 'peers' && msg.peers) {
+            setPeers(msg.peers);
+          } else if (msg.type === 'chat' && msg.message) {
+            setMessages((prev) => [
+              ...prev.slice(-60),
+              {
+                id: Date.now() + Math.random(),
+                sender: msg.username || 'Guest',
+                text: msg.message!,
+                at: Date.now(),
+                avatarUrl: msg.avatarUrl,
+              },
+            ]);
+          } else if (msg.type === 'system' && msg.text) {
+            pushSystem(msg.text);
+          } else if (msg.type === 'command' && typeof msg.seq === 'number') {
+            commandSeqRef.current = msg.seq;
+            onCommandRef.current({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
+          } else if (msg.type === 'picked') {
+            const pick = msg as unknown as RoomPick;
+            if (pick.itemId && pick.label && pick.username) onPickedRef.current(pick);
+          } else if (msg.type === 'ping') {
+            ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
+          } else if (msg.type === 'error') {
+            setConnecting(false);
+            setConnected(false);
+            setConnectionError('Could not join the room. Try again.');
+            notify('Could not join room', 'Check your Syncplay settings and try again.', 'warning');
+          } else if (msg.type === 'disconnected') {
+            setConnected(false);
+            setConnecting(false);
+            setPeers([]);
+            if (!intentionalCloseRef.current && hadConnectedRef.current) {
+              setConnectionError('Connection to the room was lost.');
+            }
           }
+        } catch {
+          // Ignore malformed frame
         }
-      } catch {
-        // Ignore malformed frame
-      }
-    };
+      };
 
-    ws.onerror = () => {
-      setConnecting(false);
-      setConnected(false);
-      if (!intentionalCloseRef.current) {
-        setConnectionError('Could not connect to the room.');
-        notify('Syncplay disconnected', 'Could not connect to the room.', 'warning');
-      }
-    };
+      ws.onerror = () => {
+        // A room we left may still say goodbye
+        if (wsRef.current !== ws) return;
+        setConnecting(false);
+        setConnected(false);
+        if (!intentionalCloseRef.current) {
+          setConnectionError('Could not connect to the room.');
+          notify('Syncplay disconnected', 'Could not connect to the room.', 'warning');
+        }
+      };
 
-    ws.onclose = () => {
-      setConnecting(false);
-      setConnected(false);
-      setPeers([]);
-      if (!intentionalCloseRef.current && hadConnectedRef.current) {
-        setConnectionError('Connection to the room was lost.');
-      }
-    };
-  }, [
-    connected,
-    connecting,
-    currentUser.displayName,
-    currentUser.syncplayAutoReady,
-    currentUser.syncplayRoom,
-    currentUser.syncplayServer,
-    disconnect,
-    clearStall,
-    durationSec,
-    fileName,
-    notify,
-    pushSystem,
-  ]);
+      ws.onclose = () => {
+        // A room we left may still say goodbye
+        if (wsRef.current !== ws) return;
+        setConnecting(false);
+        setConnected(false);
+        setPeers([]);
+        if (!intentionalCloseRef.current && hadConnectedRef.current) {
+          setConnectionError('Connection to the room was lost.');
+        }
+      };
+    },
+    [
+      currentUser.displayName,
+      currentUser.syncplayAutoReady,
+      disconnect,
+      clearStall,
+      durationSec,
+      fileName,
+      notify,
+      pushSystem,
+    ],
+  );
 
   /** The video got stuck loading, or can play again. A long stall makes the room wait. */
   const reportLoading = useCallback(
@@ -301,7 +308,7 @@ export function useSyncplay({
         sendWs({ type: 'stalled', position: getPlayerRef.current().position });
       }, STALL_NOTICE_MS);
     },
-    [connected, sendWs]
+    [connected, sendWs],
   );
 
   /** The person played, paused or jumped: the room follows them. */
@@ -310,7 +317,7 @@ export function useSyncplay({
       if (!connected) return;
       sendWs({ type: 'action', position, paused, seeked });
     },
-    [connected, sendWs]
+    [connected, sendWs],
   );
 
   /** The person picked another episode: the others in the room follow. */
@@ -319,7 +326,7 @@ export function useSyncplay({
       if (!connected) return;
       sendWs({ type: 'pick', ...choice, chosen: true });
     },
-    [connected, sendWs]
+    [connected, sendWs],
   );
 
   const toggleReady = useCallback(() => {
@@ -336,17 +343,19 @@ export function useSyncplay({
       if (!trimmed || !connected) return;
       sendWs({ type: 'chat', message: trimmed });
     },
-    [connected, sendWs]
+    [connected, sendWs],
   );
 
   return {
     connected,
     connecting,
     connectionError,
+    roomName,
     isReady,
     peers,
     messages,
-    toggleConnect,
+    join,
+    leave: disconnect,
     toggleReady,
     sendAction,
     reportLoading,

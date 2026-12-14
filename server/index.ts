@@ -17,6 +17,7 @@ import { createScheduleRoutes } from './routes/scheduleRoutes.js';
 import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
+import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
 import { ArrClient } from './services/arrClient.js';
 import { BazarrClient } from './services/bazarrClient.js';
@@ -35,6 +36,7 @@ import { QbitClient } from './services/qbitClient.js';
 import { SeerrClient } from './services/seerrClient.js';
 import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
 import { attachSyncplayBridge } from './services/syncplayBridge.js';
+import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
 import { CatalogStore } from './store/catalogStore.js';
@@ -121,8 +123,8 @@ export function createApp(config: ServerConfig) {
   const serverSettings = new ServerSettingsStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
-    syncplayRoom: config.syncplayRoom,
   });
+  const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
     profiles
@@ -159,6 +161,7 @@ export function createApp(config: ServerConfig) {
     })
   );
   app.use('/api/schedule', createScheduleRoutes({ arr, requireAuth }));
+  app.use('/api/watch-parties', createWatchPartyRoutes({ board: partyBoard, requireAuth }));
   app.use(
     '/api/settings',
     createSettingsRoutes({
@@ -197,7 +200,7 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions, importWatcher, downloads };
+  return { app, sessions, partyBoard, importWatcher, downloads };
 }
 
 const isMain =
@@ -206,9 +209,9 @@ const isMain =
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions, importWatcher, downloads } = createApp(config);
+  const { app, sessions, partyBoard, importWatcher, downloads } = createApp(config);
   const server = http.createServer(app);
-  attachSyncplayBridge(server, sessions);
+  attachSyncplayBridge(server, sessions, partyBoard);
   importWatcher.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {

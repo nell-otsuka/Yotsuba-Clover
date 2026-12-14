@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { MemberStatus, PartyBoard, PartyEvent } from '../services/syncplay/partyBoard.js';
+
+const where = { name: "Mika's room", server: 'sync.local:8999' };
+const episode = (n: number, chosen: boolean) => ({
+  itemId: 'frieren',
+  season: 1,
+  episode: n,
+  label: `Frieren - E${n}`,
+  chosen,
+});
+
+function member(board: PartyBoard, name: string, status: Partial<MemberStatus> = {}, at = where) {
+  const events: PartyEvent[] = [];
+  const room = board.join(at, {
+    username: () => name,
+    status: () => ({ position: 0, paused: true, people: [name], ...status }),
+    onEvent: (event) => events.push(event),
+  });
+  return { room, events };
+}
+
+describe('PartyBoard', () => {
+  it('lists an open room with what it plays, who is in it and where it is', () => {
+    const board = new PartyBoard();
+    const mika = member(board, 'Mika', {
+      position: 750,
+      paused: false,
+      people: ['Mika', 'Haru'],
+    });
+    mika.room.pick(episode(4, false));
+
+    expect(board.list()).toEqual([
+      {
+        name: "Mika's room",
+        server: 'sync.local:8999',
+        playing: { itemId: 'frieren', season: 1, episode: 4, label: 'Frieren - E4' },
+        people: ['Mika', 'Haru'],
+        position: 750,
+        paused: false,
+      },
+    ]);
+  });
+
+  it('keeps the room on its episode and tells whoever joins what it plays', () => {
+    const board = new PartyBoard();
+    const mika = member(board, 'Mika');
+    mika.room.pick(episode(4, false));
+    const haru = member(board, 'Haru');
+    haru.room.pick(episode(1, false));
+
+    expect(haru.events).toEqual([{ kind: 'picked', username: 'Mika', ...episode(4, true) }]);
+    expect(mika.events).toEqual([]);
+    expect(board.list()[0].playing?.episode).toBe(4);
+  });
+
+  it('moves the room to a picked episode and tells the others', () => {
+    const board = new PartyBoard();
+    const mika = member(board, 'Mika');
+    mika.room.pick(episode(4, false));
+    const haru = member(board, 'Haru');
+    haru.room.pick(episode(5, true));
+
+    expect(mika.events).toEqual([{ kind: 'picked', username: 'Haru', ...episode(5, true) }]);
+    expect(haru.events).toEqual([]);
+    expect(board.list()[0].playing?.episode).toBe(5);
+  });
+
+  it('closes a room when the last person leaves', () => {
+    const board = new PartyBoard();
+    const mika = member(board, 'Mika');
+    const haru = member(board, 'Haru');
+    mika.room.leave();
+    expect(board.list()).toHaveLength(1);
+    haru.room.leave();
+    expect(board.list()).toEqual([]);
+  });
+
+  it('keeps rooms of the same name on different servers apart', () => {
+    const board = new PartyBoard();
+    member(board, 'Mika');
+    member(board, 'Haru', {}, { ...where, server: 'other:8999' });
+    expect(
+      board
+        .list()
+        .map((party) => party.server)
+        .sort(),
+    ).toEqual(['other:8999', 'sync.local:8999']);
+  });
+});
