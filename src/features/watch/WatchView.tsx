@@ -42,6 +42,7 @@ import { VideoViewport } from './VideoViewport';
 import { EpisodePager } from './EpisodePager';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
 import { WatchShowInfo } from './WatchShowInfo';
+import { playLockReason } from '../../utils/syncplayReady';
 
 interface WatchViewProps {
   item: MediaItem;
@@ -445,13 +446,17 @@ export function WatchView({
     handleSeek(lastSkip.startSec);
   }, [lastSkip, handleSeek]);
 
+  const playLock = playLockReason(sync.connected, currentUser.displayName, sync.isReady, sync.peers);
+
   const handleTogglePlay = useCallback(() => {
     const next = !player.isPlaying;
+    // In a watch party, Play waits until everyone is ready. Pausing always works.
+    if (next && playLock) return;
     player.setIsPlaying(next);
     if (sync.connected) {
       sync.sendState(player.currentTime, !next, false);
     }
-  }, [player, sync]);
+  }, [player, sync, playLock]);
   togglePlayRef.current = handleTogglePlay;
   seekRef.current = handleSeek;
 
@@ -661,6 +666,7 @@ export function WatchView({
                 keepHonorifics={currentUser.subtitleHonorifics}
                 seekRequest={seekRequest}
                 onTogglePlay={handleTogglePlay}
+                playLock={playLock}
                 onToggleFullscreen={player.toggleFullscreen}
                 onTimeUpdate={(sec) => {
                   progressDirtyRef.current = true;
@@ -785,6 +791,7 @@ export function WatchView({
                 openMenu={openMenu}
                 onToggleMenu={setOpenMenu}
                 onTogglePlay={handleTogglePlay}
+                playLock={playLock}
                 onSeekSec={handleSeek}
                 onSkipDelta={(d) =>
                   handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
