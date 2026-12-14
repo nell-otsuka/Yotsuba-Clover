@@ -201,6 +201,36 @@
           "markdownDescription": "Enables the launch_external_player command without any pre-configured scope."
         },
         {
+          "description": "Enables the mpv_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mpv-apply",
+          "markdownDescription": "Enables the mpv_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mpv_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mpv-close",
+          "markdownDescription": "Enables the mpv_close command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mpv_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mpv-open",
+          "markdownDescription": "Enables the mpv_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mpv_show_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mpv-show-text",
+          "markdownDescription": "Enables the mpv_show_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mpv_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mpv-state",
+          "markdownDescription": "Enables the mpv_state command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_server_picker command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-server-picker",
@@ -247,6 +277,36 @@
           "type": "string",
           "const": "deny-launch-external-player",
           "markdownDescription": "Denies the launch_external_player command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mpv_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mpv-apply",
+          "markdownDescription": "Denies the mpv_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mpv_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mpv-close",
+          "markdownDescription": "Denies the mpv_close command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mpv_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mpv-open",
+          "markdownDescription": "Denies the mpv_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mpv_show_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mpv-show-text",
+          "markdownDescription": "Denies the mpv_show_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mpv_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mpv-state",
+          "markdownDescription": "Denies the mpv_state command without any pre-configured scope."
         },
         {
           "description": "Denies the open_server_picker command without any pre-configured scope.",

@@ -2,13 +2,13 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
-import { ExternalPlayer, ExternalPlayers } from '../../utils/tauriDesktop';
+import { ExternalPlayers } from '../../utils/tauriDesktop';
 
 interface PlaybackSectionProps {
   currentUser: UserAccount;
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
   externalPlayers: ExternalPlayers | null;
-  onChooseExternalPlayer: (player: ExternalPlayer) => void;
+  onChooseExternalPlayer: () => void;
 }
 
 export function PlaybackSection({
@@ -98,30 +98,19 @@ export function PlaybackSection({
             </div>
           </div>
 
-          <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-            {(
-              [
-                { id: 'mpv', label: 'MPV' },
-                { id: 'syncplay', label: 'Syncplay' },
-              ] as const
-            )
-              .filter(({ id }) => id !== 'syncplay' || currentUser.syncplayEnabled)
-              .map(({ id, label }) => (
-                <div key={id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="text-xs text-zinc-200">{label}</div>
-                    <div className="truncate text-[11px] text-zinc-500">
-                      {externalPlayers[id] ?? 'Not found'}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onChooseExternalPlayer(id)}
-                    className="glass-pill h-8 shrink-0 rounded-lg px-3 text-xs font-medium text-zinc-200 hover:text-white"
-                  >
-                    Choose
-                  </button>
-                </div>
-              ))}
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-xs text-zinc-200">MPV</div>
+              <div className="truncate text-[11px] text-zinc-500">
+                {externalPlayers.mpv ?? 'Not found'}
+              </div>
+            </div>
+            <button
+              onClick={onChooseExternalPlayer}
+              className="glass-pill h-8 shrink-0 rounded-lg px-3 text-xs font-medium text-zinc-200 hover:text-white"
+            >
+              Choose
+            </button>
           </div>
         </section>
       )}

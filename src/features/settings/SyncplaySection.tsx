@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
+import { loadChatPopups, saveChatPopups } from '../../utils/chatPopupSetting';
 
 interface SyncplaySectionProps {
   currentUser: UserAccount;
@@ -7,6 +9,8 @@ interface SyncplaySectionProps {
 }
 
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
+  const [chatPopups, setChatPopups] = useState(() => loadChatPopups());
+
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <div>
@@ -44,6 +48,18 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               checked={currentUser.syncplayAutoReady}
               onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
               ariaLabel="Auto-ready on join"
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <span className="text-xs text-zinc-200">Show new messages over the video</span>
+            <ToggleSwitch
+              checked={chatPopups}
+              onChange={(next) => {
+                saveChatPopups(next);
+                setChatPopups(next);
+              }}
+              ariaLabel="Show new messages over the video"
             />
           </div>
         </>

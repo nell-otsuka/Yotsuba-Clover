@@ -55,6 +55,52 @@ function joinedWithOther() {
 }
 
 describe('SyncSession', () => {
+  describe("when a program's first file restarts the room", () => {
+    const set = (s: ReturnType<typeof setup>, message: Message) =>
+      s.session.handleServerMessage({ Set: message });
+    const playlist = (s: ReturnType<typeof setup>, files: string[]) =>
+      set(s, { playlistChange: { user: 'sam', files } });
+    const drift = { position: 1.5, paused: false, doSeek: false, setBy: 'sam' };
+    const restart = { position: 0, paused: true, doSeek: false, setBy: 'sam' };
+
+    function programJoinsAt500(paused: boolean) {
+      const s = joinedWithOther();
+      playlist(s, []);
+      s.state({ position: 500, paused, doSeek: false, setBy: 'other' });
+      s.state({ position: 500, paused, doSeek: false, setBy: 'other' });
+      set(s, {
+        user: { sam: { event: { joined: true, features: { sharedPlaylists: true } } } },
+      });
+      return s;
+    }
+
+    it.each([false, true])('sends the room back to where it was (paused: %s)', (paused) => {
+      const s = programJoinsAt500(paused);
+      const before = s.commands().length;
+      s.state(drift);
+      playlist(s, ['movie.mkv']);
+      s.state(restart);
+      expect(s.commands()).toHaveLength(before);
+      expect(s.lastState()).toMatchObject({
+        playstate: { position: 500, paused, doSeek: true },
+      });
+    });
+
+    it('lets someone else jump to the start on purpose', () => {
+      const s = programJoinsAt500(true);
+      s.state({ position: 0, paused: true, doSeek: true, setBy: 'other' });
+      expect(s.commands().at(-1)).toMatchObject({ seek: 0 });
+    });
+
+    it('follows the program again once its first file has settled', () => {
+      const s = programJoinsAt500(false);
+      playlist(s, ['movie.mkv']);
+      s.advance(20);
+      s.state(restart);
+      expect(s.commands().at(-1)).toMatchObject({ paused: true });
+    });
+  });
+
   it('waits for the member list before following the room', () => {
     const s = setup();
     s.state(

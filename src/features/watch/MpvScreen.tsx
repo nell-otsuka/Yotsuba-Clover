@@ -1,0 +1,29 @@
+import { MonitorPlay } from 'lucide-react';
+import { MpvScreenOptions, useMpvScreen } from '../../hooks/useMpvScreen';
+
+interface MpvScreenProps extends MpvScreenOptions {
+  image: string;
+  /** Go back to watching in the app. */
+  onWatchHere: () => void;
+}
+
+/** Takes the video's place while the episode plays in MPV. */
+export function MpvScreen({ image, onWatchHere, ...options }: MpvScreenProps) {
+  useMpvScreen(options);
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />
+      <div className="relative flex flex-col items-center gap-3 px-4 text-center">
+        <MonitorPlay className="h-9 w-9 text-zinc-300" />
+        <p className="font-display text-base font-bold text-white">Playing in MPV</p>
+        <button
+          type="button"
+          onClick={onWatchHere}
+          className="glass-pill h-9 rounded-xl px-4 text-xs font-medium text-zinc-200 hover:text-white"
+        >
+          Watch here instead
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -2,17 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { playbackApi, resolvePlayableJellyfinId } from '../api/playbackApi';
 import { MediaItem, UserAccount } from '../types';
 import { formatEpisodeCode } from '../utils/format';
-import { ownRoomName } from '../utils/watchParty';
 import {
   chooseExternalPlayer,
-  ExternalPlayer,
   ExternalPlayers,
   getExternalPlayers,
   launchExternalPlayer,
 } from '../utils/tauriDesktop';
 import { NotifyFn } from './useToasts';
-
-const PLAYER_LABELS: Record<ExternalPlayer, string> = { mpv: 'MPV', syncplay: 'Syncplay' };
 
 const errorText = (err: unknown) =>
   err instanceof Error ? err.message : typeof err === 'string' ? err : 'Something went wrong';
@@ -35,34 +31,29 @@ export function useExternalPlayers(
     };
   }, []);
 
-  const choose = useCallback(
-    async (player: ExternalPlayer) => {
-      try {
-        setPlayers(await chooseExternalPlayer(player));
-      } catch (err) {
-        notify(`Could not set ${PLAYER_LABELS[player]}`, errorText(err), 'warning');
-      }
-    },
-    [notify]
-  );
+  const choose = useCallback(async () => {
+    try {
+      setPlayers(await chooseExternalPlayer());
+    } catch (err) {
+      notify('Could not set MPV', errorText(err), 'warning');
+    }
+  }, [notify]);
 
   const launch = async (
-    player: ExternalPlayer,
     item: MediaItem,
     epNumber?: number,
     seasonNumber?: number,
     startSecOverride?: number
   ) => {
     if (!currentUser || !players) return;
-    const label = PLAYER_LABELS[player];
-    if (!players[player]) {
-      notify(`${label} Not Found`, `Choose where ${label} is installed on this computer`, 'warning');
+    if (!players.mpv) {
+      notify('MPV Not Found', 'Choose where MPV is installed on this computer', 'warning');
       onNeedsSetup();
       return;
     }
     const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
     if (!playableId) {
-      notify('Not Installed Yet', `Install this title before opening it in ${label}`, 'warning');
+      notify('Not Installed Yet', 'Install this title before opening it in MPV', 'warning');
       return;
     }
 
@@ -83,40 +74,17 @@ export function useExternalPlayers(
 
     try {
       const { streamPath } = await playbackApi.getNativeSource(playableId);
-      await launchExternalPlayer({
-        player,
-        streamPath,
-        title,
-        startSec,
-        room:
-          player === 'syncplay'
-            ? {
-                server: currentUser.syncplayServer,
-                name: ownRoomName(currentUser.displayName),
-                username: currentUser.displayName,
-              }
-            : undefined,
-      });
-      notify(`Opened in ${label}`, title, 'success');
+      await launchExternalPlayer({ streamPath, title, startSec });
+      notify('Opened in MPV', title, 'success');
     } catch (err) {
-      notify(`Could not open ${label}`, errorText(err), 'warning');
+      notify('Could not open MPV', errorText(err), 'warning');
     }
   };
 
   return {
     players,
     choose,
-    launchMpv: (
-      item: MediaItem,
-      epNumber?: number,
-      seasonNumber?: number,
-      startSec?: number
-    ) => void launch('mpv', item, epNumber, seasonNumber, startSec),
-    launchSyncplay: (
-      item: MediaItem,
-      epNumber?: number,
-      seasonNumber?: number,
-      startSec?: number
-    ) => void launch('syncplay', item, epNumber, seasonNumber, startSec),
+    launchMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number, startSec?: number) =>
+      void launch(item, epNumber, seasonNumber, startSec),
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SyncMessage } from '../../types';
-import { formatChatTime, startsChatGroup } from '../chat';
+import { formatChatTime, popupMessages, startsChatGroup } from '../chat';
 
 const message = (sender: string, minute: number, system = false): SyncMessage => ({
   id: minute,
@@ -27,5 +27,30 @@ describe('startsChatGroup', () => {
     expect(startsChatGroup(message('Alice', 0), message('Nelly', 1))).toBe(true);
     expect(startsChatGroup(message('Nelly', 0), message('Nelly', 6))).toBe(true);
     expect(startsChatGroup(message('System', 0, true), message('Nelly', 1))).toBe(true);
+  });
+});
+
+describe('popupMessages', () => {
+  const msg = (id: number, sender: string, at: number, system = false) => ({
+    id,
+    sender,
+    text: `message ${id}`,
+    at,
+    system,
+  });
+
+  it("shows others' new messages until they fade, three at most", () => {
+    const messages = [
+      msg(1, 'Peri', 900),
+      msg(2, 'Peri', 2000),
+      msg(3, 'me', 2100),
+      msg(4, 'System', 2200, true),
+      msg(5, 'Peri', 2300),
+      msg(6, 'Sam', 2400),
+      msg(7, 'Sam', 2500),
+    ];
+    expect(popupMessages(messages, 'Me', 1000, 3000).map((m) => m.id)).toEqual([5, 6, 7]);
+    expect(popupMessages(messages, 'Me', 1000, 8350).map((m) => m.id)).toEqual([6, 7]);
+    expect(popupMessages(messages, 'Me', 1000, 9000)).toEqual([]);
   });
 });

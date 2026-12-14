@@ -1,8 +1,8 @@
-//! Launches MPV and Syncplay on the viewer's own machine.
+//! Launches MPV on the viewer's own machine.
 //!
 //! The page comes from whichever server the viewer connected to, so it is never trusted with a
-//! program path. Programs are found on this machine or picked in a native dialog, and the page can
-//! only ask for one of them to open a stream from its own server.
+//! program path. MPV is found on this machine or picked in a native dialog, and the page can only
+//! ask it to open a stream from its own server.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -14,69 +14,26 @@ use tauri_plugin_dialog::DialogExt;
 const SETTINGS_FILE: &str = "external-players.json";
 const STREAM_PREFIX: &str = "/api/playback/native-stream/";
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Player {
-    Mpv,
-    Syncplay,
-}
-
-impl Player {
-    fn label(self) -> &'static str {
-        match self {
-            Player::Mpv => "MPV",
-            Player::Syncplay => "Syncplay",
-        }
-    }
-
-    fn file_name(self) -> &'static str {
-        match (self, cfg!(windows)) {
-            (Player::Mpv, true) => "mpv.exe",
-            (Player::Mpv, false) => "mpv",
-            (Player::Syncplay, true) => "Syncplay.exe",
-            (Player::Syncplay, false) => "syncplay",
-        }
-    }
-}
+const MPV_FILE: &str = if cfg!(windows) { "mpv.exe" } else { "mpv" };
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct SavedPlayers {
     mpv: Option<PathBuf>,
-    syncplay: Option<PathBuf>,
-}
-
-impl SavedPlayers {
-    fn slot(&mut self, player: Player) -> &mut Option<PathBuf> {
-        match player {
-            Player::Mpv => &mut self.mpv,
-            Player::Syncplay => &mut self.syncplay,
-        }
-    }
 }
 
 /// File names only, so the page never learns where programs live on this machine.
 #[derive(Serialize)]
 pub struct AvailablePlayers {
     mpv: Option<String>,
-    syncplay: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchRequest {
-    player: Player,
     stream_path: String,
     title: String,
     start_sec: u32,
-    room: Option<SyncplayRoom>,
-}
-
-#[derive(Deserialize)]
-pub struct SyncplayRoom {
-    server: String,
-    name: String,
-    username: String,
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -119,7 +76,6 @@ fn search_dirs() -> Vec<PathBuf> {
             if let Some(root) = std::env::var_os(key) {
                 let root = PathBuf::from(root);
                 dirs.push(root.join("mpv"));
-                dirs.push(root.join("Syncplay"));
             }
         }
     } else {
@@ -134,28 +90,27 @@ fn find_in(dirs: &[PathBuf], file_name: &str) -> Option<PathBuf> {
         .find(|path| is_program(path))
 }
 
-fn resolve(saved: &mut SavedPlayers, player: Player) -> Option<PathBuf> {
+fn resolve(saved: SavedPlayers) -> Option<PathBuf> {
     saved
-        .slot(player)
-        .take()
+        .mpv
         .filter(|path| is_program(path))
-        .or_else(|| find_in(&search_dirs(), player.file_name()))
+        .or_else(|| find_in(&search_dirs(), MPV_FILE))
 }
 
 fn available(app: &AppHandle) -> AvailablePlayers {
-    let mut saved = load_saved(app);
-    let mut name = |player| {
-        resolve(&mut saved, player)
-            .and_then(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
-    };
     AvailablePlayers {
-        mpv: name(Player::Mpv),
-        syncplay: name(Player::Syncplay),
+        mpv: resolve(load_saved(app))
+            .and_then(|path| path.file_name().map(|n| n.to_string_lossy().into_owned())),
     }
 }
 
+/// MPV as found on this computer or chosen by the viewer.
+pub(crate) fn mpv_program(app: &AppHandle) -> Result<PathBuf, String> {
+    resolve(load_saved(app)).ok_or_else(|| "MPV was not found on this computer".into())
+}
+
 /// Only streams served by the page's own server can be opened.
-fn stream_url(page: &Url, stream_path: &str) -> Result<Url, String> {
+pub(crate) fn stream_url(page: &Url, stream_path: &str) -> Result<Url, String> {
     let url = page.join(stream_path).map_err(|e| e.to_string())?;
     let is_web = matches!(url.scheme(), "http" | "https");
     if !is_web || url.origin() != page.origin() || !url.path().starts_with(STREAM_PREFIX) {
@@ -164,7 +119,7 @@ fn stream_url(page: &Url, stream_path: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn mpv_args(url: &Url, title: &str, start_sec: u32) -> Vec<String> {
+pub(crate) fn mpv_args(url: &str, title: &str, start_sec: u32) -> Vec<String> {
     let mut args = vec![
         format!("--force-media-title={title}"),
         "--slang=en,eng,enUS".into(),
@@ -179,26 +134,6 @@ fn mpv_args(url: &Url, title: &str, start_sec: u32) -> Vec<String> {
     args
 }
 
-/// Values use the `--key=value` form so a name or room starting with a dash stays a value.
-fn syncplay_args(url: &Url, room: &SyncplayRoom, mpv: Option<&Path>) -> Vec<String> {
-    let mut args = vec![
-        "--no-gui".into(),
-        format!("--host={}", room.server),
-        format!("--name={}", room.username),
-        format!("--room={}", room.name),
-    ];
-    if let Some(path) = mpv {
-        args.push(format!("--player-path={}", path.display()));
-    }
-    args.extend([
-        "--".into(),
-        url.to_string(),
-        "--slang=en,eng".into(),
-        "--sub-visibility=yes".into(),
-    ]);
-    args
-}
-
 /// Drops the parts of a path list that point into the app's own bundle.
 fn without_bundle(value: &str, bundle: &str) -> String {
     let kept: Vec<&str> = value
@@ -209,7 +144,7 @@ fn without_bundle(value: &str, bundle: &str) -> String {
 }
 
 /// An AppImage points libraries and plugins at its own copies, which other programs cannot use.
-fn leave_bundle(command: &mut Command) {
+pub(crate) fn leave_bundle(command: &mut Command) {
     let bundle = std::env::var("APPDIR").unwrap_or_default();
     if !cfg!(target_os = "linux") || bundle.is_empty() {
         return;
@@ -249,13 +184,12 @@ pub async fn external_players(app: AppHandle) -> AvailablePlayers {
 pub async fn choose_external_player(
     app: AppHandle,
     window: WebviewWindow,
-    player: Player,
 ) -> Result<AvailablePlayers, String> {
     let mut dialog = app
         .dialog()
         .file()
         .set_parent(&window)
-        .set_title(format!("Choose {}", player.label()));
+        .set_title("Choose MPV");
     if cfg!(windows) {
         dialog = dialog.add_filter("Programs", &["exe"]);
     }
@@ -266,7 +200,7 @@ pub async fn choose_external_player(
             return Err("That file is not a program".into());
         }
         let mut saved = load_saved(&app);
-        *saved.slot(player) = Some(path);
+        saved.mpv = Some(path);
         store_saved(&app, &saved)?;
     }
     Ok(available(&app))
@@ -281,17 +215,10 @@ pub async fn launch_external_player(
     let page = window.url().map_err(|e| e.to_string())?;
     let url = stream_url(&page, &request.stream_path)?;
 
-    let mut saved = load_saved(&app);
-    let program = resolve(&mut saved, request.player)
-        .ok_or_else(|| format!("{} was not found on this computer", request.player.label()))?;
-    let args = match request.player {
-        Player::Mpv => mpv_args(&url, &request.title, request.start_sec),
-        Player::Syncplay => {
-            let room = request.room.as_ref().ok_or("Syncplay room is missing")?;
-            syncplay_args(&url, room, resolve(&mut saved, Player::Mpv).as_deref())
-        }
-    };
-    spawn_detached(&program, &args)
+    spawn_detached(
+        &mpv_program(&app)?,
+        &mpv_args(url.as_str(), &request.title, request.start_sec),
+    )
 }
 
 #[cfg(test)]
@@ -330,26 +257,13 @@ mod tests {
     #[test]
     fn mpv_resumes_and_keeps_the_stream_last() {
         let url = stream_url(&page(), "/api/playback/native-stream/abc").unwrap();
-        let args = mpv_args(&url, "--script=evil.lua", 90);
+        let args = mpv_args(url.as_str(), "--script=evil.lua", 90);
         assert_eq!(args[0], "--force-media-title=--script=evil.lua");
         assert!(args.contains(&"--start=90".to_string()));
         assert_eq!(args[args.len() - 2..], ["--".to_string(), url.to_string()]);
-        assert!(!mpv_args(&url, "x", 3)
+        assert!(!mpv_args(url.as_str(), "x", 3)
             .iter()
             .any(|a| a.starts_with("--start")));
-    }
-
-    #[test]
-    fn syncplay_values_cannot_become_options() {
-        let url = stream_url(&page(), "/api/playback/native-stream/abc").unwrap();
-        let room = SyncplayRoom {
-            server: "syncplay.test:8999".into(),
-            name: "--player-path=evil".into(),
-            username: "Mika".into(),
-        };
-        let args = syncplay_args(&url, &room, None);
-        assert!(args.contains(&"--room=--player-path=evil".to_string()));
-        assert!(!args.iter().any(|a| a.starts_with("--player-path")));
     }
 
     #[test]
@@ -366,7 +280,7 @@ mod tests {
     fn finds_programs_in_absolute_folders_only() {
         let dir = std::env::temp_dir().join(format!("yotsuba-players-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let name = Player::Mpv.file_name();
+        let name = MPV_FILE;
         std::fs::write(dir.join(name), "").unwrap();
 
         let found = find_in(&[PathBuf::from("."), dir.clone()], name);
