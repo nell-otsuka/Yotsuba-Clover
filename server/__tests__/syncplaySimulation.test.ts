@@ -272,4 +272,13 @@ describe('watch party simulation', () => {
       expect(nelly.pauses).toBe(0);
     });
   });
+
+  it('passes an episode someone picks to the others in the room', () => {
+    const { party, nelly, peri } = pairPausedAt(600);
+    const choice = { itemId: 'show', season: 1, episode: 3, label: 'Show - E3', chosen: true };
+    nelly.session?.pick(choice);
+    party.run(1);
+    expect(peri.picks).toEqual([{ type: 'picked', username: 'Nelly', ...choice }]);
+    expect(nelly.picks).toEqual([]);
+  });
 });

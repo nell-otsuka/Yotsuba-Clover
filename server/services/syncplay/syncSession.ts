@@ -1,5 +1,5 @@
 import { ChatNames } from '../chatNames.js';
-import { PartyRoom, WaitingListener } from './partyBoard.js';
+import { PartyEvent, PartyRoom, WatchChoice } from './partyBoard.js';
 import { PingService } from './pingService.js';
 import { PlayerCommand, SyncClient } from './syncClient.js';
 
@@ -25,7 +25,7 @@ export interface SessionSettings {
 export interface SessionLinks {
   toServer(message: Record<string, unknown>): void;
   toBrowser(message: Record<string, unknown>): void;
-  joinParty(username: () => string, onWaiting: WaitingListener): PartyRoom;
+  joinParty(username: () => string, onEvent: (event: PartyEvent) => void): PartyRoom;
 }
 
 /** Weight of the old value in the browser round trip average. */
@@ -95,7 +95,7 @@ export class SyncSession {
     this.names.claim(this.settings.username, this.userId);
     this.party = links.joinParty(
       () => this.settings.username,
-      (username, waiting) => this.handlePeerWaiting(username, waiting),
+      (event) => this.handlePartyEvent(event),
     );
   }
 
@@ -314,7 +314,13 @@ export class SyncSession {
     this.sendCommands([{ kind: 'paused', paused: true }]);
   }
 
-  private handlePeerWaiting(username: string, waiting: boolean) {
+  private handlePartyEvent(event: PartyEvent) {
+    if (event.kind === 'picked') {
+      const { kind: _kind, ...pick } = event;
+      this.links.toBrowser({ type: 'picked', ...pick });
+      return;
+    }
+    const { username, waiting } = event;
     if (waiting) {
       this.loadingPeers.add(username);
       this.links.toBrowser({ type: 'system', text: `Waiting for ${username} to load` });
@@ -440,6 +446,11 @@ export class SyncSession {
     this.sync.updatePlayer(this.sync.getPlayerPosition(), false);
     this.sendState(this.sync.localState(), false, undefined, true);
     this.sendCommands([{ kind: 'paused', paused: false }]);
+  }
+
+  /** The person picked another episode or title: the others on this server can follow. */
+  pick(choice: WatchChoice) {
+    this.party.pick(choice);
   }
 
   setReady(isReady: boolean) {

@@ -23,10 +23,11 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
-import { useSyncplay } from '../../hooks/useSyncplay';
+import { RoomPick, useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, UserAccount } from '../../types';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
+import { reactToPick } from '../../utils/watchPartyPick';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
@@ -232,6 +233,7 @@ export function WatchView({
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const togglePlayRef = useRef<() => void>(() => {});
   const seekRef = useRef<(sec: number) => void>(() => {});
+  const followPickRef = useRef<(pick: RoomPick) => void>(() => {});
   const fsChatOpenRef = useRef(fsChatOpen);
   fsChatOpenRef.current = fsChatOpen;
 
@@ -300,6 +302,13 @@ export function WatchView({
       if (command.paused !== undefined) player.setIsPlaying(!command.paused);
       if (command.rate !== undefined) setSyncRate(command.rate);
     },
+    watching: {
+      itemId: item.id,
+      season: currentEpisode ? playingSeason : undefined,
+      episode: currentEpisode?.number,
+      label: syncFileName,
+    },
+    onPicked: (pick) => followPickRef.current(pick),
   });
 
   useEffect(() => {
@@ -388,8 +397,8 @@ export function WatchView({
     [player, triggerSeek, sync]
   );
 
-  const selectEpisode = useCallback(
-    (nextEp: number, nextSeason = playingSeason) => {
+  const switchEpisode = useCallback(
+    (nextEp: number, nextSeason: number) => {
       if (progressDirtyRef.current) {
         const snap = latestProgressRef.current;
         onWatchProgressRef.current(snap.item, {
@@ -406,12 +415,41 @@ export function WatchView({
       onEpisodeChange?.(nextSeason, nextEp);
       player.setCurrentTime(0);
       player.setIsPlaying(true);
-      if (sync.connected) {
-        sync.pushSystem(`Switched to ${formatEpisodeCode(nextEp, nextSeason, isMultiSeason)}`);
-      }
     },
-    [playingSeason, onEpisodeChange, player, sync, isMultiSeason]
+    [onEpisodeChange, player]
   );
+
+  const selectEpisode = useCallback(
+    (nextEp: number, nextSeason = playingSeason) => {
+      switchEpisode(nextEp, nextSeason);
+      if (!sync.connected) return;
+      const code = formatEpisodeCode(nextEp, nextSeason, isMultiSeason);
+      sync.pushSystem(`Switched to ${code}`);
+      sync.pick({
+        itemId: item.id,
+        season: nextSeason,
+        episode: nextEp,
+        label: `${item.title} - ${code}`,
+      });
+    },
+    [playingSeason, switchEpisode, sync, isMultiSeason, item.id, item.title]
+  );
+
+  // Someone else in the room picked something: follow them within this show
+  followPickRef.current = (pick: RoomPick) => {
+    const reaction = reactToPick(pick, {
+      itemId: item.id,
+      season: currentEpisode ? playingSeason : undefined,
+      episode: currentEpisode?.number,
+    });
+    if (reaction.kind === 'follow') {
+      switchEpisode(reaction.episode, reaction.season);
+      const code = formatEpisodeCode(reaction.episode, reaction.season, isMultiSeason);
+      sync.pushSystem(`${pick.username} switched to ${code}`);
+    } else if (reaction.kind === 'tell') {
+      sync.pushSystem(`${pick.username} is watching ${pick.label}`);
+    }
+  };
 
   const skipRanges = useMemo(
     () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),

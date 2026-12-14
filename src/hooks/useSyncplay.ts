@@ -21,6 +21,21 @@ export interface PlayerSnapshot {
   paused: boolean;
 }
 
+/** What someone in the room is watching. */
+export interface WatchPick {
+  itemId: string;
+  season?: number;
+  episode?: number;
+  /** Such as "Frieren - S01E03". */
+  label: string;
+}
+
+/** Someone else picked an episode on purpose (`chosen`), or joined with this open. */
+export interface RoomPick extends WatchPick {
+  username: string;
+  chosen: boolean;
+}
+
 /** How often the player reports where it is, in milliseconds. */
 const REPORT_INTERVAL_MS = 500;
 /** How long the video may be stuck loading before the room waits for it, in milliseconds. */
@@ -34,6 +49,9 @@ interface UseSyncplayOptions {
   /** Where the player is right now. */
   getPlayer: () => PlayerSnapshot;
   onCommand: (command: SyncCommand) => void;
+  /** What this page is playing, told to the room on joining. */
+  watching: WatchPick;
+  onPicked: (pick: RoomPick) => void;
 }
 
 export function useSyncplay({
@@ -43,6 +61,8 @@ export function useSyncplay({
   notify,
   getPlayer,
   onCommand,
+  watching,
+  onPicked,
 }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -58,6 +78,10 @@ export function useSyncplay({
   getPlayerRef.current = getPlayer;
   const onCommandRef = useRef(onCommand);
   onCommandRef.current = onCommand;
+  const watchingRef = useRef(watching);
+  watchingRef.current = watching;
+  const onPickedRef = useRef(onPicked);
+  onPickedRef.current = onPicked;
   /** The last command the player followed, so the room can skip reports made before it. */
   const commandSeqRef = useRef(0);
   const stallTimerRef = useRef<number | null>(null);
@@ -186,6 +210,7 @@ export function useSyncplay({
           setIsReady(currentUser.syncplayAutoReady);
           setMessages([]);
           pushSystem(`Joined "${msg.room || currentUser.syncplayRoom || 'Watch Party'}"`);
+          ws.send(JSON.stringify({ type: 'pick', ...watchingRef.current, chosen: false }));
         } else if (msg.type === 'peers' && msg.peers) {
           setPeers(msg.peers);
         } else if (msg.type === 'chat' && msg.message) {
@@ -204,6 +229,9 @@ export function useSyncplay({
         } else if (msg.type === 'command' && typeof msg.seq === 'number') {
           commandSeqRef.current = msg.seq;
           onCommandRef.current({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
+        } else if (msg.type === 'picked') {
+          const pick = msg as unknown as RoomPick;
+          if (pick.itemId && pick.label && pick.username) onPickedRef.current(pick);
         } else if (msg.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
         } else if (msg.type === 'error') {
@@ -285,6 +313,15 @@ export function useSyncplay({
     [connected, sendWs]
   );
 
+  /** The person picked another episode: the others in the room follow. */
+  const pick = useCallback(
+    (choice: WatchPick) => {
+      if (!connected) return;
+      sendWs({ type: 'pick', ...choice, chosen: true });
+    },
+    [connected, sendWs]
+  );
+
   const toggleReady = useCallback(() => {
     setIsReady((prev) => {
       const next = !prev;
@@ -313,6 +350,7 @@ export function useSyncplay({
     toggleReady,
     sendAction,
     reportLoading,
+    pick,
     sendMessage,
     pushSystem,
   };
