@@ -50,7 +50,6 @@ export interface UserProfilePrefs {
   seekThumbnails: boolean;
   syncplayEnabled: boolean;
   syncplayServer: string;
-  syncplayRoom: string;
   syncplayAutoReady: boolean;
   anilistConnected: boolean;
   anilistUsername?: string;
@@ -88,7 +87,6 @@ export interface HydratedUser {
   seekThumbnails: boolean;
   syncplayEnabled: boolean;
   syncplayServer: string;
-  syncplayRoom: string;
   syncplayAutoReady: boolean;
   anilistConnected: boolean;
   anilistUsername?: string;

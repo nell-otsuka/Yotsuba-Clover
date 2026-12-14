@@ -39,7 +39,6 @@ export interface UserAccount {
   seekThumbnails: boolean;
   syncplayEnabled: boolean;
   syncplayServer: string;
-  syncplayRoom: string;
   syncplayAutoReady: boolean;
   anilistConnected: boolean;
   anilistUsername?: string;

@@ -27,29 +27,16 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
 
       {currentUser.syncplayEnabled && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">Server Address</span>
-              <input
-                type="text"
-                autoComplete="off"
-                value={currentUser.syncplayServer}
-                onChange={(e) => onUpdateUser(currentUser.id, { syncplayServer: e.target.value })}
-                className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
-              />
-            </label>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">Default Room</span>
-              <input
-                type="text"
-                autoComplete="off"
-                value={currentUser.syncplayRoom}
-                onChange={(e) => onUpdateUser(currentUser.id, { syncplayRoom: e.target.value })}
-                className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white outline-none focus:border-white/30"
-              />
-            </label>
-          </div>
+          <label className="flex flex-col gap-1.5 sm:max-w-[calc(50%-0.5rem)]">
+            <span className="text-xs font-medium text-zinc-300">Server Address</span>
+            <input
+              type="text"
+              autoComplete="off"
+              value={currentUser.syncplayServer}
+              onChange={(e) => onUpdateUser(currentUser.id, { syncplayServer: e.target.value })}
+              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
+            />
+          </label>
 
           <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
             <span className="text-xs text-zinc-200">Set Ready automatically when joining room</span>

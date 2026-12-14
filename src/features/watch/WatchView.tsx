@@ -25,9 +25,10 @@ import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem, UserAccount } from '../../types';
+import { MediaItem, RoomToJoin, UserAccount, WatchParty } from '../../types';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
+import { ownRoomName } from '../../utils/watchParty';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
@@ -73,6 +74,12 @@ interface WatchViewProps {
   onReplaceSubtitles: (item: MediaItem, episode?: { season: number; episode: number }) => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
+  /** The open watch party rooms. */
+  parties: WatchParty[];
+  onJoinParty: (party: WatchParty) => void;
+  /** A room to join once its title is open here. */
+  roomToJoin: RoomToJoin | null;
+  onRoomJoinStarted: () => void;
 }
 
 export function WatchView({
@@ -92,6 +99,10 @@ export function WatchView({
   onReplaceSubtitles,
   onUpdateProfile,
   onNotify,
+  parties,
+  onJoinParty,
+  roomToJoin,
+  onRoomJoinStarted,
 }: WatchViewProps) {
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
@@ -146,13 +157,16 @@ export function WatchView({
 
   useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
 
+  /** In a watch party the room's chat stays open when the episode changes. */
+  const inPartyRef = useRef(false);
+
   useEffect(() => {
     const nextSeason = initialSeason || item.resumeSeason || 1;
     const nextEp = initialEpisode || item.resumeEpisode || (item.episodes?.length ? 1 : 0);
     setPlayingSeason(nextSeason);
     setBrowsingSeason(nextSeason);
     setEpNum(nextEp);
-    setRailTab(item.episodes?.length ? 'episodes' : 'syncplay');
+    if (!inPartyRef.current) setRailTab(item.episodes?.length ? 'episodes' : 'syncplay');
   }, [
     item.id,
     item.resumeSeason,
@@ -310,6 +324,15 @@ export function WatchView({
     },
     onPicked: (pick) => followPickRef.current(pick),
   });
+
+  inPartyRef.current = sync.connected || sync.connecting;
+  const joinRoom = sync.join;
+  useEffect(() => {
+    if (!roomToJoin || roomToJoin.itemId !== item.id || !currentUser.syncplayEnabled) return;
+    onRoomJoinStarted();
+    setRailTab('syncplay');
+    joinRoom(roomToJoin);
+  }, [roomToJoin, item.id, currentUser.syncplayEnabled, onRoomJoinStarted, joinRoom]);
 
   useEffect(() => {
     setSyncConnected(sync.connected);
@@ -913,7 +936,7 @@ export function WatchView({
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                     <span className="truncate text-xs font-semibold text-white">
-                      {currentUser.syncplayRoom?.trim() || 'Watch Party'}
+                      {sync.roomName}
                     </span>
                   </div>
                   <button
@@ -957,6 +980,14 @@ export function WatchView({
             onOpenReleases={onOpenReleases}
             sync={sync}
             syncFileName={syncFileName}
+            parties={parties}
+            onStartParty={() =>
+              sync.join({
+                name: ownRoomName(currentUser.displayName),
+                server: currentUser.syncplayServer,
+              })
+            }
+            onJoinParty={onJoinParty}
           />
         )}
       </div>

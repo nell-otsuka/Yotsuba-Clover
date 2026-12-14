@@ -18,7 +18,6 @@ export interface ServerConfig {
   gluetunUrl: string;
   gluetunApiKey: string;
   syncplayServer: string;
-  syncplayRoom: string;
   anilistClientId: string;
   openSubtitlesApiKey: string;
 }
@@ -50,21 +49,14 @@ export function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): v
   }
 }
 
-function readSyncplayIniDefaults(iniPath: string): { server: string; room: string } {
-  const fallback = { server: 'syncplay.pl:8999', room: 'Watch Party' };
+function readSyncplayIniServer(iniPath: string): string {
+  const fallback = 'syncplay.pl:8999';
   try {
     if (!iniPath || !fs.existsSync(iniPath)) return fallback;
     const raw = fs.readFileSync(iniPath, 'utf8');
-    const hostMatch = raw.match(/^\s*host\s*=\s*(.+)$/m);
-    const portMatch = raw.match(/^\s*port\s*=\s*(\d+)$/m);
-    const roomMatch = raw.match(/^\s*room\s*=\s*(.+)$/m);
-    const host = hostMatch?.[1]?.trim();
-    const port = portMatch?.[1]?.trim() || '8999';
-    const room = roomMatch?.[1]?.trim();
-    return {
-      server: host ? `${host}:${port}` : fallback.server,
-      room: room || fallback.room,
-    };
+    const host = raw.match(/^\s*host\s*=\s*(.+)$/m)?.[1]?.trim();
+    const port = raw.match(/^\s*port\s*=\s*(\d+)$/m)?.[1]?.trim() || '8999';
+    return host ? `${host}:${port}` : fallback;
   } catch {
     return fallback;
   }
@@ -82,7 +74,7 @@ export function loadConfig(): ServerConfig {
   const syncIniPath = process.env.APPDATA
     ? path.join(process.env.APPDATA, 'syncplay.ini')
     : '';
-  const syncDefaults = readSyncplayIniDefaults(syncIniPath);
+  const syncplayIniServer = readSyncplayIniServer(syncIniPath);
 
   return {
     port: Number(process.env.PORT || 5176),
@@ -100,8 +92,7 @@ export function loadConfig(): ServerConfig {
     qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
     gluetunUrl: (process.env.GLUETUN_URL || '').trim().replace(/\/+$/, ''),
     gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
-    syncplayServer: process.env.SYNCPLAY_SERVER || syncDefaults.server,
-    syncplayRoom: process.env.SYNCPLAY_ROOM || syncDefaults.room,
+    syncplayServer: process.env.SYNCPLAY_SERVER || syncplayIniServer,
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
     openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
   };
