@@ -52,12 +52,13 @@ export function savePlayerVolume(
   }
 }
 
+/** In a watch party (`syncRate` set) the room decides the speed. */
 export function resolvePlaybackRate(options: {
   selectedRate: number;
   isBoosted: boolean;
-  speedLocked: boolean;
+  syncRate: number | null;
 }): number {
-  if (options.speedLocked) return 1;
+  if (options.syncRate !== null) return options.syncRate;
   if (options.isBoosted) return 2;
   return options.selectedRate;
 }

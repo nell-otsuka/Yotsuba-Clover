@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { ChatNames } from '../services/chatNames.js';
+import { SyncSession } from '../services/syncplay/syncSession.js';
+
+type Message = Record<string, unknown>;
+
+/** A session for "me" at 100s, paused, with a hand-moved clock and recorded messages. */
+function setup() {
+  let time = 1000;
+  const toServer: Message[] = [];
+  const toBrowser: Message[] = [];
+  const session = new SyncSession(
+    {
+      username: 'me',
+      room: 'Room',
+      fileName: 'Movie',
+      durationSec: 7200,
+      isReady: true,
+      position: 100,
+      paused: true,
+    },
+    { toServer: (m) => toServer.push(m), toBrowser: (m) => toBrowser.push(m) },
+    () => time,
+    new ChatNames(),
+    'user-1',
+  );
+  const state = (playstate: Message, extra: Message = {}) =>
+    session.handleServerMessage({ State: { playstate, ...extra } });
+  return {
+    session,
+    toServer,
+    toBrowser,
+    state,
+    advance: (seconds: number) => {
+      time += seconds;
+    },
+    lastState: () => [...toServer].reverse().find((m) => m.State)?.State as Message,
+    commands: () => toBrowser.filter((m) => m.type === 'command'),
+  };
+}
+
+/** Joined a room where "other" is already watching. */
+function joinedWithOther() {
+  const s = setup();
+  s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
+  s.session.handleServerMessage({
+    List: { Room: { me: { isReady: true }, other: { isReady: true } } },
+  });
+  return s;
+}
+
+describe('SyncSession', () => {
+  it('waits for the member list before following the room', () => {
+    const s = setup();
+    s.state(
+      { position: 0, paused: true, doSeek: true, setBy: null },
+      { ignoringOnTheFly: { server: 1 } },
+    );
+    expect(s.commands()).toEqual([]);
+    // The handshake is answered, without a position since we do not follow the room yet
+    expect(s.lastState()).toMatchObject({ ignoringOnTheFly: { server: 1 } });
+    expect(s.lastState().playstate).toBeUndefined();
+  });
+
+  it('alone in a new room, makes the room start where the player is', () => {
+    const s = setup();
+    s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
+    s.session.handleServerMessage({ List: { Room: { me: { isReady: true } } } });
+    expect(s.lastState()).toMatchObject({
+      playstate: { position: 100, paused: true, doSeek: true },
+      ignoringOnTheFly: { client: 1 },
+    });
+    expect(s.commands()).toEqual([]);
+  });
+
+  it('with others in the room, follows the room', () => {
+    const s = joinedWithOther();
+    s.state({ position: 500, paused: false, doSeek: false, setBy: 'other' });
+    expect(s.commands()).toMatchObject([{ seek: 500, paused: false }]);
+  });
+
+  it('ignores room states sent before our own action was handled', () => {
+    const s = joinedWithOther();
+    s.state({ position: 100, paused: true, doSeek: false, setBy: 'other' });
+    s.session.playerAction(100, false, false);
+    expect(s.lastState()).toMatchObject({
+      playstate: { paused: false },
+      ignoringOnTheFly: { client: 1 },
+    });
+    const before = s.commands().length;
+    // Still the old paused state: it must not pause us again
+    s.state({ position: 100, paused: true, doSeek: false, setBy: 'other' });
+    expect(s.commands().length).toBe(before);
+    expect(s.lastState().playstate).toBeUndefined();
+    // The server confirms our action, and states are followed again
+    s.state(
+      { position: 100, paused: false, doSeek: false, setBy: 'me' },
+      { ignoringOnTheFly: { client: 1 } },
+    );
+    s.advance(1);
+    s.state({ position: 101, paused: true, doSeek: false, setBy: 'other' });
+    expect(s.commands().at(-1)).toMatchObject({ paused: true });
+  });
+
+  it('reports the real position on every heartbeat', () => {
+    const s = joinedWithOther();
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'other' });
+    s.session.playerReport(100, false, 1);
+    s.advance(4);
+    s.state({ position: 104, paused: false, doSeek: false, setBy: 'other' });
+    expect((s.lastState().playstate as Message).position).toBeCloseTo(104);
+  });
+
+  it('skips player reports sent before the last command arrived', () => {
+    const s = joinedWithOther();
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'other' });
+    s.session.playerReport(100, false, 1);
+    s.state({ position: 900, paused: false, doSeek: true, setBy: 'other' });
+    // The player had not jumped yet when it sent this
+    s.session.playerReport(101, false, 1);
+    s.advance(1);
+    s.state({ position: 901, paused: false, doSeek: false, setBy: 'other' });
+    expect(s.commands().length).toBe(2);
+    expect((s.lastState().playstate as Message).position).toBeCloseTo(901);
+  });
+
+  it('accounts for the browser being far away', () => {
+    const s = joinedWithOther();
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'other' });
+    s.session.pingBrowser();
+    s.advance(0.4);
+    s.session.pongFromBrowser(1000);
+    // A playing player has moved on by half a round trip when its report arrives
+    s.session.playerReport(100, false, 1);
+    s.state({ position: 100.2, paused: false, doSeek: false, setBy: 'other' });
+    expect((s.lastState().playstate as Message).position).toBeCloseTo(100.2);
+    // And a jump lands where the room will be when the command arrives
+    s.state({ position: 700, paused: false, doSeek: true, setBy: 'other' });
+    expect(s.commands().at(-1)).toMatchObject({ seek: 700.2 });
+  });
+
+  it('lists only the people in its own room', () => {
+    const s = joinedWithOther();
+    s.session.handleServerMessage({
+      Set: { user: { stranger: { room: { name: 'Elsewhere' }, event: { joined: true } } } },
+    });
+    s.session.handleServerMessage({ Set: { user: { other: { room: { name: 'Elsewhere' } } } } });
+    const peers = s.toBrowser.filter((m) => m.type === 'peers').at(-1)?.peers as {
+      username: string;
+    }[];
+    expect(peers.map((p) => p.username)).toEqual(['me']);
+  });
+});

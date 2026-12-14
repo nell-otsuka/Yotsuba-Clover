@@ -9,19 +9,29 @@ export interface SyncplayPeerInfo {
   avatarUrl?: string;
 }
 
-export interface RemoteSyncState {
+/** What the room asks the player to do to stay in sync. */
+export interface SyncCommand {
+  seek?: number;
+  paused?: boolean;
+  rate?: number;
+}
+
+export interface PlayerSnapshot {
   position: number;
   paused: boolean;
-  doSeek: boolean;
-  setBy: string;
 }
+
+/** How often the player reports where it is, in milliseconds. */
+const REPORT_INTERVAL_MS = 500;
 
 interface UseSyncplayOptions {
   currentUser: UserAccount;
   fileName: string;
   durationSec: number;
   notify: NotifyFn;
-  onRemoteState?: (state: RemoteSyncState) => void;
+  /** Where the player is right now. */
+  getPlayer: () => PlayerSnapshot;
+  onCommand: (command: SyncCommand) => void;
 }
 
 export function useSyncplay({
@@ -29,7 +39,8 @@ export function useSyncplay({
   fileName,
   durationSec,
   notify,
-  onRemoteState,
+  getPlayer,
+  onCommand,
 }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -41,8 +52,12 @@ export function useSyncplay({
   const wsRef = useRef<WebSocket | null>(null);
   const intentionalCloseRef = useRef(false);
   const hadConnectedRef = useRef(false);
-  const onRemoteStateRef = useRef(onRemoteState);
-  onRemoteStateRef.current = onRemoteState;
+  const getPlayerRef = useRef(getPlayer);
+  getPlayerRef.current = getPlayer;
+  const onCommandRef = useRef(onCommand);
+  onCommandRef.current = onCommand;
+  /** The last command the player followed, so the room can skip reports made before it. */
+  const commandSeqRef = useRef(0);
 
   const pushSystem = useCallback((text: string) => {
     setMessages((prev) => [
@@ -86,6 +101,15 @@ export function useSyncplay({
     };
   }, []);
 
+  // Tell the room where the player is, so it can keep everyone together
+  useEffect(() => {
+    if (!connected) return;
+    const id = window.setInterval(() => {
+      sendWs({ type: 'player', ...getPlayerRef.current(), seq: commandSeqRef.current });
+    }, REPORT_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [connected, sendWs]);
+
   // Announce file change while connected
   useEffect(() => {
     if (connected && fileName) {
@@ -108,6 +132,7 @@ export function useSyncplay({
     setConnecting(true);
 
     ws.onopen = () => {
+      commandSeqRef.current = 0;
       ws.send(
         JSON.stringify({
           type: 'join',
@@ -117,6 +142,7 @@ export function useSyncplay({
           fileName,
           durationSec,
           isReady: currentUser.syncplayAutoReady,
+          ...getPlayerRef.current(),
         })
       );
     };
@@ -131,10 +157,11 @@ export function useSyncplay({
           message?: string;
           avatarUrl?: string;
           text?: string;
-          position?: number;
+          seq?: number;
+          seek?: number;
           paused?: boolean;
-          doSeek?: boolean;
-          setBy?: string;
+          rate?: number;
+          t?: number;
         };
 
         if (msg.type === 'connected') {
@@ -160,13 +187,11 @@ export function useSyncplay({
           ]);
         } else if (msg.type === 'system' && msg.text) {
           pushSystem(msg.text);
-        } else if (msg.type === 'state' && msg.setBy) {
-          onRemoteStateRef.current?.({
-            position: Number(msg.position || 0),
-            paused: Boolean(msg.paused),
-            doSeek: Boolean(msg.doSeek),
-            setBy: msg.setBy,
-          });
+        } else if (msg.type === 'command' && typeof msg.seq === 'number') {
+          commandSeqRef.current = msg.seq;
+          onCommandRef.current({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
+        } else if (msg.type === 'ping') {
+          ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
         } else if (msg.type === 'error') {
           setConnecting(false);
           setConnected(false);
@@ -216,10 +241,11 @@ export function useSyncplay({
     pushSystem,
   ]);
 
-  const sendState = useCallback(
-    (position: number, paused: boolean, doSeek = false) => {
+  /** The person played, paused or jumped: the room follows them. */
+  const sendAction = useCallback(
+    (position: number, paused: boolean, seeked: boolean) => {
       if (!connected) return;
-      sendWs({ type: 'state', position, paused, doSeek });
+      sendWs({ type: 'action', position, paused, seeked });
     },
     [connected, sendWs]
   );
@@ -250,7 +276,7 @@ export function useSyncplay({
     messages,
     toggleConnect,
     toggleReady,
-    sendState,
+    sendAction,
     sendMessage,
     pushSystem,
   };
