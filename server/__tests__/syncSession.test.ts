@@ -55,6 +55,21 @@ function joinedWithOther() {
 }
 
 describe('SyncSession', () => {
+  it('writes your own play, pause and jump in your chat too', () => {
+    const s = joinedWithOther();
+    s.session.handleServerMessage({ State: { playstate: { position: 100, paused: true } } });
+    const lines = () => s.toBrowser.filter((m) => m.type === 'system').map((m) => m.text);
+    const before = lines().length;
+    s.session.playerAction(100, false, false);
+    s.session.playerAction(100, false, true);
+    s.session.playerAction(125, true, false);
+    expect(lines().slice(before)).toEqual([
+      expect.stringMatching(/ resumed$/),
+      expect.stringMatching(/ jumped to 1:40$/),
+      expect.stringMatching(/ paused at 2:05$/),
+    ]);
+  });
+
   describe("when a program's first file restarts the room", () => {
     const set = (s: ReturnType<typeof setup>, message: Message) =>
       s.session.handleServerMessage({ Set: message });

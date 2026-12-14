@@ -201,7 +201,7 @@ describe('watch party simulation', () => {
       expect(nelly.notices).toEqual(['perihelie joined', 'perihelie left']);
     });
 
-    it("announces someone else's pause, resume and jump, never your own", () => {
+    it('shows everyone the same pause, resume and jump lines', () => {
       const { party, nelly, peri } = pairPausedAt(723.4);
       nelly.play();
       party.run(10);
@@ -211,12 +211,14 @@ describe('watch party simulation', () => {
       party.run(2);
       peri.play();
       party.run(2);
-      expect(peri.notices).toEqual(['Nelly resumed', 'Nelly paused at 12:13']);
-      expect(nelly.notices).toEqual([
-        'perihelie joined',
+      const lines = [
+        'Nelly resumed',
+        'Nelly paused at 12:13',
         'perihelie jumped to 40:10',
         'perihelie resumed',
-      ]);
+      ];
+      expect(peri.notices).toEqual(lines);
+      expect(nelly.notices).toEqual(['perihelie joined', ...lines]);
     });
 
     it('does not announce sync corrections', () => {
@@ -225,7 +227,7 @@ describe('watch party simulation', () => {
       party.run(20);
       peri.stall(8, false);
       party.run(60);
-      expect(nelly.notices).toEqual(['perihelie joined']);
+      expect(nelly.notices).toEqual(['perihelie joined', 'Nelly resumed']);
       expect(peri.notices).toEqual(['Nelly resumed']);
     });
 
@@ -236,8 +238,12 @@ describe('watch party simulation', () => {
       peri.stall(5);
       party.run(10);
       expect(nelly.playing).toBe(true);
-      expect(nelly.notices).toEqual(['perihelie joined', 'Waiting for perihelie to load']);
-      expect(peri.notices).toEqual(['Nelly resumed']);
+      expect(nelly.notices).toEqual([
+        'perihelie joined',
+        'Nelly resumed',
+        'Waiting for perihelie to load',
+      ]);
+      expect(peri.notices).toEqual(['Nelly resumed', 'Waiting for perihelie to load']);
     });
   });
 
