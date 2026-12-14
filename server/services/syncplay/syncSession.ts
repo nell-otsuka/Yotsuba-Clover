@@ -202,7 +202,7 @@ export class SyncSession {
         if (elsewhere && !this.peers.has(username)) continue;
         if (details.event?.left || elsewhere) {
           this.peers.delete(username);
-          this.links.toBrowser({ type: 'system', text: `${username} left` });
+          this.handlePeerLeft(username);
         } else {
           const existing = this.peers.get(username) || { username, isReady: false };
           if (details.event?.joined) {
@@ -297,6 +297,21 @@ export class SyncSession {
     }
     if (pauseFlipped) this.resumeExpectedFrom = null;
     if (text) this.links.toBrowser({ type: 'system', text });
+  }
+
+  /** Like Syncplay's "pause when a user leaves": nobody misses a scene by dropping out. */
+  private handlePeerLeft(username: string) {
+    if (this.roomPaused !== false || this.sync.getPlayerPaused()) {
+      this.links.toBrowser({ type: 'system', text: `${username} left` });
+      return;
+    }
+    const position = this.sync.getPlayerPosition();
+    this.links.toBrowser({
+      type: 'system',
+      text: `${username} left, paused at ${formatClock(position)}`,
+    });
+    this.playerAction(position, true, false);
+    this.sendCommands([{ kind: 'paused', paused: true }]);
   }
 
   private handlePeerWaiting(username: string, waiting: boolean) {
