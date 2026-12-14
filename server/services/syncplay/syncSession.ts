@@ -1,5 +1,5 @@
 import { ChatNames } from '../chatNames.js';
-import { PartyEvent, PartyRoom, WatchChoice } from './partyBoard.js';
+import { MemberStatus, PartyMember, PartyRoom, PartyEvent, WatchChoice } from './partyBoard.js';
 import { PingService } from './pingService.js';
 import { PlayerCommand, SyncClient } from './syncClient.js';
 
@@ -25,7 +25,7 @@ export interface SessionSettings {
 export interface SessionLinks {
   toServer(message: Record<string, unknown>): void;
   toBrowser(message: Record<string, unknown>): void;
-  joinParty(username: () => string, onEvent: (event: PartyEvent) => void): PartyRoom;
+  joinParty(member: PartyMember): PartyRoom;
 }
 
 /** Weight of the old value in the browser round trip average. */
@@ -93,10 +93,11 @@ export class SyncSession {
     this.ping = new PingService(now);
     this.sync.updatePlayer(settings.position, settings.paused);
     this.names.claim(this.settings.username, this.userId);
-    this.party = links.joinParty(
-      () => this.settings.username,
-      (event) => this.handlePartyEvent(event),
-    );
+    this.party = links.joinParty({
+      username: () => this.settings.username,
+      status: () => this.status(),
+      onEvent: (event) => this.handlePartyEvent(event),
+    });
   }
 
   hello(): Record<string, unknown> {
@@ -113,6 +114,16 @@ export class SyncSession {
           managedRooms: false,
         },
       },
+    };
+  }
+
+  /** Where our player is and who is in the room, for the active rooms list. */
+  status(): MemberStatus {
+    const people = [...this.peers.keys()];
+    return {
+      position: this.sync.getPlayerPosition(),
+      paused: this.sync.getPlayerPaused(),
+      people: people.length > 0 ? people : [this.settings.username],
     };
   }
 

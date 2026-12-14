@@ -33,7 +33,7 @@ describe('external player streams', () => {
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-clover-'));
     sessions = new SessionStore(dir);
-    const profiles = new UserProfileStore(dir, { syncplayServer: '', syncplayRoom: '' });
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
     upstreamUrls = [];
 
     const jellyfin = await listen((req, res) => {

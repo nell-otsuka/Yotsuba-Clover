@@ -16,7 +16,6 @@ const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 
 interface ProfileDefaults {
   syncplayServer: string;
-  syncplayRoom: string;
 }
 
 export class UserProfileStore {
@@ -65,7 +64,6 @@ export class UserProfileStore {
       seekThumbnails: true,
       syncplayEnabled: true,
       syncplayServer: this.defaults.syncplayServer,
-      syncplayRoom: this.defaults.syncplayRoom,
       syncplayAutoReady: true,
       anilistConnected: false,
       anilistAutoSync: true,
@@ -148,7 +146,6 @@ export class UserProfileStore {
       seekThumbnails: prefs.seekThumbnails,
       syncplayEnabled: prefs.syncplayEnabled,
       syncplayServer: prefs.syncplayServer,
-      syncplayRoom: prefs.syncplayRoom,
       syncplayAutoReady: prefs.syncplayAutoReady,
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,

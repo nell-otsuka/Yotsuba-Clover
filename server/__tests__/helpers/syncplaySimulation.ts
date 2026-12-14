@@ -396,7 +396,7 @@ export class Simulation {
       {
         toServer: (message) => toServerSide(() => serverReceive(message)),
         toBrowser: (message) => player.fromServer(message),
-        joinParty: (username, onEvent) => this.board.join(this.room.name, username, onEvent),
+        joinParty: (member) => this.board.join({ name: this.room.name, server: 's:1' }, member),
       },
       this.clock.now,
       this.names,

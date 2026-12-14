@@ -95,7 +95,6 @@ describe('role permissions', () => {
     sessions = new SessionStore(dir);
     profiles = new UserProfileStore(dir, {
       syncplayServer: '',
-      syncplayRoom: '',
       defaultMpvPath: '',
       defaultSyncplayPath: '',
     });

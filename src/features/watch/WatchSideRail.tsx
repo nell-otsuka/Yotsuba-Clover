@@ -1,6 +1,6 @@
 import { Users } from 'lucide-react';
 import { useSyncplay } from '../../hooks/useSyncplay';
-import { MediaItem, UserAccount } from '../../types';
+import { MediaItem, UserAccount, WatchParty } from '../../types';
 import { SeasonGroup } from '../../utils/seasons';
 import { SyncplayPanel } from './SyncplayPanel';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
@@ -23,6 +23,9 @@ interface WatchSideRailProps {
   onOpenReleases: (item: MediaItem, seasonNum: number) => void;
   sync: ReturnType<typeof useSyncplay>;
   syncFileName: string;
+  parties: WatchParty[];
+  onStartParty: () => void;
+  onJoinParty: (party: WatchParty) => void;
 }
 
 /** Episodes and Syncplay, next to the player, or next to the show info in theater mode. */
@@ -42,6 +45,9 @@ export function WatchSideRail({
   onOpenReleases,
   sync,
   syncFileName,
+  parties,
+  onStartParty,
+  onJoinParty,
 }: WatchSideRailProps) {
   const showEpisodes = hasEpisodes && (!currentUser.syncplayEnabled || tab === 'episodes');
 
@@ -109,10 +115,14 @@ export function WatchSideRail({
           connected={sync.connected}
           connecting={sync.connecting}
           connectionError={sync.connectionError}
+          roomName={sync.roomName}
           isReady={sync.isReady}
           peers={sync.peers}
           messages={sync.messages}
-          onToggleConnect={sync.toggleConnect}
+          parties={parties}
+          onStart={onStartParty}
+          onJoinParty={onJoinParty}
+          onLeave={sync.leave}
           onToggleReady={sync.toggleReady}
           onSendMessage={sync.sendMessage}
         />

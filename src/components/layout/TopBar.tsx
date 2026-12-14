@@ -1,7 +1,8 @@
 import { Search, Shuffle } from 'lucide-react';
-import { NavTab, UserAccount } from '../../types';
+import { NavTab, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
+import { WatchPartiesMenu } from './WatchPartiesMenu';
 
 interface TopBarProps {
   activeTab: NavTab;
@@ -10,6 +11,8 @@ interface TopBarProps {
   onShuffle: () => void;
   onOpenProfileSettings: () => void;
   onSignOut: () => void;
+  parties: WatchParty[];
+  onJoinParty: (party: WatchParty) => void;
 }
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -30,6 +33,8 @@ export function TopBar({
   onShuffle,
   onOpenProfileSettings,
   onSignOut,
+  parties,
+  onJoinParty,
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
@@ -66,6 +71,13 @@ export function TopBar({
         >
           <Shuffle className="h-4 w-4" />
         </button>
+        {currentUser.syncplayEnabled && (
+          <WatchPartiesMenu
+            parties={parties}
+            currentUserName={currentUser.displayName}
+            onJoin={onJoinParty}
+          />
+        )}
       </div>
 
       <AccountMenu
