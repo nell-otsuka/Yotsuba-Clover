@@ -227,6 +227,7 @@ export function WatchView({
 
   const speedLocked = currentUser.syncplayEnabled && syncConnected;
   const togglePlayRef = useRef<() => void>(() => {});
+  const seekRef = useRef<(sec: number) => void>(() => {});
   const fsChatOpenRef = useRef(fsChatOpen);
   fsChatOpenRef.current = fsChatOpen;
 
@@ -238,7 +239,8 @@ export function WatchView({
     isLiveVideo: Boolean(playbackInfo),
     speedLocked,
     playerRef,
-    onKeyboardSeek: triggerSeek,
+    // Arrow keys seek like the 10 second buttons, so a watch party follows them
+    onKeyboardSeek: (sec) => seekRef.current(sec),
     onKeyboardTogglePlay: () => togglePlayRef.current(),
     onBeforeEscape: () => {
       if (!fsChatOpenRef.current) return false;
@@ -451,6 +453,7 @@ export function WatchView({
     }
   }, [player, sync]);
   togglePlayRef.current = handleTogglePlay;
+  seekRef.current = handleSeek;
 
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
   const controlsVisible = !player.isPlaying || Boolean(openMenu) || mouseActive;
