@@ -52,6 +52,13 @@ function hostOf(url: string): string {
   }
 }
 
+function formatBytesPerSec(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 KB/s';
+  const mb = bytesPerSec / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+}
+
 export class SystemService {
   constructor(
     private readonly opts: {
@@ -113,9 +120,7 @@ export class SystemService {
         this.seerr.hasSonarrSeasons().catch(() => true),
       ]);
 
-    const dlSpeedMBs = qbitTransfer
-      ? (qbitTransfer.dl_info_speed / (1024 * 1024)).toFixed(1)
-      : '0.0';
+    const dlSpeedLabel = qbitTransfer ? formatBytesPerSec(qbitTransfer.dl_info_speed) : '0 KB/s';
 
     const services: LiveServiceHealth[] = [
       {
@@ -145,7 +150,7 @@ export class SystemService {
         detail: qbitPing.ok
           ? `${qbitPing.version || 'WebUI'}${vpn.status === 'healthy' ? ' · Tunnelled through Gluetun' : ''}`
           : `Unreachable on ${hostOf(this.opts.qbitUrl)}`,
-        metric: qbitPing.ok ? `${dlSpeedMBs} MB/s` : 'Offline',
+        metric: qbitPing.ok ? dlSpeedLabel : 'Offline',
         url: this.opts.qbitUrl,
       },
       {

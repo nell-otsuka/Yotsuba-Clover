@@ -8,6 +8,7 @@ import {
   formatAgo,
   formatDuration,
   formatEpisodes,
+  formatSpeed,
   isOpen,
   listRecentAdditions,
   listSeasonDownloads,
@@ -121,6 +122,21 @@ describe('status of one download', () => {
         createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
       )
     ).toBe('5.0 GB of 20 GB · 4.0 MB/s · 2m left · 1 seeder');
+    expect(
+      describeNumbers(
+        createDownload({ sizeGB: 5.7, progressPct: 2, speedMBs: 0.0303, etaSeconds: 3600, seeders: 43 })
+      )
+    ).toBe('0.1 GB of 5.7 GB · 31 KB/s · 1h left · 43 seeders');
+  });
+
+  it('formats speeds below 1 MB/s in KB/s and >= 1 MB/s in MB/s', () => {
+    expect(formatSpeed(0)).toBe('0 KB/s');
+    expect(formatSpeed(-1)).toBe('0 KB/s');
+    expect(formatSpeed(0.0002)).toBe('1 KB/s');
+    expect(formatSpeed(0.0303)).toBe('31 KB/s');
+    expect(formatSpeed(0.456)).toBe('467 KB/s');
+    expect(formatSpeed(1)).toBe('1.0 MB/s');
+    expect(formatSpeed(11.24)).toBe('11.2 MB/s');
   });
 });
 
