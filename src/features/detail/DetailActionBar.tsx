@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import {
   Bookmark,
-  Check,
   Download,
   ExternalLink,
   HardDrive,
@@ -156,17 +155,8 @@ export function DetailActionBar({
             : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'
         }`}
       >
-        {item.inWatchlist ? (
-          <>
-            <Check className="h-3.5 w-3.5" />
-            In Library
-          </>
-        ) : (
-          <>
-            <Bookmark className="h-3.5 w-3.5" />
-            Add to Library
-          </>
-        )}
+        <Bookmark className={`h-3.5 w-3.5 ${item.inWatchlist ? 'fill-current' : ''}`} />
+        {item.inWatchlist ? 'In Library' : 'Add to Library'}
       </button>
     </div>
   );

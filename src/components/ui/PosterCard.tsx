@@ -1,4 +1,4 @@
-import { AlertTriangle, Play, Download, Star, Tv2, Film } from 'lucide-react';
+import { AlertTriangle, Bookmark, Play, Download, Star, Tv2, Film } from 'lucide-react';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
@@ -9,7 +9,7 @@ interface PosterCardProps {
   onQuickPlay?: (item: MediaItem) => void;
   /** Opens Pick Release. */
   onDownload?: (item: MediaItem) => void;
-  downloadLabel?: string;
+  onToggleInCatalog?: (item: MediaItem) => void;
 }
 
 export function PosterCard({
@@ -17,7 +17,7 @@ export function PosterCard({
   onOpen,
   onQuickPlay,
   onDownload,
-  downloadLabel = 'Download',
+  onToggleInCatalog,
 }: PosterCardProps) {
   const isReady = item.libraryStatus === 'ready';
   const download = summarizeDownloads(item.downloads);
@@ -53,30 +53,57 @@ export function PosterCard({
         )}
 
         {/* Center Hover Action */}
-        <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+        <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
           {isReady && onQuickPlay ? (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onQuickPlay(item);
               }}
+              aria-label="Watch Now"
               title="Watch Now"
               className="bg-accent text-accent-fg flex h-12 w-12 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110"
             >
               <Play className="ml-0.5 h-5 w-5 fill-current" />
             </button>
-          ) : !isReady && (!download || download.needsAttention) && onDownload ? (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDownload(item);
-              }}
-              title={downloadLabel}
-              className="bg-accent text-accent-fg flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold shadow-xl transition-transform duration-200 hover:scale-105"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {downloadLabel}
-            </button>
+          ) : !isReady ? (
+            <>
+              {(!download || download.needsAttention) && onDownload && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDownload(item);
+                  }}
+                  aria-label="Download"
+                  title="Download"
+                  className="bg-accent text-accent-fg flex h-11 w-11 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110"
+                >
+                  <Download className="h-[18px] w-[18px]" />
+                </button>
+              )}
+              {onToggleInCatalog && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleInCatalog(item);
+                  }}
+                  aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+                  title={item.inWatchlist ? 'In Library' : 'Add to Library'}
+                  className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-[transform,colors] duration-200 hover:scale-110 ${
+                    item.inWatchlist
+                      ? 'border-white/35 bg-white/20 text-white hover:bg-white/30'
+                      : 'border-white/20 bg-black/70 text-zinc-100 hover:border-white/35 hover:bg-black/85'
+                  }`}
+                >
+                  <Bookmark
+                    className={`h-[18px] w-[18px] ${item.inWatchlist ? 'fill-current' : ''}`}
+                  />
+                </button>
+              )}
+            </>
           ) : null}
         </div>
 
