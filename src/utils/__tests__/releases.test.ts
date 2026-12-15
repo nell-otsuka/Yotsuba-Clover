@@ -54,16 +54,26 @@ describe('holdsEpisode', () => {
 });
 
 describe('filterReleases', () => {
-  it('keeps the order of the server unless another one is chosen', () => {
-    expect(filterReleases(releases, NO_FILTERS)).toEqual(releases);
-    expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'size' }))).toEqual(['episode', 'season', 'foreign']);
-    expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'seeders' }))[0]).toBe('episode');
+  it('sorts by most seeders by default, by smallest size when selected, and preserves order while searching', () => {
+    expect(ids(filterReleases(releases, NO_FILTERS))).toEqual(['episode', 'season', 'foreign']);
+    expect(filterReleases(releases, NO_FILTERS, true)).toEqual(releases);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'size' }))).toEqual([
+      'episode',
+      'season',
+      'foreign',
+    ]);
   });
 
   it('filters by quality, subtitles and content', () => {
     expect(ids(filterReleases(releases, { ...NO_FILTERS, quality: '2160' }))).toEqual(['foreign']);
-    expect(ids(filterReleases(releases, { ...NO_FILTERS, subtitles: 'english' }))).toEqual(['season', 'episode']);
-    expect(ids(filterReleases(releases, { ...NO_FILTERS, content: 'whole' }))).toEqual(['season', 'foreign']);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, subtitles: 'english' }))).toEqual([
+      'episode',
+      'season',
+    ]);
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, content: 'whole' }))).toEqual([
+      'season',
+      'foreign',
+    ]);
     expect(ids(filterReleases(releases, { ...NO_FILTERS, content: 'single' }))).toEqual(['episode']);
   });
 });

@@ -1,13 +1,8 @@
 import { ArrEpisode } from './arrTitles.js';
 import { Release } from './releaseReader.js';
 
-/** Custom formats use scores like -10000 for releases that should be avoided. */
-const UNWANTED_SCORE = -1000;
 /** Space that has to stay free after a download. */
 export const DISK_RESERVE_GB = 2;
-/** Above this, a release goes below every normal-sized one, however many seeders it has. */
-const MAX_EPISODE_GB = 10;
-const MAX_MOVIE_GB = 40;
 
 export type ReleaseProblem =
   | 'quality'
@@ -96,14 +91,7 @@ function shareOfSeason({ sizeGB, seasons }: Release, { season, episodes }: Ranki
   return total > 0 ? Number(((sizeGB * count([season])) / total).toFixed(2)) : sizeGB;
 }
 
-/** Huge files such as remuxes are rarely what anyone wants, so they never win by default. */
-function isOversized(r: RankedRelease, { season, episodes }: RankingContext): boolean {
-  if (season === null) return r.needsGB > MAX_MOVIE_GB;
-  const count = r.episodes?.length ?? episodes.filter((e) => e.seasonNumber === season).length;
-  return r.needsGB / Math.max(1, count) > MAX_EPISODE_GB;
-}
-
-/** Inside the hard rules, the most seeded release wins. The rest only breaks ties. */
+/** Inside the hard rules, the most seeded release wins. Source and size only break ties. */
 function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingContext): number {
   const keys = (r: RankedRelease) => [
     r.problems.includes('quality') || r.problems.includes('dubbed') ? 0 : 1,
@@ -111,10 +99,7 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
     context.originalEnglish ? 0 : { english: 3, unknown: 2, none: 1, other: 1 }[r.subtitles],
     r.episodes === null ? 1 : 0,
     r.problems.includes('fewSeeders') ? 0 : 1,
-    r.score > UNWANTED_SCORE ? 1 : 0,
-    isOversized(r, context) ? 0 : 1,
     r.seeders,
-    r.score,
     { 'Blu-ray': 3, Web: 2, TV: 1, DVD: 0 }[r.source ?? 'TV'],
     r.confirmed ? 1 : 0,
     r.resolution ?? 0,

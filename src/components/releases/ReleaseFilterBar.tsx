@@ -58,9 +58,8 @@ export function ReleaseFilterBar({
           ariaLabel="Sort"
           value={filters.sort}
           options={[
-            { value: 'best', label: 'Best first' },
-            { value: 'size', label: 'Smallest first' },
             { value: 'seeders', label: 'Most seeders' },
+            { value: 'size', label: 'Smallest first' },
           ]}
           onChange={(sort) => onChange({ ...filters, sort })}
         />

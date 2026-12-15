@@ -4,7 +4,7 @@ import { formatEpisodes, formatGB, formatNumbers } from './downloads';
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
 export type SubtitleFilter = 'all' | 'english';
 export type ContentFilter = 'all' | 'whole' | 'single';
-export type ReleaseSort = 'best' | 'size' | 'seeders';
+export type ReleaseSort = 'seeders' | 'size';
 
 export interface ReleaseFilters {
   quality: QualityFilter;
@@ -17,7 +17,7 @@ export const NO_FILTERS: ReleaseFilters = {
   quality: 'all',
   subtitles: 'all',
   content: 'all',
-  sort: 'best',
+  sort: 'seeders',
 };
 
 const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
@@ -29,16 +29,20 @@ const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
   unconfirmed: 'Season not certain',
 };
 
-export function filterReleases(releases: Release[], filters: ReleaseFilters): Release[] {
+export function filterReleases(
+  releases: Release[],
+  filters: ReleaseFilters,
+  preserveOrder = false
+): Release[] {
   const shown = releases.filter(
     (r) =>
       (filters.quality === 'all' || r.resolution === Number(filters.quality)) &&
       (filters.subtitles === 'all' || r.subtitles === 'english') &&
       (filters.content === 'all' || (r.episodes === null) === (filters.content === 'whole'))
   );
+  if (preserveOrder) return shown;
   if (filters.sort === 'size') return shown.sort((a, b) => a.needsGB - b.needsGB);
-  if (filters.sort === 'seeders') return shown.sort((a, b) => b.seeders - a.seeders);
-  return shown;
+  return shown.sort((a, b) => b.seeders - a.seeders || a.needsGB - b.needsGB);
 }
 
 /** Keeps rows where they are while more are coming in, so that nothing moves under the pointer. */
