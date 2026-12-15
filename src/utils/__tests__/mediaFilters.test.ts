@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractTopGenres,
   filterAndSortLibrary,
+  filterDiscoverItems,
   getComingSoon,
   getContinueWatching,
   getHeroSlides,
@@ -20,6 +21,11 @@ const all = [saved, installed, unknown, downloading];
 describe('media filtering utilities', () => {
   it('keeps only titles that are in the library or downloading', () => {
     expect(getLibraryItems(all)).toEqual([saved, installed, downloading]);
+  });
+
+  it('hides installed and saved titles from Discover when hideInLibrary is on', () => {
+    expect(filterDiscoverItems(all, false)).toEqual(all);
+    expect(filterDiscoverItems(all, true)).toEqual([unknown, downloading]);
   });
 
   it('filters by Installed and Not Installed', () => {

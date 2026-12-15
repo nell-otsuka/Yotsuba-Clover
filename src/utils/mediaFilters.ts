@@ -4,14 +4,16 @@ import { summarizeDownloads } from './downloads';
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'recent' | 'rating' | 'year' | 'title';
 
+export function isInLibrary(item: MediaItem): boolean {
+  return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
+}
+
+export function filterDiscoverItems(items: MediaItem[], hideInLibrary: boolean): MediaItem[] {
+  return hideInLibrary ? items.filter((item) => !isInLibrary(item)) : items;
+}
+
 export function getLibraryItems(items: MediaItem[]): MediaItem[] {
-  return items.filter(
-    (i) =>
-      i.libraryStatus === 'ready' ||
-      i.libraryStatus === 'saved' ||
-      i.inWatchlist ||
-      Boolean(i.downloads)
-  );
+  return items.filter((i) => isInLibrary(i) || Boolean(i.downloads));
 }
 
 export function extractTopGenres(items: MediaItem[]): string[] {
