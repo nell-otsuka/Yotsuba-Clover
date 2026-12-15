@@ -1,6 +1,6 @@
 import { DiscoverSortMode } from '../api/arrApi';
 import { CategoryTab, NavTab } from '../types';
-import { LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
+import { DiscoverLibraryFilter, LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
 
 export type SettingsSectionId =
   | 'profile'
@@ -24,7 +24,7 @@ export interface DiscoverQuery {
   genre: string;
   sort: DiscoverSortMode;
   q: string;
-  hideInLibrary: boolean;
+  library: DiscoverLibraryFilter;
   page: number;
 }
 
@@ -55,7 +55,7 @@ export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   genre: 'All',
   sort: 'popular',
   q: '',
-  hideInLibrary: false,
+  library: 'all',
   page: 1,
 };
 
@@ -118,10 +118,16 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const sort: DiscoverSortMode =
     sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
   const q = params.get('q') || '';
-  const hideInLibrary = params.get('hideInLibrary') === '1';
+  const libraryRaw = params.get('library');
+  const library: DiscoverLibraryFilter =
+    libraryRaw === 'not-in-library' || libraryRaw === 'in-library'
+      ? libraryRaw
+      : params.get('hideInLibrary') === '1'
+        ? 'not-in-library'
+        : 'all';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, sort, q, hideInLibrary, page };
+  return { tab, genre, sort, q, library, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -141,7 +147,7 @@ export function formatRoute(route: AppRoute): string {
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
       if (route.query.sort !== 'popular') params.set('sort', route.query.sort);
       if (route.query.q) params.set('q', route.query.q);
-      if (route.query.hideInLibrary) params.set('hideInLibrary', '1');
+      if (route.query.library !== 'all') params.set('library', route.query.library);
       if (route.query.page > 1) params.set('page', String(route.query.page));
       const qs = params.toString();
       return qs ? `/discover?${qs}` : '/discover';

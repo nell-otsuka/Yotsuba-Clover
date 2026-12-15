@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, EyeOff, Loader2, Search, X } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
 import { attachDownloads } from '../../utils/downloads';
-import { filterDiscoverItems } from '../../utils/mediaFilters';
+import { DiscoverLibraryFilter, filterDiscoverItems } from '../../utils/mediaFilters';
 import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
 
 interface DiscoverViewProps {
@@ -34,6 +35,12 @@ const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
   { value: 'newest', label: 'Newest' },
 ];
 
+const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'not-in-library', label: 'Not in library' },
+  { value: 'in-library', label: 'In library' },
+];
+
 export function DiscoverView({
   query,
   onQueryChange,
@@ -50,7 +57,7 @@ export function DiscoverView({
     genre: selectedGenre,
     sort: sortMode,
     q: searchQuery,
-    hideInLibrary,
+    library: libraryFilter,
     page,
   } = query;
   const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
@@ -122,8 +129,8 @@ export function DiscoverView({
   }, [remoteItems, items, downloads]);
 
   const visible = useMemo(
-    () => filterDiscoverItems(merged, hideInLibrary),
-    [merged, hideInLibrary]
+    () => filterDiscoverItems(merged, libraryFilter),
+    [merged, libraryFilter]
   );
 
   const handlePageChange = (nextPage: number) => {
@@ -137,23 +144,15 @@ export function DiscoverView({
 
   const trailingControls = (
     <>
-      <button
-        type="button"
-        aria-pressed={hideInLibrary}
-        onClick={() => onQueryChange({ ...query, hideInLibrary: !hideInLibrary })}
-        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
-          hideInLibrary
-            ? 'border-white/25 bg-white/12 text-white'
-            : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
-        }`}
-      >
-        {hideInLibrary ? (
-          <EyeOff className="h-3.5 w-3.5" />
-        ) : (
-          <Eye className="h-3.5 w-3.5 text-zinc-400" />
-        )}
-        Hide in library
-      </button>
+      <div className="flex items-center gap-2">
+        <span className="text-zinc-500">Library</span>
+        <SelectMenu<DiscoverLibraryFilter>
+          ariaLabel="Filter by library status"
+          value={libraryFilter}
+          options={DISCOVER_LIBRARY_OPTIONS}
+          onChange={(library) => onQueryChange({ ...query, library })}
+        />
+      </div>
       <div className="relative w-full sm:w-56">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
@@ -238,16 +237,18 @@ export function DiscoverView({
           </div>
           <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
         </>
-      ) : hideInLibrary && merged.length > 0 ? (
+      ) : libraryFilter !== 'all' && merged.length > 0 ? (
         <>
           <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
             <p className="text-sm font-medium text-zinc-200">
-              Everything on this page is already in your library
+              {libraryFilter === 'not-in-library'
+                ? 'Everything on this page is already in your library'
+                : 'Nothing on this page is in your library yet'}
             </p>
             <div className="mt-4">
               <button
                 type="button"
-                onClick={() => onQueryChange({ ...query, hideInLibrary: false })}
+                onClick={() => onQueryChange({ ...query, library: 'all' })}
                 className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
               >
                 Show All
@@ -261,7 +262,10 @@ export function DiscoverView({
           <p className="text-sm font-medium text-zinc-200">
             {isSearching ? 'No titles matched your search' : 'No titles match these filters'}
           </p>
-          {(isSearching || selectedGenre !== 'All' || sortMode !== 'popular' || hideInLibrary) && (
+          {(isSearching ||
+            selectedGenre !== 'All' ||
+            sortMode !== 'popular' ||
+            libraryFilter !== 'all') && (
             <div className="mt-4">
               <button
                 type="button"
@@ -271,7 +275,7 @@ export function DiscoverView({
                     genre: 'All',
                     sort: 'popular',
                     q: '',
-                    hideInLibrary: false,
+                    library: 'all',
                     page: 1,
                   })
                 }

@@ -3,13 +3,19 @@ import { summarizeDownloads } from './downloads';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'recent' | 'rating' | 'year' | 'title';
+export type DiscoverLibraryFilter = 'all' | 'not-in-library' | 'in-library';
 
 export function isInLibrary(item: MediaItem): boolean {
   return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
 }
 
-export function filterDiscoverItems(items: MediaItem[], hideInLibrary: boolean): MediaItem[] {
-  return hideInLibrary ? items.filter((item) => !isInLibrary(item)) : items;
+export function filterDiscoverItems(
+  items: MediaItem[],
+  libraryFilter: DiscoverLibraryFilter
+): MediaItem[] {
+  if (libraryFilter === 'not-in-library') return items.filter((item) => !isInLibrary(item));
+  if (libraryFilter === 'in-library') return items.filter((item) => isInLibrary(item));
+  return items;
 }
 
 export function getLibraryItems(items: MediaItem[]): MediaItem[] {
