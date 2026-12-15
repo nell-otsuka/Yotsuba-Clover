@@ -13,6 +13,7 @@ import {
 import { MediaItem, ServiceHealth } from '../../types';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
+import { computeStorageBreakdown } from '../../utils/storage';
 
 const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
@@ -53,9 +54,9 @@ export function SystemView({
 }: SystemViewProps) {
   const health = summarizeServices(services);
   const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
-  const usedGB = Math.max(0, totalSpaceGB - freeSpaceGB);
-  const usedPct = Math.min(99, Math.round((usedGB / Math.max(1, totalSpaceGB)) * 100));
   const totalMediaGB = readyItems.reduce((sum, i) => sum + (i.sizeGB || 0), 0);
+  const storage = computeStorageBreakdown(totalSpaceGB, freeSpaceGB, totalMediaGB);
+  const otherBarClass = storage.usedPct > 88 ? 'bg-amber-300/80' : 'bg-white/30';
 
   const largestItems = [...readyItems]
     .filter((i) => (i.sizeGB || 0) > 0)
@@ -133,18 +134,37 @@ export function SystemView({
             </span>
           </div>
 
-          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                usedPct > 88 ? 'bg-amber-300' : 'bg-accent'
-              }`}
-              style={{ width: `${usedPct}%` }}
-            />
+          <div className="mt-3 flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-white/10">
+            {storage.mediaWidthPct > 0 && (
+              <div
+                title={`Media library: ${storage.mediaGB.toFixed(1)} GB (${storage.mediaPct}%)`}
+                className="bg-accent h-full transition-all duration-500"
+                style={{ width: `${storage.mediaWidthPct}%` }}
+              />
+            )}
+            {storage.otherWidthPct > 0 && (
+              <div
+                title={`Other files: ${storage.otherGB.toFixed(1)} GB`}
+                className={`h-full transition-all duration-500 ${otherBarClass}`}
+                style={{ width: `${storage.otherWidthPct}%` }}
+              />
+            )}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-            <span>
-              {usedPct}% allocated · Media library: {totalMediaGB.toFixed(1)} GB
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="bg-accent h-2 w-2 rounded-full" />
+              <span>
+                Media library: {storage.mediaGB.toFixed(1)} GB
+                {storage.mediaGB > 0 ? ` (${storage.mediaPct < 1 ? '<1' : storage.mediaPct}%)` : ''}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${otherBarClass}`} />
+              <span>Other files: {storage.otherGB.toFixed(1)} GB</span>
+            </span>
+            <span className="ml-auto text-zinc-500 tabular-nums">
+              {storage.usedPct}% allocated
             </span>
           </div>
         </div>
