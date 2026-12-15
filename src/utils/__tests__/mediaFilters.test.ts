@@ -23,9 +23,10 @@ describe('media filtering utilities', () => {
     expect(getLibraryItems(all)).toEqual([saved, installed, downloading]);
   });
 
-  it('hides installed and saved titles from Discover when hideInLibrary is on', () => {
-    expect(filterDiscoverItems(all, false)).toEqual(all);
-    expect(filterDiscoverItems(all, true)).toEqual([unknown, downloading]);
+  it('filters Discover titles by library status', () => {
+    expect(filterDiscoverItems(all, 'all')).toEqual(all);
+    expect(filterDiscoverItems(all, 'not-in-library')).toEqual([unknown, downloading]);
+    expect(filterDiscoverItems(all, 'in-library')).toEqual([saved, installed]);
   });
 
   it('filters by Installed and Not Installed', () => {
