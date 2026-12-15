@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Loader2,
   MoreHorizontal,
   Play,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import { formatResumeCta, isMovieFormat } from '../../utils/format';
 interface DetailActionBarProps {
   item: MediaItem;
   isMultiSeason: boolean;
+  hasPlayableMedia: boolean;
   isAdmin: boolean;
   hasExternalPlayers: boolean;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -31,6 +33,7 @@ interface DetailActionBarProps {
 export function DetailActionBar({
   item,
   isMultiSeason,
+  hasPlayableMedia,
   isAdmin,
   hasExternalPlayers,
   onWatchNow,
@@ -45,16 +48,25 @@ export function DetailActionBar({
 
   useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
 
+  const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
+
   if (item.libraryStatus === 'ready') {
     return (
       <div className="relative z-20 flex flex-wrap items-center gap-2.5">
-        <button
-          onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
-          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold shadow-lg transition-colors"
-        >
-          <Play className="h-4 w-4 fill-current" />
-          {formatResumeCta(item, isMultiSeason)}
-        </button>
+        {hasPlayableMedia ? (
+          <button
+            onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
+            className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold shadow-lg transition-colors"
+          >
+            <Play className="h-4 w-4 fill-current" />
+            {formatResumeCta(item, isMultiSeason)}
+          </button>
+        ) : (
+          <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 text-sm font-medium text-zinc-200">
+            <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+            {isFinalizing ? 'Adding to library...' : 'Loading episodes...'}
+          </div>
+        )}
 
         {(isAdmin || hasExternalPlayers) && (
           <div ref={moreRef} className="relative">

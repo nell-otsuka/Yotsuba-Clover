@@ -53,9 +53,9 @@ export function needsAttention(download: Download): boolean {
   );
 }
 
-/** Finished downloads are only worth a card while something about them is still open. */
+/** Finished downloads are only worth a card while something about them needs attention. */
 export function isOpen(download: Download): boolean {
-  return download.step !== 'ready' || (download.subtitles ?? 'found') !== 'found';
+  return download.step !== 'ready' || download.subtitles === 'missing';
 }
 
 /** Only while the torrent is active. Before and after that, a percentage says nothing. */

@@ -37,6 +37,7 @@ describe('DownloadManager', () => {
   const inspect = vi.fn();
   const followSubtitles = vi.fn();
   const followUpcoming = vi.fn();
+  const waitForLibrary = vi.fn();
   const parse = vi.fn(async () => ({}));
   const arrRequest = vi.fn();
 
@@ -102,6 +103,7 @@ describe('DownloadManager', () => {
       storagePath: dir,
       getMinSeeders: async () => 3,
       refreshLibrary: async () => undefined,
+      waitForLibrary,
     };
     return new DownloadManager(deps as unknown as ManagerDeps);
   };
@@ -128,6 +130,7 @@ describe('DownloadManager', () => {
     inspect.mockReset().mockResolvedValue(undefined);
     followSubtitles.mockReset().mockResolvedValue(true);
     followUpcoming.mockReset().mockResolvedValue(false);
+    waitForLibrary.mockReset().mockResolvedValue(undefined);
     arrRequest.mockReset().mockImplementation(async (_source: string, url: string) =>
       url.startsWith('queue') ? { records: [] } : []
     );
@@ -147,8 +150,27 @@ describe('DownloadManager', () => {
     await finish('good');
     await reach('ready');
     expect(importFiles).toHaveBeenCalledTimes(1);
+    expect(waitForLibrary).toHaveBeenCalledTimes(1);
     expect(torrents.size).toBe(0);
     await vi.waitFor(() => expect(record().subtitles).toBe('found'));
+  });
+
+  it('stays in importing until Jellyfin finishes indexing the imported files', async () => {
+    let releaseScan!: () => void;
+    waitForLibrary.mockImplementation(
+      () => new Promise<void>((resolve) => {
+        releaseScan = resolve;
+      })
+    );
+
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    await finish('good');
+    await vi.waitFor(() => expect(waitForLibrary).toHaveBeenCalledTimes(1));
+    expect(record().step).toBe('importing');
+
+    releaseScan();
+    await reach('ready');
   });
 
   it('downloads exactly the release that was picked, whatever its quality', async () => {
