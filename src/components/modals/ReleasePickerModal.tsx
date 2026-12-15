@@ -84,6 +84,7 @@ function ReleasePicker({
   );
   const [chosenEpisode, setChosenEpisode] = useState<number | null>(null);
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [contentOverridden, setContentOverridden] = useState(false);
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(item, season);
   useDialogFocus(dialogRef, !closing);
 
@@ -103,9 +104,16 @@ function ReleasePicker({
       : (pickStartEpisode(episodes, (n) => isEpisodeDownloading(running, n)) ?? null)
     : null;
   const shown = episode === null ? releases : releases.filter((r) => holdsEpisode(r, episode));
+  const hasWholeSeason = shown.some((r) => r.episodes === null);
+  const effectiveContent = contentOverridden
+    ? filters.content
+    : season !== null && episode === null && (isSearching || hasWholeSeason)
+      ? 'whole'
+      : 'all';
+  const effectiveFilters = { ...filters, content: effectiveContent };
   const bestId = search.choiceIds.find((id) => shown.some((r) => r.id === id));
   // Sorting waits for the end of the search, so that no row moves under the pointer
-  const rows = filterReleases(shown, isSearching ? { ...filters, sort: 'best' } : filters);
+  const rows = filterReleases(shown, effectiveFilters, isSearching);
   const pick = (release: Release) => onPick(item, season, release);
 
   return (
@@ -147,6 +155,7 @@ function ReleasePicker({
             onChange={(value) => {
               setSeason(Number(value));
               setChosenEpisode(null);
+              setContentOverridden(false);
             }}
           />
         )}
@@ -201,10 +210,13 @@ function ReleasePicker({
         )}
 
         <ReleaseFilterBar
-          filters={filters}
+          filters={effectiveFilters}
           isSeries={season !== null}
           needsSubtitles={needsSubtitles}
-          onChange={setFilters}
+          onChange={(next) => {
+            if (next.content !== effectiveContent) setContentOverridden(true);
+            setFilters(next);
+          }}
         />
       </div>
 
@@ -234,7 +246,10 @@ function ReleasePicker({
           <div className="flex flex-col items-center gap-3 py-10">
             <p className="text-sm text-zinc-300">No release matches these filters</p>
             <button
-              onClick={() => setFilters(NO_FILTERS)}
+              onClick={() => {
+                setContentOverridden(true);
+                setFilters(NO_FILTERS);
+              }}
               className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
             >
               Show All

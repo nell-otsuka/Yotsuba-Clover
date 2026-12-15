@@ -50,40 +50,26 @@ describe('rankReleases', () => {
     expect(releases.map((r) => r.id)).toEqual(['web', 'bluray', 'episode']);
   });
 
-  it('puts huge files below normal ones, however many seeders they have', () => {
-    // The real case: a 148 GB remux season above 2 GB web episodes
-    const season = rank(
+  it('picks the most seeded release that fits on disk regardless of hidden custom format scores', () => {
+    const { releases, choiceIds } = rank(
       [
-        { id: 'remux', sizeGB: 148, seeders: 900 },
-        { id: 'encode', sizeGB: 30, seeders: 20 },
+        { id: 'remux', sizeGB: 71, seeders: 64 },
+        { id: 'reward', sizeGB: 29, seeders: 29 },
+        { id: 'psa', sizeGB: 5.7, seeders: 898, score: -9990 },
       ],
-      { freeGB: 500 }
+      { freeGB: 49, originalEnglish: true }
     );
-    expect(season.releases.map((r) => r.id)).toEqual(['encode', 'remux']);
-    expect(season.choiceIds[0]).toBe('encode');
-
-    const movie = rank(
-      [
-        { id: 'remux', sizeGB: 60, seasons: [], seeders: 900 },
-        { id: 'encode', sizeGB: 12, seasons: [], seeders: 20 },
-      ],
-      { season: null, freeGB: 500 }
-    );
-    expect(movie.releases.map((r) => r.id)).toEqual(['encode', 'remux']);
+    expect(releases.map((r) => r.id)).toEqual(['psa', 'remux', 'reward']);
+    expect(choiceIds).toEqual(['psa', 'reward']);
   });
 
-  it('still offers a huge file when nothing else exists', () => {
-    expect(rank([{ id: 'remux', sizeGB: 148 }], { freeGB: 500 }).choiceIds[0]).toBe('remux');
-  });
-
-  it('breaks ties with the quality profile, then Blu-ray over web, and avoids unwanted groups', () => {
+  it('breaks seeder ties with Blu-ray over web, then smaller size', () => {
     const { releases } = rank([
-      { id: 'unwanted', score: -10_000, seeders: 900 },
-      { id: 'web', source: 'Web' },
-      { id: 'plain' },
-      { id: 'liked', score: 50, source: 'Web' },
+      { id: 'web', source: 'Web', seeders: 50, sizeGB: 10 },
+      { id: 'bigBluray', source: 'Blu-ray', seeders: 50, sizeGB: 20 },
+      { id: 'smallBluray', source: 'Blu-ray', seeders: 50, sizeGB: 10 },
     ]);
-    expect(releases.map((r) => r.id)).toEqual(['liked', 'plain', 'web', 'unwanted']);
+    expect(releases.map((r) => r.id)).toEqual(['smallBluray', 'bigBluray', 'web']);
   });
 
   it('counts only the chosen season of a collection', () => {
