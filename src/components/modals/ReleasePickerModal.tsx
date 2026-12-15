@@ -28,6 +28,7 @@ import { RecommendedRelease } from '../releases/RecommendedRelease';
 import { ReleaseFilterBar } from '../releases/ReleaseFilterBar';
 import { ReleaseRow } from '../releases/ReleaseRow';
 import { SearchSites } from '../releases/SearchSites';
+import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';
 
 export interface ReleasePickerRequest {
@@ -120,13 +121,10 @@ function ReleasePicker({
       }`}
     >
       <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-        {item.poster && (
-          <img
-            src={item.poster}
-            alt=""
-            className="h-12 w-8 shrink-0 rounded-md border border-white/10 object-cover"
-          />
-        )}
+        <MediaImage
+          src={item.poster}
+          className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+        />
         <div className="min-w-0 flex-1">
           <h2
             id="release-picker-title"

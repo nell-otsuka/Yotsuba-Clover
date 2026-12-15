@@ -9,6 +9,7 @@ import {
   needsAttention,
 } from '../../utils/downloads';
 import { ActionMenu } from '../ui/ActionMenu';
+import { MediaImage } from '../ui/MediaImage';
 import { DownloadActions, listActions } from './downloadActions';
 import { EpisodeProgressList } from './EpisodeProgressList';
 
@@ -57,9 +58,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           aria-label={`Open ${download.title}`}
           className="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900"
         >
-          {download.poster && (
-            <img src={download.poster} alt="" className="h-full w-full object-cover" />
-          )}
+          <MediaImage src={download.poster} />
         </button>
       )}
 

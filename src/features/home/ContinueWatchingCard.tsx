@@ -1,4 +1,5 @@
 import { Play } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
 
@@ -36,7 +37,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
               className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
               <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                <img src={item.poster} alt={item.title} className="h-full w-full object-cover" />
+                <MediaImage src={item.poster} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-zinc-100 group-hover:text-white">

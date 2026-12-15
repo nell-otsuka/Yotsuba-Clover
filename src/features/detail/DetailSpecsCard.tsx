@@ -1,4 +1,5 @@
 import { Film, Tv2 } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
@@ -16,11 +17,7 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-2xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)]">
-        {item.poster ? (
-          <img src={item.poster} alt={item.title} className="aspect-[2/3] w-full object-cover" />
-        ) : (
-          <div className="aspect-[2/3]" />
-        )}
+        <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </div>
 
       <div className="glass-panel flex flex-col gap-2 rounded-xl p-3 text-xs">

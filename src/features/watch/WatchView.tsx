@@ -815,7 +815,6 @@ export function WatchView({
                   saveProgress={(report) => onSaveProgress(item, report)}
                   loadingStream={loadingStream}
                   fallbackImage={currentEpisode?.still || item.backdrop}
-                  title={item.title}
                   isPlaying={player.isPlaying}
                   controlsVisible={controlsVisible}
                   volume={player.volume}

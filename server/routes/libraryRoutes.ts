@@ -77,10 +77,13 @@ function mapJellyfinItem(
       ? watchStateOf(resumeBySeriesId.get(item.Id), true)
       : watchStateOf(item);
 
-  const hasBackdrop = Boolean(item.BackdropImageTags && item.BackdropImageTags.length > 0);
-  const poster = `/api/library/image/${encodeURIComponent(item.Id)}/Primary?w=500`;
-  const backdrop = hasBackdrop
-    ? `/api/library/image/${encodeURIComponent(item.Id)}/Backdrop?w=1280`
+  const primaryTag = item.ImageTags?.Primary;
+  const backdropTag = item.BackdropImageTags?.[0];
+  const poster = primaryTag
+    ? `/api/library/image/${encodeURIComponent(item.Id)}/Primary?w=500&tag=${encodeURIComponent(primaryTag)}`
+    : '';
+  const backdrop = backdropTag
+    ? `/api/library/image/${encodeURIComponent(item.Id)}/Backdrop?w=1280&tag=${encodeURIComponent(backdropTag)}`
     : poster;
 
   const cast: CastMemberDto[] = mergeCast(
@@ -174,6 +177,15 @@ export function createLibraryRoutes({
 
       const resumeBySeries = latestEpisodeBySeries(resumeItems);
 
+      const allCatalog = catalog.list();
+      const catalogByTmdb = new Map<string, CatalogMediaEntry>();
+      for (const entry of allCatalog) {
+        if (entry.tmdbId > 0) {
+          catalogByTmdb.set(`${entry.category}:${entry.tmdbId}`, entry);
+          catalogByTmdb.set(`tmdb:${entry.tmdbId}`, entry);
+        }
+      }
+
       const installedItems = [];
       const installedTmdbKeys = new Set<string>();
 
@@ -195,6 +207,15 @@ export function createLibraryRoutes({
             resumeBySeries
           );
           if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
+          if (!item.poster && item.tmdbId > 0) {
+            const saved =
+              catalogByTmdb.get(`${item.category}:${item.tmdbId}`) ||
+              catalogByTmdb.get(`tmdb:${item.tmdbId}`);
+            if (saved?.poster) {
+              item.poster = saved.poster;
+              if (!item.backdrop) item.backdrop = saved.backdrop || saved.poster;
+            }
+          }
           installedItems.push(item);
           if (item.tmdbId > 0) {
             installedTmdbKeys.add(`${item.category}:${item.tmdbId}`);
@@ -203,9 +224,9 @@ export function createLibraryRoutes({
       }
 
       // Append Not Installed shared catalog titles not already installed in Jellyfin
-      const rawCatalog = catalog
-        .list()
-        .filter((e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`));
+      const rawCatalog = allCatalog.filter(
+        (e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`)
+      );
 
       // Backfill real TMDB runtimes once for legacy catalog entries saved with placeholders
       await Promise.all(
@@ -277,7 +298,9 @@ export function createLibraryRoutes({
           overview: ep.Overview || '',
           durationMin,
           airDate: ep.PremiereDate?.slice(0, 10) || '',
-          still: `/api/library/image/${encodeURIComponent(ep.Id)}/Primary?w=600`,
+          still: ep.ImageTags?.Primary
+            ? `/api/library/image/${encodeURIComponent(ep.Id)}/Primary?w=600&tag=${encodeURIComponent(ep.ImageTags.Primary)}`
+            : '',
           downloaded: true,
           watched: Boolean(ep.UserData?.Played),
           progressPct: progressPercent(ep),

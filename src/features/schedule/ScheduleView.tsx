@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bell, BellOff, Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import { formatAirDate } from '../../utils/format';
 
@@ -71,10 +72,9 @@ export function ScheduleView({
                 onClick={() => media && onOpenItem(media)}
                 className="flex items-center gap-4"
               >
-                <img
+                <MediaImage
                   src={ev.poster}
-                  alt={ev.title}
-                  className="h-18 w-12 shrink-0 rounded-lg border border-white/10 object-cover"
+                  className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
                 />
                 <div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
