@@ -107,18 +107,8 @@ export function PosterCard({
           ) : null}
         </div>
 
-        {/* Live Download Strip */}
-        {download?.progressPct !== undefined && (
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
-            <div
-              className="bg-accent h-full transition-[width] duration-500"
-              style={{ width: `${download.progressPct}%` }}
-            />
-          </div>
-        )}
-
         {/* Resume Strip */}
-        {isReady && !download && item.resumeMinutes && (
+        {isReady && item.resumeMinutes && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
             <div
               className="bg-accent h-full"
