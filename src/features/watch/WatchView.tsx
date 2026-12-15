@@ -48,6 +48,7 @@ import { EpisodePager } from './EpisodePager';
 import { MpvScreen } from './MpvScreen';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
 import { WatchShowInfo } from './WatchShowInfo';
+import { isLegacyMpvError, resolveMpvStartSec } from '../../utils/mpvSync';
 import { playLockReason } from '../../utils/syncplayReady';
 
 interface WatchViewProps {
@@ -62,6 +63,8 @@ interface WatchViewProps {
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
   onOpenReleases: (item: MediaItem, seasonNum: number) => void;
   hasExternalPlayers: boolean;
+  startInMpv: boolean;
+  onRequireMpv: () => boolean;
   onLaunchExternalMpv: (
     item: MediaItem,
     epNumber?: number,
@@ -91,6 +94,8 @@ export function WatchView({
   onSaveProgress,
   onOpenReleases,
   hasExternalPlayers,
+  startInMpv,
+  onRequireMpv,
   onLaunchExternalMpv,
   onFetchSubtitles,
   onReplaceSubtitles,
@@ -134,7 +139,7 @@ export function WatchView({
   const [syncConnected, setSyncConnected] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
-  const [inMpv, setInMpv] = useState(false);
+  const [inMpv, setInMpv] = useState(startInMpv);
   const mpvPositionRef = useRef<(() => number) | null>(null);
   const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
 
@@ -560,8 +565,17 @@ export function WatchView({
   const controlsVisible = inMpv || !player.isPlaying || Boolean(openMenu) || mouseActive;
 
   const leaveMpv = () => {
+    const pos = currentPosition();
+    if (progressDirtyRef.current) {
+      onWatchProgressRef.current(item, {
+        positionSec: pos,
+        durationSec,
+        seasonNumber: currentEpisode ? playingSeason : undefined,
+        episodeNumber: currentEpisode?.number,
+      });
+    }
     // The video here takes over where MPV was
-    triggerSeek(currentPosition());
+    triggerSeek(pos);
     if (!sync.connected) player.setIsPlaying(false);
     setInMpv(false);
   };
@@ -680,15 +694,14 @@ export function WatchView({
             />
           )}
 
-          {hasExternalPlayers && (
+          {hasExternalPlayers && !inMpv && (
             <div ref={externalMenuRef} className="relative">
               <button
                 onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
-                aria-label="External players"
-                className="glass-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-300 hover:text-white"
+                aria-label="More actions"
+                className="glass-pill inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
               >
                 <MoreHorizontal className="h-4 w-4" />
-                <span className="hidden sm:inline">External</span>
               </button>
 
               <PopoverPanel
@@ -698,16 +711,8 @@ export function WatchView({
                 <button
                   onClick={() => {
                     setOpenMenu(null);
-                    if (playbackInfo) {
-                      setInMpv(true);
-                      return;
-                    }
-                    onLaunchExternalMpv(
-                      item,
-                      currentEpisode?.number,
-                      playingSeason,
-                      player.currentTime
-                    );
+                    if (!onRequireMpv()) return;
+                    setInMpv(true);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                 >
@@ -752,13 +757,17 @@ export function WatchView({
               onClick={() => setOpenMenu(null)}
               className={`relative h-full min-w-0 flex-1 ${!controlsVisible ? 'cursor-none' : ''}`}
             >
-              {inMpv && playableJellyfinId ? (
+              {inMpv ? (
                 <MpvScreen
                   image={currentEpisode?.still || item.backdrop}
-                  itemId={playableJellyfinId}
+                  itemId={chosenInfo && playableJellyfinId ? playableJellyfinId : null}
                   mediaSourceId={chosenInfo?.mediaSourceId}
                   title={syncFileName}
-                  startSec={player.currentTime}
+                  startSec={resolveMpvStartSec(
+                    progressDirtyRef.current,
+                    player.currentTime,
+                    chosenInfo?.resumeSec ?? startSec
+                  )}
                   inRoom={sync.connected}
                   isPlaying={player.isPlaying}
                   roomSpeed={inWatchParty ? syncRate : null}
@@ -784,16 +793,20 @@ export function WatchView({
                   onEnded={handleEnded}
                   onClosed={leaveMpv}
                   onWatchHere={leaveMpv}
-                  onFailed={() => {
-                    // Such as an older desktop app: MPV still opens, on its own
+                  onFailed={(message) => {
                     leaveMpv();
                     player.setIsPlaying(false);
-                    onLaunchExternalMpv(
-                      item,
-                      currentEpisode?.number,
-                      playingSeason,
-                      currentPosition()
-                    );
+                    if (isLegacyMpvError(message)) {
+                      // Older desktop app (<= v0.4.0) without mpv_open: fall back to plain launch
+                      onLaunchExternalMpv(
+                        item,
+                        currentEpisode?.number,
+                        playingSeason,
+                        currentPosition()
+                      );
+                      return;
+                    }
+                    onNotify('Could not open MPV', message, 'warning');
                   }}
                 />
               ) : (

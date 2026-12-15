@@ -96,6 +96,9 @@ export function VideoViewport({
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const resumeAppliedRef = useRef(false);
+  const appliedSeekNonceRef = useRef<number | null>(seekRequest?.nonce ?? null);
+  const pendingSeekRef = useRef<number | null>(null);
+  const initialSeekSecRef = useRef<number | null>(seekRequest?.sec ?? null);
   const [buffering, setBuffering] = useState(false);
   const [forceHls, setForceHls] = useState(false);
   const [disableHevcHls, setDisableHevcHls] = useState(false);
@@ -125,6 +128,7 @@ export function VideoViewport({
   useEffect(() => {
     resumeAppliedRef.current = false;
     lastTimeRef.current = 0;
+    pendingSeekRef.current = null;
     setForceHls(false);
     setDisableHevcHls(false);
     setCueTexts([]);
@@ -162,22 +166,27 @@ export function VideoViewport({
     const video = videoRef.current;
     if (!video || !playbackInfo || !hlsUrl) return;
 
+    const initialSeek = initialSeekSecRef.current;
+    initialSeekSecRef.current = null;
     const resumePosition = resumeAppliedRef.current
       ? lastTimeRef.current
-      : playbackInfo.resumeSec || 0;
+      : (initialSeek ?? playbackInfo.resumeSec ?? 0);
     resumeAppliedRef.current = true;
+    lastTimeRef.current = resumePosition;
 
     let hls: Hls | null = null;
     setBuffering(true);
 
     const applyResumeAndPlay = () => {
       setBuffering(false);
-      if (resumePosition > MIN_RESUME_SEC) {
-        if (!Number.isFinite(video.duration) || resumePosition < video.duration - 5) {
-          video.currentTime = resumePosition;
+      const targetPos = pendingSeekRef.current ?? resumePosition;
+      pendingSeekRef.current = null;
+      if (targetPos > MIN_RESUME_SEC) {
+        if (!Number.isFinite(video.duration) || targetPos < video.duration - 5) {
+          video.currentTime = targetPos;
         }
       }
-      if (isPlaying) {
+      if (isPlayingRef.current) {
         void video.play().catch(() => onPlayingStateChange(false));
       }
     };
@@ -207,7 +216,11 @@ export function VideoViewport({
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setBuffering(false);
-        if (isPlaying) {
+        if (pendingSeekRef.current !== null) {
+          video.currentTime = pendingSeekRef.current;
+          pendingSeekRef.current = null;
+        }
+        if (isPlayingRef.current) {
           void video.play().catch(() => onPlayingStateChange(false));
         }
       });
@@ -307,8 +320,14 @@ export function VideoViewport({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !seekRequest || !playbackInfo) return;
-    video.currentTime = seekRequest.sec;
+    if (appliedSeekNonceRef.current === seekRequest.nonce) return;
+    appliedSeekNonceRef.current = seekRequest.nonce;
     lastTimeRef.current = seekRequest.sec;
+    if (video.readyState >= 1) {
+      video.currentTime = seekRequest.sec;
+    } else {
+      pendingSeekRef.current = seekRequest.sec;
+    }
     if (seekRequest.sec > 1) {
       void saveProgressRef
         .current({
@@ -410,7 +429,17 @@ export function VideoViewport({
           setBuffering(true);
           onLoadingChange?.(true);
         }}
-        onCanPlay={() => onLoadingChange?.(false)}
+        onCanPlay={(e) => {
+          setBuffering(false);
+          onLoadingChange?.(false);
+          if (isPlayingRef.current && e.currentTarget.paused) {
+            void e.currentTarget.play().catch(() => onPlayingStateChange(false));
+          }
+        }}
+        onSeeked={() => {
+          setBuffering(false);
+          onLoadingChange?.(false);
+        }}
         onPlaying={() => {
           setBuffering(false);
           onLoadingChange?.(false);

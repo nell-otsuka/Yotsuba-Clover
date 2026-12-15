@@ -8,7 +8,8 @@ const POLL_MS = 250;
 const PROGRESS_MS = 8000;
 
 export interface MpvScreenOptions {
-  itemId: string;
+  /** Null while the episode's stream info is still loading. */
+  itemId: string | null;
   mediaSourceId?: string;
   title: string;
   startSec: number;
@@ -44,7 +45,8 @@ export function useMpvScreen(options: MpvScreenOptions) {
     settleUntil: 0,
   });
   /** What progress is saved against: the video actually in MPV, not the one being opened. */
-  const shown = useRef({ itemId: options.itemId, mediaSourceId: options.mediaSourceId });
+  const shown = useRef<{ itemId: string; mediaSourceId?: string } | null>(null);
+  const stoppedReported = useRef(false);
   /** The video MPV is showing, once it is open. */
   const [openItem, setOpenItem] = useState<string | null>(null);
 
@@ -60,11 +62,14 @@ export function useMpvScreen(options: MpvScreenOptions) {
   }, []);
 
   const report = useCallback((stopped: boolean) => {
+    const target = shown.current;
+    if (!target) return;
     const { saveProgress } = latest.current;
     const { position, paused } = expected.current;
     if (position <= 1) return;
+    if (stopped) stoppedReported.current = true;
     void saveProgress({
-      ...shown.current,
+      ...target,
       positionSec: position,
       isPaused: paused,
       stopped,
@@ -73,7 +78,9 @@ export function useMpvScreen(options: MpvScreenOptions) {
 
   const { itemId } = options;
   useEffect(() => {
+    if (!itemId) return;
     let cancelled = false;
+    stoppedReported.current = false;
     const open = async () => {
       const { title, startSec, inRoom } = latest.current;
       const { streamPath } = await playbackApi.getNativeSource(itemId);
@@ -100,14 +107,15 @@ export function useMpvScreen(options: MpvScreenOptions) {
     return () => {
       cancelled = true;
       setOpenItem(null);
-      report(true);
+      if (!stoppedReported.current) report(true);
+      shown.current = null;
     };
   }, [itemId, report]);
 
   // The window goes away with the screen
   useEffect(() => () => void mpvScreen.close().catch(() => {}), []);
 
-  const ready = openItem === itemId;
+  const ready = Boolean(itemId && openItem === itemId);
 
   useEffect(() => {
     if (ready) apply({ paused: !options.isPlaying });
@@ -163,7 +171,10 @@ export function useMpvScreen(options: MpvScreenOptions) {
         }
       }
       if (loading !== state.loading) latest.current.onLoading((loading = state.loading));
-      if (state.ended && !ended) latest.current.onEnded();
+      if (state.ended && !ended) {
+        report(true);
+        latest.current.onEnded();
+      }
       ended = state.ended;
       timer = window.setTimeout(look, POLL_MS);
     };

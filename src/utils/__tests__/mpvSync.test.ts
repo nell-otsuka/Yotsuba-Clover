@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MpvExpected, readMpv } from '../mpvSync';
+import { isLegacyMpvError, MpvExpected, readMpv, resolveMpvStartSec } from '../mpvSync';
 
 const playing: MpvExpected = {
   position: 100,
@@ -42,5 +42,31 @@ describe('readMpv', () => {
 
   it('does not take the end of the video for a pause', () => {
     expect(readMpv(playing, state(100.2, true, { ended: true }), 250).paused).toBeUndefined();
+  });
+});
+
+describe('resolveMpvStartSec', () => {
+  it('uses the Jellyfin resume timestamp before local playback moves', () => {
+    expect(resolveMpvStartSec(false, 0, 3960)).toBe(3960);
+  });
+
+  it('uses the live player position once the viewer has moved locally', () => {
+    expect(resolveMpvStartSec(true, 120, 3960)).toBe(120);
+  });
+
+  it('clamps negative positions to zero', () => {
+    expect(resolveMpvStartSec(true, -5, 0)).toBe(0);
+  });
+});
+
+describe('isLegacyMpvError', () => {
+  it('recognizes missing command errors from older desktop binaries', () => {
+    expect(isLegacyMpvError('Command mpv_open not found')).toBe(true);
+    expect(isLegacyMpvError('unknown command: mpv_open')).toBe(true);
+  });
+
+  it('does not swallow runtime MPV launch failures as legacy errors', () => {
+    expect(isLegacyMpvError('Could not connect to MPV')).toBe(false);
+    expect(isLegacyMpvError('MPV is not set up')).toBe(false);
   });
 });
