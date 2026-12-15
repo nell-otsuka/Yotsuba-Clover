@@ -52,10 +52,10 @@ describe('parseRoute & formatRoute', () => {
     });
   });
 
-  it('parses and formats discover routes with tab, genre, sort, query, hideInLibrary, and page', () => {
+  it('parses and formats discover routes with tab, genre, sort, query, library, and page', () => {
     const parsed = parseRoute(
       '/discover',
-      '?tab=anime&genre=Drama&sort=rating&q=frieren&hideInLibrary=1&page=2'
+      '?tab=anime&genre=Drama&sort=rating&q=frieren&library=not-in-library&page=2'
     );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
@@ -65,13 +65,20 @@ describe('parseRoute & formatRoute', () => {
         genre: 'Drama',
         sort: 'rating',
         q: 'frieren',
-        hideInLibrary: true,
+        library: 'not-in-library',
         page: 2,
       },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/discover?tab=anime&genre=Drama&sort=rating&q=frieren&hideInLibrary=1&page=2'
+      '/discover?tab=anime&genre=Drama&sort=rating&q=frieren&library=not-in-library&page=2'
     );
+
+    const legacy = parseRoute('/discover', '?hideInLibrary=1');
+    expect(legacy.canonical).toBe(false);
+    expect(legacy.route).toEqual({
+      kind: 'discover',
+      query: { ...DEFAULT_DISCOVER_QUERY, library: 'not-in-library' },
+    });
   });
 
   it('parses top-level utility routes', () => {
