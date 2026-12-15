@@ -88,6 +88,34 @@ export function readContents(name: string, parsed: ParsedRelease, info: TitleInf
   return info.source === 'radarr' ? readMovie(name, parsed, info) : readEpisodes(name, parsed, info);
 }
 
+const YEAR_TOKEN = /\b(19\d{2}|20\d{2})\b(?!\s*[x×]|p)/g;
+const SERIES_PREFIX_STOP =
+  /\b(?:S\d{1,2}(?:E\d{1,3})?|Season[ ._-]*\d+|2160p|1080p|720p|576p|480p|4k|uhd|blu-?ray|bdrip|brrip|web-?dl|webrip|hdtv|dvdrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|xvid)\b/i;
+
+/**
+ * Checks whether a series release or filename explicitly carries a show year (e.g. a 2019 reboot)
+ * that falls outside the target series' own premiere and episode air years.
+ */
+export function hasMismatchedSeriesYear(name: string, info: TitleInfo): boolean {
+  const validYears = new Set<number>();
+  if (info.year > 0) validYears.add(info.year);
+  for (const ep of info.episodes) {
+    const raw = ep.airDate || ep.airDateUtc || '';
+    const m = /^(\d{4})/.exec(raw);
+    if (m) validYears.add(Number(m[1]));
+  }
+  for (const n of info.names) {
+    for (const m of n.title.matchAll(YEAR_TOKEN)) validYears.add(Number(m[1]));
+  }
+  if (validYears.size === 0) return false;
+
+  const stop = SERIES_PREFIX_STOP.exec(name);
+  const prefix = stop ? name.slice(0, stop.index) : name;
+  const found = [...prefix.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
+  if (found.length === 0) return false;
+  return !found.some((y) => validYears.has(y));
+}
+
 function readMovie(fullName: string, parsed: ParsedRelease, info: TitleInfo): Contents | null {
   const name = withoutAddedSeason(fullName);
   if (/\bS\d{1,2}(?:E\d+)?\b/i.test(name) || NOT_A_VIDEO.test(name)) return null;
@@ -95,13 +123,14 @@ function readMovie(fullName: string, parsed: ParsedRelease, info: TitleInfo): Co
   const isParsedTitle = parsed.parsedMovieInfo?.movieTitles?.some((t) => known.has(normalizeTitle(t)));
   if (!isParsedTitle && findKnownTitles(name, info.names).length === 0) return null;
 
-  const years = [...name.matchAll(/\b(19\d{2}|20\d{2})\b(?!\s*[x×]|p)/g)].map((m) => Number(m[1]));
+  const years = [...name.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
   if (years.length > 0 && !years.includes(info.year)) return null;
   return { seasons: [], episodes: null, confirmed: years.length > 0 };
 }
 
 function readEpisodes(name: string, parsed: ParsedRelease, info: TitleInfo): Contents | null {
   if (parsed.series && parsed.series.id !== info.arrId) return null;
+  if (hasMismatchedSeriesYear(name, info)) return null;
   const titles = findKnownTitles(name, info.names);
   const ownSeason = findNamedSeason(name, info.names);
   if (!parsed.series && titles.length === 0 && ownSeason === null) {

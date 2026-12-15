@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ParsedRelease, TitleInfo } from '../services/downloads/arrTitles.js';
 import { readResolution, readSource, withoutAddedSeason } from '../services/downloads/releaseName.js';
-import { readRelease, Release } from '../services/downloads/releaseReader.js';
+import { hasMismatchedSeriesYear, readRelease, Release } from '../services/downloads/releaseReader.js';
 import { createEpisodes, createInfo } from './helpers/downloads.js';
 
 interface Recorded {
@@ -117,5 +117,32 @@ describe('release names', () => {
 
   it('removes the season that Prowlarr adds to movies', () => {
     expect(withoutAddedSeason('Princess Mononoke S01 [BD 1080p]')).toBe('Princess Mononoke [BD 1080p]');
+  });
+
+  it('rejects wrong-year TV reboots while allowing matching run years and untagged releases', () => {
+    const twilight1959: TitleInfo = {
+      source: 'sonarr',
+      title: 'The Twilight Zone',
+      year: 1959,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title: 'The Twilight Zone', season: null }],
+      searchNames: ['The Twilight Zone'],
+      episodes: [
+        { id: 1, seasonNumber: 1, episodeNumber: 1, airDate: '1959-10-02', hasFile: false, episodeFileId: 0 },
+        { id: 2, seasonNumber: 5, episodeNumber: 1, airDate: '1964-06-19', hasFile: false, episodeFileId: 0 },
+      ],
+      added: false,
+    };
+
+    expect(hasMismatchedSeriesYear('The Twilight Zone (2019) - S01 - 1080p', twilight1959)).toBe(true);
+    expect(hasMismatchedSeriesYear('The.Twilight.Zone.2019.S01E08.1080p.BluRay', twilight1959)).toBe(true);
+    expect(hasMismatchedSeriesYear('The Twilight Zone 1985 S01 2 3', twilight1959)).toBe(true);
+    expect(hasMismatchedSeriesYear('The Twilight Zone 2002 S01', twilight1959)).toBe(true);
+
+    expect(hasMismatchedSeriesYear('The Twilight Zone 1959 Seasons 1 to 5 Complete 1080p', twilight1959)).toBe(false);
+    expect(hasMismatchedSeriesYear('The Twilight Zone S01E02 One for the Angels 1080p', twilight1959)).toBe(false);
+    expect(hasMismatchedSeriesYear('The Twilight Zone S01E20 2019 Future Story 1080p', twilight1959)).toBe(false);
+    expect(hasMismatchedSeriesYear('The Twilight Zone S01 1080p BluRay 2024 Remaster', twilight1959)).toBe(false);
   });
 });
