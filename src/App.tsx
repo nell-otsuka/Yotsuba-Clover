@@ -244,6 +244,7 @@ export default function App() {
           format: detail.format,
           title: detail.title,
           year: detail.year,
+          releaseDate: detail.releaseDate,
           rating: detail.rating,
           poster: detail.poster,
           backdrop: detail.backdrop || detail.poster,

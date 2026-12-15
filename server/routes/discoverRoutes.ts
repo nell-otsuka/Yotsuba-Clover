@@ -1,5 +1,10 @@
 import { RequestHandler, Router } from 'express';
-import { DiscoverSortMode, DiscoverTab, SeerrClient } from '../services/seerrClient.js';
+import {
+  DiscoverSortMode,
+  DiscoverStatusFilter,
+  DiscoverTab,
+  SeerrClient,
+} from '../services/seerrClient.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
@@ -17,18 +22,23 @@ export function createDiscoverRoutes({
     const tabRaw = String(req.query.tab || 'all');
     const q = String(req.query.q || '').trim();
     const genre = String(req.query.genre || '').trim();
-    const sortRaw = String(req.query.sort || 'popular');
+    const sortRaw = String(req.query.sort || 'newest');
+    const statusRaw = String(req.query.status || 'all');
     const page = Math.max(1, Number(req.query.page) || 1);
 
     const tab: DiscoverTab =
       tabRaw === 'anime' || tabRaw === 'movies' || tabRaw === 'tv' ? tabRaw : 'all';
     const sort: DiscoverSortMode =
-      sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
+      sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
+    const status: DiscoverStatusFilter =
+      statusRaw === 'upcoming' || statusRaw === 'releasing' || statusRaw === 'finished'
+        ? statusRaw
+        : 'all';
 
     try {
       const result = q
         ? await seerr.search(q, page)
-        : await seerr.discover(tab, page, { genre, sort });
+        : await seerr.discover(tab, page, { genre, sort, status });
       res.json(result);
     } catch (err) {
       res

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISCOVER_PAGE_SIZE } from '../services/discoverPaginator.js';
-import { SeerrClient } from '../services/seerrClient.js';
+import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 
 function makeKeyLoader(): ServiceKeyLoader {
@@ -181,5 +181,66 @@ describe('SeerrClient discover and search pagination', () => {
     const client = new SeerrClient('http://seerr.test', makeKeyLoader());
     await expect(client.discover('anime', 1)).rejects.toThrow('ECONNREFUSED');
     await expect(client.discover('movies', 1)).rejects.toThrow('ECONNREFUSED');
+  });
+
+  it('forwards status filters cleanly for upcoming, releasing, and finished', async () => {
+    const requestedUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      return jsonResponse({
+        page: 1,
+        totalPages: 1,
+        totalResults: 1,
+        results: [
+          {
+            ...makeRawResult(99, url.includes('/tv') ? 'tv' : 'movie', true),
+            releaseDate: '2027-12-15',
+            firstAirDate: '2027-12-15',
+          },
+        ],
+      });
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+
+    const upcoming = await client.discover('movies', 1, { sort: 'newest', status: 'upcoming' });
+    expect(requestedUrls[0]).toContain('sortBy=primary_release_date.asc');
+    expect(requestedUrls[0]).toContain('primaryReleaseDateGte=');
+    expect(upcoming.items[0].releaseDate).toBe('2027-12-15');
+    expect(upcoming.items[0].releaseStatus).toBe('Upcoming');
+
+    requestedUrls.length = 0;
+    await client.discover('anime', 1, { sort: 'newest', status: 'releasing' });
+    expect(requestedUrls).toHaveLength(1);
+    expect(requestedUrls[0]).toContain('/discover/tv');
+    expect(requestedUrls[0]).toContain('status=0');
+
+    requestedUrls.length = 0;
+    await client.discover('tv', 1, { sort: 'popular', status: 'finished' });
+    expect(requestedUrls[0]).toContain('status=3');
+    expect(requestedUrls[0]).toContain('firstAirDateLte=');
+  });
+});
+
+describe('resolveReleaseStatus', () => {
+  it('marks future and pre-release titles as Upcoming instead of Released or Airing', () => {
+    expect(resolveReleaseStatus('Post Production', '2027-12-15', 'movie', '2026-12-15')).toBe(
+      'Upcoming'
+    );
+    expect(resolveReleaseStatus(undefined, '2027-12-15', 'movie', '2026-12-15')).toBe('Upcoming');
+    expect(resolveReleaseStatus('Released', '2027-12-15', 'movie', '2026-12-15')).toBe('Upcoming');
+    expect(resolveReleaseStatus('In Production', '', 'movie', '2026-12-15')).toBe('Upcoming');
+    expect(resolveReleaseStatus('Planned', '', 'tv', '2026-12-15')).toBe('Upcoming');
+  });
+
+  it('normalizes active, ended, released, and canceled statuses', () => {
+    expect(resolveReleaseStatus('Returning Series', '2025-10-01', 'tv', '2026-12-15')).toBe(
+      'Releasing'
+    );
+    expect(resolveReleaseStatus('Continuing', '2025-10-01', 'tv', '2026-12-15')).toBe('Releasing');
+    expect(resolveReleaseStatus('Ended', '2024-04-01', 'tv', '2026-12-15')).toBe('Finished');
+    expect(resolveReleaseStatus('Released', '2025-05-01', 'movie', '2026-12-15')).toBe('Released');
+    expect(resolveReleaseStatus('Canceled', '2024-01-01', 'tv', '2026-12-15')).toBe('Canceled');
   });
 });

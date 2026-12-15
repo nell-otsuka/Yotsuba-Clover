@@ -78,6 +78,7 @@ export function DetailView({
           <div>
             <MediaMetaBar
               year={item.year}
+              releaseDate={item.releaseDate}
               rating={item.rating}
               runtimeMin={item.runtimeMin}
               seasonsCount={item.seasonsCount}

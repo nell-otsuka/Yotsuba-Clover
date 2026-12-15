@@ -3,7 +3,7 @@ import { CheckCircle2, Play, Search, Trash2 } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { listSeasonDownloads, summarizeDownloads } from '../../utils/downloads';
-import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
+import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
 
 interface SeasonEpisodesPanelProps {
@@ -181,7 +181,13 @@ export function SeasonEpisodesPanel({
                   )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                  {ep.airDate && <span>{isUpcoming ? `Airs ${ep.airDate}` : ep.airDate}</span>}
+                  {ep.airDate && (
+                    <span>
+                      {isUpcoming
+                        ? `Airs ${formatReleaseDate(ep.airDate, ep.airDate)}`
+                        : formatReleaseDate(ep.airDate, ep.airDate)}
+                    </span>
+                  )}
                   {ep.airDate && ep.durationMin > 0 && <span>·</span>}
                   {ep.durationMin > 0 && <span>{formatDurationMinutes(ep.durationMin)}</span>}
                   {ep.downloaded && ep.subtitles && (

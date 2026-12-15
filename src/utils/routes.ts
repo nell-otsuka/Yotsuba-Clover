@@ -1,4 +1,4 @@
-import { DiscoverSortMode } from '../api/arrApi';
+import { DiscoverSortMode, DiscoverStatusFilter } from '../api/arrApi';
 import { CategoryTab, NavTab } from '../types';
 import { DiscoverLibraryFilter, LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
 
@@ -23,6 +23,7 @@ export interface DiscoverQuery {
   tab: DiscoverTab;
   genre: string;
   sort: DiscoverSortMode;
+  status: DiscoverStatusFilter;
   q: string;
   library: DiscoverLibraryFilter;
   page: number;
@@ -53,7 +54,8 @@ export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
 export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   tab: 'all',
   genre: 'All',
-  sort: 'popular',
+  sort: 'newest',
+  status: 'all',
   q: '',
   library: 'all',
   page: 1,
@@ -116,7 +118,12 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
 
   const sortRaw = params.get('sort');
   const sort: DiscoverSortMode =
-    sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
+    sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
+  const statusRaw = params.get('status');
+  const status: DiscoverStatusFilter =
+    statusRaw === 'upcoming' || statusRaw === 'releasing' || statusRaw === 'finished'
+      ? statusRaw
+      : 'all';
   const q = params.get('q') || '';
   const libraryRaw = params.get('library');
   const library: DiscoverLibraryFilter =
@@ -127,7 +134,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
         : 'all';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, sort, q, library, page };
+  return { tab, genre, sort, status, q, library, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -145,7 +152,8 @@ export function formatRoute(route: AppRoute): string {
       const params = new URLSearchParams();
       if (route.query.tab !== 'all') params.set('tab', route.query.tab);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
-      if (route.query.sort !== 'popular') params.set('sort', route.query.sort);
+      if (route.query.sort !== 'newest') params.set('sort', route.query.sort);
+      if (route.query.status !== 'all') params.set('status', route.query.status);
       if (route.query.q) params.set('q', route.query.q);
       if (route.query.library !== 'all') params.set('library', route.query.library);
       if (route.query.page > 1) params.set('page', String(route.query.page));
