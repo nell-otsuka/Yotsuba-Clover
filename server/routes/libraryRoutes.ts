@@ -5,7 +5,7 @@ import {
   JellyfinItemDto,
   JellyfinViewDto,
 } from '../services/jellyfinClient.js';
-import { SeerrClient } from '../services/seerrClient.js';
+import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import {
   latestEpisodeBySeries,
   progressPercent,
@@ -100,6 +100,9 @@ function mapJellyfinItem(
       }))
   );
 
+  const releaseDate = item.PremiereDate?.slice(0, 10) || '';
+  const mediaType = item.Type === 'Movie' ? 'movie' : 'tv';
+
   return {
     id: `jf-${item.Id}`,
     jellyfinId: item.Id,
@@ -108,7 +111,8 @@ function mapJellyfinItem(
     format,
     title: item.Name,
     originalTitle: item.OriginalTitle,
-    year: String(item.ProductionYear || item.PremiereDate?.slice(0, 4) || ''),
+    year: String(item.ProductionYear || releaseDate.slice(0, 4) || ''),
+    releaseDate,
     rating: Number((item.CommunityRating || 0).toFixed(1)),
     poster,
     backdrop,
@@ -117,7 +121,7 @@ function mapJellyfinItem(
     runtimeMin,
     episodesCount: item.Type === 'Series' ? item.RecursiveItemCount || undefined : undefined,
     seasonsCount: item.Type === 'Series' ? item.ChildCount || 1 : undefined,
-    releaseStatus: item.Status || 'Released',
+    releaseStatus: resolveReleaseStatus(item.Status, releaseDate, mediaType),
     studio: item.Studios?.[0]?.Name || 'Unknown Studio',
     libraryStatus: 'ready' as const,
     inWatchlist: true,
@@ -228,10 +232,10 @@ export function createLibraryRoutes({
         (e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`)
       );
 
-      // Backfill real TMDB runtimes once for legacy catalog entries saved with placeholders
+      // Backfill real TMDB runtime, release date, status, and studio once for saved catalog entries
       await Promise.all(
         rawCatalog
-          .filter((entry) => !entry.runtimeVerified && entry.tmdbId > 0)
+          .filter((entry) => (!entry.runtimeVerified || !entry.metadataVerified) && entry.tmdbId > 0)
           .map(async (entry) => {
             const mediaType =
               entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
@@ -240,9 +244,18 @@ export function createLibraryRoutes({
               if (detail) {
                 const realRuntime =
                   detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : 0;
-                catalog.updateRuntime(entry.tmdbId, mediaType, realRuntime);
+                catalog.updateMetadata(entry.tmdbId, mediaType, {
+                  runtimeMin: realRuntime,
+                  releaseDate: detail.releaseDate,
+                  releaseStatus: detail.releaseStatus,
+                  studio: detail.studio,
+                });
                 entry.runtimeMin = realRuntime;
                 entry.runtimeVerified = true;
+                entry.metadataVerified = true;
+                if (detail.releaseDate) entry.releaseDate = detail.releaseDate;
+                if (detail.releaseStatus) entry.releaseStatus = detail.releaseStatus;
+                if (detail.studio) entry.studio = detail.studio;
               }
             } catch {
               // Seerr unavailable; keep existing entry until next refresh
@@ -337,9 +350,12 @@ export function createLibraryRoutes({
         res.status(404).json({ error: 'TMDB metadata not found' });
         return;
       }
-      if (detail.runtimeMin && detail.runtimeMin > 0) {
-        catalog.updateRuntime(tmdbId, mediaType, detail.runtimeMin);
-      }
+      catalog.updateMetadata(tmdbId, mediaType, {
+        runtimeMin: detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : undefined,
+        releaseDate: detail.releaseDate,
+        releaseStatus: detail.releaseStatus,
+        studio: detail.studio,
+      });
       res.json(detail);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';
@@ -354,13 +370,16 @@ export function createLibraryRoutes({
       res.status(400).json({ error: 'Missing required catalog item fields' });
       return;
     }
+    const isMovie = body.format === 'movie' || body.format === 'anime-movie';
+    const releaseDate = (body.releaseDate || '').trim().slice(0, 10);
     const saved = catalog.upsert({
       id: body.id,
       tmdbId: Number(body.tmdbId || 0),
       category: body.category,
       format: body.format,
       title: body.title,
-      year: body.year || '',
+      year: body.year || releaseDate.slice(0, 4),
+      releaseDate,
       rating: Number(body.rating || 0),
       poster: body.poster || '',
       backdrop: body.backdrop || body.poster || '',
@@ -370,7 +389,11 @@ export function createLibraryRoutes({
       runtimeVerified: Number(body.runtimeMin || 0) > 0,
       episodesCount: body.episodesCount,
       seasonsCount: body.seasonsCount,
-      releaseStatus: body.releaseStatus || 'Released',
+      releaseStatus: resolveReleaseStatus(
+        body.releaseStatus,
+        releaseDate,
+        isMovie ? 'movie' : 'tv'
+      ),
       studio: body.studio || 'Unknown',
     });
     res.status(201).json({ item: mapCatalogEntry(saved) });

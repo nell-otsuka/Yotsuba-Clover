@@ -19,6 +19,7 @@ export interface TmdbDetailResponse {
   category: CategoryTab;
   format: MediaFormat;
   year: string;
+  releaseDate?: string;
   rating: number;
   overview: string;
   poster: string;

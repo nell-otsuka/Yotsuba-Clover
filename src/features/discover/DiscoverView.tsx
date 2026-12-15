@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
-import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
+import { discoverApi, DiscoverSortMode, DiscoverStatusFilter } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
@@ -30,9 +30,16 @@ const DISCOVER_TABS: { id: DiscoverTab; label: string }[] = [
 ];
 
 const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
+  { value: 'newest', label: 'Newest' },
   { value: 'popular', label: 'Most Popular' },
   { value: 'rating', label: 'Top Rated' },
-  { value: 'newest', label: 'Newest' },
+];
+
+const DISCOVER_STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'releasing', label: 'Releasing' },
+  { value: 'finished', label: 'Finished' },
 ];
 
 const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
@@ -56,6 +63,7 @@ export function DiscoverView({
     tab: activeTab,
     genre: selectedGenre,
     sort: sortMode,
+    status: statusFilter,
     q: searchQuery,
     library: libraryFilter,
     page,
@@ -83,6 +91,7 @@ export function DiscoverView({
             query: searchQuery,
             genre: supportsServerFilters ? selectedGenre : undefined,
             sort: supportsServerFilters ? sortMode : undefined,
+            status: supportsServerFilters ? statusFilter : undefined,
             page,
           })
           .then((res) => {
@@ -108,7 +117,17 @@ export function DiscoverView({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeTab, searchQuery, selectedGenre, sortMode, page, supportsServerFilters, isSearching, retryNonce]);
+  }, [
+    activeTab,
+    searchQuery,
+    selectedGenre,
+    sortMode,
+    statusFilter,
+    page,
+    supportsServerFilters,
+    isSearching,
+    retryNonce,
+  ]);
 
   // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
   const merged = useMemo(() => {
@@ -144,6 +163,17 @@ export function DiscoverView({
 
   const trailingControls = (
     <>
+      {supportsServerFilters && (
+        <div className="flex items-center gap-2">
+          <span className="text-zinc-500">Status</span>
+          <SelectMenu<DiscoverStatusFilter>
+            ariaLabel="Filter by release status"
+            value={statusFilter}
+            options={DISCOVER_STATUS_OPTIONS}
+            onChange={(status) => onQueryChange({ ...query, status, page: 1 })}
+          />
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <span className="text-zinc-500">Library</span>
         <SelectMenu<DiscoverLibraryFilter>
@@ -188,7 +218,8 @@ export function DiscoverView({
               ...query,
               tab: nextTab,
               genre: 'All',
-              sort: nextTab === 'all' ? 'popular' : sortMode,
+              sort: nextTab === 'all' ? 'newest' : sortMode,
+              status: 'all',
               q: '',
               page: 1,
             })
@@ -228,6 +259,7 @@ export function DiscoverView({
               <PosterCard
                 key={item.id}
                 item={item}
+                showFullDate
                 onOpen={onOpenItem}
                 onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
                 onDownload={isAdmin ? onDownload : undefined}
@@ -264,7 +296,8 @@ export function DiscoverView({
           </p>
           {(isSearching ||
             selectedGenre !== 'All' ||
-            sortMode !== 'popular' ||
+            sortMode !== 'newest' ||
+            statusFilter !== 'all' ||
             libraryFilter !== 'all') && (
             <div className="mt-4">
               <button
@@ -273,7 +306,8 @@ export function DiscoverView({
                   onQueryChange({
                     ...query,
                     genre: 'All',
-                    sort: 'popular',
+                    sort: 'newest',
+                    status: 'all',
                     q: '',
                     library: 'all',
                     page: 1,

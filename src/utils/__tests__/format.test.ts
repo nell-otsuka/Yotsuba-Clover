@@ -4,6 +4,7 @@ import {
   formatDurationMinutes,
   formatEpisodeCode,
   formatHeroBadge,
+  formatReleaseDate,
   formatResumeCta,
   formatTime,
 } from '../format';
@@ -67,5 +68,13 @@ describe('format utilities', () => {
     expect(formatHeroBadge('anime-movie')).toBe('ANIME MOVIE');
     expect(formatHeroBadge('movie')).toBe('MOVIE');
     expect(formatHeroBadge('tv')).toBe('TV SERIES');
+  });
+
+  it('formats full ISO release dates and falls back to year when missing', () => {
+    expect(formatReleaseDate('2027-12-15', '2027')).toBe('Dec 15, 2027');
+    expect(formatReleaseDate('2026-01-01T00:00:00Z', '2026')).toBe('Jan 1, 2026');
+    expect(formatReleaseDate('', '2025')).toBe('2025');
+    expect(formatReleaseDate(undefined, '2024')).toBe('2024');
+    expect(formatReleaseDate('', '')).toBe('');
   });
 });

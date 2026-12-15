@@ -31,6 +31,24 @@ export function formatTime(totalSec: number): string {
 }
 
 /**
+ * Format an ISO release date (YYYY-MM-DD) as a readable full date (e.g., "Dec 15, 2026").
+ * Falls back to the year when only a year is known. Uses UTC so date-only strings never shift.
+ */
+export function formatReleaseDate(releaseDate?: string, fallbackYear?: string): string {
+  const raw = (releaseDate || '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+  if (!match) return (fallbackYear || '').trim();
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(date.getTime())) return (fallbackYear || '').trim();
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/**
  * Episodes air at a moment, so they use the viewer's time zone. Movies only have a release day,
  * which is stored as midnight UTC and must not move to the day before.
  */

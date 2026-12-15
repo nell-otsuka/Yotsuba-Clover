@@ -1,8 +1,9 @@
 import { Clock, Star } from 'lucide-react';
-import { formatDurationMinutes } from '../../utils/format';
+import { formatDurationMinutes, formatReleaseDate } from '../../utils/format';
 
 interface MediaMetaBarProps {
   year?: string;
+  releaseDate?: string;
   rating: number;
   runtimeMin?: number;
   seasonsCount?: number;
@@ -12,17 +13,20 @@ interface MediaMetaBarProps {
 
 export function MediaMetaBar({
   year,
+  releaseDate,
   rating,
   runtimeMin = 0,
   seasonsCount,
   episodesCount,
   className = '',
 }: MediaMetaBarProps) {
+  const dateLabel = formatReleaseDate(releaseDate, year);
+
   return (
     <div className={`flex flex-wrap items-center gap-2 text-xs text-zinc-400 ${className}`}>
-      {year && (
+      {dateLabel && (
         <>
-          <span className="text-zinc-200">{year}</span>
+          <span className="text-zinc-200">{dateLabel}</span>
           <span>•</span>
         </>
       )}
