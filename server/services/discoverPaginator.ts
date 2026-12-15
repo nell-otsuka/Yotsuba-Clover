@@ -1,0 +1,246 @@
+export const DISCOVER_PAGE_SIZE = 60;
+export const MAX_UPSTREAM_PAGES = 500;
+
+const BUFFER_TTL_MS = 3 * 60_000;
+const MAX_CACHED_STREAMS = 40;
+const PARALLEL_BATCH = 3;
+const MAX_BATCHES_PER_REQUEST = 4;
+
+export interface UpstreamPage<T extends { id: string }> {
+  items: T[];
+  totalPages: number;
+  /** Raw upstream entry count before client-side filtering (0 means upstream is exhausted). */
+  rawCount?: number;
+}
+
+export interface PackedPage<T> {
+  items: T[];
+  page: number;
+  totalPages: number;
+}
+
+interface StreamBuffer<T extends { id: string }> {
+  createdAt: number;
+  items: T[];
+  seenIds: Set<string>;
+  nextUpstreamPage: number;
+  fetchedPages: number;
+  upstreamTotalPages: number | null;
+  exhausted: boolean;
+}
+
+/**
+ * Packs variable-length upstream pages (20-item TMDB pages that shrink after filtering out
+ * people or posterless titles) into exact, full-row pages with zero duplicates across pages.
+ */
+export class DiscoverPaginator<T extends { id: string }> {
+  private readonly buffers = new Map<string, StreamBuffer<T>>();
+
+  constructor(private readonly pageSize = DISCOVER_PAGE_SIZE) {}
+
+  private getBuffer(key: string): StreamBuffer<T> {
+    const now = Date.now();
+    const existing = this.buffers.get(key);
+    if (existing && now - existing.createdAt < BUFFER_TTL_MS) {
+      // Refresh LRU position
+      this.buffers.delete(key);
+      this.buffers.set(key, existing);
+      return existing;
+    }
+
+    if (this.buffers.size >= MAX_CACHED_STREAMS) {
+      const oldestKey = this.buffers.keys().next().value;
+      if (oldestKey !== undefined) this.buffers.delete(oldestKey);
+    }
+
+    const fresh: StreamBuffer<T> = {
+      createdAt: now,
+      items: [],
+      seenIds: new Set<string>(),
+      nextUpstreamPage: 1,
+      fetchedPages: 0,
+      upstreamTotalPages: null,
+      exhausted: false,
+    };
+    this.buffers.set(key, fresh);
+    return fresh;
+  }
+
+  private appendPage(buffer: StreamBuffer<T>, res: UpstreamPage<T>): boolean {
+    const clampedTotal = Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1));
+    buffer.upstreamTotalPages =
+      buffer.upstreamTotalPages === null
+        ? clampedTotal
+        : Math.min(buffer.upstreamTotalPages, clampedTotal);
+    buffer.fetchedPages += 1;
+
+    for (const item of res.items) {
+      if (!buffer.seenIds.has(item.id)) {
+        buffer.seenIds.add(item.id);
+        buffer.items.push(item);
+      }
+    }
+
+    const rawCount = res.rawCount ?? res.items.length;
+    return rawCount > 0;
+  }
+
+  async getPage(
+    cacheKey: string,
+    page: number,
+    fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>,
+    exclude?: (item: T) => boolean
+  ): Promise<PackedPage<T>> {
+    const safePage = Math.max(1, Math.floor(page) || 1);
+    const buffer = this.getBuffer(cacheKey);
+    const filter = (list: T[]) => (exclude ? list.filter((item) => !exclude(item)) : list);
+
+    // Prime page 1 first so upstreamTotalPages is known before firing parallel batches
+    if (buffer.upstreamTotalPages === null) {
+      const first = await fetchUpstream(1);
+      const hadRaw = this.appendPage(buffer, first);
+      buffer.nextUpstreamPage = 2;
+      if (!hadRaw || buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1)) {
+        buffer.exhausted = true;
+      }
+    }
+
+    const needed = safePage * this.pageSize + 1;
+    let visible = filter(buffer.items);
+
+    const avgYield =
+      buffer.fetchedPages > 0 ? Math.max(1, visible.length / buffer.fetchedPages) : 20;
+    const maxSequentialItems = MAX_BATCHES_PER_REQUEST * PARALLEL_BATCH * avgYield;
+
+    // Distant page jump (e.g. jumping straight from page 1 to page 40): fetch a direct window
+    if (
+      !buffer.exhausted &&
+      buffer.upstreamTotalPages !== null &&
+      needed - visible.length > maxSequentialItems
+    ) {
+      return this.fetchJumpedPage(
+        safePage,
+        avgYield,
+        buffer.upstreamTotalPages,
+        fetchUpstream,
+        exclude
+      );
+    }
+
+    let batches = 0;
+    while (visible.length < needed && !buffer.exhausted && batches < MAX_BATCHES_PER_REQUEST) {
+      const totalUpstream = buffer.upstreamTotalPages ?? 1;
+      const remaining = totalUpstream - buffer.nextUpstreamPage + 1;
+      if (remaining <= 0) {
+        buffer.exhausted = true;
+        break;
+      }
+
+      const currentAvg = Math.max(5, visible.length / Math.max(1, buffer.fetchedPages));
+      const estimatedNeededPages = Math.ceil((needed - visible.length) / currentAvg);
+      const count = Math.min(PARALLEL_BATCH, remaining, Math.max(1, estimatedNeededPages));
+
+      const pageNums = Array.from({ length: count }, (_, i) => buffer.nextUpstreamPage + i);
+      const results = await Promise.all(pageNums.map((num) => fetchUpstream(num)));
+
+      buffer.nextUpstreamPage += count;
+      batches += 1;
+
+      let hitEmpty = false;
+      for (const res of results) {
+        if (!this.appendPage(buffer, res)) {
+          hitEmpty = true;
+          break;
+        }
+      }
+
+      if (hitEmpty || buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1)) {
+        buffer.exhausted = true;
+      }
+
+      visible = filter(buffer.items);
+    }
+
+    const totalPages = this.estimateTotalPages(buffer, visible.length, safePage);
+    const resolvedPage = buffer.exhausted ? Math.min(safePage, totalPages) : safePage;
+    const sliceStart = (resolvedPage - 1) * this.pageSize;
+
+    return {
+      items: visible.slice(sliceStart, sliceStart + this.pageSize),
+      page: resolvedPage,
+      totalPages,
+    };
+  }
+
+  private async fetchJumpedPage(
+    safePage: number,
+    avgYield: number,
+    upstreamTotalPages: number,
+    fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>,
+    exclude?: (item: T) => boolean
+  ): Promise<PackedPage<T>> {
+    const startIdx = (safePage - 1) * this.pageSize;
+    let cursor = Math.min(upstreamTotalPages, Math.max(1, Math.floor(startIdx / avgYield) + 1));
+    const collected: T[] = [];
+    const seen = new Set<string>();
+    let totalUpstream = upstreamTotalPages;
+    let batches = 0;
+
+    while (
+      collected.length < this.pageSize + 1 &&
+      cursor <= totalUpstream &&
+      batches < MAX_BATCHES_PER_REQUEST
+    ) {
+      const count = Math.min(PARALLEL_BATCH, totalUpstream - cursor + 1);
+      const pageNums = Array.from({ length: count }, (_, i) => cursor + i);
+      const results = await Promise.all(pageNums.map((num) => fetchUpstream(num)));
+      cursor += count;
+      batches += 1;
+
+      let hitEmpty = false;
+      for (const res of results) {
+        totalUpstream = Math.min(totalUpstream, Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1)));
+        const rawCount = res.rawCount ?? res.items.length;
+        if (rawCount === 0) {
+          hitEmpty = true;
+          break;
+        }
+        for (const item of res.items) {
+          if (seen.has(item.id)) continue;
+          if (exclude && exclude(item)) continue;
+          seen.add(item.id);
+          collected.push(item);
+        }
+      }
+      if (hitEmpty) break;
+    }
+
+    const hasMore = collected.length > this.pageSize;
+    const estimated = Math.max(1, Math.ceil((avgYield * totalUpstream) / this.pageSize));
+    const totalPages = hasMore ? Math.max(safePage + 1, estimated) : Math.max(1, safePage);
+
+    return {
+      items: collected.slice(0, this.pageSize),
+      page: safePage,
+      totalPages: Math.min(MAX_UPSTREAM_PAGES, totalPages),
+    };
+  }
+
+  private estimateTotalPages(
+    buffer: StreamBuffer<T>,
+    visibleCount: number,
+    requestedPage: number
+  ): number {
+    if (buffer.exhausted) {
+      return Math.max(1, Math.ceil(visibleCount / this.pageSize));
+    }
+    const upstreamTotal = buffer.upstreamTotalPages ?? 1;
+    const yieldPerUpstream = buffer.fetchedPages > 0 ? visibleCount / buffer.fetchedPages : 0;
+    const hasMore = visibleCount > requestedPage * this.pageSize;
+    if (yieldPerUpstream <= 0) return Math.max(1, requestedPage);
+
+    const estimated = Math.ceil((yieldPerUpstream * upstreamTotal) / this.pageSize);
+    const minPages = hasMore ? requestedPage + 1 : requestedPage;
+    return Math.min(MAX_UPSTREAM_PAGES, Math.max(minPages, estimated));
+  }
+}
