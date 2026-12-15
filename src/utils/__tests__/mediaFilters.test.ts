@@ -34,9 +34,73 @@ describe('media filtering utilities', () => {
     expect(filterAndSortLibrary(all, 'saved', 'All', 'title')).toEqual([saved]);
   });
 
-  it('puts downloads first, then installed titles', () => {
-    const sorted = filterAndSortLibrary(getLibraryItems(all), 'all', 'All', 'recent');
-    expect(sorted).toEqual([downloading, installed, saved]);
+  it('sorts by Date Added, Rating, Release Date, and Title in both ASC and DESC', () => {
+    const older = createItem({
+      tmdbId: 21,
+      title: 'Beta',
+      rating: 6.5,
+      year: '2020',
+      releaseDate: '2020-03-10',
+      addedAt: '2026-12-01T00:00:00Z',
+    });
+    const newer = createItem({
+      tmdbId: 22,
+      title: 'Alpha',
+      rating: 9.1,
+      year: '2026',
+      releaseDate: '2026-11-20',
+      addedAt: '2026-12-10T00:00:00Z',
+    });
+    const mid = createItem({
+      tmdbId: 23,
+      title: 'Gamma',
+      rating: 8.0,
+      year: '2026',
+      releaseDate: '2026-02-05',
+      addedAt: '2026-12-05T00:00:00Z',
+    });
+    const sample = [older, newer, mid];
+
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'desc')).toEqual([
+      newer,
+      mid,
+      older,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'asc')).toEqual([
+      older,
+      mid,
+      newer,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'rating', 'desc')).toEqual([
+      newer,
+      mid,
+      older,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'rating', 'asc')).toEqual([
+      older,
+      mid,
+      newer,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'desc')).toEqual([
+      newer,
+      mid,
+      older,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'asc')).toEqual([
+      older,
+      mid,
+      newer,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'title', 'asc')).toEqual([
+      newer,
+      older,
+      mid,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'title', 'desc')).toEqual([
+      mid,
+      older,
+      newer,
+    ]);
   });
 
   it('lists genres starting with All', () => {

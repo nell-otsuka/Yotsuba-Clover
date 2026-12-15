@@ -113,6 +113,7 @@ function mapJellyfinItem(
     originalTitle: item.OriginalTitle,
     year: String(item.ProductionYear || releaseDate.slice(0, 4) || ''),
     releaseDate,
+    addedAt: item.DateCreated || '',
     rating: Number((item.CommunityRating || 0).toFixed(1)),
     poster,
     backdrop,

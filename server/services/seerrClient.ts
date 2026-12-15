@@ -13,11 +13,20 @@ const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 export type DiscoverTab = 'all' | CategoryTab;
 export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
 export type DiscoverStatusFilter = 'all' | 'upcoming' | 'releasing' | 'finished';
+export type SortDirection = 'asc' | 'desc';
 
 export interface DiscoverOptions {
   genre?: string;
   sort?: DiscoverSortMode;
+  dir?: SortDirection;
   status?: DiscoverStatusFilter;
+}
+
+export function defaultDiscoverSortDir(
+  sort: DiscoverSortMode,
+  status: DiscoverStatusFilter
+): SortDirection {
+  return sort === 'newest' && status === 'upcoming' ? 'asc' : 'desc';
 }
 
 export interface DiscoverPageDto {
@@ -96,6 +105,7 @@ function buildDiscoverEndpoint(
   page: number,
   genreIds: number[],
   sort: DiscoverSortMode,
+  dir: SortDirection,
   status: DiscoverStatusFilter,
   language?: string,
   todayIso = new Date().toISOString().slice(0, 10)
@@ -111,13 +121,17 @@ function buildDiscoverEndpoint(
   const tomorrow = shiftIsoDays(todayIso, 1);
 
   if (sort === 'rating') {
-    params.set('sortBy', 'vote_average.desc');
+    params.set('sortBy', `vote_average.${dir}`);
     if (status !== 'upcoming') {
       params.set('voteCountGte', mediaType === 'movie' ? '200' : '100');
     }
   } else if (sort === 'newest') {
-    const dir = status === 'upcoming' ? 'asc' : 'desc';
-    params.set('sortBy', mediaType === 'movie' ? `primary_release_date.${dir}` : `first_air_date.${dir}`);
+    params.set(
+      'sortBy',
+      mediaType === 'movie' ? `primary_release_date.${dir}` : `first_air_date.${dir}`
+    );
+  } else {
+    params.set('sortBy', `popularity.${dir}`);
   }
 
   if (status === 'upcoming') {
@@ -143,8 +157,10 @@ function buildDiscoverEndpoint(
     }
   } else if (sort === 'newest') {
     if (mediaType === 'movie') {
+      if (dir === 'asc') params.set('primaryReleaseDateGte', '1900-01-01');
       params.set('primaryReleaseDateLte', todayIso);
     } else {
+      if (dir === 'asc') params.set('firstAirDateGte', '1900-01-01');
       params.set('firstAirDateLte', todayIso);
     }
   }
@@ -445,6 +461,7 @@ export class SeerrClient {
     wantTv: boolean,
     wantMovie: boolean,
     sort: DiscoverSortMode,
+    dir: SortDirection,
     status: DiscoverStatusFilter
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const tvHint = status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
@@ -453,7 +470,7 @@ export class SeerrClient {
     const [tvSettled, movieSettled] = await Promise.allSettled([
       wantTv
         ? this.fetchPage(
-            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, status, 'ja'),
+            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, dir, status, 'ja'),
             'tv',
             upstreamPage,
             tvHint
@@ -461,7 +478,7 @@ export class SeerrClient {
         : Promise.resolve(null),
       includeMovies
         ? this.fetchPage(
-            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, status, 'ja'),
+            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, dir, status, 'ja'),
             'movie',
             upstreamPage,
             movieHint
@@ -484,7 +501,7 @@ export class SeerrClient {
 
     const items = interleaveUnique(tvOk?.items ?? [], movieOk?.items ?? []);
     if (sort === 'newest') {
-      const ascending = status === 'upcoming';
+      const ascending = dir === 'asc';
       items.sort((a, b) => {
         const da = a.releaseDate || '';
         const db = b.releaseDate || '';
@@ -493,6 +510,8 @@ export class SeerrClient {
         if (!db) return -1;
         return ascending ? da.localeCompare(db) : db.localeCompare(da);
       });
+    } else if (sort === 'rating') {
+      items.sort((a, b) => (dir === 'asc' ? a.rating - b.rating : b.rating - a.rating));
     }
     const totalPages = Math.min(
       MAX_DISCOVER_PAGES,
@@ -510,6 +529,7 @@ export class SeerrClient {
     const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
     const sort: DiscoverSortMode = options.sort || 'newest';
     const status: DiscoverStatusFilter = options.status || 'all';
+    const dir: SortDirection = options.dir || defaultDiscoverSortDir(sort, status);
     const genreName = options.genre && options.genre !== 'All' ? options.genre.trim() : '';
     const genres = getDiscoverGenres(tab);
     const statusHint =
@@ -518,11 +538,11 @@ export class SeerrClient {
     if (tab === 'movies') {
       const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `movies:${genreName}:${sort}:${status}`,
+        `movies:${genreName}:${sort}:${dir}:${status}`,
         safePage,
         (u) =>
           this.fetchPage(
-            buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort, status),
+            buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort, dir, status),
             'movie',
             u,
             status === 'finished' ? 'Released' : undefined
@@ -534,11 +554,11 @@ export class SeerrClient {
     if (tab === 'tv') {
       const genreId = genreName ? TV_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `tv:${genreName}:${sort}:${status}`,
+        `tv:${genreName}:${sort}:${dir}:${status}`,
         safePage,
         (u) =>
           this.fetchPage(
-            buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort, status),
+            buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort, dir, status),
             'tv',
             u,
             statusHint
@@ -555,9 +575,10 @@ export class SeerrClient {
       const movieGenres = mapping?.movie ? [16, mapping.movie] : [16];
 
       const packed = await this.paginator.getPage(
-        `anime:${genreName}:${sort}:${status}`,
+        `anime:${genreName}:${sort}:${dir}:${status}`,
         safePage,
-        (u) => this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort, status)
+        (u) =>
+          this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort, dir, status)
       );
       return { ...packed, genres };
     }

@@ -62,6 +62,7 @@ export interface JellyfinItemDto {
   Id: string;
   Name: string;
   OriginalTitle?: string;
+  DateCreated?: string;
   Type: 'Movie' | 'Series' | 'Episode' | 'Season' | string;
   ProductionYear?: number;
   PremiereDate?: string;
@@ -362,7 +363,8 @@ export class JellyfinClient {
       ParentId: parentId,
       IncludeItemTypes: 'Movie,Series',
       Recursive: 'true',
-      Fields: 'Overview,Genres,Studios,ProviderIds,People,MediaSources,ChildCount,RecursiveItemCount,Status,OriginalTitle',
+      Fields:
+        'Overview,Genres,Studios,ProviderIds,People,MediaSources,ChildCount,RecursiveItemCount,Status,OriginalTitle,DateCreated',
       SortBy: 'DateCreated,SortName',
       SortOrder: 'Descending',
     });
