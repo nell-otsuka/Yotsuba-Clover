@@ -37,17 +37,6 @@ export interface AniListMatchQuery {
   episode: number;
 }
 
-export interface SavedAniListMatch {
-  mediaId: number | null;
-  localTitle: string;
-  season: number;
-  title?: string;
-  cover?: string | null;
-  format?: string | null;
-  year?: number | null;
-  confirmed: boolean;
-}
-
 export interface AniListScrobbleResponse {
   ok?: boolean;
   skipped?: boolean;
@@ -95,9 +84,6 @@ export const anilistApi = {
 
   search: (q: string) =>
     apiFetch<{ results: AniListMedia[] }>(`/api/anilist/search?q=${encodeURIComponent(q)}`),
-
-  getMatches: () =>
-    apiFetch<{ matches: Record<string, SavedAniListMatch> }>('/api/anilist/matches'),
 
   removeMatch: (key: string) =>
     apiFetch<{ ok: boolean }>(`/api/anilist/matches/${encodeURIComponent(key)}`, {
