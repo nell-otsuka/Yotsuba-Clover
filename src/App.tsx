@@ -255,6 +255,7 @@ export default function App() {
           episodesCount: detail.episodesCount,
           releaseStatus: detail.releaseStatus,
           studio: detail.studio || 'Unknown',
+          studios: detail.studios,
           libraryStatus: 'discover',
           inWatchlist: false,
           cast: detail.cast,
