@@ -7,6 +7,7 @@ import { PosterCard } from '../../components/ui/PosterCard';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
+import { isMovieFormat } from '../../utils/format';
 import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
@@ -106,6 +107,11 @@ export function DetailView({
           <DetailActionBar
             item={item}
             isMultiSeason={seasonGroups.length > 1}
+            hasPlayableMedia={
+              item.libraryStatus === 'ready' &&
+              (isMovieFormat(item.format) ||
+                seasonGroups.some((g) => g.downloadedCount > 0))
+            }
             isAdmin={isAdmin}
             hasExternalPlayers={hasExternalPlayers}
             onWatchNow={onWatchNow}

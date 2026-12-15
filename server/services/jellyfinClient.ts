@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { JellyfinUserDto } from '../types.js';
+import { sleep } from '../utils/sleep.js';
 import { APP_VERSION } from '../version.js';
 
 const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Version="${APP_VERSION}"`;
@@ -456,6 +457,72 @@ export class JellyfinClient {
       headers: { Authorization: this.authHeader(token) },
     });
     if (!res.ok) throw new Error(`Jellyfin scan failed (${res.status})`);
+  }
+
+  /** Checks whether Jellyfin has finished indexing an imported movie or series season. */
+  async hasImportedMedia(
+    apiKey: string,
+    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    if (!apiKey || query.tmdbId <= 0) return false;
+    const itemType = query.mediaType === 'movie' ? 'Movie' : 'Series';
+    const params = new URLSearchParams({
+      Recursive: 'true',
+      IncludeItemTypes: itemType,
+      Fields: 'ProviderIds',
+    });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal,
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === query.tmdbId);
+    if (!match) return false;
+    if (query.mediaType === 'movie') return true;
+
+    const epParams = new URLSearchParams({
+      ParentId: match.Id,
+      Recursive: 'true',
+      IncludeItemTypes: 'Episode',
+      Fields: 'ParentIndexNumber,IndexNumber',
+    });
+    const epRes = await this.request(`${this.baseUrl}/Items?${epParams.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal,
+    });
+    if (!epRes.ok) return false;
+    const epData = (await epRes.json()) as { Items?: JellyfinItemDto[] };
+    const items = epData.Items || [];
+    if (query.season === null) return items.length > 0;
+    const inSeason = new Set(
+      items
+        .filter((e) => (e.ParentIndexNumber || 1) === query.season)
+        .map((e) => e.IndexNumber || 0)
+    );
+    if (query.episodes.length === 0) return inSeason.size > 0;
+    return query.episodes.every((num) => inSeason.has(num));
+  }
+
+  /** Waits until Jellyfin indexes the newly imported files, or until timeout. */
+  async waitForImportedMedia(
+    apiKey: string,
+    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
+    signal?: AbortSignal,
+    opts: { timeoutMs?: number; pollMs?: number } = {}
+  ): Promise<boolean> {
+    if (!apiKey || query.tmdbId <= 0) return false;
+    const timeoutMs = opts.timeoutMs ?? 90_000;
+    const pollMs = opts.pollMs ?? 2_000;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (signal?.aborted) return false;
+      const ready = await this.hasImportedMedia(apiKey, query, signal).catch(() => false);
+      if (ready) return true;
+      await sleep(pollMs, signal);
+    }
+    return false;
   }
 
   async ping(): Promise<boolean> {

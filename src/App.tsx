@@ -125,8 +125,14 @@ export default function App() {
     for (const delay of LIBRARY_RELOAD_MS) {
       setTimeout(() => {
         void library.refreshSchedule();
-        void library.refreshLibrary().then(() => {
-          if (openedItemRef.current) void library.loadItemDetail(openedItemRef.current);
+        void library.refreshLibrary().then((freshItems) => {
+          const opened = openedItemRef.current;
+          if (!opened) return;
+          const freshMatch =
+            freshItems?.find(
+              (m) => m.id === opened.id || isSameTitle(m, opened)
+            ) || opened;
+          void library.loadItemDetail(freshMatch);
         });
       }, delay);
     }
@@ -216,8 +222,9 @@ export default function App() {
         replaceRoute({ kind: 'title', itemId: resolvedItem.id }, { scrollTop: true });
         return;
       }
-      if (hydratedDetailRef.current !== routeItemId) {
-        hydratedDetailRef.current = routeItemId;
+      const detailKey = `${routeItemId}:${resolvedItem.id}:${resolvedItem.libraryStatus}:${resolvedItem.episodesCount ?? 0}`;
+      if (hydratedDetailRef.current !== detailKey) {
+        hydratedDetailRef.current = detailKey;
         void loadItemDetail(resolvedItem);
       }
       return;
