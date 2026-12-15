@@ -330,6 +330,64 @@ body:has(.window-fullscreen) {
   pointer-events: none;
 }
 
+@keyframes yotsuba-hero-in-next {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes yotsuba-hero-out-next {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes yotsuba-hero-in-prev {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes yotsuba-hero-out-prev {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.hero-slide-in-next {
+  animation: yotsuba-hero-in-next 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.hero-slide-out-next {
+  animation: yotsuba-hero-out-next 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.hero-slide-in-prev {
+  animation: yotsuba-hero-in-prev 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.hero-slide-out-prev {
+  animation: yotsuba-hero-out-prev 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast-enter,
   .toast-exit,
@@ -340,7 +398,11 @@ body:has(.window-fullscreen) {
   .popover-down-enter,
   .popover-down-exit,
   .popover-up-enter,
-  .popover-up-exit {
+  .popover-up-exit,
+  .hero-slide-in-next,
+  .hero-slide-out-next,
+  .hero-slide-in-prev,
+  .hero-slide-out-prev {
     animation-duration: 1ms !important;
   }
 }
