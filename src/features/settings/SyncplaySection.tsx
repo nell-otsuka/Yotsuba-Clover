@@ -1,15 +1,31 @@
 import { useState } from 'react';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
-import { loadChatPopups, saveChatPopups } from '../../utils/chatPopupSetting';
+import {
+  ChatPopupModes,
+  loadChatPopupModes,
+  saveChatPopupModes,
+} from '../../utils/chatPopupSetting';
 
 interface SyncplaySectionProps {
   currentUser: UserAccount;
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
 }
 
+const OVERLAY_MODE_ROWS: { key: keyof ChatPopupModes; label: string }[] = [
+  { key: 'fullscreen', label: 'In fullscreen' },
+  { key: 'cinema', label: 'In cinema mode' },
+  { key: 'normal', label: 'In normal mode' },
+];
+
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
-  const [chatPopups, setChatPopups] = useState(() => loadChatPopups());
+  const [popupModes, setPopupModes] = useState<ChatPopupModes>(() => loadChatPopupModes());
+
+  const updatePopupMode = (key: keyof ChatPopupModes, next: boolean) => {
+    const updated = { ...popupModes, [key]: next };
+    saveChatPopupModes(updated);
+    setPopupModes(updated);
+  };
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -51,16 +67,22 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-            <span className="text-xs text-zinc-200">Show new messages over the video</span>
-            <ToggleSwitch
-              checked={chatPopups}
-              onChange={(next) => {
-                saveChatPopups(next);
-                setChatPopups(next);
-              }}
-              ariaLabel="Show new messages over the video"
-            />
+          <div className="flex flex-col gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <div className="text-xs font-medium text-zinc-200">
+              Show new messages over the video
+            </div>
+            <div className="flex flex-col divide-y divide-white/[0.06]">
+              {OVERLAY_MODE_ROWS.map((row) => (
+                <div key={row.key} className="flex items-center justify-between py-2.5 first:pt-1 last:pb-0.5">
+                  <span className="text-xs text-zinc-300">{row.label}</span>
+                  <ToggleSwitch
+                    checked={popupModes[row.key]}
+                    onChange={(next) => updatePopupMode(row.key, next)}
+                    ariaLabel={`Show new messages over the video ${row.label.toLowerCase()}`}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </>
       )}
