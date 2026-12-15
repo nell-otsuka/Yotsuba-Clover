@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Search, X } from 'lucide-react';
 import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { Download, MediaItem } from '../../types';
 import { attachDownloads } from '../../utils/downloads';
+import { filterDiscoverItems } from '../../utils/mediaFilters';
 import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
 
 interface DiscoverViewProps {
@@ -44,7 +45,14 @@ export function DiscoverView({
   onDownload,
   onToggleInCatalog,
 }: DiscoverViewProps) {
-  const { tab: activeTab, genre: selectedGenre, sort: sortMode, q: searchQuery, page } = query;
+  const {
+    tab: activeTab,
+    genre: selectedGenre,
+    sort: sortMode,
+    q: searchQuery,
+    hideInLibrary,
+    page,
+  } = query;
   const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
   const [availableGenres, setAvailableGenres] = useState<string[]>([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -113,6 +121,11 @@ export function DiscoverView({
     return attachDownloads(found, downloads);
   }, [remoteItems, items, downloads]);
 
+  const visible = useMemo(
+    () => filterDiscoverItems(merged, hideInLibrary),
+    [merged, hideInLibrary]
+  );
+
   const handlePageChange = (nextPage: number) => {
     if (nextPage === page) return;
     onQueryChange({ ...query, page: nextPage });
@@ -122,28 +135,47 @@ export function DiscoverView({
     window.scrollTo(0, top);
   };
 
-  const searchField = (
-    <div className="relative w-full sm:w-56">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-      <input
-        type="text"
-        autoComplete="off"
-        value={searchQuery}
-        onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
-        placeholder="Search titles..."
-        className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
-      />
-      {searchQuery && (
-        <button
-          type="button"
-          onClick={() => onQueryChange({ ...query, q: '', page: 1 })}
-          aria-label="Clear search"
-          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
-    </div>
+  const trailingControls = (
+    <>
+      <button
+        type="button"
+        aria-pressed={hideInLibrary}
+        onClick={() => onQueryChange({ ...query, hideInLibrary: !hideInLibrary })}
+        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+          hideInLibrary
+            ? 'border-white/25 bg-white/12 text-white'
+            : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
+        }`}
+      >
+        {hideInLibrary ? (
+          <EyeOff className="h-3.5 w-3.5" />
+        ) : (
+          <Eye className="h-3.5 w-3.5 text-zinc-400" />
+        )}
+        Hide in library
+      </button>
+      <div className="relative w-full sm:w-56">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+        <input
+          type="text"
+          autoComplete="off"
+          value={searchQuery}
+          onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
+          placeholder="Search titles..."
+          className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => onQueryChange({ ...query, q: '', page: 1 })}
+            aria-label="Clear search"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </>
   );
 
   return (
@@ -169,7 +201,7 @@ export function DiscoverView({
           sortValue={sortMode}
           onSelectSort={(sort) => onQueryChange({ ...query, sort, page: 1 })}
           sortAriaLabel="Sort discover results"
-          trailing={searchField}
+          trailing={trailingControls}
         />
       </div>
 
@@ -190,10 +222,10 @@ export function DiscoverView({
             </button>
           </div>
         </div>
-      ) : merged.length > 0 ? (
+      ) : visible.length > 0 ? (
         <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
-            {merged.map((item) => (
+            {visible.map((item) => (
               <PosterCard
                 key={item.id}
                 item={item}
@@ -206,12 +238,30 @@ export function DiscoverView({
           </div>
           <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
         </>
+      ) : hideInLibrary && merged.length > 0 ? (
+        <>
+          <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+            <p className="text-sm font-medium text-zinc-200">
+              Everything on this page is already in your library
+            </p>
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => onQueryChange({ ...query, hideInLibrary: false })}
+                className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+              >
+                Show All
+              </button>
+            </div>
+          </div>
+          <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+        </>
       ) : (
         <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
           <p className="text-sm font-medium text-zinc-200">
             {isSearching ? 'No titles matched your search' : 'No titles match these filters'}
           </p>
-          {(isSearching || selectedGenre !== 'All' || sortMode !== 'popular') && (
+          {(isSearching || selectedGenre !== 'All' || sortMode !== 'popular' || hideInLibrary) && (
             <div className="mt-4">
               <button
                 type="button"
@@ -221,6 +271,7 @@ export function DiscoverView({
                     genre: 'All',
                     sort: 'popular',
                     q: '',
+                    hideInLibrary: false,
                     page: 1,
                   })
                 }

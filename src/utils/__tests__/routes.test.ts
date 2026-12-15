@@ -52,15 +52,25 @@ describe('parseRoute & formatRoute', () => {
     });
   });
 
-  it('parses and formats discover routes with tab, genre, sort, query, and page', () => {
-    const parsed = parseRoute('/discover', '?tab=anime&genre=Drama&sort=rating&q=frieren&page=2');
+  it('parses and formats discover routes with tab, genre, sort, query, hideInLibrary, and page', () => {
+    const parsed = parseRoute(
+      '/discover',
+      '?tab=anime&genre=Drama&sort=rating&q=frieren&hideInLibrary=1&page=2'
+    );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'discover',
-      query: { tab: 'anime', genre: 'Drama', sort: 'rating', q: 'frieren', page: 2 },
+      query: {
+        tab: 'anime',
+        genre: 'Drama',
+        sort: 'rating',
+        q: 'frieren',
+        hideInLibrary: true,
+        page: 2,
+      },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/discover?tab=anime&genre=Drama&sort=rating&q=frieren&page=2'
+      '/discover?tab=anime&genre=Drama&sort=rating&q=frieren&hideInLibrary=1&page=2'
     );
   });
 

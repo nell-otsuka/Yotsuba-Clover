@@ -24,6 +24,7 @@ export interface DiscoverQuery {
   genre: string;
   sort: DiscoverSortMode;
   q: string;
+  hideInLibrary: boolean;
   page: number;
 }
 
@@ -54,6 +55,7 @@ export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   genre: 'All',
   sort: 'popular',
   q: '',
+  hideInLibrary: false,
   page: 1,
 };
 
@@ -116,9 +118,10 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const sort: DiscoverSortMode =
     sortRaw === 'rating' || sortRaw === 'newest' ? sortRaw : 'popular';
   const q = params.get('q') || '';
+  const hideInLibrary = params.get('hideInLibrary') === '1';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, sort, q, page };
+  return { tab, genre, sort, q, hideInLibrary, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -138,6 +141,7 @@ export function formatRoute(route: AppRoute): string {
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
       if (route.query.sort !== 'popular') params.set('sort', route.query.sort);
       if (route.query.q) params.set('q', route.query.q);
+      if (route.query.hideInLibrary) params.set('hideInLibrary', '1');
       if (route.query.page > 1) params.set('page', String(route.query.page));
       const qs = params.toString();
       return qs ? `/discover?${qs}` : '/discover';
