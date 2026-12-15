@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Film, Tv2 } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
@@ -11,8 +12,22 @@ interface DetailSpecsCardProps {
 }
 
 export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpecsCardProps) {
+  const [studiosOpen, setStudiosOpen] = useState(false);
   const isReady = item.libraryStatus === 'ready';
   const isMovie = isMovieFormat(item.format);
+
+  useEffect(() => {
+    setStudiosOpen(false);
+  }, [item.id]);
+
+  const studios =
+    item.studios && item.studios.length > 0
+      ? item.studios
+      : item.studio
+        ? [item.studio]
+        : [];
+  const primaryStudio = studios[0] || item.studio;
+  const extraStudios = Math.max(0, studios.length - 1);
 
   return (
     <div className="flex flex-col gap-3">
@@ -41,9 +56,31 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
           <span>Status</span>
           <span className="font-medium text-zinc-200">{item.releaseStatus}</span>
         </div>
-        <div className="flex items-center justify-between text-zinc-400">
-          <span>Studio</span>
-          <span className="max-w-[130px] truncate font-medium text-zinc-200">{item.studio}</span>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2 text-zinc-400">
+            <span className="shrink-0">Studio</span>
+            {extraStudios > 0 ? (
+              <span className="flex min-w-0 items-center justify-end font-medium text-zinc-200">
+                <span className="truncate">{primaryStudio}</span>
+                <span className="shrink-0 text-zinc-400">,</span>
+                <button
+                  type="button"
+                  aria-expanded={studiosOpen}
+                  onClick={() => setStudiosOpen((v) => !v)}
+                  className="ml-1 shrink-0 text-zinc-400 transition-colors hover:text-white"
+                >
+                  +{extraStudios}
+                </button>
+              </span>
+            ) : (
+              <span className="max-w-[130px] truncate font-medium text-zinc-200">
+                {primaryStudio}
+              </span>
+            )}
+          </div>
+          {studiosOpen && extraStudios > 0 && (
+            <p className="text-[11px] leading-relaxed text-zinc-300">{studios.join(', ')}</p>
+          )}
         </div>
         {canViewAdmin && isReady && item.sizeGB != null && item.sizeGB > 0 && (
           <div className="flex items-center justify-between text-zinc-400">

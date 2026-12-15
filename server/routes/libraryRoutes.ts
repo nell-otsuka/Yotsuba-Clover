@@ -103,6 +103,10 @@ function mapJellyfinItem(
   const releaseDate = item.PremiereDate?.slice(0, 10) || '';
   const mediaType = item.Type === 'Movie' ? 'movie' : 'tv';
 
+  const studios = Array.from(
+    new Set((item.Studios || []).map((s) => s.Name?.trim() || '').filter(Boolean))
+  );
+
   return {
     id: `jf-${item.Id}`,
     jellyfinId: item.Id,
@@ -123,7 +127,8 @@ function mapJellyfinItem(
     episodesCount: item.Type === 'Series' ? item.RecursiveItemCount || undefined : undefined,
     seasonsCount: item.Type === 'Series' ? item.ChildCount || 1 : undefined,
     releaseStatus: resolveReleaseStatus(item.Status, releaseDate, mediaType),
-    studio: item.Studios?.[0]?.Name || 'Unknown Studio',
+    studio: studios[0] || 'Unknown Studio',
+    studios: studios.length > 0 ? studios : undefined,
     libraryStatus: 'ready' as const,
     inWatchlist: true,
     sizeGB,
@@ -250,6 +255,7 @@ export function createLibraryRoutes({
                   releaseDate: detail.releaseDate,
                   releaseStatus: detail.releaseStatus,
                   studio: detail.studio,
+                  studios: detail.studios,
                 });
                 entry.runtimeMin = realRuntime;
                 entry.runtimeVerified = true;
@@ -257,6 +263,7 @@ export function createLibraryRoutes({
                 if (detail.releaseDate) entry.releaseDate = detail.releaseDate;
                 if (detail.releaseStatus) entry.releaseStatus = detail.releaseStatus;
                 if (detail.studio) entry.studio = detail.studio;
+                if (detail.studios) entry.studios = detail.studios;
               }
             } catch {
               // Seerr unavailable; keep existing entry until next refresh
@@ -356,6 +363,7 @@ export function createLibraryRoutes({
         releaseDate: detail.releaseDate,
         releaseStatus: detail.releaseStatus,
         studio: detail.studio,
+        studios: detail.studios,
       });
       res.json(detail);
     } catch (err) {
@@ -396,6 +404,7 @@ export function createLibraryRoutes({
         isMovie ? 'movie' : 'tv'
       ),
       studio: body.studio || 'Unknown',
+      studios: Array.isArray(body.studios) ? body.studios : undefined,
     });
     res.status(201).json({ item: mapCatalogEntry(saved) });
   });

@@ -22,6 +22,7 @@ export interface CatalogMediaEntry {
   seasonsCount?: number;
   releaseStatus: string;
   studio: string;
+  studios?: string[];
   addedAt: string;
 }
 
@@ -30,6 +31,7 @@ export interface CatalogMetadataPatch {
   releaseDate?: string;
   releaseStatus?: string;
   studio?: string;
+  studios?: string[];
 }
 
 export class CatalogStore {
@@ -98,6 +100,14 @@ export class CatalogStore {
         }
         if (patch.studio && entry.studio !== patch.studio) {
           entry.studio = patch.studio;
+          changed = true;
+        }
+        if (
+          patch.studios &&
+          patch.studios.length > 0 &&
+          JSON.stringify(entry.studios || []) !== JSON.stringify(patch.studios)
+        ) {
+          entry.studios = patch.studios;
           changed = true;
         }
         if (

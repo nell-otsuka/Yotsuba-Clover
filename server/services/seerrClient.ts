@@ -257,6 +257,7 @@ export interface TmdbDetailDto {
   genres: string[];
   releaseStatus: string;
   studio?: string;
+  studios?: string[];
   runtimeMin?: number;
   seasonsCount?: number;
   episodesCount?: number;
@@ -662,10 +663,14 @@ export class SeerrClient {
       seasons?: { seasonNumber: number; episodeCount?: number }[];
     };
 
-    const studio =
-      raw.productionCompanies?.find((c) => c.name)?.name ||
-      raw.networks?.find((n) => n.name)?.name ||
-      undefined;
+    const studioNames = (raw.productionCompanies?.length
+      ? raw.productionCompanies
+      : raw.networks || []
+    )
+      .map((c) => c.name?.trim() || '')
+      .filter(Boolean);
+    const studios = Array.from(new Set(studioNames));
+    const studio = studios[0] || undefined;
 
     const cast: CastMemberDto[] = mergeCast(
       (raw.credits?.cast || [])
@@ -784,6 +789,7 @@ export class SeerrClient {
       genres: (raw.genres ?? []).map((g) => g.name),
       releaseStatus: resolveReleaseStatus(raw.status, releaseDate, mediaType),
       studio,
+      studios: studios.length > 0 ? studios : undefined,
       runtimeMin: defaultRuntime,
       seasonsCount,
       episodesCount:
