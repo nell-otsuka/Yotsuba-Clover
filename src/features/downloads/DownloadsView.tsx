@@ -3,7 +3,13 @@ import { Activity, AlertTriangle, HardDrive, Loader2 } from 'lucide-react';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { Download, MediaItem, RecentImport } from '../../types';
-import { formatGB, isOpen, listRecentAdditions, needsAttention } from '../../utils/downloads';
+import {
+  formatGB,
+  formatSpeed,
+  isOpen,
+  listRecentAdditions,
+  needsAttention,
+} from '../../utils/downloads';
 import { RecentAdditions } from './RecentAdditions';
 
 interface DownloadsViewProps {
@@ -81,7 +87,7 @@ export function DownloadsView({
             {speedMBs !== null && (
               <span className="inline-flex items-center gap-1.5">
                 <Activity className="h-3.5 w-3.5" />
-                {speedMBs.toFixed(1)} MB/s
+                {formatSpeed(speedMBs)}
               </span>
             )}
             {freeGB !== null && (

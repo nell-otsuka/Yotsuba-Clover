@@ -186,6 +186,12 @@ export function formatGB(value: number): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} GB`;
 }
 
+export function formatSpeed(speedMBs: number): string {
+  if (!Number.isFinite(speedMBs) || speedMBs <= 0) return '0 KB/s';
+  if (speedMBs < 1) return `${Math.max(1, Math.round(speedMBs * 1024))} KB/s`;
+  return `${speedMBs.toFixed(1)} MB/s`;
+}
+
 export function formatAgo(date: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(date)) / 60_000);
   if (minutes < 1) return 'Just now';
@@ -206,7 +212,7 @@ export function describeNumbers(download: Download): string {
       (progressPct !== undefined
         ? `${formatGB((sizeGB * progressPct) / 100)} of ${formatGB(sizeGB)}`
         : formatGB(sizeGB)),
-    speedMBs !== undefined && `${speedMBs.toFixed(1)} MB/s`,
+    speedMBs !== undefined && formatSpeed(speedMBs),
     etaSeconds !== undefined && `${formatDuration(etaSeconds)} left`,
     seeders !== undefined && `${seeders} ${seeders === 1 ? 'seeder' : 'seeders'}`,
   ]
