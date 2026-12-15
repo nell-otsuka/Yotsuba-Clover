@@ -39,6 +39,13 @@ export function useExternalPlayers(
     }
   }, [notify]);
 
+  const requireMpv = useCallback((): boolean => {
+    if (players?.mpv) return true;
+    notify('MPV Not Found', 'Choose where MPV is installed on this computer', 'warning');
+    onNeedsSetup();
+    return false;
+  }, [players, notify, onNeedsSetup]);
+
   const launch = async (
     item: MediaItem,
     epNumber?: number,
@@ -46,11 +53,7 @@ export function useExternalPlayers(
     startSecOverride?: number
   ) => {
     if (!currentUser || !players) return;
-    if (!players.mpv) {
-      notify('MPV Not Found', 'Choose where MPV is installed on this computer', 'warning');
-      onNeedsSetup();
-      return;
-    }
+    if (!requireMpv()) return;
     const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
     if (!playableId) {
       notify('Not Installed Yet', 'Install this title before opening it in MPV', 'warning');
@@ -84,6 +87,7 @@ export function useExternalPlayers(
   return {
     players,
     choose,
+    requireMpv,
     launchMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number, startSec?: number) =>
       void launch(item, epNumber, seasonNumber, startSec),
   };

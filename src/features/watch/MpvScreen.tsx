@@ -15,7 +15,9 @@ export function MpvScreen({ image, onWatchHere, ...options }: MpvScreenProps) {
       <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />
       <div className="relative flex flex-col items-center gap-3 px-4 text-center">
         <MonitorPlay className="h-9 w-9 text-zinc-300" />
-        <p className="font-display text-base font-bold text-white">Playing in MPV</p>
+        <p className="font-display text-base font-bold text-white">
+          {options.itemId ? 'Playing in MPV' : 'Opening MPV'}
+        </p>
         <button
           type="button"
           onClick={onWatchHere}
