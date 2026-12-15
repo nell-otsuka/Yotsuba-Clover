@@ -1,4 +1,6 @@
 import { ReactNode } from 'react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { SortDirection } from '../../api/arrApi';
 import { SelectMenu } from './SelectMenu';
 
 export interface FilterBarTab<T extends string> {
@@ -22,6 +24,8 @@ interface MediaFilterBarProps<T extends string, S extends string> {
   sortOptions?: SortOption<S>[];
   sortValue?: S;
   onSelectSort?: (sort: S) => void;
+  sortDir?: SortDirection;
+  onSelectSortDir?: (dir: SortDirection) => void;
   sortAriaLabel?: string;
   /** Shown at the far right, after Genre and Sort. */
   trailing?: ReactNode;
@@ -37,11 +41,14 @@ export function MediaFilterBar<T extends string, S extends string>({
   sortOptions,
   sortValue,
   onSelectSort,
+  sortDir,
+  onSelectSortDir,
   sortAriaLabel = 'Sort titles',
   trailing,
 }: MediaFilterBarProps<T, S>) {
   const showGenres = Boolean(genres && genres.length > 1 && onSelectGenre);
   const showSort = Boolean(sortOptions && sortOptions.length > 0 && sortValue && onSelectSort);
+  const showSortDir = Boolean(sortDir && onSelectSortDir);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -94,6 +101,47 @@ export function MediaFilterBar<T extends string, S extends string>({
                 value={sortValue}
                 options={sortOptions}
                 onChange={onSelectSort}
+                triggerSuffix={
+                  showSortDir ? (
+                    sortDir === 'asc' ? (
+                      <ArrowUp className="h-3 w-3 text-zinc-400" />
+                    ) : (
+                      <ArrowDown className="h-3 w-3 text-zinc-400" />
+                    )
+                  ) : undefined
+                }
+                footer={
+                  showSortDir && onSelectSortDir ? (
+                    <div className="grid grid-cols-2 gap-1" role="group" aria-label="Sort direction">
+                      <button
+                        type="button"
+                        aria-pressed={sortDir === 'asc'}
+                        onClick={() => onSelectSortDir('asc')}
+                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                          sortDir === 'asc'
+                            ? 'bg-accent text-accent-fg'
+                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                        }`}
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                        Asc
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={sortDir === 'desc'}
+                        onClick={() => onSelectSortDir('desc')}
+                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                          sortDir === 'desc'
+                            ? 'bg-accent text-accent-fg'
+                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                        }`}
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                        Desc
+                      </button>
+                    </div>
+                  ) : undefined
+                }
               />
             </div>
           )}

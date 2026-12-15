@@ -1,6 +1,12 @@
-import { DiscoverSortMode, DiscoverStatusFilter } from '../api/arrApi';
+import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, NavTab } from '../types';
-import { DiscoverLibraryFilter, LibrarySortMode, LibraryStatusFilter } from './mediaFilters';
+import {
+  defaultCollectionSortDir,
+  defaultDiscoverSortDir,
+  DiscoverLibraryFilter,
+  LibrarySortMode,
+  LibraryStatusFilter,
+} from './mediaFilters';
 
 export type SettingsSectionId =
   | 'profile'
@@ -16,6 +22,7 @@ export interface CollectionQuery {
   status: LibraryStatusFilter;
   genre: string;
   sort: LibrarySortMode;
+  dir: SortDirection;
   page: number;
 }
 
@@ -23,6 +30,7 @@ export interface DiscoverQuery {
   tab: DiscoverTab;
   genre: string;
   sort: DiscoverSortMode;
+  dir: SortDirection;
   status: DiscoverStatusFilter;
   q: string;
   library: DiscoverLibraryFilter;
@@ -47,7 +55,8 @@ export interface ParsedRoute {
 export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
   status: 'all',
   genre: 'All',
-  sort: 'recent',
+  sort: 'added',
+  dir: 'desc',
   page: 1,
 };
 
@@ -55,6 +64,7 @@ export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   tab: 'all',
   genre: 'All',
   sort: 'newest',
+  dir: 'desc',
   status: 'all',
   q: '',
   library: 'all',
@@ -101,11 +111,15 @@ function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
 
   const sortRaw = params.get('sort');
   const sort: LibrarySortMode =
-    sortRaw === 'rating' || sortRaw === 'year' || sortRaw === 'title' ? sortRaw : 'recent';
+    sortRaw === 'rating' || sortRaw === 'year' || sortRaw === 'title' ? sortRaw : 'added';
+
+  const dirRaw = params.get('dir');
+  const dir: SortDirection =
+    dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : defaultCollectionSortDir(sort);
 
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { status, genre, sort, page };
+  return { status, genre, sort, dir, page };
 }
 
 function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
@@ -124,6 +138,9 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
     statusRaw === 'upcoming' || statusRaw === 'releasing' || statusRaw === 'finished'
       ? statusRaw
       : 'all';
+  const dirRaw = params.get('dir');
+  const dir: SortDirection =
+    dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : defaultDiscoverSortDir(sort, status);
   const q = params.get('q') || '';
   const libraryRaw = params.get('library');
   const library: DiscoverLibraryFilter =
@@ -134,7 +151,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
         : 'all';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, sort, status, q, library, page };
+  return { tab, genre, sort, dir, status, q, library, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -143,7 +160,10 @@ export function formatRoute(route: AppRoute): string {
       const params = new URLSearchParams();
       if (route.query.status !== 'all') params.set('status', route.query.status);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
-      if (route.query.sort !== 'recent') params.set('sort', route.query.sort);
+      if (route.query.sort !== 'added') params.set('sort', route.query.sort);
+      if (route.query.dir !== defaultCollectionSortDir(route.query.sort)) {
+        params.set('dir', route.query.dir);
+      }
       if (route.query.page > 1) params.set('page', String(route.query.page));
       const qs = params.toString();
       return qs ? `/${route.category}?${qs}` : `/${route.category}`;
@@ -153,6 +173,9 @@ export function formatRoute(route: AppRoute): string {
       if (route.query.tab !== 'all') params.set('tab', route.query.tab);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
       if (route.query.sort !== 'newest') params.set('sort', route.query.sort);
+      if (route.query.dir !== defaultDiscoverSortDir(route.query.sort, route.query.status)) {
+        params.set('dir', route.query.dir);
+      }
       if (route.query.status !== 'all') params.set('status', route.query.status);
       if (route.query.q) params.set('q', route.query.q);
       if (route.query.library !== 'all') params.set('library', route.query.library);

@@ -20,19 +20,21 @@ describe('parseRoute & formatRoute', () => {
     expect(formatRoute(parsed.route)).toBe('/anime');
   });
 
-  it('parses and formats collection routes with filters, sorting, and page', () => {
-    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&sort=rating&page=3');
+  it('parses and formats collection routes with filters, sorting, direction, and page', () => {
+    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&sort=rating&dir=asc&page=3');
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'collection',
       category: 'movies',
-      query: { status: 'ready', genre: 'Sci-Fi', sort: 'rating', page: 3 },
+      query: { status: 'ready', genre: 'Sci-Fi', sort: 'rating', dir: 'asc', page: 3 },
     });
-    expect(formatRoute(parsed.route)).toBe('/movies?status=ready&genre=Sci-Fi&sort=rating&page=3');
+    expect(formatRoute(parsed.route)).toBe(
+      '/movies?status=ready&genre=Sci-Fi&sort=rating&dir=asc&page=3'
+    );
   });
 
   it('omits default collection query params in canonical URLs', () => {
-    const parsed = parseRoute('/tv', '?status=all&genre=All&sort=recent&page=1');
+    const parsed = parseRoute('/tv', '?status=all&genre=All&sort=added&dir=desc&page=1');
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({
       kind: 'collection',
@@ -40,6 +42,14 @@ describe('parseRoute & formatRoute', () => {
       query: DEFAULT_COLLECTION_QUERY,
     });
     expect(formatRoute(parsed.route)).toBe('/tv');
+
+    const legacyRecent = parseRoute('/tv', '?sort=recent');
+    expect(legacyRecent.canonical).toBe(false);
+    expect(legacyRecent.route).toEqual({
+      kind: 'collection',
+      category: 'tv',
+      query: DEFAULT_COLLECTION_QUERY,
+    });
   });
 
   it('falls back invalid collection query values to defaults', () => {
@@ -52,10 +62,10 @@ describe('parseRoute & formatRoute', () => {
     });
   });
 
-  it('parses and formats discover routes with tab, genre, sort, status, query, library, and page', () => {
+  it('parses and formats discover routes with tab, genre, sort, dir, status, query, library, and page', () => {
     const parsed = parseRoute(
       '/discover',
-      '?tab=anime&genre=Drama&sort=rating&status=upcoming&q=frieren&library=not-in-library&page=2'
+      '?tab=anime&genre=Drama&sort=rating&dir=asc&status=upcoming&q=frieren&library=not-in-library&page=2'
     );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
@@ -64,6 +74,7 @@ describe('parseRoute & formatRoute', () => {
         tab: 'anime',
         genre: 'Drama',
         sort: 'rating',
+        dir: 'asc',
         status: 'upcoming',
         q: 'frieren',
         library: 'not-in-library',
@@ -71,7 +82,7 @@ describe('parseRoute & formatRoute', () => {
       },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/discover?tab=anime&genre=Drama&sort=rating&status=upcoming&q=frieren&library=not-in-library&page=2'
+      '/discover?tab=anime&genre=Drama&sort=rating&dir=asc&status=upcoming&q=frieren&library=not-in-library&page=2'
     );
 
     const legacy = parseRoute('/discover', '?hideInLibrary=1');
@@ -82,6 +93,7 @@ describe('parseRoute & formatRoute', () => {
     });
 
     expect(DEFAULT_DISCOVER_QUERY.sort).toBe('newest');
+    expect(DEFAULT_DISCOVER_QUERY.dir).toBe('desc');
     expect(DEFAULT_DISCOVER_QUERY.status).toBe('all');
   });
 

@@ -1,9 +1,20 @@
+import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
-import { summarizeDownloads } from './downloads';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
-export type LibrarySortMode = 'recent' | 'rating' | 'year' | 'title';
+export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title';
 export type DiscoverLibraryFilter = 'all' | 'not-in-library' | 'in-library';
+
+export function defaultCollectionSortDir(sort: LibrarySortMode): SortDirection {
+  return sort === 'title' ? 'asc' : 'desc';
+}
+
+export function defaultDiscoverSortDir(
+  sort: DiscoverSortMode,
+  status: DiscoverStatusFilter
+): SortDirection {
+  return sort === 'newest' && status === 'upcoming' ? 'asc' : 'desc';
+}
 
 export function isInLibrary(item: MediaItem): boolean {
   return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
@@ -30,11 +41,25 @@ export function extractTopGenres(items: MediaItem[]): string[] {
   return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
 }
 
+function addedTimestamp(item: MediaItem): number {
+  const parsed = Date.parse(item.addedAt || '');
+  if (Number.isFinite(parsed)) return parsed;
+  // Active downloads without a saved timestamp sort as most recently added
+  return item.downloads && item.downloads.length > 0 ? Number.MAX_SAFE_INTEGER : 0;
+}
+
+function releaseSortKey(item: MediaItem): string {
+  const raw = (item.releaseDate || '').trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  return item.year ? `${item.year}-01-01` : '';
+}
+
 export function filterAndSortLibrary(
   items: MediaItem[],
   statusFilter: LibraryStatusFilter,
   selectedGenre: string,
-  sortMode: LibrarySortMode
+  sortMode: LibrarySortMode,
+  sortDir: SortDirection = defaultCollectionSortDir(sortMode)
 ): MediaItem[] {
   let list = [...items];
 
@@ -46,16 +71,20 @@ export function filterAndSortLibrary(
     list = list.filter((i) => i.genres.includes(selectedGenre));
   }
 
+  const mult = sortDir === 'asc' ? 1 : -1;
+
   if (sortMode === 'rating') {
-    list.sort((a, b) => b.rating - a.rating);
+    list.sort((a, b) => (a.rating - b.rating) * mult || a.title.localeCompare(b.title));
   } else if (sortMode === 'year') {
-    list.sort((a, b) => Number(b.year) - Number(a.year));
+    list.sort(
+      (a, b) => releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult || a.title.localeCompare(b.title)
+    );
   } else if (sortMode === 'title') {
-    list.sort((a, b) => a.title.localeCompare(b.title));
+    list.sort((a, b) => a.title.localeCompare(b.title) * mult);
   } else {
-    const rank = (i: MediaItem) =>
-      summarizeDownloads(i.downloads) ? 3 : i.libraryStatus === 'ready' ? 2 : 1;
-    list.sort((a, b) => rank(b) - rank(a));
+    list.sort(
+      (a, b) => (addedTimestamp(a) - addedTimestamp(b)) * mult || a.title.localeCompare(b.title)
+    );
   }
 
   return list;

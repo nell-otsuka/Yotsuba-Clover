@@ -218,8 +218,14 @@ describe('SeerrClient discover and search pagination', () => {
 
     requestedUrls.length = 0;
     await client.discover('tv', 1, { sort: 'popular', status: 'finished' });
+    expect(requestedUrls[0]).toContain('sortBy=popularity.desc');
     expect(requestedUrls[0]).toContain('status=3');
     expect(requestedUrls[0]).toContain('firstAirDateLte=');
+
+    requestedUrls.length = 0;
+    await client.discover('movies', 1, { sort: 'newest', dir: 'asc', status: 'all' });
+    expect(requestedUrls[0]).toContain('sortBy=primary_release_date.asc');
+    expect(requestedUrls[0]).toContain('primaryReleaseDateGte=1900-01-01');
   });
 });
 
