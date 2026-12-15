@@ -9,6 +9,7 @@ export interface CatalogMediaEntry {
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
   title: string;
   year: string;
+  releaseDate?: string;
   rating: number;
   poster: string;
   backdrop: string;
@@ -16,11 +17,19 @@ export interface CatalogMediaEntry {
   genres: string[];
   runtimeMin: number;
   runtimeVerified?: boolean;
+  metadataVerified?: boolean;
   episodesCount?: number;
   seasonsCount?: number;
   releaseStatus: string;
   studio: string;
   addedAt: string;
+}
+
+export interface CatalogMetadataPatch {
+  runtimeMin?: number;
+  releaseDate?: string;
+  releaseStatus?: string;
+  studio?: string;
 }
 
 export class CatalogStore {
@@ -63,13 +72,41 @@ export class CatalogStore {
   }
 
   updateRuntime(tmdbId: number, mediaType: 'movie' | 'tv', runtimeMin: number): boolean {
+    return this.updateMetadata(tmdbId, mediaType, { runtimeMin });
+  }
+
+  updateMetadata(tmdbId: number, mediaType: 'movie' | 'tv', patch: CatalogMetadataPatch): boolean {
     let changed = false;
     for (const entry of this.entries) {
       const isMovie = entry.format === 'movie' || entry.format === 'anime-movie';
       if (entry.tmdbId === tmdbId && (isMovie ? 'movie' : 'tv') === mediaType) {
-        if (entry.runtimeMin !== runtimeMin || !entry.runtimeVerified) {
-          entry.runtimeMin = runtimeMin;
-          entry.runtimeVerified = true;
+        if (patch.runtimeMin !== undefined) {
+          if (entry.runtimeMin !== patch.runtimeMin || !entry.runtimeVerified) {
+            entry.runtimeMin = patch.runtimeMin;
+            entry.runtimeVerified = true;
+            changed = true;
+          }
+        }
+        if (patch.releaseDate && entry.releaseDate !== patch.releaseDate) {
+          entry.releaseDate = patch.releaseDate;
+          if (!entry.year) entry.year = patch.releaseDate.slice(0, 4);
+          changed = true;
+        }
+        if (patch.releaseStatus && entry.releaseStatus !== patch.releaseStatus) {
+          entry.releaseStatus = patch.releaseStatus;
+          changed = true;
+        }
+        if (patch.studio && entry.studio !== patch.studio) {
+          entry.studio = patch.studio;
+          changed = true;
+        }
+        if (
+          !entry.metadataVerified &&
+          (patch.releaseDate !== undefined ||
+            patch.releaseStatus !== undefined ||
+            patch.studio !== undefined)
+        ) {
+          entry.metadataVerified = true;
           changed = true;
         }
       }

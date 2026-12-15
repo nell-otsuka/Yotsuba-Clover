@@ -1,11 +1,12 @@
 import { AlertTriangle, Bookmark, Play, Download, Star, Tv2, Film } from 'lucide-react';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
-import { isMovieFormat } from '../../utils/format';
+import { formatReleaseDate, isMovieFormat } from '../../utils/format';
 import { MediaImage } from './MediaImage';
 
 interface PosterCardProps {
   item: MediaItem;
+  showFullDate?: boolean;
   onOpen: (item: MediaItem) => void;
   onQuickPlay?: (item: MediaItem) => void;
   /** Opens Pick Release. */
@@ -15,6 +16,7 @@ interface PosterCardProps {
 
 export function PosterCard({
   item,
+  showFullDate = false,
   onOpen,
   onQuickPlay,
   onDownload,
@@ -23,6 +25,7 @@ export function PosterCard({
   const isReady = item.libraryStatus === 'ready';
   const download = summarizeDownloads(item.downloads);
   const isMovie = isMovieFormat(item.format);
+  const dateLabel = showFullDate ? formatReleaseDate(item.releaseDate, item.year) : item.year;
 
   const formatTag = isMovie ? 'MOVIE' : item.format === 'anime-series' ? 'TV' : 'SERIES';
 
@@ -127,19 +130,19 @@ export function PosterCard({
           {item.title}
         </h3>
         <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-          <span className="inline-flex items-center gap-0.5 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
             {isMovie ? <Film className="h-2.5 w-2.5" /> : <Tv2 className="h-2.5 w-2.5" />}
             {formatTag}
           </span>
-          <span>{item.year}</span>
+          {dateLabel && <span className="truncate">{dateLabel}</span>}
           {item.episodesCount && (
             <>
-              <span>·</span>
-              <span>{item.episodesCount} ep</span>
+              <span className="shrink-0">·</span>
+              <span className="shrink-0">{item.episodesCount} ep</span>
             </>
           )}
           {item.rating > 0 && (
-            <span className="ml-auto inline-flex items-center gap-0.5 text-zinc-300">
+            <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-zinc-300">
               <Star className="h-2.5 w-2.5 fill-zinc-300 text-zinc-300" />
               {item.rating.toFixed(1)}
             </span>

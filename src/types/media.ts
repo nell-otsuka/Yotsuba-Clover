@@ -46,6 +46,7 @@ export interface MediaItem {
   title: string;
   originalTitle?: string;
   year: string;
+  releaseDate?: string;
   rating: number;
   poster: string;
   backdrop: string;

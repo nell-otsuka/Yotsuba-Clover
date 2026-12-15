@@ -21,6 +21,18 @@ interface UseLibraryOptions {
   onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
 }
 
+const PLACEHOLDER_STUDIOS = new Set([
+  'Anime',
+  'Feature Film',
+  'TV Series',
+  'Unknown',
+  'Unknown Studio',
+]);
+
+function isPlaceholderStudio(studio?: string): boolean {
+  return !studio || PLACEHOLDER_STUDIOS.has(studio);
+}
+
 export function useLibrary({
   notify,
   adjustFreeSpace,
@@ -73,14 +85,13 @@ export function useLibrary({
               fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
             seasonsCount: old.seasonsCount ?? fresh.seasonsCount,
             episodesCount: old.episodesCount ?? fresh.episodesCount,
+            releaseDate: fresh.releaseDate || old.releaseDate,
             releaseStatus:
               old.releaseStatus && old.releaseStatus !== 'Released'
                 ? old.releaseStatus
                 : fresh.releaseStatus,
             studio:
-              old.studio && (!fresh.studio || fresh.studio === 'Anime' || fresh.studio === 'Unknown')
-                ? old.studio
-                : fresh.studio,
+              old.studio && isPlaceholderStudio(fresh.studio) ? old.studio : fresh.studio,
             cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
             // Progress saved after this reload started is newer than what it brought
             ...(guard.keepsLocal(fresh.id, reloadStart) ? pickWatchFields(old) : {}),
@@ -197,10 +208,10 @@ export function useLibrary({
                   lastPlayedAt: jfDetail.lastPlayedAt,
                 }
               : {}),
+          releaseDate: tmdbDetail?.releaseDate || item.releaseDate || '',
           releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
           studio:
-            tmdbDetail?.studio &&
-            (!item.studio || item.studio === 'Anime' || item.studio === 'Unknown')
+            tmdbDetail?.studio && isPlaceholderStudio(item.studio)
               ? tmdbDetail.studio
               : item.studio,
           runtimeMin: item.jellyfinId

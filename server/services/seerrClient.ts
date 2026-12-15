@@ -12,10 +12,12 @@ const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
 export type DiscoverTab = 'all' | CategoryTab;
 export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
+export type DiscoverStatusFilter = 'all' | 'upcoming' | 'releasing' | 'finished';
 
 export interface DiscoverOptions {
   genre?: string;
   sort?: DiscoverSortMode;
+  status?: DiscoverStatusFilter;
 }
 
 export interface DiscoverPageDto {
@@ -83,12 +85,20 @@ export function getDiscoverGenres(tab: DiscoverTab): string[] {
   return [];
 }
 
+function shiftIsoDays(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
 function buildDiscoverEndpoint(
   mediaType: 'movie' | 'tv',
   page: number,
   genreIds: number[],
   sort: DiscoverSortMode,
-  language?: string
+  status: DiscoverStatusFilter,
+  language?: string,
+  todayIso = new Date().toISOString().slice(0, 10)
 ): string {
   const params = new URLSearchParams({ page: String(page) });
   if (genreIds.length > 0) {
@@ -97,19 +107,48 @@ function buildDiscoverEndpoint(
   if (language) {
     params.set('language', language);
   }
+
+  const tomorrow = shiftIsoDays(todayIso, 1);
+
   if (sort === 'rating') {
     params.set('sortBy', 'vote_average.desc');
-    params.set('voteCountGte', mediaType === 'movie' ? '200' : '100');
+    if (status !== 'upcoming') {
+      params.set('voteCountGte', mediaType === 'movie' ? '200' : '100');
+    }
   } else if (sort === 'newest') {
-    const today = new Date().toISOString().slice(0, 10);
+    const dir = status === 'upcoming' ? 'asc' : 'desc';
+    params.set('sortBy', mediaType === 'movie' ? `primary_release_date.${dir}` : `first_air_date.${dir}`);
+  }
+
+  if (status === 'upcoming') {
     if (mediaType === 'movie') {
-      params.set('sortBy', 'primary_release_date.desc');
-      params.set('primaryReleaseDateLte', today);
+      params.set('primaryReleaseDateGte', tomorrow);
     } else {
-      params.set('sortBy', 'first_air_date.desc');
-      params.set('firstAirDateLte', today);
+      params.set('firstAirDateGte', tomorrow);
+    }
+  } else if (status === 'releasing') {
+    if (mediaType === 'movie') {
+      params.set('primaryReleaseDateGte', shiftIsoDays(todayIso, -45));
+      params.set('primaryReleaseDateLte', todayIso);
+    } else {
+      params.set('status', '0');
+      params.set('firstAirDateLte', todayIso);
+    }
+  } else if (status === 'finished') {
+    if (mediaType === 'movie') {
+      params.set('primaryReleaseDateLte', todayIso);
+    } else {
+      params.set('status', '3');
+      params.set('firstAirDateLte', todayIso);
+    }
+  } else if (sort === 'newest') {
+    if (mediaType === 'movie') {
+      params.set('primaryReleaseDateLte', todayIso);
+    } else {
+      params.set('firstAirDateLte', todayIso);
     }
   }
+
   const base = mediaType === 'movie' ? '/api/v1/discover/movies' : '/api/v1/discover/tv';
   return `${base}?${params.toString()}`;
 }
@@ -193,6 +232,7 @@ export interface TmdbDetailDto {
   category: CategoryTab;
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
   year: string;
+  releaseDate: string;
   rating: number;
   overview: string;
   poster: string;
@@ -216,12 +256,34 @@ function normalizeTmdbImage(raw: string | null | undefined, size: 'w185' | 'w500
   return `https://image.tmdb.org/t/p/${size}${clean}`;
 }
 
-function formatTmdbStatus(raw?: string): string {
-  const s = (raw || '').trim();
-  if (!s) return 'Released';
-  if (/returning series|in production/i.test(s)) return 'Airing';
-  if (/ended/i.test(s)) return 'Completed';
-  return s;
+export function resolveReleaseStatus(
+  rawStatus: string | undefined,
+  releaseDate: string | undefined,
+  mediaType: 'movie' | 'tv',
+  todayIso = new Date().toISOString().slice(0, 10)
+): string {
+  const s = (rawStatus || '').trim();
+  if (/cancell?ed/i.test(s)) return 'Canceled';
+
+  const date = (releaseDate || '').trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date > todayIso) {
+    return 'Upcoming';
+  }
+
+  if (/rumored|planned|in production|post production|unreleased/i.test(s)) {
+    return 'Upcoming';
+  }
+  if (/returning series|continuing/i.test(s)) {
+    return 'Releasing';
+  }
+  if (/ended/i.test(s)) {
+    return 'Finished';
+  }
+  if (/released/i.test(s)) {
+    return 'Released';
+  }
+  if (s) return s;
+  return mediaType === 'movie' ? 'Released' : 'Released';
 }
 
 export interface DiscoverMediaDto {
@@ -232,6 +294,7 @@ export interface DiscoverMediaDto {
   title: string;
   originalTitle?: string;
   year: string;
+  releaseDate: string;
   rating: number;
   poster: string;
   backdrop: string;
@@ -258,7 +321,8 @@ export function isSeerrItemAnime(item: {
 
 function mapSeerrItem(
   raw: SeerrResultDto,
-  fallbackType: 'movie' | 'tv'
+  fallbackType: 'movie' | 'tv',
+  statusHint?: string
 ): DiscoverMediaDto | null {
   if (raw.mediaType === 'person') return null;
   const mediaType = raw.mediaType || fallbackType;
@@ -273,7 +337,8 @@ function mapSeerrItem(
     : 'tv';
 
   const title = raw.title || raw.name || 'Untitled';
-  const year = (raw.releaseDate || raw.firstAirDate || '').slice(0, 4);
+  const releaseDate = (raw.releaseDate || raw.firstAirDate || '').trim().slice(0, 10);
+  const year = releaseDate.slice(0, 4);
   const poster = raw.posterPath
     ? `https://image.tmdb.org/t/p/w500${raw.posterPath}`
     : '';
@@ -293,13 +358,14 @@ function mapSeerrItem(
     title,
     originalTitle: raw.originalTitle || raw.originalName,
     year,
+    releaseDate,
     rating: Number((raw.voteAverage || 0).toFixed(1)),
     poster,
     backdrop,
     overview: raw.overview || 'No synopsis available.',
     genres: genres.length > 0 ? genres : [anime ? 'Anime' : 'General'],
     runtimeMin: 0,
-    releaseStatus: 'Released',
+    releaseStatus: resolveReleaseStatus(statusHint, releaseDate, mediaType),
     studio: anime ? 'Anime' : mediaType === 'movie' ? 'Feature Film' : 'TV Series',
     libraryStatus: 'discover',
     inWatchlist: false,
@@ -349,7 +415,8 @@ export class SeerrClient {
   private async fetchPage(
     endpoint: string,
     fallbackType: 'movie' | 'tv',
-    page: number
+    page: number,
+    statusHint?: string
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const res = await fetch(`${this.baseUrl}${endpoint}`, {
       headers: this.headers(),
@@ -363,7 +430,7 @@ export class SeerrClient {
     };
     const rawResults = data.results || [];
     const items = rawResults
-      .map((r) => mapSeerrItem(r, fallbackType))
+      .map((r) => mapSeerrItem(r, fallbackType, statusHint))
       .filter((x): x is DiscoverMediaDto => Boolean(x && x.poster));
     const rawTotal = Number(data.totalPages) || (rawResults.length > 0 ? page : 1);
     const totalPages =
@@ -377,21 +444,27 @@ export class SeerrClient {
     movieGenres: number[],
     wantTv: boolean,
     wantMovie: boolean,
-    sort: DiscoverSortMode
+    sort: DiscoverSortMode,
+    status: DiscoverStatusFilter
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
+    const tvHint = status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
+    const movieHint = status === 'finished' ? 'Released' : undefined;
+    const includeMovies = wantMovie && status !== 'releasing';
     const [tvSettled, movieSettled] = await Promise.allSettled([
       wantTv
         ? this.fetchPage(
-            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, 'ja'),
+            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, status, 'ja'),
             'tv',
-            upstreamPage
+            upstreamPage,
+            tvHint
           )
         : Promise.resolve(null),
-      wantMovie
+      includeMovies
         ? this.fetchPage(
-            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, 'ja'),
+            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, status, 'ja'),
             'movie',
-            upstreamPage
+            upstreamPage,
+            movieHint
           )
         : Promise.resolve(null),
     ]);
@@ -410,6 +483,17 @@ export class SeerrClient {
     }
 
     const items = interleaveUnique(tvOk?.items ?? [], movieOk?.items ?? []);
+    if (sort === 'newest') {
+      const ascending = status === 'upcoming';
+      items.sort((a, b) => {
+        const da = a.releaseDate || '';
+        const db = b.releaseDate || '';
+        if (!da && !db) return 0;
+        if (!da) return 1;
+        if (!db) return -1;
+        return ascending ? da.localeCompare(db) : db.localeCompare(da);
+      });
+    }
     const totalPages = Math.min(
       MAX_DISCOVER_PAGES,
       Math.max(1, tvOk?.totalPages ?? 0, movieOk?.totalPages ?? 0)
@@ -424,17 +508,25 @@ export class SeerrClient {
     options: DiscoverOptions = {}
   ): Promise<DiscoverPageDto> {
     const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
-    const sort: DiscoverSortMode = options.sort || 'popular';
+    const sort: DiscoverSortMode = options.sort || 'newest';
+    const status: DiscoverStatusFilter = options.status || 'all';
     const genreName = options.genre && options.genre !== 'All' ? options.genre.trim() : '';
     const genres = getDiscoverGenres(tab);
+    const statusHint =
+      status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
 
     if (tab === 'movies') {
       const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `movies:${genreName}:${sort}`,
+        `movies:${genreName}:${sort}:${status}`,
         safePage,
         (u) =>
-          this.fetchPage(buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort), 'movie', u)
+          this.fetchPage(
+            buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort, status),
+            'movie',
+            u,
+            status === 'finished' ? 'Released' : undefined
+          )
       );
       return { ...packed, genres };
     }
@@ -442,10 +534,15 @@ export class SeerrClient {
     if (tab === 'tv') {
       const genreId = genreName ? TV_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `tv:${genreName}:${sort}`,
+        `tv:${genreName}:${sort}:${status}`,
         safePage,
         (u) =>
-          this.fetchPage(buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort), 'tv', u)
+          this.fetchPage(
+            buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort, status),
+            'tv',
+            u,
+            statusHint
+          )
       );
       return { ...packed, genres };
     }
@@ -458,9 +555,9 @@ export class SeerrClient {
       const movieGenres = mapping?.movie ? [16, mapping.movie] : [16];
 
       const packed = await this.paginator.getPage(
-        `anime:${genreName}:${sort}`,
+        `anime:${genreName}:${sort}:${status}`,
         safePage,
-        (u) => this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort)
+        (u) => this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort, status)
       );
       return { ...packed, genres };
     }
@@ -620,19 +717,27 @@ export class SeerrClient {
       ? 'movie'
       : 'tv';
 
+    const releaseDate = ((mediaType === 'tv' ? raw.firstAirDate : raw.releaseDate) ??
+      raw.firstAirDate ??
+      raw.releaseDate ??
+      '')
+      .trim()
+      .slice(0, 10);
+
     const result: TmdbDetailDto = {
       tmdbId,
       mediaType,
       title: raw.title || raw.name || 'Untitled',
       category,
       format,
-      year: (raw.firstAirDate ?? raw.releaseDate ?? '').slice(0, 4),
+      year: releaseDate.slice(0, 4),
+      releaseDate,
       rating: Number((raw.voteAverage ?? 0).toFixed(1)),
       overview: raw.overview ?? '',
       poster: normalizeTmdbImage(raw.posterPath, 'w500'),
       backdrop: normalizeTmdbImage(raw.backdropPath, 'w1280'),
       genres: (raw.genres ?? []).map((g) => g.name),
-      releaseStatus: formatTmdbStatus(raw.status),
+      releaseStatus: resolveReleaseStatus(raw.status, releaseDate, mediaType),
       studio,
       runtimeMin: defaultRuntime,
       seasonsCount,

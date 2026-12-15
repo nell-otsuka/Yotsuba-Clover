@@ -12,12 +12,14 @@ export interface LiveSystemStatus {
 }
 
 export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
+export type DiscoverStatusFilter = 'all' | 'upcoming' | 'releasing' | 'finished';
 
 export interface DiscoverBrowseParams {
   tab: 'all' | CategoryTab;
   query?: string;
   genre?: string;
   sort?: DiscoverSortMode;
+  status?: DiscoverStatusFilter;
   page?: number;
 }
 
@@ -29,11 +31,12 @@ export interface DiscoverBrowseResponse {
 }
 
 export const discoverApi = {
-  browse: ({ tab, query, genre, sort, page }: DiscoverBrowseParams) => {
+  browse: ({ tab, query, genre, sort, status, page }: DiscoverBrowseParams) => {
     const params = new URLSearchParams({ tab });
     if (query?.trim()) params.set('q', query.trim());
     if (genre && genre !== 'All') params.set('genre', genre);
-    if (sort && sort !== 'popular') params.set('sort', sort);
+    if (sort && sort !== 'newest') params.set('sort', sort);
+    if (status && status !== 'all') params.set('status', status);
     if (page && page > 1) params.set('page', String(page));
     return apiFetch<DiscoverBrowseResponse>(`/api/discover?${params.toString()}`);
   },

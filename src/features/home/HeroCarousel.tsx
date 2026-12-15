@@ -13,7 +13,12 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
-import { formatDurationMinutes, formatHeroBadge, formatResumeCta } from '../../utils/format';
+import {
+  formatDurationMinutes,
+  formatHeroBadge,
+  formatReleaseDate,
+  formatResumeCta,
+} from '../../utils/format';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -83,7 +88,7 @@ function HeroSlideCard({
           <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
             {formatHeroBadge(slide.format)}
           </span>
-          <span>{slide.year}</span>
+          <span>{formatReleaseDate(slide.releaseDate, slide.year)}</span>
           {slide.episodesCount && (
             <>
               <span className="text-zinc-600">•</span>
