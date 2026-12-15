@@ -92,6 +92,8 @@ export function useLibrary({
                 : fresh.releaseStatus,
             studio:
               old.studio && isPlaceholderStudio(fresh.studio) ? old.studio : fresh.studio,
+            studios:
+              fresh.studios && fresh.studios.length > 0 ? fresh.studios : old.studios,
             cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
             // Progress saved after this reload started is newer than what it brought
             ...(guard.keepsLocal(fresh.id, reloadStart) ? pickWatchFields(old) : {}),
@@ -214,6 +216,10 @@ export function useLibrary({
             tmdbDetail?.studio && isPlaceholderStudio(item.studio)
               ? tmdbDetail.studio
               : item.studio,
+          studios:
+            tmdbDetail?.studios && tmdbDetail.studios.length > 0
+              ? tmdbDetail.studios
+              : item.studios,
           runtimeMin: item.jellyfinId
             ? item.runtimeMin || tmdbDetail?.runtimeMin || 0
             : tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0),

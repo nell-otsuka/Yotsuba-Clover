@@ -58,6 +58,7 @@ export interface MediaItem {
   seasonsCount?: number;
   releaseStatus: string;
   studio: string;
+  studios?: string[];
   libraryStatus: LibraryStatus;
   inWatchlist: boolean;
   sizeGB?: number;

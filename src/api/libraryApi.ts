@@ -27,6 +27,7 @@ export interface TmdbDetailResponse {
   genres: string[];
   releaseStatus: string;
   studio?: string;
+  studios?: string[];
   runtimeMin?: number;
   seasonsCount?: number;
   episodesCount?: number;
