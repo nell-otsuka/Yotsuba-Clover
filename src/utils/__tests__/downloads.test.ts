@@ -99,10 +99,12 @@ describe('status of one download', () => {
     expect(needsAttention(createDownload({ step: 'ready', subtitles: 'missing' }))).toBe(true);
   });
 
-  it('closes when the files and the subtitles are there', () => {
+  it('closes once ready unless subtitles are missing', () => {
     expect(isOpen(createDownload({ step: 'ready' }))).toBe(false);
     expect(isOpen(createDownload({ step: 'ready', subtitles: 'found' }))).toBe(false);
-    expect(isOpen(createDownload({ step: 'ready', subtitles: 'searching' }))).toBe(true);
+    expect(isOpen(createDownload({ step: 'ready', subtitles: 'searching' }))).toBe(false);
+    expect(isOpen(createDownload({ step: 'ready', subtitles: 'missing' }))).toBe(true);
+    expect(isOpen(createDownload({ step: 'importing' }))).toBe(true);
   });
 
   it('uses the detail only while the torrent is active', () => {

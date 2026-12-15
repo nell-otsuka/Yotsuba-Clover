@@ -44,6 +44,8 @@ export interface DownloadRecord {
   note?: string;
   /** What went wrong. */
   reason?: string;
+  /** False for English-original titles where English subtitles are not required. */
+  needsSubtitles?: boolean;
   subtitles?: SubtitleState;
 }
 

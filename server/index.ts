@@ -116,6 +116,9 @@ export function createApp(config: ServerConfig) {
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
     refreshLibrary: () => jellyfin.refreshLibrary(keyLoader.getKeys().jellyfin),
+    waitForLibrary: async (query, signal) => {
+      await jellyfin.waitForImportedMedia(keyLoader.getKeys().jellyfin, query, signal);
+    },
   });
 
   const sessions = new SessionStore(config.dataDir);

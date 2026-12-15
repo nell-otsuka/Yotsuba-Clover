@@ -57,6 +57,11 @@ interface DownloadManagerDeps {
   storagePath: string;
   getMinSeeders: () => Promise<number>;
   refreshLibrary: () => Promise<void>;
+  /** Waits for Jellyfin to index imported files so the title is truly playable when marked ready. */
+  waitForLibrary?: (
+    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
+    signal: AbortSignal
+  ) => Promise<void>;
 }
 
 /** Takes a download from the click to the library, and keeps track of every step. */
@@ -291,6 +296,7 @@ export class DownloadManager {
     if (!release) throw new Error(NOT_LISTED);
 
     record.arrId = info.arrId;
+    record.needsSubtitles = !info.originalEnglish;
     const wanted = new Set(
       info.episodes.filter((e) => e.seasonNumber === season).map((e) => e.id)
     );
@@ -470,8 +476,8 @@ export class DownloadManager {
     if (torrents.every((t) => t.progress === 1 && !UNSETTLED_STATE.test(t.state))) {
       this.setStep(record, 'importing');
       // Seasons from the same torrent share a folder, so they are moved one after another
-      this.perform(record, () =>
-        this.importing.run(String(record.target.tmdbId), () => this.import(record))
+      this.perform(record, (signal) =>
+        this.importing.run(String(record.target.tmdbId), () => this.import(record, signal))
       );
       return;
     }
@@ -479,8 +485,9 @@ export class DownloadManager {
     this.setStep(record, hasData ? 'downloading' : 'waiting');
   }
 
-  private async import(record: DownloadRecord): Promise<void> {
-    const source = isMovieFormat(record.target.format) ? 'radarr' : 'sonarr';
+  private async import(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    const isMovie = isMovieFormat(record.target.format);
+    const source = isMovie ? 'radarr' : 'sonarr';
     if (!record.arrId) throw new Error('This title is no longer in the library.');
     for (const part of record.parts) {
       if (part.imported) continue;
@@ -491,10 +498,26 @@ export class DownloadManager {
       this.deps.store.save();
       await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
     }
-    // Jellyfin also notices new files by itself, only later
     await this.deps.refreshLibrary().catch(() => {});
+    const importedEpisodes = [
+      ...new Set(record.parts.flatMap((p) => p.files.flatMap((f) => f.episodes))),
+    ];
+    if (this.deps.waitForLibrary) {
+      await this.deps.waitForLibrary(
+        {
+          tmdbId: record.target.tmdbId,
+          mediaType: isMovie ? 'movie' : 'tv',
+          season: record.season,
+          episodes: importedEpisodes,
+        },
+        signal
+      ).catch(() => {});
+    }
+    signal.throwIfAborted();
     this.setStep(record, 'ready');
-    this.followSubtitles(record);
+    if (record.needsSubtitles !== false) {
+      this.followSubtitles(record);
+    }
   }
 
   private followSubtitles(record: DownloadRecord): void {

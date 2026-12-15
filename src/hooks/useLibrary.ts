@@ -61,12 +61,12 @@ export function useLibrary({
     onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId }, patch);
   }, []);
 
-  const refreshLibrary = useCallback(async () => {
+  const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
     if (!currentUser) {
       setItems([]);
       setSchedule([]);
       setLibraryLoaded(false);
-      return;
+      return null;
     }
     const guard = watchGuardRef.current;
     const reloadStart = guard.reloadStarted();
@@ -100,12 +100,14 @@ export function useLibrary({
           };
         });
       });
+      return liveItems;
     } catch (err) {
       notify(
         'Could not load library',
         err instanceof Error ? err.message : 'Could not reach the server',
         'warning'
       );
+      return null;
     } finally {
       setLibraryLoaded(true);
     }
