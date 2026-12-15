@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   Star,
 } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
@@ -68,10 +69,11 @@ function HeroSlideCard({
       onAnimationEnd={onAnimationEnd}
       className={`absolute inset-0 flex flex-col justify-end ${className}`}
     >
-      <img
+      <MediaImage
         src={slide.backdrop}
-        alt={interactive ? slide.title : ''}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        skeleton={interactive}
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        imgClassName="h-full w-full object-cover object-center"
       />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/75 to-transparent" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/25 to-[#08080b]/30" />

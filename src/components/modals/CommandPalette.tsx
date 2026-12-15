@@ -4,6 +4,7 @@ import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
+import { MediaImage } from '../ui/MediaImage';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -124,10 +125,9 @@ export function CommandPalette({
                       }}
                       className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
                     >
-                      <img
+                      <MediaImage
                         src={item.poster}
-                        alt={item.title}
-                        className="h-11 w-8 shrink-0 rounded-md object-cover"
+                        className="h-11 w-8 shrink-0 rounded-md"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium text-white">{item.title}</div>

@@ -2,6 +2,7 @@ import { AlertTriangle, Bookmark, Play, Download, Star, Tv2, Film } from 'lucide
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
+import { MediaImage } from './MediaImage';
 
 interface PosterCardProps {
   item: MediaItem;
@@ -28,14 +29,11 @@ export function PosterCard({
   return (
     <div role="button" onClick={() => onOpen(item)} className="group relative flex flex-col">
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-all duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)]">
-        {item.poster && (
-          <img
-            src={item.poster}
-            alt={item.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-          />
-        )}
+        <MediaImage
+          src={item.poster}
+          loading="lazy"
+          imgClassName="h-full w-full object-cover transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04]"
+        />
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 

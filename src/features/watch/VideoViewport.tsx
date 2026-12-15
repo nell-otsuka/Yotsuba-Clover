@@ -12,6 +12,7 @@ import {
 import { MIN_RESUME_SEC } from '../../utils/skipSegments';
 import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
 import { usePictureBox } from '../../hooks/usePictureBox';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
@@ -21,7 +22,6 @@ interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
   loadingStream: boolean;
   fallbackImage: string;
-  title: string;
   isPlaying: boolean;
   controlsVisible: boolean;
   volume: number;
@@ -55,7 +55,6 @@ export function VideoViewport({
   playbackInfo,
   loadingStream,
   fallbackImage,
-  title,
   isPlaying,
   controlsVisible,
   volume,
@@ -389,10 +388,11 @@ export function VideoViewport({
   if (!playbackInfo) {
     return (
       <>
-        <img
+        <MediaImage
           src={fallbackImage}
-          alt={title}
-          className={`h-full w-full transition-all duration-500 ${
+          skeleton={false}
+          className="h-full w-full bg-black"
+          imgClassName={`h-full w-full transition-all duration-500 ${
             theaterMode || isFullscreen ? 'object-contain' : 'object-cover'
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />

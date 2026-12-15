@@ -6,6 +6,7 @@ import { TopBar } from './components/layout/TopBar';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
+import { MediaImage } from './components/ui/MediaImage';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
@@ -490,11 +491,12 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[620px] overflow-hidden select-none"
         >
-          <img
+          <MediaImage
             key={detailBackdropUrl}
             src={detailBackdropUrl}
-            alt=""
-            className="h-full w-full scale-105 object-cover object-center opacity-55 blur-[6px] saturate-110 transition-opacity duration-500"
+            skeleton={false}
+            className="h-full w-full bg-transparent"
+            imgClassName="h-full w-full scale-105 object-cover object-center opacity-55 blur-[6px] saturate-110 transition-opacity duration-500"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#08080b]/25 via-[#08080b]/45 to-[#08080b]" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08080b]/65 via-[#08080b]/20 to-transparent" />

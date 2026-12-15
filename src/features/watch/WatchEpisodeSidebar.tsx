@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Search } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import {
   describeStep,
@@ -134,10 +135,10 @@ export function WatchEpisodeSidebar({
               }`}
             >
               <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                <img
+                <MediaImage
                   src={ep.still}
-                  alt={ep.title}
-                  className={`h-full w-full object-cover ${ep.watched && !active ? 'opacity-65' : ''}`}
+                  loading="lazy"
+                  imgClassName={`h-full w-full object-cover ${ep.watched && !active ? 'opacity-65' : ''}`}
                 />
                 <span className="absolute bottom-1 left-1 rounded bg-black/80 px-1 py-0.5 font-mono text-[9px] font-bold text-white">
                   {formatEpisodeCode(ep.number, epS, isMultiSeason)}

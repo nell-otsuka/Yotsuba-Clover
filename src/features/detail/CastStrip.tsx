@@ -1,3 +1,4 @@
+import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { CastMember } from '../../types';
 
@@ -20,20 +21,16 @@ export function CastStrip({ cast }: CastStripProps) {
             key={`${member.name}-${member.character}`}
             className="flex w-24 shrink-0 flex-col items-center text-center"
           >
-            <div className="h-20 w-20 overflow-hidden rounded-full border border-white/15 bg-zinc-900">
-              {member.profile ? (
-                <img
-                  src={member.profile}
-                  alt={member.name}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-lg font-bold text-zinc-600">
+            <MediaImage
+              src={member.profile}
+              loading="lazy"
+              className="h-20 w-20 rounded-full border border-white/15"
+              fallback={
+                <span className="flex h-full w-full items-center justify-center text-lg font-bold text-zinc-600">
                   {member.name[0]}
-                </div>
-              )}
-            </div>
+                </span>
+              }
+            />
             <div className="mt-2 line-clamp-1 text-xs font-medium text-zinc-200">{member.name}</div>
             <div className="line-clamp-1 text-[10px] text-zinc-500">{member.character}</div>
           </div>

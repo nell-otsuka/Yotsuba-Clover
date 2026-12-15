@@ -31,7 +31,7 @@ export function UserAvatar({
     return (
       <img
         src={avatarUrl}
-        alt={name}
+        alt=""
         onError={() => setFailedUrl(avatarUrl)}
         className={`${cls} shrink-0 border border-white/10 object-cover ${className}`}
       />

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Play, Search, Trash2 } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { listSeasonDownloads, summarizeDownloads } from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
@@ -142,14 +143,7 @@ export function SeasonEpisodesPanel({
               }`}
             >
               <div className="relative h-15 w-27 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                {thumbSrc && (
-                  <img
-                    src={thumbSrc}
-                    alt={ep.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
-                )}
+                <MediaImage src={thumbSrc} loading="lazy" />
                 <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
                   {formatEpisodeCode(ep.number, epSeason, isMultiSeason)}
                 </span>

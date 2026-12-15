@@ -113,6 +113,22 @@ export function useLibrary({
     void refreshSchedule();
   }, [refreshLibrary, refreshSchedule]);
 
+  // Newly imported Jellyfin titles briefly lack a poster while metadata scans finish
+  const pendingPosterCount = items.filter((i) => i.libraryStatus === 'ready' && !i.poster).length;
+  const pendingPosterPollsRef = useRef(0);
+  useEffect(() => {
+    if (pendingPosterCount === 0) {
+      pendingPosterPollsRef.current = 0;
+      return;
+    }
+    if (pendingPosterPollsRef.current >= 10) return;
+    const timer = window.setTimeout(() => {
+      pendingPosterPollsRef.current += 1;
+      void refreshLibrary();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [pendingPosterCount, items, refreshLibrary]);
+
   // Lazily hydrate Jellyfin episodes/size AND TMDB seasons/cast/status (including Discover & Not Installed)
   const loadItemDetail = useCallback(
     async (item: MediaItem): Promise<Partial<MediaItem> | null> => {

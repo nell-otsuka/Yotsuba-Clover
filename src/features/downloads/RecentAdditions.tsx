@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
 
@@ -24,11 +25,10 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             disabled={!item}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
           >
-            <span className="h-16 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-900">
-              {item?.poster && (
-                <img src={item.poster} alt="" className="h-full w-full object-cover" />
-              )}
-            </span>
+            <MediaImage
+              src={item?.poster}
+              className="h-16 w-11 shrink-0 rounded-lg border border-white/10"
+            />
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-white">{title}</span>
               {season !== null && (
