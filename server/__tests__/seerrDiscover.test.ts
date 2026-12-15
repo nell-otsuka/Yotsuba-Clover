@@ -227,6 +227,34 @@ describe('SeerrClient discover and search pagination', () => {
     expect(requestedUrls[0]).toContain('sortBy=primary_release_date.asc');
     expect(requestedUrls[0]).toContain('primaryReleaseDateGte=1900-01-01');
   });
+
+  it('excludes library items before packing pages so non-final pages stay full and totalPages is accurate', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const page = Number(new URL(String(input)).searchParams.get('page'));
+      const start = (page - 1) * 20 + 1;
+      return jsonResponse({
+        page,
+        totalPages: 4,
+        totalResults: 80,
+        results: Array.from({ length: 20 }, (_, i) => makeRawResult(start + i, 'movie')),
+      });
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    // Exclude 10 items spread across pages 1-4 -> 70 remain -> page 1 = 60, page 2 = 10, totalPages = 2
+    const excludedIds = new Set([1, 2, 3, 21, 22, 41, 42, 61, 62, 63]);
+    const p1 = await client.discover('movies', 1, {
+      exclude: (item) => excludedIds.has(item.tmdbId),
+    });
+    expect(p1.items).toHaveLength(DISCOVER_PAGE_SIZE);
+    expect(p1.items.some((item) => excludedIds.has(item.tmdbId))).toBe(false);
+
+    const p2 = await client.discover('movies', 2, {
+      exclude: (item) => excludedIds.has(item.tmdbId),
+    });
+    expect(p2.items).toHaveLength(10);
+    expect(p2.totalPages).toBe(2);
+  });
 });
 
 describe('resolveReleaseStatus', () => {

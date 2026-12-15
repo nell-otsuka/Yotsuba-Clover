@@ -1,31 +1,94 @@
 import { RequestHandler, Router } from 'express';
+import { AuthenticatedRequest } from '../middleware/auth.js';
+import { JellyfinClient } from '../services/jellyfinClient.js';
 import {
+  DiscoverMediaDto,
   DiscoverSortMode,
   DiscoverStatusFilter,
   DiscoverTab,
   SeerrClient,
   SortDirection,
 } from '../services/seerrClient.js';
+import { CatalogStore } from '../store/catalogStore.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
+  jellyfin?: JellyfinClient;
+  catalog?: CatalogStore;
   requireAdminOrMod: RequestHandler;
+}
+
+const INSTALLED_KEYS_TTL_MS = 15_000;
+
+function tmdbMediaKey(mediaType: 'movie' | 'tv', tmdbId: number): string {
+  return `${mediaType}:${tmdbId}`;
 }
 
 export function createDiscoverRoutes({
   seerr,
+  jellyfin,
+  catalog,
   requireAdminOrMod,
 }: DiscoverRoutesDeps): Router {
   const router = Router();
+  const installedKeyCache = new Map<string, { at: number; keys: Set<string> }>();
+
+  async function loadLibraryKeys(req: AuthenticatedRequest): Promise<Set<string>> {
+    const keys = new Set<string>();
+    if (catalog) {
+      for (const entry of catalog.list()) {
+        if (entry.tmdbId > 0) {
+          const mediaType =
+            entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
+          keys.add(tmdbMediaKey(mediaType, entry.tmdbId));
+        }
+      }
+    }
+
+    const session = req.session;
+    if (jellyfin && session) {
+      const cached = installedKeyCache.get(session.userId);
+      if (cached && Date.now() - cached.at < INSTALLED_KEYS_TTL_MS) {
+        for (const k of cached.keys) keys.add(k);
+      } else {
+        try {
+          const views = await jellyfin.getUserViews(session.userId, session.jellyfinToken);
+          const fresh = new Set<string>();
+          await Promise.all(
+            views.map(async (view) => {
+              const items = await jellyfin.getLibraryItems(
+                session.userId,
+                session.jellyfinToken,
+                view.Id
+              );
+              for (const item of items) {
+                const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
+                if (tmdbId > 0) {
+                  fresh.add(tmdbMediaKey(item.Type === 'Movie' ? 'movie' : 'tv', tmdbId));
+                }
+              }
+            })
+          );
+          installedKeyCache.set(session.userId, { at: Date.now(), keys: fresh });
+          for (const k of fresh) keys.add(k);
+        } catch {
+          // Best effort: catalog keys still apply if Jellyfin is temporarily unreachable
+        }
+      }
+    }
+
+    return keys;
+  }
 
   // Admin / Moderator live Seerr / TMDB Discover & Search
-  router.get('/', requireAdminOrMod, async (req, res) => {
+  router.get('/', requireAdminOrMod, async (req: AuthenticatedRequest, res) => {
     const tabRaw = String(req.query.tab || 'all');
     const q = String(req.query.q || '').trim();
     const genre = String(req.query.genre || '').trim();
     const sortRaw = String(req.query.sort || 'newest');
     const dirRaw = String(req.query.dir || '');
     const statusRaw = String(req.query.status || 'all');
+    const libraryRaw = String(req.query.library || 'all');
     const page = Math.max(1, Number(req.query.page) || 1);
 
     const tab: DiscoverTab =
@@ -40,9 +103,21 @@ export function createDiscoverRoutes({
         : 'all';
 
     try {
+      let exclude: ((item: DiscoverMediaDto) => boolean) | undefined;
+      if (libraryRaw === 'not-in-library') {
+        const libraryKeys = await loadLibraryKeys(req);
+        if (libraryKeys.size > 0) {
+          exclude = (item) => {
+            const mediaType =
+              item.format === 'movie' || item.format === 'anime-movie' ? 'movie' : 'tv';
+            return libraryKeys.has(tmdbMediaKey(mediaType, item.tmdbId));
+          };
+        }
+      }
+
       const result = q
-        ? await seerr.search(q, page)
-        : await seerr.discover(tab, page, { genre, sort, dir, status });
+        ? await seerr.search(q, page, exclude)
+        : await seerr.discover(tab, page, { genre, sort, dir, status, exclude });
       res.json(result);
     } catch (err) {
       res

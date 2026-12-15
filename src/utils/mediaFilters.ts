@@ -29,6 +29,86 @@ export function filterDiscoverItems(
   return items;
 }
 
+export interface InLibraryDiscoverFilter {
+  tab: 'all' | CategoryTab;
+  genre: string;
+  status: DiscoverStatusFilter;
+  sort: DiscoverSortMode;
+  dir: SortDirection;
+  query: string;
+}
+
+function matchesStatusFilter(item: MediaItem, status: DiscoverStatusFilter, todayIso: string): boolean {
+  if (status === 'all') return true;
+  const raw = (item.releaseStatus || '').toLowerCase();
+  const date = (item.releaseDate || '').trim().slice(0, 10);
+  const isFuture = /^\d{4}-\d{2}-\d{2}$/.test(date) && date > todayIso;
+  if (status === 'upcoming') {
+    return isFuture || raw === 'upcoming' || /planned|production|rumored|unreleased/.test(raw);
+  }
+  if (status === 'releasing') {
+    return !isFuture && (raw === 'releasing' || raw === 'airing' || /returning|continuing/.test(raw));
+  }
+  return (
+    !isFuture &&
+    (raw === 'finished' || raw === 'completed' || raw === 'released' || raw === 'ended')
+  );
+}
+
+function matchesGenreFilter(item: MediaItem, genre: string): boolean {
+  if (!genre || genre === 'All') return true;
+  if (item.genres.includes(genre)) return true;
+  const parts = genre.split('&').map((p) => p.trim().toLowerCase());
+  return item.genres.some((g) => parts.includes(g.trim().toLowerCase()));
+}
+
+/** Filters and sorts the user's library directly for Discover's "In library" mode. */
+export function filterDiscoverInLibrary(
+  items: MediaItem[],
+  filter: InLibraryDiscoverFilter,
+  todayIso = new Date().toISOString().slice(0, 10)
+): MediaItem[] {
+  const q = filter.query.trim().toLowerCase();
+  const isSearching = q.length > 0;
+  let list = items.filter((item) => isInLibrary(item));
+
+  if (isSearching) {
+    list = list.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        Boolean(item.originalTitle?.toLowerCase().includes(q))
+    );
+  } else {
+    if (filter.tab !== 'all') {
+      list = list.filter((item) => item.category === filter.tab);
+      list = list.filter(
+        (item) =>
+          matchesGenreFilter(item, filter.genre) &&
+          matchesStatusFilter(item, filter.status, todayIso)
+      );
+    }
+  }
+
+  const mult = filter.dir === 'asc' ? 1 : -1;
+  if (filter.sort === 'rating') {
+    list.sort((a, b) => (a.rating - b.rating) * mult || a.title.localeCompare(b.title));
+  } else if (filter.sort === 'popular') {
+    list.sort(
+      (a, b) =>
+        (a.rating - b.rating) * mult ||
+        releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult ||
+        a.title.localeCompare(b.title)
+    );
+  } else {
+    list.sort(
+      (a, b) =>
+        releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult || a.title.localeCompare(b.title)
+    );
+  }
+
+  return list;
+}
+
 export function getLibraryItems(items: MediaItem[]): MediaItem[] {
   return items.filter((i) => isInLibrary(i) || Boolean(i.downloads));
 }

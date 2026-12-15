@@ -10,9 +10,15 @@ import { attachDownloads } from '../../utils/downloads';
 import {
   defaultDiscoverSortDir,
   DiscoverLibraryFilter,
+  extractTopGenres,
+  filterDiscoverInLibrary,
   filterDiscoverItems,
+  isInLibrary,
 } from '../../utils/mediaFilters';
+import { getPageSlice } from '../../utils/pagination';
 import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
+
+const DISCOVER_IN_LIBRARY_PAGE_SIZE = 60;
 
 interface DiscoverViewProps {
   query: DiscoverQuery;
@@ -83,8 +89,14 @@ export function DiscoverView({
 
   const isSearching = searchQuery.trim().length > 0;
   const supportsServerFilters = !isSearching && activeTab !== 'all';
+  const isInLibraryMode = libraryFilter === 'in-library';
 
   useEffect(() => {
+    if (isInLibraryMode) {
+      setLoading(false);
+      setLoadFailed(false);
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(
       () => {
@@ -98,6 +110,7 @@ export function DiscoverView({
             sort: supportsServerFilters ? sortMode : undefined,
             dir: supportsServerFilters ? sortDir : undefined,
             status: supportsServerFilters ? statusFilter : undefined,
+            library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
             page,
           })
           .then((res) => {
@@ -130,6 +143,8 @@ export function DiscoverView({
     sortMode,
     sortDir,
     statusFilter,
+    libraryFilter,
+    isInLibraryMode,
     page,
     supportsServerFilters,
     isSearching,
@@ -154,10 +169,58 @@ export function DiscoverView({
     return attachDownloads(found, downloads);
   }, [remoteItems, items, downloads]);
 
-  const visible = useMemo(
-    () => filterDiscoverItems(merged, libraryFilter),
-    [merged, libraryFilter]
+  const inLibraryMatched = useMemo(() => {
+    if (!isInLibraryMode) return [];
+    const matched = filterDiscoverInLibrary(items, {
+      tab: activeTab,
+      genre: selectedGenre,
+      status: statusFilter,
+      sort: sortMode,
+      dir: sortDir,
+      query: searchQuery,
+    });
+    return attachDownloads(matched, downloads);
+  }, [
+    isInLibraryMode,
+    items,
+    downloads,
+    activeTab,
+    selectedGenre,
+    statusFilter,
+    sortMode,
+    sortDir,
+    searchQuery,
+  ]);
+
+  const inLibraryGenres = useMemo(() => {
+    if (!isInLibraryMode || activeTab === 'all') return [];
+    const tabItems = items.filter((i) => isInLibrary(i) && i.category === activeTab);
+    return extractTopGenres(tabItems);
+  }, [isInLibraryMode, items, activeTab]);
+
+  const inLibraryPaged = useMemo(
+    () => getPageSlice(inLibraryMatched, page, DISCOVER_IN_LIBRARY_PAGE_SIZE),
+    [inLibraryMatched, page]
   );
+
+  useEffect(() => {
+    if (isInLibraryMode && page > inLibraryPaged.totalPages) {
+      onQueryChange({ ...query, page: inLibraryPaged.totalPages });
+    }
+  }, [isInLibraryMode, page, inLibraryPaged.totalPages, query, onQueryChange]);
+
+  const visible = useMemo(
+    () => (isInLibraryMode ? inLibraryPaged.items : filterDiscoverItems(merged, libraryFilter)),
+    [isInLibraryMode, inLibraryPaged.items, merged, libraryFilter]
+  );
+
+  const effectiveTotalPages = isInLibraryMode ? inLibraryPaged.totalPages : totalPages;
+  const effectivePage = isInLibraryMode ? inLibraryPaged.page : page;
+  const effectiveGenres = isInLibraryMode
+    ? availableGenres.length > 1
+      ? availableGenres
+      : inLibraryGenres
+    : availableGenres;
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage === page) return;
@@ -194,7 +257,7 @@ export function DiscoverView({
           ariaLabel="Filter by library status"
           value={libraryFilter}
           options={DISCOVER_LIBRARY_OPTIONS}
-          onChange={(library) => onQueryChange({ ...query, library })}
+          onChange={(library) => onQueryChange({ ...query, library, page: 1 })}
         />
       </div>
       <div className="relative w-full sm:w-56">
@@ -240,7 +303,7 @@ export function DiscoverView({
               page: 1,
             });
           }}
-          genres={supportsServerFilters ? availableGenres : undefined}
+          genres={supportsServerFilters ? effectiveGenres : undefined}
           selectedGenre={selectedGenre}
           onSelectGenre={(genre) => onQueryChange({ ...query, genre, page: 1 })}
           sortOptions={supportsServerFilters ? DISCOVER_SORT_OPTIONS : undefined}
@@ -287,27 +350,33 @@ export function DiscoverView({
               />
             ))}
           </div>
-          <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+          <Pagination
+            page={effectivePage}
+            totalPages={effectiveTotalPages}
+            onPageChange={handlePageChange}
+          />
         </>
-      ) : libraryFilter !== 'all' && merged.length > 0 ? (
+      ) : libraryFilter === 'not-in-library' && merged.length > 0 ? (
         <>
           <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
             <p className="text-sm font-medium text-zinc-200">
-              {libraryFilter === 'not-in-library'
-                ? 'Everything on this page is already in your library'
-                : 'Nothing on this page is in your library yet'}
+              Everything on this page is already in your library
             </p>
             <div className="mt-4">
               <button
                 type="button"
-                onClick={() => onQueryChange({ ...query, library: 'all' })}
+                onClick={() => onQueryChange({ ...query, library: 'all', page: 1 })}
                 className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
               >
                 Show All
               </button>
             </div>
           </div>
-          <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+          <Pagination
+            page={effectivePage}
+            totalPages={effectiveTotalPages}
+            onPageChange={handlePageChange}
+          />
         </>
       ) : (
         <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
