@@ -26,7 +26,7 @@ import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, useSyncplay } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem, RoomToJoin, UserAccount, WatchParty } from '../../types';
-import { loadChatPopups } from '../../utils/chatPopupSetting';
+import { loadChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import { ownRoomName } from '../../utils/watchParty';
@@ -364,16 +364,22 @@ export function WatchView({
     sync.connected &&
     (player.isFullscreen ? fsChatOpen : hasRightRail && (!hasEpisodes || railTab === 'syncplay'));
 
+  const popupModes = loadChatPopupModes();
   const chatPopups = useChatPopups(
     sync.messages,
     currentUser.displayName,
-    player.isFullscreen && sync.connected && !fsChatOpen && loadChatPopups()
+    sync.connected &&
+      shouldShowChatPopups(popupModes, {
+        isFullscreen: player.isFullscreen,
+        isCinema: effectiveTheaterMode,
+        fsChatOpen,
+      })
   );
 
   const mpvPopups = useChatPopups(
     sync.messages,
     currentUser.displayName,
-    inMpv && sync.connected && loadChatPopups()
+    inMpv && sync.connected && popupModes.fullscreen
   );
 
   useEffect(() => {
