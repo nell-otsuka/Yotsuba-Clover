@@ -87,7 +87,6 @@ export function UsersAdminSection({
                     name={acc.displayName}
                     avatarUrl={acc.avatarUrl}
                     size="md"
-                    useAccent={false}
                   />
                   <div>
                     <div className="flex items-center gap-2">
