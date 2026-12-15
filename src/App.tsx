@@ -611,6 +611,7 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
                 onDownload={(it) => void openReleases(it)}
+                onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
             ) : route.kind === 'downloads' && canViewAdmin ? (
               <DownloadsView
