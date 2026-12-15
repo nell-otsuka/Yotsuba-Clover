@@ -4,7 +4,6 @@ interface UserAvatarProps {
   name: string;
   avatarUrl?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-  useAccent?: boolean;
   className?: string;
 }
 
@@ -20,7 +19,6 @@ export function UserAvatar({
   name,
   avatarUrl,
   size = 'sm',
-  useAccent = true,
   className = '',
 }: UserAvatarProps) {
   const cls = SIZE_CLASSES[size];
@@ -40,9 +38,7 @@ export function UserAvatar({
 
   return (
     <div
-      className={`${cls} flex shrink-0 items-center justify-center font-bold ${
-        useAccent ? 'bg-accent text-accent-fg' : 'bg-white/15 text-white'
-      } ${className}`}
+      className={`${cls} bg-accent text-accent-fg flex shrink-0 items-center justify-center font-bold ${className}`}
     >
       {name[0]?.toUpperCase() || 'U'}
     </div>
