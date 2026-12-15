@@ -1,8 +1,14 @@
 import { CastMemberDto, CategoryTab } from '../types.js';
 import { mergeCast } from './castList.js';
+import {
+  DISCOVER_PAGE_SIZE,
+  DiscoverPaginator,
+  MAX_UPSTREAM_PAGES,
+  UpstreamPage,
+} from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
-const MAX_DISCOVER_PAGES = 500;
+const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
 export type DiscoverTab = 'all' | CategoryTab;
 export type DiscoverSortMode = 'popular' | 'rating' | 'newest';
@@ -322,11 +328,15 @@ function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
 
 export class SeerrClient {
   private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
+  private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
 
   constructor(
     private readonly baseUrl: string,
-    private readonly keyLoader: ServiceKeyLoader
-  ) {}
+    private readonly keyLoader: ServiceKeyLoader,
+    pageSize = DISCOVER_PAGE_SIZE
+  ) {
+    this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
+  }
 
   private headers() {
     const { seerr } = this.keyLoader.getKeys();
@@ -340,7 +350,7 @@ export class SeerrClient {
     endpoint: string,
     fallbackType: 'movie' | 'tv',
     page: number
-  ): Promise<{ items: DiscoverMediaDto[]; totalPages: number }> {
+  ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const res = await fetch(`${this.baseUrl}${endpoint}`, {
       headers: this.headers(),
       signal: AbortSignal.timeout(10_000),
@@ -351,13 +361,61 @@ export class SeerrClient {
       totalPages?: number;
       totalResults?: number;
     };
-    const items = (data.results || [])
+    const rawResults = data.results || [];
+    const items = rawResults
       .map((r) => mapSeerrItem(r, fallbackType))
       .filter((x): x is DiscoverMediaDto => Boolean(x && x.poster));
-    const rawTotal = Number(data.totalPages) || (items.length > 0 ? page : 1);
+    const rawTotal = Number(data.totalPages) || (rawResults.length > 0 ? page : 1);
     const totalPages =
       data.totalResults === 0 ? 1 : Math.min(MAX_DISCOVER_PAGES, Math.max(1, rawTotal));
-    return { items, totalPages };
+    return { items, totalPages, rawCount: rawResults.length };
+  }
+
+  private async fetchAnimeUpstreamPage(
+    upstreamPage: number,
+    tvGenres: number[],
+    movieGenres: number[],
+    wantTv: boolean,
+    wantMovie: boolean,
+    sort: DiscoverSortMode
+  ): Promise<UpstreamPage<DiscoverMediaDto>> {
+    const [tvSettled, movieSettled] = await Promise.allSettled([
+      wantTv
+        ? this.fetchPage(
+            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, 'ja'),
+            'tv',
+            upstreamPage
+          )
+        : Promise.resolve(null),
+      wantMovie
+        ? this.fetchPage(
+            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, 'ja'),
+            'movie',
+            upstreamPage
+          )
+        : Promise.resolve(null),
+    ]);
+
+    const tvOk = tvSettled.status === 'fulfilled' ? tvSettled.value : null;
+    const movieOk = movieSettled.status === 'fulfilled' ? movieSettled.value : null;
+
+    if (!tvOk && !movieOk) {
+      const err =
+        tvSettled.status === 'rejected'
+          ? tvSettled.reason
+          : movieSettled.status === 'rejected'
+          ? movieSettled.reason
+          : new Error('Failed to load anime titles');
+      throw err instanceof Error ? err : new Error(String(err));
+    }
+
+    const items = interleaveUnique(tvOk?.items ?? [], movieOk?.items ?? []);
+    const totalPages = Math.min(
+      MAX_DISCOVER_PAGES,
+      Math.max(1, tvOk?.totalPages ?? 0, movieOk?.totalPages ?? 0)
+    );
+    const rawCount = (tvOk?.rawCount ?? 0) + (movieOk?.rawCount ?? 0);
+    return { items, totalPages, rawCount };
   }
 
   async discover(
@@ -372,21 +430,24 @@ export class SeerrClient {
 
     if (tab === 'movies') {
       const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
-      const endpoint = buildDiscoverEndpoint(
-        'movie',
+      const packed = await this.paginator.getPage(
+        `movies:${genreName}:${sort}`,
         safePage,
-        genreId ? [genreId] : [],
-        sort
+        (u) =>
+          this.fetchPage(buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort), 'movie', u)
       );
-      const res = await this.fetchPage(endpoint, 'movie', safePage);
-      return { items: res.items, page: safePage, totalPages: res.totalPages, genres };
+      return { ...packed, genres };
     }
 
     if (tab === 'tv') {
       const genreId = genreName ? TV_DISCOVER_GENRES[genreName] : undefined;
-      const endpoint = buildDiscoverEndpoint('tv', safePage, genreId ? [genreId] : [], sort);
-      const res = await this.fetchPage(endpoint, 'tv', safePage);
-      return { items: res.items, page: safePage, totalPages: res.totalPages, genres };
+      const packed = await this.paginator.getPage(
+        `tv:${genreName}:${sort}`,
+        safePage,
+        (u) =>
+          this.fetchPage(buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort), 'tv', u)
+      );
+      return { ...packed, genres };
     }
 
     if (tab === 'anime') {
@@ -396,61 +457,28 @@ export class SeerrClient {
       const tvGenres = mapping?.tv ? [16, mapping.tv] : [16];
       const movieGenres = mapping?.movie ? [16, mapping.movie] : [16];
 
-      const tasks: [
-        Promise<{ items: DiscoverMediaDto[]; totalPages: number }> | null,
-        Promise<{ items: DiscoverMediaDto[]; totalPages: number }> | null,
-      ] = [
-        wantTv
-          ? this.fetchPage(
-              buildDiscoverEndpoint('tv', safePage, tvGenres, sort, 'ja'),
-              'tv',
-              safePage
-            )
-          : null,
-        wantMovie
-          ? this.fetchPage(
-              buildDiscoverEndpoint('movie', safePage, movieGenres, sort, 'ja'),
-              'movie',
-              safePage
-            )
-          : null,
-      ];
-
-      const [tvSettled, movieSettled] = await Promise.allSettled([
-        tasks[0] ?? Promise.resolve(null),
-        tasks[1] ?? Promise.resolve(null),
-      ]);
-
-      const tvOk = tvSettled.status === 'fulfilled' ? tvSettled.value : null;
-      const movieOk = movieSettled.status === 'fulfilled' ? movieSettled.value : null;
-
-      if (!tvOk && !movieOk) {
-        const err =
-          tvSettled.status === 'rejected'
-            ? tvSettled.reason
-            : movieSettled.status === 'rejected'
-            ? movieSettled.reason
-            : new Error('Failed to load anime titles');
-        throw err instanceof Error ? err : new Error(String(err));
-      }
-
-      const items = interleaveUnique(tvOk?.items ?? [], movieOk?.items ?? []);
-      const totalPages = Math.min(
-        MAX_DISCOVER_PAGES,
-        Math.max(1, tvOk?.totalPages ?? 0, movieOk?.totalPages ?? 0)
+      const packed = await this.paginator.getPage(
+        `anime:${genreName}:${sort}`,
+        safePage,
+        (u) => this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort)
       );
-      return { items, page: safePage, totalPages, genres };
+      return { ...packed, genres };
     }
 
-    const res = await this.fetchPage(`/api/v1/discover/trending?page=${safePage}`, 'movie', safePage);
-    return { items: res.items, page: safePage, totalPages: res.totalPages, genres: [] };
+    const packed = await this.paginator.getPage('trending', safePage, (u) =>
+      this.fetchPage(`/api/v1/discover/trending?page=${u}`, 'movie', u)
+    );
+    return { ...packed, genres: [] };
   }
 
   async search(query: string, page = 1): Promise<DiscoverPageDto> {
     const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
-    const q = encodeURIComponent(query.trim());
-    const res = await this.fetchPage(`/api/v1/search?query=${q}&page=${safePage}`, 'movie', safePage);
-    return { items: res.items, page: safePage, totalPages: res.totalPages, genres: [] };
+    const trimmed = query.trim();
+    const q = encodeURIComponent(trimmed);
+    const packed = await this.paginator.getPage(`search:${trimmed.toLowerCase()}`, safePage, (u) =>
+      this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u)
+    );
+    return { ...packed, genres: [] };
   }
 
   async getMediaDetail(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TmdbDetailDto | null> {
