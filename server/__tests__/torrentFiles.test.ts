@@ -77,4 +77,26 @@ describe('matchFiles', () => {
     expect(files.map((f) => f.index)).toEqual([1]);
     expect(subtitleIndexes).toEqual([2]);
   });
+
+  it('rejects files from a different-year reboot so wrong shows are not imported', async () => {
+    const info = createInfo({
+      title: 'The Twilight Zone',
+      year: 1959,
+      names: [{ title: 'The Twilight Zone', season: null }],
+      episodes: [
+        { id: 101, seasonNumber: 1, episodeNumber: 1, airDate: '1959-10-02', hasFile: false, episodeFileId: 0 },
+        { id: 102, seasonNumber: 1, episodeNumber: 2, airDate: '1959-10-09', hasFile: false, episodeFileId: 0 },
+      ],
+    });
+    const { files } = await match(
+      [
+        'The.Twilight.Zone.2019.S01/The.Twilight.Zone.2019.S01E01.The.Comedian.1080p.mkv',
+        'The.Twilight.Zone.2019.S01/The.Twilight.Zone.2019.S01E02.Nightmare.1080p.mkv',
+      ],
+      1,
+      { title: 'The Twilight Zone S01', seasons: [1], confirmed: true },
+      info
+    );
+    expect(files).toEqual([]);
+  });
 });
