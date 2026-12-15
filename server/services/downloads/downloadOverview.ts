@@ -382,7 +382,7 @@ function secondsSince(time: number): number {
 }
 
 function toMB(bytes: number): number {
-  return Number((bytes / MB).toFixed(1));
+  return Number((bytes / MB).toFixed(4));
 }
 
 function toGB(bytes: number): number {
