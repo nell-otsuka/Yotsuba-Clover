@@ -3,7 +3,7 @@ import { QbitFileDto } from '../qbitClient.js';
 import { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { formatGB } from './releaseRanking.js';
 import { findKnownTitles } from './releaseName.js';
-import { readContents, Release } from './releaseReader.js';
+import { hasMismatchedSeriesYear, readContents, Release } from './releaseReader.js';
 
 const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
 const SUBTITLE = /\.(?:ass|ssa|srt|sup|sub|idx|vtt)$/i;
@@ -96,6 +96,10 @@ export function readFileEpisodes(
   release: FileRequest['release']
 ): ArrEpisode[] {
   const name = stemOf(path);
+  if (parsed?.series && parsed.series.id !== info.arrId) return [];
+  if (hasMismatchedSeriesYear(name, info) || hasMismatchedSeriesYear(path.split('/')[0] ?? '', info)) {
+    return [];
+  }
   const namedSeason = release.confirmed && release.seasons.length === 1 ? release.seasons[0] : null;
   const folder = /(?:^|\/)(?:season|s)[ ._]*(\d{1,2})(?=[\s/._)([-]|$)[^/]*\//i.exec(path);
   const folderSeason = folder ? Number(folder[1]) : null;
