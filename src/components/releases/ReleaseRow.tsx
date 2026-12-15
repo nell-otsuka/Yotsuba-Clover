@@ -54,12 +54,6 @@ export function ReleaseRow({
           Best choice
         </div>
       )}
-      {note && (
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-amber-300">
-          <HardDrive className="h-3 w-3 shrink-0" />
-          {note}
-        </div>
-      )}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-xs">
@@ -76,6 +70,12 @@ export function ReleaseRow({
             </span>
             {release.seasons.length > 1 && (
               <span className="text-zinc-400">Downloads only Season {season}</span>
+            )}
+            {note && (
+              <span className="inline-flex items-center gap-1 text-amber-300">
+                <HardDrive className="h-3 w-3 shrink-0" />
+                {note}
+              </span>
             )}
             {listProblems(release).map((problem) => (
               <span key={problem} className="inline-flex items-center gap-1 text-amber-300">
