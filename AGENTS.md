@@ -39,6 +39,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 
 ## 3. Non-Negotiable Engineering & UI Rules
 - **Strict Separation of Concerns (SoC):** Views render UI only; keep network/business logic in `src/api/`, `src/hooks/`, `src/utils/`, and `server/services/`. No god components, god hooks, or dead code.
+- **Single Canonical Path (No Code Divergence):** When upgrading, fixing, or replacing a behavior, migrate every entry point and call site to the single canonical implementation and remove obsolete parallel paths. Never leave one screen calling an old path while another uses the new one.
 - **100% Open-Source Portability:** Never commit personal paths, local machine names, API keys, client IDs, `.env`, `server/data/`, or `CLAUDE.local.md`. All host configuration belongs in `.env` (documented in `.env.example`).
 - **UI & Aesthetic Discipline:**
   - Obsidian glass palette (`#08080b`, `.glass-panel`, `.glass-pill`, per-user `--accent` / `--accent-fg`).

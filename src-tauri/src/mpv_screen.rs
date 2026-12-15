@@ -176,6 +176,14 @@ fn start(program: &Path, url: &str, request: &OpenRequest) -> Result<Screen, Str
     }
 }
 
+fn mpv_start_option(start_sec: u32) -> String {
+    if start_sec > 0 {
+        format!("+{start_sec}")
+    } else {
+        "none".into()
+    }
+}
+
 /// Opens a video, in the window already open if there is one.
 #[tauri::command]
 pub async fn mpv_open(
@@ -187,8 +195,10 @@ pub async fn mpv_open(
     let page = window.url().map_err(|e| e.to_string())?;
     let url = stream_url(&page, &request.stream_path)?.to_string();
 
+    let start_option = mpv_start_option(request.start_sec);
     let replaced = screen.with(|open| {
         open.set("force-media-title", json!(request.title))?;
+        open.set("start", json!(start_option))?;
         open.request(json!(["loadfile", url, "replace"]))
             .map(drop)
     });
@@ -297,5 +307,11 @@ mod tests {
         let args = screen_args("http://media.test/stream", "pipe", &request(true));
         assert!(args.contains(&"--no-resume-playback".to_string()));
         assert!(args.contains(&"--save-position-on-quit=no".to_string()));
+    }
+
+    #[test]
+    fn formats_start_property_for_episode_replacement() {
+        assert_eq!(mpv_start_option(0), "none");
+        assert_eq!(mpv_start_option(3960), "+3960");
     }
 }

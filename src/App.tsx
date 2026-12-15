@@ -99,6 +99,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [roomToJoin, setRoomToJoin] = useState<RoomToJoin | null>(null);
   const clearRoomToJoin = useCallback(() => setRoomToJoin(null), []);
+  const [watchInMpv, setWatchInMpv] = useState(false);
   const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
 
   const system = useSystemState(notify, currentUser);
@@ -300,6 +301,10 @@ export default function App() {
     return () => window.cancelAnimationFrame(raf);
   }, [currentUser, route, readyForScroll, consumePendingScroll]);
 
+  useEffect(() => {
+    if (route.kind !== 'watch') setWatchInMpv(false);
+  }, [route.kind]);
+
   // Global keyboard shortcuts (Ctrl+K, Escape)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -359,11 +364,16 @@ export default function App() {
     pushRoute({ kind: 'title', itemId: item.id });
   };
 
-  const watchItem = (item: MediaItem, epNumber?: number, seasonNumber?: number) => {
-    if (external.players?.mpv && currentUser?.defaultPlayer === 'mpv') {
-      external.launchMpv(item, epNumber || item.resumeEpisode, seasonNumber || item.resumeSeason);
-      return;
-    }
+  const watchItem = (
+    item: MediaItem,
+    epNumber?: number,
+    seasonNumber?: number,
+    openInMpv = false
+  ) => {
+    if (openInMpv && !external.requireMpv()) return;
+    setWatchInMpv(
+      Boolean(external.players?.mpv && (openInMpv || currentUser?.defaultPlayer === 'mpv'))
+    );
     hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
     const isMovie = isMovieFormat(item.format);
@@ -383,6 +393,9 @@ export default function App() {
     hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
     setRoomToJoin({ name: party.name, server: party.server, itemId: item.id });
+    if (route.kind !== 'watch') {
+      setWatchInMpv(Boolean(external.players?.mpv && currentUser?.defaultPlayer === 'mpv'));
+    }
     const next = {
       kind: 'watch' as const,
       itemId: item.id,
@@ -535,6 +548,11 @@ export default function App() {
                 onSaveProgress={library.saveWatchProgress}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 hasExternalPlayers={Boolean(external.players)}
+                startInMpv={
+                  watchInMpv ||
+                  Boolean(external.players?.mpv && currentUser.defaultPlayer === 'mpv')
+                }
+                onRequireMpv={external.requireMpv}
                 onLaunchExternalMpv={external.launchMpv}
                 onFetchSubtitles={library.fetchSubtitles}
                 onReplaceSubtitles={library.replaceSubtitles}
@@ -556,7 +574,7 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchNow={watchItem}
                 hasExternalPlayers={Boolean(external.players)}
-                onPlayMpv={external.launchMpv}
+                onPlayMpv={(it, ep, season) => watchItem(it, ep, season, true)}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 onDeleteTitle={askDeleteTitle}

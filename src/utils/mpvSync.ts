@@ -41,3 +41,17 @@ export function readMpv(
         : undefined,
   };
 }
+
+/** Where MPV should start: the current playback position after seeking, else the saved resume point. */
+export function resolveMpvStartSec(
+  hasLocalProgress: boolean,
+  currentTime: number,
+  resumeSec: number
+): number {
+  return Math.max(0, hasLocalProgress ? currentTime : resumeSec);
+}
+
+/** True when the desktop binary predates the IPC screen commands (`<= v0.4.0`). */
+export function isLegacyMpvError(message: string): boolean {
+  return /mpv_open.*not found|command.*not found|unknown command/i.test(message);
+}
