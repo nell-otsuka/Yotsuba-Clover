@@ -1,3 +1,4 @@
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { MediaItem } from '../../types';
 
@@ -15,9 +16,10 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
       <button
         type="button"
         onClick={onOpenDetails}
+        aria-label={`Open ${item.title}`}
         className="w-20 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
       >
-        <img src={item.poster} alt={item.title} className="aspect-[2/3] w-full object-cover" />
+        <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </button>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">

@@ -1,4 +1,5 @@
 import { ArrowUpRight, Calendar } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem, ScheduleEvent } from '../../types';
 
 interface ComingSoonCardProps {
@@ -39,11 +40,7 @@ export function ComingSoonCard({
               onClick={() => target && onOpenItem(target)}
               className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
-              <img
-                src={ev.poster}
-                alt={ev.title}
-                className="h-12 w-9 shrink-0 rounded-md object-cover"
-              />
+              <MediaImage src={ev.poster} className="h-12 w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-zinc-100">{ev.title}</div>
                 <div className="truncate text-[11px] text-zinc-500">{ev.subtitle}</div>

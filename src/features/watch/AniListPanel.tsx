@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
 import { AniListMedia } from '../../api/anilistApi';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import {
   aniListDetails,
@@ -25,11 +26,7 @@ const PRIMARY =
 
 function Cover({ media, size }: { media?: AniListMedia; size: 'sm' | 'md' }) {
   const box = size === 'md' ? 'h-14 w-10' : 'h-10 w-7';
-  return media?.cover ? (
-    <img src={media.cover} alt="" className={`${box} shrink-0 rounded-md object-cover`} />
-  ) : (
-    <div className={`${box} shrink-0 rounded-md bg-white/[0.06]`} />
-  );
+  return <MediaImage src={media?.cover} className={`${box} shrink-0 rounded-md`} />;
 }
 
 /** A thin tab at the top edge of the player that grows into the AniList panel on hover. */

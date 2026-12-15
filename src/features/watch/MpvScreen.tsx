@@ -1,4 +1,5 @@
 import { MonitorPlay } from 'lucide-react';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { MpvScreenOptions, useMpvScreen } from '../../hooks/useMpvScreen';
 
 interface MpvScreenProps extends MpvScreenOptions {
@@ -12,7 +13,12 @@ export function MpvScreen({ image, onWatchHere, ...options }: MpvScreenProps) {
   useMpvScreen(options);
   return (
     <div className="relative flex h-full w-full items-center justify-center">
-      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />
+      <MediaImage
+        src={image}
+        skeleton={false}
+        className="absolute inset-0 h-full w-full bg-black"
+        imgClassName="h-full w-full object-cover opacity-20"
+      />
       <div className="relative flex flex-col items-center gap-3 px-4 text-center">
         <MonitorPlay className="h-9 w-9 text-zinc-300" />
         <p className="font-display text-base font-bold text-white">
