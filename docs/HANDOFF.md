@@ -1,12 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-14 | Latest change on `main`: PR #235 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `505/505` Vitest, `10/10` desktop (`cargo test`)
+> Updated: 2026-12-15 | Latest change on `main`: PR #236 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `505/505` Vitest, `10/10` desktop (`cargo test`)
 
 ## Current State
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
 - MPV is a screen for the player and watch parties (issue #230, PR #233): `src-tauri/src/mpv_screen.rs` controls it over IPC, `src/hooks/useMpvScreen.ts` keeps it matching the player. It needs a desktop release newer than `v0.4.0`; older apps fall back to a plain MPV launch (not tested). Open in MPV on the title page is still a plain launch.
 - New messages show over the video in web fullscreen and in MPV (issue #231), with a switch in Settings > Syncplay.
+- Every member reads the same status lines, their own included (issue #234, `playerAction` in `syncSession.ts`). In the room, other people's initials use the viewer's accent colour (PR #236); the admin user list in Settings still draws them grey.
 - Open in Syncplay is removed (issue #232). A Syncplay program joining a room no longer restarts it (issue #228).
 - Watch party sync was rebuilt on the official Syncplay client rules (issue #213, PR #218):
   - `server/services/syncplay/syncClient.ts` holds the rules: the room follows the slowest person, whoever is ahead slows to 0.95x after 1.5 s and jumps back after 4 s, nobody speeds up.
@@ -172,4 +173,4 @@
 - The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
 - Install desktop `v0.4.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
-- Open Syncplay from the desktop app against a real room. MPV launch was checked in the real Windows app with a mock Jellyfin. The launch from the desktop app is covered by argument tests only.
+- The MPV screen was checked in the real Windows desktop app against a mock Jellyfin and a scripted second member. Plain Open in MPV from an older desktop app is covered by argument tests only.
