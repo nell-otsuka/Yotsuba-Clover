@@ -1,5 +1,4 @@
-import { useId, useState } from 'react';
-import { AlertTriangle, ChevronDown } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { Download } from '../../types';
 import {
   describeNumbers,
@@ -22,13 +21,12 @@ interface DownloadCardProps {
 }
 
 export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
   const { season, episodes, release, releaseCount } = download;
   const progressPct = getProgress(download);
   const isProblem = needsAttention(download);
   const running = isRunning(download);
   const numbers = running ? describeNumbers(download) : '';
+  const hasEpisodeProgress = running && episodes.some((e) => e.progressPct !== undefined);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part = [
     season !== null && `Season ${season}`,
@@ -77,6 +75,15 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
               </button>
             )}
             {part && <div className="truncate text-xs text-zinc-400">{part}</div>}
+            {release && (
+              <p
+                title={release.title}
+                className="mt-0.5 truncate font-mono text-[11px] text-zinc-400"
+              >
+                {release.title}
+                {releaseCount > 1 && ` + ${releaseCount - 1} more`}
+              </p>
+            )}
             <div
               role="status"
               className={`mt-1 flex items-center gap-2 text-sm font-semibold ${
@@ -126,34 +133,13 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
         {mainButton('mt-3 inline-flex w-full sm:hidden')}
 
-        {(numbers || release) && (
-          <div className="mt-2 flex items-start justify-between gap-3 text-[11px]">
-            <span className="tabular-nums text-zinc-400">{numbers}</span>
-            {release && (
-              <button
-                aria-expanded={expanded}
-                aria-controls={detailsId}
-                onClick={() => setExpanded((v) => !v)}
-                className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-400 transition-colors hover:text-white"
-              >
-                Details
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                    expanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            )}
-          </div>
+        {numbers && (
+          <div className="mt-2 text-[11px] tabular-nums text-zinc-400">{numbers}</div>
         )}
 
-        {expanded && release && (
-          <div id={detailsId} className="mt-2.5 flex flex-col gap-3 border-t border-white/[0.07] pt-3">
-            <p className="break-all font-mono text-[11px] text-zinc-400">
-              {release.title}
-              {releaseCount > 1 && ` + ${releaseCount - 1} more`}
-            </p>
-            {running && <EpisodeProgressList episodes={episodes} />}
+        {hasEpisodeProgress && (
+          <div className="mt-3 border-t border-white/[0.07] pt-3">
+            <EpisodeProgressList episodes={episodes} />
           </div>
         )}
       </div>
