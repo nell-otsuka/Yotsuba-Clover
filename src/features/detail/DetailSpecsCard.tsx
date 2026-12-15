@@ -35,58 +35,50 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
         <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </div>
 
-      <div className="glass-panel flex flex-col gap-2 rounded-xl p-3 text-xs">
-        <div className="flex items-center justify-between text-zinc-400">
-          <span>Format</span>
-          <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
-            {isMovie ? <Film className="h-3 w-3" /> : <Tv2 className="h-3 w-3" />}
-            {formatReadableType(item.format)}
-          </span>
-        </div>
+      <div className="glass-panel grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl p-3 text-xs">
+        <span className="text-zinc-400">Format</span>
+        <span className="inline-flex items-center justify-end gap-1 font-medium text-zinc-200">
+          {isMovie ? <Film className="h-3 w-3 shrink-0" /> : <Tv2 className="h-3 w-3 shrink-0" />}
+          {formatReadableType(item.format)}
+        </span>
         {seasonGroups.length > 0 && (
-          <div className="flex items-center justify-between text-zinc-400">
-            <span>Seasons</span>
-            <span className="font-medium text-zinc-200">
+          <>
+            <span className="text-zinc-400">Seasons</span>
+            <span className="text-right font-medium text-zinc-200">
               {seasonGroups.filter((g) => g.downloadedCount > 0).length} / {seasonGroups.length}{' '}
               installed
             </span>
-          </div>
+          </>
         )}
-        <div className="flex items-center justify-between text-zinc-400">
-          <span>Status</span>
-          <span className="font-medium text-zinc-200">{item.releaseStatus}</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2 text-zinc-400">
-            <span className="shrink-0">Studio</span>
-            {extraStudios > 0 ? (
-              <span className="flex min-w-0 items-center justify-end font-medium text-zinc-200">
-                <span className="truncate">{primaryStudio}</span>
-                <span className="shrink-0 text-zinc-400">,</span>
-                <button
-                  type="button"
-                  aria-expanded={studiosOpen}
-                  onClick={() => setStudiosOpen((v) => !v)}
-                  className="ml-1 shrink-0 text-zinc-400 transition-colors hover:text-white"
-                >
-                  +{extraStudios}
-                </button>
-              </span>
-            ) : (
-              <span className="max-w-[130px] truncate font-medium text-zinc-200">
-                {primaryStudio}
-              </span>
-            )}
+        <span className="text-zinc-400">Status</span>
+        <span className="text-right font-medium text-zinc-200">{item.releaseStatus}</span>
+        <span className="text-zinc-400">Studio</span>
+        {extraStudios > 0 ? (
+          <div className="flex min-w-0 flex-col items-end gap-1 text-right font-medium text-zinc-200">
+            <span className="flex max-w-full items-center justify-end">
+              <span className="truncate">{primaryStudio}</span>
+              <span className="shrink-0 text-zinc-400">,</span>
+              <button
+                type="button"
+                aria-expanded={studiosOpen}
+                onClick={() => setStudiosOpen((v) => !v)}
+                className="ml-1 shrink-0 text-zinc-400 transition-colors hover:text-white"
+              >
+                +{extraStudios}
+              </button>
+            </span>
+            {studiosOpen && <span>{studios.join(', ')}</span>}
           </div>
-          {studiosOpen && extraStudios > 0 && (
-            <p className="text-[11px] leading-relaxed text-zinc-300">{studios.join(', ')}</p>
-          )}
-        </div>
+        ) : (
+          <span className="truncate text-right font-medium text-zinc-200">{primaryStudio}</span>
+        )}
         {canViewAdmin && isReady && item.sizeGB != null && item.sizeGB > 0 && (
-          <div className="flex items-center justify-between text-zinc-400">
-            <span>Storage</span>
-            <span className="font-medium text-zinc-200">{item.sizeGB.toFixed(1)} GB</span>
-          </div>
+          <>
+            <span className="text-zinc-400">Storage</span>
+            <span className="text-right font-medium text-zinc-200">
+              {item.sizeGB.toFixed(1)} GB
+            </span>
+          </>
         )}
       </div>
     </div>
