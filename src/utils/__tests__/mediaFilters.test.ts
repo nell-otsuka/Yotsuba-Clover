@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractTopGenres,
   filterAndSortLibrary,
+  filterDiscoverInLibrary,
   filterDiscoverItems,
   getComingSoon,
   getContinueWatching,
@@ -27,6 +28,58 @@ describe('media filtering utilities', () => {
     expect(filterDiscoverItems(all, 'all')).toEqual(all);
     expect(filterDiscoverItems(all, 'not-in-library')).toEqual([unknown, downloading]);
     expect(filterDiscoverItems(all, 'in-library')).toEqual([saved, installed]);
+  });
+
+  it('filters and sorts Discover In library mode across tab, genre, status, and search query', () => {
+    const upcomingMovie = createItem({
+      tmdbId: 31,
+      category: 'movies',
+      format: 'movie',
+      title: 'The Hunt for Gollum',
+      year: '2027',
+      releaseDate: '2027-12-15',
+      releaseStatus: 'Upcoming',
+      genres: ['Fantasy', 'Adventure'],
+      rating: 0,
+      libraryStatus: 'saved',
+    });
+    const releasedAnime = createItem({
+      tmdbId: 32,
+      category: 'anime',
+      format: 'anime-series',
+      title: 'Apothecary Diaries',
+      year: '2023',
+      releaseDate: '2023-10-22',
+      releaseStatus: 'Releasing',
+      genres: ['Drama', 'Mystery'],
+      rating: 8.7,
+      libraryStatus: 'ready',
+    });
+    const library = [upcomingMovie, releasedAnime, unknown];
+
+    expect(
+      filterDiscoverInLibrary(
+        library,
+        { tab: 'all', genre: 'All', status: 'all', sort: 'rating', dir: 'desc', query: '' },
+        '2026-12-15'
+      )
+    ).toEqual([releasedAnime, upcomingMovie]);
+
+    expect(
+      filterDiscoverInLibrary(
+        library,
+        { tab: 'movies', genre: 'Fantasy', status: 'upcoming', sort: 'newest', dir: 'asc', query: '' },
+        '2026-12-15'
+      )
+    ).toEqual([upcomingMovie]);
+
+    expect(
+      filterDiscoverInLibrary(
+        library,
+        { tab: 'all', genre: 'All', status: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
+        '2026-12-15'
+      )
+    ).toEqual([upcomingMovie]);
   });
 
   it('filters by Installed and Not Installed', () => {

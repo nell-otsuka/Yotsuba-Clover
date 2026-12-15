@@ -145,7 +145,10 @@ export function createApp(config: ServerConfig) {
   );
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, requireAuth }));
-  app.use('/api/discover', createDiscoverRoutes({ seerr, requireAdminOrMod }));
+  app.use(
+    '/api/discover',
+    createDiscoverRoutes({ seerr, jellyfin, catalog, requireAdminOrMod })
+  );
   app.use(
     '/api/downloads',
     createDownloadsRoutes({

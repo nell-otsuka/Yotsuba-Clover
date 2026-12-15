@@ -20,6 +20,7 @@ export interface DiscoverOptions {
   sort?: DiscoverSortMode;
   dir?: SortDirection;
   status?: DiscoverStatusFilter;
+  exclude?: (item: DiscoverMediaDto) => boolean;
 }
 
 export function defaultDiscoverSortDir(
@@ -534,6 +535,7 @@ export class SeerrClient {
     const genres = getDiscoverGenres(tab);
     const statusHint =
       status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
+    const exclude = options.exclude;
 
     if (tab === 'movies') {
       const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
@@ -546,7 +548,8 @@ export class SeerrClient {
             'movie',
             u,
             status === 'finished' ? 'Released' : undefined
-          )
+          ),
+        exclude
       );
       return { ...packed, genres };
     }
@@ -562,7 +565,8 @@ export class SeerrClient {
             'tv',
             u,
             statusHint
-          )
+          ),
+        exclude
       );
       return { ...packed, genres };
     }
@@ -578,23 +582,43 @@ export class SeerrClient {
         `anime:${genreName}:${sort}:${dir}:${status}`,
         safePage,
         (u) =>
-          this.fetchAnimeUpstreamPage(u, tvGenres, movieGenres, wantTv, wantMovie, sort, dir, status)
+          this.fetchAnimeUpstreamPage(
+            u,
+            tvGenres,
+            movieGenres,
+            wantTv,
+            wantMovie,
+            sort,
+            dir,
+            status
+          ),
+        exclude
       );
       return { ...packed, genres };
     }
 
-    const packed = await this.paginator.getPage('trending', safePage, (u) =>
-      this.fetchPage(`/api/v1/discover/trending?page=${u}`, 'movie', u)
+    const packed = await this.paginator.getPage(
+      'trending',
+      safePage,
+      (u) => this.fetchPage(`/api/v1/discover/trending?page=${u}`, 'movie', u),
+      exclude
     );
     return { ...packed, genres: [] };
   }
 
-  async search(query: string, page = 1): Promise<DiscoverPageDto> {
+  async search(
+    query: string,
+    page = 1,
+    exclude?: (item: DiscoverMediaDto) => boolean
+  ): Promise<DiscoverPageDto> {
     const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
     const trimmed = query.trim();
     const q = encodeURIComponent(trimmed);
-    const packed = await this.paginator.getPage(`search:${trimmed.toLowerCase()}`, safePage, (u) =>
-      this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u)
+    const packed = await this.paginator.getPage(
+      `search:${trimmed.toLowerCase()}`,
+      safePage,
+      (u) => this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u),
+      exclude
     );
     return { ...packed, genres: [] };
   }
