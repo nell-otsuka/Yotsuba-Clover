@@ -224,10 +224,6 @@ export function createAniListRoutes({
     }
   });
 
-  router.get('/matches', requireAuth, (req: AuthenticatedRequest, res) => {
-    res.json({ matches: profiles.getAniListMatches(req.session!.userId) });
-  });
-
   router.delete('/matches/:key', requireAuth, (req: AuthenticatedRequest, res) => {
     const key = String(req.params.key);
     if (!MATCH_KEY.test(key)) {
