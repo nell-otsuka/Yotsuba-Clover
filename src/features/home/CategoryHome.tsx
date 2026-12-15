@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SortDirection } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
+  defaultCollectionSortDir,
   extractTopGenres,
   filterAndSortLibrary,
   getComingSoon,
@@ -56,7 +58,7 @@ export function CategoryHome({
 }: CategoryHomeProps) {
   const [heroIndex, setHeroIndex] = useState(0);
   const gridTopRef = useRef<HTMLDivElement>(null);
-  const { status: statusFilter, genre: selectedGenre, sort: sortMode } = query;
+  const { status: statusFilter, genre: selectedGenre, sort: sortMode, dir: sortDir } = query;
 
   useEffect(() => {
     setHeroIndex(0);
@@ -65,14 +67,16 @@ export function CategoryHome({
   const setStatusFilter = (status: LibraryStatusFilter) =>
     onQueryChange({ ...query, status, page: 1 });
   const setSelectedGenre = (genre: string) => onQueryChange({ ...query, genre, page: 1 });
-  const setSortMode = (sort: LibrarySortMode) => onQueryChange({ ...query, sort, page: 1 });
+  const setSortMode = (sort: LibrarySortMode) =>
+    onQueryChange({ ...query, sort, dir: defaultCollectionSortDir(sort), page: 1 });
+  const setSortDir = (dir: SortDirection) => onQueryChange({ ...query, dir, page: 1 });
 
   const libraryItems = useMemo(() => getLibraryItems(items), [items]);
   const heroSlides = useMemo(() => getHeroSlides(libraryItems, items), [libraryItems, items]);
   const genres = useMemo(() => extractTopGenres(libraryItems), [libraryItems]);
   const filteredItems = useMemo(
-    () => filterAndSortLibrary(libraryItems, statusFilter, selectedGenre, sortMode),
-    [libraryItems, statusFilter, selectedGenre, sortMode]
+    () => filterAndSortLibrary(libraryItems, statusFilter, selectedGenre, sortMode, sortDir),
+    [libraryItems, statusFilter, selectedGenre, sortMode, sortDir]
   );
   const paged = useMemo(
     () => getPageSlice(filteredItems, query.page, COLLECTION_PAGE_SIZE),
@@ -153,13 +157,15 @@ export function CategoryHome({
               selectedGenre={selectedGenre}
               onSelectGenre={setSelectedGenre}
               sortOptions={[
-                { value: 'recent', label: 'Default' },
-                { value: 'rating', label: 'Top Rated' },
-                { value: 'year', label: 'Newest Year' },
-                { value: 'title', label: 'A - Z' },
+                { value: 'added', label: 'Date Added' },
+                { value: 'rating', label: 'Rating' },
+                { value: 'year', label: 'Release Date' },
+                { value: 'title', label: 'Title' },
               ]}
               sortValue={sortMode}
               onSelectSort={setSortMode}
+              sortDir={sortDir}
+              onSelectSortDir={setSortDir}
               sortAriaLabel="Sort library"
             />
           )}
@@ -206,7 +212,9 @@ export function CategoryHome({
               <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
               <div className="mt-4">
                 <button
-                  onClick={() => onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode })}
+                  onClick={() =>
+                    onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode, dir: sortDir })
+                  }
                   className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
                 >
                   Reset Filters

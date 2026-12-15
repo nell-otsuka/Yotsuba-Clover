@@ -7,7 +7,11 @@ import { PosterCard } from '../../components/ui/PosterCard';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
 import { attachDownloads } from '../../utils/downloads';
-import { DiscoverLibraryFilter, filterDiscoverItems } from '../../utils/mediaFilters';
+import {
+  defaultDiscoverSortDir,
+  DiscoverLibraryFilter,
+  filterDiscoverItems,
+} from '../../utils/mediaFilters';
 import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
 
 interface DiscoverViewProps {
@@ -30,9 +34,9 @@ const DISCOVER_TABS: { id: DiscoverTab; label: string }[] = [
 ];
 
 const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
-  { value: 'newest', label: 'Newest' },
-  { value: 'popular', label: 'Most Popular' },
-  { value: 'rating', label: 'Top Rated' },
+  { value: 'newest', label: 'Release Date' },
+  { value: 'popular', label: 'Popularity' },
+  { value: 'rating', label: 'Rating' },
 ];
 
 const DISCOVER_STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
@@ -63,6 +67,7 @@ export function DiscoverView({
     tab: activeTab,
     genre: selectedGenre,
     sort: sortMode,
+    dir: sortDir,
     status: statusFilter,
     q: searchQuery,
     library: libraryFilter,
@@ -91,6 +96,7 @@ export function DiscoverView({
             query: searchQuery,
             genre: supportsServerFilters ? selectedGenre : undefined,
             sort: supportsServerFilters ? sortMode : undefined,
+            dir: supportsServerFilters ? sortDir : undefined,
             status: supportsServerFilters ? statusFilter : undefined,
             page,
           })
@@ -122,6 +128,7 @@ export function DiscoverView({
     searchQuery,
     selectedGenre,
     sortMode,
+    sortDir,
     statusFilter,
     page,
     supportsServerFilters,
@@ -170,7 +177,14 @@ export function DiscoverView({
             ariaLabel="Filter by release status"
             value={statusFilter}
             options={DISCOVER_STATUS_OPTIONS}
-            onChange={(status) => onQueryChange({ ...query, status, page: 1 })}
+            onChange={(status) =>
+              onQueryChange({
+                ...query,
+                status,
+                dir: defaultDiscoverSortDir(sortMode, status),
+                page: 1,
+              })
+            }
           />
         </div>
       )}
@@ -213,23 +227,29 @@ export function DiscoverView({
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
           tabs={DISCOVER_TABS}
           activeTab={activeTab}
-          onSelectTab={(nextTab) =>
+          onSelectTab={(nextTab) => {
+            const nextSort = nextTab === 'all' ? 'newest' : sortMode;
             onQueryChange({
               ...query,
               tab: nextTab,
               genre: 'All',
-              sort: nextTab === 'all' ? 'newest' : sortMode,
+              sort: nextSort,
+              dir: defaultDiscoverSortDir(nextSort, 'all'),
               status: 'all',
               q: '',
               page: 1,
-            })
-          }
+            });
+          }}
           genres={supportsServerFilters ? availableGenres : undefined}
           selectedGenre={selectedGenre}
           onSelectGenre={(genre) => onQueryChange({ ...query, genre, page: 1 })}
           sortOptions={supportsServerFilters ? DISCOVER_SORT_OPTIONS : undefined}
           sortValue={sortMode}
-          onSelectSort={(sort) => onQueryChange({ ...query, sort, page: 1 })}
+          onSelectSort={(sort) =>
+            onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, statusFilter), page: 1 })
+          }
+          sortDir={supportsServerFilters ? sortDir : undefined}
+          onSelectSortDir={(dir) => onQueryChange({ ...query, dir, page: 1 })}
           sortAriaLabel="Sort discover results"
           trailing={trailingControls}
         />
@@ -297,6 +317,7 @@ export function DiscoverView({
           {(isSearching ||
             selectedGenre !== 'All' ||
             sortMode !== 'newest' ||
+            sortDir !== defaultDiscoverSortDir(sortMode, statusFilter) ||
             statusFilter !== 'all' ||
             libraryFilter !== 'all') && (
             <div className="mt-4">
@@ -307,6 +328,7 @@ export function DiscoverView({
                     ...query,
                     genre: 'All',
                     sort: 'newest',
+                    dir: 'desc',
                     status: 'all',
                     q: '',
                     library: 'all',
