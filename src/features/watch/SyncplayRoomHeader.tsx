@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
-import { Check, Hourglass, LogOut } from 'lucide-react';
+import { Check, ExternalLink, Hourglass, LogOut } from 'lucide-react';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import { UserAccount } from '../../types';
+import { openSyncplayPopoutWindow } from '../../utils/syncplayPopout';
 import { SyncplayPeople } from './SyncplayPeople';
 
 interface SyncplayRoomHeaderProps {
@@ -11,13 +12,14 @@ interface SyncplayRoomHeaderProps {
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   currentFileName: string;
+  showPopout?: boolean;
   onToggleReady: () => void;
   onLeave: () => void;
   /** Shown after Leave, such as a close button. */
   trailing?: ReactNode;
 }
 
-/** The room, the Ready and Leave buttons, and everyone in it, above the chat. */
+/** The room, the Ready, Pop out, and Leave buttons, and everyone in it, above the chat. */
 export function SyncplayRoomHeader({
   currentUser,
   roomName,
@@ -25,6 +27,7 @@ export function SyncplayRoomHeader({
   isReady,
   peers,
   currentFileName,
+  showPopout = true,
   onToggleReady,
   onLeave,
   trailing,
@@ -59,6 +62,17 @@ export function SyncplayRoomHeader({
           >
             {isReady ? <Check className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />}
           </button>
+          {showPopout && (
+            <button
+              type="button"
+              onClick={openSyncplayPopoutWindow}
+              title="Pop out chat"
+              aria-label="Pop out chat"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onLeave}
