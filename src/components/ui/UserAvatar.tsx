@@ -1,8 +1,11 @@
 import { useState } from 'react';
+import { chatColorForeground } from '../../utils/chatColor';
 
 interface UserAvatarProps {
   name: string;
   avatarUrl?: string;
+  /** Optional custom background hex color for the fallback initial (used in chat). */
+  color?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
@@ -18,6 +21,7 @@ const SIZE_CLASSES: Record<NonNullable<UserAvatarProps['size']>, string> = {
 export function UserAvatar({
   name,
   avatarUrl,
+  color,
   size = 'sm',
   className = '',
 }: UserAvatarProps) {
@@ -38,7 +42,8 @@ export function UserAvatar({
 
   return (
     <div
-      className={`${cls} bg-accent text-accent-fg flex shrink-0 items-center justify-center font-bold ${className}`}
+      style={color ? { backgroundColor: color, color: chatColorForeground(color) } : undefined}
+      className={`${cls} ${color ? '' : 'bg-accent text-accent-fg'} flex shrink-0 items-center justify-center font-bold ${className}`}
     >
       {name[0]?.toUpperCase() || 'U'}
     </div>

@@ -17,6 +17,7 @@ interface TopBarProps {
   inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
+  onChangeChatColor?: (chatColor: string) => void;
 }
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -42,6 +43,7 @@ export function TopBar({
   inPlayer,
   onJoinParty,
   onJoinExternalRoom,
+  onChangeChatColor,
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
@@ -86,6 +88,7 @@ export function TopBar({
             inPlayer={inPlayer}
             onJoin={onJoinParty}
             onJoinExternal={onJoinExternalRoom}
+            onChangeChatColor={onChangeChatColor}
           />
         )}
       </div>

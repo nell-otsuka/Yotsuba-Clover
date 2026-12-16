@@ -141,11 +141,13 @@ export function SyncplayPopoutView() {
       />
       <SyncplayChat
         messages={state.messages}
+        currentUser={state.currentUser}
         unreadDividerMessageId={unreadDividerId}
         onSendMessage={(text) => {
           setUnreadDividerId(null);
           post({ type: 'send', text });
         }}
+        onChangeChatColor={(chatColor) => post({ type: 'set-chat-color', chatColor })}
         autoFocusInput
       />
     </div>

@@ -29,6 +29,7 @@ const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
   'syncplayEnabled',
   'syncplayServer',
   'syncplayAutoReady',
+  'chatColor',
   'anilistConnected',
   'anilistUsername',
   'anilistAutoSync',

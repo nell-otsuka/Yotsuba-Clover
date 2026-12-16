@@ -12,7 +12,7 @@ export interface SyncplayPopoutState {
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
   lastSeenMessageId: number | null;
-  currentUser: Pick<UserAccount, 'id' | 'displayName' | 'avatarUrl' | 'accent'> | null;
+  currentUser: Pick<UserAccount, 'id' | 'displayName' | 'avatarUrl' | 'accent' | 'chatColor'> | null;
   accent: UserAccount['accent'];
 }
 
@@ -21,6 +21,7 @@ export type SyncplayPopoutMessage =
   | { type: 'request-state' }
   | { type: 'send'; text: string }
   | { type: 'mark-seen'; messageId: number }
+  | { type: 'set-chat-color'; chatColor: string }
   | { type: 'toggle-ready' }
   | { type: 'leave' };
 

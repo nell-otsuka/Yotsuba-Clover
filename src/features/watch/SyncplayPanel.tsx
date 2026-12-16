@@ -18,6 +18,7 @@ interface SyncplayPanelProps {
   onLeave: () => void;
   onToggleReady: () => void;
   onSendMessage: (text: string) => void;
+  onChangeChatColor?: (chatColor: string) => void;
 }
 
 export function SyncplayPanel({
@@ -34,6 +35,7 @@ export function SyncplayPanel({
   onLeave,
   onToggleReady,
   onSendMessage,
+  onChangeChatColor,
 }: SyncplayPanelProps) {
   if (!connected && connecting) {
     return (
@@ -71,8 +73,10 @@ export function SyncplayPanel({
 
       <SyncplayChat
         messages={messages}
+        currentUser={currentUser}
         unreadDividerMessageId={unreadDividerMessageId}
         onSendMessage={onSendMessage}
+        onChangeChatColor={onChangeChatColor}
       />
     </div>
   );
