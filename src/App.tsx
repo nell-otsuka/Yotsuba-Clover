@@ -121,6 +121,7 @@ export default function App() {
     isReady: false,
     peers: [],
     messages: [],
+    lastSeenMessageId: null,
     currentUser: null,
     accent: 'crimson',
   });
@@ -131,6 +132,7 @@ export default function App() {
     isReady: sync.isReady,
     peers: sync.peers,
     messages: sync.messages,
+    lastSeenMessageId: sync.lastSeenMessageId,
     currentUser: currentUser
       ? {
           id: currentUser.id,
@@ -144,11 +146,13 @@ export default function App() {
   const popoutChannelRef = useRef<BroadcastChannel | null>(null);
   const syncActionsRef = useRef({
     sendMessage: sync.sendMessage,
+    markMessagesSeen: sync.markMessagesSeen,
     toggleReady: sync.toggleReady,
     leave: sync.leave,
   });
   syncActionsRef.current = {
     sendMessage: sync.sendMessage,
+    markMessagesSeen: sync.markMessagesSeen,
     toggleReady: sync.toggleReady,
     leave: sync.leave,
   };
@@ -164,6 +168,8 @@ export default function App() {
         channel.postMessage({ type: 'state', state: popoutStateRef.current } satisfies SyncplayPopoutMessage);
       } else if (msg.type === 'send') {
         syncActionsRef.current.sendMessage(msg.text);
+      } else if (msg.type === 'mark-seen') {
+        syncActionsRef.current.markMessagesSeen(msg.messageId);
       } else if (msg.type === 'toggle-ready') {
         syncActionsRef.current.toggleReady();
       } else if (msg.type === 'leave') {
@@ -188,6 +194,7 @@ export default function App() {
     sync.isReady,
     sync.peers,
     sync.messages,
+    sync.lastSeenMessageId,
     currentUser,
   ]);
 

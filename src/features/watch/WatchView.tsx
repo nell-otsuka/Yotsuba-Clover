@@ -30,7 +30,7 @@ import { loadChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupS
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
-import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
+import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 import { MIN_RESUME_SEC, segmentToSkip, SkipKind } from '../../utils/skipSegments';
@@ -135,7 +135,8 @@ export function WatchView({
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
   const mpvPositionRef = useRef<(() => number) | null>(null);
-  const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
+  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
+  const wasChatVisibleRef = useRef(false);
 
   const playerRef = useRef<HTMLDivElement>(null);
   const externalMenuRef = useRef<HTMLDivElement>(null);
@@ -392,17 +393,39 @@ export function WatchView({
     popupModes.maxMessages
   );
 
+  const {
+    messages: syncMessages,
+    lastSeenMessageId: syncLastSeenMessageId,
+    markMessagesSeen,
+  } = sync;
+
   useEffect(() => {
-    if (!isChatVisible) return;
-    const latestId = getLatestIncomingMessageId(sync.messages, currentUser.displayName);
-    if (latestId !== null) setLastSeenMsgId(latestId);
-  }, [isChatVisible, sync.messages, currentUser.displayName]);
+    if (!isChatVisible) {
+      wasChatVisibleRef.current = false;
+      setUnreadDividerId(null);
+      return;
+    }
+    if (!wasChatVisibleRef.current) {
+      wasChatVisibleRef.current = true;
+      setUnreadDividerId(
+        getFirstUnreadIncomingMessageId(
+          syncMessages,
+          currentUser.displayName,
+          syncLastSeenMessageId
+        )
+      );
+    }
+    markMessagesSeen();
+  }, [
+    isChatVisible,
+    syncMessages,
+    syncLastSeenMessageId,
+    markMessagesSeen,
+    currentUser.displayName,
+  ]);
 
   const hasUnreadChat =
-    currentUser.syncplayEnabled &&
-    sync.connected &&
-    !isChatVisible &&
-    hasUnreadIncomingMessages(sync.messages, currentUser.displayName, lastSeenMsgId);
+    currentUser.syncplayEnabled && sync.connected && !isChatVisible && sync.hasUnreadMessages;
 
   const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
   const isAnimeMovie = item.format === 'anime-movie';
@@ -1051,7 +1074,11 @@ export function WatchView({
                 />
                 <SyncplayChat
                   messages={sync.messages}
-                  onSendMessage={sync.sendMessage}
+                  unreadDividerMessageId={unreadDividerId}
+                  onSendMessage={(text) => {
+                    setUnreadDividerId(null);
+                    sync.sendMessage(text);
+                  }}
                   autoFocusInput
                 />
               </aside>
@@ -1081,6 +1108,8 @@ export function WatchView({
             onOpenReleases={onOpenReleases}
             sync={sync}
             syncFileName={syncFileName}
+            unreadDividerMessageId={unreadDividerId}
+            onClearUnreadDivider={() => setUnreadDividerId(null)}
           />
         )}
       </div>
