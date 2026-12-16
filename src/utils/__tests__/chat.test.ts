@@ -39,18 +39,19 @@ describe('popupMessages', () => {
     system,
   });
 
-  it("shows others' new messages until they fade, three at most", () => {
+  it('shows new chat messages including own messages until they fade, respecting limit', () => {
     const messages = [
       msg(1, 'Peri', 900),
       msg(2, 'Peri', 2000),
-      msg(3, 'me', 2100),
+      msg(3, 'Me', 2100),
       msg(4, 'System', 2200, true),
       msg(5, 'Peri', 2300),
       msg(6, 'Sam', 2400),
-      msg(7, 'Sam', 2500),
+      msg(7, 'Me', 2500),
     ];
-    expect(popupMessages(messages, 'Me', 1000, 3000).map((m) => m.id)).toEqual([5, 6, 7]);
-    expect(popupMessages(messages, 'Me', 1000, 8350).map((m) => m.id)).toEqual([6, 7]);
-    expect(popupMessages(messages, 'Me', 1000, 9000)).toEqual([]);
+    expect(popupMessages(messages, 1000, 3000).map((m) => m.id)).toEqual([5, 6, 7]);
+    expect(popupMessages(messages, 1000, 3000, 5).map((m) => m.id)).toEqual([2, 3, 5, 6, 7]);
+    expect(popupMessages(messages, 1000, 8350).map((m) => m.id)).toEqual([6, 7]);
+    expect(popupMessages(messages, 1000, 9000)).toEqual([]);
   });
 });

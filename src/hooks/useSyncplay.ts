@@ -71,6 +71,7 @@ export function useSyncplay({
   const [connectionError, setConnectionError] = useState<string | null>(null);
   /** The room joined, or being joined. */
   const [roomName, setRoomName] = useState('');
+  const [serverAddress, setServerAddress] = useState('');
   const [isReady, setIsReady] = useState(currentUser.syncplayAutoReady);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
@@ -129,6 +130,7 @@ export function useSyncplay({
     setConnectionError(null);
     setPeers([]);
     setRoomName('');
+    setServerAddress('');
   }, [clearStall]);
 
   // Cleanup WebSocket on unmount
@@ -161,7 +163,7 @@ export function useSyncplay({
 
   /** Joins a room, leaving the one we are in. */
   const join = useCallback(
-    (room: { name: string; server: string }) => {
+    (room: { name: string; server: string; password?: string }) => {
       if (wsRef.current) disconnect();
       intentionalCloseRef.current = false;
       hadConnectedRef.current = false;
@@ -170,6 +172,7 @@ export function useSyncplay({
       const ws = new WebSocket(`${proto}//${window.location.host}/api/ws/syncplay`);
       wsRef.current = ws;
       setRoomName(room.name);
+      setServerAddress(room.server);
       setConnecting(true);
 
       ws.onopen = () => {
@@ -180,6 +183,7 @@ export function useSyncplay({
             type: 'join',
             server: room.server,
             room: room.name,
+            password: room.password || undefined,
             username: currentUser.displayName,
             fileName,
             durationSec,
@@ -242,10 +246,11 @@ export function useSyncplay({
           } else if (msg.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
           } else if (msg.type === 'error') {
+            const errMsg = msg.message || 'Could not join the room. Try again.';
             setConnecting(false);
             setConnected(false);
-            setConnectionError('Could not join the room. Try again.');
-            notify('Could not join room', 'Check your Syncplay settings and try again.', 'warning');
+            setConnectionError(errMsg);
+            notify('Could not join room', errMsg, 'warning');
           } else if (msg.type === 'disconnected') {
             setConnected(false);
             setConnecting(false);
@@ -353,6 +358,7 @@ export function useSyncplay({
     connecting,
     connectionError,
     roomName,
+    serverAddress,
     isReady,
     peers,
     messages,

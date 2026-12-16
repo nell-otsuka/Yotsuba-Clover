@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
+import { MAX_POPUP_LIMIT, MIN_POPUP_LIMIT } from '../../utils/chat';
 import {
   ChatPopupModes,
   loadChatPopupModes,
@@ -12,17 +14,27 @@ interface SyncplaySectionProps {
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
 }
 
-const OVERLAY_MODE_ROWS: { key: keyof ChatPopupModes; label: string }[] = [
+type OverlayModeKey = 'fullscreen' | 'cinema' | 'normal';
+
+const OVERLAY_MODE_ROWS: { key: OverlayModeKey; label: string }[] = [
   { key: 'fullscreen', label: 'In fullscreen' },
   { key: 'cinema', label: 'In cinema mode' },
   { key: 'normal', label: 'In normal mode' },
 ];
 
+const MAX_MESSAGE_OPTIONS = Array.from(
+  { length: MAX_POPUP_LIMIT - MIN_POPUP_LIMIT + 1 },
+  (_, idx) => {
+    const n = MIN_POPUP_LIMIT + idx;
+    return { value: String(n), label: String(n) };
+  }
+);
+
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
   const [popupModes, setPopupModes] = useState<ChatPopupModes>(() => loadChatPopupModes());
 
-  const updatePopupMode = (key: keyof ChatPopupModes, next: boolean) => {
-    const updated = { ...popupModes, [key]: next };
+  const updatePopupModes = (patch: Partial<ChatPopupModes>) => {
+    const updated = { ...popupModes, ...patch };
     saveChatPopupModes(updated);
     setPopupModes(updated);
   };
@@ -77,11 +89,20 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   <span className="text-xs text-zinc-300">{row.label}</span>
                   <ToggleSwitch
                     checked={popupModes[row.key]}
-                    onChange={(next) => updatePopupMode(row.key, next)}
+                    onChange={(next) => updatePopupModes({ [row.key]: next })}
                     ariaLabel={`Show new messages over the video ${row.label.toLowerCase()}`}
                   />
                 </div>
               ))}
+              <div className="flex items-center justify-between py-2.5 last:pb-0.5">
+                <span className="text-xs text-zinc-300">Max messages shown at once</span>
+                <SelectMenu
+                  ariaLabel="Max messages shown at once"
+                  value={String(popupModes.maxMessages)}
+                  options={MAX_MESSAGE_OPTIONS}
+                  onChange={(value) => updatePopupModes({ maxMessages: Number(value) })}
+                />
+              </div>
             </div>
           </div>
         </>
