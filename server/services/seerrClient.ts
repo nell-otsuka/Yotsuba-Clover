@@ -265,7 +265,10 @@ export interface TmdbDetailDto {
   episodes: TmdbDetailEpisodeDto[];
 }
 
-function normalizeTmdbImage(raw: string | null | undefined, size: 'w185' | 'w500' | 'w1280'): string {
+function normalizeTmdbImage(
+  raw: string | null | undefined,
+  size: 'w185' | 'w500' | 'w780' | 'w1280' | 'original'
+): string {
   if (!raw) return '';
   if (/^https?:\/\//i.test(raw)) {
     return raw.replace(/\/t\/p\/original\/+/i, `/t/p/${size}/`);
@@ -840,6 +843,70 @@ export class SeerrClient {
   async getOriginalTitle(tmdbId: number): Promise<string | null> {
     const detail = await this.getJson<{ originalName?: string }>(`tv/${tmdbId}`);
     return detail.originalName ?? null;
+  }
+
+  /** Returns TMDB poster or backdrop candidates available through Seerr (main + TV seasons). */
+  async getArtworkOptions(
+    mediaType: 'movie' | 'tv',
+    tmdbId: number,
+    type: 'Primary' | 'Backdrop'
+  ): Promise<
+    Array<{
+      url: string;
+      thumbnailUrl: string;
+      provider: string;
+      width: number;
+      height: number;
+      language: string;
+      rating: number;
+    }>
+  > {
+    const raw = await this.getJson<{
+      posterPath?: string | null;
+      backdropPath?: string | null;
+      seasons?: Array<{ seasonNumber?: number; posterPath?: string | null }>;
+    }>(`${mediaType}/${tmdbId}`);
+
+    const seen = new Set<string>();
+    const options: Array<{
+      url: string;
+      thumbnailUrl: string;
+      provider: string;
+      width: number;
+      height: number;
+      language: string;
+      rating: number;
+    }> = [];
+
+    const pushPath = (imgPath?: string | null) => {
+      if (!imgPath) return;
+      const url = normalizeTmdbImage(imgPath, 'original');
+      const thumbnailUrl = normalizeTmdbImage(imgPath, type === 'Backdrop' ? 'w780' : 'w500');
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      options.push({
+        url,
+        thumbnailUrl: thumbnailUrl || url,
+        provider: 'TheMovieDb',
+        width: 0,
+        height: 0,
+        language: '',
+        rating: 0,
+      });
+    };
+
+    if (type === 'Backdrop') {
+      pushPath(raw.backdropPath);
+    } else {
+      pushPath(raw.posterPath);
+      if (mediaType === 'tv' && Array.isArray(raw.seasons)) {
+        for (const s of raw.seasons) {
+          if ((s.seasonNumber ?? 0) > 0) pushPath(s.posterPath);
+        }
+      }
+    }
+
+    return options;
   }
 
   async getTvdbId(tmdbId: number): Promise<number | null> {

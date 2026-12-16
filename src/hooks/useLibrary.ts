@@ -268,7 +268,7 @@ export function useLibrary({
     const reclaimed = item.sizeGB || 0;
     void downloadsApi
       .deleteFiles(item)
-      .then(({ poster = '', backdrop = '' }) => {
+      .then(({ poster = '', backdrop = '', artworkBytes }) => {
         if (reclaimed > 0) adjustFreeSpace(reclaimed);
         patchItem(item, {
           poster,
@@ -276,6 +276,7 @@ export function useLibrary({
           libraryStatus: 'saved',
           inWatchlist: true,
           sizeGB: 0,
+          artworkBytes: artworkBytes ?? item.artworkBytes,
           episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
         });
         notify('Files Deleted', `${item.title} stays in your library`, 'success');

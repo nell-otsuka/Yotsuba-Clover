@@ -1,3 +1,5 @@
+export const BYTES_PER_GB = 1024 ** 3;
+
 export interface StorageBreakdown {
   usedGB: number;
   mediaGB: number;
@@ -7,6 +9,32 @@ export interface StorageBreakdown {
   otherPct: number;
   mediaWidthPct: number;
   otherWidthPct: number;
+}
+
+/** Total disk usage in bytes for an item (media files + stored custom artwork). */
+export function totalItemBytes(item: {
+  libraryStatus?: string;
+  sizeGB?: number;
+  artworkBytes?: number;
+}): number {
+  const mediaBytes =
+    item.libraryStatus === 'ready' && item.sizeGB && item.sizeGB > 0
+      ? item.sizeGB * BYTES_PER_GB
+      : 0;
+  const artworkBytes = item.artworkBytes && item.artworkBytes > 0 ? item.artworkBytes : 0;
+  return mediaBytes + artworkBytes;
+}
+
+/** Formats a byte count cleanly into KB, MB, or GB. */
+export function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  if (bytes < BYTES_PER_GB) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
 }
 
 /** Splits total host disk usage into media library vs other host files. */

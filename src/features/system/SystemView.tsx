@@ -13,7 +13,12 @@ import {
 import { MediaItem, ServiceHealth } from '../../types';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
-import { computeStorageBreakdown } from '../../utils/storage';
+import {
+  BYTES_PER_GB,
+  computeStorageBreakdown,
+  formatStorageBytes,
+  totalItemBytes,
+} from '../../utils/storage';
 
 const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
@@ -29,6 +34,7 @@ interface SystemViewProps {
   freeSpaceGB: number;
   totalSpaceGB: number;
   readyItems: MediaItem[];
+  libraryItems?: MediaItem[];
   onSwitchVpn: () => void;
   onScanJellyfin: () => void;
   onSyncProwlarr: () => void;
@@ -45,6 +51,7 @@ export function SystemView({
   freeSpaceGB,
   totalSpaceGB,
   readyItems,
+  libraryItems,
   onSwitchVpn,
   onScanJellyfin,
   onSyncProwlarr,
@@ -54,13 +61,14 @@ export function SystemView({
 }: SystemViewProps) {
   const health = summarizeServices(services);
   const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
-  const totalMediaGB = readyItems.reduce((sum, i) => sum + (i.sizeGB || 0), 0);
+  const allTracked = libraryItems ?? readyItems;
+  const totalMediaGB = allTracked.reduce((sum, i) => sum + totalItemBytes(i) / BYTES_PER_GB, 0);
   const storage = computeStorageBreakdown(totalSpaceGB, freeSpaceGB, totalMediaGB);
   const otherBarClass = storage.usedPct > 88 ? 'bg-amber-300/80' : 'bg-white/30';
 
   const largestItems = [...readyItems]
-    .filter((i) => (i.sizeGB || 0) > 0)
-    .sort((a, b) => (b.sizeGB || 0) - (a.sizeGB || 0))
+    .filter((i) => totalItemBytes(i) > 0)
+    .sort((a, b) => totalItemBytes(b) - totalItemBytes(a))
     .slice(0, 6);
 
   return (
@@ -188,7 +196,7 @@ export function SystemView({
                   </button>
                   <div className="flex shrink-0 items-center gap-2.5">
                     <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                      {item.sizeGB?.toFixed(1)} GB
+                      {formatStorageBytes(totalItemBytes(item))}
                     </span>
                     {isAdmin && (
                       <button
