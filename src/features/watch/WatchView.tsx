@@ -70,8 +70,8 @@ interface WatchViewProps {
     seasonNumber?: number,
     startSec?: number
   ) => void;
-  onFetchSubtitles: (item: MediaItem) => void;
-  onReplaceSubtitles: (item: MediaItem, episode?: { season: number; episode: number }) => void;
+  onManageSubtitles?: (item: MediaItem, episode?: { season: number; episode: number }) => void;
+  subtitlesVersion?: number;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
   sync: SyncplayController;
@@ -91,8 +91,8 @@ export function WatchView({
   startInMpv,
   onRequireMpv,
   onLaunchExternalMpv,
-  onFetchSubtitles,
-  onReplaceSubtitles,
+  onManageSubtitles,
+  subtitlesVersion = 0,
   onUpdateProfile,
   onNotify,
   sync,
@@ -228,7 +228,7 @@ export function WatchView({
     return () => {
       cancelled = true;
     };
-  }, [playableJellyfinId, currentUser.preferredSubs, item.category]);
+  }, [playableJellyfinId, currentUser.preferredSubs, item.category, subtitlesVersion]);
 
   const durationSec =
     liveDurationSec || (currentEpisode?.durationMin || item.runtimeMin || 24) * 60;
@@ -637,11 +637,13 @@ export function WatchView({
     };
   }, [player.isPlaying, bumpControlsVisibility]);
 
-  // Build real track options for PlayerMenus when playbackInfo is loaded
+  // Build real track options for PlayerMenus when playbackInfo is loaded (excluding admin-hidden tracks)
   const subOptions: TrackOption[] = useMemo(() => {
-    if (!playbackInfo || playbackInfo.subtitleTracks.length === 0) return [];
+    if (!playbackInfo) return [];
+    const visible = playbackInfo.subtitleTracks.filter((t) => !t.hidden);
+    if (visible.length === 0) return [];
     return [
-      ...playbackInfo.subtitleTracks.map((t) => ({
+      ...visible.map((t) => ({
         id: String(t.index),
         label: t.label,
       })),
@@ -990,11 +992,10 @@ export function WatchView({
                 onToggleAutoNext={() => player.setAutoNext((v) => !v)}
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}
-                onFetchSubtitles={isAdmin ? () => onFetchSubtitles(item) : undefined}
-                onReplaceSubtitles={
-                  isAdmin
+                onManageSubtitles={
+                  isAdmin && onManageSubtitles
                     ? () =>
-                        onReplaceSubtitles(
+                        onManageSubtitles(
                           item,
                           isMovieFormat(item.format)
                             ? undefined

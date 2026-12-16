@@ -1,0 +1,102 @@
+import { MediaFormat } from '../types';
+import { apiFetch } from './client';
+
+export interface SubtitleProviderStatus {
+  name: string;
+  status: string;
+  retry: string;
+  healthy: boolean;
+}
+
+export interface ManagedSubtitleTrack {
+  index: number;
+  trackKey: string;
+  label: string;
+  language: string;
+  codec: string;
+  isExternal: boolean;
+  hidden: boolean;
+  forced: boolean;
+  hi: boolean;
+  path: string | null;
+}
+
+export interface ManualSubtitleResult {
+  id: string;
+  provider: string;
+  subtitle: string;
+  releaseInfo: string;
+  score: number;
+  language: string;
+  hi: boolean;
+  forced: boolean;
+  uploader: string;
+}
+
+export interface SubtitleTargetQuery {
+  tmdbId: number;
+  format: MediaFormat;
+  jellyfinItemId: string;
+  season?: number;
+  episode?: number;
+}
+
+function buildParams(q: SubtitleTargetQuery): string {
+  const params = new URLSearchParams({
+    tmdbId: String(q.tmdbId),
+    format: q.format,
+    jellyfinItemId: q.jellyfinItemId,
+  });
+  if (q.season && q.episode) {
+    params.set('season', String(q.season));
+    params.set('episode', String(q.episode));
+  }
+  return params.toString();
+}
+
+export const subtitlesApi = {
+  getState: (q: SubtitleTargetQuery) =>
+    apiFetch<{ providers: SubtitleProviderStatus[]; tracks: ManagedSubtitleTrack[] }>(
+      `/api/subtitles/state?${buildParams(q)}`
+    ),
+
+  search: (q: SubtitleTargetQuery) =>
+    apiFetch<{ providers: SubtitleProviderStatus[]; results: ManualSubtitleResult[] }>(
+      `/api/subtitles/search?${buildParams(q)}`
+    ),
+
+  download: (
+    q: SubtitleTargetQuery,
+    candidate: Pick<ManualSubtitleResult, 'provider' | 'subtitle' | 'hi' | 'forced'>
+  ) =>
+    apiFetch<{ ok: boolean }>('/api/subtitles/download', {
+      method: 'POST',
+      body: JSON.stringify({ ...q, ...candidate }),
+    }),
+
+  remove: (
+    q: SubtitleTargetQuery,
+    sub: { language: string; forced: boolean; hi: boolean; path: string }
+  ) =>
+    apiFetch<{ ok: boolean }>('/api/subtitles', {
+      method: 'DELETE',
+      body: JSON.stringify({ ...q, ...sub }),
+    }),
+
+  setVisibility: (jellyfinItemId: string, trackKey: string, hidden: boolean) =>
+    apiFetch<{ hiddenKeys: string[] }>('/api/subtitles/visibility', {
+      method: 'PATCH',
+      body: JSON.stringify({ jellyfinItemId, trackKey, hidden }),
+    }),
+
+  setVisibilityBatch: (payload: {
+    seriesJellyfinId: string;
+    season?: number;
+    match: { label: string; language: string; codec: string; isExternal: boolean };
+    hidden: boolean;
+  }) =>
+    apiFetch<{ matchedEpisodes: number; totalEpisodes: number }>('/api/subtitles/visibility/batch', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};

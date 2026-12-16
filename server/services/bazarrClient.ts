@@ -6,7 +6,53 @@ interface BazarrVideo {
   season?: number;
   episode?: number;
   /** Embedded subtitles have no path. */
-  subtitles?: { code2?: string; forced?: boolean; path?: string | null }[];
+  subtitles?: {
+    code2?: string;
+    name?: string;
+    forced?: boolean;
+    hi?: boolean;
+    path?: string | null;
+  }[];
+}
+
+export interface BazarrProviderStatus {
+  name: string;
+  status: string;
+  retry: string;
+  healthy: boolean;
+}
+
+export interface BazarrVideoSubtitle {
+  code2: string;
+  name: string;
+  forced: boolean;
+  hi: boolean;
+  path: string | null;
+  embedded: boolean;
+}
+
+export interface ManualSubtitleCandidate {
+  id: string;
+  provider: string;
+  subtitle: string;
+  releaseInfo: string;
+  score: number;
+  language: string;
+  hi: boolean;
+  forced: boolean;
+  uploader: string;
+}
+
+interface RawBazarrCandidate {
+  provider?: string;
+  subtitle?: string;
+  release_info?: string[] | string;
+  score?: number;
+  orig_score?: number;
+  language?: string;
+  hearing_impaired?: string | boolean;
+  forced?: string | boolean;
+  uploader?: string;
 }
 
 interface BazarrHistoryEvent {
@@ -118,6 +164,146 @@ export class BazarrClient {
     if (!episode) return undefined;
     const { data } = await this.request<{ data: BazarrVideo[] }>(`episodes?seriesid%5B%5D=${arrId}`);
     return data.find((v) => v.season === episode.season && v.episode === episode.episode);
+  }
+
+  /** Returns enabled Bazarr providers and their live health/throttling status. */
+  async getProviders(): Promise<BazarrProviderStatus[]> {
+    const [settings, provRes] = await Promise.all([
+      this.request<BazarrSettings>('system/settings'),
+      this.request<{ data?: { name?: string; status?: string; retry?: string }[] }>('providers'),
+    ]);
+    const enabled = settings.general?.enabled_providers || [];
+    const byName = new Map(
+      (provRes.data || [])
+        .filter((p): p is { name: string; status?: string; retry?: string } => Boolean(p.name))
+        .map((p) => [p.name, p])
+    );
+    const names = enabled.length > 0 ? enabled : Array.from(byName.keys());
+    return names.map((name) => {
+      const entry = byName.get(name);
+      const status = entry?.status || 'Good';
+      const retry = entry?.retry && entry.retry !== '-' ? entry.retry : '';
+      return {
+        name,
+        status,
+        retry,
+        healthy: status.toLowerCase() === 'good',
+      };
+    });
+  }
+
+  /** Lists subtitles Bazarr knows for a movie or episode (embedded + external files on disk). */
+  async getVideoSubtitles(
+    source: ArrSource,
+    arrId: number,
+    episode?: EpisodeNumber
+  ): Promise<{ episodeId?: number; subtitles: BazarrVideoSubtitle[] }> {
+    const video = await this.findVideo(source, arrId, episode);
+    if (!video) return { subtitles: [] };
+    const subtitles: BazarrVideoSubtitle[] = (video.subtitles || []).map((s) => ({
+      code2: (s.code2 || '').toLowerCase(),
+      name: s.name || s.code2?.toUpperCase() || 'Unknown',
+      forced: Boolean(s.forced),
+      hi: Boolean(s.hi),
+      path: s.path || null,
+      embedded: !s.path,
+    }));
+    return { episodeId: video.sonarrEpisodeId, subtitles };
+  }
+
+  /** Searches Bazarr providers manually for matching subtitles on a movie or episode. */
+  async searchManualSubtitles(
+    source: ArrSource,
+    arrId: number,
+    episode?: EpisodeNumber
+  ): Promise<ManualSubtitleCandidate[]> {
+    let queryPath: string;
+    if (source === 'sonarr') {
+      const video = await this.findVideo(source, arrId, episode);
+      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr yet');
+      queryPath = `providers/episodes?episodeid=${video.sonarrEpisodeId}`;
+    } else {
+      queryPath = `providers/movies?radarrid=${arrId}`;
+    }
+    const { data = [] } = await this.request<{ data?: RawBazarrCandidate[] }>(queryPath, 'GET', 60_000);
+    return data
+      .filter((c) => Boolean(c.provider && c.subtitle))
+      .map((c, idx) => {
+        const rawRelease = Array.isArray(c.release_info)
+          ? c.release_info.filter(Boolean).join(' · ')
+          : typeof c.release_info === 'string'
+            ? c.release_info
+            : '';
+        const hi = c.hearing_impaired === true || String(c.hearing_impaired).toLowerCase() === 'true';
+        const forced = c.forced === true || String(c.forced).toLowerCase() === 'true';
+        return {
+          id: `${c.provider}-${idx}-${(c.subtitle || '').slice(0, 16)}`,
+          provider: c.provider!,
+          subtitle: c.subtitle!,
+          releaseInfo: rawRelease || c.provider!,
+          score: typeof c.score === 'number' ? Math.round(c.score) : 0,
+          language: (c.language || 'en').toLowerCase(),
+          hi,
+          forced,
+          uploader: (c.uploader || '').trim(),
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+  }
+
+  /** Downloads a specific subtitle candidate picked by the admin. */
+  async downloadManualSubtitle(
+    source: ArrSource,
+    arrId: number,
+    episode: EpisodeNumber | undefined,
+    candidate: { provider: string; subtitle: string; hi: boolean; forced: boolean }
+  ): Promise<void> {
+    const params = new URLSearchParams({
+      hi: candidate.hi ? 'True' : 'False',
+      forced: candidate.forced ? 'True' : 'False',
+      original_format: 'True',
+      provider: candidate.provider,
+      subtitle: candidate.subtitle,
+    });
+    let endpoint: string;
+    if (source === 'sonarr') {
+      const video = await this.findVideo(source, arrId, episode);
+      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr');
+      params.set('seriesid', String(arrId));
+      params.set('episodeid', String(video.sonarrEpisodeId));
+      endpoint = `providers/episodes?${params.toString()}`;
+    } else {
+      params.set('radarrid', String(arrId));
+      endpoint = `providers/movies?${params.toString()}`;
+    }
+    await this.request(endpoint, 'POST', 60_000);
+  }
+
+  /** Deletes a downloaded external subtitle file from disk via Bazarr. */
+  async deleteExternalSubtitle(
+    source: ArrSource,
+    arrId: number,
+    episode: EpisodeNumber | undefined,
+    sub: { language: string; forced: boolean; hi: boolean; path: string }
+  ): Promise<void> {
+    const params = new URLSearchParams({
+      language: sub.language,
+      forced: sub.forced ? 'true' : 'false',
+      hi: sub.hi ? 'true' : 'false',
+      path: sub.path,
+    });
+    let endpoint: string;
+    if (source === 'sonarr') {
+      const video = await this.findVideo(source, arrId, episode);
+      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr');
+      params.set('seriesid', String(arrId));
+      params.set('episodeid', String(video.sonarrEpisodeId));
+      endpoint = `episodes/subtitles?${params.toString()}`;
+    } else {
+      params.set('radarrid', String(arrId));
+      endpoint = `movies/subtitles?${params.toString()}`;
+    }
+    await this.request(endpoint, 'DELETE', 30_000);
   }
 
   async getOpenSubtitles(): Promise<OpenSubtitlesState> {

@@ -48,6 +48,7 @@ export interface JellyfinMediaStreamDto {
   IsDefault?: boolean;
   IsForced?: boolean;
   IsExternal?: boolean;
+  Path?: string;
 }
 
 export interface JellyfinMediaSourceDto {
@@ -586,6 +587,23 @@ export class JellyfinClient {
       headers: { Authorization: this.authHeader(token) },
     });
     if (!res.ok) throw new Error(`Jellyfin scan failed (${res.status})`);
+  }
+
+  /** Refreshes a single Jellyfin item so newly downloaded or deleted external subtitles appear right away. */
+  async refreshItem(token: string, itemId: string): Promise<void> {
+    const params = new URLSearchParams({
+      MetadataRefreshMode: 'Default',
+      ImageRefreshMode: 'Default',
+      ReplaceAllMetadata: 'false',
+      ReplaceAllImages: 'false',
+    });
+    await this.request(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Refresh?${params.toString()}`,
+      {
+        method: 'POST',
+        headers: { Authorization: this.authHeader(token) },
+      }
+    ).catch(() => undefined);
   }
 
   /** Checks whether Jellyfin has finished indexing an imported movie or series season. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, Download, Languages, RefreshCw, Settings, Subtitles } from 'lucide-react';
+import { ChevronLeft, Languages, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
@@ -36,8 +36,7 @@ interface PlayerMenusProps {
   onToggleAutoSkipSegments: () => void;
   autoNext: boolean;
   onToggleAutoNext: () => void;
-  onFetchSubtitles?: () => void;
-  onReplaceSubtitles?: () => void;
+  onManageSubtitles?: () => void;
 }
 
 export function PlayerMenus({
@@ -62,11 +61,10 @@ export function PlayerMenus({
   onToggleAutoSkipSegments,
   autoNext,
   onToggleAutoNext,
-  onFetchSubtitles,
-  onReplaceSubtitles,
+  onManageSubtitles,
 }: PlayerMenusProps) {
   const [subSettingsOpen, setSubSettingsOpen] = useState(false);
-  const showSubMenu = subOptions.length > 1;
+  const showSubMenu = subOptions.length > 1 || Boolean(onManageSubtitles);
   const showAudioMenu = audioOptions.length > 1;
   const activeSub = subOptions.find((s) => s.id === subTrack);
   const subtitleLabel = `Subtitles: ${activeSub?.label || 'Off'}`;
@@ -133,31 +131,19 @@ export function PlayerMenus({
                     <span className="truncate">{t.label}</span>
                   </button>
                 ))}
-                {onFetchSubtitles && (
+                {onManageSubtitles && (
                   <>
                     <div className="my-1.5 h-px bg-white/[0.08]" />
                     <button
                       onClick={() => {
-                        onFetchSubtitles();
+                        onManageSubtitles();
                         onToggleMenu(null);
                       }}
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
                     >
-                      <Download className="h-3.5 w-3.5 text-zinc-400" />
-                      Search Subtitles
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                      Manage Subtitles
                     </button>
-                    {onReplaceSubtitles && (
-                      <button
-                        onClick={() => {
-                          onReplaceSubtitles();
-                          onToggleMenu(null);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5 text-zinc-400" />
-                        Replace Subtitle
-                      </button>
-                    )}
                   </>
                 )}
               </>
@@ -274,21 +260,6 @@ export function PlayerMenus({
                   ))}
                 </div>
               </div>
-            </>
-          )}
-          {!showSubMenu && onFetchSubtitles && (
-            <>
-              <div className="my-1.5 h-px bg-white/[0.08]" />
-              <button
-                onClick={() => {
-                  onFetchSubtitles();
-                  onToggleMenu(null);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <Download className="h-3.5 w-3.5 text-zinc-400" />
-                Search Subtitles
-              </button>
             </>
           )}
         </PopoverPanel>

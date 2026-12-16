@@ -11,10 +11,13 @@ export interface PlaybackAudioTrack {
 
 export interface PlaybackSubtitleTrack {
   index: number;
+  trackKey?: string;
   language: string;
   codec: string;
   label: string;
   isDefault: boolean;
+  isExternal?: boolean;
+  hidden?: boolean;
   isSignsOrForced?: boolean;
   vttUrl: string;
   assUrl: string;
@@ -139,11 +142,12 @@ export function pickPreferredSubtitleIndex(
   tracks: PlaybackSubtitleTrack[],
   preference: 'always-en' | 'off'
 ): number | null {
-  if (preference === 'off' || tracks.length === 0) return null;
-  const enTracks = tracks.filter(
+  const visible = tracks.filter((t) => !t.hidden);
+  if (preference === 'off' || visible.length === 0) return null;
+  const enTracks = visible.filter(
     (t) => /^(en|eng)/i.test(t.language) || /english/i.test(t.label)
   );
-  const pool = enTracks.length > 0 ? enTracks : tracks;
+  const pool = enTracks.length > 0 ? enTracks : visible;
   const isSigns = (t: PlaybackSubtitleTrack) =>
     Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
 
