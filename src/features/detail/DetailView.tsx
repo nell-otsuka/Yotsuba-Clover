@@ -29,6 +29,7 @@ interface DetailViewProps {
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, season?: number) => void;
+  onOpenArtwork?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -47,6 +48,7 @@ export function DetailView({
   onPlayMpv,
   onDeleteSeason,
   onOpenReleases,
+  onOpenArtwork,
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
@@ -118,6 +120,7 @@ export function DetailView({
             onPlayMpv={onPlayMpv}
             // A season picked in the episode panel is the one to download
             onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
+            onOpenArtwork={onOpenArtwork}
             onDeleteTitle={onDeleteTitle}
             onFetchSubtitles={onFetchSubtitles}
             onToggleInCatalog={onToggleInCatalog}

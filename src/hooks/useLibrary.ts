@@ -414,6 +414,7 @@ export function useLibrary({
     schedule,
     refreshLibrary,
     refreshSchedule,
+    patchItem,
     loadItemDetail,
     recordWatchProgress,
     saveWatchProgress,

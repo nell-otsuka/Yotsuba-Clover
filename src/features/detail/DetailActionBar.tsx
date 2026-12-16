@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Image as ImageIcon,
   Loader2,
   MoreHorizontal,
   Play,
@@ -24,6 +25,7 @@ interface DetailActionBarProps {
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpenReleases: (item: MediaItem) => void;
+  onOpenArtwork?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -38,6 +40,7 @@ export function DetailActionBar({
   onWatchNow,
   onPlayMpv,
   onOpenReleases,
+  onOpenArtwork,
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
@@ -108,6 +111,18 @@ export function DetailActionBar({
 
               {isAdmin && (
                 <>
+                  {onOpenArtwork && item.jellyfinId && (
+                    <button
+                      onClick={() => {
+                        onOpenArtwork(item);
+                        setMoreOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
+                      Change Artwork
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       onFetchSubtitles(item);

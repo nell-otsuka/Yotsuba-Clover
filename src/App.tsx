@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
+import { ArtworkPickerModal } from './components/modals/ArtworkPickerModal';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
@@ -102,6 +103,7 @@ export default function App() {
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
+  const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchInMpv, setWatchInMpv] = useState(false);
@@ -408,6 +410,7 @@ export default function App() {
         if (confirmRequest) setConfirmRequest(null);
         else if (searchOpen) setSearchOpen(false);
         else if (releaseRequest) setReleaseRequest(null);
+        else if (artworkItem) setArtworkItem(null);
         else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
         else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
       }
@@ -418,6 +421,7 @@ export default function App() {
     confirmRequest,
     searchOpen,
     releaseRequest,
+    artworkItem,
     watchingItem,
     selectedItem,
     pushRoute,
@@ -674,6 +678,7 @@ export default function App() {
                 onPlayMpv={(it, ep, season) => watchItem(it, ep, season, true)}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
+                onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
                 onDeleteTitle={askDeleteTitle}
                 onFetchSubtitles={library.fetchSubtitles}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
@@ -785,6 +790,19 @@ export default function App() {
         onPick={(item, season, release) => {
           setReleaseRequest(null);
           void downloads.start(item, season, { releaseId: release.id });
+        }}
+      />
+
+      <ArtworkPickerModal
+        item={artworkItem}
+        onClose={() => setArtworkItem(null)}
+        onApplied={(target, updated) => {
+          library.patchItem(target, {
+            ...(updated.poster ? { poster: updated.poster } : {}),
+            ...(updated.backdrop ? { backdrop: updated.backdrop } : {}),
+          });
+          setArtworkItem(null);
+          notify('Artwork Updated', target.title, 'success');
         }}
       />
 
