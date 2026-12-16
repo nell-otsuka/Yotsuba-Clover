@@ -9,9 +9,14 @@ export interface WatchParty {
   paused: boolean;
 }
 
-/** A room to join, and the title it plays. */
-export interface RoomToJoin {
+/** Details needed to join an external Syncplay room. */
+export interface ExternalRoomRequest {
   name: string;
   server: string;
-  itemId: string;
+  password?: string;
+}
+
+/** A room to join, and optionally the title it plays. */
+export interface RoomToJoin extends ExternalRoomRequest {
+  itemId?: string;
 }

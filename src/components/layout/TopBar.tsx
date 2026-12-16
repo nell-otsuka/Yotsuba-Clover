@@ -1,5 +1,5 @@
 import { Search, Shuffle } from 'lucide-react';
-import { NavTab, UserAccount, WatchParty } from '../../types';
+import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
 import { WatchPartiesMenu } from './WatchPartiesMenu';
@@ -13,6 +13,7 @@ interface TopBarProps {
   onSignOut: () => void;
   parties: WatchParty[];
   onJoinParty: (party: WatchParty) => void;
+  onJoinExternalRoom: (room: ExternalRoomRequest) => void;
 }
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -35,6 +36,7 @@ export function TopBar({
   onSignOut,
   parties,
   onJoinParty,
+  onJoinExternalRoom,
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
@@ -75,7 +77,9 @@ export function TopBar({
           <WatchPartiesMenu
             parties={parties}
             currentUserName={currentUser.displayName}
+            defaultServer={currentUser.syncplayServer}
             onJoin={onJoinParty}
+            onJoinExternal={onJoinExternalRoom}
           />
         )}
       </div>
