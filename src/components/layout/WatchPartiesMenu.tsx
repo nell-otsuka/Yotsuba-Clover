@@ -1,29 +1,40 @@
-import { useRef, useState } from 'react';
-import { LogIn, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, LogIn, RefreshCw, Users } from 'lucide-react';
+import { SyncplayChat } from '../../features/watch/SyncplayChat';
+import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { ExternalRoomRequest, WatchParty } from '../../types';
+import { SyncplayController } from '../../hooks/useSyncplay';
+import { ExternalRoomRequest, UserAccount, WatchParty } from '../../types';
+import {
+  getLatestIncomingMessageId,
+  hasUnreadIncomingMessages,
+} from '../../utils/syncplayUnread';
+import { ownRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
-import { ExternalRoomForm } from '../watchParty/ExternalRoomForm';
+import { RoomJoinForm } from '../watchParty/RoomJoinForm';
 import { WatchPartyList } from '../watchParty/WatchPartyList';
 
 interface WatchPartiesMenuProps {
   parties: WatchParty[];
-  currentUserName: string;
-  defaultServer: string;
+  currentUser: UserAccount;
+  sync: SyncplayController;
+  inPlayer: boolean;
   onJoin: (party: WatchParty) => void;
   onJoinExternal: (room: ExternalRoomRequest) => void;
 }
 
-/** The open watch party rooms, from the top bar. */
+/** The app-wide Syncplay session hub in the top bar. */
 export function WatchPartiesMenu({
   parties,
-  currentUserName,
-  defaultServer,
+  currentUser,
+  sync,
+  inPlayer,
   onJoin,
   onJoinExternal,
 }: WatchPartiesMenuProps) {
   const [open, setOpen] = useState(false);
   const [joinFormOpen, setJoinFormOpen] = useState(false);
+  const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = () => {
@@ -33,6 +44,20 @@ export function WatchPartiesMenu({
 
   useClickOutside([menuRef], open, closeMenu);
 
+  useEffect(() => {
+    if (!open && !inPlayer) return;
+    const latestId = getLatestIncomingMessageId(sync.messages, currentUser.displayName);
+    if (latestId !== null) setLastSeenMsgId(latestId);
+  }, [open, inPlayer, sync.messages, currentUser.displayName]);
+
+  const hasUnread =
+    sync.connected &&
+    !open &&
+    !inPlayer &&
+    hasUnreadIncomingMessages(sync.messages, currentUser.displayName, lastSeenMsgId);
+
+  const showDirectForm = parties.length === 0 || joinFormOpen;
+
   return (
     <div ref={menuRef} className="relative shrink-0">
       <button
@@ -40,58 +65,131 @@ export function WatchPartiesMenu({
           if (open) closeMenu();
           else setOpen(true);
         }}
-        title="Watch parties"
-        aria-label="Watch parties"
-        className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+        title={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
+        aria-label={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
+        className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+          sync.connected
+            ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300 hover:border-emerald-400/50 hover:bg-emerald-500/20'
+            : 'border-white/[0.09] bg-white/[0.04] text-zinc-300 hover:border-white/20 hover:bg-white/[0.09] hover:text-white'
+        }`}
       >
-        <Users className="h-4 w-4" />
-        {parties.length > 0 && (
-          <span className="bg-accent text-accent-fg absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
-            {parties.length}
-          </span>
+        {sync.connecting ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Users className="h-4 w-4" />
+        )}
+        {sync.connected ? (
+          <span
+            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#08080b] ${
+              hasUnread ? 'bg-accent animate-pulse' : 'bg-emerald-400'
+            }`}
+          />
+        ) : (
+          parties.length > 0 && (
+            <span className="bg-accent text-accent-fg absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
+              {parties.length}
+            </span>
+          )
         )}
       </button>
 
       <PopoverPanel
         open={open}
-        className="absolute right-0 top-full z-50 mt-2 w-72 origin-top-right rounded-2xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
+        className={`absolute right-0 top-full z-50 mt-2 origin-top-right overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
+          sync.connected ? 'w-80' : 'w-72 p-3'
+        }`}
       >
-        {joinFormOpen ? (
-          <ExternalRoomForm
-            defaultServer={defaultServer}
-            hint="If no video is open yet, the next one you play joins this room."
-            onBack={() => setJoinFormOpen(false)}
-            onSubmit={(room) => {
-              closeMenu();
-              onJoinExternal(room);
-            }}
-            className="p-0.5"
-          />
+        {sync.connected ? (
+          <div className="flex flex-col">
+            <SyncplayRoomHeader
+              currentUser={currentUser}
+              roomName={sync.roomName}
+              serverAddress={sync.serverAddress}
+              isReady={sync.isReady}
+              peers={sync.peers}
+              currentFileName=""
+              onToggleReady={sync.toggleReady}
+              onLeave={sync.leave}
+            />
+            {!inPlayer && (
+              <div className="border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
+                Open any video to watch in sync.
+              </div>
+            )}
+            <div className="flex h-56 flex-col">
+              <SyncplayChat messages={sync.messages} onSendMessage={sync.sendMessage} />
+            </div>
+          </div>
+        ) : sync.connecting ? (
+          <div className="flex flex-col items-center gap-3 px-2 py-4 text-center">
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-300" />
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-white">Joining {sync.roomName}...</div>
+              {sync.serverAddress && (
+                <div className="font-mono text-[11px] text-zinc-500">{sync.serverAddress}</div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={sync.leave}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : showDirectForm ? (
+          <div className="flex flex-col gap-2.5">
+            {!joinFormOpen && (
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-white">Syncplay</span>
+                {sync.canReconnect && sync.connectionError && (
+                  <button
+                    type="button"
+                    onClick={sync.reconnect}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Reconnect
+                  </button>
+                )}
+              </div>
+            )}
+            <RoomJoinForm
+              defaultServer={currentUser.syncplayServer}
+              defaultRoomName={ownRoomName(currentUser.displayName)}
+              connecting={sync.connecting}
+              error={sync.connectionError}
+              onBack={joinFormOpen ? () => setJoinFormOpen(false) : undefined}
+              onSubmit={(room) => {
+                setJoinFormOpen(false);
+                onJoinExternal(room);
+              }}
+            />
+          </div>
         ) : (
           <>
-            <div className="px-1.5 pb-2 pt-0.5 text-xs font-semibold text-white">Watch parties</div>
-            {parties.length > 0 ? (
-              <WatchPartyList
-                parties={parties}
-                currentUserName={currentUserName}
-                onJoin={(party) => {
-                  closeMenu();
-                  onJoin(party);
-                }}
-              />
-            ) : (
-              <p className="px-1.5 pb-2 text-[11px] text-zinc-500">
-                No watch parties right now. Start one from the player or join an external room.
+            <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">Watch parties</div>
+            {sync.connectionError && (
+              <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                {sync.connectionError}
               </p>
             )}
-            <div className="mt-1.5 border-t border-white/[0.08] pt-2">
+            <WatchPartyList
+              parties={parties}
+              currentUserName={currentUser.displayName}
+              onJoin={(party) => {
+                closeMenu();
+                onJoin(party);
+              }}
+            />
+            <div className="mt-2 border-t border-white/[0.08] pt-2">
               <button
                 type="button"
                 onClick={() => setJoinFormOpen(true)}
                 className="flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
                 <LogIn className="h-3.5 w-3.5 text-zinc-400" />
-                Join external room
+                Join or start room
               </button>
             </div>
           </>

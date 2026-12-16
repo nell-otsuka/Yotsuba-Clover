@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SyncMessage, UserAccount } from '../types';
+import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
 import { NotifyFn } from './useToasts';
 
 export interface SyncplayPeerInfo {
@@ -38,55 +38,49 @@ export interface RoomPick extends WatchPick {
   chosen: boolean;
 }
 
+/** Live player hooks attached while WatchView is open. */
+export interface SyncplayPlayerBinding {
+  fileName: string;
+  durationSec: number;
+  getPlayer: () => PlayerSnapshot;
+  onCommand: (command: SyncCommand) => void;
+  watching: WatchPick;
+  onPicked: (pick: RoomPick) => void;
+}
+
 /** How often the player reports where it is, in milliseconds. */
 const REPORT_INTERVAL_MS = 500;
 /** How long the video may be stuck loading before the room waits for it, in milliseconds. */
 const STALL_NOTICE_MS = 1000;
 
 interface UseSyncplayOptions {
-  currentUser: UserAccount;
-  fileName: string;
-  durationSec: number;
+  currentUser: UserAccount | null;
   notify: NotifyFn;
-  /** Where the player is right now. */
-  getPlayer: () => PlayerSnapshot;
-  onCommand: (command: SyncCommand) => void;
-  /** What this page is playing, told to the room on joining. */
-  watching: WatchPick;
-  onPicked: (pick: RoomPick) => void;
 }
 
-export function useSyncplay({
-  currentUser,
-  fileName,
-  durationSec,
-  notify,
-  getPlayer,
-  onCommand,
-  watching,
-  onPicked,
-}: UseSyncplayOptions) {
+export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   /** The room joined, or being joined. */
   const [roomName, setRoomName] = useState('');
   const [serverAddress, setServerAddress] = useState('');
-  const [isReady, setIsReady] = useState(currentUser.syncplayAutoReady);
+  const [isReady, setIsReady] = useState(false);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const lastRoomRef = useRef<ExternalRoomRequest | null>(null);
   const intentionalCloseRef = useRef(false);
   const hadConnectedRef = useRef(false);
-  const getPlayerRef = useRef(getPlayer);
-  getPlayerRef.current = getPlayer;
-  const onCommandRef = useRef(onCommand);
-  onCommandRef.current = onCommand;
-  const watchingRef = useRef(watching);
-  watchingRef.current = watching;
-  const onPickedRef = useRef(onPicked);
-  onPickedRef.current = onPicked;
+  const connectedRef = useRef(false);
+  connectedRef.current = connected;
+  const userRef = useRef(currentUser);
+  userRef.current = currentUser;
+
+  const bindingRef = useRef<SyncplayPlayerBinding | null>(null);
+  const lastAnnouncedFileRef = useRef<string>('');
+  const lastAnnouncedPickRef = useRef<string>('');
   /** The last command the player followed, so the room can skip reports made before it. */
   const commandSeqRef = useRef(0);
   const stallTimerRef = useRef<number | null>(null);
@@ -116,6 +110,8 @@ export function useSyncplay({
     clearStall();
     intentionalCloseRef.current = true;
     hadConnectedRef.current = false;
+    lastAnnouncedFileRef.current = '';
+    lastAnnouncedPickRef.current = '';
     if (wsRef.current) {
       try {
         wsRef.current.send(JSON.stringify({ type: 'leave' }));
@@ -128,12 +124,17 @@ export function useSyncplay({
     setConnected(false);
     setConnecting(false);
     setConnectionError(null);
+    setIsReady(false);
     setPeers([]);
     setRoomName('');
     setServerAddress('');
   }, [clearStall]);
 
-  // Cleanup WebSocket on unmount
+  // Disconnect on sign-out or unmount
+  useEffect(() => {
+    if (!currentUser) disconnect();
+  }, [currentUser, disconnect]);
+
   useEffect(() => {
     return () => {
       clearStall();
@@ -149,21 +150,57 @@ export function useSyncplay({
   useEffect(() => {
     if (!connected) return;
     const id = window.setInterval(() => {
-      sendWs({ type: 'player', ...getPlayerRef.current(), seq: commandSeqRef.current });
+      const snap = bindingRef.current?.getPlayer() ?? { position: 0, paused: true };
+      sendWs({ type: 'player', ...snap, seq: commandSeqRef.current });
     }, REPORT_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [connected, sendWs]);
 
-  // Announce file change while connected
-  useEffect(() => {
-    if (connected && fileName) {
-      sendWs({ type: 'file', fileName, durationSec });
-    }
-  }, [connected, fileName, durationSec, sendWs]);
+  /** Attaches or detaches the active WatchView player without dropping the Syncplay room. */
+  const bindPlayer = useCallback(
+    (binding: SyncplayPlayerBinding | null) => {
+      const hadPlayer = Boolean(bindingRef.current);
+      bindingRef.current = binding;
 
-  /** Joins a room, leaving the one we are in. */
+      if (!binding) {
+        clearStall();
+        lastAnnouncedFileRef.current = '';
+        lastAnnouncedPickRef.current = '';
+        if (connectedRef.current && hadPlayer) {
+          setIsReady(false);
+          sendWs({ type: 'ready', isReady: false });
+        }
+        return;
+      }
+
+      if (!connectedRef.current) return;
+
+      const fileKey = `${binding.fileName}|${Math.round(binding.durationSec)}`;
+      if (binding.fileName && lastAnnouncedFileRef.current !== fileKey) {
+        lastAnnouncedFileRef.current = fileKey;
+        sendWs({ type: 'file', fileName: binding.fileName, durationSec: binding.durationSec });
+      }
+
+      const pickKey = `${binding.watching.itemId}|${binding.watching.season ?? ''}|${binding.watching.episode ?? ''}`;
+      if (lastAnnouncedPickRef.current !== pickKey) {
+        lastAnnouncedPickRef.current = pickKey;
+        sendWs({ type: 'pick', ...binding.watching, chosen: false });
+      }
+
+      if (!hadPlayer && userRef.current?.syncplayAutoReady) {
+        setIsReady(true);
+        sendWs({ type: 'ready', isReady: true });
+      }
+    },
+    [clearStall, sendWs]
+  );
+
+  /** Joins a room, leaving the one we are in. Works with or without an open video. */
   const join = useCallback(
-    (room: { name: string; server: string; password?: string }) => {
+    (room: ExternalRoomRequest) => {
+      const user = userRef.current;
+      if (!user) return;
+      lastRoomRef.current = room;
       if (wsRef.current) disconnect();
       intentionalCloseRef.current = false;
       hadConnectedRef.current = false;
@@ -178,18 +215,21 @@ export function useSyncplay({
       ws.onopen = () => {
         commandSeqRef.current = 0;
         clearStall();
+        const active = bindingRef.current;
+        const initialReady = Boolean(active && user.syncplayAutoReady);
+        const snap = active ? active.getPlayer() : { position: 0, paused: true };
         ws.send(
           JSON.stringify({
             type: 'join',
             server: room.server,
             room: room.name,
             password: room.password || undefined,
-            username: currentUser.displayName,
-            fileName,
-            durationSec,
-            isReady: currentUser.syncplayAutoReady,
-            ...getPlayerRef.current(),
-          }),
+            username: user.displayName,
+            fileName: active?.fileName || '',
+            durationSec: active?.durationSec || 0,
+            isReady: initialReady,
+            ...snap,
+          })
         );
       };
 
@@ -217,11 +257,16 @@ export function useSyncplay({
             setConnecting(false);
             setConnected(true);
             setConnectionError(null);
-            setIsReady(currentUser.syncplayAutoReady);
+            const active = bindingRef.current;
+            setIsReady(Boolean(active && userRef.current?.syncplayAutoReady));
             setMessages([]);
             if (msg.room) setRoomName(msg.room);
             pushSystem(`Joined ${msg.room || room.name}`);
-            ws.send(JSON.stringify({ type: 'pick', ...watchingRef.current, chosen: false }));
+            if (active) {
+              lastAnnouncedFileRef.current = `${active.fileName}|${Math.round(active.durationSec)}`;
+              lastAnnouncedPickRef.current = `${active.watching.itemId}|${active.watching.season ?? ''}|${active.watching.episode ?? ''}`;
+              ws.send(JSON.stringify({ type: 'pick', ...active.watching, chosen: false }));
+            }
           } else if (msg.type === 'peers' && msg.peers) {
             setPeers(msg.peers);
           } else if (msg.type === 'chat' && msg.message) {
@@ -239,10 +284,10 @@ export function useSyncplay({
             pushSystem(msg.text);
           } else if (msg.type === 'command' && typeof msg.seq === 'number') {
             commandSeqRef.current = msg.seq;
-            onCommandRef.current({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
+            bindingRef.current?.onCommand({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
           } else if (msg.type === 'picked') {
             const pick = msg as unknown as RoomPick;
-            if (pick.itemId && pick.label && pick.username) onPickedRef.current(pick);
+            if (pick.itemId && pick.label && pick.username) bindingRef.current?.onPicked(pick);
           } else if (msg.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
           } else if (msg.type === 'error') {
@@ -286,16 +331,7 @@ export function useSyncplay({
         }
       };
     },
-    [
-      currentUser.displayName,
-      currentUser.syncplayAutoReady,
-      disconnect,
-      clearStall,
-      durationSec,
-      fileName,
-      notify,
-      pushSystem,
-    ],
+    [disconnect, clearStall, notify, pushSystem]
   );
 
   /** The video got stuck loading, or can play again. A long stall makes the room wait. */
@@ -308,14 +344,16 @@ export function useSyncplay({
         stallReportedRef.current = false;
         return;
       }
-      if (!connected || stallReportedRef.current || getPlayerRef.current().paused) return;
+      const snap = bindingRef.current?.getPlayer();
+      if (!connected || stallReportedRef.current || !snap || snap.paused) return;
       stallTimerRef.current = window.setTimeout(() => {
         stallTimerRef.current = null;
         stallReportedRef.current = true;
-        sendWs({ type: 'stalled', position: getPlayerRef.current().position });
+        const latest = bindingRef.current?.getPlayer();
+        if (latest) sendWs({ type: 'stalled', position: latest.position });
       }, STALL_NOTICE_MS);
     },
-    [connected, sendWs],
+    [connected, sendWs]
   );
 
   /** The person played, paused or jumped: the room follows them. */
@@ -324,7 +362,7 @@ export function useSyncplay({
       if (!connected) return;
       sendWs({ type: 'action', position, paused, seeked });
     },
-    [connected, sendWs],
+    [connected, sendWs]
   );
 
   /** The person picked another episode: the others in the room follow. */
@@ -333,7 +371,7 @@ export function useSyncplay({
       if (!connected) return;
       sendWs({ type: 'pick', ...choice, chosen: true });
     },
-    [connected, sendWs],
+    [connected, sendWs]
   );
 
   const toggleReady = useCallback(() => {
@@ -350,20 +388,27 @@ export function useSyncplay({
       if (!trimmed || !connected) return;
       sendWs({ type: 'chat', message: trimmed });
     },
-    [connected, sendWs],
+    [connected, sendWs]
   );
+
+  const reconnect = useCallback(() => {
+    if (lastRoomRef.current) join(lastRoomRef.current);
+  }, [join]);
 
   return {
     connected,
     connecting,
     connectionError,
+    canReconnect: Boolean(lastRoomRef.current) && !connected && !connecting,
     roomName,
     serverAddress,
     isReady,
     peers,
     messages,
     join,
+    reconnect,
     leave: disconnect,
+    bindPlayer,
     toggleReady,
     sendAction,
     reportLoading,
@@ -372,3 +417,5 @@ export function useSyncplay({
     pushSystem,
   };
 }
+
+export type SyncplayController = ReturnType<typeof useSyncplay>;
