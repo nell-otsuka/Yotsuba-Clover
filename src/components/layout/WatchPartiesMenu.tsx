@@ -9,7 +9,7 @@ import {
   getLatestIncomingMessageId,
   hasUnreadIncomingMessages,
 } from '../../utils/syncplayUnread';
-import { ownRoomName } from '../../utils/watchParty';
+import { ownRoomName, saveLastRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { RoomJoinForm } from '../watchParty/RoomJoinForm';
 import { WatchPartyList } from '../watchParty/WatchPartyList';
@@ -178,6 +178,7 @@ export function WatchPartiesMenu({
               parties={parties}
               currentUserName={currentUser.displayName}
               onJoin={(party) => {
+                saveLastRoomName(party.name);
                 closeMenu();
                 onJoin(party);
               }}
