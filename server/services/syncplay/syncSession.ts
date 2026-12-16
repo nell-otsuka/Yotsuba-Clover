@@ -591,6 +591,14 @@ export class SyncSession {
     this.settings.fileName = fileName;
     this.settings.durationSec = durationSec;
     this.sendFile();
+    if (this.roomPaused !== null) {
+      const position = this.sync.getGlobalPosition();
+      this.sync.updatePlayer(position, this.roomPaused);
+      this.sendCommands([
+        { kind: 'seek', position },
+        { kind: 'paused', paused: this.roomPaused },
+      ]);
+    }
   }
 
   chat(message: string) {

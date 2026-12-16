@@ -1,4 +1,5 @@
 import { Search, Shuffle } from 'lucide-react';
+import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
@@ -12,6 +13,8 @@ interface TopBarProps {
   onOpenProfileSettings: () => void;
   onSignOut: () => void;
   parties: WatchParty[];
+  sync: SyncplayController;
+  inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
 }
@@ -35,6 +38,8 @@ export function TopBar({
   onOpenProfileSettings,
   onSignOut,
   parties,
+  sync,
+  inPlayer,
   onJoinParty,
   onJoinExternalRoom,
 }: TopBarProps) {
@@ -76,8 +81,9 @@ export function TopBar({
         {currentUser.syncplayEnabled && (
           <WatchPartiesMenu
             parties={parties}
-            currentUserName={currentUser.displayName}
-            defaultServer={currentUser.syncplayServer}
+            currentUser={currentUser}
+            sync={sync}
+            inPlayer={inPlayer}
             onJoin={onJoinParty}
             onJoinExternal={onJoinExternalRoom}
           />

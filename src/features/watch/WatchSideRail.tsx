@@ -1,6 +1,6 @@
 import { Users } from 'lucide-react';
-import { useSyncplay } from '../../hooks/useSyncplay';
-import { MediaItem, UserAccount, WatchParty } from '../../types';
+import { SyncplayController } from '../../hooks/useSyncplay';
+import { MediaItem, UserAccount } from '../../types';
 import { SeasonGroup } from '../../utils/seasons';
 import { SyncplayPanel } from './SyncplayPanel';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
@@ -12,6 +12,7 @@ interface WatchSideRailProps {
   currentUser: UserAccount;
   isAdmin: boolean;
   hasEpisodes: boolean;
+  hasSyncplay: boolean;
   tab: WatchRailTab;
   onSelectTab: (tab: WatchRailTab) => void;
   seasonGroups: SeasonGroup[];
@@ -21,19 +22,17 @@ interface WatchSideRailProps {
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number) => void;
-  sync: ReturnType<typeof useSyncplay>;
+  sync: SyncplayController;
   syncFileName: string;
-  parties: WatchParty[];
-  onStartParty: () => void;
-  onJoinParty: (party: WatchParty) => void;
 }
 
-/** Episodes and Syncplay, next to the player, or next to the show info in theater mode. */
+/** Episodes and active Syncplay session, next to the player or show info. */
 export function WatchSideRail({
   item,
   currentUser,
   isAdmin,
   hasEpisodes,
+  hasSyncplay,
   tab,
   onSelectTab,
   seasonGroups,
@@ -45,15 +44,12 @@ export function WatchSideRail({
   onOpenReleases,
   sync,
   syncFileName,
-  parties,
-  onStartParty,
-  onJoinParty,
 }: WatchSideRailProps) {
-  const showEpisodes = hasEpisodes && (!currentUser.syncplayEnabled || tab === 'episodes');
+  const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
 
   return (
     <aside className="glass-panel relative z-10 flex h-[540px] flex-col overflow-hidden rounded-2xl xl:h-[620px]">
-      {hasEpisodes && currentUser.syncplayEnabled ? (
+      {hasEpisodes && hasSyncplay ? (
         <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
           <button
             onClick={() => onSelectTab('episodes')}
@@ -106,16 +102,11 @@ export function WatchSideRail({
           currentFileName={syncFileName}
           connected={sync.connected}
           connecting={sync.connecting}
-          connectionError={sync.connectionError}
           roomName={sync.roomName}
           serverAddress={sync.serverAddress}
           isReady={sync.isReady}
           peers={sync.peers}
           messages={sync.messages}
-          parties={parties}
-          onStart={onStartParty}
-          onJoinCustom={sync.join}
-          onJoinParty={onJoinParty}
           onLeave={sync.leave}
           onToggleReady={sync.toggleReady}
           onSendMessage={sync.sendMessage}
