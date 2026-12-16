@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { ChatNames } from '../chatNames.js';
 import { MemberStatus, PartyMember, PartyRoom, PartyEvent, WatchChoice } from './partyBoard.js';
 import { PingService } from './pingService.js';
@@ -15,6 +16,7 @@ export interface SyncplayPeer {
 export interface SessionSettings {
   username: string;
   room: string;
+  password?: string;
   fileName: string;
   durationSec: number;
   isReady: boolean;
@@ -39,6 +41,18 @@ const BROWSER_RTT_WEIGHT = 0.8;
  */
 const RESTART_BELOW_SEC = 5;
 const RESTART_WAIT_SEC = 15;
+
+/** Turns a Syncplay server Error object into a clear message for the user. */
+function formatServerError(raw: unknown): string {
+  const msg =
+    raw && typeof raw === 'object' && typeof (raw as { message?: unknown }).message === 'string'
+      ? (raw as { message: string }).message.trim()
+      : '';
+  if (/wrong password/i.test(msg)) return 'Wrong server password.';
+  if (/password/i.test(msg)) return 'This server requires a password.';
+  if (msg.length > 0 && msg.length <= 140) return msg;
+  return 'The room refused the connection.';
+}
 
 /** 754 -> "12:34", 3723 -> "1:02:03". */
 export function formatClock(totalSec: number): string {
@@ -115,20 +129,25 @@ export class SyncSession {
   }
 
   hello(): Record<string, unknown> {
-    return {
-      Hello: {
-        username: this.settings.username,
-        room: { name: this.settings.room },
-        version: '1.7.3',
-        features: {
-          sharedPlaylists: false,
-          chat: true,
-          featureList: true,
-          readiness: true,
-          managedRooms: false,
-        },
+    const payload: Record<string, unknown> = {
+      username: this.settings.username,
+      room: { name: this.settings.room },
+      version: '1.7.3',
+      features: {
+        sharedPlaylists: false,
+        chat: true,
+        featureList: true,
+        readiness: true,
+        managedRooms: false,
       },
     };
+    if (this.settings.password) {
+      payload.password = crypto
+        .createHash('md5')
+        .update(this.settings.password, 'utf8')
+        .digest('hex');
+    }
+    return { Hello: payload };
   }
 
   /** Where our player is and who is in the room, for the active rooms list. */
@@ -157,8 +176,9 @@ export class SyncSession {
     else if (message.Set) this.handleSet(message.Set as Record<string, unknown>);
     else if (message.Chat) this.handleChat(message.Chat as { username?: string; message?: string });
     else if (message.State) this.handleState(message.State as ServerState);
-    else if (message.Error)
-      this.links.toBrowser({ type: 'error', message: 'The room refused the connection.' });
+    else if (message.Error) {
+      this.links.toBrowser({ type: 'error', message: formatServerError(message.Error) });
+    }
   }
 
   private handleHello(hello: { username?: string; room?: { name?: string } }) {

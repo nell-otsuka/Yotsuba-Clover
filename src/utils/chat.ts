@@ -17,18 +17,26 @@ export function startsChatGroup(prev: SyncMessage | null, msg: SyncMessage): boo
 
 /** How long a new message stays over the video. */
 export const POPUP_MS = 6000;
-const POPUP_LIMIT = 3;
+export const DEFAULT_POPUP_LIMIT = 3;
+export const MIN_POPUP_LIMIT = 1;
+export const MAX_POPUP_LIMIT = 10;
 
-/** The messages from others to show over the video: new since `since`, and not yet faded. */
+export function clampPopupLimit(value: unknown): number {
+  const n = typeof value === 'number' ? Math.round(value) : Number.NaN;
+  if (!Number.isFinite(n)) return DEFAULT_POPUP_LIMIT;
+  return Math.min(MAX_POPUP_LIMIT, Math.max(MIN_POPUP_LIMIT, n));
+}
+
+/** Chat messages to show over the video: new since `since`, not yet faded, including own messages. */
 export function popupMessages(
   messages: readonly SyncMessage[],
-  currentUserName: string,
   since: number,
   now: number,
+  limit = DEFAULT_POPUP_LIMIT,
 ): SyncMessage[] {
-  const me = currentUserName.trim().toLowerCase();
+  const max = clampPopupLimit(limit);
   return messages
-    .filter((m) => !m.system && m.sender.trim().toLowerCase() !== me)
+    .filter((m) => !m.system)
     .filter((m) => m.at >= since && now - m.at < POPUP_MS)
-    .slice(-POPUP_LIMIT);
+    .slice(-max);
 }

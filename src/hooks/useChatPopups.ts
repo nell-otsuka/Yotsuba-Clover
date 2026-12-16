@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { SyncMessage } from '../types';
-import { POPUP_MS, popupMessages } from '../utils/chat';
+import { DEFAULT_POPUP_LIMIT, POPUP_MS, popupMessages } from '../utils/chat';
 
 /** The new messages to show over the video right now, while `active`. */
 export function useChatPopups(
   messages: readonly SyncMessage[],
-  currentUserName: string,
   active: boolean,
+  maxMessages = DEFAULT_POPUP_LIMIT,
 ): SyncMessage[] {
   const [since, setSince] = useState(Infinity);
   const [, setExpired] = useState(0);
@@ -15,7 +15,7 @@ export function useChatPopups(
     setSince(active ? Date.now() : Infinity);
   }, [active]);
 
-  const popups = active ? popupMessages(messages, currentUserName, since, Date.now()) : [];
+  const popups = active ? popupMessages(messages, since, Date.now(), maxMessages) : [];
   const nextExpiry = popups.length > 0 ? popups[0].at + POPUP_MS : null;
 
   useEffect(() => {

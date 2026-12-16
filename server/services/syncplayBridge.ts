@@ -23,6 +23,7 @@ interface BrowserCommand {
     | 'pong';
   server?: string;
   room?: string;
+  password?: string;
   username?: string;
   fileName?: string;
   message?: string;
@@ -42,6 +43,8 @@ interface BrowserCommand {
 
 /** How often the browser link delay is measured, in milliseconds. */
 const BROWSER_PING_MS = 2000;
+/** How long to wait for a Syncplay server to accept the connection before giving up. */
+const CONNECT_TIMEOUT_MS = 10_000;
 
 export function parseSyncplayAddress(raw: string): { host: string; port: number } {
   const cleaned = raw.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
@@ -72,7 +75,7 @@ function parseCookieHeader(header?: string): Record<string, string> {
   return out;
 }
 
-const TEXT_FIELDS = ['server', 'room', 'username', 'message', 'fileName', 'itemId', 'label'] as const;
+const TEXT_FIELDS = ['server', 'room', 'password', 'username', 'message', 'fileName', 'itemId', 'label'] as const;
 const NUMBER_FIELDS = ['position', 'durationSec', 'seq', 't', 'season', 'episode'] as const;
 const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked', 'chosen'] as const;
 
@@ -98,6 +101,8 @@ class SyncplayConnection {
   private tcp: net.Socket | tls.TLSSocket | null = null;
   private buffer = '';
   private session: SyncSession | null = null;
+  private connectTimer: NodeJS.Timeout | null = null;
+  private handshakeDone = false;
   private readonly pingTimer: NodeJS.Timeout;
 
   constructor(
@@ -129,8 +134,18 @@ class SyncplayConnection {
         newlineIdx = this.buffer.indexOf('\n');
       }
     });
-    sock.on('error', () => this.sendWs({ type: 'error', message: 'Could not connect to the room.' }));
-    sock.on('close', () => this.sendWs({ type: 'disconnected' }));
+    sock.on('error', () => {
+      this.sendWs({ type: 'error', message: 'Could not reach the Syncplay server.' });
+      this.disconnect();
+    });
+    sock.on('close', () => {
+      if (this.handshakeDone) {
+        this.sendWs({ type: 'disconnected' });
+      } else {
+        this.sendWs({ type: 'error', message: 'Could not connect to the Syncplay server.' });
+      }
+      this.disconnect();
+    });
   }
 
   private handleServerLine(line: string) {
@@ -144,7 +159,14 @@ class SyncplayConnection {
       this.handleTls(message.TLS as { startTLS?: string });
       return;
     }
+    if (message.Hello) {
+      this.handshakeDone = true;
+      this.clearConnectTimer();
+    }
     this.session?.handleServerMessage(message);
+    if (message.Error) {
+      this.disconnect();
+    }
   }
 
   /** Upgrades to TLS when the server offers it, then says hello. */
@@ -168,11 +190,13 @@ class SyncplayConnection {
   private join(cmd: BrowserCommand) {
     this.disconnect();
     const { host, port } = parseSyncplayAddress(cmd.server || '');
-    const room = cmd.room || 'Watch Party';
+    const room = cmd.room?.trim() || 'Watch Party';
+    this.handshakeDone = false;
     this.session = new SyncSession(
       {
         username: cmd.username || 'Yotsuba',
         room,
+        password: cmd.password || undefined,
         fileName: cmd.fileName || '',
         durationSec: cmd.durationSec || 0,
         isReady: cmd.isReady ?? true,
@@ -188,6 +212,13 @@ class SyncplayConnection {
       this.names,
       this.userId
     );
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (!this.handshakeDone) {
+        this.sendWs({ type: 'error', message: 'Could not reach the Syncplay server.' });
+        this.disconnect();
+      }
+    }, CONNECT_TIMEOUT_MS);
     const sock = net.createConnection({ host, port }, () => {
       this.sendSyncplay({ TLS: { startTLS: 'send' } });
     });
@@ -251,7 +282,16 @@ class SyncplayConnection {
     }
   }
 
+  private clearConnectTimer() {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+  }
+
   private disconnect() {
+    this.clearConnectTimer();
+    this.handshakeDone = false;
     if (this.tcp) {
       // A connection we drop on purpose must not report itself as lost
       this.tcp.removeAllListeners();
