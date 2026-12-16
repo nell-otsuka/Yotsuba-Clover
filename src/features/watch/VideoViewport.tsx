@@ -474,15 +474,15 @@ export function VideoViewport({
         )}
       </video>
 
-      {/* Subtitles: outlined white text sized and placed from the picture, not the window */}
+      {/* Subtitles: outlined white text placed across the full playback viewport including black bars */}
       {selectedSubtitle && cueLines.length > 0 && (
         <div
           className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
           style={{
-            width: picture.width * 0.9,
-            fontSize: subtitleFontPx(subtitleSize, picture.height),
+            width: picture.viewportWidth * 0.9,
+            fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight),
             bottom: Math.max(
-              picture.bottomBar + picture.height * 0.05,
+              picture.viewportHeight * 0.04,
               controlsVisible ? CONTROLS_CLEARANCE_PX : 0
             ),
           }}
