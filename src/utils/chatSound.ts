@@ -1,6 +1,15 @@
 const SOUND_STORAGE_KEY = 'yotsuba_chat_sound';
+const VOLUME_STORAGE_KEY = 'yotsuba_chat_sound_volume';
+
+export const DEFAULT_CHAT_SOUND_VOLUME = 60;
 
 let audioCtx: AudioContext | null = null;
+
+export function clampChatSoundVolume(value: unknown): number {
+  const n = typeof value === 'number' ? Math.round(value) : Number.NaN;
+  if (!Number.isFinite(n)) return DEFAULT_CHAT_SOUND_VOLUME;
+  return Math.min(100, Math.max(0, n));
+}
 
 export function loadChatSoundEnabled(
   storage: Pick<Storage, 'getItem'> = window.localStorage
@@ -26,8 +35,33 @@ export function saveChatSoundEnabled(
   }
 }
 
+export function loadChatSoundVolume(
+  storage: Pick<Storage, 'getItem'> = window.localStorage
+): number {
+  try {
+    const raw = storage.getItem(VOLUME_STORAGE_KEY);
+    if (raw !== null) return clampChatSoundVolume(Number(raw));
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_CHAT_SOUND_VOLUME;
+}
+
+export function saveChatSoundVolume(
+  volume: number,
+  storage: Pick<Storage, 'setItem'> = window.localStorage
+): void {
+  try {
+    storage.setItem(VOLUME_STORAGE_KEY, String(clampChatSoundVolume(volume)));
+  } catch {
+    // Ignore storage errors in private mode
+  }
+}
+
 /** Plays a soft two-note notification chime using the Web Audio API. */
-export function playChatNotificationSound(): void {
+export function playChatNotificationSound(volume = loadChatSoundVolume()): void {
+  const pct = clampChatSoundVolume(volume);
+  if (pct <= 0) return;
   try {
     const AudioContextCtor =
       window.AudioContext ||
@@ -39,6 +73,7 @@ export function playChatNotificationSound(): void {
     if (audioCtx.state === 'suspended') {
       void audioCtx.resume().catch(() => undefined);
     }
+    const peakGain = Math.max(0.001, (pct / 100) * 0.22);
     const now = audioCtx.currentTime;
     const notes = [
       { freq: 659.25, start: 0, duration: 0.09 },
@@ -50,7 +85,7 @@ export function playChatNotificationSound(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.freq, now + note.start);
       gain.gain.setValueAtTime(0.0001, now + note.start);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + note.start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + note.start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
