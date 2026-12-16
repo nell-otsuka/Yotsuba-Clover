@@ -382,7 +382,6 @@ export function WatchView({
       shouldShowChatPopups(popupModes, {
         isFullscreen: player.isFullscreen,
         isCinema: effectiveTheaterMode,
-        fsChatOpen,
       }),
     popupModes.maxMessages
   );
