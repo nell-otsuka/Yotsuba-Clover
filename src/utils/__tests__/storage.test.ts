@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeStorageBreakdown } from '../storage';
+import {
+  BYTES_PER_GB,
+  computeStorageBreakdown,
+  formatStorageBytes,
+  totalItemBytes,
+} from '../storage';
 
 describe('computeStorageBreakdown', () => {
   it('separates media library usage from other host disk usage', () => {
@@ -26,5 +31,24 @@ describe('computeStorageBreakdown', () => {
     const tiny = computeStorageBreakdown(4000, 1000, 2);
     expect(tiny.mediaWidthPct).toBeGreaterThanOrEqual(0.75);
     expect(tiny.mediaWidthPct + tiny.otherWidthPct).toBeCloseTo(75, 2);
+  });
+});
+
+describe('formatStorageBytes and totalItemBytes', () => {
+  it('formats bytes cleanly across KB, MB, and GB', () => {
+    expect(formatStorageBytes(500)).toBe('1 KB');
+    expect(formatStorageBytes(420 * 1024)).toBe('420 KB');
+    expect(formatStorageBytes(1.5 * 1024 * 1024)).toBe('1.5 MB');
+    expect(formatStorageBytes(3.8 * BYTES_PER_GB)).toBe('3.8 GB');
+  });
+
+  it('counts artwork bytes for Not Installed titles and combines both for downloaded titles', () => {
+    expect(totalItemBytes({ libraryStatus: 'saved', sizeGB: 0, artworkBytes: 450_000 })).toBe(
+      450_000
+    );
+    expect(totalItemBytes({ libraryStatus: 'saved', sizeGB: 0, artworkBytes: 0 })).toBe(0);
+    expect(totalItemBytes({ libraryStatus: 'ready', sizeGB: 2, artworkBytes: 500_000 })).toBe(
+      2 * BYTES_PER_GB + 500_000
+    );
   });
 });

@@ -4,6 +4,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
+import { formatStorageBytes, totalItemBytes } from '../../utils/storage';
 
 interface DetailSpecsCardProps {
   item: MediaItem;
@@ -13,8 +14,8 @@ interface DetailSpecsCardProps {
 
 export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpecsCardProps) {
   const [studiosOpen, setStudiosOpen] = useState(false);
-  const isReady = item.libraryStatus === 'ready';
   const isMovie = isMovieFormat(item.format);
+  const storageBytes = totalItemBytes(item);
 
   useEffect(() => {
     setStudiosOpen(false);
@@ -72,11 +73,11 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
         ) : (
           <span className="truncate text-right font-medium text-zinc-200">{primaryStudio}</span>
         )}
-        {canViewAdmin && isReady && item.sizeGB != null && item.sizeGB > 0 && (
+        {canViewAdmin && storageBytes > 0 && (
           <>
             <span className="text-zinc-400">Storage</span>
             <span className="text-right font-medium text-zinc-200">
-              {item.sizeGB.toFixed(1)} GB
+              {formatStorageBytes(storageBytes)}
             </span>
           </>
         )}

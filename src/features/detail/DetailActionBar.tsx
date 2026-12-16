@@ -165,7 +165,7 @@ export function DetailActionBar({
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
+    <div className="relative z-20 flex flex-wrap items-center gap-2.5">
       <button
         onClick={() => onOpenReleases(item)}
         className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
@@ -184,6 +184,33 @@ export function DetailActionBar({
         <Bookmark className={`h-3.5 w-3.5 ${item.inWatchlist ? 'fill-current' : ''}`} />
         {item.inWatchlist ? 'In Library' : 'Add to Library'}
       </button>
+      {onOpenArtwork && item.inWatchlist && item.tmdbId > 0 && (
+        <div ref={moreRef} className="relative">
+          <button
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-label="More actions"
+            className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+
+          <PopoverPanel
+            open={moreOpen}
+            className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+          >
+            <button
+              onClick={() => {
+                onOpenArtwork(item);
+                setMoreOpen(false);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+            >
+              <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
+              Change Artwork
+            </button>
+          </PopoverPanel>
+        </div>
+      )}
     </div>
   );
 }

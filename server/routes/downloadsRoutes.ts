@@ -11,6 +11,7 @@ import {
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import { KeptTitle, keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
 
 interface DownloadsRoutesDeps {
@@ -20,6 +21,7 @@ interface DownloadsRoutesDeps {
   titles: ArrTitles;
   bazarr: BazarrClient;
   catalog: CatalogStore;
+  artwork?: ArtworkStore;
   seerr: SeerrClient;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
@@ -63,6 +65,7 @@ export function createDownloadsRoutes({
   titles,
   bazarr,
   catalog,
+  artwork,
   seerr,
   requireAdmin,
   requireAdminOrMod,
@@ -223,8 +226,8 @@ export function createDownloadsRoutes({
       if (season === undefined) await remover.deleteTitle(target);
       else await remover.deleteSeason(target, season);
       if (!kept?.id || !kept.title) return { ok: true };
-      const { poster, backdrop } = await keepTitle(catalog, seerr, kept);
-      return { ok: true, poster, backdrop };
+      const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
+      return { ok: true, poster, backdrop, artworkBytes };
     })
   );
 

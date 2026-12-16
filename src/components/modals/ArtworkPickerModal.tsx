@@ -5,6 +5,7 @@ import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { MediaItem } from '../../types';
+import { isMovieFormat } from '../../utils/format';
 import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';
 
@@ -32,7 +33,10 @@ function labelForLanguage(code: string): string {
 interface ArtworkPickerModalProps {
   item: MediaItem | null;
   onClose: () => void;
-  onApplied: (item: MediaItem, updated: { poster: string; backdrop: string }) => void;
+  onApplied: (
+    item: MediaItem,
+    updated: { poster: string; backdrop: string; artworkBytes?: number }
+  ) => void;
 }
 
 export function ArtworkPickerModal({ item, onClose, onApplied }: ArtworkPickerModalProps) {
@@ -68,7 +72,10 @@ function ArtworkPicker({
   item: MediaItem;
   closing: boolean;
   onClose: () => void;
-  onApplied: (item: MediaItem, updated: { poster: string; backdrop: string }) => void;
+  onApplied: (
+    item: MediaItem,
+    updated: { poster: string; backdrop: string; artworkBytes?: number }
+  ) => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,16 +92,20 @@ function ArtworkPicker({
   const [error, setError] = useState<string | null>(null);
 
   const jellyfinId = item.jellyfinId;
+  const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
+  const canEdit = Boolean(jellyfinId) || item.tmdbId > 0;
 
   useEffect(() => {
-    if (!jellyfinId) return;
+    if (!canEdit) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     setSelectedProvider('All');
     setSelectedLanguage('all');
-    libraryApi
-      .getRemoteImages(jellyfinId, tab)
+    const request = jellyfinId
+      ? libraryApi.getRemoteImages(jellyfinId, tab)
+      : libraryApi.getTmdbRemoteImages(mediaType, item.tmdbId, tab, item.title);
+    request
       .then((res) => {
         if (cancelled) return;
         setImages(res.images);
@@ -112,7 +123,7 @@ function ArtworkPicker({
     return () => {
       cancelled = true;
     };
-  }, [jellyfinId, tab]);
+  }, [canEdit, jellyfinId, mediaType, item.tmdbId, item.title, tab]);
 
   const languages = useMemo(() => {
     const set = new Set<string>();
@@ -135,11 +146,14 @@ function ArtworkPicker({
   }, [images, selectedProvider, selectedLanguage]);
 
   const applyRemote = async (img: RemoteArtworkOption) => {
-    if (!jellyfinId || applyingUrl || uploading) return;
+    if (!canEdit || applyingUrl || uploading) return;
     setApplyingUrl(img.url);
     setError(null);
     try {
-      const updated = await libraryApi.applyItemArtwork(jellyfinId, {
+      const updated = await libraryApi.applyArtwork({
+        tmdbId: item.tmdbId,
+        mediaType,
+        jellyfinId,
         type: tab,
         imageUrl: img.url,
         providerName: img.provider,
@@ -155,7 +169,7 @@ function ArtworkPicker({
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !jellyfinId || applyingUrl || uploading) return;
+    if (!file || !canEdit || applyingUrl || uploading) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       setError('Choose a PNG, JPEG, or WebP image.');
       return;
@@ -170,7 +184,10 @@ function ArtworkPicker({
     reader.onload = async () => {
       try {
         const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-        const updated = await libraryApi.applyItemArtwork(jellyfinId, {
+        const updated = await libraryApi.applyArtwork({
+          tmdbId: item.tmdbId,
+          mediaType,
+          jellyfinId,
           type: tab,
           dataUrl,
         });
