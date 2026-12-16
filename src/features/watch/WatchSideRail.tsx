@@ -108,11 +108,13 @@ export function WatchSideRail({
           connecting={sync.connecting}
           connectionError={sync.connectionError}
           roomName={sync.roomName}
+          serverAddress={sync.serverAddress}
           isReady={sync.isReady}
           peers={sync.peers}
           messages={sync.messages}
           parties={parties}
           onStart={onStartParty}
+          onJoinCustom={sync.join}
           onJoinParty={onJoinParty}
           onLeave={sync.leave}
           onToggleReady={sync.toggleReady}

@@ -7,7 +7,6 @@ import {
   Loader2,
   MoreHorizontal,
   Play,
-  SlidersHorizontal,
   Subtitles,
 } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
@@ -68,6 +67,16 @@ export function DetailActionBar({
           </div>
         )}
 
+        {isAdmin && (
+          <button
+            onClick={() => onOpenReleases(item)}
+            className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+          >
+            <Download className="h-3.5 w-3.5 text-zinc-400" />
+            Pick Release
+          </button>
+        )}
+
         {(isAdmin || hasExternalPlayers) && (
           <div ref={moreRef} className="relative">
             <button
@@ -108,16 +117,6 @@ export function DetailActionBar({
                   >
                     <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
                     Search Subtitles
-                  </button>
-                  <button
-                    onClick={() => {
-                      onOpenReleases(item);
-                      setMoreOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
-                    Replace Release
                   </button>
                   <div className="my-1 h-px bg-white/[0.08]" />
                   <button

@@ -27,18 +27,31 @@ describe('chatPopupSetting', () => {
       fullscreen: false,
       cinema: false,
       normal: false,
+      maxMessages: 3,
     });
   });
 
-  it('persists and restores per-mode settings', () => {
+  it('persists and restores per-mode settings and max message limit', () => {
     const storage = memoryStorage();
-    const custom = { fullscreen: true, cinema: false, normal: true };
+    const custom = { fullscreen: true, cinema: false, normal: true, maxMessages: 6 };
     saveChatPopupModes(custom, storage);
     expect(loadChatPopupModes(storage)).toEqual(custom);
   });
 
+  it('clamps out-of-range maxMessages values safely', () => {
+    const storage = memoryStorage({
+      yotsuba_chat_popup_modes: JSON.stringify({
+        fullscreen: true,
+        cinema: true,
+        normal: false,
+        maxMessages: 99,
+      }),
+    });
+    expect(loadChatPopupModes(storage).maxMessages).toBe(10);
+  });
+
   it('evaluates overlay visibility independently for fullscreen, cinema, and normal modes', () => {
-    const modes = { fullscreen: true, cinema: false, normal: true };
+    const modes = { fullscreen: true, cinema: false, normal: true, maxMessages: 3 };
     expect(
       shouldShowChatPopups(modes, { isFullscreen: true, isCinema: false, fsChatOpen: false })
     ).toBe(true);

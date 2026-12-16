@@ -216,4 +216,39 @@ describe('SyncSession', () => {
     }[];
     expect(peers.map((p) => p.username)).toEqual(['me']);
   });
+
+  it('sends an MD5-hashed password in Hello only when provided', () => {
+    const plain = setup();
+    expect((plain.session.hello().Hello as Message).password).toBeUndefined();
+
+    const authed = new SyncSession(
+      {
+        username: 'me',
+        room: 'Secret Room',
+        password: 'secret',
+        fileName: 'Movie',
+        durationSec: 3600,
+        isReady: true,
+        position: 0,
+        paused: true,
+      },
+      {
+        toServer: () => undefined,
+        toBrowser: () => undefined,
+        joinParty: (member) => new PartyBoard().join({ name: 'Secret Room', server: 's:1' }, member),
+      },
+      () => 1000,
+      new ChatNames(),
+      'user-1'
+    );
+    expect((authed.hello().Hello as Message).password).toBe('5ebe2294ecd0e0f08eab7690d2a6ee69');
+  });
+
+  it('surfaces clear password errors from the Syncplay server', () => {
+    const s = setup();
+    s.session.handleServerMessage({ Error: { message: 'Wrong password supplied' } });
+    s.session.handleServerMessage({ Error: { message: 'Password required' } });
+    const errors = s.toBrowser.filter((m) => m.type === 'error').map((m) => m.message);
+    expect(errors).toEqual(['Wrong server password.', 'This server requires a password.']);
+  });
 });

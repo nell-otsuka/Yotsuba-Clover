@@ -367,19 +367,19 @@ export function WatchView({
   const popupModes = loadChatPopupModes();
   const chatPopups = useChatPopups(
     sync.messages,
-    currentUser.displayName,
     sync.connected &&
       shouldShowChatPopups(popupModes, {
         isFullscreen: player.isFullscreen,
         isCinema: effectiveTheaterMode,
         fsChatOpen,
-      })
+      }),
+    popupModes.maxMessages
   );
 
   const mpvPopups = useChatPopups(
     sync.messages,
-    currentUser.displayName,
-    inMpv && sync.connected && popupModes.fullscreen
+    inMpv && sync.connected && popupModes.fullscreen,
+    popupModes.maxMessages
   );
 
   useEffect(() => {
@@ -1020,6 +1020,7 @@ export function WatchView({
                 <SyncplayRoomHeader
                   currentUser={currentUser}
                   roomName={sync.roomName}
+                  serverAddress={sync.serverAddress}
                   isReady={sync.isReady}
                   peers={sync.peers}
                   currentFileName={syncFileName}
