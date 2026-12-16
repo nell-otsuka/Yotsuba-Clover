@@ -61,13 +61,49 @@ export const libraryApi = {
       `/api/library/${encodeURIComponent(jellyfinId)}/remote-images?type=${type}`
     ),
 
+  getTmdbRemoteImages: (
+    mediaType: 'movie' | 'tv',
+    tmdbId: number,
+    type: ArtworkType,
+    title?: string
+  ) => {
+    const params = new URLSearchParams({ type });
+    if (title) params.set('title', title);
+    return apiFetch<{ images: RemoteArtworkOption[]; providers: string[] }>(
+      `/api/library/tmdb/${mediaType}/${tmdbId}/remote-images?${params.toString()}`
+    );
+  },
+
+  applyArtwork: (
+    payload:
+      | {
+          tmdbId: number;
+          mediaType: 'movie' | 'tv';
+          jellyfinId?: string;
+          type: ArtworkType;
+          imageUrl: string;
+          providerName?: string;
+        }
+      | {
+          tmdbId: number;
+          mediaType: 'movie' | 'tv';
+          jellyfinId?: string;
+          type: ArtworkType;
+          dataUrl: string;
+        }
+  ) =>
+    apiFetch<{ poster: string; backdrop: string; artworkBytes: number }>('/api/library/artwork', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   applyItemArtwork: (
     jellyfinId: string,
     payload:
       | { type: ArtworkType; imageUrl: string; providerName: string }
       | { type: ArtworkType; dataUrl: string }
   ) =>
-    apiFetch<{ poster: string; backdrop: string }>(
+    apiFetch<{ poster: string; backdrop: string; artworkBytes?: number }>(
       `/api/library/${encodeURIComponent(jellyfinId)}/images`,
       {
         method: 'POST',

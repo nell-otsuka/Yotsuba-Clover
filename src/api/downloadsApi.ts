@@ -83,9 +83,9 @@ export const downloadsApi = {
       ...episode,
     }),
 
-  /** A whole title stays on the list, with new pictures because Jellyfin deletes its own. */
+  /** A whole title stays on the list, preserving any custom artwork stored in Yotsuba. */
   deleteFiles: (item: MediaItem, season?: number) =>
-    post<{ ok: boolean; poster?: string; backdrop?: string }>('/api/downloads/free', {
+    post<{ ok: boolean; poster?: string; backdrop?: string; artworkBytes?: number }>('/api/downloads/free', {
       ...targetOf(item),
       season,
       keepInCatalog:

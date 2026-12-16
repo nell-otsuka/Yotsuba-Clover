@@ -62,6 +62,8 @@ export interface MediaItem {
   libraryStatus: LibraryStatus;
   inWatchlist: boolean;
   sizeGB?: number;
+  /** Disk space used by custom artwork saved in Yotsuba (bytes). */
+  artworkBytes?: number;
   audioLabel?: string;
   subtitleLabel?: string;
   resumeMinutes?: number;

@@ -685,6 +685,37 @@ export class JellyfinClient {
     return false;
   }
 
+  /** Queries Jellyfin metadata providers (TheMovieDb, AniList, etc.) for a title not yet in Jellyfin. */
+  async remoteSearch(
+    token: string,
+    mediaType: 'movie' | 'tv',
+    query: { name?: string; tmdbId: number }
+  ): Promise<Array<{ Name?: string; ImageUrl?: string; SearchProviderName?: string }>> {
+    const endpoint = mediaType === 'movie' ? 'Movie' : 'Series';
+    const res = await this.request(`${this.baseUrl}/Items/RemoteSearch/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        Authorization: this.authHeader(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        SearchInfo: {
+          Name: query.name?.trim() || undefined,
+          ProviderIds: { Tmdb: String(query.tmdbId) },
+        },
+        IncludeDisabledProviders: false,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{
+      Name?: string;
+      ImageUrl?: string;
+      SearchProviderName?: string;
+    }>;
+    return Array.isArray(data) ? data : [];
+  }
+
   async ping(): Promise<boolean> {
     try {
       const res = await this.request(`${this.baseUrl}/System/Ping`, {

@@ -759,6 +759,7 @@ export default function App() {
                 freeSpaceGB={system.freeSpaceGB}
                 totalSpaceGB={system.totalSpaceGB}
                 readyItems={items.filter((i) => i.libraryStatus === 'ready')}
+                libraryItems={items}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
@@ -810,6 +811,7 @@ export default function App() {
           library.patchItem(target, {
             ...(updated.poster ? { poster: updated.poster } : {}),
             ...(updated.backdrop ? { backdrop: updated.backdrop } : {}),
+            ...(updated.artworkBytes !== undefined ? { artworkBytes: updated.artworkBytes } : {}),
           });
           setArtworkItem(null);
           notify('Artwork Updated', target.title, 'success');

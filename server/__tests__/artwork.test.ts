@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createLibraryRoutes } from '../routes/libraryRoutes.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
+import { keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -180,5 +182,165 @@ describe('artwork library routes permissions', () => {
     expect(updated.poster).toContain('tag=tag-p');
     expect(updated.backdrop).toContain('tag=tag-b');
     expect(downloadRemoteImage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('persistent custom artwork for library titles', () => {
+  let dir: string;
+  let server: http.Server;
+  let base: string;
+  let adminCookie: string;
+  let artwork: ArtworkStore;
+  let catalog: CatalogStore;
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-custom-art-'));
+    const sessions = new SessionStore(dir);
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    catalog = new CatalogStore(dir);
+    artwork = new ArtworkStore(dir);
+    adminCookie = sessions.create({
+      userId: 'admin',
+      username: 'admin',
+      isAdmin: true,
+      jellyfinToken: 'tok-admin',
+    }).sessionId;
+
+    catalog.upsert({
+      id: 'tmdb-tv-211089',
+      tmdbId: 211089,
+      category: 'anime',
+      format: 'anime-series',
+      title: 'The Apothecary Diaries',
+      year: '2023',
+      rating: 8.7,
+      poster: 'https://image.tmdb.org/t/p/w500/orig.jpg',
+      backdrop: 'https://image.tmdb.org/t/p/w1280/orig-bg.jpg',
+      overview: '',
+      genres: ['Animation'],
+      runtimeMin: 24,
+      releaseStatus: 'Releasing',
+      studio: 'OLM',
+    });
+
+    const jellyfin = {
+      remoteSearch: vi.fn().mockResolvedValue([
+        { ImageUrl: 'https://s4.anilist.co/cover.jpg', SearchProviderName: 'AniList' },
+      ]),
+      uploadItemImage: vi.fn().mockResolvedValue(undefined),
+      getItem: vi.fn().mockResolvedValue(null),
+    } as unknown as JellyfinClient;
+
+    const seerr = {
+      getArtworkOptions: vi.fn().mockResolvedValue([
+        {
+          url: 'https://image.tmdb.org/t/p/original/s1.jpg',
+          thumbnailUrl: 'https://image.tmdb.org/t/p/w500/s1.jpg',
+          provider: 'TheMovieDb',
+          width: 0,
+          height: 0,
+          language: '',
+          rating: 0,
+        },
+      ]),
+      getMediaDetail: vi.fn().mockResolvedValue({
+        poster: 'https://image.tmdb.org/t/p/w500/fallback.jpg',
+        backdrop: 'https://image.tmdb.org/t/p/w1280/fallback-bg.jpg',
+      }),
+    } as unknown as SeerrClient;
+
+    const { requireAuth, requireAdmin } = createAuthMiddleware(sessions, profiles);
+    const app = express();
+    app.use(express.json({ limit: '8mb' }));
+    app.use(cookieParser());
+    app.use(
+      '/api/library',
+      createLibraryRoutes({ jellyfin, catalog, artwork, seerr, requireAuth, requireAdmin })
+    );
+    server = app.listen(0);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('lists remote candidates, saves uploaded artwork for a Not Installed title, serves it, and reports exact bytes', async () => {
+    const listRes = await fetch(
+      `${base}/api/library/tmdb/tv/211089/remote-images?type=Primary&title=Apothecary`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as { images: { provider: string }[]; providers: string[] };
+    expect(list.providers).toEqual(['TheMovieDb', 'AniList']);
+
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const dataUrl = `data:image/png;base64,${pngBytes.toString('base64')}`;
+
+    const applyRes = await fetch(`${base}/api/library/artwork`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+      },
+      body: JSON.stringify({
+        tmdbId: 211089,
+        mediaType: 'tv',
+        type: 'Primary',
+        dataUrl,
+      }),
+    });
+    expect(applyRes.status).toBe(200);
+    const applied = (await applyRes.json()) as {
+      poster: string;
+      backdrop: string;
+      artworkBytes: number;
+    };
+    expect(applied.poster).toContain('/api/library/custom-artwork/tv/211089/Primary?v=');
+    expect(applied.artworkBytes).toBe(pngBytes.length);
+
+    const imgRes = await fetch(`${base}${applied.poster}`);
+    expect(imgRes.status).toBe(200);
+    expect(imgRes.headers.get('content-type')).toContain('image/png');
+    const servedBuf = Buffer.from(await imgRes.arrayBuffer());
+    expect(servedBuf.equals(pngBytes)).toBe(true);
+
+    // Deleting a downloaded title preserves the custom artwork in Library
+    const kept = await keepTitle(
+      catalog,
+      {
+        getMediaDetail: vi.fn().mockResolvedValue({
+          poster: 'https://image.tmdb.org/t/p/w500/default.jpg',
+          backdrop: 'https://image.tmdb.org/t/p/w1280/default-bg.jpg',
+        }),
+      } as unknown as SeerrClient,
+      {
+        id: 'tmdb-tv-211089',
+        tmdbId: 211089,
+        category: 'anime',
+        format: 'anime-series',
+        title: 'The Apothecary Diaries',
+        year: '2023',
+        rating: 8.7,
+        overview: '',
+        genres: ['Animation'],
+        runtimeMin: 24,
+        releaseStatus: 'Releasing',
+        studio: 'OLM',
+      },
+      artwork
+    );
+    expect(kept.poster).toContain('/api/library/custom-artwork/tv/211089/Primary?v=');
+    expect(kept.artworkBytes).toBe(pngBytes.length);
+
+    // Removing the title completely from the catalog cleans up its artwork files on disk
+    const delRes = await fetch(`${base}/api/library/catalog/tmdb-tv-211089`, {
+      method: 'DELETE',
+      headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
+    });
+    expect(delRes.status).toBe(200);
+    expect(artwork.get('tv', 211089)).toBeNull();
+    expect(artwork.totalBytes()).toBe(0);
   });
 });
