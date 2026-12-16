@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
+import { loadChatSoundEnabled, playChatNotificationSound } from '../utils/chatSound';
 import { NotifyFn } from './useToasts';
 
 export interface SyncplayPeerInfo {
@@ -159,17 +160,12 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   /** Attaches or detaches the active WatchView player without dropping the Syncplay room. */
   const bindPlayer = useCallback(
     (binding: SyncplayPlayerBinding | null) => {
-      const hadPlayer = Boolean(bindingRef.current);
       bindingRef.current = binding;
 
       if (!binding) {
         clearStall();
         lastAnnouncedFileRef.current = '';
         lastAnnouncedPickRef.current = '';
-        if (connectedRef.current && hadPlayer) {
-          setIsReady(false);
-          sendWs({ type: 'ready', isReady: false });
-        }
         return;
       }
 
@@ -185,11 +181,6 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       if (lastAnnouncedPickRef.current !== pickKey) {
         lastAnnouncedPickRef.current = pickKey;
         sendWs({ type: 'pick', ...binding.watching, chosen: false });
-      }
-
-      if (!hadPlayer && userRef.current?.syncplayAutoReady) {
-        setIsReady(true);
-        sendWs({ type: 'ready', isReady: true });
       }
     },
     [clearStall, sendWs]
@@ -216,7 +207,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         commandSeqRef.current = 0;
         clearStall();
         const active = bindingRef.current;
-        const initialReady = Boolean(active && user.syncplayAutoReady);
+        const initialReady = Boolean(user.syncplayAutoReady);
         const snap = active ? active.getPlayer() : { position: 0, paused: true };
         ws.send(
           JSON.stringify({
@@ -258,7 +249,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             setConnected(true);
             setConnectionError(null);
             const active = bindingRef.current;
-            setIsReady(Boolean(active && userRef.current?.syncplayAutoReady));
+            setIsReady(Boolean(userRef.current?.syncplayAutoReady));
             setMessages([]);
             if (msg.room) setRoomName(msg.room);
             pushSystem(`Joined ${msg.room || room.name}`);
@@ -270,11 +261,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
           } else if (msg.type === 'peers' && msg.peers) {
             setPeers(msg.peers);
           } else if (msg.type === 'chat' && msg.message) {
+            const sender = msg.username || 'Guest';
+            const me = userRef.current?.displayName.trim().toLowerCase() || '';
+            if (sender.trim().toLowerCase() !== me && loadChatSoundEnabled()) {
+              playChatNotificationSound();
+            }
             setMessages((prev) => [
               ...prev.slice(-60),
               {
                 id: Date.now() + Math.random(),
-                sender: msg.username || 'Guest',
+                sender,
                 text: msg.message!,
                 at: Date.now(),
                 avatarUrl: msg.avatarUrl,

@@ -52,17 +52,8 @@ describe('chatPopupSetting', () => {
 
   it('evaluates overlay visibility independently for fullscreen, cinema, and normal modes', () => {
     const modes = { fullscreen: true, cinema: false, normal: true, maxMessages: 3 };
-    expect(
-      shouldShowChatPopups(modes, { isFullscreen: true, isCinema: false, fsChatOpen: false })
-    ).toBe(true);
-    expect(
-      shouldShowChatPopups(modes, { isFullscreen: true, isCinema: false, fsChatOpen: true })
-    ).toBe(false);
-    expect(
-      shouldShowChatPopups(modes, { isFullscreen: false, isCinema: true, fsChatOpen: false })
-    ).toBe(false);
-    expect(
-      shouldShowChatPopups(modes, { isFullscreen: false, isCinema: false, fsChatOpen: false })
-    ).toBe(true);
+    expect(shouldShowChatPopups(modes, { isFullscreen: true, isCinema: false })).toBe(true);
+    expect(shouldShowChatPopups(modes, { isFullscreen: false, isCinema: true })).toBe(false);
+    expect(shouldShowChatPopups(modes, { isFullscreen: false, isCinema: false })).toBe(true);
   });
 });

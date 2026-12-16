@@ -8,6 +8,7 @@ import {
   loadChatPopupModes,
   saveChatPopupModes,
 } from '../../utils/chatPopupSetting';
+import { loadChatSoundEnabled, saveChatSoundEnabled } from '../../utils/chatSound';
 
 interface SyncplaySectionProps {
   currentUser: UserAccount;
@@ -32,11 +33,17 @@ const MAX_MESSAGE_OPTIONS = Array.from(
 
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
   const [popupModes, setPopupModes] = useState<ChatPopupModes>(() => loadChatPopupModes());
+  const [chatSound, setChatSound] = useState<boolean>(() => loadChatSoundEnabled());
 
   const updatePopupModes = (patch: Partial<ChatPopupModes>) => {
     const updated = { ...popupModes, ...patch };
     saveChatPopupModes(updated);
     setPopupModes(updated);
+  };
+
+  const toggleChatSound = (next: boolean) => {
+    saveChatSoundEnabled(next);
+    setChatSound(next);
   };
 
   return (
@@ -76,6 +83,15 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               checked={currentUser.syncplayAutoReady}
               onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
               ariaLabel="Auto-ready on join"
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <span className="text-xs text-zinc-200">Play sound on new messages</span>
+            <ToggleSwitch
+              checked={chatSound}
+              onChange={toggleChatSound}
+              ariaLabel="Play sound on new messages"
             />
           </div>
 

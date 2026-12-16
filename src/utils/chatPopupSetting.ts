@@ -64,9 +64,9 @@ export function saveChatPopupModes(
 
 export function shouldShowChatPopups(
   modes: ChatPopupModes,
-  view: { isFullscreen: boolean; isCinema: boolean; fsChatOpen: boolean }
+  view: { isFullscreen: boolean; isCinema: boolean }
 ): boolean {
-  if (view.isFullscreen) return !view.fsChatOpen && modes.fullscreen;
+  if (view.isFullscreen) return modes.fullscreen;
   if (view.isCinema) return modes.cinema;
   return modes.normal;
 }
