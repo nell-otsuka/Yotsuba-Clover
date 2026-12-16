@@ -340,7 +340,13 @@ export function WatchView({
   inPartyRef.current = sync.connected || sync.connecting;
   const joinRoom = sync.join;
   useEffect(() => {
-    if (!roomToJoin || roomToJoin.itemId !== item.id || !currentUser.syncplayEnabled) return;
+    if (
+      !roomToJoin ||
+      (roomToJoin.itemId && roomToJoin.itemId !== item.id) ||
+      !currentUser.syncplayEnabled
+    ) {
+      return;
+    }
     onRoomJoinStarted();
     setRailTab('syncplay');
     joinRoom(roomToJoin);

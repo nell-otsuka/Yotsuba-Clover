@@ -22,7 +22,7 @@ import { useRouter } from './hooks/useRouter';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { useWatchParties } from './hooks/useWatchParties';
-import { Download, MediaItem, NavTab, RoomToJoin, WatchParty } from './types';
+import { Download, ExternalRoomRequest, MediaItem, NavTab, RoomToJoin, WatchParty } from './types';
 import {
   deleteSeasonRequest,
   deleteTitleRequest,
@@ -419,6 +419,21 @@ export default function App() {
     }
   };
 
+  /** Joins an external Syncplay room immediately if watching or on an installed title, else queues it for the next video. */
+  const joinExternalRoom = (room: ExternalRoomRequest) => {
+    if (watchingItem) {
+      setRoomToJoin({ ...room, itemId: watchingItem.id });
+      return;
+    }
+    if (selectedItem && selectedItem.libraryStatus === 'ready') {
+      setRoomToJoin({ ...room, itemId: selectedItem.id });
+      watchItem(selectedItem);
+      return;
+    }
+    setRoomToJoin(room);
+    notify('Ready to join room', `Open any video to connect to ${room.name}`, 'neutral');
+  };
+
   /** The same item with its episodes, or null when nobody knows them. */
   const loadSeasons = async (item: MediaItem): Promise<MediaItem | null> => {
     if (item.episodes?.length) return item;
@@ -529,6 +544,7 @@ export default function App() {
           onOpenProfileSettings={() => openSettingsAt('profile')}
           parties={parties}
           onJoinParty={joinParty}
+          onJoinExternalRoom={joinExternalRoom}
           onSignOut={() => {
             void signOut();
             setOpenedExternalItem(null);
