@@ -28,6 +28,9 @@ export interface PictureBox {
   height: number;
   /** Height of the black bar under the picture. */
   bottomBar: number;
+  /** Full playback viewport dimensions, including black bars. */
+  viewportWidth: number;
+  viewportHeight: number;
 }
 
 /** Where an `object-contain` video draws its picture inside a box of the given size. */
@@ -38,12 +41,24 @@ export function fitPicture(
   videoHeight: number,
 ): PictureBox {
   if (!videoWidth || !videoHeight || !boxWidth || !boxHeight) {
-    return { width: boxWidth, height: boxHeight, bottomBar: 0 };
+    return {
+      width: boxWidth,
+      height: boxHeight,
+      bottomBar: 0,
+      viewportWidth: boxWidth,
+      viewportHeight: boxHeight,
+    };
   }
   const scale = Math.min(boxWidth / videoWidth, boxHeight / videoHeight);
   const width = videoWidth * scale;
   const height = videoHeight * scale;
-  return { width, height, bottomBar: (boxHeight - height) / 2 };
+  return {
+    width,
+    height,
+    bottomBar: (boxHeight - height) / 2,
+    viewportWidth: boxWidth,
+    viewportHeight: boxHeight,
+  };
 }
 
 const HONORIFICS = [

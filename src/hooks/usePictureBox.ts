@@ -10,6 +10,8 @@ export function usePictureBox(
     width: 0,
     height: 0,
     bottomBar: 0,
+    viewportWidth: 0,
+    viewportHeight: 0,
   });
 
   useEffect(() => {
@@ -25,7 +27,9 @@ export function usePictureBox(
       setBox((prev) =>
         prev.width === next.width &&
         prev.height === next.height &&
-        prev.bottomBar === next.bottomBar
+        prev.bottomBar === next.bottomBar &&
+        prev.viewportWidth === next.viewportWidth &&
+        prev.viewportHeight === next.viewportHeight
           ? prev
           : next,
       );

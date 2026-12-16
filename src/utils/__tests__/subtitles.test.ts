@@ -76,19 +76,25 @@ describe('subtitle size', () => {
     expect(subtitleFontPx('small', 150)).toBe(12);
   });
 
-  it('finds the picture inside black bars', () => {
+  it('finds the picture inside black bars while keeping viewport dimensions', () => {
     expect(fitPicture(1920, 1200, 1920, 1080)).toEqual({
       width: 1920,
       height: 1080,
       bottomBar: 60,
+      viewportWidth: 1920,
+      viewportHeight: 1200,
     });
     expect(fitPicture(1000, 1000, 0, 0)).toEqual({
       width: 1000,
       height: 1000,
       bottomBar: 0,
+      viewportWidth: 1000,
+      viewportHeight: 1000,
     });
     const tall = fitPicture(2000, 1000, 1920, 1080);
     expect(tall.height).toBe(1000);
     expect(tall.bottomBar).toBe(0);
+    expect(tall.viewportWidth).toBe(2000);
+    expect(tall.viewportHeight).toBe(1000);
   });
 });
