@@ -139,6 +139,7 @@ export default function App() {
           displayName: currentUser.displayName,
           avatarUrl: currentUser.avatarUrl,
           accent: currentUser.accent,
+          chatColor: currentUser.chatColor,
         }
       : null,
     accent: currentUser?.accent || 'crimson',
@@ -147,12 +148,14 @@ export default function App() {
   const syncActionsRef = useRef({
     sendMessage: sync.sendMessage,
     markMessagesSeen: sync.markMessagesSeen,
+    setChatColor: (chatColor: string) => void updateMyProfile({ chatColor }),
     toggleReady: sync.toggleReady,
     leave: sync.leave,
   });
   syncActionsRef.current = {
     sendMessage: sync.sendMessage,
     markMessagesSeen: sync.markMessagesSeen,
+    setChatColor: (chatColor: string) => void updateMyProfile({ chatColor }),
     toggleReady: sync.toggleReady,
     leave: sync.leave,
   };
@@ -170,6 +173,8 @@ export default function App() {
         syncActionsRef.current.sendMessage(msg.text);
       } else if (msg.type === 'mark-seen') {
         syncActionsRef.current.markMessagesSeen(msg.messageId);
+      } else if (msg.type === 'set-chat-color') {
+        syncActionsRef.current.setChatColor(msg.chatColor);
       } else if (msg.type === 'toggle-ready') {
         syncActionsRef.current.toggleReady();
       } else if (msg.type === 'leave') {
@@ -633,6 +638,7 @@ export default function App() {
           inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
           onJoinExternalRoom={joinExternalRoom}
+          onChangeChatColor={(chatColor) => void updateMyProfile({ chatColor })}
           onSignOut={() => {
             sync.leave();
             void signOut();

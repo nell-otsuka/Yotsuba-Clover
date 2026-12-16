@@ -4,6 +4,7 @@ import tls from 'node:tls';
 import { WebSocket, WebSocketServer } from 'ws';
 import { SESSION_COOKIE } from '../middleware/auth.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
 import { ChatNames } from './chatNames.js';
 import { PartyBoard } from './syncplay/partyBoard.js';
 import { SyncSession } from './syncplay/syncSession.js';
@@ -314,10 +315,11 @@ class SyncplayConnection {
 export function attachSyncplayBridge(
   server: http.Server,
   sessions: SessionStore,
-  board: PartyBoard
+  board: PartyBoard,
+  profiles?: UserProfileStore
 ) {
   const wss = new WebSocketServer({ noServer: true });
-  const names = new ChatNames();
+  const names = new ChatNames((userId) => profiles?.getPrefs(userId).chatColor);
 
   server.on('upgrade', (req, socket, head) => {
     // Nothing else listens for errors on this socket, and an unhandled one stops the server

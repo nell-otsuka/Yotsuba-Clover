@@ -216,7 +216,7 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions, partyBoard, importWatcher, downloads };
+  return { app, sessions, profiles, partyBoard, importWatcher, downloads };
 }
 
 const isMain =
@@ -225,9 +225,9 @@ const isMain =
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions, partyBoard, importWatcher, downloads } = createApp(config);
+  const { app, sessions, profiles, partyBoard, importWatcher, downloads } = createApp(config);
   const server = http.createServer(app);
-  attachSyncplayBridge(server, sessions, partyBoard);
+  attachSyncplayBridge(server, sessions, partyBoard, profiles);
   importWatcher.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {

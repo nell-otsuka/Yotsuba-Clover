@@ -298,6 +298,7 @@ export class SyncSession {
       username,
       message: chat.message,
       avatarUrl: this.names.avatarFor(username),
+      chatColor: this.names.colorFor(username),
     });
   }
 
@@ -507,7 +508,8 @@ export class SyncSession {
   private emitPeers() {
     const peers = Array.from(this.peers.values(), (peer) => {
       const avatarUrl = this.names.avatarFor(peer.username);
-      return { ...peer, avatarUrl, inApp: Boolean(avatarUrl) };
+      const chatColor = this.names.colorFor(peer.username);
+      return { ...peer, avatarUrl, chatColor, inApp: Boolean(avatarUrl) };
     });
     this.links.toBrowser({ type: 'peers', peers });
   }

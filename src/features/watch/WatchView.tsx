@@ -1042,7 +1042,7 @@ export function WatchView({
                   )
                 }
               />
-              <ChatPopups messages={chatPopups} />
+              <ChatPopups messages={chatPopups} currentUser={currentUser} />
             </div>
 
             {player.isFullscreen && currentUser.syncplayEnabled && sync.connected && fsChatOpen && (
@@ -1074,11 +1074,13 @@ export function WatchView({
                 />
                 <SyncplayChat
                   messages={sync.messages}
+                  currentUser={currentUser}
                   unreadDividerMessageId={unreadDividerId}
                   onSendMessage={(text) => {
                     setUnreadDividerId(null);
                     sync.sendMessage(text);
                   }}
+                  onChangeChatColor={(chatColor) => onUpdateProfile({ chatColor })}
                   autoFocusInput
                 />
               </aside>
@@ -1110,6 +1112,7 @@ export function WatchView({
             syncFileName={syncFileName}
             unreadDividerMessageId={unreadDividerId}
             onClearUnreadDivider={() => setUnreadDividerId(null)}
+            onChangeChatColor={(chatColor) => onUpdateProfile({ chatColor })}
           />
         )}
       </div>
