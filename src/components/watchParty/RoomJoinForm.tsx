@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { ArrowLeft, Loader2, LogIn } from 'lucide-react';
 import { ExternalRoomRequest } from '../../types';
+import { readLastRoomName, saveLastRoomName } from '../../utils/watchParty';
 
 interface RoomJoinFormProps {
   defaultServer: string;
@@ -22,7 +23,7 @@ export function RoomJoinForm({
   className = '',
 }: RoomJoinFormProps) {
   const [server, setServer] = useState(defaultServer);
-  const [room, setRoom] = useState(defaultRoomName);
+  const [room, setRoom] = useState(() => readLastRoomName(defaultRoomName));
   const [password, setPassword] = useState('');
 
   const handleSubmit = (e: FormEvent) => {
@@ -30,6 +31,7 @@ export function RoomJoinForm({
     const trimmedServer = server.trim() || defaultServer;
     const trimmedRoom = room.trim();
     if (!trimmedRoom || !trimmedServer || connecting) return;
+    saveLastRoomName(trimmedRoom);
     onSubmit({
       name: trimmedRoom,
       server: trimmedServer,

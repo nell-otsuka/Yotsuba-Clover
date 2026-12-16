@@ -1,9 +1,32 @@
 import { WatchParty } from '../types';
 import { formatTime } from './format';
 
+export const LAST_SYNCPLAY_ROOM_KEY = 'yc_syncplay_last_room';
+
 /** The room someone starts: "Nelly's room". */
 export function ownRoomName(displayName: string): string {
   return `${displayName}'s room`;
+}
+
+/** Returns the last joined Syncplay room name from localStorage, or the fallback. */
+export function readLastRoomName(fallback: string): string {
+  try {
+    const saved = window.localStorage.getItem(LAST_SYNCPLAY_ROOM_KEY)?.trim();
+    return saved || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Persists the last joined Syncplay room name in localStorage. */
+export function saveLastRoomName(roomName: string): void {
+  const trimmed = roomName.trim();
+  if (!trimmed) return;
+  try {
+    window.localStorage.setItem(LAST_SYNCPLAY_ROOM_KEY, trimmed);
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
 }
 
 /** "2 watching · 12:30", or "1 watching · Paused at 12:30". */
