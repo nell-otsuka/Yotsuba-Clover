@@ -24,6 +24,8 @@ interface WatchSideRailProps {
   onOpenReleases: (item: MediaItem, seasonNum: number) => void;
   sync: SyncplayController;
   syncFileName: string;
+  unreadDividerMessageId?: number | null;
+  onClearUnreadDivider?: () => void;
 }
 
 /** Episodes and active Syncplay session, next to the player or show info. */
@@ -44,6 +46,8 @@ export function WatchSideRail({
   onOpenReleases,
   sync,
   syncFileName,
+  unreadDividerMessageId = null,
+  onClearUnreadDivider,
 }: WatchSideRailProps) {
   const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
 
@@ -71,6 +75,9 @@ export function WatchSideRail({
           >
             <Users className="h-3.5 w-3.5" />
             Syncplay
+            {sync.hasUnreadMessages && tab !== 'syncplay' && (
+              <span className="bg-accent h-1.5 w-1.5 rounded-full" aria-label="Unread messages" />
+            )}
           </button>
         </div>
       ) : hasEpisodes ? (
@@ -107,9 +114,13 @@ export function WatchSideRail({
           isReady={sync.isReady}
           peers={sync.peers}
           messages={sync.messages}
+          unreadDividerMessageId={unreadDividerMessageId}
           onLeave={sync.leave}
           onToggleReady={sync.toggleReady}
-          onSendMessage={sync.sendMessage}
+          onSendMessage={(text) => {
+            onClearUnreadDivider?.();
+            sync.sendMessage(text);
+          }}
         />
       )}
     </aside>

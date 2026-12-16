@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
 import { loadChatSoundEnabled, playChatNotificationSound } from '../utils/chatSound';
+import {
+  advanceLastSeenMessageId,
+  getLatestIncomingMessageId,
+  hasUnreadIncomingMessages,
+} from '../utils/syncplayUnread';
 import { NotifyFn } from './useToasts';
 
 export interface SyncplayPeerInfo {
@@ -69,6 +74,10 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [isReady, setIsReady] = useState(false);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
+  const [lastSeenMessageId, setLastSeenMessageId] = useState<number | null>(null);
+
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
   const wsRef = useRef<WebSocket | null>(null);
   const lastRoomRef = useRef<ExternalRoomRequest | null>(null);
@@ -129,6 +138,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     setPeers([]);
     setRoomName('');
     setServerAddress('');
+    setLastSeenMessageId(null);
   }, [clearStall]);
 
   // Disconnect on sign-out or unmount
@@ -378,18 +388,32 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     });
   }, [connected, sendWs]);
 
+  const markMessagesSeen = useCallback((upToId?: number | null) => {
+    const candidate =
+      upToId !== undefined
+        ? upToId
+        : getLatestIncomingMessageId(messagesRef.current, userRef.current?.displayName || '');
+    if (candidate === null) return;
+    setLastSeenMessageId((prev) => advanceLastSeenMessageId(prev, candidate));
+  }, []);
+
   const sendMessage = useCallback(
     (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || !connected) return;
       sendWs({ type: 'chat', message: trimmed });
+      markMessagesSeen();
     },
-    [connected, sendWs]
+    [connected, sendWs, markMessagesSeen]
   );
 
   const reconnect = useCallback(() => {
     if (lastRoomRef.current) join(lastRoomRef.current);
   }, [join]);
+
+  const hasUnreadMessages =
+    connected &&
+    hasUnreadIncomingMessages(messages, currentUser?.displayName || '', lastSeenMessageId);
 
   return {
     connected,
@@ -401,6 +425,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     isReady,
     peers,
     messages,
+    lastSeenMessageId,
+    hasUnreadMessages,
+    markMessagesSeen,
     join,
     reconnect,
     leave: disconnect,

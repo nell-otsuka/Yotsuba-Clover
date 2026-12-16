@@ -5,10 +5,7 @@ import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, UserAccount, WatchParty } from '../../types';
-import {
-  getLatestIncomingMessageId,
-  hasUnreadIncomingMessages,
-} from '../../utils/syncplayUnread';
+import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { ownRoomName, saveLastRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { RoomJoinForm } from '../watchParty/RoomJoinForm';
@@ -34,27 +31,45 @@ export function WatchPartiesMenu({
 }: WatchPartiesMenuProps) {
   const [open, setOpen] = useState(false);
   const [joinFormOpen, setJoinFormOpen] = useState(false);
-  const [lastSeenMsgId, setLastSeenMsgId] = useState<number | null>(null);
+  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
+  const wasOpenRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = () => {
     setOpen(false);
     setJoinFormOpen(false);
+    setUnreadDividerId(null);
   };
 
   useClickOutside([menuRef], open, closeMenu);
 
-  useEffect(() => {
-    if (!open && !inPlayer) return;
-    const latestId = getLatestIncomingMessageId(sync.messages, currentUser.displayName);
-    if (latestId !== null) setLastSeenMsgId(latestId);
-  }, [open, inPlayer, sync.messages, currentUser.displayName]);
+  const {
+    connected: syncConnected,
+    messages: syncMessages,
+    lastSeenMessageId: syncLastSeenMessageId,
+    markMessagesSeen,
+  } = sync;
 
-  const hasUnread =
-    sync.connected &&
-    !open &&
-    !inPlayer &&
-    hasUnreadIncomingMessages(sync.messages, currentUser.displayName, lastSeenMsgId);
+  useEffect(() => {
+    const viewingChat = open && syncConnected;
+    if (!viewingChat) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setUnreadDividerId(
+        getFirstUnreadIncomingMessageId(
+          syncMessages,
+          currentUser.displayName,
+          syncLastSeenMessageId
+        )
+      );
+    }
+    markMessagesSeen();
+  }, [open, syncConnected, syncMessages, syncLastSeenMessageId, markMessagesSeen, currentUser.displayName]);
+
+  const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
   const showDirectForm = parties.length === 0 || joinFormOpen;
 
@@ -117,7 +132,14 @@ export function WatchPartiesMenu({
               </div>
             )}
             <div className="flex h-56 flex-col">
-              <SyncplayChat messages={sync.messages} onSendMessage={sync.sendMessage} />
+              <SyncplayChat
+                messages={sync.messages}
+                unreadDividerMessageId={unreadDividerId}
+                onSendMessage={(text) => {
+                  setUnreadDividerId(null);
+                  sync.sendMessage(text);
+                }}
+              />
             </div>
           </div>
         ) : sync.connecting ? (

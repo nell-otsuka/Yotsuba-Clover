@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
+import { ACCENT_PRESETS } from '../../data/accounts';
 import { UserAccount } from '../../types';
+import { buildFaviconDataUrl } from '../../utils/brandIcon';
 import {
   SYNCPLAY_POPOUT_CHANNEL,
   SyncplayPopoutMessage,
   SyncplayPopoutState,
 } from '../../utils/syncplayPopout';
+import {
+  getFirstUnreadIncomingMessageId,
+  getLatestIncomingMessageId,
+} from '../../utils/syncplayUnread';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
@@ -16,22 +22,44 @@ const EMPTY_STATE: SyncplayPopoutState = {
   isReady: false,
   peers: [],
   messages: [],
+  lastSeenMessageId: null,
   currentUser: null,
   accent: 'crimson',
 };
 
 export function SyncplayPopoutView() {
   const [state, setState] = useState<SyncplayPopoutState>(EMPTY_STATE);
+  const [isVisible, setIsVisible] = useState(() => !document.hidden);
+  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
     document.title = state.connected && state.roomName ? `${state.roomName} - Syncplay Chat` : 'Syncplay Chat';
   }, [state.connected, state.roomName]);
 
   useEffect(() => {
-    const accent = state.accent || 'crimson';
-    document.documentElement.dataset.accent = accent;
+    const preset =
+      ACCENT_PRESETS.find((p) => p.id === (state.accent || 'crimson')) || ACCENT_PRESETS[0];
+    document.documentElement.style.setProperty('--accent', preset.hex);
+    document.documentElement.style.setProperty('--accent-fg', preset.fg);
+    const faviconLink = document.querySelector<HTMLLinkElement>(
+      'link[rel="icon"][type="image/svg+xml"]'
+    );
+    if (faviconLink) {
+      faviconLink.href = buildFaviconDataUrl(preset.hex);
+    }
   }, [state.accent]);
+
+  useEffect(() => {
+    const syncVisibility = () => setIsVisible(!document.hidden);
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('focus', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      window.removeEventListener('focus', syncVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -51,6 +79,32 @@ export function SyncplayPopoutView() {
       channelRef.current = null;
     };
   }, []);
+
+  // Mark incoming messages seen whenever the popout is visible, syncing back to the main window
+  useEffect(() => {
+    const active = isVisible && state.connected && Boolean(state.currentUser);
+    if (!active) {
+      wasVisibleRef.current = false;
+      return;
+    }
+    const userName = state.currentUser!.displayName;
+    if (!wasVisibleRef.current) {
+      wasVisibleRef.current = true;
+      const firstUnread = getFirstUnreadIncomingMessageId(
+        state.messages,
+        userName,
+        state.lastSeenMessageId
+      );
+      setUnreadDividerId(firstUnread);
+    }
+    const latestId = getLatestIncomingMessageId(state.messages, userName);
+    if (latestId !== null && latestId !== state.lastSeenMessageId) {
+      channelRef.current?.postMessage({
+        type: 'mark-seen',
+        messageId: latestId,
+      } satisfies SyncplayPopoutMessage);
+    }
+  }, [isVisible, state.connected, state.currentUser, state.messages, state.lastSeenMessageId]);
 
   const post = (msg: SyncplayPopoutMessage) => {
     channelRef.current?.postMessage(msg);
@@ -87,7 +141,11 @@ export function SyncplayPopoutView() {
       />
       <SyncplayChat
         messages={state.messages}
-        onSendMessage={(text) => post({ type: 'send', text })}
+        unreadDividerMessageId={unreadDividerId}
+        onSendMessage={(text) => {
+          setUnreadDividerId(null);
+          post({ type: 'send', text });
+        }}
         autoFocusInput
       />
     </div>

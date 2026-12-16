@@ -11,6 +11,7 @@ export interface SyncplayPopoutState {
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
+  lastSeenMessageId: number | null;
   currentUser: Pick<UserAccount, 'id' | 'displayName' | 'avatarUrl' | 'accent'> | null;
   accent: UserAccount['accent'];
 }
@@ -19,6 +20,7 @@ export type SyncplayPopoutMessage =
   | { type: 'state'; state: SyncplayPopoutState }
   | { type: 'request-state' }
   | { type: 'send'; text: string }
+  | { type: 'mark-seen'; messageId: number }
   | { type: 'toggle-ready' }
   | { type: 'leave' };
 
