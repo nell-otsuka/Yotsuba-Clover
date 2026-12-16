@@ -108,6 +108,30 @@ export interface JellyfinItemDto {
   };
 }
 
+export interface JellyfinRemoteImageDto {
+  ProviderName?: string;
+  Url?: string;
+  ThumbnailUrl?: string;
+  Height?: number;
+  Width?: number;
+  CommunityRating?: number;
+  VoteCount?: number;
+  Language?: string;
+  Type?: string;
+}
+
+export interface JellyfinRemoteImagesResponse {
+  Images?: JellyfinRemoteImageDto[];
+  TotalRecordCount?: number;
+  Providers?: string[];
+}
+
+export interface JellyfinItemImageDto {
+  ImageType?: string;
+  ImageIndex?: number;
+  ImageTag?: string;
+}
+
 export class JellyfinClient {
   constructor(private readonly baseUrl: string) {}
 
@@ -449,6 +473,111 @@ export class JellyfinClient {
     return this.request(
       `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${safeType}?maxWidth=${maxWidth}&quality=90`
     );
+  }
+
+  async getRemoteImages(
+    token: string,
+    itemId: string,
+    type: 'Primary' | 'Backdrop'
+  ): Promise<JellyfinRemoteImagesResponse> {
+    const params = new URLSearchParams({
+      type,
+      includeAllLanguages: 'true',
+      limit: '100',
+    });
+    const res = await this.request(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/RemoteImages?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new Error(`Failed to fetch remote artwork (${res.status})`);
+    return (await res.json()) as JellyfinRemoteImagesResponse;
+  }
+
+  async getItemImages(token: string, itemId: string): Promise<JellyfinItemImageDto[]> {
+    const res = await this.request(`${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images`, {
+      headers: { Authorization: this.authHeader(token) },
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as JellyfinItemImageDto[];
+  }
+
+  async downloadRemoteImage(
+    token: string,
+    itemId: string,
+    type: 'Primary' | 'Backdrop',
+    providerName: string,
+    imageUrl: string
+  ): Promise<void> {
+    const beforeBackdrops =
+      type === 'Backdrop' ? await this.getItemImages(token, itemId) : [];
+    const params = new URLSearchParams({
+      type,
+      imageUrl,
+      providerName,
+    });
+    const res = await this.request(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/RemoteImages/Download?${params.toString()}`,
+      {
+        method: 'POST',
+        headers: { Authorization: this.authHeader(token) },
+      }
+    );
+    if (!res.ok) throw new Error(`Failed to apply remote artwork (${res.status})`);
+    if (type === 'Backdrop') {
+      await this.promoteNewestBackdropToZero(token, itemId, beforeBackdrops);
+    }
+  }
+
+  async uploadItemImage(
+    token: string,
+    itemId: string,
+    type: 'Primary' | 'Backdrop',
+    base64Data: string,
+    contentType: string
+  ): Promise<void> {
+    const beforeBackdrops =
+      type === 'Backdrop' ? await this.getItemImages(token, itemId) : [];
+    const res = await this.request(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${type}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': contentType,
+          Authorization: this.authHeader(token),
+        },
+        body: base64Data,
+      }
+    );
+    if (!res.ok) throw new Error(`Failed to upload artwork (${res.status})`);
+    if (type === 'Backdrop') {
+      await this.promoteNewestBackdropToZero(token, itemId, beforeBackdrops);
+    }
+  }
+
+  /** Jellyfin appends new backdrops at the end; move the newly added one to index 0 so it becomes active. */
+  private async promoteNewestBackdropToZero(
+    token: string,
+    itemId: string,
+    before: JellyfinItemImageDto[]
+  ): Promise<void> {
+    const beforeTags = new Set(
+      before.filter((i) => i.ImageType === 'Backdrop' && i.ImageTag).map((i) => i.ImageTag!)
+    );
+    const after = (await this.getItemImages(token, itemId))
+      .filter((i) => i.ImageType === 'Backdrop' && typeof i.ImageIndex === 'number')
+      .sort((a, b) => (a.ImageIndex ?? 0) - (b.ImageIndex ?? 0));
+    if (after.length <= 1) return;
+    const newest =
+      after.find((i) => i.ImageTag && !beforeTags.has(i.ImageTag)) || after[after.length - 1];
+    const idx = newest?.ImageIndex ?? 0;
+    if (idx <= 0) return;
+    await this.request(
+      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/Backdrop/${idx}/Index?newIndex=0`,
+      {
+        method: 'POST',
+        headers: { Authorization: this.authHeader(token) },
+      }
+    ).catch(() => undefined);
   }
 
   async refreshLibrary(token: string): Promise<void> {

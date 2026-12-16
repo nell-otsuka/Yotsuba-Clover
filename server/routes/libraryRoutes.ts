@@ -344,6 +344,99 @@ export function createLibraryRoutes({
     }
   });
 
+  // Admin: list remote artwork candidates (Cover or Background) from Jellyfin providers
+  router.get('/:jellyfinId/remote-images', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const jellyfinId = String(req.params.jellyfinId);
+    const type = req.query.type === 'Backdrop' ? 'Backdrop' : 'Primary';
+    try {
+      const data = await jellyfin.getRemoteImages(session.jellyfinToken, jellyfinId, type);
+      const images = (data.Images || [])
+        .filter((img) => Boolean(img.Url && img.ProviderName))
+        .map((img) => ({
+          url: img.Url!,
+          thumbnailUrl: img.ThumbnailUrl || img.Url!,
+          provider: img.ProviderName!,
+          width: img.Width || 0,
+          height: img.Height || 0,
+          language: (img.Language || '').trim().toLowerCase(),
+          rating: typeof img.CommunityRating === 'number' ? Number(img.CommunityRating.toFixed(1)) : 0,
+        }));
+      const providers = Array.from(
+        new Set(images.map((i) => i.provider).filter(Boolean))
+      );
+      res.json({ images, providers });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load remote artwork';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Admin: apply a remote artwork URL or uploaded custom image (Cover or Background)
+  router.post('/:jellyfinId/images', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const jellyfinId = String(req.params.jellyfinId);
+    const { type, imageUrl, providerName, dataUrl } = (req.body || {}) as {
+      type?: string;
+      imageUrl?: string;
+      providerName?: string;
+      dataUrl?: string;
+    };
+    const imageType = type === 'Backdrop' ? 'Backdrop' : type === 'Primary' ? 'Primary' : null;
+    if (!imageType) {
+      res.status(400).json({ error: 'Image type must be Primary or Backdrop' });
+      return;
+    }
+
+    try {
+      if (typeof dataUrl === 'string' && dataUrl.length > 0) {
+        const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
+        if (!match) {
+          res.status(400).json({ error: 'Expected a PNG, JPEG, or WebP image' });
+          return;
+        }
+        const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+        await jellyfin.uploadItemImage(
+          session.jellyfinToken,
+          jellyfinId,
+          imageType,
+          match[2],
+          contentType
+        );
+      } else if (
+        typeof imageUrl === 'string' &&
+        /^https?:\/\//i.test(imageUrl) &&
+        typeof providerName === 'string' &&
+        providerName.trim()
+      ) {
+        await jellyfin.downloadRemoteImage(
+          session.jellyfinToken,
+          jellyfinId,
+          imageType,
+          providerName.trim(),
+          imageUrl
+        );
+      } else {
+        res.status(400).json({ error: 'Provide either a remote artwork URL or an uploaded image' });
+        return;
+      }
+
+      const fresh = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
+      const primaryTag = fresh.ImageTags?.Primary;
+      const backdropTag = fresh.BackdropImageTags?.[0];
+      const poster = primaryTag
+        ? `/api/library/image/${encodeURIComponent(fresh.Id)}/Primary?w=500&tag=${encodeURIComponent(primaryTag)}`
+        : '';
+      const backdrop = backdropTag
+        ? `/api/library/image/${encodeURIComponent(fresh.Id)}/Backdrop?w=1280&tag=${encodeURIComponent(backdropTag)}`
+        : poster;
+      res.json({ poster, backdrop });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update artwork';
+      res.status(502).json({ error: message });
+    }
+  });
+
   // Live TMDB detail (seasons, episodes, studio, cast, airing status) via Seerr
   router.get('/tmdb/:mediaType/:tmdbId', requireAuth, async (req, res) => {
     const mediaType = req.params.mediaType === 'movie' ? 'movie' : 'tv';
