@@ -40,10 +40,9 @@ export function SyncplayRoomHeader({
     <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3">
       <div className="flex items-center justify-between gap-2">
         <div
-          className="flex min-w-0 items-center gap-2"
+          className="flex min-w-0 items-center"
           title={serverAddress ? `${roomName} (${serverAddress})` : roomName}
         >
-          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
           <span className="truncate text-xs font-semibold text-white">{roomName}</span>
         </div>
 
