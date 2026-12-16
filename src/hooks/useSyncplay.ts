@@ -13,6 +13,7 @@ export interface SyncplayPeerInfo {
   isReady: boolean;
   fileName?: string;
   avatarUrl?: string;
+  chatColor?: string;
   /** Watching in this app, rather than with the Syncplay program. */
   inApp?: boolean;
 }
@@ -245,6 +246,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             peers?: SyncplayPeerInfo[];
             message?: string;
             avatarUrl?: string;
+            chatColor?: string;
             text?: string;
             seq?: number;
             seek?: number;
@@ -284,6 +286,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
                 text: msg.message!,
                 at: Date.now(),
                 avatarUrl: msg.avatarUrl,
+                chatColor: msg.chatColor,
               },
             ]);
           } else if (msg.type === 'system' && msg.text) {

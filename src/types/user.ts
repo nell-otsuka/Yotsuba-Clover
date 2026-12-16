@@ -40,6 +40,7 @@ export interface UserAccount {
   syncplayEnabled: boolean;
   syncplayServer: string;
   syncplayAutoReady: boolean;
+  chatColor?: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;

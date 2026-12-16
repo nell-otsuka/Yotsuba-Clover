@@ -13,6 +13,8 @@ import { readJsonFile, writeJsonFile } from './jsonFile.js';
 const MAX_ANILIST_MATCHES = 5000;
 
 const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
+const DEFAULT_CHAT_COLOR = '#e4e4e7';
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 interface ProfileDefaults {
   syncplayServer: string;
@@ -65,6 +67,7 @@ export class UserProfileStore {
       syncplayEnabled: true,
       syncplayServer: this.defaults.syncplayServer,
       syncplayAutoReady: true,
+      chatColor: DEFAULT_CHAT_COLOR,
       anilistConnected: false,
       anilistAutoSync: true,
       anilistThresholdPct: 85,
@@ -75,6 +78,9 @@ export class UserProfileStore {
     }
     if (!SUBTITLE_SIZES.includes(merged.subtitleSize)) merged.subtitleSize = 'normal';
     merged.subtitleHonorifics = merged.subtitleHonorifics !== false;
+    if (typeof merged.chatColor !== 'string' || !HEX_COLOR_RE.test(merged.chatColor)) {
+      merged.chatColor = DEFAULT_CHAT_COLOR;
+    }
     return merged;
   }
 
@@ -147,6 +153,7 @@ export class UserProfileStore {
       syncplayEnabled: prefs.syncplayEnabled,
       syncplayServer: prefs.syncplayServer,
       syncplayAutoReady: prefs.syncplayAutoReady,
+      chatColor: prefs.chatColor,
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,

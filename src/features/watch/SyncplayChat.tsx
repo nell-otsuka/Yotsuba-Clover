@@ -1,12 +1,16 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
+import { ChatColorButton } from '../../components/ui/ChatColorPicker';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { SyncMessage } from '../../types';
+import { SyncMessage, UserAccount } from '../../types';
 import { formatChatTime, startsChatGroup } from '../../utils/chat';
+import { resolveChatColor } from '../../utils/chatColor';
 
 interface SyncplayChatProps {
   messages: SyncMessage[];
+  currentUser?: Pick<UserAccount, 'displayName' | 'chatColor'> | null;
   onSendMessage: (text: string) => void;
+  onChangeChatColor?: (chatColor: string) => void;
   placeholder?: string;
   autoFocusInput?: boolean;
   /** Message ID where the "New" unread separator should appear above. */
@@ -15,7 +19,9 @@ interface SyncplayChatProps {
 
 export function SyncplayChat({
   messages,
+  currentUser,
   onSendMessage,
+  onChangeChatColor,
   placeholder = 'Send a message...',
   autoFocusInput = false,
   unreadDividerMessageId = null,
@@ -94,6 +100,8 @@ export function SyncplayChat({
               );
             }
 
+            const senderColor = resolveChatColor(msg.sender, msg.chatColor, currentUser);
+
             return (
               <Fragment key={msg.id}>
                 {divider}
@@ -101,12 +109,18 @@ export function SyncplayChat({
                   <UserAvatar
                     name={msg.sender}
                     avatarUrl={msg.avatarUrl}
+                    color={senderColor}
                     size="sm"
                     className="mt-0.5"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <span className="truncate font-semibold text-white">{msg.sender}</span>
+                      <span
+                        className="truncate font-semibold"
+                        style={{ color: senderColor }}
+                      >
+                        {msg.sender}
+                      </span>
                       <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
                         {formatChatTime(msg.at)}
                       </span>
@@ -124,6 +138,9 @@ export function SyncplayChat({
         onSubmit={handleSubmit}
         className="flex items-center gap-2 border-t border-white/[0.08] p-2.5"
       >
+        {onChangeChatColor && (
+          <ChatColorButton value={currentUser?.chatColor} onChange={onChangeChatColor} />
+        )}
         <input
           ref={inputRef}
           type="text"

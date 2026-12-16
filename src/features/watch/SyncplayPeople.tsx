@@ -3,6 +3,7 @@ import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useDragScroll } from '../../hooks/useDragScroll';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import { UserAccount } from '../../types';
+import { normalizeChatColor } from '../../utils/chatColor';
 import { peerFileNote } from '../../utils/watchParty';
 
 interface SyncplayPeopleProps {
@@ -35,6 +36,7 @@ export function SyncplayPeople({
       <Pill
         name={currentUser.displayName}
         avatarUrl={currentUser.avatarUrl}
+        color={normalizeChatColor(currentUser.chatColor)}
         dot={isReady ? 'bg-emerald-400' : 'bg-zinc-500'}
         self
       />
@@ -50,6 +52,7 @@ export function SyncplayPeople({
             key={member.username}
             name={member.username}
             avatarUrl={member.avatarUrl}
+            color={normalizeChatColor(member.chatColor)}
             dot={dot}
             title={file ? `Playing ${file}` : undefined}
           />
@@ -67,13 +70,14 @@ export function SyncplayPeople({
 interface PillProps {
   name: string;
   avatarUrl?: string;
+  color: string;
   /** The status dot color class. */
   dot: string;
   title?: string;
   self?: boolean;
 }
 
-function Pill({ name, avatarUrl, dot, title, self = false }: PillProps) {
+function Pill({ name, avatarUrl, color, dot, title, self = false }: PillProps) {
   return (
     <div
       title={title}
@@ -83,6 +87,7 @@ function Pill({ name, avatarUrl, dot, title, self = false }: PillProps) {
         <UserAvatar
           name={name}
           avatarUrl={avatarUrl}
+          color={color}
           size="sm"
           className="!h-5 !w-5 !rounded-full !text-[9px]"
         />
@@ -91,7 +96,8 @@ function Pill({ name, avatarUrl, dot, title, self = false }: PillProps) {
         />
       </div>
       <span
-        className={`max-w-[96px] truncate ${self ? 'font-medium text-white' : 'text-zinc-200'}`}
+        style={{ color }}
+        className={`max-w-[96px] truncate ${self ? 'font-semibold' : 'font-medium'}`}
       >
         {name}
       </span>

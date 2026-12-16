@@ -18,6 +18,7 @@ interface WatchPartiesMenuProps {
   inPlayer: boolean;
   onJoin: (party: WatchParty) => void;
   onJoinExternal: (room: ExternalRoomRequest) => void;
+  onChangeChatColor?: (chatColor: string) => void;
 }
 
 /** The app-wide Syncplay session hub in the top bar. */
@@ -28,6 +29,7 @@ export function WatchPartiesMenu({
   inPlayer,
   onJoin,
   onJoinExternal,
+  onChangeChatColor,
 }: WatchPartiesMenuProps) {
   const [open, setOpen] = useState(false);
   const [joinFormOpen, setJoinFormOpen] = useState(false);
@@ -134,11 +136,13 @@ export function WatchPartiesMenu({
             <div className="flex h-56 flex-col">
               <SyncplayChat
                 messages={sync.messages}
+                currentUser={currentUser}
                 unreadDividerMessageId={unreadDividerId}
                 onSendMessage={(text) => {
                   setUnreadDividerId(null);
                   sync.sendMessage(text);
                 }}
+                onChangeChatColor={onChangeChatColor}
               />
             </div>
           </div>

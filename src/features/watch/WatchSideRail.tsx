@@ -26,6 +26,7 @@ interface WatchSideRailProps {
   syncFileName: string;
   unreadDividerMessageId?: number | null;
   onClearUnreadDivider?: () => void;
+  onChangeChatColor?: (chatColor: string) => void;
 }
 
 /** Episodes and active Syncplay session, next to the player or show info. */
@@ -48,6 +49,7 @@ export function WatchSideRail({
   syncFileName,
   unreadDividerMessageId = null,
   onClearUnreadDivider,
+  onChangeChatColor,
 }: WatchSideRailProps) {
   const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
 
@@ -121,6 +123,7 @@ export function WatchSideRail({
             onClearUnreadDivider?.();
             sync.sendMessage(text);
           }}
+          onChangeChatColor={onChangeChatColor}
         />
       )}
     </aside>

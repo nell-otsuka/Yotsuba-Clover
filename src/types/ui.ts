@@ -19,5 +19,6 @@ export interface SyncMessage {
   /** When it arrived, in milliseconds. */
   at: number;
   avatarUrl?: string;
+  chatColor?: string;
   system?: boolean;
 }

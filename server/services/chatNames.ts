@@ -6,6 +6,8 @@
 export class ChatNames {
   private readonly byName = new Map<string, string>();
 
+  constructor(private readonly getColor?: (userId: string) => string | undefined) {}
+
   private static key(name: string): string {
     return name.trim().toLowerCase();
   }
@@ -23,5 +25,10 @@ export class ChatNames {
   avatarFor(name: string): string | undefined {
     const userId = this.byName.get(ChatNames.key(name));
     return userId ? `/api/users/avatar/${encodeURIComponent(userId)}` : undefined;
+  }
+
+  colorFor(name: string): string | undefined {
+    const userId = this.byName.get(ChatNames.key(name));
+    return userId ? this.getColor?.(userId) : undefined;
   }
 }

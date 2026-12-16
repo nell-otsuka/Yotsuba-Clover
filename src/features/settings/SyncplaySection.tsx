@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Volume2 } from 'lucide-react';
+import { ChatColorSwatches } from '../../components/ui/ChatColorPicker';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount } from '../../types';
 import { MAX_POPUP_LIMIT, MIN_POPUP_LIMIT } from '../../utils/chat';
+import { normalizeChatColor } from '../../utils/chatColor';
 import {
   ChatPopupModes,
   loadChatPopupModes,
@@ -90,6 +93,30 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
             />
           </label>
+
+          <div className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-200">Chat color</span>
+              <div className="flex items-center gap-2">
+                <UserAvatar
+                  name={currentUser.displayName}
+                  avatarUrl={currentUser.avatarUrl}
+                  color={normalizeChatColor(currentUser.chatColor)}
+                  size="xs"
+                />
+                <span
+                  className="text-xs font-semibold"
+                  style={{ color: normalizeChatColor(currentUser.chatColor) }}
+                >
+                  {currentUser.displayName}
+                </span>
+              </div>
+            </div>
+            <ChatColorSwatches
+              value={currentUser.chatColor}
+              onChange={(chatColor) => onUpdateUser(currentUser.id, { chatColor })}
+            />
+          </div>
 
           <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
             <span className="text-xs text-zinc-200">Set Ready automatically when joining room</span>
