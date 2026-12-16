@@ -180,7 +180,7 @@ function ReleasePicker({
       </header>
 
       <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-        <div className="flex min-h-8 items-center justify-between gap-3">
+        <div className="flex min-h-8 items-start justify-between gap-3">
           <SearchSites sites={search.sites} isSearching={isSearching} />
           {isSearching ? (
             <span className="shrink-0 text-xs tabular-nums text-zinc-400">

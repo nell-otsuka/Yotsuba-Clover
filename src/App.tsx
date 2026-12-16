@@ -7,6 +7,7 @@ import { ArtworkPickerModal } from './components/modals/ArtworkPickerModal';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
+import { SubtitlesModal, SubtitlesModalRequest } from './components/modals/SubtitlesModal';
 import { MediaImage } from './components/ui/MediaImage';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
@@ -104,6 +105,8 @@ export default function App() {
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
+  const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequest | null>(null);
+  const [subtitlesVersion, setSubtitlesVersion] = useState(0);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchInMpv, setWatchInMpv] = useState(false);
@@ -411,6 +414,7 @@ export default function App() {
         else if (searchOpen) setSearchOpen(false);
         else if (releaseRequest) setReleaseRequest(null);
         else if (artworkItem) setArtworkItem(null);
+        else if (subtitlesRequest) setSubtitlesRequest(null);
         else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
         else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
       }
@@ -422,6 +426,7 @@ export default function App() {
     searchOpen,
     releaseRequest,
     artworkItem,
+    subtitlesRequest,
     watchingItem,
     selectedItem,
     pushRoute,
@@ -658,8 +663,13 @@ export default function App() {
                 }
                 onRequireMpv={external.requireMpv}
                 onLaunchExternalMpv={external.launchMpv}
-                onFetchSubtitles={library.fetchSubtitles}
-                onReplaceSubtitles={library.replaceSubtitles}
+                onManageSubtitles={
+                  isAdmin
+                    ? (it, ep) =>
+                        setSubtitlesRequest({ item: it, season: ep?.season, episode: ep?.episode })
+                    : undefined
+                }
+                subtitlesVersion={subtitlesVersion}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onNotify={notify}
                 sync={sync}
@@ -680,7 +690,7 @@ export default function App() {
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
                 onDeleteTitle={askDeleteTitle}
-                onFetchSubtitles={library.fetchSubtitles}
+                onFetchSubtitles={(it) => setSubtitlesRequest({ item: it })}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
             ) : route.kind === 'collection' ? (
@@ -804,6 +814,12 @@ export default function App() {
           setArtworkItem(null);
           notify('Artwork Updated', target.title, 'success');
         }}
+      />
+
+      <SubtitlesModal
+        request={subtitlesRequest}
+        onClose={() => setSubtitlesRequest(null)}
+        onChanged={() => setSubtitlesVersion((v) => v + 1)}
       />
 
       <CommandPalette

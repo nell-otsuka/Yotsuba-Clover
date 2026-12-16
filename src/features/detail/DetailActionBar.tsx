@@ -131,7 +131,7 @@ export function DetailActionBar({
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
                   >
                     <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                    Search Subtitles
+                    Manage Subtitles
                   </button>
                   <div className="my-1 h-px bg-white/[0.08]" />
                   <button
