@@ -46,6 +46,11 @@ import {
   routeToActiveTab,
   SettingsSectionId,
 } from './utils/routes';
+import {
+  SYNCPLAY_POPOUT_CHANNEL,
+  SyncplayPopoutMessage,
+  SyncplayPopoutState,
+} from './utils/syncplayPopout';
 
 const WatchView = lazyView(() => import('./features/watch/WatchView').then((m) => m.WatchView));
 const SettingsView = lazyView(() =>
@@ -102,6 +107,84 @@ export default function App() {
   const [watchInMpv, setWatchInMpv] = useState(false);
   const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
   const sync = useSyncplay({ currentUser, notify });
+
+  // Mirror the live Syncplay session to any popped-out chat window without opening a second connection
+  const popoutStateRef = useRef<SyncplayPopoutState>({
+    connected: false,
+    roomName: '',
+    serverAddress: '',
+    isReady: false,
+    peers: [],
+    messages: [],
+    currentUser: null,
+    accent: 'crimson',
+  });
+  popoutStateRef.current = {
+    connected: sync.connected,
+    roomName: sync.roomName,
+    serverAddress: sync.serverAddress,
+    isReady: sync.isReady,
+    peers: sync.peers,
+    messages: sync.messages,
+    currentUser: currentUser
+      ? {
+          id: currentUser.id,
+          displayName: currentUser.displayName,
+          avatarUrl: currentUser.avatarUrl,
+          accent: currentUser.accent,
+        }
+      : null,
+    accent: currentUser?.accent || 'crimson',
+  };
+  const popoutChannelRef = useRef<BroadcastChannel | null>(null);
+  const syncActionsRef = useRef({
+    sendMessage: sync.sendMessage,
+    toggleReady: sync.toggleReady,
+    leave: sync.leave,
+  });
+  syncActionsRef.current = {
+    sendMessage: sync.sendMessage,
+    toggleReady: sync.toggleReady,
+    leave: sync.leave,
+  };
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(SYNCPLAY_POPOUT_CHANNEL);
+    popoutChannelRef.current = channel;
+    channel.onmessage = (evt: MessageEvent<SyncplayPopoutMessage>) => {
+      const msg = evt.data;
+      if (!msg) return;
+      if (msg.type === 'request-state') {
+        channel.postMessage({ type: 'state', state: popoutStateRef.current } satisfies SyncplayPopoutMessage);
+      } else if (msg.type === 'send') {
+        syncActionsRef.current.sendMessage(msg.text);
+      } else if (msg.type === 'toggle-ready') {
+        syncActionsRef.current.toggleReady();
+      } else if (msg.type === 'leave') {
+        syncActionsRef.current.leave();
+      }
+    };
+    return () => {
+      channel.close();
+      popoutChannelRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    popoutChannelRef.current?.postMessage({
+      type: 'state',
+      state: popoutStateRef.current,
+    } satisfies SyncplayPopoutMessage);
+  }, [
+    sync.connected,
+    sync.roomName,
+    sync.serverAddress,
+    sync.isReady,
+    sync.peers,
+    sync.messages,
+    currentUser,
+  ]);
 
   const system = useSystemState(notify, currentUser);
   const general = useGeneralSettings(currentUser, notify);
