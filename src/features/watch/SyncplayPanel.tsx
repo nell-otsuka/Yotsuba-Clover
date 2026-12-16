@@ -14,6 +14,7 @@ interface SyncplayPanelProps {
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
+  unreadDividerMessageId?: number | null;
   onLeave: () => void;
   onToggleReady: () => void;
   onSendMessage: (text: string) => void;
@@ -29,6 +30,7 @@ export function SyncplayPanel({
   isReady,
   peers,
   messages,
+  unreadDividerMessageId = null,
   onLeave,
   onToggleReady,
   onSendMessage,
@@ -67,7 +69,11 @@ export function SyncplayPanel({
         onLeave={onLeave}
       />
 
-      <SyncplayChat messages={messages} onSendMessage={onSendMessage} />
+      <SyncplayChat
+        messages={messages}
+        unreadDividerMessageId={unreadDividerMessageId}
+        onSendMessage={onSendMessage}
+      />
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SyncMessage } from '../../types';
-import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../syncplayUnread';
+import {
+  advanceLastSeenMessageId,
+  getFirstUnreadIncomingMessageId,
+  getLatestIncomingMessageId,
+  hasUnreadIncomingMessages,
+} from '../syncplayUnread';
 
 describe('syncplayUnread', () => {
   const msgs: SyncMessage[] = [
@@ -25,5 +30,24 @@ describe('syncplayUnread', () => {
     const next = [...msgs, { id: 5, sender: 'Bob', text: 'starting?', at: 0 }];
     expect(hasUnreadIncomingMessages(next, 'Nelly', 3)).toBe(true);
     expect(hasUnreadIncomingMessages(next, 'Nelly', 5)).toBe(false);
+  });
+
+  it('finds the first unread incoming message ID for the New divider', () => {
+    const next: SyncMessage[] = [
+      ...msgs,
+      { id: 5, sender: 'Nelly', text: 'ok', at: 0 },
+      { id: 6, sender: 'Bob', text: 'first unread', at: 0 },
+      { id: 7, sender: 'Alice', text: 'second unread', at: 0 },
+    ];
+    expect(getFirstUnreadIncomingMessageId(next, 'Nelly', null)).toBe(3);
+    expect(getFirstUnreadIncomingMessageId(next, 'Nelly', 3)).toBe(6);
+    expect(getFirstUnreadIncomingMessageId(next, 'Nelly', 7)).toBeNull();
+  });
+
+  it('advances last seen ID monotonically without regressing', () => {
+    expect(advanceLastSeenMessageId(null, 3)).toBe(3);
+    expect(advanceLastSeenMessageId(5, 3)).toBe(5);
+    expect(advanceLastSeenMessageId(5, 8)).toBe(8);
+    expect(advanceLastSeenMessageId(5, null)).toBe(5);
   });
 });

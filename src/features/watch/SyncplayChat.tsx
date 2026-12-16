@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { SyncMessage } from '../../types';
@@ -9,6 +9,8 @@ interface SyncplayChatProps {
   onSendMessage: (text: string) => void;
   placeholder?: string;
   autoFocusInput?: boolean;
+  /** Message ID where the "New" unread separator should appear above. */
+  unreadDividerMessageId?: number | null;
 }
 
 export function SyncplayChat({
@@ -16,6 +18,7 @@ export function SyncplayChat({
   onSendMessage,
   placeholder = 'Send a message...',
   autoFocusInput = false,
+  unreadDividerMessageId = null,
 }: SyncplayChatProps) {
   const [chatInput, setChatInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -51,17 +54,36 @@ export function SyncplayChat({
           <div className="my-auto py-6 text-center text-[11px] text-zinc-500">No messages yet</div>
         ) : (
           messages.map((msg, index) => {
+            const showNewDivider =
+              unreadDividerMessageId !== null && msg.id === unreadDividerMessageId;
+            const divider = showNewDivider ? (
+              <div
+                className={`flex items-center gap-2 ${index === 0 ? 'mb-2.5' : 'my-2.5'}`}
+                role="separator"
+                aria-label="New messages"
+              >
+                <div className="bg-accent/45 h-px flex-1" />
+                <span className="text-accent text-[10px] font-bold uppercase tracking-wider">
+                  New
+                </span>
+                <div className="bg-accent/45 h-px flex-1" />
+              </div>
+            ) : null;
+
             if (msg.system) {
               return (
-                <div key={msg.id} className="py-1.5 text-center text-[11px] text-zinc-500">
-                  {msg.text}
-                </div>
+                <Fragment key={msg.id}>
+                  {divider}
+                  <div className="py-1.5 text-center text-[11px] text-zinc-500">
+                    {msg.text}
+                  </div>
+                </Fragment>
               );
             }
 
             const prev = index > 0 ? messages[index - 1] : null;
 
-            if (!startsChatGroup(prev, msg)) {
+            if (!showNewDivider && !startsChatGroup(prev, msg)) {
               return (
                 <p
                   key={msg.id}
@@ -73,23 +95,26 @@ export function SyncplayChat({
             }
 
             return (
-              <div key={msg.id} className={`flex gap-2.5 ${index === 0 ? '' : 'mt-3'}`}>
-                <UserAvatar
-                  name={msg.sender}
-                  avatarUrl={msg.avatarUrl}
-                  size="sm"
-                  className="mt-0.5"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <span className="truncate font-semibold text-white">{msg.sender}</span>
-                    <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
-                      {formatChatTime(msg.at)}
-                    </span>
+              <Fragment key={msg.id}>
+                {divider}
+                <div className={`flex gap-2.5 ${index === 0 || showNewDivider ? '' : 'mt-3'}`}>
+                  <UserAvatar
+                    name={msg.sender}
+                    avatarUrl={msg.avatarUrl}
+                    size="sm"
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="truncate font-semibold text-white">{msg.sender}</span>
+                      <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+                        {formatChatTime(msg.at)}
+                      </span>
+                    </div>
+                    <p className="break-words leading-relaxed text-zinc-100">{msg.text}</p>
                   </div>
-                  <p className="break-words leading-relaxed text-zinc-100">{msg.text}</p>
                 </div>
-              </div>
+              </Fragment>
             );
           })
         )}
