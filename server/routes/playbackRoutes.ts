@@ -8,10 +8,15 @@ import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClie
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
+import {
+  subtitleTrackKey,
+  SubtitleVisibilityStore,
+} from '../store/subtitleVisibilityStore.js';
 
 interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
   sessions: SessionStore;
+  subtitleVisibility?: SubtitleVisibilityStore;
   requireAuth: RequestHandler;
 }
 
@@ -119,6 +124,7 @@ function formatSubtitleLabel(s: {
 export function createPlaybackRoutes({
   jellyfin,
   sessions,
+  subtitleVisibility,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
@@ -166,12 +172,16 @@ export function createPlaybackRoutes({
         .filter((s) => !/commentary|trivia/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`))
         .map((s) => {
           const { label, isSignsOrForced } = formatSubtitleLabel(s);
+          const trackKey = subtitleTrackKey(s);
           return {
             index: s.Index,
+            trackKey,
             language: s.Language || 'und',
             codec: (s.Codec || 'srt').toLowerCase(),
             label,
             isDefault: Boolean(s.IsDefault),
+            isExternal: Boolean(s.IsExternal),
+            hidden: subtitleVisibility ? subtitleVisibility.isHidden(resolvedId, trackKey) : false,
             isSignsOrForced,
             vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
             assUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.ass`,

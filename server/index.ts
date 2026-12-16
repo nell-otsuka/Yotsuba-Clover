@@ -15,6 +15,7 @@ import { createLibraryRoutes } from './routes/libraryRoutes.js';
 import { createPlaybackRoutes } from './routes/playbackRoutes.js';
 import { createScheduleRoutes } from './routes/scheduleRoutes.js';
 import { createSettingsRoutes } from './routes/settingsRoutes.js';
+import { createSubtitlesRoutes } from './routes/subtitlesRoutes.js';
 import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
@@ -43,6 +44,7 @@ import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
 import { ServerSettingsStore } from './store/serverSettingsStore.js';
 import { SessionStore } from './store/sessionStore.js';
+import { SubtitleVisibilityStore } from './store/subtitleVisibilityStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
 
 const DEFAULT_MIN_SEEDERS = 3;
@@ -124,6 +126,7 @@ export function createApp(config: ServerConfig) {
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
   const serverSettings = new ServerSettingsStore(config.dataDir);
+  const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
   });
@@ -147,7 +150,11 @@ export function createApp(config: ServerConfig) {
     })
   );
   app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, seerr, requireAuth, requireAdmin }));
-  app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, requireAuth }));
+  app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, requireAuth }));
+  app.use(
+    '/api/subtitles',
+    createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, requireAdmin })
+  );
   app.use(
     '/api/discover',
     createDiscoverRoutes({ seerr, jellyfin, catalog, requireAdminOrMod })
