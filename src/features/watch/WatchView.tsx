@@ -23,13 +23,12 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
-import { RoomPick, useSyncplay } from '../../hooks/useSyncplay';
+import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem, RoomToJoin, UserAccount, WatchParty } from '../../types';
+import { MediaItem, UserAccount } from '../../types';
 import { loadChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
-import { ownRoomName } from '../../utils/watchParty';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
 import { getLatestIncomingMessageId, hasUnreadIncomingMessages } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
@@ -75,12 +74,7 @@ interface WatchViewProps {
   onReplaceSubtitles: (item: MediaItem, episode?: { season: number; episode: number }) => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
-  /** The open watch party rooms. */
-  parties: WatchParty[];
-  onJoinParty: (party: WatchParty) => void;
-  /** A room to join once its title is open here. */
-  roomToJoin: RoomToJoin | null;
-  onRoomJoinStarted: () => void;
+  sync: SyncplayController;
 }
 
 export function WatchView({
@@ -101,23 +95,23 @@ export function WatchView({
   onReplaceSubtitles,
   onUpdateProfile,
   onNotify,
-  parties,
-  onJoinParty,
-  roomToJoin,
-  onRoomJoinStarted,
+  sync,
 }: WatchViewProps) {
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
   const isMultiSeason = seasonGroups.length > 1;
-  const hasRightRail = hasEpisodes || currentUser.syncplayEnabled;
+  const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
+  const hasRightRail = hasEpisodes || hasSyncplayRail;
 
   const [playingSeason, setPlayingSeason] = useState(
     initialSeason || item.resumeSeason || seasonGroups[0]?.seasonNum || 1
   );
   const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
   const [epNum, setEpNum] = useState(initialEpisode || item.resumeEpisode || (hasEpisodes ? 1 : 0));
-  const [railTab, setRailTab] = useState<WatchRailTab>(hasEpisodes ? 'episodes' : 'syncplay');
+  const [railTab, setRailTab] = useState<WatchRailTab>(
+    hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
+  );
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
 
   // The last loaded video keeps playing while the next episode loads, so it remembers its episode
@@ -311,46 +305,57 @@ export function WatchView({
     return video && video.readyState >= 1 ? video.currentTime : playerTime;
   }, [playerTime]);
 
-  const sync = useSyncplay({
-    currentUser,
-    fileName: syncFileName,
-    durationSec,
-    notify: onNotify,
-    getPlayer: () => ({
-      position: currentPosition(),
-      paused: !player.isPlaying,
-    }),
-    onCommand: (command) => {
-      if (command.seek !== undefined) {
-        player.setCurrentTime(command.seek);
-        triggerSeek(command.seek);
-      }
-      if (command.paused !== undefined) player.setIsPlaying(!command.paused);
-      if (command.rate !== undefined) setSyncRate(command.rate);
-    },
-    watching: {
-      itemId: item.id,
-      season: currentEpisode ? playingSeason : undefined,
-      episode: currentEpisode?.number,
-      label: syncFileName,
-    },
-    onPicked: (pick) => followPickRef.current(pick),
-  });
+  const { bindPlayer } = sync;
+  const currentPositionRef = useRef(currentPosition);
+  currentPositionRef.current = currentPosition;
+  const isPlayingRef = useRef(player.isPlaying);
+  isPlayingRef.current = player.isPlaying;
+  const setCurrentTimeRef = useRef(player.setCurrentTime);
+  setCurrentTimeRef.current = player.setCurrentTime;
+  const setIsPlayingRef = useRef(player.setIsPlaying);
+  setIsPlayingRef.current = player.setIsPlaying;
+  const triggerSeekRef = useRef(triggerSeek);
+  triggerSeekRef.current = triggerSeek;
+
+  useEffect(() => {
+    bindPlayer({
+      fileName: syncFileName,
+      durationSec,
+      getPlayer: () => ({
+        position: currentPositionRef.current(),
+        paused: !isPlayingRef.current,
+      }),
+      onCommand: (command) => {
+        if (command.seek !== undefined) {
+          setCurrentTimeRef.current(command.seek);
+          triggerSeekRef.current(command.seek);
+        }
+        if (command.paused !== undefined) setIsPlayingRef.current(!command.paused);
+        if (command.rate !== undefined) setSyncRate(command.rate);
+      },
+      watching: {
+        itemId: item.id,
+        season: currentEpisode ? playingSeason : undefined,
+        episode: currentEpisode?.number,
+        label: syncFileName,
+      },
+      onPicked: (pick) => followPickRef.current(pick),
+    });
+  }, [bindPlayer, syncFileName, durationSec, item.id, currentEpisode, playingSeason]);
+
+  useEffect(() => {
+    return () => bindPlayer(null);
+  }, [bindPlayer]);
 
   inPartyRef.current = sync.connected || sync.connecting;
-  const joinRoom = sync.join;
+
   useEffect(() => {
-    if (
-      !roomToJoin ||
-      (roomToJoin.itemId && roomToJoin.itemId !== item.id) ||
-      !currentUser.syncplayEnabled
-    ) {
-      return;
+    if (sync.connected || sync.connecting) {
+      setRailTab('syncplay');
+    } else if (hasEpisodes) {
+      setRailTab('episodes');
     }
-    onRoomJoinStarted();
-    setRailTab('syncplay');
-    joinRoom(roomToJoin);
-  }, [roomToJoin, item.id, currentUser.syncplayEnabled, onRoomJoinStarted, joinRoom]);
+  }, [sync.connected, sync.connecting, hasEpisodes]);
 
   useEffect(() => {
     setSyncConnected(sync.connected);
@@ -1064,6 +1069,7 @@ export function WatchView({
             currentUser={currentUser}
             isAdmin={isAdmin}
             hasEpisodes={hasEpisodes}
+            hasSyncplay={hasSyncplayRail}
             tab={railTab}
             onSelectTab={setRailTab}
             seasonGroups={seasonGroups}
@@ -1075,14 +1081,6 @@ export function WatchView({
             onOpenReleases={onOpenReleases}
             sync={sync}
             syncFileName={syncFileName}
-            parties={parties}
-            onStartParty={() =>
-              sync.join({
-                name: ownRoomName(currentUser.displayName),
-                server: currentUser.syncplayServer,
-              })
-            }
-            onJoinParty={onJoinParty}
           />
         )}
       </div>

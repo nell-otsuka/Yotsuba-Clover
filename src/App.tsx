@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
 import { Sidebar } from './components/layout/Sidebar';
@@ -19,10 +19,11 @@ import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
 import { useRouter } from './hooks/useRouter';
+import { useSyncplay } from './hooks/useSyncplay';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { useWatchParties } from './hooks/useWatchParties';
-import { Download, ExternalRoomRequest, MediaItem, NavTab, RoomToJoin, WatchParty } from './types';
+import { Download, ExternalRoomRequest, MediaItem, NavTab, WatchParty } from './types';
 import {
   deleteSeasonRequest,
   deleteTitleRequest,
@@ -98,10 +99,9 @@ export default function App() {
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [roomToJoin, setRoomToJoin] = useState<RoomToJoin | null>(null);
-  const clearRoomToJoin = useCallback(() => setRoomToJoin(null), []);
   const [watchInMpv, setWatchInMpv] = useState(false);
   const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
+  const sync = useSyncplay({ currentUser, notify });
 
   const system = useSystemState(notify, currentUser);
   const general = useGeneralSettings(currentUser, notify);
@@ -392,17 +392,14 @@ export default function App() {
     pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 
-  /** Opens the room's title and episode, then joins the room there. */
+  /** Joins an active watch party and opens its title if it is in the library. */
   const joinParty = (party: WatchParty) => {
+    sync.join({ name: party.name, server: party.server });
     const playing = party.playing;
     const item = playing && items.find((i) => i.id === playing.itemId);
-    if (!playing || !item) {
-      notify('Not in your library', playing?.label || party.name, 'warning');
-      return;
-    }
+    if (!playing || !item) return;
     hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
-    setRoomToJoin({ name: party.name, server: party.server, itemId: item.id });
     if (route.kind !== 'watch') {
       setWatchInMpv(Boolean(external.players?.mpv && currentUser?.defaultPlayer === 'mpv'));
     }
@@ -419,19 +416,9 @@ export default function App() {
     }
   };
 
-  /** Joins an external Syncplay room immediately if watching or on an installed title, else queues it for the next video. */
+  /** Connects to any Syncplay room immediately, independent of what is open. */
   const joinExternalRoom = (room: ExternalRoomRequest) => {
-    if (watchingItem) {
-      setRoomToJoin({ ...room, itemId: watchingItem.id });
-      return;
-    }
-    if (selectedItem && selectedItem.libraryStatus === 'ready') {
-      setRoomToJoin({ ...room, itemId: selectedItem.id });
-      watchItem(selectedItem);
-      return;
-    }
-    setRoomToJoin(room);
-    notify('Ready to join room', `Open any video to connect to ${room.name}`, 'neutral');
+    sync.join(room);
   };
 
   /** The same item with its episodes, or null when nobody knows them. */
@@ -543,9 +530,12 @@ export default function App() {
           onShuffle={handleShuffle}
           onOpenProfileSettings={() => openSettingsAt('profile')}
           parties={parties}
+          sync={sync}
+          inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
           onJoinExternalRoom={joinExternalRoom}
           onSignOut={() => {
+            sync.leave();
             void signOut();
             setOpenedExternalItem(null);
             replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
@@ -585,10 +575,7 @@ export default function App() {
                 onReplaceSubtitles={library.replaceSubtitles}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
                 onNotify={notify}
-                parties={parties}
-                onJoinParty={joinParty}
-                roomToJoin={roomToJoin}
-                onRoomJoinStarted={clearRoomToJoin}
+                sync={sync}
               />
             ) : route.kind === 'title' && selectedItem ? (
               <DetailView

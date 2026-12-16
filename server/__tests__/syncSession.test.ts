@@ -251,4 +251,16 @@ describe('SyncSession', () => {
     const errors = s.toBrowser.filter((m) => m.type === 'error').map((m) => m.message);
     expect(errors).toEqual(['Wrong server password.', 'This server requires a password.']);
   });
+
+  it('immediately syncs a newly opened file to the room playstate', () => {
+    const s = joinedWithOther();
+    s.state({ position: 420, paused: false, doSeek: false, setBy: 'other' });
+    s.advance(10);
+    const before = s.commands().length;
+    s.session.setFile('Twin Peaks - S01E01', 3600);
+    const added = s.commands().slice(before);
+    expect(added).toEqual([
+      expect.objectContaining({ seek: 430, paused: false }),
+    ]);
+  });
 });
