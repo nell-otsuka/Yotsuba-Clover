@@ -19,7 +19,7 @@ describe('JellyfinClient artwork management', () => {
     vi.restoreAllMocks();
   });
 
-  it('promotes the newly downloaded backdrop to index 0', async () => {
+  it('deletes old leftover backdrops after downloading a new backdrop so only the new one remains', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
@@ -46,8 +46,9 @@ describe('JellyfinClient artwork management', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
     expect(String(fetchSpy.mock.calls[1][0])).toContain('/Items/item-1/RemoteImages/Download?');
     expect(String(fetchSpy.mock.calls[3][0])).toBe(
-      'http://127.0.0.1:8096/Items/item-1/Images/Backdrop/1/Index?newIndex=0'
+      'http://127.0.0.1:8096/Items/item-1/Images/Backdrop/0'
     );
+    expect(fetchSpy.mock.calls[3][1]?.method).toBe('DELETE');
   });
 
   it('uploads Primary image directly without backdrop reordering', async () => {

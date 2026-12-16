@@ -525,7 +525,7 @@ export class JellyfinClient {
     );
     if (!res.ok) throw new Error(`Failed to apply remote artwork (${res.status})`);
     if (type === 'Backdrop') {
-      await this.promoteNewestBackdropToZero(token, itemId, beforeBackdrops);
+      await this.replaceOldBackdrops(token, itemId, beforeBackdrops);
     }
   }
 
@@ -551,12 +551,16 @@ export class JellyfinClient {
     );
     if (!res.ok) throw new Error(`Failed to upload artwork (${res.status})`);
     if (type === 'Backdrop') {
-      await this.promoteNewestBackdropToZero(token, itemId, beforeBackdrops);
+      await this.replaceOldBackdrops(token, itemId, beforeBackdrops);
     }
   }
 
-  /** Jellyfin appends new backdrops at the end; move the newly added one to index 0 so it becomes active. */
-  private async promoteNewestBackdropToZero(
+  /**
+   * Jellyfin appends new backdrops instead of replacing index 0 and can keep returning an old
+   * BackdropImageTags[0] tag after reordering. Delete all previous backdrop indexes (highest to
+   * lowest) so only the newly saved backdrop remains at index 0.
+   */
+  private async replaceOldBackdrops(
     token: string,
     itemId: string,
     before: JellyfinItemImageDto[]
@@ -568,17 +572,26 @@ export class JellyfinClient {
       .filter((i) => i.ImageType === 'Backdrop' && typeof i.ImageIndex === 'number')
       .sort((a, b) => (a.ImageIndex ?? 0) - (b.ImageIndex ?? 0));
     if (after.length <= 1) return;
+
     const newest =
       after.find((i) => i.ImageTag && !beforeTags.has(i.ImageTag)) || after[after.length - 1];
-    const idx = newest?.ImageIndex ?? 0;
-    if (idx <= 0) return;
-    await this.request(
-      `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/Backdrop/${idx}/Index?newIndex=0`,
-      {
-        method: 'POST',
-        headers: { Authorization: this.authHeader(token) },
-      }
-    ).catch(() => undefined);
+    const keepIdx = newest?.ImageIndex ?? after[after.length - 1].ImageIndex!;
+
+    // Delete from highest index down so removing an earlier index does not shift higher ones
+    const toDelete = after
+      .map((i) => i.ImageIndex!)
+      .filter((idx) => idx !== keepIdx)
+      .sort((a, b) => b - a);
+
+    for (const idx of toDelete) {
+      await this.request(
+        `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/Backdrop/${idx}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: this.authHeader(token) },
+        }
+      ).catch(() => undefined);
+    }
   }
 
   async refreshLibrary(token: string): Promise<void> {
