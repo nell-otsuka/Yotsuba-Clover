@@ -1,95 +1,215 @@
-# Yotsuba Clover
+<div align="center">
+  <img src="public/favicon.svg" alt="Yotsuba Clover" width="72" height="72" />
+  <h1>Yotsuba Clover</h1>
+  <p>
+    <strong>One interface for Jellyfin, Syncplay, AniList, and the *arr stack.</strong><br />
+    Browse, request, download, manage subtitles, and watch together from a single web or desktop app.
+  </p>
 
-Obsidian-minimal all-in-one homeserver media streaming & management client for Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, Gluetun, Syncplay, and AniList.
+  <p>
+    <a href="#quick-start">Quick Start</a> &middot;
+    <a href="#integrations">Integrations</a> &middot;
+    <a href="docs/DEPLOYMENT.md">Deployment Guide</a> &middot;
+    <a href="https://github.com/nell-otsuka/Yotsuba-Clover/releases">Releases</a>
+  </p>
+
+  <p>
+    <a href="https://github.com/nell-otsuka/Yotsuba-Clover/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nell-otsuka/Yotsuba-Clover/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+    <img src="https://img.shields.io/badge/status-alpha-f59e0b?style=flat-square" alt="Alpha" />
+    <a href="https://github.com/nell-otsuka/Yotsuba-Clover/releases"><img src="https://img.shields.io/github/v/release/nell-otsuka/Yotsuba-Clover?include_prereleases&sort=semver&style=flat-square" alt="Latest Release" /></a>
+    <a href="https://github.com/nell-otsuka/Yotsuba-Clover/pkgs/container/yotsuba-clover"><img src="https://img.shields.io/badge/docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker GHCR" /></a>
+    <a href="docs/DEPLOYMENT.md#nixos"><img src="https://img.shields.io/badge/NixOS-flake-5277C3?style=flat-square&logo=nixos&logoColor=white" alt="NixOS Flake" /></a>
+    <img src="https://img.shields.io/badge/desktop-Windows%20%7C%20Linux-111827?style=flat-square&logo=tauri&logoColor=FFC131" alt="Desktop" />
+  </p>
+</div>
+
+> **Alpha:** Yotsuba Clover is in active alpha development. Core features are usable day-to-day, but expect rough edges and occasional breaking changes to UI, settings, or Syncplay behavior between releases.
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="Yotsuba Clover Library" width="100%" />
+</p>
+
+## Overview
+
+Yotsuba Clover runs as a self-hosted server in front of **Jellyfin** and optionally connects to your existing **Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, Gluetun, Syncplay, and AniList** setup.
+
+- **Only Jellyfin is required.** Other integrations are optional and unlock their corresponding views when configured.
+- **No lock-in.** Media, users, and automation stay in your standard Jellyfin and `*arr` containers.
+- **Browser or desktop.** Use any browser, or install the Tauri v2 desktop app (Windows / Linux) for IPC-controlled MPV playback and local screenshots.
 
 ## Features
-- **Per-Category Libraries:** Dedicated homepages for **Anime** (Series & Movies unified), **Movies**, and **TV Shows** with hybrid **Installed** (live Jellyfin) and **Not Installed (`0 MB`)** shared server catalog browsing.
-- **Integrated Cinema Player:** Built-in `hls.js` + Direct Play web player with Theater Mode, custom seek/volume controls, keyboard shortcuts (`Space`, `M`, `T`, `F`, `←`/`→`), multi-season episode switching, real audio/subtitle tracks, Intro Skipper support, live Jellyfin progress sync, and native WebSocket ↔ TCP/TLS Syncplay bridge. The desktop app can also open videos in MPV or Syncplay on your own computer.
-- **Multi-User Roles:** Jellyfin-backed **Admin**, view-only **Moderator**, and **Watcher** roles that Admins can switch in Settings, custom display names, avatars synced to Jellyfin, per-user **Accent Colors**, playback preferences, and automatic **AniList** GraphQL scrobbling.
-- **One-Hit Admin Control:** Live **Discover** (Seerr/TMDB), **Downloads** (one click picks the best 1080p release with original audio, or choose one yourself from a list that says what is inside, and follow every step until it is ready to watch), **Schedule** (Sonarr/Radarr calendar), and **System** (all 8 container health probes, live disk space, 1-click **Switch VPN Node**, **Force Jellyfin Scan**, **Sync Prowlarr Indexers**, and **Bazarr EN Subtitles**).
 
-## Architecture
-```text
-server/
-├── config.ts       # Runtime ports, local service URLs & Syncplay defaults
-├── middleware/     # HttpOnly session cookie & role guards
-├── store/          # Persistent JSON stores (sessions, user prefs, Not Installed catalog)
-├── services/       # Jellyfin, Seerr, Arr (Sonarr/Radarr/Prowlarr/Bazarr), qBit, System, Syncplay bridge, AniList
-│   └── downloads/  # Release search, choice, download, import and status
-└── routes/         # Thin REST endpoints under /api/*
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Playback</strong>
+      <ul>
+        <li>Direct Play and HLS streaming backed by Jellyfin</li>
+        <li>Trickplay seekbar previews and chapter / MediaSegments intro &amp; outro skip</li>
+        <li>Full-viewport subtitles, Document Picture-in-Picture, and in-player screenshots</li>
+        <li>Optional desktop MPV playback over IPC with watch-party sync</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Syncplay Watch Parties</strong>
+      <ul>
+        <li>App-wide WebSocket-to-TCP/TLS bridge compatible with standard Syncplay desktop clients</li>
+        <li>Internal and external rooms (custom server, room, and password)</li>
+        <li>Ready checks, buffer auto-pause, and episode-follow sync</li>
+        <li>Per-mode video chat overlays, sound alerts, per-user colors, and synced pop-out chat</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Library, Artwork &amp; Subtitles</strong>
+      <ul>
+        <li>Anime, Movie, and TV libraries with URL-persisted filters and sorting</li>
+        <li>Persistent custom Cover &amp; Background artwork (including uninstalled library items)</li>
+        <li>Bazarr Subtitle Picker &amp; Manager with live provider status and batch season/series visibility toggles</li>
+        <li>Preserved Date Added across movie release replacements</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Discover, Downloads &amp; System</strong>
+      <ul>
+        <li>Seerr discovery and requests + Prowlarr interactive release picker</li>
+        <li>Unified qBittorrent, Sonarr, and Radarr queue, schedule, and release replacement</li>
+        <li>Per-user AniList OAuth2 linking and episode progress sync</li>
+        <li>Jellyfin-backed Admin / Moderator / Watcher roles, container health, storage breakdown, and Gluetun VPN node switching</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-src/
-├── api/            # Typed frontend API clients
-├── types/          # Domain interfaces (media, user, ui)
-├── utils/          # Pure domain logic (formatting, seasons, filtering) + Vitest unit tests
-├── hooks/          # Isolated state & side-effect hooks
-├── components/     # Reusable UI primitives, layout chrome, modals
-└── features/       # Modular feature views (auth, home, detail, watch, discover, downloads, schedule, system, settings)
-```
+## Gallery
 
-## Self-Hosting Quickstart (60 Seconds)
-Only **Jellyfin** is required to sign in, browse libraries, stream, use Syncplay, and scrobble AniList. Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, and Gluetun are optional Admin integrations.
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <img src="docs/images/detail.png" alt="Title Detail and Episodes" width="100%" /><br />
+      <sub><strong>Title Detail &amp; Episodes</strong></sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/images/discover.png" alt="Discover and Requests" width="100%" /><br />
+      <sub><strong>Discover &amp; Requests</strong></sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/images/system.png" alt="System Dashboard" width="100%" /><br />
+      <sub><strong>System &amp; VPN Dashboard</strong></sub>
+    </td>
+  </tr>
+</table>
 
-Pick one way to install the server:
+## Integrations
 
-- **Docker:** `docker run -d -p 5175:5175 -e JELLYFIN_URL=http://your-jellyfin:8096 ghcr.io/nell-otsuka/yotsuba-clover`. For a full setup with your media stack, see [Docker Compose](docs/DEPLOYMENT.md#docker-compose).
-- **Download:** get `yotsuba-clover-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest). It only needs Node.js 22:
-  ```bash
-  tar -xzf yotsuba-clover-server-*.tar.gz && cd yotsuba-clover-server-*/
-  cp .env.example .env    # Set JELLYFIN_URL (and optional *Arr URLs/keys)
-  node dist-server/index.js
-  ```
-- **From source:**
-  ```bash
-  git clone https://github.com/nell-otsuka/Yotsuba-Clover.git
-  cd Yotsuba-Clover
-  cp .env.example .env
-  npm install
-  npm run build
-  npm start
-  ```
+| Service | Required | Role |
+| --- | :---: | --- |
+| **Jellyfin** | Yes | Libraries, authentication, streaming, transcoding, Trickplay, chapters |
+| **Seerr** | No | Discovery, TMDB metadata, and media requests |
+| **Sonarr / Radarr** | No | Series, anime, and movie automation and release calendar |
+| **Prowlarr** | No | Indexer search and interactive release picker |
+| **Bazarr** | No | Subtitle search, downloads, and OpenSubtitles.com account setup |
+| **qBittorrent** | No | Download queue and torrent management |
+| **Gluetun** | No | VPN status and node switching |
+| **Syncplay** | No | Watch parties across web, MPV, and external Syncplay clients |
+| **AniList** | No | Per-user anime progress tracking |
 
-Then open `http://<server-address>:5175` and sign in with your Jellyfin account.
+## Quick Start
 
-If you use Seerr, open **System** once after the setup. When Seerr counts seasons differently than Sonarr, the page shows a button that fixes it.
+Full deployment guides (Docker Compose, NixOS, systemd, Windows Task Scheduler) are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-For downloads, see [Download settings](docs/DEPLOYMENT.md#download-settings).
+### Docker Compose
 
-To keep it running after a restart, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for NixOS, Linux (systemd), Docker Compose and Windows.
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published to `ghcr.io/nell-otsuka/yotsuba-clover:latest`.
 
-## Running in Dev Mode
 ```bash
-npm install
-npm run dev:server  # Express API + WebSocket bridge on http://127.0.0.1:5176
-npm run dev         # Vite frontend on http://127.0.0.1:5175 (proxies /api + WS)
+cp .env.example .env
+cp docker-compose.example.yml docker-compose.yml
+# Set JELLYFIN_URL and any optional services in .env
+docker compose up -d
 ```
-
-## Desktop App (Tauri v2 Client)
-Opens any Yotsuba Clover server in its own window, and can play in MPV on your computer. Download it from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest):
-- **Windows:** run the `.exe` installer.
-- **Linux:** allow the `.AppImage` to run (`chmod +x`), then open it. It includes all video formats, so it is the best choice for most systems.
-- **Ubuntu and Debian:** install the `.deb` if you prefer an installed app.
-- **NixOS:** run `nix run github:nell-otsuka/Yotsuba-Clover`, or [install it](#nixos).
-
-To build it yourself:
-```powershell
-npm run tauri:dev    # Launch desktop app in dev mode
-npm run tauri:build  # Build the installers for your system
-```
-
-Pushing a version tag (e.g. `v0.4.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml). It publishes the Docker image, the server download and the Windows and Linux apps on GitHub Releases.
 
 ### NixOS
-With `yotsuba-clover.url = "github:nell-otsuka/Yotsuba-Clover"` in the inputs of your system `flake.nix`, add this to `modules`:
-```nix
-{ environment.systemPackages = [ yotsuba-clover.packages.x86_64-linux.default ]; }
-```
-MPV is found when it is installed on the system. To host the server on NixOS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#nixos).
 
-## Verification
-```bash
-npm run lint       # ESLint
-npm run typecheck  # Frontend + Server strict TypeScript
-npm run test       # Vitest unit tests (client + server)
-npm run build      # Full frontend + backend production build
+```nix
+services.yotsuba-clover = {
+  enable = true;
+  openFirewall = true;
+};
 ```
+
+Services running on the same NixOS host are detected automatically. See [docs/DEPLOYMENT.md#nixos](docs/DEPLOYMENT.md#nixos) for the flake input and remote service options.
+
+### Desktop App
+
+Download an installer from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases) or run via Nix:
+
+- **Windows:** `Yotsuba.Clover_<version>_x64-setup.exe`
+- **Linux:** `Yotsuba.Clover_<version>_amd64.AppImage` or `.deb`
+- **Nix:** `nix run github:nell-otsuka/Yotsuba-Clover`
+
+<details>
+<summary><strong>Run from source (Node.js 22+)</strong></summary>
+
+```bash
+git clone https://github.com/nell-otsuka/Yotsuba-Clover.git
+cd Yotsuba-Clover
+cp .env.example .env   # Set JELLYFIN_URL
+npm ci
+npm run build
+npm start
+```
+
+Verify the server:
+
+```bash
+curl http://127.0.0.1:5175/api/health
+```
+
+</details>
+
+<details>
+<summary><strong>Environment variables</strong></summary>
+
+All variables are documented in [`.env.example`](.env.example).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL (required) |
+| `PORT` / `HOST` | `5175` (`.env.example`) / `0.0.0.0` | Listen port (`5176` if unset) and bind address |
+| `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | `http://127.0.0.1:<port>` | Optional service endpoints and matching `*_API_KEY` values |
+| `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
+| `SYNCPLAY_SERVER` | `syncplay.pl:8999` | Default Syncplay server for new user profiles |
+| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID (redirect: `https://anilist.co/api/v2/oauth/pin`) |
+| `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
+| `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |
+| `STORAGE_PATH` | `HOMESERVER_ROOT` | Path or mount point used for host storage reporting |
+| `YOTSUBA_DATA_DIR` | `server/data` | Persistent data directory (profiles, artwork, subtitle visibility, state) |
+
+</details>
+
+<details>
+<summary><strong>Development &amp; project layout</strong></summary>
+
+```bash
+npm run dev          # Vite frontend dev server (port 5175)
+npm run dev:server   # Express backend in watch mode (port 5176 when PORT is unset)
+npm run tauri:dev    # Desktop app in dev mode
+```
+
+Checks:
+
+```bash
+npm run lint && npm run typecheck && npm run test && npm run build
+```
+
+```text
+src/          React 19 + TypeScript + Tailwind CSS v4 frontend
+server/       Express 5 + TypeScript API, Syncplay bridge, and service clients
+src-tauri/    Tauri v2 desktop client (server picker, MPV IPC screen, screenshots)
+nix/          NixOS server module, desktop package, and VM tests
+docs/         Deployment and reference documentation
+```
+
+</details>
