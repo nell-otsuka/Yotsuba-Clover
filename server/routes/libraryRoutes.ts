@@ -21,6 +21,7 @@ import {
   ArtworkStore,
   normalizeArtworkContentType,
 } from '../store/artworkStore.js';
+import { AddedDateStore } from '../store/addedDateStore.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -28,6 +29,7 @@ interface LibraryRoutesDeps {
   jellyfin: JellyfinClient;
   catalog: CatalogStore;
   artwork?: ArtworkStore;
+  addedDates?: AddedDateStore;
   seerr: SeerrClient;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -190,6 +192,7 @@ export function createLibraryRoutes({
   jellyfin,
   catalog,
   artwork,
+  addedDates,
   seerr,
   requireAuth,
   requireAdmin,
@@ -316,6 +319,10 @@ export function createLibraryRoutes({
             resumeBySeries
           );
           if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
+          if (addedDates && jfItem.Type === 'Movie' && item.tmdbId > 0) {
+            const preservedAddedAt = addedDates.get('movie', item.tmdbId);
+            if (preservedAddedAt) item.addedAt = preservedAddedAt;
+          }
           if (!item.poster && item.tmdbId > 0) {
             const saved =
               catalogByTmdb.get(`${item.category}:${item.tmdbId}`) ||
