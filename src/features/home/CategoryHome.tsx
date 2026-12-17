@@ -161,6 +161,7 @@ export function CategoryHome({
                 { value: 'rating', label: 'Rating' },
                 { value: 'year', label: 'Release Date' },
                 { value: 'title', label: 'Title' },
+                { value: 'size', label: 'File Size' },
               ]}
               sortValue={sortMode}
               onSelectSort={setSortMode}
