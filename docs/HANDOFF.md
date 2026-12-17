@@ -1,8 +1,8 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-17 | Latest change on `main`: PR #318 | Release: `v0.4.0` (server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #318)
+> Updated: 2026-12-17 | Latest change on `main`: PR #327 | Release: `v0.4.0` (server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #327)
 
-## Latest Highlights (PR #237 - #318)
+## Latest Highlights (PR #237 - #327)
 - **App-wide Syncplay & External Rooms (PR #290, #291, #293, #300, #302, #306, #312, #315, #316, #318):**
   - Syncplay session state lifted to `App.tsx` (`useSyncplay` with `bindPlayer`) so sessions live independently of media. Top-bar `WatchPartiesMenu` is the unified hub (join/start external rooms with MD5 password hashing, live chat, Ready/Leave, reconnect). Player page only shows Syncplay rail/tab while actively in a session.
   - Room name remembers the last joined room in `localStorage` (`yc_syncplay_last_room`). Static green dot removed from `SyncplayRoomHeader`.
@@ -12,7 +12,7 @@
   - Pop-out chat window (`/?popout=syncplay-chat`, `SyncplayPopoutView.tsx`) synced live with the main tab over `BroadcastChannel` (`syncplayPopout.ts`) with full accent theme support and no duplicate Syncplay connection.
   - Unified chat read state (`lastSeenMessageId`, `hasUnreadMessages`, `markMessagesSeen`) synced across popout, top-bar menu, side rail, and fullscreen sidebar, plus a Discord-style `New` unread separator in `SyncplayChat.tsx`.
   - Per-user `chatColor` preference (`UserProfileStore`, `ChatNames`, `SyncSession`, `ChatColorPicker.tsx`) decoupled from the UI accent color; hydrates sender names and fallback (no-pfp) avatars everywhere chat-related, changeable in Settings -> Syncplay and via a swatch button left of the chat input bar.
-  - Confirmed working live with two real people (one on Yotsuba, one on external Syncplay desktop). Note: external desktop Syncplay peers already in the room did not always see the Yotsuba user in their peer tree even though chat and sync worked (likely `hello()` version/uiMode fields; worth checking later if still reproducible).
+  - Confirmed working live with two real people (one on Yotsuba, one on external Syncplay desktop). PR #325 (#323) aligned `SyncSession.hello()` with standard Syncplay desktop clients (`version: '1.7.3'`, full `features` object with `uiMode: 'GUI'`) so external Syncplay peers reliably see Yotsuba users in their room list.
 - **Subtitle Picker & Manager (PR #304):**
   - Replaced auto Search/Replace Subtitles with Pick-Release-style `SubtitlesModal.tsx` (`server/routes/subtitlesRoutes.ts`, `server/store/subtitleVisibilityStore.ts`).
   - Live Bazarr provider status pills with hover-only warning tooltips (unified with `SearchSites.tsx` and `ReleasePickerModal.tsx`, `Search Again` pinned top-right).
@@ -22,10 +22,10 @@
   - Admin **Change Artwork** modal (`ArtworkPickerModal.tsx`) for Cover & Background (remote picker + custom PNG/JPEG/WebP upload), now supported on both downloaded and Not Installed ("In Library") titles.
   - Persistent `ArtworkStore` (`server/store/artworkStore.ts`, `data/artwork.json` + `data/artwork/`) keyed by TMDB ID and media type; survives deleting a downloaded title (while it stays in Library), auto-syncs to Jellyfin on download/replace, deletes leftover Jellyfin backdrop indexes (`replaceOldBackdrops`), and cleans up files if removed from Library.
   - Exact custom artwork bytes tracked in `DetailSpecsCard` (KB/MB/GB; hidden when 0 bytes) and `SystemView` Host Media Storage.
-- **Unfiled / Future Roadmap Ideas Mentioned Earlier:**
-  - Collection sort by File Size (Asc/Desc, 0 MB items at bottom).
-  - Preserve `Date Added` permanently across movie Replace Release (Jellyfin currently assigns a new `DateCreated` when Radarr recreates a movie item).
-  - Rework Replace Release UI/mid-state (explicit "Replacing" status, immediate storage refresh, prevent mid-replace `[tmdbid-...]` / redirect glitch).
+- **Collection File Size Sort & Replace Release Polish (PR #324, #326, #327):**
+  - **File Size Sort (PR #324, #320):** Added `File Size` sort option (`size`) to collection views (`src/utils/mediaFilters.ts`, `src/utils/routes.ts`, `src/features/home/CategoryHome.tsx`) with URL persistence and `0 MB` / not-installed items pinned to the bottom in both Asc and Desc directions.
+  - **Preserve Movie Date Added Across Replace Release (PR #326, #321):** Added persistent `AddedDateStore` (`server/store/addedDateStore.ts`, `data/added-dates.json`), snapshotting Jellyfin's original `DateCreated` before movie downloads/replacements (`downloadsRoutes.ts`), applying the saved date in `GET /api/library` (`libraryRoutes.ts`), and clearing it on full movie uninstall (`/free`).
+  - **Rework Replace Release UI & Mid-State Handling (PR #327, #322):** Added `replacing` flag across download store, manager, overview, and API so installed movie replacements show `Replace Release` / `Replacing...` / `Replacing release...` copy and a `Release Replaced` toast. `reloadAfterDownload()` refreshes `system.refreshSystem()` immediately, `cleanJellyfinTitle()` strips `[tmdbid-...]`/`[imdbid-...]`/`[tvdbid-...]` tags during Jellyfin re-scans, and `App.tsx` keeps the Detail view open across Jellyfin ID swaps while silently updating the route.
 
 ## Current State (Earlier Baseline)
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
