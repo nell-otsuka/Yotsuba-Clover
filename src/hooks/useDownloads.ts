@@ -52,7 +52,9 @@ export function useDownloads({
       if (!before) return;
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
-        if (d.step === 'ready') notify('Ready to Watch', nameOf(d), 'success');
+        if (d.step === 'ready') {
+          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', nameOf(d), 'success');
+        }
         if (d.step === 'failed') {
           notify(describeStep(d), [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
         }
@@ -110,7 +112,7 @@ export function useDownloads({
   const start = async (
     item: MediaItem,
     season: number | null,
-    options: { releaseId: string; replace?: boolean }
+    options: { releaseId: string; replace?: boolean; replacing?: boolean }
   ): Promise<void> => {
     try {
       await downloadsApi.start(item, season, options);

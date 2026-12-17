@@ -158,7 +158,12 @@ export class DownloadManager {
   }
 
   /** Downloads the release the admin picked in Pick Release. Other episodes of the season keep going. */
-  async start(target: DownloadTarget, season: number | null, pickedId: string): Promise<void> {
+  async start(
+    target: DownloadTarget,
+    season: number | null,
+    pickedId: string,
+    options?: { replacing?: boolean }
+  ): Promise<void> {
     const episodes = this.episodesOf(pickedId, season);
     if (this.isRunning(target, season, episodes)) {
       throw new AlreadyRunningError('This is already downloading');
@@ -175,6 +180,7 @@ export class DownloadManager {
       pickedId,
       episodes,
       parts: [],
+      ...(options?.replacing ? { replacing: true } : {}),
     };
     this.deps.store.records.set(record.id, record);
     this.deps.store.save();
