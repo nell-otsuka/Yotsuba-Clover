@@ -40,6 +40,7 @@ import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
+import { AddedDateStore } from './store/addedDateStore.js';
 import { ArtworkStore } from './store/artworkStore.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
@@ -127,6 +128,7 @@ export function createApp(config: ServerConfig) {
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
   const artwork = new ArtworkStore(config.dataDir);
+  const addedDates = new AddedDateStore(config.dataDir);
   const serverSettings = new ServerSettingsStore(config.dataDir);
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const profiles = new UserProfileStore(config.dataDir, {
@@ -151,7 +153,7 @@ export function createApp(config: ServerConfig) {
       requireAdminOrMod,
     })
   );
-  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, artwork, seerr, requireAuth, requireAdmin }));
+  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, artwork, addedDates, seerr, requireAuth, requireAdmin }));
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, requireAuth }));
   app.use(
     '/api/subtitles',
@@ -171,6 +173,12 @@ export function createApp(config: ServerConfig) {
       bazarr,
       catalog,
       artwork,
+      addedDates,
+      preserveMovieAddedAt: async (tmdbId) => {
+        if (addedDates.get('movie', tmdbId)) return;
+        const dateCreated = await jellyfin.getMovieDateCreated(keyLoader.getKeys().jellyfin, tmdbId);
+        if (dateCreated) addedDates.preserve('movie', tmdbId, dateCreated);
+      },
       seerr,
       requireAdmin,
       requireAdminOrMod,

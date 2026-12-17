@@ -665,6 +665,24 @@ export class JellyfinClient {
     return query.episodes.every((num) => inSeason.has(num));
   }
 
+  /** Returns the current Jellyfin DateCreated timestamp for an installed movie by TMDB ID, if present. */
+  async getMovieDateCreated(apiKey: string, tmdbId: number): Promise<string | null> {
+    if (!apiKey || tmdbId <= 0) return null;
+    const params = new URLSearchParams({
+      Recursive: 'true',
+      IncludeItemTypes: 'Movie',
+      Fields: 'ProviderIds,DateCreated',
+    });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === tmdbId);
+    return match?.DateCreated || null;
+  }
+
   /** Waits until Jellyfin indexes the newly imported files, or until timeout. */
   async waitForImportedMedia(
     apiKey: string,

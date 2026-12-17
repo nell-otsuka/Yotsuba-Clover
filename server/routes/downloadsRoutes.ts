@@ -11,6 +11,7 @@ import {
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import { KeptTitle, keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import { AddedDateStore } from '../store/addedDateStore.js';
 import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
 
@@ -22,6 +23,8 @@ interface DownloadsRoutesDeps {
   bazarr: BazarrClient;
   catalog: CatalogStore;
   artwork?: ArtworkStore;
+  addedDates?: AddedDateStore;
+  preserveMovieAddedAt?: (tmdbId: number) => Promise<void>;
   seerr: SeerrClient;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
@@ -66,6 +69,8 @@ export function createDownloadsRoutes({
   bazarr,
   catalog,
   artwork,
+  addedDates,
+  preserveMovieAddedAt,
   seerr,
   requireAdmin,
   requireAdminOrMod,
@@ -146,6 +151,9 @@ export function createDownloadsRoutes({
         await manager.forget(target, season, episodes);
         for (const other of others) await remover.clear(target, toRunning(other));
       }
+      if (isMovieFormat(target.format) && target.tmdbId > 0 && preserveMovieAddedAt) {
+        await preserveMovieAddedAt(target.tmdbId).catch(() => {});
+      }
       await manager.start(target, season, releaseId);
     })
   );
@@ -223,8 +231,14 @@ export function createDownloadsRoutes({
       const season = body.season === undefined ? undefined : Number(body.season);
       const kept = body.keepInCatalog as KeptTitle | undefined;
       await manager.forget(target, season);
-      if (season === undefined) await remover.deleteTitle(target);
-      else await remover.deleteSeason(target, season);
+      if (season === undefined) {
+        await remover.deleteTitle(target);
+        if (isMovieFormat(target.format) && target.tmdbId > 0) {
+          addedDates?.remove('movie', target.tmdbId);
+        }
+      } else {
+        await remover.deleteSeason(target, season);
+      }
       if (!kept?.id || !kept.title) return { ok: true };
       const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
       return { ok: true, poster, backdrop, artworkBytes };
