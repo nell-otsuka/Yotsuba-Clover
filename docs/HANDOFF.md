@@ -1,8 +1,33 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-15 | Latest change on `main`: PR #236 | Release: `v0.4.0` (server image, server download, desktop apps) | Tests: `505/505` Vitest, `10/10` desktop (`cargo test`)
+> Updated: 2026-12-17 | Latest change on `main`: PR #318 | Release: `v0.4.0` (server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #318)
 
-## Current State
+## Latest Highlights (PR #237 - #318)
+- **App-wide Syncplay & External Rooms (PR #290, #291, #293, #300, #302, #306, #312, #315, #316, #318):**
+  - Syncplay session state lifted to `App.tsx` (`useSyncplay` with `bindPlayer`) so sessions live independently of media. Top-bar `WatchPartiesMenu` is the unified hub (join/start external rooms with MD5 password hashing, live chat, Ready/Leave, reconnect). Player page only shows Syncplay rail/tab while actively in a session.
+  - Room name remembers the last joined room in `localStorage` (`yc_syncplay_last_room`). Static green dot removed from `SyncplayRoomHeader`.
+  - Auto-ready on join works immediately before opening a video and persists across videos.
+  - Video chat popups (`ChatPopups`) include own messages, configurable max messages (1-10), separate per-mode toggles (Fullscreen, Cinema, Normal), and are never suppressed by open/focused chat panels.
+  - Incoming chat notification chime (`src/utils/chatSound.ts`) with volume slider (`SliderBar`) and Test sound button in Settings -> Syncplay.
+  - Pop-out chat window (`/?popout=syncplay-chat`, `SyncplayPopoutView.tsx`) synced live with the main tab over `BroadcastChannel` (`syncplayPopout.ts`) with full accent theme support and no duplicate Syncplay connection.
+  - Unified chat read state (`lastSeenMessageId`, `hasUnreadMessages`, `markMessagesSeen`) synced across popout, top-bar menu, side rail, and fullscreen sidebar, plus a Discord-style `New` unread separator in `SyncplayChat.tsx`.
+  - Per-user `chatColor` preference (`UserProfileStore`, `ChatNames`, `SyncSession`, `ChatColorPicker.tsx`) decoupled from the UI accent color; hydrates sender names and fallback (no-pfp) avatars everywhere chat-related, changeable in Settings -> Syncplay and via a swatch button left of the chat input bar.
+  - Confirmed working live with two real people (one on Yotsuba, one on external Syncplay desktop). Note: external desktop Syncplay peers already in the room did not always see the Yotsuba user in their peer tree even though chat and sync worked (likely `hello()` version/uiMode fields; worth checking later if still reproducible).
+- **Subtitle Picker & Manager (PR #304):**
+  - Replaced auto Search/Replace Subtitles with Pick-Release-style `SubtitlesModal.tsx` (`server/routes/subtitlesRoutes.ts`, `server/store/subtitleVisibilityStore.ts`).
+  - Live Bazarr provider status pills with hover-only warning tooltips (unified with `SearchSites.tsx` and `ReleasePickerModal.tsx`, `Search Again` pinned top-right).
+  - Per-episode Enable/Disable toggles (embedded + downloaded) and Delete button (downloaded only), plus 1-click contextual batch apply (`PATCH /api/subtitles/visibility/batch`) across a season or all episodes.
+  - Subtitles position across the full playback viewport including black bars (`VideoViewport.tsx`, PR #301).
+- **Persistent Custom Artwork & Storage Accounting (PR #303, #309, #313):**
+  - Admin **Change Artwork** modal (`ArtworkPickerModal.tsx`) for Cover & Background (remote picker + custom PNG/JPEG/WebP upload), now supported on both downloaded and Not Installed ("In Library") titles.
+  - Persistent `ArtworkStore` (`server/store/artworkStore.ts`, `data/artwork.json` + `data/artwork/`) keyed by TMDB ID and media type; survives deleting a downloaded title (while it stays in Library), auto-syncs to Jellyfin on download/replace, deletes leftover Jellyfin backdrop indexes (`replaceOldBackdrops`), and cleans up files if removed from Library.
+  - Exact custom artwork bytes tracked in `DetailSpecsCard` (KB/MB/GB; hidden when 0 bytes) and `SystemView` Host Media Storage.
+- **Unfiled / Future Roadmap Ideas Mentioned Earlier:**
+  - Collection sort by File Size (Asc/Desc, 0 MB items at bottom).
+  - Preserve `Date Added` permanently across movie Replace Release (Jellyfin currently assigns a new `DateCreated` when Radarr recreates a movie item).
+  - Rework Replace Release UI/mid-state (explicit "Replacing" status, immediate storage refresh, prevent mid-replace `[tmdbid-...]` / redirect glitch).
+
+## Current State (Earlier Baseline)
 - The app is now called Yotsuba Clover (issue #199, PR #200 and #201). The repo is `nell-otsuka/Yotsuba-Clover`, the sign-in cookie is `yotsuba_session`, the desktop app id is `com.yotsubaclover.desktop` (it installs as a new app), and new downloads use the qBittorrent category `yotsuba`.
 - Settings > General > Subtitles holds the OpenSubtitles.com account (PR #198). Set `OPENSUBTITLES_API_KEY` in `.env` so a login is checked before it is saved.
 - MPV is a screen for the player and watch parties (issue #230, PR #233): `src-tauri/src/mpv_screen.rs` controls it over IPC, `src/hooks/useMpvScreen.ts` keeps it matching the player. It needs a desktop release newer than `v0.4.0`; older apps fall back to a plain MPV launch (not tested). Open in MPV on the title page is still a plain launch.
