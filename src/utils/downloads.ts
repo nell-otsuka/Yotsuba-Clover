@@ -15,6 +15,16 @@ const STEP_LABELS: Record<DownloadStep, string> = {
   failed: 'Download failed',
 };
 
+const REPLACING_STEP_LABELS: Record<DownloadStep, string> = {
+  searching: 'Looking for a replacement release',
+  checking: 'Checking replacement files',
+  waiting: 'Waiting to replace release',
+  downloading: 'Downloading replacement',
+  importing: 'Replacing release',
+  ready: 'Release replaced',
+  failed: 'Replacement failed',
+};
+
 /** Fits on a poster. */
 const SHORT_LABELS: Record<DownloadStep, string> = {
   searching: 'Searching',
@@ -67,10 +77,19 @@ export function describeStep(download: Download): string {
   if (download.isStuck) return 'Stuck';
   if (download.step === 'ready' && download.subtitles === 'missing') return 'No English subtitles yet';
   if (download.step === 'ready' && download.subtitles === 'searching') {
-    return 'Ready to watch, looking for English subtitles';
+    return download.replacing
+      ? 'Release replaced, looking for English subtitles'
+      : 'Ready to watch, looking for English subtitles';
   }
   const isActive = download.step === 'waiting' || download.step === 'downloading';
-  return (isActive && download.detail) || STEP_LABELS[download.step];
+  const labels = download.replacing ? REPLACING_STEP_LABELS : STEP_LABELS;
+  return (isActive && download.detail) || labels[download.step];
+}
+
+export function isReplacingRelease(item: MediaItem, season: number | null): boolean {
+  if (item.libraryStatus !== 'ready') return false;
+  if (season === null) return true;
+  return Boolean(item.episodes?.some((ep) => (ep.season || 1) === season && ep.downloaded));
 }
 
 export function attachDownloads(items: MediaItem[], downloads: Download[]): MediaItem[] {
@@ -104,7 +123,12 @@ export function summarizeDownloads(downloads: Download[] | undefined): DownloadS
       : null;
   }
   const known = running.flatMap((d) => getProgress(d) ?? []);
-  if (known.length === 0) return { label: SHORT_LABELS[running[0].step], needsAttention: false };
+  if (known.length === 0) {
+    return {
+      label: running[0].replacing ? 'Replacing' : SHORT_LABELS[running[0].step],
+      needsAttention: false,
+    };
+  }
   const progressPct = Math.floor(known.reduce((sum, pct) => sum + pct, 0) / known.length);
   return { label: `${progressPct}%`, needsAttention: false, progressPct };
 }

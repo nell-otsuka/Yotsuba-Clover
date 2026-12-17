@@ -154,7 +154,11 @@ export function createDownloadsRoutes({
       if (isMovieFormat(target.format) && target.tmdbId > 0 && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
-      await manager.start(target, season, releaseId);
+      if (body.replacing) {
+        await manager.start(target, season, releaseId, { replacing: true });
+      } else {
+        await manager.start(target, season, releaseId);
+      }
     })
   );
 

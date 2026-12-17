@@ -40,6 +40,7 @@ export interface Download {
   seeders?: number;
   episodes: DownloadEpisode[];
   subtitles?: 'searching' | 'found' | 'missing';
+  replacing?: boolean;
   torrentHashes: string[];
 }
 

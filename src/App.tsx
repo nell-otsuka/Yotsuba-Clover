@@ -35,6 +35,8 @@ import {
   addDownloadingTitles,
   attachDownloads,
   isOpen,
+  isReplacingRelease,
+  isRunning,
   isSameTitle,
   itemFromDownload,
 } from './utils/downloads';
@@ -221,9 +223,12 @@ export default function App() {
 
   // Jellyfin needs a while to read new files, so the library is loaded a few times
   const openedItemRef = useRef<MediaItem | null>(null);
+  const lastOpenedTitleRef = useRef<{ routeItemId: string; item: MediaItem } | null>(null);
   const reloadAfterDownload = () => {
+    void system.refreshSystem();
     for (const delay of LIBRARY_RELOAD_MS) {
       setTimeout(() => {
+        void system.refreshSystem();
         void library.refreshSchedule();
         void library.refreshLibrary().then((freshItems) => {
           const opened = openedItemRef.current;
@@ -270,14 +275,32 @@ export default function App() {
       (openedExternalItem?.id === routeItemId &&
         items.find((i) => isSameTitle(i, openedExternalItem)));
     if (fromLibrary) return fromLibrary;
+
+    // Keep the detail view stable if Jellyfin swaps the item ID during a Replace Release
+    const pinned = lastOpenedTitleRef.current;
+    if (route.kind === 'title' && pinned?.routeItemId === routeItemId && pinned.item.tmdbId > 0) {
+      const swapped =
+        items.find((i) => isSameTitle(i, pinned.item)) ||
+        allVisibleItems.find((i) => isSameTitle(i, pinned.item));
+      if (swapped) return swapped;
+      if (downloads.downloads.some((d) => isRunning(d) && isSameTitle(d, pinned.item))) {
+        return attachDownloads([pinned.item], downloads.downloads)[0];
+      }
+    }
+
     return openedExternalItem?.id === routeItemId
       ? attachDownloads([openedExternalItem], downloads.downloads)[0]
       : null;
-  }, [routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]);
+  }, [route.kind, routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]);
 
   const selectedItem = route.kind === 'title' ? resolvedItem : null;
   const watchingItem = route.kind === 'watch' ? resolvedItem : null;
   openedItemRef.current = resolvedItem;
+  if (route.kind === 'title' && resolvedItem) {
+    lastOpenedTitleRef.current = { routeItemId: route.itemId, item: resolvedItem };
+  } else if (route.kind !== 'title') {
+    lastOpenedTitleRef.current = null;
+  }
 
   const activeTab = routeToActiveTab(route, resolvedItem?.category);
 
@@ -314,6 +337,14 @@ export default function App() {
 
     if (resolvedItem) {
       setResolvingTitleId(null);
+      if (
+        route.kind === 'title' &&
+        resolvedItem.id !== routeItemId &&
+        !parseTmdbItemId(routeItemId)
+      ) {
+        replaceRoute({ kind: 'title', itemId: resolvedItem.id });
+        return;
+      }
       if (
         route.kind === 'watch' &&
         !resolvedItem.jellyfinId &&
@@ -813,7 +844,10 @@ export default function App() {
         onClose={() => setReleaseRequest(null)}
         onPick={(item, season, release) => {
           setReleaseRequest(null);
-          void downloads.start(item, season, { releaseId: release.id });
+          void downloads.start(item, season, {
+            releaseId: release.id,
+            replacing: isReplacingRelease(item, season),
+          });
         }}
       />
 

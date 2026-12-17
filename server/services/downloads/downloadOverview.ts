@@ -48,6 +48,7 @@ export interface DownloadView {
   seeders?: number;
   episodes: { number: number; progressPct?: number }[];
   subtitles?: SubtitleState;
+  replacing?: boolean;
   torrentHashes: string[];
 }
 
@@ -207,6 +208,7 @@ export class DownloadOverviewReader {
               .sort((a, b) => a.number - b.number)
           : (record.episodes ?? []).map((number) => ({ number })),
       subtitles: record.subtitles,
+      ...(record.replacing ? { replacing: true } : {}),
       torrentHashes: record.parts.map((p) => p.hash),
     };
   }

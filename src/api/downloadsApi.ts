@@ -64,7 +64,7 @@ export const downloadsApi = {
   start: (
     item: Target,
     season: number | null,
-    options: { releaseId: string; replace?: boolean }
+    options: { releaseId: string; replace?: boolean; replacing?: boolean }
   ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
 
   retry: (id: string) => actOn(id, 'retry'),

@@ -47,6 +47,8 @@ export interface DownloadRecord {
   /** False for English-original titles where English subtitles are not required. */
   needsSubtitles?: boolean;
   subtitles?: SubtitleState;
+  /** True when replacing an already-installed movie or season release. */
+  replacing?: boolean;
 }
 
 interface SavedDownloads {

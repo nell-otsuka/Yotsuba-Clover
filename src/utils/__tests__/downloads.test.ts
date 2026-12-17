@@ -10,12 +10,74 @@ import {
   formatEpisodes,
   formatSpeed,
   isOpen,
+  isReplacingRelease,
   listRecentAdditions,
   listSeasonDownloads,
   needsAttention,
   summarizeDownloads,
 } from '../downloads';
 import { createDownload, createItem } from './fixtures';
+
+describe('replace release status', () => {
+  it('uses explicit replacing labels across steps and summary', () => {
+    expect(describeStep(createDownload({ step: 'checking', replacing: true }))).toBe(
+      'Checking replacement files'
+    );
+    expect(describeStep(createDownload({ step: 'downloading', replacing: true }))).toBe(
+      'Downloading replacement'
+    );
+    expect(describeStep(createDownload({ step: 'importing', replacing: true }))).toBe(
+      'Replacing release'
+    );
+    expect(describeStep(createDownload({ step: 'ready', replacing: true }))).toBe(
+      'Release replaced'
+    );
+    expect(describeStep(createDownload({ step: 'failed', replacing: true }))).toBe(
+      'Replacement failed'
+    );
+    expect(
+      summarizeDownloads([createDownload({ step: 'importing', replacing: true })])
+    ).toEqual({ label: 'Replacing', needsAttention: false });
+  });
+
+  it('detects when a release pick replaces an installed movie or season', () => {
+    const readyMovie = createItem({ format: 'movie', libraryStatus: 'ready' });
+    const savedMovie = createItem({ format: 'movie', libraryStatus: 'saved' });
+    expect(isReplacingRelease(readyMovie, null)).toBe(true);
+    expect(isReplacingRelease(savedMovie, null)).toBe(false);
+
+    const readySeries = createItem({
+      format: 'tv',
+      libraryStatus: 'ready',
+      episodes: [
+        {
+          number: 1,
+          season: 1,
+          title: 'Ep 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+        },
+        {
+          number: 1,
+          season: 2,
+          title: 'Ep 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: false,
+          watched: false,
+        },
+      ],
+    });
+    expect(isReplacingRelease(readySeries, 1)).toBe(true);
+    expect(isReplacingRelease(readySeries, 2)).toBe(false);
+  });
+});
 
 describe('attachDownloads', () => {
   it('matches by title and type, because movies and series share numbers', () => {
