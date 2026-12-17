@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Settings } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import {
   CHAT_COLOR_PRESETS,
@@ -47,7 +47,7 @@ interface ChatColorButtonProps {
   onChange: (hex: string) => void;
 }
 
-/** Compact color button placed to the left of the Syncplay chat input bar. */
+/** Compact settings button placed to the left of the Syncplay chat input bar. */
 export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,20 +60,17 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Chat color"
-        aria-label="Choose chat color"
+        title="Chat settings"
+        aria-label="Chat settings"
         aria-expanded={open}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/50 transition-colors hover:border-white/25 hover:bg-white/[0.06]"
+        className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/50 text-zinc-400 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-zinc-200"
       >
-        <span
-          className="h-3.5 w-3.5 rounded-full border border-white/25"
-          style={{ backgroundColor: active }}
-        />
+        <Settings className="h-3.5 w-3.5" />
       </button>
 
       <PopoverPanel
         open={open}
-        className="absolute bottom-full left-0 z-50 mb-2 w-48 origin-bottom-left rounded-xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
+        className="absolute bottom-full left-0 z-50 mb-[18px] w-48 origin-bottom-left rounded-xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
       >
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
           Chat color
