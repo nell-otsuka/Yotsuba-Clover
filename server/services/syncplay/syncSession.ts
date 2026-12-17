@@ -463,7 +463,7 @@ export class SyncSession {
     const state: Record<string, unknown> = {};
     const clientIgnoreIsNotSet =
       this.clientIgnoringOnTheFly === 0 || this.serverIgnoringOnTheFly !== 0;
-    if (clientIgnoreIsNotSet && local) {
+    if ((clientIgnoreIsNotSet || stateChange) && local) {
       state.playstate = {
         position: local.position,
         paused: local.paused,
@@ -525,9 +525,9 @@ export class SyncSession {
 
   // From the browser
 
-  /** The player's regular report. Reports older than the last command are skipped. */
+  /** The player's regular report. Reports older than the last command or during an in-flight action are skipped. */
   playerReport(position: number, paused: boolean, seq: number) {
-    if (seq < this.commandSeq) return;
+    if (seq < this.commandSeq || this.clientIgnoringOnTheFly > 0) return;
     this.sync.updatePlayer(this.reportedNow(position, paused), paused);
   }
 
@@ -593,10 +593,11 @@ export class SyncSession {
   }
 
   setFile(fileName: string, durationSec: number) {
+    const fileChanged = fileName !== this.settings.fileName;
     this.settings.fileName = fileName;
     this.settings.durationSec = durationSec;
     this.sendFile();
-    if (this.roomPaused !== null) {
+    if (fileChanged && this.roomPaused !== null && this.clientIgnoringOnTheFly === 0) {
       const position = this.sync.getGlobalPosition();
       this.sync.updatePlayer(position, this.roomPaused);
       this.sendCommands([
