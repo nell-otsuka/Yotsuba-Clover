@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Loader2, Lock, Play } from 'lucide-react';
+import { Loader2, Lock, PictureInPicture2, Play } from 'lucide-react';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -10,6 +10,7 @@ import {
   ProgressReport,
 } from '../../api/playbackApi';
 import { MIN_RESUME_SEC } from '../../utils/skipSegments';
+import { getDocumentPip } from '../../utils/pip';
 import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
@@ -17,6 +18,12 @@ import { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
 const CONTROLS_CLEARANCE_PX = 80;
+
+function copyStylesToPipWindow(pipWin: Window): void {
+  for (const node of document.querySelectorAll('link[rel="stylesheet"], style')) {
+    pipWin.document.head.appendChild(node.cloneNode(true));
+  }
+}
 
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
@@ -36,6 +43,10 @@ interface VideoViewportProps {
   seekRequest: { sec: number; nonce: number; save?: boolean } | null;
   /** Gives the page the video element, to read its exact time. */
   videoElementRef?: RefObject<HTMLVideoElement | null>;
+  /** Exposes the PiP toggle handler to PlayerControls. */
+  pipToggleRef?: RefObject<(() => void) | null>;
+  /** Notifies WatchView when PiP state changes. */
+  onPipChange?: (inPip: boolean) => void;
   onTogglePlay: () => void;
   /** Why Play is locked in a watch party, or null. */
   playLock: string | null;
@@ -78,10 +89,19 @@ export function VideoViewport({
   onEnded,
   saveProgress,
   videoElementRef,
+  pipToggleRef,
+  onPipChange,
 }: VideoViewportProps) {
   const saveProgressRef = useRef(saveProgress);
   saveProgressRef.current = saveProgress;
+  const onPipChangeRef = useRef(onPipChange);
+  onPipChangeRef.current = onPipChange;
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pipHostRef = useRef<HTMLDivElement | null>(null);
+  const pipStageRef = useRef<HTMLDivElement | null>(null);
+  const docPipWindowRef = useRef<Window | null>(null);
+  const [inNativePip, setInNativePip] = useState(false);
+  const [inDocPip, setInDocPip] = useState(false);
   const setVideoElement = useCallback(
     (video: HTMLVideoElement | null) => {
       videoRef.current = video;
@@ -261,15 +281,15 @@ export function VideoViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay]);
 
-  // Unified custom subtitle cue listener (100% consistent styling across ALL subs!)
+  // Unified custom subtitle cue listener; track stays 'showing' so browser PiP (Firefox, Safari)
+  // detects and renders subtitles while main-page video::cue is hidden via CSS.
   useEffect(() => {
     setCueTexts([]);
     const trackEl = trackElRef.current;
     if (!trackEl || !selectedSubtitle) return;
 
     const track = trackEl.track;
-    // 'hidden' loads & fires cuechange without rendering inconsistent native browser cues
-    track.mode = 'hidden';
+    track.mode = 'showing';
 
     const onCueChange = () => {
       const active = track.activeCues;
@@ -291,6 +311,95 @@ export function VideoViewport({
       setCueTexts([]);
     };
   }, [selectedSubtitle]);
+
+  const restoreDocPip = useCallback(() => {
+    const stage = pipStageRef.current;
+    const host = pipHostRef.current;
+    if (stage && host && stage.parentElement !== host) {
+      host.appendChild(stage);
+    }
+    docPipWindowRef.current = null;
+    setInDocPip(false);
+  }, []);
+
+  const togglePip = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const docPip = getDocumentPip();
+    if (docPip) {
+      if (docPipWindowRef.current && !docPipWindowRef.current.closed) {
+        docPipWindowRef.current.close();
+        restoreDocPip();
+        return;
+      }
+      const stage = pipStageRef.current;
+      if (!stage) return;
+      try {
+        const pipWin = await docPip.requestWindow({ width: 560, height: 315 });
+        docPipWindowRef.current = pipWin;
+        copyStylesToPipWindow(pipWin);
+        pipWin.document.body.style.cssText =
+          'margin:0;background:#000;overflow:hidden;width:100vw;height:100vh;';
+        pipWin.document.body.appendChild(stage);
+        setInDocPip(true);
+        pipWin.addEventListener('pagehide', restoreDocPip, { once: true });
+      } catch {
+        // Ignore cancelled or blocked PiP requests
+      }
+      return;
+    }
+
+    if (document.pictureInPictureEnabled) {
+      try {
+        if (document.pictureInPictureElement === video) {
+          await document.exitPictureInPicture();
+        } else {
+          await video.requestPictureInPicture();
+        }
+      } catch {
+        // Ignore cancelled or blocked PiP requests
+      }
+    }
+  }, [restoreDocPip]);
+
+  useEffect(() => {
+    if (!pipToggleRef) return;
+    pipToggleRef.current = () => {
+      void togglePip();
+    };
+    return () => {
+      pipToggleRef.current = null;
+    };
+  }, [pipToggleRef, togglePip]);
+
+  useEffect(() => {
+    onPipChangeRef.current?.(inNativePip || inDocPip);
+  }, [inNativePip, inDocPip]);
+
+  // Track native Web Picture-in-Picture (Safari, Chromium fallback)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playbackInfo) return;
+    const onEnter = () => setInNativePip(true);
+    const onLeave = () => setInNativePip(false);
+    video.addEventListener('enterpictureinpicture', onEnter);
+    video.addEventListener('leavepictureinpicture', onLeave);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnter);
+      video.removeEventListener('leavepictureinpicture', onLeave);
+      setInNativePip(false);
+    };
+  }, [playbackInfo]);
+
+  // Restore stage from Document PiP before unmounting
+  useEffect(() => {
+    return () => {
+      const pipWin = docPipWindowRef.current;
+      restoreDocPip();
+      if (pipWin && !pipWin.closed) pipWin.close();
+    };
+  }, [restoreDocPip]);
 
   // Sync play/pause
   useEffect(() => {
@@ -417,93 +526,112 @@ export function VideoViewport({
 
   return (
     <>
-      <video
-        ref={setVideoElement}
-        playsInline
-        disablePictureInPicture
-        crossOrigin="anonymous"
-        poster={fallbackImage}
-        onClick={handleSurfaceClick}
-        onDoubleClick={handleSurfaceDoubleClick}
-        onWaiting={() => {
-          setBuffering(true);
-          onLoadingChange?.(true);
-        }}
-        onCanPlay={(e) => {
-          setBuffering(false);
-          onLoadingChange?.(false);
-          if (isPlayingRef.current && e.currentTarget.paused) {
-            void e.currentTarget.play().catch(() => onPlayingStateChange(false));
-          }
-        }}
-        onSeeked={() => {
-          setBuffering(false);
-          onLoadingChange?.(false);
-        }}
-        onPlaying={() => {
-          setBuffering(false);
-          onLoadingChange?.(false);
-          onPlayingStateChange(true);
-        }}
-        onPause={() => onPlayingStateChange(false)}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) onDurationChange(d);
-        }}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          lastTimeRef.current = v.currentTime;
-          onTimeUpdate(v.currentTime);
-          if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
-            const end = v.buffered.end(v.buffered.length - 1);
-            onBufferedChange(Math.min(100, (end / v.duration) * 100));
-          }
-        }}
-        onEnded={onEnded}
-        className="h-full w-full bg-black object-contain"
-      >
-        {selectedSubtitle && (
-          <track
-            ref={trackElRef}
-            key={selectedSubtitle.vttUrl}
-            kind="subtitles"
-            src={selectedSubtitle.vttUrl}
-            srcLang={selectedSubtitle.language}
-            label={selectedSubtitle.label}
-          />
-        )}
-      </video>
+      <div ref={pipHostRef} className="relative h-full w-full">
+        <div ref={pipStageRef} className="relative h-full w-full bg-black">
+          <video
+            ref={setVideoElement}
+            playsInline
+            data-pip={inNativePip ? 'true' : undefined}
+            crossOrigin="anonymous"
+            poster={fallbackImage}
+            onClick={handleSurfaceClick}
+            onDoubleClick={handleSurfaceDoubleClick}
+            onWaiting={() => {
+              setBuffering(true);
+              onLoadingChange?.(true);
+            }}
+            onCanPlay={(e) => {
+              setBuffering(false);
+              onLoadingChange?.(false);
+              if (isPlayingRef.current && e.currentTarget.paused) {
+                void e.currentTarget.play().catch(() => onPlayingStateChange(false));
+              }
+            }}
+            onSeeked={() => {
+              setBuffering(false);
+              onLoadingChange?.(false);
+            }}
+            onPlaying={() => {
+              setBuffering(false);
+              onLoadingChange?.(false);
+              onPlayingStateChange(true);
+            }}
+            onPause={() => onPlayingStateChange(false)}
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) onDurationChange(d);
+            }}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              lastTimeRef.current = v.currentTime;
+              onTimeUpdate(v.currentTime);
+              if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
+                const end = v.buffered.end(v.buffered.length - 1);
+                onBufferedChange(Math.min(100, (end / v.duration) * 100));
+              }
+            }}
+            onEnded={onEnded}
+            className="h-full w-full bg-black object-contain"
+          >
+            {selectedSubtitle && (
+              <track
+                ref={trackElRef}
+                key={selectedSubtitle.vttUrl}
+                default
+                kind="subtitles"
+                src={selectedSubtitle.vttUrl}
+                srcLang={selectedSubtitle.language}
+                label={selectedSubtitle.label}
+              />
+            )}
+          </video>
 
-      {/* Subtitles: outlined white text placed across the full playback viewport including black bars */}
-      {selectedSubtitle && cueLines.length > 0 && (
-        <div
-          className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
-          style={{
-            width: picture.viewportWidth * 0.9,
-            fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight),
-            bottom: Math.max(
-              picture.viewportHeight * 0.04,
-              controlsVisible ? CONTROLS_CLEARANCE_PX : 0
-            ),
-          }}
-        >
-          {cueLines.map((line, idx) => (
-            <span
-              key={idx}
-              className="whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
+          {/* Subtitles: outlined white text placed across the full playback viewport including black bars */}
+          {selectedSubtitle && cueLines.length > 0 && !inNativePip && (
+            <div
+              className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
               style={{
-                paintOrder: 'stroke fill',
-                WebkitTextStroke: '0.14em rgba(0, 0, 0, 0.92)',
-                textShadow: '0 0.07em 0.2em rgba(0,0,0,0.9), 0 0 0.1em rgba(0,0,0,0.95)',
+                width: picture.viewportWidth * 0.9,
+                fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight),
+                bottom: Math.max(
+                  picture.viewportHeight * 0.04,
+                  controlsVisible && !inDocPip ? CONTROLS_CLEARANCE_PX : 0
+                ),
               }}
             >
-              {line}
-            </span>
-          ))}
+              {cueLines.map((line, idx) => (
+                <span
+                  key={idx}
+                  className="whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
+                  style={{
+                    paintOrder: 'stroke fill',
+                    WebkitTextStroke: '0.14em rgba(0, 0, 0, 0.92)',
+                    textShadow: '0 0.07em 0.2em rgba(0,0,0,0.9), 0 0 0.1em rgba(0,0,0,0.95)',
+                  }}
+                >
+                  {line}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {inDocPip && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 text-center">
+          <PictureInPicture2 className="h-8 w-8 text-zinc-400" />
+          <p className="text-sm font-medium text-zinc-200">Playing in Picture-in-Picture</p>
+          <button
+            type="button"
+            onClick={() => void togglePip()}
+            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+          >
+            Return to tab
+          </button>
         </div>
       )}
 
-      {(buffering || loadingStream) && (
+      {(buffering || loadingStream) && !inDocPip && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
             <Loader2 className="h-6 w-6 animate-spin" />
@@ -511,7 +639,7 @@ export function VideoViewport({
         </div>
       )}
 
-      {!isPlaying && !buffering && !loadingStream && (
+      {!isPlaying && !buffering && !loadingStream && !inDocPip && (
         <button
           onClick={handleSurfaceClick}
           onDoubleClick={handleSurfaceDoubleClick}
