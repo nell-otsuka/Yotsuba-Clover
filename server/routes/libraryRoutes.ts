@@ -37,6 +37,19 @@ interface LibraryRoutesDeps {
 
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_IMAGE_BYTES = 6 * 1024 * 1024;
+const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
+
+/**
+ * Strips Radarr/Sonarr folder provider tags (e.g. "Title (2024) [tmdbid-12345]")
+ * that Jellyfin briefly exposes as item.Name before TMDB metadata finishes scanning.
+ */
+export function cleanJellyfinTitle(name: string): string {
+  if (!PROVIDER_TAG_RE.test(name)) return name;
+  PROVIDER_TAG_RE.lastIndex = 0;
+  const withoutTag = name.replace(PROVIDER_TAG_RE, ' ').trim();
+  const withoutFolderYear = withoutTag.replace(/\s*\(\d{4}\)$/, '').trim();
+  return withoutFolderYear || withoutTag || name;
+}
 
 async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentType: string }> {
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
@@ -149,7 +162,7 @@ function mapJellyfinItem(
     tmdbId,
     category,
     format,
-    title: item.Name,
+    title: cleanJellyfinTitle(item.Name),
     originalTitle: item.OriginalTitle,
     year: String(item.ProductionYear || releaseDate.slice(0, 4) || ''),
     releaseDate,

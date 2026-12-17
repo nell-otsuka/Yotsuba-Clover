@@ -13,7 +13,7 @@ import {
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
-import { summarizeDownloads } from '../../utils/downloads';
+import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatResumeCta, isMovieFormat } from '../../utils/format';
 
 interface DetailActionBarProps {
@@ -51,6 +51,7 @@ export function DetailActionBar({
   useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
 
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
+  const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
 
   if (item.libraryStatus === 'ready') {
     return (
@@ -66,7 +67,11 @@ export function DetailActionBar({
         ) : (
           <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 text-sm font-medium text-zinc-200">
             <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-            {isFinalizing ? 'Adding to library...' : 'Loading episodes...'}
+            {isReplacing
+              ? 'Replacing release...'
+              : isFinalizing
+                ? 'Adding to library...'
+                : 'Loading episodes...'}
           </div>
         )}
 
@@ -75,8 +80,16 @@ export function DetailActionBar({
             onClick={() => onOpenReleases(item)}
             className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
           >
-            <Download className="h-3.5 w-3.5 text-zinc-400" />
-            Pick Release
+            {isReplacing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+            ) : (
+              <Download className="h-3.5 w-3.5 text-zinc-400" />
+            )}
+            {isReplacing
+              ? 'Replacing...'
+              : isMovieFormat(item.format)
+                ? 'Replace Release'
+                : 'Pick Release'}
           </button>
         )}
 
