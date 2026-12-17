@@ -132,13 +132,16 @@ export class SyncSession {
     const payload: Record<string, unknown> = {
       username: this.settings.username,
       room: { name: this.settings.room },
-      version: '1.7.3',
+      version: '1.2.255',
+      realversion: '1.7.3',
       features: {
         sharedPlaylists: false,
         chat: true,
         featureList: true,
         readiness: true,
         managedRooms: false,
+        persistentRooms: false,
+        uiMode: 'GUI',
       },
     };
     if (this.settings.password) {
