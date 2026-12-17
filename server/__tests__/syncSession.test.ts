@@ -55,6 +55,27 @@ function joinedWithOther() {
 }
 
 describe('SyncSession', () => {
+  it('sends standard Syncplay Hello handshake fields for peer compatibility', () => {
+    const s = setup();
+    expect(s.session.hello()).toEqual({
+      Hello: {
+        username: 'me',
+        room: { name: 'Room' },
+        version: '1.2.255',
+        realversion: '1.7.3',
+        features: {
+          sharedPlaylists: false,
+          chat: true,
+          featureList: true,
+          readiness: true,
+          managedRooms: false,
+          persistentRooms: false,
+          uiMode: 'GUI',
+        },
+      },
+    });
+  });
+
   it('writes your own play, pause and jump in your chat too', () => {
     const s = joinedWithOther();
     s.session.handleServerMessage({ State: { playstate: { position: 100, paused: true } } });
