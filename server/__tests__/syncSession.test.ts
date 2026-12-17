@@ -284,4 +284,48 @@ describe('SyncSession', () => {
       expect.objectContaining({ seek: 430, paused: false }),
     ]);
   });
+
+  it('sends playstate on back-to-back player actions while clientIgnoringOnTheFly is active', () => {
+    const s = joinedWithOther();
+    s.state({ position: 0, paused: false, doSeek: false, setBy: 'other' });
+
+    // First action (e.g. episode switch to 0:00) sets clientIgnoringOnTheFly = 1
+    s.session.playerAction(0, false, true);
+    expect(s.lastState().playstate).toEqual({ position: 0, paused: false, doSeek: true });
+    expect(s.lastState().ignoringOnTheFly).toEqual({ client: 1 });
+
+    // Immediate second action (e.g. Skip Opening to 1:27) before server echoes back
+    s.session.playerAction(87, false, true);
+    expect(s.lastState().playstate).toEqual({ position: 87, paused: false, doSeek: true });
+    expect(s.lastState().ignoringOnTheFly).toEqual({ client: 2 });
+  });
+
+  it('does not seek back to stale globalPosition when setFile only updates durationSec', () => {
+    const s = joinedWithOther();
+    s.state({ position: 0, paused: false, doSeek: false, setBy: 'other' });
+
+    const before = s.commands().length;
+    // Same fileName ('Movie' from setup), only durationSec refined after metadata load
+    s.session.setFile('Movie', 7198);
+    expect(s.commands().slice(before)).toEqual([]);
+  });
+
+  it('ignores stale playerReport while a seek action is still in flight', () => {
+    const s = joinedWithOther();
+    s.state({ position: 0, paused: false, doSeek: false, setBy: 'other' });
+
+    // User skips to 87s
+    s.session.playerAction(87, false, true);
+    // Browser interval fires before <video> finishes seeking, reporting stale 0s
+    s.session.playerReport(0, false, 1);
+
+    // Server acknowledges the seek with position 87 and clears clientIgnoringOnTheFly
+    s.state(
+      { position: 87, paused: false, doSeek: true, setBy: 'me' },
+      { ignoringOnTheFly: { client: 1 } }
+    );
+    // Next regular server heartbeat: our reply should report 87, not the stale 0
+    s.state({ position: 87, paused: false, doSeek: false, setBy: 'me' });
+    expect(s.lastState().playstate).toEqual(expect.objectContaining({ position: 87, paused: false }));
+  });
 });
