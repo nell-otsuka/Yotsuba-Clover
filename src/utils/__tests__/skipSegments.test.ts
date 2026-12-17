@@ -103,16 +103,17 @@ describe('skipSegments', () => {
 
     const state2 = createSkipEpisodeState('ep-5');
     markUnskipped(state2, 'intro', 178, 1000);
+    // Unskipped playthrough does not immediately re-skip
     expect(
       evaluateAutoSkip(
         state2,
         makeParams({ currentTime: 179, nowMs: 1000 + SKIP_SEEK_COOLDOWN_MS + 500 })
       )
     ).toBeNull();
-    // Explicitly unskipped segment stays unskipped even after seeking back before it
+    // Seeking back before the segment re-arms auto-skip for the next natural entry
     markManualSeek(state2, madoka, 175);
     expect(evaluateAutoSkip(state2, makeParams({ currentTime: 177.5, nowMs: 5000 }))).toBeNull();
-    expect(evaluateAutoSkip(state2, makeParams({ currentTime: 178.2, nowMs: 5500 }))).toBeNull();
+    expect(evaluateAutoSkip(state2, makeParams({ currentTime: 178.2, nowMs: 5500 }))).toBe('intro');
   });
 
   it('re-arms auto-skip when seeking back before a segment after toggling auto-skip on', () => {
