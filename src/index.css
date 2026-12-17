@@ -156,7 +156,15 @@
   border-color: var(--accent);
 }
 
-video::cue {
+/* Native browser cues are hidden on the main page (custom HTML overlay renders them) so
+   track.mode can stay 'showing' for browser Picture-in-Picture (Firefox, Safari). */
+video:not([data-pip='true'])::cue {
+  background: transparent;
+  color: transparent;
+  text-shadow: none;
+}
+
+video[data-pip='true']::cue {
   background: transparent;
   color: #ffffff;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;

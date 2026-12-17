@@ -9,6 +9,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
@@ -56,6 +57,9 @@ interface PlayerControlsProps {
   autoNext: boolean;
   theaterMode: boolean;
   canToggleTheater?: boolean;
+  canPip?: boolean;
+  inPip?: boolean;
+  onTogglePip?: () => void;
   isFullscreen: boolean;
   showFullscreenChat?: boolean;
   fullscreenChatOpen?: boolean;
@@ -115,6 +119,9 @@ export function PlayerControls({
   autoNext,
   theaterMode,
   canToggleTheater = true,
+  canPip = false,
+  inPip = false,
+  onTogglePip,
   isFullscreen,
   showFullscreenChat = false,
   fullscreenChatOpen = false,
@@ -371,6 +378,22 @@ export function PlayerControls({
               {hasUnreadChat && !fullscreenChatOpen && (
                 <span className="bg-accent absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-black/80" />
               )}
+            </button>
+          )}
+
+          {canPip && onTogglePip && (
+            <button
+              type="button"
+              onClick={onTogglePip}
+              title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+              aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                inPip
+                  ? 'bg-white/20 text-white'
+                  : 'text-zinc-200 hover:bg-white/15 hover:text-white'
+              }`}
+            >
+              <PictureInPicture2 className="h-4 w-4" />
             </button>
           )}
 

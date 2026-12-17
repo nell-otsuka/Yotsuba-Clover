@@ -51,6 +51,7 @@ import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 import { VideoViewport } from './VideoViewport';
+import { supportsPipToggle } from '../../utils/pip';
 import { EpisodePager } from './EpisodePager';
 import { MpvScreen } from './MpvScreen';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
@@ -147,6 +148,8 @@ export function WatchView({
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
+  const [inPip, setInPip] = useState(false);
+  const pipToggleRef = useRef<(() => void) | null>(null);
   const mpvPositionRef = useRef<(() => number) | null>(null);
   const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
   const wasChatVisibleRef = useRef(false);
@@ -983,6 +986,8 @@ export function WatchView({
                   keepHonorifics={currentUser.subtitleHonorifics}
                   seekRequest={seekRequest}
                   videoElementRef={videoElementRef}
+                  pipToggleRef={pipToggleRef}
+                  onPipChange={setInPip}
                   onTogglePlay={handleTogglePlay}
                   playLock={playLock}
                   onToggleFullscreen={player.toggleFullscreen}
@@ -1047,6 +1052,9 @@ export function WatchView({
                 autoNext={player.autoNext}
                 theaterMode={effectiveTheaterMode}
                 canToggleTheater={hasRightRail && !player.isFullscreen}
+                canPip={!inMpv && Boolean(playbackInfo) && supportsPipToggle()}
+                inPip={inPip}
+                onTogglePip={() => pipToggleRef.current?.()}
                 isFullscreen={player.isFullscreen}
                 showFullscreenChat={
                   player.isFullscreen && currentUser.syncplayEnabled && sync.connected
