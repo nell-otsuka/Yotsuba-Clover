@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronRight,
   ExternalLink,
   FastForward,
   MoreHorizontal,
-  Sparkles,
-  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -49,7 +46,7 @@ import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
-import { PlayerControls } from './PlayerControls';
+import { PlayerControls, PlayerSkipAction } from './PlayerControls';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
@@ -141,6 +138,8 @@ export function WatchView({
     nonce: number;
   } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
+  const [controlsHovered, setControlsHovered] = useState(false);
+  const [segmentWake, setSegmentWake] = useState(false);
   const [syncConnected, setSyncConnected] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
@@ -154,6 +153,7 @@ export function WatchView({
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
+  const segmentWakeTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
   const skipRangesRef = useRef<SkipRanges>({});
   const prevActiveSegmentRef = useRef<SkipKind | null>(null);
@@ -342,7 +342,7 @@ export function WatchView({
       }),
       onCommand: (command) => {
         if (command.seek !== undefined) {
-          markManualSeek(skipStateRef.current, skipRangesRef.current, command.seek, Date.now());
+          markManualSeek(skipStateRef.current, skipRangesRef.current, command.seek);
           setCurrentTimeRef.current(command.seek);
           triggerSeekRef.current(command.seek);
         }
@@ -495,9 +495,29 @@ export function WatchView({
     }, 2500);
   }, []);
 
+  /** Briefly show controls on segment entry without interfering with cursor activity. */
+  const wakeControlsForSegment = useCallback(() => {
+    setSegmentWake(true);
+    if (segmentWakeTimerRef.current !== null) {
+      window.clearTimeout(segmentWakeTimerRef.current);
+    }
+    segmentWakeTimerRef.current = window.setTimeout(() => {
+      segmentWakeTimerRef.current = null;
+      setSegmentWake(false);
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (segmentWakeTimerRef.current !== null) {
+        window.clearTimeout(segmentWakeTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleSeek = useCallback(
     (sec: number) => {
-      markManualSeek(skipStateRef.current, skipRangesRef.current, sec, Date.now());
+      markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
       triggerSeek(sec);
@@ -566,7 +586,7 @@ export function WatchView({
     (kind: SkipKind, automatic = false) => {
       const range = skipRanges[kind];
       if (!range) return;
-      skipStateRef.current.handled.add(kind);
+      skipStateRef.current.suppressed.add(kind);
       if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
         selectEpisode(nextEpObj.number, nextEpObj.season || 1);
       } else {
@@ -582,9 +602,9 @@ export function WatchView({
     const prev = prevActiveSegmentRef.current;
     prevActiveSegmentRef.current = activeSegment;
     if (activeSegment && activeSegment !== prev && player.isPlaying) {
-      bumpControlsVisibility();
+      wakeControlsForSegment();
     }
-  }, [activeSegment, player.isPlaying, bumpControlsVisibility]);
+  }, [activeSegment, player.isPlaying, wakeControlsForSegment]);
 
   // Auto-skip openings and endings only on natural forward playback entry (solo playback)
   const waitingForResume = (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && player.currentTime < 1;
@@ -602,7 +622,7 @@ export function WatchView({
     });
     if (kind) {
       skipSegment(kind, true);
-      bumpControlsVisibility();
+      wakeControlsForSegment();
     }
   }, [
     player.autoSkipSegments,
@@ -615,7 +635,7 @@ export function WatchView({
     player.currentTime,
     durationSec,
     skipSegment,
-    bumpControlsVisibility,
+    wakeControlsForSegment,
   ]);
 
   // Unskip stays on offer for a few seconds after an automatic skip
@@ -650,8 +670,33 @@ export function WatchView({
   seekRef.current = handleSeek;
 
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
-  const controlsVisible = inMpv || !player.isPlaying || Boolean(openMenu) || mouseActive;
-  const showSkipOverlay = controlsVisible && !openMenu;
+  const controlsVisible =
+    inMpv || !player.isPlaying || Boolean(openMenu) || mouseActive || controlsHovered || segmentWake;
+
+  const skipAction: PlayerSkipAction | null = useMemo(() => {
+    if (inIntro && introEnd !== undefined) {
+      return {
+        kind: 'intro',
+        label: 'Skip Opening',
+        onClick: () => skipSegment('intro'),
+      };
+    }
+    if (!inIntro && inOutro && outroEnd !== undefined) {
+      return {
+        kind: 'outro',
+        label: outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Ending',
+        onClick: () => skipSegment('outro'),
+      };
+    }
+    if (lastSkip && !inIntro && !inOutro) {
+      return {
+        kind: 'unskip',
+        label: 'Unskip',
+        onClick: unskip,
+      };
+    }
+    return null;
+  }, [inIntro, introEnd, inOutro, outroEnd, outroEndsVideo, nextEpObj, lastSkip, skipSegment, unskip]);
 
   const leaveMpv = () => {
     const pos = currentPosition();
@@ -833,6 +878,7 @@ export function WatchView({
             <div
               onMouseMove={bumpControlsVisibility}
               onMouseLeave={() => {
+                setControlsHovered(false);
                 if (player.isPlaying && !openMenu) setMouseActive(false);
               }}
               onClick={() => setOpenMenu(null)}
@@ -945,48 +991,11 @@ export function WatchView({
                 />
               )}
 
-              {showSkipOverlay && inIntro && introEnd !== undefined && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    skipSegment('intro');
-                  }}
-                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Skip Opening
-                </button>
-              )}
-
-              {showSkipOverlay && !inIntro && inOutro && outroEnd !== undefined && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    skipSegment('outro');
-                  }}
-                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                  {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Ending'}
-                </button>
-              )}
-
-              {showSkipOverlay && lastSkip && !inIntro && !inOutro && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    unskip();
-                  }}
-                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  Unskip
-                </button>
-              )}
-
               <PlayerControls
                 menusRef={playerMenusRef}
                 visible={controlsVisible}
+                skipAction={skipAction}
+                onControlsHoverChange={setControlsHovered}
                 isPlaying={player.isPlaying}
                 currentTime={player.currentTime}
                 durationSec={durationSec}

@@ -1,6 +1,7 @@
 import { RefObject, useEffect, useRef } from 'react';
 import {
   Camera,
+  ChevronRight,
   Lock,
   Maximize,
   MessageSquare,
@@ -11,6 +12,8 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Sparkles,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,6 +23,12 @@ import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { TrickplayTooltip } from './TrickplayTooltip';
+
+export interface PlayerSkipAction {
+  kind: 'intro' | 'outro' | 'unskip';
+  label: string;
+  onClick: () => void;
+}
 
 interface PlayerControlsProps {
   menusRef: RefObject<HTMLDivElement | null>;
@@ -75,6 +84,8 @@ interface PlayerControlsProps {
   onToggleFullscreen: () => void;
   onManageSubtitles?: () => void;
   onScreenshot: () => void;
+  skipAction?: PlayerSkipAction | null;
+  onControlsHoverChange?: (hovered: boolean) => void;
 }
 
 export function PlayerControls({
@@ -130,11 +141,16 @@ export function PlayerControls({
   onToggleFullscreen,
   onManageSubtitles,
   onScreenshot,
+  skipAction = null,
+  onControlsHoverChange,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
   const volumeWrapRef = useRef<HTMLDivElement>(null);
   const volumeStateRef = useRef({ volume, muted, onChangeVolume });
   volumeStateRef.current = { volume, muted, onChangeVolume };
+  const lastSkipActionRef = useRef<PlayerSkipAction | null>(skipAction);
+  if (skipAction) lastSkipActionRef.current = skipAction;
+  const displayedSkip = skipAction ?? lastSkipActionRef.current;
 
   // React attaches synthetic onWheel passively, so preventDefault() is ignored;
   // bind a native non-passive listener to stop the page from scrolling.
@@ -173,35 +189,66 @@ export function PlayerControls({
     <div
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      onMouseEnter={() => onControlsHoverChange?.(true)}
+      onMouseLeave={() => onControlsHoverChange?.(false)}
       className={`absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-200 ${
         visible ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
-      <SliderBar
-        ariaLabel="Seek playback"
-        valuePct={progressPct}
-        bufferedPct={resolvedBuffered}
-        highlightRanges={highlightRanges}
-        onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
-        formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
-        renderTooltip={
-          showSeekThumbnails && trickplay
-            ? (pct) => {
-                const sec = (pct / 100) * safeDuration;
-                return (
-                  <TrickplayTooltip
-                    trickplay={trickplay}
-                    timeSec={sec}
-                    formattedTime={formatTime(sec)}
-                  />
-                );
-              }
-            : undefined
-        }
-        tooltipHalfWidthPx={showSeekThumbnails && trickplay ? 92 : 28}
-      />
+      {displayedSkip && (
+        <div
+          className={`absolute bottom-24 right-5 z-10 transition-opacity duration-200 ${
+            skipAction ? 'opacity-100' : 'pointer-events-none opacity-0'
+          }`}
+        >
+          <button
+            type="button"
+            tabIndex={visible && skipAction ? 0 : -1}
+            onClick={(e) => {
+              e.stopPropagation();
+              displayedSkip.onClick();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
+          >
+            {displayedSkip.kind === 'intro' ? (
+              <Sparkles className="h-3.5 w-3.5" />
+            ) : displayedSkip.kind === 'outro' ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <Undo2 className="h-3.5 w-3.5" />
+            )}
+            {displayedSkip.label}
+          </button>
+        </div>
+      )}
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="relative z-20">
+        <SliderBar
+          ariaLabel="Seek playback"
+          valuePct={progressPct}
+          bufferedPct={resolvedBuffered}
+          highlightRanges={highlightRanges}
+          onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
+          formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
+          renderTooltip={
+            showSeekThumbnails && trickplay
+              ? (pct) => {
+                  const sec = (pct / 100) * safeDuration;
+                  return (
+                    <TrickplayTooltip
+                      trickplay={trickplay}
+                      timeSec={sec}
+                      formattedTime={formatTime(sec)}
+                    />
+                  );
+                }
+              : undefined
+          }
+          tooltipHalfWidthPx={showSeekThumbnails && trickplay ? 92 : 28}
+        />
+      </div>
+
+      <div className="relative z-30 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <button
             onClick={onTogglePlay}

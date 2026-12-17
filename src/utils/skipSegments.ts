@@ -20,7 +20,10 @@ export type SkipRanges = Partial<Record<SkipKind, SkipRange | null>>;
 
 export interface SkipEpisodeState {
   episodeId: string | null;
-  handled: Set<SkipKind>;
+  /** Segments suppressed because they were already auto-skipped or manually seeked into. */
+  suppressed: Set<SkipKind>;
+  /** Segments the viewer explicitly clicked Unskip on during this episode. */
+  unskipped: Set<SkipKind>;
   lastTimeSec: number | null;
   cooldownUntilMs: number;
 }
@@ -71,7 +74,8 @@ export function saveAutoSkipSegments(
 export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeState {
   return {
     episodeId,
-    handled: new Set<SkipKind>(),
+    suppressed: new Set<SkipKind>(),
+    unskipped: new Set<SkipKind>(),
     lastTimeSec: null,
     cooldownUntilMs: 0,
   };
@@ -99,18 +103,27 @@ export function skipTargetSec(range: SkipRange, durationSec: number): number {
   return Math.min(maxSec, range.endSec);
 }
 
-/** Record a manual or remote seek so auto-skip does not fight the viewer. */
+/**
+ * Record a manual or remote seek so auto-skip does not fight the viewer.
+ * Seeking back before a segment re-arms it for natural forward playback entry.
+ */
 export function markManualSeek(
   state: SkipEpisodeState,
   ranges: SkipRanges,
-  targetSec: number,
-  nowMs: number
+  targetSec: number
 ): void {
-  state.cooldownUntilMs = nowMs + SKIP_SEEK_COOLDOWN_MS;
   state.lastTimeSec = targetSec;
   const landed = segmentAt(ranges, targetSec);
   if (landed) {
-    state.handled.add(landed);
+    state.suppressed.add(landed);
+  } else {
+    state.cooldownUntilMs = 0;
+  }
+  for (const kind of KINDS) {
+    const range = ranges[kind];
+    if (range && targetSec < range.startSec) {
+      state.suppressed.delete(kind);
+    }
   }
 }
 
@@ -121,14 +134,15 @@ export function markUnskipped(
   startSec: number,
   nowMs: number
 ): void {
-  state.handled.add(kind);
+  state.unskipped.add(kind);
+  state.suppressed.add(kind);
   state.cooldownUntilMs = nowMs + SKIP_SEEK_COOLDOWN_MS;
   state.lastTimeSec = startSec;
 }
 
 /**
  * Decide whether to auto-skip right now based on natural forward playback entry.
- * Mutates `state` to track playback position, handled segments, and post-skip cooldown.
+ * Mutates `state` to track playback position, suppressed segments, and post-skip cooldown.
  */
 export function evaluateAutoSkip(
   state: SkipEpisodeState,
@@ -162,7 +176,7 @@ export function evaluateAutoSkip(
   }
 
   const kind = segmentAt(ranges, currentTime);
-  if (!kind || state.handled.has(kind)) {
+  if (!kind || state.unskipped.has(kind) || state.suppressed.has(kind)) {
     return null;
   }
 
@@ -183,11 +197,11 @@ export function evaluateAutoSkip(
 
   if (!crossedNaturally && !startedAtZeroOpening) {
     // Playback jumped directly into this segment (e.g. resume or scrub); do not fight it.
-    state.handled.add(kind);
+    state.suppressed.add(kind);
     return null;
   }
 
-  state.handled.add(kind);
+  state.suppressed.add(kind);
   state.cooldownUntilMs = nowMs + SKIP_SEEK_COOLDOWN_MS;
   state.lastTimeSec = skipTargetSec(range, durationSec);
   return kind;
