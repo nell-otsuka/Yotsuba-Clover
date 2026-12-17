@@ -20,10 +20,8 @@ export type SkipRanges = Partial<Record<SkipKind, SkipRange | null>>;
 
 export interface SkipEpisodeState {
   episodeId: string | null;
-  /** Segments suppressed because they were already auto-skipped or manually seeked into. */
+  /** Segments suppressed because they were already auto-skipped, unskipped, or manually seeked into. */
   suppressed: Set<SkipKind>;
-  /** Segments the viewer explicitly clicked Unskip on during this episode. */
-  unskipped: Set<SkipKind>;
   lastTimeSec: number | null;
   cooldownUntilMs: number;
 }
@@ -75,7 +73,6 @@ export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeSta
   return {
     episodeId,
     suppressed: new Set<SkipKind>(),
-    unskipped: new Set<SkipKind>(),
     lastTimeSec: null,
     cooldownUntilMs: 0,
   };
@@ -127,14 +124,13 @@ export function markManualSeek(
   }
 }
 
-/** Record an explicit Unskip so the segment plays through on this episode. */
+/** Record an explicit Unskip so the current playthrough of the segment is not re-skipped. */
 export function markUnskipped(
   state: SkipEpisodeState,
   kind: SkipKind,
   startSec: number,
   nowMs: number
 ): void {
-  state.unskipped.add(kind);
   state.suppressed.add(kind);
   state.cooldownUntilMs = nowMs + SKIP_SEEK_COOLDOWN_MS;
   state.lastTimeSec = startSec;
@@ -176,7 +172,7 @@ export function evaluateAutoSkip(
   }
 
   const kind = segmentAt(ranges, currentTime);
-  if (!kind || state.unskipped.has(kind) || state.suppressed.has(kind)) {
+  if (!kind || state.suppressed.has(kind)) {
     return null;
   }
 
