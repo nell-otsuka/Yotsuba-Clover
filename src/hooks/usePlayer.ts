@@ -6,6 +6,7 @@ import {
   resolvePlaybackRate,
   savePlayerVolume,
 } from '../utils/playerVolume';
+import { loadAutoSkipSegments, saveAutoSkipSegments } from '../utils/skipSegments';
 import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriDesktop';
 
 export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
@@ -70,7 +71,9 @@ export function usePlayer({
   const [theaterMode, setTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(currentUser.autoPlay);
-  const [autoSkipSegments, setAutoSkipSegments] = useState(currentUser.autoSkipSegments);
+  const [autoSkipSegments, setAutoSkipSegments] = useState(() =>
+    loadAutoSkipSegments(currentUser.autoSkipSegments)
+  );
   const [autoNext, setAutoNext] = useState(currentUser.autoNext);
 
   const isPlayingRef = useRef(isPlaying);
@@ -93,6 +96,11 @@ export function usePlayer({
     savePlayerVolume({ volume, muted });
   }, [volume, muted]);
 
+  // Persist auto-skip preference in browser storage instead of tying it to the account
+  useEffect(() => {
+    saveAutoSkipSegments(autoSkipSegments);
+  }, [autoSkipSegments]);
+
   // Reset speed to 1x and cancel temporary 2x boost while Syncplay is connected
   useEffect(() => {
     if (!speedLocked) return;
@@ -111,7 +119,6 @@ export function usePlayer({
     setSubTrack(defaultSub);
     setAudioTrack(defaultAudio);
     setAutoPlay(currentUser.autoPlay);
-    setAutoSkipSegments(currentUser.autoSkipSegments);
     setAutoNext(currentUser.autoNext);
   }, [
     item.id,
@@ -120,7 +127,6 @@ export function usePlayer({
     defaultSub,
     defaultAudio,
     currentUser.autoPlay,
-    currentUser.autoSkipSegments,
     currentUser.autoNext,
   ]);
 

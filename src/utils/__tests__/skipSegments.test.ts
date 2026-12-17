@@ -1,35 +1,137 @@
 import { describe, expect, it } from 'vitest';
-import { segmentAt, segmentToSkip } from '../skipSegments';
+import {
+  AUTO_SKIP_STORAGE_KEY,
+  createSkipEpisodeState,
+  evaluateAutoSkip,
+  loadAutoSkipSegments,
+  markManualSeek,
+  markUnskipped,
+  saveAutoSkipSegments,
+  segmentAt,
+  SKIP_SEEK_COOLDOWN_MS,
+  skipTargetSec,
+} from '../skipSegments';
 
 const madoka = { intro: { startSec: 178, endSec: 268 }, outro: { startSec: 1436, endSec: 1526 } };
+const zeroOp = { intro: { startSec: 0, endSec: 87 }, outro: { startSec: 1320, endSec: 1410 } };
+
+function makeParams(
+  overrides: Partial<Parameters<typeof evaluateAutoSkip>[1]> = {}
+): Parameters<typeof evaluateAutoSkip>[1] {
+  return {
+    enabled: true,
+    isPlaying: true,
+    inWatchParty: false,
+    loading: false,
+    waitingForResume: false,
+    ranges: madoka,
+    currentTime: 0,
+    durationSec: 1530,
+    nowMs: 10_000,
+    ...overrides,
+  };
+}
 
 describe('skipSegments', () => {
-  it('plays the prologue and skips the opening', () => {
-    expect(segmentToSkip(true, madoka, 60, new Set())).toBeNull();
-    expect(segmentToSkip(true, madoka, 178.2, new Set())).toBe('intro');
+  it('auto-skips only on natural forward entry into an opening or ending', () => {
+    const state = createSkipEpisodeState('ep-1');
+    expect(evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }))).toBeNull();
+    expect(evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500 }))).toBe('intro');
+    // Stale timeupdate ticks right after the skip do not double-trigger
+    expect(evaluateAutoSkip(state, makeParams({ currentTime: 178.4, nowMs: 1700 }))).toBeNull();
+    // Crossing into the ending later still auto-skips once
+    expect(
+      evaluateAutoSkip(
+        state,
+        makeParams({ currentTime: 1435.5, nowMs: 10_000 + SKIP_SEEK_COOLDOWN_MS })
+      )
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(
+        state,
+        makeParams({ currentTime: 1436.2, nowMs: 10_500 + SKIP_SEEK_COOLDOWN_MS })
+      )
+    ).toBe('outro');
   });
 
-  it('skips the ending too', () => {
-    expect(segmentToSkip(true, madoka, 1437, new Set())).toBe('outro');
+  it('auto-skips an opening that begins at 0:00 once playback starts', () => {
+    const state = createSkipEpisodeState('ep-2');
+    expect(
+      evaluateAutoSkip(state, makeParams({ ranges: zeroOp, currentTime: 0, isPlaying: false }))
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(state, makeParams({ ranges: zeroOp, currentTime: 0.4, isPlaying: true }))
+    ).toBe('intro');
+    // Never fires a second time on the same episode
+    expect(
+      evaluateAutoSkip(
+        state,
+        makeParams({
+          ranges: zeroOp,
+          currentTime: 0.8,
+          isPlaying: true,
+          nowMs: 10_000 + SKIP_SEEK_COOLDOWN_MS + 100,
+        })
+      )
+    ).toBeNull();
   });
 
-  it('skips every time playback is inside, also after seeking back or resuming', () => {
-    expect(segmentToSkip(true, madoka, 200, new Set())).toBe('intro');
-    expect(segmentToSkip(true, madoka, 179, new Set())).toBe('intro');
+  it('never auto-skips while paused, loading, waiting for resume, disabled, or in a Syncplay watch party', () => {
+    const checkBlocked = (overrides: Partial<Parameters<typeof evaluateAutoSkip>[1]>) => {
+      const state = createSkipEpisodeState('ep-3');
+      evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }));
+      expect(
+        evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500, ...overrides }))
+      ).toBeNull();
+    };
+    checkBlocked({ enabled: false });
+    checkBlocked({ isPlaying: false });
+    checkBlocked({ inWatchParty: true });
+    checkBlocked({ loading: true });
+    checkBlocked({ waitingForResume: true });
   });
 
-  it('leaves only the unskipped part to play', () => {
-    const unskipped = new Set(['intro'] as const);
-    expect(segmentToSkip(true, madoka, 200, unskipped)).toBeNull();
-    expect(segmentToSkip(true, madoka, 1440, unskipped)).toBe('outro');
+  it('does not fight manual seeks into a segment or unskipped segments', () => {
+    const state = createSkipEpisodeState('ep-4');
+    markManualSeek(state, madoka, 200, 1000);
+    expect(
+      evaluateAutoSkip(
+        state,
+        makeParams({ currentTime: 201, nowMs: 1000 + SKIP_SEEK_COOLDOWN_MS + 500 })
+      )
+    ).toBeNull();
+
+    const state2 = createSkipEpisodeState('ep-5');
+    markUnskipped(state2, 'intro', 178, 1000);
+    expect(
+      evaluateAutoSkip(
+        state2,
+        makeParams({ currentTime: 179, nowMs: 1000 + SKIP_SEEK_COOLDOWN_MS + 500 })
+      )
+    ).toBeNull();
   });
 
-  it('never skips when turned off', () => {
-    expect(segmentToSkip(false, madoka, 200, new Set())).toBeNull();
+  it('lands cleanly outside segmentAt after a skip', () => {
+    const landing = skipTargetSec(madoka.intro, 1530);
+    expect(landing).toBe(268);
+    expect(segmentAt(madoka, landing)).toBeNull();
+    expect(segmentAt(madoka, 267.6)).toBeNull();
   });
 
-  it('does not count the landing point after a skip as inside', () => {
-    expect(segmentAt(madoka, 267.5)).toBeNull();
-    expect(segmentAt(madoka, 269)).toBeNull();
+  it('persists auto-skip preference in browser storage', () => {
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+    };
+    expect(loadAutoSkipSegments(false, storage)).toBe(false);
+    expect(loadAutoSkipSegments(true, storage)).toBe(true);
+    saveAutoSkipSegments(true, storage);
+    expect(backing.get(AUTO_SKIP_STORAGE_KEY)).toBe('true');
+    expect(loadAutoSkipSegments(false, storage)).toBe(true);
+    saveAutoSkipSegments(false, storage);
+    expect(loadAutoSkipSegments(true, storage)).toBe(false);
   });
 });
