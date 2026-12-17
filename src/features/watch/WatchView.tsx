@@ -33,7 +33,18 @@ import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../util
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
-import { MIN_RESUME_SEC, segmentToSkip, SkipKind } from '../../utils/skipSegments';
+import {
+  createSkipEpisodeState,
+  evaluateAutoSkip,
+  markManualSeek,
+  markUnskipped,
+  MIN_RESUME_SEC,
+  segmentAt,
+  SkipEpisodeState,
+  SkipKind,
+  SkipRanges,
+  skipTargetSec,
+} from '../../utils/skipSegments';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
@@ -143,8 +154,9 @@ export function WatchView({
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
-  // Parts the viewer unskipped play from then on, until the page is reloaded
-  const unskippedRef = useRef(new Set<SkipKind>());
+  const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
+  const skipRangesRef = useRef<SkipRanges>({});
+  const prevActiveSegmentRef = useRef<SkipKind | null>(null);
   const [lastSkip, setLastSkip] = useState<{
     kind: SkipKind;
     startSec: number;
@@ -195,6 +207,8 @@ export function WatchView({
 
   // Load real Jellyfin stream metadata + audio/subtitle tracks
   useEffect(() => {
+    skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
+    prevActiveSegmentRef.current = null;
     setLastSkip(null);
     // A seek in the last episode must not be replayed onto this one, and saved there
     setSeekRequest(null);
@@ -328,6 +342,7 @@ export function WatchView({
       }),
       onCommand: (command) => {
         if (command.seek !== undefined) {
+          markManualSeek(skipStateRef.current, skipRangesRef.current, command.seek, Date.now());
           setCurrentTimeRef.current(command.seek);
           triggerSeekRef.current(command.seek);
         }
@@ -456,23 +471,33 @@ export function WatchView({
   const chosenInfo = loaded?.id === playableJellyfinId ? loaded.info : null;
   const introStart = chosenInfo?.intro?.startSec;
   const introEnd = chosenInfo?.intro?.endSec;
-  const inIntro =
-    introStart !== undefined &&
-    introEnd !== undefined &&
-    player.currentTime >= introStart &&
-    player.currentTime <= introEnd;
-
   const outroStart = chosenInfo?.outro?.startSec;
   const outroEnd = chosenInfo?.outro?.endSec;
-  const inOutro =
-    outroStart !== undefined &&
-    outroEnd !== undefined &&
-    player.currentTime >= outroStart &&
-    player.currentTime <= outroEnd;
   const outroEndsVideo = outroEnd !== undefined && outroEnd >= durationSec - 6;
+
+  const skipRanges = useMemo(
+    () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
+    [chosenInfo]
+  );
+  skipRangesRef.current = skipRanges;
+
+  const activeSegment = chosenInfo ? segmentAt(skipRanges, player.currentTime) : null;
+  const inIntro = activeSegment === 'intro';
+  const inOutro = activeSegment === 'outro';
+
+  const bumpControlsVisibility = useCallback(() => {
+    setMouseActive(true);
+    if (hideControlsTimerRef.current !== null) {
+      window.clearTimeout(hideControlsTimerRef.current);
+    }
+    hideControlsTimerRef.current = window.setTimeout(() => {
+      setMouseActive(false);
+    }, 2500);
+  }, []);
 
   const handleSeek = useCallback(
     (sec: number) => {
+      markManualSeek(skipStateRef.current, skipRangesRef.current, sec, Date.now());
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
       triggerSeek(sec);
@@ -537,37 +562,61 @@ export function WatchView({
     }
   };
 
-  const skipRanges = useMemo(
-    () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
-    [chosenInfo]
-  );
-
   const skipSegment = useCallback(
     (kind: SkipKind, automatic = false) => {
       const range = skipRanges[kind];
       if (!range) return;
-      if (kind === 'outro' && outroEndsVideo && nextEpObj && player.autoNext) {
+      skipStateRef.current.handled.add(kind);
+      if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
         selectEpisode(nextEpObj.number, nextEpObj.season || 1);
       } else {
-        handleSeek(Math.min(Math.max(0, durationSec - 1), range.endSec + 1));
+        handleSeek(skipTargetSec(range, durationSec));
         if (automatic) setLastSkip({ kind, startSec: range.startSec });
       }
     },
     [skipRanges, outroEndsVideo, nextEpObj, player.autoNext, selectEpisode, handleSeek, durationSec]
   );
 
-  // Skip openings and endings every time playback is in one, however it got there
+  // Briefly wake player controls when entering an opening or ending so the skip button appears
+  useEffect(() => {
+    const prev = prevActiveSegmentRef.current;
+    prevActiveSegmentRef.current = activeSegment;
+    if (activeSegment && activeSegment !== prev && player.isPlaying) {
+      bumpControlsVisibility();
+    }
+  }, [activeSegment, player.isPlaying, bumpControlsVisibility]);
+
+  // Auto-skip openings and endings only on natural forward playback entry (solo playback)
   const waitingForResume = (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && player.currentTime < 1;
   useEffect(() => {
-    if (waitingForResume) return;
-    const kind = segmentToSkip(
-      player.autoSkipSegments,
-      skipRanges,
-      player.currentTime,
-      unskippedRef.current
-    );
-    if (kind) skipSegment(kind, true);
-  }, [waitingForResume, player.autoSkipSegments, skipRanges, player.currentTime, skipSegment]);
+    const kind = evaluateAutoSkip(skipStateRef.current, {
+      enabled: player.autoSkipSegments,
+      isPlaying: player.isPlaying,
+      inWatchParty,
+      loading: loadingStream || !chosenInfo,
+      waitingForResume,
+      ranges: skipRanges,
+      currentTime: player.currentTime,
+      durationSec,
+      nowMs: Date.now(),
+    });
+    if (kind) {
+      skipSegment(kind, true);
+      bumpControlsVisibility();
+    }
+  }, [
+    player.autoSkipSegments,
+    player.isPlaying,
+    inWatchParty,
+    loadingStream,
+    chosenInfo,
+    waitingForResume,
+    skipRanges,
+    player.currentTime,
+    durationSec,
+    skipSegment,
+    bumpControlsVisibility,
+  ]);
 
   // Unskip stays on offer for a few seconds after an automatic skip
   useEffect(() => {
@@ -578,7 +627,7 @@ export function WatchView({
 
   const unskip = useCallback(() => {
     if (!lastSkip) return;
-    unskippedRef.current.add(lastSkip.kind);
+    markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.startSec, Date.now());
     setLastSkip(null);
     handleSeek(lastSkip.startSec);
   }, [lastSkip, handleSeek]);
@@ -602,6 +651,7 @@ export function WatchView({
 
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
   const controlsVisible = inMpv || !player.isPlaying || Boolean(openMenu) || mouseActive;
+  const showSkipOverlay = controlsVisible && !openMenu;
 
   const leaveMpv = () => {
     const pos = currentPosition();
@@ -633,16 +683,6 @@ export function WatchView({
       player.setIsPlaying(false);
     }
   };
-
-  const bumpControlsVisibility = useCallback(() => {
-    setMouseActive(true);
-    if (hideControlsTimerRef.current !== null) {
-      window.clearTimeout(hideControlsTimerRef.current);
-    }
-    hideControlsTimerRef.current = window.setTimeout(() => {
-      setMouseActive(false);
-    }, 2500);
-  }, []);
 
   useEffect(() => {
     if (!player.isPlaying) {
@@ -905,43 +945,39 @@ export function WatchView({
                 />
               )}
 
-              {inIntro && introEnd !== undefined && (
+              {showSkipOverlay && inIntro && introEnd !== undefined && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     skipSegment('intro');
                   }}
-                  className="absolute bottom-24 right-5 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Skip Opening
                 </button>
               )}
 
-              {!inIntro && inOutro && outroEnd !== undefined && (
+              {showSkipOverlay && !inIntro && inOutro && outroEnd !== undefined && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (outroEndsVideo && nextEpObj) {
-                      selectEpisode(nextEpObj.number, nextEpObj.season || 1);
-                    } else {
-                      skipSegment('outro');
-                    }
+                    skipSegment('outro');
                   }}
-                  className="absolute bottom-24 right-5 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                   {outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Ending'}
                 </button>
               )}
 
-              {lastSkip && !inIntro && !inOutro && (
+              {showSkipOverlay && lastSkip && !inIntro && !inOutro && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     unskip();
                   }}
-                  className="absolute bottom-24 right-5 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:bg-white hover:text-black"
+                  className="absolute bottom-24 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
                   <Undo2 className="h-3.5 w-3.5" />
                   Unskip
