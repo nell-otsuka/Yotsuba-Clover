@@ -77,3 +77,36 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
 5. **Delete stale branches:** A branch is stale as soon as it is merged into `main`. Always delete merged branches both on `origin` (`--delete-branch` on merge, or `git push origin --delete <branch>`) and locally (`git branch -D <branch>` after pulling `main`), and run `git fetch --prune origin` so no merged branches linger.
 6. Keep `docs/HANDOFF.md` updated at the end of a work session.
+
+## 6. Versioning & Releases
+
+### Versioning Scheme (SemVer 2.0.0)
+Use `MAJOR.MINOR.PATCH[-STAGE.N]` with matching git tags `v<version>`:
+- **Alpha (`0.Y.0-alpha.N`, e.g. `0.5.0-alpha.1`):** Current stage. Active pre-1.0 development where UI, settings, or Syncplay behavior may still change. Always published as a GitHub Pre-release.
+- **Beta (`0.Y.0-beta.N`):** Feature-complete for the target milestone; only bugfixes, performance, and polish before `1.0.0`. Published as a GitHub Pre-release.
+- **Release Candidate (`1.0.0-rc.N`):** Freeze before a stable release. Published as a GitHub Pre-release.
+- **Stable (`1.0.0+`):** `MAJOR` = breaking config/data/protocol changes, `MINOR` = backwards-compatible features, `PATCH` = bugfixes only.
+
+**When to bump which segment (during pre-1.0 alpha/beta):**
+- **Increment `alpha.N` / `beta.N`** (`0.5.0-alpha.1` -> `0.5.0-alpha.2`): bugfixes, incremental features, or polish within the current milestone.
+- **Increment `MINOR`** (`0.5.0-alpha.N` -> `0.6.0-alpha.1`): a new milestone or breaking change to `.env`, `server/data/` formats, or the desktop/server IPC contract.
+- **Never bump versions on every PR.** Keep `main` on the last released version between releases, and bump in one dedicated commit (`chore(release): vX.Y.Z-alpha.N`) right before tagging.
+
+### Synchronized Version Files
+Every release bump must update all version files together so the server, desktop app, Nix packages, and Docker image match:
+1. `package.json` and `package-lock.json` (`server/version.ts`, `nix/server.nix`, and `nix/desktop.nix` read `package.json` automatically)
+2. `src-tauri/tauri.conf.json`
+3. `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`
+
+### When to Cut a Release (`v*` tag)
+Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and publishes the multi-arch GHCR Docker image, the Node.js server tarball, Windows/Linux Tauri installers, and `SHA256SUMS`.
+- **Do NOT cut a release** for single PRs, docs-only edits, refactors, or minor UI tweaks.
+- **DO cut a release** when any of these apply:
+  1. **Desktop code (`src-tauri/`) changed** (new IPC commands, MPV/Syncplay launcher updates, or Tauri dependency upgrades), since desktop users only receive updates via tagged installers.
+  2. **A meaningful milestone or batch of user-facing features / critical fixes** has landed on `main` for Docker, NixOS, and tarball deployments (for example, major playback or Syncplay changes, or security/data fixes).
+  3. **Explicitly requested** by the repository owner.
+- **Pre-tag checklist:**
+  1. All CI checks on `main` are green.
+  2. All synchronized version files match the tag (`v<version>`).
+  3. Tag and push (`git tag vX.Y.Z-alpha.N && git push origin vX.Y.Z-alpha.N`). Pre-release tags (`-alpha.*`, `-beta.*`, `-rc.*`) automatically publish as GitHub Pre-releases and tag GHCR with `:alpha`/`:beta` (updating `:latest` during `v0.*`, and leaving stable `:latest` untouched once `v1.0.0` ships).
+
