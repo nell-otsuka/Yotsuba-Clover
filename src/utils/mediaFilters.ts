@@ -2,7 +2,7 @@ import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/ar
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
-export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title';
+export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title' | 'size';
 export type DiscoverLibraryFilter = 'all' | 'not-in-library' | 'in-library';
 
 export function defaultCollectionSortDir(sort: LibrarySortMode): SortDirection {
@@ -134,6 +134,12 @@ function releaseSortKey(item: MediaItem): string {
   return item.year ? `${item.year}-01-01` : '';
 }
 
+function itemSizeGB(item: MediaItem): number {
+  return typeof item.sizeGB === 'number' && Number.isFinite(item.sizeGB) && item.sizeGB > 0
+    ? item.sizeGB
+    : 0;
+}
+
 export function filterAndSortLibrary(
   items: MediaItem[],
   statusFilter: LibraryStatusFilter,
@@ -161,6 +167,15 @@ export function filterAndSortLibrary(
     );
   } else if (sortMode === 'title') {
     list.sort((a, b) => a.title.localeCompare(b.title) * mult);
+  } else if (sortMode === 'size') {
+    list.sort((a, b) => {
+      const sa = itemSizeGB(a);
+      const sb = itemSizeGB(b);
+      if (sa === 0 && sb === 0) return a.title.localeCompare(b.title);
+      if (sa === 0) return 1;
+      if (sb === 0) return -1;
+      return (sa - sb) * mult || a.title.localeCompare(b.title);
+    });
   } else {
     list.sort(
       (a, b) => (addedTimestamp(a) - addedTimestamp(b)) * mult || a.title.localeCompare(b.title)
