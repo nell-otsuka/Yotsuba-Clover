@@ -5,6 +5,7 @@ interface SliderBarProps {
   bufferedPct?: number;
   highlightRanges?: { startPct: number; widthPct: number }[];
   onChangePct: (pct: number) => void;
+  onCommitPct?: (pct: number) => void;
   formatTooltip?: (pct: number) => string;
   renderTooltip?: (pct: number) => ReactNode;
   tooltipHalfWidthPx?: number;
@@ -18,6 +19,7 @@ export function SliderBar({
   bufferedPct,
   highlightRanges,
   onChangePct,
+  onCommitPct,
   formatTooltip,
   renderTooltip,
   tooltipHalfWidthPx = 28,
@@ -26,12 +28,22 @@ export function SliderBar({
   className = 'w-full',
 }: SliderBarProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+  const lastDragPctRef = useRef<number | null>(null);
   const [hoverPct, setHoverPct] = useState<number | null>(null);
 
   const computePct = (clientX: number): number => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return 0;
     return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+  };
+
+  const commitDrag = (pct?: number) => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    const finalPct = pct ?? lastDragPctRef.current;
+    lastDragPctRef.current = null;
+    if (finalPct !== null) onCommitPct?.(finalPct);
   };
 
   const clamped = Math.max(0, Math.min(100, valuePct));
@@ -56,14 +68,29 @@ export function SliderBar({
       onDoubleClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
         e.stopPropagation();
+        draggingRef.current = true;
+        const pct = computePct(e.clientX);
+        lastDragPctRef.current = pct;
         e.currentTarget.setPointerCapture(e.pointerId);
-        onChangePct(computePct(e.clientX));
+        onChangePct(pct);
       }}
       onPointerMove={(e) => {
         const pct = computePct(e.clientX);
         if (formatTooltip || renderTooltip) setHoverPct(pct);
-        if (e.buttons === 1) onChangePct(pct);
+        if (draggingRef.current && e.buttons === 1) {
+          lastDragPctRef.current = pct;
+          onChangePct(pct);
+        }
       }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        commitDrag(computePct(e.clientX));
+      }}
+      onPointerCancel={() => commitDrag()}
+      onLostPointerCapture={() => commitDrag()}
       onPointerLeave={() => setHoverPct(null)}
       className={`group/slider relative flex h-5 items-center select-none ${className}`}
     >

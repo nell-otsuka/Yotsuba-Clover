@@ -33,7 +33,7 @@ interface VideoViewportProps {
   selectedSubtitle: PlaybackSubtitleTrack | null;
   subtitleSize: SubtitleSize;
   keepHonorifics: boolean;
-  seekRequest: { sec: number; nonce: number } | null;
+  seekRequest: { sec: number; nonce: number; save?: boolean } | null;
   /** Gives the page the video element, to read its exact time. */
   videoElementRef?: RefObject<HTMLVideoElement | null>;
   onTogglePlay: () => void;
@@ -327,7 +327,7 @@ export function VideoViewport({
     } else {
       pendingSeekRef.current = seekRequest.sec;
     }
-    if (seekRequest.sec > 1) {
+    if (seekRequest.save !== false && seekRequest.sec > 1) {
       void saveProgressRef
         .current({
           itemId: playbackInfo.itemId,

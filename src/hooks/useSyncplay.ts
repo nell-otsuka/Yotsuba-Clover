@@ -50,6 +50,7 @@ export interface SyncplayPlayerBinding {
   fileName: string;
   durationSec: number;
   getPlayer: () => PlayerSnapshot;
+  isScrubbing?: () => boolean;
   onCommand: (command: SyncCommand) => void;
   watching: WatchPick;
   onPicked: (pick: RoomPick) => void;
@@ -162,6 +163,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   useEffect(() => {
     if (!connected) return;
     const id = window.setInterval(() => {
+      if (bindingRef.current?.isScrubbing?.()) return;
       const snap = bindingRef.current?.getPlayer() ?? { position: 0, paused: true };
       sendWs({ type: 'player', ...snap, seq: commandSeqRef.current });
     }, REPORT_INTERVAL_MS);
