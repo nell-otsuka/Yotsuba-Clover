@@ -93,7 +93,7 @@ describe('skipSegments', () => {
 
   it('does not fight manual seeks into a segment or unskipped segments', () => {
     const state = createSkipEpisodeState('ep-4');
-    markManualSeek(state, madoka, 200, 1000);
+    markManualSeek(state, madoka, 200);
     expect(
       evaluateAutoSkip(
         state,
@@ -109,6 +109,27 @@ describe('skipSegments', () => {
         makeParams({ currentTime: 179, nowMs: 1000 + SKIP_SEEK_COOLDOWN_MS + 500 })
       )
     ).toBeNull();
+    // Explicitly unskipped segment stays unskipped even after seeking back before it
+    markManualSeek(state2, madoka, 175);
+    expect(evaluateAutoSkip(state2, makeParams({ currentTime: 177.5, nowMs: 5000 }))).toBeNull();
+    expect(evaluateAutoSkip(state2, makeParams({ currentTime: 178.2, nowMs: 5500 }))).toBeNull();
+  });
+
+  it('re-arms auto-skip when seeking back before a segment after toggling auto-skip on', () => {
+    const state = createSkipEpisodeState('ep-6');
+    // User had auto-skip off and seeked directly into the opening
+    markManualSeek(state, madoka, 200);
+    expect(
+      evaluateAutoSkip(state, makeParams({ enabled: false, currentTime: 201, nowMs: 1000 }))
+    ).toBeNull();
+    // User turns auto-skip on, seeks just before the opening, and plays into it
+    markManualSeek(state, madoka, 177);
+    expect(
+      evaluateAutoSkip(state, makeParams({ enabled: true, currentTime: 177.5, nowMs: 1500 }))
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(state, makeParams({ enabled: true, currentTime: 178.2, nowMs: 2200 }))
+    ).toBe('intro');
   });
 
   it('lands cleanly outside segmentAt after a skip', () => {
