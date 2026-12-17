@@ -58,6 +58,8 @@ export interface SyncplayPlayerBinding {
 
 /** How often the player reports where it is, in milliseconds. */
 const REPORT_INTERVAL_MS = 500;
+/** How long to suppress stale pre-seek player reports while <video> seeks to a local target. */
+const PENDING_SEEK_GRACE_MS = 2000;
 /** How long the video may be stuck loading before the room waits for it, in milliseconds. */
 const STALL_NOTICE_MS = 1000;
 
@@ -95,6 +97,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const lastAnnouncedPickRef = useRef<string>('');
   /** The last command the player followed, so the room can skip reports made before it. */
   const commandSeqRef = useRef(0);
+  /** A local seek just sent via sendAction; suppress stale pre-seek reports until <video> catches up. */
+  const pendingSeekRef = useRef<{ target: number; until: number } | null>(null);
   const stallTimerRef = useRef<number | null>(null);
   /** The room was told the video is stuck loading. */
   const stallReportedRef = useRef(false);
@@ -120,6 +124,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
 
   const disconnect = useCallback(() => {
     clearStall();
+    pendingSeekRef.current = null;
     intentionalCloseRef.current = true;
     hadConnectedRef.current = false;
     lastAnnouncedFileRef.current = '';
@@ -165,6 +170,11 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     const id = window.setInterval(() => {
       if (bindingRef.current?.isScrubbing?.()) return;
       const snap = bindingRef.current?.getPlayer() ?? { position: 0, paused: true };
+      const pending = pendingSeekRef.current;
+      if (pending) {
+        if (Date.now() < pending.until && Math.abs(snap.position - pending.target) > 2) return;
+        pendingSeekRef.current = null;
+      }
       sendWs({ type: 'player', ...snap, seq: commandSeqRef.current });
     }, REPORT_INTERVAL_MS);
     return () => window.clearInterval(id);
@@ -177,6 +187,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
 
       if (!binding) {
         clearStall();
+        pendingSeekRef.current = null;
         lastAnnouncedFileRef.current = '';
         lastAnnouncedPickRef.current = '';
         return;
@@ -295,6 +306,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             pushSystem(msg.text);
           } else if (msg.type === 'command' && typeof msg.seq === 'number') {
             commandSeqRef.current = msg.seq;
+            if (typeof msg.seek === 'number') pendingSeekRef.current = null;
             bindingRef.current?.onCommand({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
           } else if (msg.type === 'picked') {
             const pick = msg as unknown as RoomPick;
@@ -371,6 +383,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const sendAction = useCallback(
     (position: number, paused: boolean, seeked: boolean) => {
       if (!connected) return;
+      if (seeked) {
+        pendingSeekRef.current = { target: position, until: Date.now() + PENDING_SEEK_GRACE_MS };
+      }
       sendWs({ type: 'action', position, paused, seeked });
     },
     [connected, sendWs]
