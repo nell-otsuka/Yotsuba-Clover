@@ -75,4 +75,5 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
    - `npm run test` (Vitest)
    - `npm run build` (`tsc -b && vite build && tsc -p tsconfig.server.json`)
 4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
-5. Keep `docs/HANDOFF.md` updated at the end of a work session.
+5. **Delete stale branches:** A branch is stale as soon as it is merged into `main`. Always delete merged branches both on `origin` (`--delete-branch` on merge, or `git push origin --delete <branch>`) and locally (`git branch -D <branch>` after pulling `main`), and run `git fetch --prune origin` so no merged branches linger.
+6. Keep `docs/HANDOFF.md` updated at the end of a work session.
