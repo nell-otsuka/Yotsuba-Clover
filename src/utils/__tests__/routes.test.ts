@@ -31,6 +31,15 @@ describe('parseRoute & formatRoute', () => {
     expect(formatRoute(parsed.route)).toBe(
       '/movies?status=ready&genre=Sci-Fi&sort=rating&dir=asc&page=3'
     );
+
+    const bySize = parseRoute('/anime', '?sort=size');
+    expect(bySize.canonical).toBe(true);
+    expect(bySize.route).toEqual({
+      kind: 'collection',
+      category: 'anime',
+      query: { status: 'all', genre: 'All', sort: 'size', dir: 'desc', page: 1 },
+    });
+    expect(formatRoute(bySize.route)).toBe('/anime?sort=size');
   });
 
   it('omits default collection query params in canonical URLs', () => {

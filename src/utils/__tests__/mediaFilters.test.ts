@@ -156,6 +156,30 @@ describe('media filtering utilities', () => {
     ]);
   });
 
+  it('sorts by File Size in ASC and DESC while always placing 0 MB items at the bottom', () => {
+    const small = createItem({ tmdbId: 41, title: 'Small', sizeGB: 2.5 });
+    const large = createItem({ tmdbId: 42, title: 'Large', sizeGB: 24.0 });
+    const medium = createItem({ tmdbId: 43, title: 'Medium', sizeGB: 8.2 });
+    const zeroA = createItem({ tmdbId: 44, title: 'Alpha Empty', sizeGB: 0, libraryStatus: 'saved' });
+    const zeroB = createItem({ tmdbId: 45, title: 'Beta Empty', sizeGB: undefined, libraryStatus: 'saved' });
+    const sample = [zeroB, small, zeroA, large, medium];
+
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'size', 'desc')).toEqual([
+      large,
+      medium,
+      small,
+      zeroA,
+      zeroB,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'size', 'asc')).toEqual([
+      small,
+      medium,
+      large,
+      zeroA,
+      zeroB,
+    ]);
+  });
+
   it('lists genres starting with All', () => {
     expect(extractTopGenres(all)).toEqual(['All', 'Drama', 'Fantasy']);
   });

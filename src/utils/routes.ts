@@ -111,7 +111,9 @@ function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
 
   const sortRaw = params.get('sort');
   const sort: LibrarySortMode =
-    sortRaw === 'rating' || sortRaw === 'year' || sortRaw === 'title' ? sortRaw : 'added';
+    sortRaw === 'rating' || sortRaw === 'year' || sortRaw === 'title' || sortRaw === 'size'
+      ? sortRaw
+      : 'added';
 
   const dirRaw = params.get('dir');
   const dir: SortDirection =
