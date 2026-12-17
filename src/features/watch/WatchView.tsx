@@ -136,9 +136,12 @@ export function WatchView({
   const [seekRequest, setSeekRequest] = useState<{
     sec: number;
     nonce: number;
+    save?: boolean;
   } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
   const [controlsHovered, setControlsHovered] = useState(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const scrubbingRef = useRef(false);
   const [segmentWake, setSegmentWake] = useState(false);
   const [syncConnected, setSyncConnected] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
@@ -253,9 +256,9 @@ export function WatchView({
       ? Math.min(durationSec - 30, item.resumeMinutes * 60)
       : 0;
 
-  const triggerSeek = useCallback((sec: number) => {
+  const triggerSeek = useCallback((sec: number, save = true) => {
     progressDirtyRef.current = true;
-    setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1 }));
+    setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1, save }));
   }, []);
 
   const inWatchParty = currentUser.syncplayEnabled && syncConnected;
@@ -340,8 +343,9 @@ export function WatchView({
         position: currentPositionRef.current(),
         paused: !isPlayingRef.current,
       }),
+      isScrubbing: () => scrubbingRef.current,
       onCommand: (command) => {
-        if (command.seek !== undefined) {
+        if (command.seek !== undefined && !scrubbingRef.current) {
           markManualSeek(skipStateRef.current, skipRangesRef.current, command.seek);
           setCurrentTimeRef.current(command.seek);
           triggerSeekRef.current(command.seek);
@@ -515,12 +519,30 @@ export function WatchView({
     };
   }, []);
 
-  const handleSeek = useCallback(
+  const handleScrub = useCallback(
     (sec: number) => {
+      if (!scrubbingRef.current) {
+        scrubbingRef.current = true;
+        setIsScrubbing(true);
+      }
       markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
-      triggerSeek(sec);
+      triggerSeek(sec, false);
+    },
+    [player, triggerSeek]
+  );
+
+  const handleSeek = useCallback(
+    (sec: number) => {
+      if (scrubbingRef.current) {
+        scrubbingRef.current = false;
+        setIsScrubbing(false);
+      }
+      markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
+      progressDirtyRef.current = true;
+      player.setCurrentTime(sec);
+      triggerSeek(sec, true);
       sync.sendAction(sec, !player.isPlaying, true);
     },
     [player, triggerSeek, sync]
@@ -671,7 +693,13 @@ export function WatchView({
 
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
   const controlsVisible =
-    inMpv || !player.isPlaying || Boolean(openMenu) || mouseActive || controlsHovered || segmentWake;
+    inMpv ||
+    !player.isPlaying ||
+    Boolean(openMenu) ||
+    mouseActive ||
+    controlsHovered ||
+    isScrubbing ||
+    segmentWake;
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
     if (inIntro && introEnd !== undefined) {
@@ -1031,6 +1059,7 @@ export function WatchView({
                 onTogglePlay={handleTogglePlay}
                 playLock={playLock}
                 onSeekSec={handleSeek}
+                onScrubSec={handleScrub}
                 onSkipDelta={(d) =>
                   handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
                 }

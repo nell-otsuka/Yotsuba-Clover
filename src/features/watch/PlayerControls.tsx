@@ -67,6 +67,7 @@ interface PlayerControlsProps {
   /** Why Play is locked in a watch party, or null. */
   playLock: string | null;
   onSeekSec: (sec: number) => void;
+  onScrubSec?: (sec: number) => void;
   onSkipDelta: (delta: number) => void;
   onToggleMute: () => void;
   onChangeVolume: (vol: number) => void;
@@ -124,6 +125,7 @@ export function PlayerControls({
   onTogglePlay,
   playLock,
   onSeekSec,
+  onScrubSec,
   onSkipDelta,
   onToggleMute,
   onChangeVolume,
@@ -228,7 +230,8 @@ export function PlayerControls({
           valuePct={progressPct}
           bufferedPct={resolvedBuffered}
           highlightRanges={highlightRanges}
-          onChangePct={(pct) => onSeekSec((pct / 100) * safeDuration)}
+          onChangePct={(pct) => (onScrubSec ?? onSeekSec)((pct / 100) * safeDuration)}
+          onCommitPct={onScrubSec ? (pct) => onSeekSec((pct / 100) * safeDuration) : undefined}
           formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
           renderTooltip={
             showSeekThumbnails && trickplay
