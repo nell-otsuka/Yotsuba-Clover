@@ -10,6 +10,8 @@ export interface PartyRoom {
   someoneElseWaiting(): boolean;
   /** This person picked something to watch, or says what they had open on joining. */
   pick(choice: WatchChoice): void;
+  /** Chat metadata for an in-app member in this room, or undefined for external Syncplay clients. */
+  identityFor(username: string): MemberIdentity | undefined;
   leave(): void;
 }
 
@@ -23,9 +25,15 @@ export interface WatchChoice {
   chosen: boolean;
 }
 
+export interface MemberIdentity {
+  avatarUrl?: string;
+  chatColor?: string;
+  inApp?: boolean;
+}
+
 export type PartyEvent =
   | { kind: 'waiting'; username: string; waiting: boolean }
-  | ({ kind: 'picked'; username: string } & WatchChoice);
+  | ({ kind: 'picked'; username: string; syncToRoom?: boolean } & WatchChoice);
 
 /** Where a member's player is, and who is in the room as they see it. */
 export interface MemberStatus {
@@ -38,6 +46,7 @@ export interface PartyMember {
   username: () => string;
   status: () => MemberStatus;
   onEvent: (event: PartyEvent) => void;
+  identity?: () => MemberIdentity;
 }
 
 /** A room as the active rooms list shows it. */
@@ -87,11 +96,26 @@ export class PartyBoard {
         if (!choice.chosen && room.playing) {
           // The room keeps playing what it plays: the one joining follows it
           const { username, choice: playing } = room.playing;
-          member.onEvent({ kind: 'picked', username, ...playing, chosen: true });
+          member.onEvent({
+            kind: 'picked',
+            username,
+            ...playing,
+            chosen: true,
+            syncToRoom: true,
+          });
           return;
         }
         room.playing = { username: member.username(), choice };
         tellOthers({ kind: 'picked', username: member.username(), ...choice });
+      },
+      identityFor: (username) => {
+        const target = username.trim().toLowerCase();
+        for (const m of room.members) {
+          if (m.username().trim().toLowerCase() === target && m.identity) {
+            return m.identity();
+          }
+        }
+        return undefined;
       },
       leave: () => {
         setWaiting(false);

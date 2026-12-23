@@ -116,21 +116,32 @@ export default function App() {
   const sync = useSyncplay({ currentUser, notify });
 
   // Mirror the live Syncplay session to any popped-out chat window without opening a second connection
+  const popoutTabIdRef = useRef(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `tab-${Date.now()}-${Math.random()}`
+  );
   const popoutStateRef = useRef<SyncplayPopoutState>({
+    sessionId: popoutTabIdRef.current,
     connected: false,
     roomName: '',
     serverAddress: '',
+    currentFileName: '',
+    assignedUsername: '',
     isReady: false,
     peers: [],
     messages: [],
     lastSeenMessageId: null,
     currentUser: null,
-    accent: 'crimson',
+    accent: 'white',
   });
   popoutStateRef.current = {
+    sessionId: popoutTabIdRef.current,
     connected: sync.connected,
     roomName: sync.roomName,
     serverAddress: sync.serverAddress,
+    currentFileName: sync.currentFileName,
+    assignedUsername: sync.assignedUsername,
     isReady: sync.isReady,
     peers: sync.peers,
     messages: sync.messages,
@@ -144,7 +155,7 @@ export default function App() {
           chatColor: currentUser.chatColor,
         }
       : null,
-    accent: currentUser?.accent || 'crimson',
+    accent: currentUser?.accent || 'white',
   };
   const popoutChannelRef = useRef<BroadcastChannel | null>(null);
   const syncActionsRef = useRef({
@@ -170,8 +181,17 @@ export default function App() {
       const msg = evt.data;
       if (!msg) return;
       if (msg.type === 'request-state') {
-        channel.postMessage({ type: 'state', state: popoutStateRef.current } satisfies SyncplayPopoutMessage);
-      } else if (msg.type === 'send') {
+        if (popoutStateRef.current.connected) {
+          channel.postMessage({
+            type: 'state',
+            state: popoutStateRef.current,
+          } satisfies SyncplayPopoutMessage);
+        }
+        return;
+      }
+      if (msg.type === 'state') return;
+      if (msg.targetSessionId && msg.targetSessionId !== popoutTabIdRef.current) return;
+      if (msg.type === 'send') {
         syncActionsRef.current.sendMessage(msg.text);
       } else if (msg.type === 'mark-seen') {
         syncActionsRef.current.markMessagesSeen(msg.messageId);
@@ -198,6 +218,8 @@ export default function App() {
     sync.connected,
     sync.roomName,
     sync.serverAddress,
+    sync.currentFileName,
+    sync.assignedUsername,
     sync.isReady,
     sync.peers,
     sync.messages,

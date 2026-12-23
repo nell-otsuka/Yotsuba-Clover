@@ -108,6 +108,7 @@ export function WatchSideRail({
       ) : (
         <SyncplayPanel
           currentUser={currentUser}
+          myUsername={sync.assignedUsername}
           currentFileName={syncFileName}
           connected={sync.connected}
           connecting={sync.connecting}

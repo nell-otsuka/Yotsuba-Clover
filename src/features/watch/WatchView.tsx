@@ -1139,6 +1139,7 @@ export function WatchView({
               >
                 <SyncplayRoomHeader
                   currentUser={currentUser}
+                  myUsername={sync.assignedUsername}
                   roomName={sync.roomName}
                   serverAddress={sync.serverAddress}
                   isReady={sync.isReady}

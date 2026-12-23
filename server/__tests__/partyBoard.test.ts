@@ -49,7 +49,9 @@ describe('PartyBoard', () => {
     const peri = member(board, 'Peri');
     peri.room.pick(episode(1, false));
 
-    expect(peri.events).toEqual([{ kind: 'picked', username: 'Nelly', ...episode(4, true) }]);
+    expect(peri.events).toEqual([
+      { kind: 'picked', username: 'Nelly', ...episode(4, true), syncToRoom: true },
+    ]);
     expect(nelly.events).toEqual([]);
     expect(board.list()[0].playing?.episode).toBe(4);
   });
@@ -86,5 +88,45 @@ describe('PartyBoard', () => {
         .map((party) => party.server)
         .sort(),
     ).toEqual(['other:8999', 'sync.local:8999']);
+  });
+
+  it('scopes chat member identity per room and keeps it across multi-tab disconnect', () => {
+    const board = new PartyBoard();
+    const tab1 = board.join(where, {
+      username: () => 'Nelly',
+      status: () => ({ position: 0, paused: true, people: ['Nelly'] }),
+      onEvent: () => undefined,
+      identity: () => ({ avatarUrl: '/api/users/avatar/u1', chatColor: '#f472b6', inApp: true }),
+    });
+    const tab2 = board.join(where, {
+      username: () => 'Nelly',
+      status: () => ({ position: 0, paused: true, people: ['Nelly'] }),
+      onEvent: () => undefined,
+      identity: () => ({ avatarUrl: '/api/users/avatar/u1', chatColor: '#f472b6', inApp: true }),
+    });
+    const otherRoom = board.join(
+      { name: 'Other', server: 'sync.local:8999' },
+      {
+        username: () => 'Peri',
+        status: () => ({ position: 0, paused: true, people: ['Peri'] }),
+        onEvent: () => undefined,
+      },
+    );
+
+    // Cross-room collision: external "Nelly" in another room gets no in-app identity
+    expect(otherRoom.identityFor('Nelly')).toBeUndefined();
+    expect(tab1.identityFor('nelly')).toEqual({
+      avatarUrl: '/api/users/avatar/u1',
+      chatColor: '#f472b6',
+      inApp: true,
+    });
+
+    // Multi-tab disconnect: closing tab 1 keeps tab 2's identity live
+    tab1.leave();
+    expect(tab2.identityFor('Nelly')).toEqual({
+      avatarUrl: '/api/users/avatar/u1',
+      chatColor: '#f472b6',
+      inApp: true,
+    });
   });
 });
