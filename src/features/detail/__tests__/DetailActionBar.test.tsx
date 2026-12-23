@@ -57,4 +57,58 @@ describe('DetailActionBar Pick Release label', () => {
     expect(html).toContain('Replacing...');
     expect(html).not.toContain('Pick Release');
   });
+
+  it('hides Pick Release and promotes Add to Library on unreleased Upcoming titles', () => {
+    const html = renderBar({
+      libraryStatus: 'discover',
+      inWatchlist: false,
+      releaseStatus: 'Upcoming',
+    });
+    expect(html).not.toContain('Pick Release');
+    expect(html).toContain('Add to Library');
+    expect(html).toContain('bg-accent text-accent-fg');
+  });
+
+  it('hides Pick Release and promotes In Library on saved Upcoming titles', () => {
+    const html = renderBar({
+      libraryStatus: 'saved',
+      inWatchlist: true,
+      releaseStatus: 'Upcoming',
+    });
+    expect(html).not.toContain('Pick Release');
+    expect(html).toContain('In Library');
+    expect(html).not.toContain('bg-accent text-accent-fg');
+    expect(html).toContain('border-white/25 bg-white/15');
+    expect(html).toContain('text-sm font-semibold text-white');
+  });
+
+  it('handles lowercase upcoming status on uninstalled titles', () => {
+    const html = renderBar({
+      libraryStatus: 'discover',
+      inWatchlist: false,
+      releaseStatus: 'upcoming',
+    });
+    expect(html).not.toContain('Pick Release');
+    expect(html).toContain('Add to Library');
+  });
+
+  it('keeps Pick Release on already-installed Upcoming titles', () => {
+    const html = renderBar({
+      libraryStatus: 'ready',
+      releaseStatus: 'Upcoming',
+    });
+    expect(html).toContain('Pick Release');
+  });
+
+  it('keeps Pick Release for Releasing, Released, and Finished uninstalled titles', () => {
+    for (const releaseStatus of ['Releasing', 'Released', 'Finished']) {
+      const html = renderBar({
+        libraryStatus: 'discover',
+        inWatchlist: false,
+        releaseStatus,
+      });
+      expect(html).toContain('Pick Release');
+      expect(html).toContain('bg-accent text-accent-fg');
+    }
+  });
 });
