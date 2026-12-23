@@ -142,7 +142,9 @@ export class JellyfinClient {
   }
 
   private request(url: string, init: RequestInit = {}): Promise<Response> {
-    return fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...init });
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+    return fetch(url, { ...init, signal });
   }
 
   getBaseUrl(): string {
@@ -177,7 +179,7 @@ export class JellyfinClient {
         res.status === 401
           ? 'Invalid username or password'
           : `Jellyfin auth error (${res.status})`;
-      throw new Error(msg);
+      throw new JellyfinError(msg, res.status);
     }
     return (await res.json()) as JellyfinAuthResult;
   }
@@ -464,7 +466,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/Resume?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) return [];
+    if (!res.ok) throw new JellyfinError(`Failed to load resume items (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -498,7 +500,7 @@ export class JellyfinClient {
     const res = await this.request(`${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images`, {
       headers: { Authorization: this.authHeader(token) },
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new JellyfinError(`Failed to load item images (${res.status})`, res.status);
     return (await res.json()) as JellyfinItemImageDto[];
   }
 
@@ -630,6 +632,7 @@ export class JellyfinClient {
     const params = new URLSearchParams({
       Recursive: 'true',
       IncludeItemTypes: itemType,
+      AnyProviderIdEquals: `tmdb.${query.tmdbId}`,
       Fields: 'ProviderIds',
     });
     const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
@@ -671,6 +674,7 @@ export class JellyfinClient {
     const params = new URLSearchParams({
       Recursive: 'true',
       IncludeItemTypes: 'Movie',
+      AnyProviderIdEquals: `tmdb.${tmdbId}`,
       Fields: 'ProviderIds,DateCreated',
     });
     const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {

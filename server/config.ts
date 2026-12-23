@@ -49,21 +49,14 @@ export function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): v
   }
 }
 
-function readSyncplayIniServer(iniPath: string): string {
-  const fallback = 'syncplay.pl:8999';
-  try {
-    if (!iniPath || !fs.existsSync(iniPath)) return fallback;
-    const raw = fs.readFileSync(iniPath, 'utf8');
-    const host = raw.match(/^\s*host\s*=\s*(.+)$/m)?.[1]?.trim();
-    const port = raw.match(/^\s*port\s*=\s*(\d+)$/m)?.[1]?.trim() || '8999';
-    return host ? `${host}:${port}` : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function loadConfig(): ServerConfig {
   loadDotEnv();
+
+  const rawPort = process.env.PORT;
+  const port = rawPort === undefined || rawPort === '' ? 5176 : Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid PORT: ${rawPort}`);
+  }
 
   const homeserverRoot = process.env.HOMESERVER_ROOT || process.cwd();
   const storagePath = process.env.STORAGE_PATH || homeserverRoot;
@@ -71,13 +64,8 @@ export function loadConfig(): ServerConfig {
   const dataDir =
     process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data');
 
-  const syncIniPath = process.env.APPDATA
-    ? path.join(process.env.APPDATA, 'syncplay.ini')
-    : '';
-  const syncplayIniServer = readSyncplayIniServer(syncIniPath);
-
   return {
-    port: Number(process.env.PORT || 5176),
+    port,
     host: process.env.HOST || '0.0.0.0',
     homeserverRoot,
     storagePath,
@@ -92,7 +80,7 @@ export function loadConfig(): ServerConfig {
     qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
     gluetunUrl: (process.env.GLUETUN_URL || '').trim().replace(/\/+$/, ''),
     gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
-    syncplayServer: process.env.SYNCPLAY_SERVER || syncplayIniServer,
+    syncplayServer: process.env.SYNCPLAY_SERVER || 'syncplay.pl:8999',
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
     openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
   };

@@ -1,7 +1,11 @@
 import { ErrorRequestHandler, RequestHandler } from 'express';
 
 /** Routes read fields from the body, so requests without one get an empty object. */
-export const ensureBody: RequestHandler = (req, _res, next) => {
+export const ensureBody: RequestHandler = (req, res, next) => {
+  if (Array.isArray(req.body)) {
+    res.status(400).json({ error: 'Invalid request' });
+    return;
+  }
   if (!req.body || typeof req.body !== 'object') req.body = {};
   next();
 };
@@ -16,7 +20,7 @@ export const handleRequestError: ErrorRequestHandler = (err, _req, res, next) =>
     next(err);
     return;
   }
-  const status = Number((err as { status?: unknown }).status);
+  const status = Number((err as { status?: unknown } | null)?.status);
   if (status === 413) {
     res.status(413).json({ error: 'Request is too large' });
   } else if (status >= 400 && status < 500) {

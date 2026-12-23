@@ -10,6 +10,7 @@ const CHECK_TIMEOUT_MS = 4500;
 const RESTART_TIMEOUT_MS = 60_000;
 const RECONNECT_ATTEMPTS = 10;
 const RECONNECT_DELAY_MS = 2000;
+const DOCKER_CHECK_TTL_MS = 30_000;
 
 export interface VpnStatus {
   status: 'healthy' | 'warning' | 'unknown';
@@ -43,19 +44,31 @@ function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
   return {
     status: 'healthy',
     label,
-    detail: `${label} · ${data.public_ip} · Killswitch On`,
+    detail: `${label} · ${data.public_ip}`,
   };
 }
 
 /** Reads the VPN state from Gluetun's control server, directly when its URL is set or through Docker. */
 export class VpnService {
+  private switching: Promise<{ vpnNode: string }> | null = null;
+  private dockerAvailableCache: { value: boolean; checkedAt: number } | null = null;
+
   constructor(private readonly opts: VpnOptions) {}
 
   async getStatus(): Promise<VpnStatus> {
     return this.opts.gluetunUrl ? this.checkOverHttp() : this.checkThroughDocker();
   }
 
-  async switchNode(): Promise<{ vpnNode: string }> {
+  switchNode(): Promise<{ vpnNode: string }> {
+    if (this.switching) return this.switching;
+    const job = this.performSwitch().finally(() => {
+      if (this.switching === job) this.switching = null;
+    });
+    this.switching = job;
+    return job;
+  }
+
+  private async performSwitch(): Promise<{ vpnNode: string }> {
     // qBittorrent shares the network of Gluetun, so it has to restart after it
     for (const service of ['gluetun', 'qbittorrent']) {
       try {
@@ -76,6 +89,18 @@ export class VpnService {
     throw new Error('The VPN has not reconnected yet');
   }
 
+  private async isDockerAvailable(): Promise<boolean> {
+    const now = Date.now();
+    if (this.dockerAvailableCache && now - this.dockerAvailableCache.checkedAt < DOCKER_CHECK_TTL_MS) {
+      return this.dockerAvailableCache.value;
+    }
+    const available = await this.docker(['version', '--format', '{{.Server.Version}}'])
+      .then(() => true)
+      .catch(() => false);
+    this.dockerAvailableCache = { value: available, checkedAt: now };
+    return available;
+  }
+
   private container(service: string): string {
     return `${this.opts.dockerComposeProject}-${service}-1`;
   }
@@ -93,9 +118,7 @@ export class VpnService {
       })
         .then(async (res) => (res.ok ? describeAddress(await res.text()) : OFFLINE))
         .catch(() => OFFLINE),
-      this.docker(['version', '--format', '{{.Server.Version}}'])
-        .then(() => true)
-        .catch(() => false),
+      this.isDockerAvailable(),
     ]);
     return { ...vpn, canSwitch };
   }

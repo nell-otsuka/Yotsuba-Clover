@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
@@ -112,14 +113,27 @@ export class ArtworkStore {
     const filename = `${mediaType}-${tmdbId}-${slotKey}.${ext}`;
     const fullPath = path.join(this.filesDir, filename);
 
+    const tempPath = path.join(
+      this.filesDir,
+      `${filename}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`
+    );
+    fs.writeFileSync(tempPath, buffer, { flush: true });
+    try {
+      fs.renameSync(tempPath, fullPath);
+    } finally {
+      try {
+        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      } catch {
+        // Ignore cleanup errors for temporary file
+      }
+    }
+
     const k = keyOf(mediaType, tmdbId);
     const existing = this.entries.get(k) ?? { tmdbId, mediaType };
     const previousFile = existing[slotKey]?.filename;
     if (previousFile && previousFile !== filename) {
       this.unlinkSafe(previousFile);
     }
-
-    fs.writeFileSync(fullPath, buffer);
 
     const updated: CustomArtworkEntry = {
       ...existing,
@@ -192,13 +206,5 @@ export class ArtworkStore {
     this.entries.delete(k);
     this.save();
     return true;
-  }
-
-  totalBytes(): number {
-    let sum = 0;
-    for (const entry of this.entries.values()) {
-      sum += (entry.primary?.bytes || 0) + (entry.backdrop?.bytes || 0);
-    }
-    return sum;
   }
 }

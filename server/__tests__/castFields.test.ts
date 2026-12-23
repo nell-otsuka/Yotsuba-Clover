@@ -94,7 +94,11 @@ describe('cast fields stay identical for TMDB and Jellyfin', () => {
       const body = (await res.json()) as { items: { cast: CastMemberDto[] }[] };
       const jfCast = body.items[0].cast;
       expect(jfCast).toEqual<CastMemberDto[]>([
-        { name: 'Rumi Hiiragi', character: 'Chihiro', profile: '/api/library/image/p1/Primary?w=200' },
+        {
+          name: 'Rumi Hiiragi',
+          character: 'Chihiro',
+          profile: '/api/library/image/p1/Primary?w=200&tag=tag1',
+        },
         { name: 'Miyu Irino', character: '', profile: null },
       ]);
       expect(Object.keys(tmdbDetail.cast[0]).sort()).toEqual(Object.keys(jfCast[0]).sort());
