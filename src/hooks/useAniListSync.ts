@@ -84,6 +84,7 @@ export function useAniListSync({
       try {
         const res = await anilistApi.scrobble({
           key: q.key,
+          legacyKey: q.legacyKey,
           episodeNumber: q.episode,
           isMovie: q.isMovie,
           manual,
@@ -152,7 +153,7 @@ export function useAniListSync({
     /** Drops the saved choice so the title is matched again. */
     forget: () =>
       void anilistApi
-        .removeMatch(queryRef.current.key)
+        .removeMatch(queryRef.current.key, queryRef.current.legacyKey)
         .then(reload)
         .catch(() => {}),
     search: (q: string) => anilistApi.search(q).then((r) => r.results),

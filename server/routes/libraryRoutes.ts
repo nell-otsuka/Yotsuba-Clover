@@ -23,7 +23,13 @@ import {
   normalizeArtworkContentType,
 } from '../store/artworkStore.js';
 import { AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
-import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
+import {
+  CatalogMediaEntry,
+  catalogMediaType,
+  CatalogStore,
+  isCatalogMetadataStale,
+  tmdbMediaKey,
+} from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
@@ -107,7 +113,7 @@ function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: stri
 
 const TICKS_PER_MINUTE = 600_000_000;
 
-function classifyView(view: JellyfinViewDto): {
+export function classifyView(view: JellyfinViewDto): {
   category: CategoryTab;
   defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
 } | null {
@@ -370,8 +376,7 @@ export function createLibraryRoutes({
       const catalogByTmdb = new Map<string, CatalogMediaEntry>();
       for (const entry of allCatalog) {
         if (entry.tmdbId > 0) {
-          catalogByTmdb.set(`${entry.category}:${entry.tmdbId}`, entry);
-          catalogByTmdb.set(`tmdb:${entry.tmdbId}`, entry);
+          catalogByTmdb.set(tmdbMediaKey(catalogMediaType(entry.format), entry.tmdbId), entry);
         }
       }
 
@@ -412,17 +417,15 @@ export function createLibraryRoutes({
               }
             }
           }
+          const mediaType: ArtworkMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
           if (!item.poster && item.tmdbId > 0) {
-            const saved =
-              catalogByTmdb.get(`${item.category}:${item.tmdbId}`) ||
-              catalogByTmdb.get(`tmdb:${item.tmdbId}`);
+            const saved = catalogByTmdb.get(tmdbMediaKey(mediaType, item.tmdbId));
             if (saved?.poster) {
               item.poster = saved.poster;
               if (!item.backdrop) item.backdrop = saved.backdrop || saved.poster;
             }
           }
           if (artwork && item.tmdbId > 0) {
-            const mediaType: ArtworkMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
             const custom = artwork.getUrls(mediaType, item.tmdbId);
             if (custom.poster) item.poster = custom.poster;
             if (custom.backdrop) item.backdrop = custom.backdrop;
@@ -435,23 +438,32 @@ export function createLibraryRoutes({
           }
           installedItems.push(item);
           if (item.tmdbId > 0) {
-            installedTmdbKeys.add(`${item.category}:${item.tmdbId}`);
+            installedTmdbKeys.add(tmdbMediaKey(mediaType, item.tmdbId));
           }
         }
       }
 
-      // Append Not Installed shared catalog titles not already installed in Jellyfin
-      const rawCatalog = allCatalog.filter(
-        (e) => !installedTmdbKeys.has(`${e.category}:${e.tmdbId}`)
-      );
+      // Prune catalog entries that are now installed in Jellyfin without wiping ArtworkStore files
+      const rawCatalog: CatalogMediaEntry[] = [];
+      for (const entry of allCatalog) {
+        if (
+          entry.tmdbId > 0 &&
+          installedTmdbKeys.has(tmdbMediaKey(catalogMediaType(entry.format), entry.tmdbId))
+        ) {
+          catalog.remove(entry.id);
+          continue;
+        }
+        rawCatalog.push(entry);
+      }
 
-      // Backfill real TMDB runtime, release date, status, and studio once for saved catalog entries
+      // Backfill real TMDB runtime, release date, status, and studio using TTL refresh
+      const nowMs = Date.now();
+      const refreshedAt = new Date(nowMs).toISOString();
       await Promise.all(
         rawCatalog
-          .filter((entry) => (!entry.runtimeVerified || !entry.metadataVerified) && entry.tmdbId > 0)
+          .filter((entry) => isCatalogMetadataStale(entry, nowMs))
           .map(async (entry) => {
-            const mediaType =
-              entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
+            const mediaType = catalogMediaType(entry.format);
             try {
               const detail = await seerr.getMediaDetail(mediaType, entry.tmdbId);
               if (detail) {
@@ -463,11 +475,15 @@ export function createLibraryRoutes({
                   releaseStatus: detail.releaseStatus,
                   studio: detail.studio,
                   studios: detail.studios,
+                  metadataRefreshedAt: refreshedAt,
                 });
                 entry.runtimeMin = realRuntime;
-                entry.runtimeVerified = true;
-                entry.metadataVerified = true;
-                if (detail.releaseDate) entry.releaseDate = detail.releaseDate;
+                entry.metadataRefreshedAt = refreshedAt;
+                if (detail.releaseDate) {
+                  entry.releaseDate = detail.releaseDate;
+                  const nextYear = detail.releaseDate.slice(0, 4);
+                  if (nextYear) entry.year = nextYear;
+                }
                 if (detail.releaseStatus) entry.releaseStatus = detail.releaseStatus;
                 if (detail.studio) entry.studio = detail.studio;
                 if (detail.studios) entry.studios = detail.studios;
@@ -515,14 +531,16 @@ export function createLibraryRoutes({
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
           : 0;
-        const hasSub = src?.MediaStreams?.some((s) => s.Type === 'Subtitle');
-        const subCodec = src?.MediaStreams?.find((s) => s.Type === 'Subtitle')?.Codec;
+        const subStream = src?.MediaStreams?.find((s) => s.Type === 'Subtitle');
+        const subLang = subStream?.Language?.trim().toUpperCase();
+        const subCodec = (subStream?.Codec || 'SUB').toUpperCase();
+        const subtitles = subStream ? (subLang ? `${subLang} ${subCodec}` : subCodec) : undefined;
 
         return {
           jellyfinEpisodeId: ep.Id,
-          season: ep.ParentIndexNumber || 1,
-          number: ep.IndexNumber || 1,
-          title: ep.Name || `Episode ${ep.IndexNumber || 1}`,
+          season: ep.ParentIndexNumber ?? 1,
+          number: ep.IndexNumber ?? 1,
+          title: ep.Name || `Episode ${ep.IndexNumber ?? 1}`,
           overview: ep.Overview || '',
           durationMin,
           airDate: ep.PremiereDate?.slice(0, 10) || '',
@@ -533,7 +551,7 @@ export function createLibraryRoutes({
           watched: Boolean(ep.UserData?.Played),
           progressPct: progressPercent(ep),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
-          subtitles: hasSub ? `EN ${(subCodec || 'SUB').toUpperCase()}` : undefined,
+          subtitles,
         };
       });
 
@@ -764,6 +782,7 @@ export function createLibraryRoutes({
         releaseStatus: detail.releaseStatus,
         studio: detail.studio,
         studios: detail.studios,
+        metadataRefreshedAt: new Date().toISOString(),
       });
       res.json(detail);
     } catch (err) {
@@ -795,7 +814,6 @@ export function createLibraryRoutes({
       overview: body.overview || '',
       genres: Array.isArray(body.genres) ? body.genres : [],
       runtimeMin: Number(body.runtimeMin || 0),
-      runtimeVerified: Number(body.runtimeMin || 0) > 0,
       episodesCount: body.episodesCount,
       seasonsCount: body.seasonsCount,
       releaseStatus: resolveReleaseStatus(
@@ -812,15 +830,24 @@ export function createLibraryRoutes({
   // Admin: remove a Not Installed title from the shared catalog
   router.delete('/catalog/:id', requireAdmin, (req, res) => {
     const id = String(req.params.id);
-    if (artwork) {
-      const target = catalog.list().find((e) => e.id === id || String(e.tmdbId) === id);
-      if (target && target.tmdbId > 0) {
-        const mediaType: ArtworkMediaType =
-          target.format === 'movie' || target.format === 'anime-movie' ? 'movie' : 'tv';
-        artwork.remove(mediaType, target.tmdbId);
-      }
+    const mediaTypeParam =
+      req.query.mediaType === 'movie'
+        ? 'movie'
+        : req.query.mediaType === 'tv'
+          ? 'tv'
+          : undefined;
+    const target = catalog.list().find(
+      (e) =>
+        e.id === id ||
+        (mediaTypeParam !== undefined &&
+          e.tmdbId > 0 &&
+          String(e.tmdbId) === id &&
+          catalogMediaType(e.format) === mediaTypeParam)
+    );
+    if (artwork && target && target.tmdbId > 0) {
+      artwork.remove(catalogMediaType(target.format), target.tmdbId);
     }
-    catalog.remove(id);
+    catalog.remove(target ? target.id : id, mediaTypeParam);
     res.json({ ok: true });
   });
 

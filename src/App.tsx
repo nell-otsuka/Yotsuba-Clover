@@ -238,7 +238,10 @@ export default function App() {
     onItemMutated: (target, patch) => {
       setOpenedExternalItem((prev) =>
         prev &&
-        (prev.id === target.id || (target.tmdbId > 0 && prev.tmdbId === target.tmdbId))
+        (prev.id === target.id ||
+          (target.tmdbId > 0 &&
+            prev.tmdbId === target.tmdbId &&
+            (isMovieFormat(prev.format) ? 'movie' : 'tv') === target.mediaType))
           ? { ...prev, ...patch }
           : prev
       );
@@ -546,8 +549,10 @@ export default function App() {
     hydratedDetailRef.current = item.id;
     void library.loadItemDetail(item);
     const isMovie = isMovieFormat(item.format);
-    const episode = isMovie ? undefined : epNumber || item.resumeEpisode;
-    const season = isMovie ? undefined : seasonNumber || item.resumeSeason || (episode ? 1 : undefined);
+    const episode = isMovie ? undefined : epNumber ?? item.resumeEpisode;
+    const season = isMovie
+      ? undefined
+      : seasonNumber ?? item.resumeSeason ?? (episode !== undefined ? 1 : undefined);
     pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 

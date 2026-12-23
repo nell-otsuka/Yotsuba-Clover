@@ -1,6 +1,6 @@
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
-import { AniListClient, mediaTitle } from '../services/anilistClient.js';
+import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListMedia, MatchQuery, pickAniListMatch } from '../services/anilistMatcher.js';
 import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -22,18 +22,23 @@ interface MatchResponse {
 
 interface KeyedMatchQuery extends MatchQuery {
   key: string;
+  legacyKey?: string;
   episode: number;
 }
 
 function readMatchQuery(body: unknown): KeyedMatchQuery | null {
   const b = (body || {}) as Record<string, unknown>;
   const key = typeof b.key === 'string' ? b.key : '';
+  const legacyRaw = typeof b.legacyKey === 'string' ? b.legacyKey : '';
+  const legacyKey =
+    legacyRaw && legacyRaw !== key && MATCH_KEY.test(legacyRaw) ? legacyRaw : undefined;
   const title = typeof b.title === 'string' ? b.title.trim().slice(0, 300) : '';
   const season = Number(b.season);
   if (!MATCH_KEY.test(key) || !title || !Number.isInteger(season) || season < 0) return null;
   const year = Number(b.year);
   return {
     key,
+    legacyKey,
     title,
     originalTitle: typeof b.originalTitle === 'string' ? b.originalTitle.slice(0, 300) : undefined,
     year: Number.isInteger(year) && year > 1900 ? year : undefined,
@@ -129,6 +134,32 @@ export function createAniListRoutes({
     return prefs.anilistToken;
   };
 
+  const findSavedMatch = (userId: string, key: string, legacyKey?: string): SavedAniListMatch | undefined => {
+    const matches = profiles.getAniListMatches(userId);
+    return matches[key] ?? (legacyKey ? matches[legacyKey] : undefined);
+  };
+
+  const handleAniListError = (
+    req: AuthenticatedRequest,
+    res: Response,
+    err: unknown,
+    fallback: string
+  ) => {
+    if (err instanceof AniListApiError && err.status === 401) {
+      profiles.updatePrefs(req.session!.userId, {
+        anilistConnected: false,
+        anilistUsername: undefined,
+        anilistToken: undefined,
+      });
+      res.status(401).json({
+        error: 'AniList token expired or revoked. Please reconnect.',
+        tokenExpired: true,
+      });
+      return;
+    }
+    res.status(502).json({ error: err instanceof Error ? err.message : fallback });
+  };
+
   // What the user's AniList entry for this title and season is, and what watching would change
   router.post('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
     const token = tokenFor(req, res);
@@ -141,7 +172,7 @@ export function createAniListRoutes({
     const userId = req.session!.userId;
 
     try {
-      const saved = profiles.getAniListMatches(userId)[query.key];
+      const saved = findSavedMatch(userId, query.key, query.legacyKey);
       if (saved?.mediaId === null) {
         res.json({ state: 'ignored' } satisfies MatchResponse);
         return;
@@ -153,6 +184,9 @@ export function createAniListRoutes({
       if (!saved) {
         const search = query.season > 1 ? `${query.title} season ${query.season}` : query.title;
         candidates = await anilist.searchAnime(token, search);
+        if (candidates.length === 0 && query.season > 1) {
+          candidates = await anilist.searchAnime(token, query.title);
+        }
         const picked = pickAniListMatch(query, candidates);
         if (picked.media) {
           mediaId = picked.media.id;
@@ -175,9 +209,7 @@ export function createAniListRoutes({
       });
       res.json({ state, media, entry, plan, candidates } satisfies MatchResponse);
     } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+      handleAniListError(req, res, err, 'AniList is unavailable');
     }
   });
 
@@ -194,9 +226,7 @@ export function createAniListRoutes({
     try {
       res.json({ results: await anilist.searchAnime(token, q) });
     } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+      handleAniListError(req, res, err, 'AniList is unavailable');
     }
   });
 
@@ -218,9 +248,7 @@ export function createAniListRoutes({
       profiles.setAniListMatch(req.session!.userId, query.key, match);
       res.json({ ok: true });
     } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'AniList is unavailable' });
+      handleAniListError(req, res, err, 'AniList is unavailable');
     }
   });
 
@@ -230,7 +258,11 @@ export function createAniListRoutes({
       res.status(400).json({ error: 'Invalid match' });
       return;
     }
+    const legacyKey = typeof req.query.legacyKey === 'string' ? req.query.legacyKey : '';
     profiles.removeAniListMatch(req.session!.userId, key);
+    if (legacyKey && legacyKey !== key && MATCH_KEY.test(legacyKey)) {
+      profiles.removeAniListMatch(req.session!.userId, legacyKey);
+    }
     res.json({ ok: true });
   });
 
@@ -238,8 +270,9 @@ export function createAniListRoutes({
   router.post('/scrobble', requireAuth, async (req: AuthenticatedRequest, res) => {
     const userId = req.session!.userId;
     const prefs = profiles.getPrefs(userId);
-    const { key, episodeNumber, isMovie, manual } = req.body as {
+    const { key, legacyKey, episodeNumber, isMovie, manual } = req.body as {
       key?: string;
+      legacyKey?: string;
       episodeNumber?: number;
       isMovie?: boolean;
       manual?: boolean;
@@ -252,7 +285,16 @@ export function createAniListRoutes({
       res.status(400).json({ error: 'Invalid title' });
       return;
     }
-    const match = profiles.getAniListMatches(userId)[key];
+    const cleanLegacyKey =
+      typeof legacyKey === 'string' && legacyKey !== key && MATCH_KEY.test(legacyKey)
+        ? legacyKey
+        : undefined;
+    const epNum = isMovie ? 1 : Number(episodeNumber);
+    if (!Number.isInteger(epNum) || epNum <= 0) {
+      res.status(400).json({ error: 'Invalid episode number' });
+      return;
+    }
+    const match = findSavedMatch(userId, key, cleanLegacyKey);
     if (!match || match.mediaId === null) {
       res.json({ skipped: true });
       return;
@@ -260,14 +302,12 @@ export function createAniListRoutes({
 
     try {
       const result = await anilist.saveWatched(prefs.anilistToken, match.mediaId, {
-        episode: Number(episodeNumber),
+        episode: epNum,
         isMovie: Boolean(isMovie),
       });
       res.json({ ok: true, result });
     } catch (err) {
-      res
-        .status(502)
-        .json({ error: err instanceof Error ? err.message : 'AniList scrobble failed' });
+      handleAniListError(req, res, err, 'AniList scrobble failed');
     }
   });
 

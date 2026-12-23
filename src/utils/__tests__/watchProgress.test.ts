@@ -257,6 +257,36 @@ describe('applySavedWatchState', () => {
     expect(patch.episodes?.[1]).toMatchObject({ watched: false, progressPct: 30 });
   });
 
+  it('keeps Season 0 progress separate from Season 1', () => {
+    const seriesWithSpecial = {
+      ...baseSeries,
+      episodes: [
+        {
+          number: 1,
+          season: 0,
+          title: 'Special 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+        },
+        ...baseSeries.episodes!,
+      ],
+    };
+    const patch = applyWatchProgress(seriesWithSpecial, {
+      positionSec: 12 * 60,
+      durationSec: 24 * 60,
+      seasonNumber: 0,
+      episodeNumber: 1,
+    });
+    expect(patch.resumeSeason).toBe(0);
+    expect(patch.resumeEpisode).toBe(1);
+    expect(patch.episodes?.[0]).toMatchObject({ season: 0, progressPct: 50 });
+    expect(patch.episodes?.[1]).toMatchObject({ season: 1, progressPct: 20 });
+  });
+
   it('clears the resume point when Jellyfin has none', () => {
     const patch = applySavedWatchState({ ...baseMovie, resumeMinutes: 40 }, { id: baseMovie.id });
     expect(patch.resumeMinutes).toBeUndefined();
