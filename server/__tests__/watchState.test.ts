@@ -109,4 +109,18 @@ describe('watch state', () => {
       ],
     });
   });
+
+  it('preserves Season 0 Specials and Episode 0 instead of collapsing them to 1', () => {
+    const special = {
+      ...episode('sp0', 0, { PlaybackPositionTicks: 5 * MIN }),
+      ParentIndexNumber: 0,
+      IndexNumber: 0,
+    };
+    expect(watchStateOf(special, true)).toEqual({
+      resumeMinutes: 5,
+      resumeSeason: 0,
+      resumeEpisode: 0,
+      lastPlayedAt: undefined,
+    });
+  });
 });

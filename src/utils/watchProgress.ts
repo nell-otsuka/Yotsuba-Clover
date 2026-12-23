@@ -52,7 +52,7 @@ export function applyWatchProgress(
   }
 
   const targetSeason = seasonNumber ?? 1;
-  const targetEp = episodeNumber || 1;
+  const targetEp = episodeNumber ?? 1;
   const updatedEpisodes = item.episodes?.map((ep) => {
     if ((ep.season ?? 1) !== targetSeason || ep.number !== targetEp) return ep;
     if (finished) {
@@ -70,7 +70,7 @@ export function applyWatchProgress(
 
   if (finished || belowMinResume) {
     const clearsCurrentResume =
-      !item.resumeEpisode ||
+      item.resumeEpisode === undefined ||
       (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
     return {
       ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),

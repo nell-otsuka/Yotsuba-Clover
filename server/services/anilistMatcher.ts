@@ -30,7 +30,7 @@ export interface MatchResult {
   sure: boolean;
 }
 
-const SERIES_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
+const SERIES_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA', 'OVA', 'SPECIAL']);
 
 /** Lower case letters and digits only, so punctuation and spacing never decide a match. */
 export function normalizeTitle(title: string): string {
@@ -44,7 +44,8 @@ export function normalizeTitle(title: string): string {
 function names(media: AniListMedia): string[] {
   return [media.title.romaji, media.title.english, media.title.native, ...(media.synonyms || [])]
     .filter((n): n is string => Boolean(n))
-    .map(normalizeTitle);
+    .map(normalizeTitle)
+    .filter(Boolean);
 }
 
 function rightKind(media: AniListMedia, isMovie: boolean): boolean {
@@ -64,7 +65,8 @@ function score(media: AniListMedia, query: MatchQuery, wanted: string[]): number
 export function pickAniListMatch(query: MatchQuery, results: AniListMedia[]): MatchResult {
   const wanted = [query.title, query.originalTitle]
     .filter((t): t is string => Boolean(t?.trim()))
-    .map(normalizeTitle);
+    .map(normalizeTitle)
+    .filter(Boolean);
   if (results.length === 0 || wanted.length === 0) return { media: null, sure: false };
 
   const ranked = results
@@ -76,7 +78,7 @@ export function pickAniListMatch(query: MatchQuery, results: AniListMedia[]): Ma
   const sameYear = Boolean(query.year) && best.year === query.year;
   // Later seasons are separate AniList entries with their own names, so they are always confirmed.
   const sure =
-    query.season <= 1 &&
+    query.season === 1 &&
     sameName &&
     sameYear &&
     rightKind(best, query.isMovie) &&

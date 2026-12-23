@@ -1,6 +1,8 @@
 import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
+import { isMovieFormat } from './format';
+
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title' | 'size';
 export type DiscoverLibraryFilter = 'all' | 'not-in-library' | 'in-library';
@@ -48,28 +50,51 @@ export interface InLibraryDiscoverFilter {
   query: string;
 }
 
+function shiftIsoDays(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function normalizeGenreToken(value: string): string {
+  const lower = value.trim().toLowerCase();
+  return lower === 'science fiction' ? 'sci-fi' : lower;
+}
+
 function matchesStatusFilter(item: MediaItem, status: DiscoverStatusFilter, todayIso: string): boolean {
   if (status === 'all') return true;
   const raw = (item.releaseStatus || '').toLowerCase();
   const date = (item.releaseDate || '').trim().slice(0, 10);
-  const isFuture = /^\d{4}-\d{2}-\d{2}$/.test(date) && date > todayIso;
+  const hasIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const isFuture = hasIsoDate && date > todayIso;
   if (status === 'upcoming') {
     return isFuture || raw === 'upcoming' || /planned|production|rumored|unreleased/.test(raw);
   }
   if (status === 'releasing') {
-    return !isFuture && (raw === 'releasing' || raw === 'airing' || /returning|continuing/.test(raw));
+    if (isFuture) return false;
+    if (isMovieFormat(item.format)) {
+      return hasIsoDate && date >= shiftIsoDays(todayIso, -45) && date <= todayIso;
+    }
+    return raw === 'releasing' || raw === 'airing' || /returning|continuing/.test(raw);
   }
   return (
     !isFuture &&
-    (raw === 'finished' || raw === 'completed' || raw === 'released' || raw === 'ended')
+    (raw === 'finished' ||
+      raw === 'completed' ||
+      raw === 'released' ||
+      raw === 'ended' ||
+      raw === 'canceled' ||
+      raw === 'cancelled')
   );
 }
 
 function matchesGenreFilter(item: MediaItem, genre: string): boolean {
   if (!genre || genre === 'All') return true;
-  if (item.genres.includes(genre)) return true;
-  const parts = genre.split('&').map((p) => p.trim().toLowerCase());
-  return item.genres.some((g) => parts.includes(g.trim().toLowerCase()));
+  const normalized = normalizeGenreToken(genre);
+  const itemGenres = item.genres.map(normalizeGenreToken);
+  if (itemGenres.includes(normalized)) return true;
+  const parts = genre.split('&').map(normalizeGenreToken);
+  return itemGenres.some((g) => parts.includes(g));
 }
 
 /** Filters and sorts the user's library directly for Discover's "In library" mode. */
@@ -103,6 +128,7 @@ export function filterDiscoverInLibrary(
   if (filter.sort === 'rating') {
     list.sort((a, b) => (a.rating - b.rating) * mult || a.title.localeCompare(b.title));
   } else if (filter.sort === 'popular') {
+    // Library items do not store a TMDB popularity score; fall back to rating then release date.
     list.sort(
       (a, b) =>
         (a.rating - b.rating) * mult ||

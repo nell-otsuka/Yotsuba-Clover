@@ -15,7 +15,7 @@ export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
   const map = new Map<number, EpisodeItem[]>();
 
   episodes.forEach((ep) => {
-    const s = ep.season || 1;
+    const s = ep.season ?? 1;
     if (!map.has(s)) map.set(s, []);
     map.get(s)!.push(ep);
   });
@@ -67,7 +67,7 @@ export function getAdjacentDownloadedEpisodes(
 ): { prev: EpisodeItem | null; next: EpisodeItem | null } {
   const ordered = (episodes || []).filter((e) => e.downloaded);
   const idx = ordered.findIndex(
-    (e) => (e.season || 1) === season && e.number === epNumber
+    (e) => (e.season ?? 1) === season && e.number === epNumber
   );
   if (idx < 0) return { prev: null, next: null };
   return {

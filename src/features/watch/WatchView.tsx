@@ -489,16 +489,22 @@ export function WatchView({
   const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
   const anilistSeason = isAnimeMovie ? 1 : playingSeason;
+  const anilistLegacyKey = `${item.id}:${anilistSeason}`;
+  const anilistKey =
+    item.tmdbId > 0
+      ? `tmdb-${isAnimeMovie ? 'movie' : 'tv'}-${item.tmdbId}:${anilistSeason}`
+      : anilistLegacyKey;
   const anilist = useAniListSync({
     enabled: item.category === 'anime' && currentUser.anilistConnected,
     query: {
-      key: `${item.id}:${anilistSeason}`,
+      key: anilistKey,
+      legacyKey: anilistKey !== anilistLegacyKey ? anilistLegacyKey : undefined,
       title: item.title,
       originalTitle: item.originalTitle,
       year: Number(item.year) || undefined,
       isMovie: isAnimeMovie,
       season: anilistSeason,
-      episode: isAnimeMovie ? 1 : currentEpisode?.number || 1,
+      episode: isAnimeMovie ? 1 : currentEpisode?.number ?? 1,
     },
     autoSync: currentUser.anilistAutoSync,
     thresholdPct: anilistThresholdPct,

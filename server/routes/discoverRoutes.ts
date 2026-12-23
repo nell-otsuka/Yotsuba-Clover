@@ -9,7 +9,8 @@ import {
   SeerrClient,
   SortDirection,
 } from '../services/seerrClient.js';
-import { CatalogStore } from '../store/catalogStore.js';
+import { catalogMediaType, CatalogStore, tmdbMediaKey } from '../store/catalogStore.js';
+import { classifyView } from './libraryRoutes.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
@@ -19,10 +20,6 @@ interface DiscoverRoutesDeps {
 }
 
 const INSTALLED_KEYS_TTL_MS = 15_000;
-
-function tmdbMediaKey(mediaType: 'movie' | 'tv', tmdbId: number): string {
-  return `${mediaType}:${tmdbId}`;
-}
 
 export function createDiscoverRoutes({
   seerr,
@@ -38,9 +35,7 @@ export function createDiscoverRoutes({
     if (catalog) {
       for (const entry of catalog.list()) {
         if (entry.tmdbId > 0) {
-          const mediaType =
-            entry.format === 'movie' || entry.format === 'anime-movie' ? 'movie' : 'tv';
-          keys.add(tmdbMediaKey(mediaType, entry.tmdbId));
+          keys.add(tmdbMediaKey(catalogMediaType(entry.format), entry.tmdbId));
         }
       }
     }
@@ -53,9 +48,10 @@ export function createDiscoverRoutes({
       } else {
         try {
           const views = await jellyfin.getUserViews(session.userId, session.jellyfinToken);
+          const mediaViews = views.filter((view) => Boolean(classifyView(view)));
           const fresh = new Set<string>();
           await Promise.all(
-            views.map(async (view) => {
+            mediaViews.map(async (view) => {
               const items = await jellyfin.getLibraryItems(
                 session.userId,
                 session.jellyfinToken,

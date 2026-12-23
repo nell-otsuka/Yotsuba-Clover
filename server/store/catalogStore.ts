@@ -2,6 +2,37 @@ import path from 'node:path';
 import { CategoryTab } from '../types.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
+export type CatalogMediaType = 'movie' | 'tv';
+
+export function catalogMediaType(
+  format: CatalogMediaEntry['format']
+): CatalogMediaType {
+  return format === 'movie' || format === 'anime-movie' ? 'movie' : 'tv';
+}
+
+export function tmdbMediaKey(mediaType: CatalogMediaType, tmdbId: number): string {
+  return `${mediaType}:${tmdbId}`;
+}
+
+export const METADATA_SHORT_TTL_MS = 24 * 60 * 60 * 1000;
+export const METADATA_LONG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isCatalogMetadataStale(
+  entry: Pick<CatalogMediaEntry, 'tmdbId' | 'releaseStatus' | 'runtimeMin' | 'metadataRefreshedAt'>,
+  nowMs = Date.now()
+): boolean {
+  if (entry.tmdbId <= 0) return false;
+  if (!entry.metadataRefreshedAt) return true;
+  const refreshedMs = Date.parse(entry.metadataRefreshedAt);
+  if (!Number.isFinite(refreshedMs)) return true;
+  const status = (entry.releaseStatus || '').trim().toLowerCase();
+  const ttl =
+    status === 'upcoming' || status === 'releasing' || entry.runtimeMin === 0
+      ? METADATA_SHORT_TTL_MS
+      : METADATA_LONG_TTL_MS;
+  return nowMs - refreshedMs >= ttl;
+}
+
 export interface CatalogMediaEntry {
   id: string;
   tmdbId: number;
@@ -16,8 +47,7 @@ export interface CatalogMediaEntry {
   overview: string;
   genres: string[];
   runtimeMin: number;
-  runtimeVerified?: boolean;
-  metadataVerified?: boolean;
+  metadataRefreshedAt?: string;
   episodesCount?: number;
   seasonsCount?: number;
   releaseStatus: string;
@@ -32,6 +62,7 @@ export interface CatalogMetadataPatch {
   releaseStatus?: string;
   studio?: string;
   studios?: string[];
+  metadataRefreshedAt?: string;
 }
 
 export class CatalogStore {
@@ -57,13 +88,18 @@ export class CatalogStore {
   }
 
   upsert(entry: Omit<CatalogMediaEntry, 'addedAt'>): CatalogMediaEntry {
+    const mediaType = catalogMediaType(entry.format);
+    const idx = this.entries.findIndex(
+      (e) =>
+        e.id === entry.id ||
+        (entry.tmdbId > 0 && e.tmdbId === entry.tmdbId && catalogMediaType(e.format) === mediaType)
+    );
+    const existing = idx >= 0 ? this.entries[idx] : undefined;
     const record: CatalogMediaEntry = {
       ...entry,
-      addedAt: new Date().toISOString(),
+      metadataRefreshedAt: entry.metadataRefreshedAt ?? existing?.metadataRefreshedAt,
+      addedAt: existing?.addedAt || new Date().toISOString(),
     };
-    const idx = this.entries.findIndex(
-      (e) => e.id === record.id || (e.tmdbId > 0 && e.tmdbId === record.tmdbId && e.category === record.category)
-    );
     if (idx >= 0) {
       this.entries[idx] = record;
     } else {
@@ -73,26 +109,24 @@ export class CatalogStore {
     return record;
   }
 
-  updateRuntime(tmdbId: number, mediaType: 'movie' | 'tv', runtimeMin: number): boolean {
-    return this.updateMetadata(tmdbId, mediaType, { runtimeMin });
-  }
-
-  updateMetadata(tmdbId: number, mediaType: 'movie' | 'tv', patch: CatalogMetadataPatch): boolean {
+  updateMetadata(tmdbId: number, mediaType: CatalogMediaType, patch: CatalogMetadataPatch): boolean {
     let changed = false;
     for (const entry of this.entries) {
-      const isMovie = entry.format === 'movie' || entry.format === 'anime-movie';
-      if (entry.tmdbId === tmdbId && (isMovie ? 'movie' : 'tv') === mediaType) {
-        if (patch.runtimeMin !== undefined) {
-          if (entry.runtimeMin !== patch.runtimeMin || !entry.runtimeVerified) {
-            entry.runtimeMin = patch.runtimeMin;
-            entry.runtimeVerified = true;
+      if (entry.tmdbId === tmdbId && catalogMediaType(entry.format) === mediaType) {
+        if (patch.runtimeMin !== undefined && entry.runtimeMin !== patch.runtimeMin) {
+          entry.runtimeMin = patch.runtimeMin;
+          changed = true;
+        }
+        if (patch.releaseDate) {
+          const nextYear = patch.releaseDate.slice(0, 4);
+          if (entry.releaseDate !== patch.releaseDate) {
+            entry.releaseDate = patch.releaseDate;
             changed = true;
           }
-        }
-        if (patch.releaseDate && entry.releaseDate !== patch.releaseDate) {
-          entry.releaseDate = patch.releaseDate;
-          if (!entry.year) entry.year = patch.releaseDate.slice(0, 4);
-          changed = true;
+          if (nextYear && entry.year !== nextYear) {
+            entry.year = nextYear;
+            changed = true;
+          }
         }
         if (patch.releaseStatus && entry.releaseStatus !== patch.releaseStatus) {
           entry.releaseStatus = patch.releaseStatus;
@@ -111,12 +145,10 @@ export class CatalogStore {
           changed = true;
         }
         if (
-          !entry.metadataVerified &&
-          (patch.releaseDate !== undefined ||
-            patch.releaseStatus !== undefined ||
-            patch.studio !== undefined)
+          patch.metadataRefreshedAt &&
+          entry.metadataRefreshedAt !== patch.metadataRefreshedAt
         ) {
-          entry.metadataVerified = true;
+          entry.metadataRefreshedAt = patch.metadataRefreshedAt;
           changed = true;
         }
       }
@@ -125,11 +157,21 @@ export class CatalogStore {
     return changed;
   }
 
-  remove(idOrTmdb: string | number): boolean {
+  remove(idOrTmdb: string | number, mediaType?: CatalogMediaType): boolean {
+    const target = String(idOrTmdb);
     const before = this.entries.length;
-    this.entries = this.entries.filter(
-      (e) => e.id !== String(idOrTmdb) && String(e.tmdbId) !== String(idOrTmdb)
-    );
+    this.entries = this.entries.filter((e) => {
+      if (e.id === target) return false;
+      if (
+        mediaType !== undefined &&
+        e.tmdbId > 0 &&
+        String(e.tmdbId) === target &&
+        catalogMediaType(e.format) === mediaType
+      ) {
+        return false;
+      }
+      return true;
+    });
     if (this.entries.length !== before) {
       this.save();
       return true;
