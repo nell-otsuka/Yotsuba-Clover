@@ -1,3 +1,4 @@
+import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
 import { SeerrClient } from '../seerrClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
@@ -76,7 +77,8 @@ export interface ParsedRelease {
 /** Adds titles to Sonarr and Radarr without monitoring them, and tells what they know about them. */
 export class ArrTitles {
   /** Two seasons of a new series can start at the same time. */
-  private readonly adding = new Map<number, Promise<number>>();
+  private readonly adding = new Map<number, Promise<{ id: number; added: boolean }>>();
+  private readonly movieQueue = new KeyedQueue();
 
   constructor(
     private readonly urls: Record<ArrSource, string>,
@@ -87,7 +89,7 @@ export class ArrTitles {
   request<T = unknown>(
     source: ArrSource,
     path: string,
-    opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}
+    opts: { method?: string; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {}
   ): Promise<T> {
     const apiKey = this.keyLoader.getKeys()[source];
     const service = source === 'sonarr' ? 'Sonarr' : 'Radarr';
@@ -95,7 +97,7 @@ export class ArrTitles {
     return arrRequest<T>(`${this.urls[source]}/api/v3/${path}`, apiKey, {
       ...opts,
       service,
-      signal: opts.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      timeoutMs: opts.timeoutMs ?? REQUEST_TIMEOUT_MS,
     });
   }
 
@@ -139,8 +141,18 @@ export class ArrTitles {
 
   private async describeSeries(target: DownloadTarget): Promise<TitleInfo> {
     const existing = await this.findExisting('sonarr', target.tmdbId);
-    const arrId = existing?.id ?? (await this.addSeriesOnce(target));
-    const episodes = await this.waitForEpisodes(arrId);
+    const created = existing ? null : await this.addSeriesOnce(target);
+    const arrId = existing?.id ?? created!.id;
+    const isAdded = Boolean(created?.added);
+    let episodes: ArrEpisode[];
+    try {
+      episodes = await this.waitForEpisodes(arrId);
+    } catch (err) {
+      if (isAdded) {
+        await this.removeUnused(arrId).catch(() => {});
+      }
+      throw err;
+    }
     const series = existing ?? (await this.request<ArrRecord>('sonarr', `series/${arrId}`));
     const anime = target.format === 'anime-series';
 
@@ -164,7 +176,7 @@ export class ArrTitles {
       searchNames: anime && second ? [series.title, second.title] : [series.title],
       arrId,
       episodes,
-      added: !existing,
+      added: isAdded,
     };
   }
 
@@ -190,25 +202,45 @@ export class ArrTitles {
   }
 
   async findExisting(source: ArrSource, tmdbId: number): Promise<ArrRecord | undefined> {
-    const all = await this.request<ArrRecord[]>(source, source === 'radarr' ? 'movie' : 'series');
+    if (source === 'radarr') {
+      const found = await this.request<ArrRecord[]>('radarr', `movie?tmdbId=${tmdbId}`);
+      return found.find((t) => t.tmdbId === tmdbId);
+    }
+    const all = await this.request<ArrRecord[]>('sonarr', 'series');
     return all.find((t) => t.tmdbId === tmdbId);
   }
 
-  private addSeriesOnce(target: DownloadTarget): Promise<number> {
+  private addSeriesOnce(target: DownloadTarget): Promise<{ id: number; added: boolean }> {
     const running = this.adding.get(target.tmdbId);
-    if (running) return running;
+    if (running) return running.then((result) => ({ id: result.id, added: false }));
     const adding = this.addSeries(target).finally(() => this.adding.delete(target.tmdbId));
     this.adding.set(target.tmdbId, adding);
     return adding;
   }
 
-  private async addSeries(target: DownloadTarget): Promise<number> {
-    const tvdbId = await this.seerr.getTvdbId(target.tmdbId);
-    if (!tvdbId) throw new Error('This series is not on TVDB, so Sonarr cannot add it');
-    const known = (await this.request<ArrRecord[]>('sonarr', 'series')).find((s) => s.tvdbId === tvdbId);
-    if (known) return known.id;
-
-    const [lookup] = await this.request<ArrRecord[]>('sonarr', `series/lookup?term=tvdb:${tvdbId}`);
+  private async addSeries(target: DownloadTarget): Promise<{ id: number; added: boolean }> {
+    const tvdbId = await this.seerr.getTvdbId(target.tmdbId).catch(() => null);
+    let lookup: ArrRecord | undefined;
+    if (tvdbId) {
+      const known = (await this.request<ArrRecord[]>('sonarr', 'series')).find((s) => s.tvdbId === tvdbId);
+      if (known) return { id: known.id, added: false };
+      [lookup] = await this.request<ArrRecord[]>('sonarr', `series/lookup?term=tvdb:${tvdbId}`);
+    } else {
+      const matches = await this.request<ArrRecord[]>(
+        'sonarr',
+        `series/lookup?term=tmdb:${target.tmdbId}`
+      );
+      lookup =
+        matches.find((m) => m.tmdbId === target.tmdbId) ??
+        (matches.length === 1 && !matches[0].tmdbId ? matches[0] : undefined);
+      if (!lookup) throw new Error('This series is not on TVDB, so Sonarr cannot add it');
+      if (lookup.tvdbId) {
+        const known = (await this.request<ArrRecord[]>('sonarr', 'series')).find(
+          (s) => s.tvdbId === lookup!.tvdbId
+        );
+        if (known) return { id: known.id, added: false };
+      }
+    }
     if (!lookup) throw new Error('Sonarr could not find this series');
     const anime = target.format === 'anime-series';
     const settings = await this.seerr.getSeriesDefaults(anime).catch(() => null);
@@ -230,26 +262,28 @@ export class ArrTitles {
         },
       },
     });
-    return added.id;
+    return { id: added.id, added: true };
   }
 
-  async addMovie(target: DownloadTarget): Promise<number> {
-    const existing = await this.findExisting('radarr', target.tmdbId);
-    if (existing) return existing.id;
-    const lookup = await this.request<ArrRecord>('radarr', `movie/lookup/tmdb?tmdbId=${target.tmdbId}`);
-    const settings = await this.seerr.getMovieDefaults().catch(() => null);
-    const folder = await this.chooseFolder('radarr', target.format === 'anime-movie', settings);
-    const added = await this.request<ArrRecord>('radarr', 'movie', {
-      method: 'POST',
-      body: {
-        ...lookup,
-        ...folder,
-        minimumAvailability: settings?.minimumAvailability ?? 'released',
-        monitored: false,
-        addOptions: { monitor: 'none', searchForMovie: false },
-      },
+  addMovie(target: DownloadTarget): Promise<number> {
+    return this.movieQueue.run(String(target.tmdbId), async () => {
+      const existing = await this.findExisting('radarr', target.tmdbId);
+      if (existing) return existing.id;
+      const lookup = await this.request<ArrRecord>('radarr', `movie/lookup/tmdb?tmdbId=${target.tmdbId}`);
+      const settings = await this.seerr.getMovieDefaults().catch(() => null);
+      const folder = await this.chooseFolder('radarr', target.format === 'anime-movie', settings);
+      const added = await this.request<ArrRecord>('radarr', 'movie', {
+        method: 'POST',
+        body: {
+          ...lookup,
+          ...folder,
+          minimumAvailability: settings?.minimumAvailability ?? 'released',
+          monitored: false,
+          addOptions: { monitor: 'none', searchForMovie: false },
+        },
+      });
+      return added.id;
     });
-    return added.id;
   }
 
   /** Seerr knows one movie folder. Anime movies go to the folder with "anime" in its name, if any. */
@@ -258,6 +292,7 @@ export class ArrTitles {
     anime: boolean,
     defaults: { rootFolderPath: string; qualityProfileId: number } | null
   ): Promise<{ rootFolderPath: string; qualityProfileId: number }> {
+    const serviceName = source === 'sonarr' ? 'Sonarr' : 'Radarr';
     const [folders, profiles, titles] = await Promise.all([
       this.request<{ path: string }[]>(source, 'rootfolder'),
       this.request<{ id: number; name: string }[]>(source, 'qualityprofile'),
@@ -265,16 +300,37 @@ export class ArrTitles {
     ]);
     const isAnime = (text: string) => /anime/i.test(text);
     const animeFolder = anime && source === 'radarr' ? folders.find((f) => isAnime(f.path)) : undefined;
-    const wanted = folders.find((f) => samePath(f.path, defaults?.rootFolderPath));
-    const rootFolderPath = (animeFolder ?? wanted ?? folders[0])?.path;
+    const wanted = defaults?.rootFolderPath
+      ? folders.find((f) => samePath(f.path, defaults.rootFolderPath))
+      : undefined;
+    const rootFolderPath = (animeFolder ?? wanted)?.path;
     if (!rootFolderPath) {
-      throw new Error(`No media folder is set in ${source === 'sonarr' ? 'Sonarr' : 'Radarr'}`);
+      if (folders.length === 0) {
+        throw new Error(`No media folder is set in ${serviceName}`);
+      }
+      throw new Error(
+        defaults?.rootFolderPath
+          ? `The default folder "${defaults.rootFolderPath}" was not found in ${serviceName}`
+          : `No default media folder is configured in Seerr for ${serviceName}`
+      );
     }
     const neighbour = animeFolder && titles.find((t) => t.path?.startsWith(animeFolder.path));
     const animeProfile = animeFolder && profiles.find((p) => isAnime(p.name));
-    const defaultProfile = profiles.find((p) => p.id === defaults?.qualityProfileId);
+    const defaultProfile = defaults?.qualityProfileId
+      ? profiles.find((p) => p.id === defaults.qualityProfileId)
+      : undefined;
     const qualityProfileId =
-      neighbour?.qualityProfileId ?? (animeProfile ?? defaultProfile ?? profiles[0])?.id;
+      neighbour?.qualityProfileId ?? (animeProfile ?? defaultProfile)?.id;
+    if (!qualityProfileId) {
+      if (profiles.length === 0) {
+        throw new Error(`No quality profile is set in ${serviceName}`);
+      }
+      throw new Error(
+        defaults?.qualityProfileId
+          ? `The default quality profile (${defaults.qualityProfileId}) was not found in ${serviceName}`
+          : `No default quality profile is configured in Seerr for ${serviceName}`
+      );
+    }
     return { rootFolderPath, qualityProfileId };
   }
 

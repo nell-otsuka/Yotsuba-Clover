@@ -87,7 +87,13 @@ describe('DownloadRemover', () => {
       onCommandRead();
       return Response.json(world.commands);
     } else if (path === 'queue') {
-      return Response.json({ records: world.queue });
+      const page = Number(url.searchParams.get('page') ?? '1');
+      const pageSize = Number(url.searchParams.get('pageSize') ?? '1000');
+      const start = (page - 1) * pageSize;
+      return Response.json({
+        totalRecords: world.queue.length,
+        records: world.queue.slice(start, start + pageSize),
+      });
     } else if (path.startsWith('history/')) {
       return Response.json(world.history.filter((h) => !season || h.season === Number(season)));
     } else {
@@ -240,5 +246,47 @@ describe('DownloadRemover', () => {
     );
     await expect(remover.deleteSeason(series, 1)).rejects.toThrow('500');
     await expect(remover.cancel(series, { seasons: [2], torrentHashes: [] })).rejects.toThrow('500');
+  });
+
+  it('does not delete an unrelated imported episode grabbed 10 minutes earlier', async () => {
+    const tenMinAgo = new Date(Date.parse(NOW) - 10 * 60_000).toISOString();
+    world.history[2] = { ...world.history[2], date: tenMinAgo };
+    world.history[3] = { ...world.history[3], date: tenMinAgo };
+    await remover.cancel(series, { seasons: [2], torrentHashes: ['E2'] });
+    expect(fileIds()).toEqual([10, 11, 20]);
+  });
+
+  it('does not match a title by string when tmdbId is 0', async () => {
+    await remover.cancel({ tmdbId: 0, format: 'anime-series', title: 'Frieren' }, { seasons: [2], torrentHashes: [] });
+    expect(fileIds()).toEqual([10, 11, 20]);
+    expect(forgetRequest).not.toHaveBeenCalled();
+  });
+
+  it('protects a multi-season pack torrent still used by another season in deleteSeason', async () => {
+    world.history.push(
+      { season: 1, eventType: 'grabbed', downloadId: 'PACK', date: LAST_MONTH },
+      { season: 2, eventType: 'grabbed', downloadId: 'PACK', date: LAST_MONTH }
+    );
+    world.torrents.push('pack');
+    world.queue.push({ id: 51, seriesId: 7, movieId: 7, seasonNumber: 1, downloadId: 'PACK' });
+    await remover.deleteSeason(series, 1);
+    expect(world.torrents).toContain('pack');
+    expect(world.torrents).not.toContain('s1');
+    expect(world.queue.some((q) => q.downloadId === 'PACK')).toBe(true);
+  });
+
+  it('paginates queue beyond 1000 records', async () => {
+    world.queue = [
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        id: 100 + i,
+        seriesId: 999,
+        seasonNumber: 1,
+        downloadId: `OTHER-${i}`,
+      })),
+      { id: 1200, seriesId: 7, movieId: 7, seasonNumber: 2, downloadId: 'E2' },
+    ];
+    await remover.cancel(series, { seasons: [2], torrentHashes: [] });
+    expect(world.queue.some((q) => q.id === 1200)).toBe(false);
+    expect(world.torrents).toEqual(['s1']);
   });
 });

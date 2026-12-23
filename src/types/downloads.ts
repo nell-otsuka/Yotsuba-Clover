@@ -29,7 +29,6 @@ export interface Download {
   elapsedSeconds?: number;
   detail?: string;
   reason?: string;
-  note?: string;
   isStuck: boolean;
   release?: { title: string; resolution: number | null; source: string | null; group: string | null };
   releaseCount: number;

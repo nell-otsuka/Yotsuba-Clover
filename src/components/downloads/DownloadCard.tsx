@@ -115,9 +115,6 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
         {download.reason && (
           <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{download.reason}</p>
         )}
-        {download.note && (
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{download.note}</p>
-        )}
 
         {(progressPct !== undefined || download.step === 'importing') && (
           <div

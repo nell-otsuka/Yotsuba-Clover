@@ -6,6 +6,8 @@ import { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import {
   AlreadyRunningError,
   DownloadManager,
+  DownloadNotFoundError,
+  ReleaseNotFoundError,
   sharesEpisodes,
 } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
@@ -14,6 +16,11 @@ import { SeerrClient } from '../services/seerrClient.js';
 import { AddedDateStore } from '../store/addedDateStore.js';
 import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
+
+const VALID_FORMATS = new Set(['movie', 'anime-movie', 'tv', 'anime-series']);
+
+class BadRequestError extends Error {}
+class NotFoundError extends Error {}
 
 interface DownloadsRoutesDeps {
   manager: DownloadManager;
@@ -31,17 +38,23 @@ interface DownloadsRoutesDeps {
 }
 
 function readTarget(values: Record<string, unknown>): DownloadTarget {
+  const format = values.format === undefined ? 'movie' : String(values.format);
+  if (!VALID_FORMATS.has(format)) {
+    throw new BadRequestError('Invalid media format');
+  }
+  const tmdbId = Number(values.tmdbId);
   return {
-    tmdbId: Number(values.tmdbId || 0),
-    format: String(values.format || 'movie'),
+    tmdbId: Number.isInteger(tmdbId) && tmdbId > 0 ? tmdbId : 0,
+    format,
     title: String(values.title || ''),
     poster: values.poster ? String(values.poster) : undefined,
   };
 }
 
-/** Null for movies, undefined when a series comes without a valid season. */
+/** Null for movies, undefined when a series comes without a valid positive integer season. */
 function readSeason(target: DownloadTarget, value: unknown): number | null | undefined {
   if (isMovieFormat(target.format)) return null;
+  if (value == null || value === '') return undefined;
   const season = Number(value);
   return Number.isInteger(season) && season > 0 ? season : undefined;
 }
@@ -57,7 +70,17 @@ function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
 }
 
 function sendError(res: Response, err: unknown): void {
-  const status = err instanceof AlreadyRunningError ? 409 : 502;
+  let status = 502;
+  if (err instanceof BadRequestError) status = 400;
+  else if (
+    err instanceof NotFoundError ||
+    err instanceof DownloadNotFoundError ||
+    err instanceof ReleaseNotFoundError
+  ) {
+    status = 404;
+  } else if (err instanceof AlreadyRunningError) {
+    status = 409;
+  }
   res.status(status).json({ error: err instanceof Error ? err.message : 'Something went wrong' });
 }
 
@@ -81,7 +104,7 @@ export function createDownloadsRoutes({
   const findOther = async (id: string): Promise<DownloadView> => {
     const { downloads } = await overview.read();
     const found = downloads.find((d) => d.id === id);
-    if (!found) throw new Error('This download no longer exists');
+    if (!found) throw new NotFoundError('This download no longer exists');
     return found;
   };
 
@@ -97,10 +120,16 @@ export function createDownloadsRoutes({
 
   /** Sends the results so far, one line of JSON for each update. */
   router.get('/releases', requireAdminOrMod, async (req, res) => {
-    const target = readTarget(req.query);
-    const season = readSeason(target, req.query.season);
-    if (!target.tmdbId || season === undefined) {
-      res.status(400).json({ error: 'Choose a title and a season' });
+    let target: DownloadTarget;
+    let season: number | null | undefined;
+    try {
+      target = readTarget(req.query);
+      season = readSeason(target, req.query.season);
+      if (target.tmdbId <= 0 || season === undefined) {
+        throw new BadRequestError('Choose a title and a season');
+      }
+    } catch (err) {
+      sendError(res, err);
       return;
     }
     const controller = new AbortController();
@@ -129,9 +158,13 @@ export function createDownloadsRoutes({
     answer(async ({ body }) => {
       const target = readTarget(body);
       const season = readSeason(target, body.season);
-      if (!target.tmdbId || season === undefined) throw new Error('Choose a title and a season');
-      if (!body.releaseId) throw new Error('Pick a release first');
-      const releaseId = String(body.releaseId);
+      if (target.tmdbId <= 0 || season === undefined) {
+        throw new BadRequestError('Choose a title and a season');
+      }
+      if (!body.releaseId || typeof body.releaseId !== 'string') {
+        throw new BadRequestError('Pick a release first');
+      }
+      const releaseId = body.releaseId;
       const episodes = manager.episodesOf(releaseId, season);
 
       // Downloads of other episodes of the same season keep going
@@ -148,10 +181,12 @@ export function createDownloadsRoutes({
       const isOwnRunning = manager.isRunning(target, season, episodes);
       if (isOwnRunning || others.length > 0) {
         if (!body.replace) throw new AlreadyRunningError('This is already downloading');
-        await manager.forget(target, season, episodes);
+        // Re-validate the chosen release before clearing any existing download
+        manager.episodesOf(releaseId, season);
         for (const other of others) await remover.clear(target, toRunning(other));
+        await manager.forget(target, season, episodes);
       }
-      if (isMovieFormat(target.format) && target.tmdbId > 0 && preserveMovieAddedAt) {
+      if (isMovieFormat(target.format) && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
       if (body.replacing) {
@@ -199,9 +234,10 @@ export function createDownloadsRoutes({
     requireAdmin,
     answer(async ({ body }) => {
       const target = readTarget(body);
+      if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
       const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
       const found = await titles.findExisting(source, target.tmdbId);
-      if (!found) throw new Error('This title is not in the library');
+      if (!found) throw new NotFoundError('This title is not in the library');
       await bazarr.searchMissing(source, found.id);
     })
   );
@@ -211,13 +247,19 @@ export function createDownloadsRoutes({
     requireAdmin,
     answer(async ({ body }) => {
       const target = readTarget(body);
+      if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
       const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
       const found = await titles.findExisting(source, target.tmdbId);
-      if (!found) throw new Error('This title is not in the library');
+      if (!found) throw new NotFoundError('This title is not in the library');
       const season = Number(body.season);
       const episode = Number(body.episode);
-      const isEpisode = source === 'sonarr' && Number.isInteger(season) && Number.isInteger(episode);
-      if (source === 'sonarr' && !isEpisode) throw new Error('Choose an episode first');
+      const isEpisode =
+        source === 'sonarr' &&
+        Number.isInteger(season) &&
+        season > 0 &&
+        Number.isInteger(episode) &&
+        episode > 0;
+      if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
       const replaced = await bazarr.replaceEnglish(
         source,
         found.id,
@@ -232,12 +274,23 @@ export function createDownloadsRoutes({
     requireAdmin,
     answer(async ({ body }) => {
       const target = readTarget(body);
-      const season = body.season === undefined ? undefined : Number(body.season);
+      if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
+      let season: number | undefined;
+      if (body.season != null) {
+        const parsed = Number(body.season);
+        if (!Number.isInteger(parsed) || parsed <= 0) {
+          throw new BadRequestError('Choose a valid season');
+        }
+        if (isMovieFormat(target.format)) {
+          throw new BadRequestError('Movies do not have seasons');
+        }
+        season = parsed;
+      }
       const kept = body.keepInCatalog as KeptTitle | undefined;
       await manager.forget(target, season);
       if (season === undefined) {
         await remover.deleteTitle(target);
-        if (isMovieFormat(target.format) && target.tmdbId > 0) {
+        if (isMovieFormat(target.format)) {
           addedDates?.remove('movie', target.tmdbId);
         }
       } else {

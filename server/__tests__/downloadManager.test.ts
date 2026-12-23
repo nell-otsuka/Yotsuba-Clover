@@ -38,11 +38,15 @@ describe('DownloadManager', () => {
   const followSubtitles = vi.fn();
   const followUpcoming = vi.fn();
   const waitForLibrary = vi.fn();
+  const addMovie = vi.fn();
+  const removeUnused = vi.fn();
+  const deleteTorrentsImpl = vi.fn();
+  const getFilesImpl = vi.fn();
   const parse = vi.fn(async () => ({}));
   const arrRequest = vi.fn();
 
   const createManager = () => {
-    const titles = { parse, removeUnused: vi.fn(), request: arrRequest } as unknown as ArrTitles;
+    const titles = { parse, removeUnused, addMovie, request: arrRequest } as unknown as ArrTitles;
     const search = async () => ({
       releases,
       sites: [{ name: 'Nyaa', state: 'done' }],
@@ -90,14 +94,20 @@ describe('DownloadManager', () => {
             size: 900 * MB,
           }));
         },
-        getFiles: async (hash: string) => listFiles(hash),
+        getFiles: async (hash: string) => {
+          await getFilesImpl(hash);
+          return listFiles(hash);
+        },
         setWanted: async (hash: string, indexes: number[], wanted: boolean) =>
           indexes.forEach((i) =>
             wanted ? torrents.get(hash)!.wanted.add(i) : torrents.get(hash)!.wanted.delete(i)
           ),
         start: async (hash: string) => void (torrents.get(hash)!.state = 'downloading'),
         stop: async () => undefined,
-        deleteTorrents: async (hashes: string[]) => hashes.forEach((h) => torrents.delete(h)),
+        deleteTorrents: async (hashes: string[]) => {
+          await deleteTorrentsImpl(hashes);
+          hashes.forEach((h) => torrents.delete(h));
+        },
       },
       subtitles: { follow: followSubtitles },
       storagePath: dir,
@@ -131,6 +141,10 @@ describe('DownloadManager', () => {
     followSubtitles.mockReset().mockResolvedValue(true);
     followUpcoming.mockReset().mockResolvedValue(false);
     waitForLibrary.mockReset().mockResolvedValue(undefined);
+    addMovie.mockReset().mockResolvedValue(99);
+    removeUnused.mockReset().mockResolvedValue(undefined);
+    deleteTorrentsImpl.mockReset().mockResolvedValue(undefined);
+    getFilesImpl.mockReset().mockResolvedValue(undefined);
     arrRequest.mockReset().mockImplementation(async (_source: string, url: string) =>
       url.startsWith('queue') ? { records: [] } : []
     );
@@ -304,6 +318,135 @@ describe('DownloadManager', () => {
     expect(record().step).toBe('waiting');
     await finish('good');
     await reach('ready');
+  });
+
+  it('resumes a checking record with parts by ensuring movie, start, and followUpcoming', async () => {
+    const store = new DownloadStore(dir);
+    torrents.set('good', { progress: 0, dlspeed: 0, state: 'stoppedDL', wanted: new Set([0]) });
+    store.records.set('r-chk', {
+      id: 'r-chk',
+      target: { tmdbId: 100, format: 'movie', title: 'Movie' },
+      season: null,
+      step: 'checking',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'good',
+      episodes: null,
+      parts: [
+        {
+          hash: 'good',
+          release: createRelease({ id: 'good' }),
+          files: [{ index: 0, path: 'R/M.mkv', sizeBytes: 300 * MB, episodes: [1], episodeIds: [1] }],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.save();
+
+    manager = createManager();
+    manager.resume();
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('waiting'));
+    expect(addMovie).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 100 }));
+    expect(torrents.get('good')?.state).toBe('downloading');
+  });
+
+  it('fails a checking record with 0 parts and cleans up orphan yotsuba torrents', async () => {
+    const store = new DownloadStore(dir);
+    torrents.set('orphan', { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set() });
+    store.records.set('r-empty', {
+      id: 'r-empty',
+      target,
+      season: 1,
+      step: 'checking',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'orphan',
+      episodes: null,
+      parts: [],
+    });
+    store.save();
+
+    manager = createManager();
+    manager.resume();
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('failed'));
+    await vi.waitFor(() => expect(torrents.has('orphan')).toBe(false));
+  });
+
+  it('preserves record parts when qBit delete fails and preserves record when remover.cancel fails', async () => {
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+
+    deleteTorrentsImpl.mockRejectedValueOnce(new Error('qbit error'));
+    await expect(manager.cancel(record().id)).rejects.toThrow('qbit error');
+    expect(record().parts).toHaveLength(1);
+
+    removerCancel.mockRejectedValueOnce(new Error('sonarr error'));
+    await expect(manager.cancel(record().id)).rejects.toThrow('sonarr error');
+    expect(manager.list()).toHaveLength(1);
+  });
+
+  it('isolates a single getFiles failure without marking qBittorrent offline', async () => {
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    getFilesImpl.mockRejectedValueOnce(new Error('bad torrent'));
+    await look();
+    expect(manager.isTorrentClientAnswering).toBe(true);
+  });
+
+  it('aborts prior subtitle search when searchSubtitles is called again', async () => {
+    let firstAborted = false;
+    followSubtitles.mockImplementationOnce(
+      (_src: string, _id: number, _eps: number[], signal: AbortSignal) =>
+        new Promise<boolean>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            firstAborted = true;
+            reject(signal.reason);
+          });
+        })
+    );
+    followSubtitles.mockResolvedValueOnce(true);
+
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    await finish('good');
+    await reach('ready');
+    await vi.waitFor(() => expect(followSubtitles).toHaveBeenCalledTimes(1));
+
+    manager.searchSubtitles(record().id);
+    expect(firstAborted).toBe(true);
+    await vi.waitFor(() => expect(record().subtitles).toBe('found'));
+  });
+
+  it('keeps temporarySeries entry when removeUnused fails and protects failed records', async () => {
+    const store = new DownloadStore(dir);
+    store.temporarySeries.set(77, Date.now() - 20 * 60_000);
+    store.save();
+    removeUnused.mockRejectedValueOnce(new Error('Sonarr offline'));
+    manager = createManager();
+    await look();
+    expect(store.temporarySeries.has(77)).toBe(true);
+    const reloaded = new DownloadStore(dir);
+    expect(reloaded.temporarySeries.has(77)).toBe(true);
+
+    // Protect series while a failed record references it (awaiting retry)
+    reloaded.records.set('r-fail', {
+      id: 'r-fail',
+      target,
+      season: 1,
+      arrId: 77,
+      step: 'failed',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'good',
+      episodes: null,
+      parts: [],
+    });
+    reloaded.save();
+    removeUnused.mockClear();
+    manager = createManager();
+    await look();
+    expect(removeUnused).not.toHaveBeenCalled();
   });
 
   describe('overview', () => {
