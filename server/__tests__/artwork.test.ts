@@ -75,7 +75,7 @@ describe('artwork library routes permissions', () => {
   let base: string;
   let adminCookie: string;
   let memberCookie: string;
-  const downloadRemoteImage = vi.fn().mockResolvedValue(undefined);
+  const uploadItemImage = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-artwork-'));
@@ -109,7 +109,7 @@ describe('artwork library routes permissions', () => {
         ],
         Providers: ['TheMovieDb'],
       }),
-      downloadRemoteImage,
+      uploadItemImage,
       getItem: vi.fn().mockResolvedValue({
         Id: 'item-1',
         Name: 'Twin Peaks',
@@ -132,7 +132,7 @@ describe('artwork library routes permissions', () => {
   afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(dir, { recursive: true, force: true });
-    downloadRemoteImage.mockClear();
+    uploadItemImage.mockClear();
   });
 
   it('blocks non-admin users from reading or changing artwork', async () => {
@@ -141,16 +141,18 @@ describe('artwork library routes permissions', () => {
     });
     expect(getRes.status).toBe(403);
 
-    const postRes = await fetch(`${base}/api/library/item-1/images`, {
+    const postRes = await fetch(`${base}/api/library/artwork`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `${SESSION_COOKIE}=${memberCookie}`,
       },
       body: JSON.stringify({
+        tmdbId: 0,
+        mediaType: 'tv',
+        jellyfinId: 'item-1',
         type: 'Primary',
-        imageUrl: 'https://image.tmdb.org/t/p/original/a.jpg',
-        providerName: 'TheMovieDb',
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
       }),
     });
     expect(postRes.status).toBe(403);
@@ -165,23 +167,25 @@ describe('artwork library routes permissions', () => {
     expect(list.providers).toEqual(['TheMovieDb']);
     expect(list.images).toHaveLength(1);
 
-    const postRes = await fetch(`${base}/api/library/item-1/images`, {
+    const postRes = await fetch(`${base}/api/library/artwork`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `${SESSION_COOKIE}=${adminCookie}`,
       },
       body: JSON.stringify({
+        tmdbId: 0,
+        mediaType: 'tv',
+        jellyfinId: 'item-1',
         type: 'Primary',
-        imageUrl: 'https://image.tmdb.org/t/p/original/a.jpg',
-        providerName: 'TheMovieDb',
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
       }),
     });
     expect(postRes.status).toBe(200);
     const updated = (await postRes.json()) as { poster: string; backdrop: string };
     expect(updated.poster).toContain('tag=tag-p');
     expect(updated.backdrop).toContain('tag=tag-b');
-    expect(downloadRemoteImage).toHaveBeenCalledTimes(1);
+    expect(uploadItemImage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -341,6 +345,6 @@ describe('persistent custom artwork for library titles', () => {
     });
     expect(delRes.status).toBe(200);
     expect(artwork.get('tv', 211089)).toBeNull();
-    expect(artwork.totalBytes()).toBe(0);
+    expect(artwork.readFile('tv', 211089, 'Primary')).toBeNull();
   });
 });

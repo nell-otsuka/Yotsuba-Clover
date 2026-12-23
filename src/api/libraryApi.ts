@@ -97,20 +97,6 @@ export const libraryApi = {
       body: JSON.stringify(payload),
     }),
 
-  applyItemArtwork: (
-    jellyfinId: string,
-    payload:
-      | { type: ArtworkType; imageUrl: string; providerName: string }
-      | { type: ArtworkType; dataUrl: string }
-  ) =>
-    apiFetch<{ poster: string; backdrop: string; artworkBytes?: number }>(
-      `/api/library/${encodeURIComponent(jellyfinId)}/images`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
-
   addToCatalog: (item: MediaItem) =>
     apiFetch<{ item: MediaItem }>('/api/library/catalog', {
       method: 'POST',

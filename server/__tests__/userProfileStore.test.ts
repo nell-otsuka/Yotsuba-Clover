@@ -91,7 +91,45 @@ describe('UserProfileStore', () => {
       string,
       Record<string, unknown>
     >;
-    expect(persisted['user-1'].accent).toBe('ice');
-    expect('defaultTab' in persisted['user-1']).toBe(false);
+    expect(persisted['user1'].accent).toBe('ice');
+    expect('defaultTab' in persisted['user1']).toBe(false);
+    expect('syncplayServer' in persisted['user1']).toBe(false);
+  });
+
+  it('normalizes user ids and only persists explicit overrides', () => {
+    const dir = makeTempDir();
+    const store = new UserProfileStore(dir, { syncplayServer: 'syncplay.example:8999' });
+
+    const idWithDashes = '0F8FAD5B-D9CB-469F-A165-70867728950E';
+    const compact = idWithDashes.replace(/-/g, '').toLowerCase();
+
+    store.updatePrefs(idWithDashes, { accent: 'sakura' });
+    expect(store.getPrefs(compact).accent).toBe('sakura');
+    expect(store.getPrefs(compact).syncplayServer).toBe('syncplay.example:8999');
+
+    const persisted = JSON.parse(fs.readFileSync(path.join(dir, 'users.json'), 'utf8')) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(persisted[compact]).toEqual({ accent: 'sakura' });
+    expect(Object.keys(persisted)).toEqual([compact]);
+
+    // Changing the server default reflects for users who did not override syncplayServer
+    const restarted = new UserProfileStore(dir, { syncplayServer: 'new.example:9000' });
+    expect(restarted.getPrefs(idWithDashes).syncplayServer).toBe('new.example:9000');
+
+    // Prototype property names never leak as roles or prefs
+    expect(restarted.getRole('__proto__', false)).toBe('member');
+    expect(restarted.getRole('constructor', false)).toBe('member');
+  });
+
+  it('normalizes role lookup and deletion across id formats', () => {
+    const dir = makeTempDir();
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+
+    store.setRole('ABC-DEF-123', 'moderator');
+    expect(store.getRole('abcdef123', false)).toBe('moderator');
+    store.deletePrefs('abc-def-123');
+    expect(store.getRole('ABCDEF123', false)).toBe('member');
   });
 });

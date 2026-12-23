@@ -1,7 +1,13 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { isDockerUnreachable } from './dockerAccess.js';
+
+const execFileAsync = promisify(execFile);
+
+const FULL_CACHE_TTL_MS = 300_000;
+const MISSING_KEY_RETRY_TTL_MS = 10_000;
 
 export interface ServiceApiKeys {
   seerr: string;
@@ -18,15 +24,42 @@ export function extractXmlApiKey(xml: string): string {
 }
 
 export function extractYamlApiKey(yaml: string): string {
-  const match = yaml.match(/^\s*apikey:\s*['"]?([A-Za-z0-9_-]+)['"]?\s*$/m);
-  return match ? match[1].trim() : '';
+  const lines = yaml.split(/\r?\n/);
+  let inAuth = false;
+  for (const line of lines) {
+    if (/^auth:\s*(?:#.*)?$/.test(line)) {
+      inAuth = true;
+      continue;
+    }
+    if (!inAuth) continue;
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    if (!/^\s+/.test(line)) break;
+    const match = line.match(/^\s+apikey:\s*['"]?([A-Za-z0-9_-]+)['"]?\s*(?:#.*)?$/);
+    if (match) return match[1].trim();
+  }
+  return '';
+}
+
+function parseSeerrSettings(raw: string): { seerr: string; jellyfin: string } {
+  try {
+    const parsed = JSON.parse(raw) as {
+      main?: { apiKey?: string };
+      jellyfin?: { apiKey?: string };
+    };
+    return {
+      seerr: parsed.main?.apiKey || '',
+      jellyfin: parsed.jellyfin?.apiKey || '',
+    };
+  } catch {
+    return { seerr: '', jellyfin: '' };
+  }
 }
 
 export class ServiceKeyLoader {
   private cache: ServiceApiKeys | null = null;
   private loadedAt = 0;
+  private inFlight: Promise<ServiceApiKeys> | null = null;
   private dockerReachable = true;
-  private dockerTimedOut = false;
 
   constructor(
     private readonly homeserverRoot: string,
@@ -37,111 +70,154 @@ export class ServiceKeyLoader {
     return `${this.dockerComposeProject}-${service}-1`;
   }
 
-  private readLocalOrDocker(localPath: string, service: string, containerPath: string): string {
+  private isStale(now = Date.now()): boolean {
+    if (!this.cache) return true;
+    const hasMissing = Object.values(this.cache).some((key) => !key);
+    const ttl = hasMissing ? MISSING_KEY_RETRY_TTL_MS : FULL_CACHE_TTL_MS;
+    return now - this.loadedAt >= ttl;
+  }
+
+  private readLocalFile(localPath: string): string {
     try {
       if (fs.existsSync(localPath)) return fs.readFileSync(localPath, 'utf8');
     } catch {
       // Fall back to the container
     }
+    return '';
+  }
+
+  private async readDocker(service: string, containerPath: string): Promise<string> {
     if (!this.dockerReachable) return '';
     try {
-      return execFileSync('docker', ['exec', this.container(service), 'cat', containerPath], {
-        encoding: 'utf8',
-        timeout: 5000,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const { stdout } = await execFileAsync(
+        'docker',
+        ['exec', this.container(service), 'cat', containerPath],
+        { encoding: 'utf8', timeout: 5000 }
+      );
+      return stdout;
     } catch (err) {
-      // Each call blocks the server, so one timeout or refusal skips the remaining lookups
-      const timedOut = (err as NodeJS.ErrnoException).code === 'ETIMEDOUT';
+      const code = (err as NodeJS.ErrnoException).code;
+      const timedOut = code === 'ETIMEDOUT' || Boolean((err as { killed?: boolean }).killed);
       if (timedOut || isDockerUnreachable(err)) this.dockerReachable = false;
-      this.dockerTimedOut = timedOut;
       return '';
     }
   }
 
-  getKeys(forceRefresh = false): ServiceApiKeys {
-    const now = Date.now();
-    if (this.cache && !forceRefresh) {
-      // Without Docker a lookup only reads files, so missing keys can be checked often
-      const quickRetry =
-        !this.dockerReachable && !this.dockerTimedOut && Object.values(this.cache).some((key) => !key);
-      if (now - this.loadedAt < (quickRetry ? 10_000 : 300_000)) return this.cache;
-    }
-    this.dockerReachable = true;
-    this.dockerTimedOut = false;
-
-    let seerrKey = process.env.SEERR_API_KEY || '';
-    let jellyfinKey = process.env.JELLYFIN_API_KEY || '';
-    const seerrRaw =
-      seerrKey && jellyfinKey
-        ? ''
-        : this.readLocalOrDocker(
-            path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json'),
-            'seerr',
-            '/app/config/settings.json'
-          );
-    if (seerrRaw) {
-      try {
-        const parsed = JSON.parse(seerrRaw) as {
-          main?: { apiKey?: string };
-          jellyfin?: { apiKey?: string };
-        };
-        if (!seerrKey && parsed.main?.apiKey) seerrKey = parsed.main.apiKey;
-        if (!jellyfinKey && parsed.jellyfin?.apiKey) jellyfinKey = parsed.jellyfin.apiKey;
-      } catch {
-        // Ignore malformed json
+  private loadSync(): ServiceApiKeys {
+    let seerr = process.env.SEERR_API_KEY || '';
+    let jellyfin = process.env.JELLYFIN_API_KEY || '';
+    if (!seerr || !jellyfin) {
+      const seerrRaw = this.readLocalFile(
+        path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json')
+      );
+      if (seerrRaw) {
+        const parsed = parseSeerrSettings(seerrRaw);
+        if (!seerr) seerr = parsed.seerr;
+        if (!jellyfin) jellyfin = parsed.jellyfin;
       }
     }
 
-    const sonarrKey =
+    const sonarr =
       process.env.SONARR_API_KEY ||
       extractXmlApiKey(
-        this.readLocalOrDocker(
-          path.join(this.homeserverRoot, 'config', 'sonarr', 'config.xml'),
-          'sonarr',
-          '/config/config.xml'
-        )
+        this.readLocalFile(path.join(this.homeserverRoot, 'config', 'sonarr', 'config.xml'))
       );
 
-    const radarrKey =
+    const radarr =
       process.env.RADARR_API_KEY ||
       extractXmlApiKey(
-        this.readLocalOrDocker(
-          path.join(this.homeserverRoot, 'config', 'radarr', 'config.xml'),
-          'radarr',
-          '/config/config.xml'
-        )
+        this.readLocalFile(path.join(this.homeserverRoot, 'config', 'radarr', 'config.xml'))
       );
 
-    const prowlarrKey =
+    const prowlarr =
       process.env.PROWLARR_API_KEY ||
       extractXmlApiKey(
-        this.readLocalOrDocker(
-          path.join(this.homeserverRoot, 'config', 'prowlarr', 'config.xml'),
-          'prowlarr',
-          '/config/config.xml'
-        )
+        this.readLocalFile(path.join(this.homeserverRoot, 'config', 'prowlarr', 'config.xml'))
       );
 
-    const bazarrKey =
+    const bazarr =
       process.env.BAZARR_API_KEY ||
       extractYamlApiKey(
-        this.readLocalOrDocker(
-          path.join(this.homeserverRoot, 'config', 'bazarr', 'config', 'config.yaml'),
-          'bazarr',
-          '/config/config/config.yaml'
+        this.readLocalFile(
+          path.join(this.homeserverRoot, 'config', 'bazarr', 'config', 'config.yaml')
         )
       );
 
-    this.cache = {
-      seerr: seerrKey,
-      jellyfin: jellyfinKey,
-      sonarr: sonarrKey,
-      radarr: radarrKey,
-      prowlarr: prowlarrKey,
-      bazarr: bazarrKey,
-    };
-    this.loadedAt = now;
-    return this.cache;
+    return { seerr, jellyfin, sonarr, radarr, prowlarr, bazarr };
+  }
+
+  private async refreshWithDocker(base: ServiceApiKeys): Promise<ServiceApiKeys> {
+    this.dockerReachable = true;
+    const next: ServiceApiKeys = { ...base };
+
+    if (!next.seerr || !next.jellyfin) {
+      const seerrRaw = await this.readDocker('seerr', '/app/config/settings.json');
+      if (seerrRaw) {
+        const parsed = parseSeerrSettings(seerrRaw);
+        if (!next.seerr) next.seerr = parsed.seerr;
+        if (!next.jellyfin) next.jellyfin = parsed.jellyfin;
+      }
+    }
+
+    if (!next.sonarr) {
+      next.sonarr = extractXmlApiKey(await this.readDocker('sonarr', '/config/config.xml'));
+    }
+
+    if (!next.radarr) {
+      next.radarr = extractXmlApiKey(await this.readDocker('radarr', '/config/config.xml'));
+    }
+
+    if (!next.prowlarr) {
+      next.prowlarr = extractXmlApiKey(await this.readDocker('prowlarr', '/config/config.xml'));
+    }
+
+    if (!next.bazarr) {
+      next.bazarr = extractYamlApiKey(
+        await this.readDocker('bazarr', '/config/config/config.yaml')
+      );
+    }
+
+    this.cache = next;
+    this.loadedAt = Date.now();
+    return next;
+  }
+
+  ensureKeys(forceRefresh = false): Promise<ServiceApiKeys> {
+    if (this.inFlight) return this.inFlight;
+    if (!forceRefresh && this.cache && !this.isStale()) return Promise.resolve(this.cache);
+
+    const syncKeys = this.loadSync();
+    if (Object.values(syncKeys).every(Boolean)) {
+      this.cache = syncKeys;
+      this.loadedAt = Date.now();
+      return Promise.resolve(syncKeys);
+    }
+
+    this.inFlight = this.refreshWithDocker(syncKeys).finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  getKeys(forceRefresh = false): ServiceApiKeys {
+    if (!forceRefresh && this.cache && !this.isStale()) return this.cache;
+
+    if (!this.cache || forceRefresh) {
+      const syncKeys = this.loadSync();
+      if (Object.values(syncKeys).every(Boolean)) {
+        this.cache = syncKeys;
+        this.loadedAt = Date.now();
+        return syncKeys;
+      }
+      if (!this.cache) {
+        this.cache = syncKeys;
+        this.loadedAt = 0;
+      }
+    }
+
+    if (!this.inFlight) {
+      void this.ensureKeys(forceRefresh);
+    }
+    return this.cache!;
   }
 }
