@@ -143,7 +143,7 @@ export function createApp(config: ServerConfig) {
   );
 
   app.use('/api/health', createHealthRoutes(jellyfin));
-  app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
+  app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader }));
   app.use(
     '/api/users',
     createUserRoutes({

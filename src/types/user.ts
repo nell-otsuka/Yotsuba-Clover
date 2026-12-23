@@ -44,7 +44,18 @@ export interface UserAccount {
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
-  anilistThresholdPct: number;
   autoApproveRequests: boolean;
   allowedCategories: CategoryTab[];
 }
+
+export interface WatchThresholds {
+  minResumePct: number;
+  maxResumePct: number;
+  minResumeDurationSeconds: number;
+}
+
+export const DEFAULT_WATCH_THRESHOLDS: WatchThresholds = {
+  minResumePct: 5,
+  maxResumePct: 90,
+  minResumeDurationSeconds: 300,
+};

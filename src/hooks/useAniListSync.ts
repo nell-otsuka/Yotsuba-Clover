@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AniListMatchQuery, AniListMatchResponse, anilistApi } from '../api/anilistApi';
+import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { NotifyFn } from './useToasts';
 
 interface AniListSyncOptions {
@@ -7,10 +8,17 @@ interface AniListSyncOptions {
   enabled: boolean;
   query: AniListMatchQuery;
   autoSync: boolean;
-  thresholdPct: number;
+  thresholdPct?: number;
   /** How much of the current episode has been watched, in percent. */
   watchedPct: number;
   onNotify: NotifyFn;
+}
+
+export function hasReachedThreshold(
+  watchedPct: number,
+  thresholdPct: number = DEFAULT_WATCH_THRESHOLDS.maxResumePct
+): boolean {
+  return watchedPct >= thresholdPct;
 }
 
 /** States where the server has a saved match and will sync. */
@@ -24,7 +32,7 @@ export function useAniListSync({
   enabled,
   query,
   autoSync,
-  thresholdPct,
+  thresholdPct = DEFAULT_WATCH_THRESHOLDS.maxResumePct,
   watchedPct,
   onNotify,
 }: AniListSyncOptions) {
@@ -67,7 +75,7 @@ export function useAniListSync({
   }, [enabled, key, episode, reload]);
 
   const canSync = enabled && Boolean(match && SYNCS.has(match.state));
-  const thresholdReached = watchedPct >= thresholdPct;
+  const thresholdReached = hasReachedThreshold(watchedPct, thresholdPct);
 
   const syncNow = useCallback(
     async (manual: boolean) => {

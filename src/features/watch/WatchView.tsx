@@ -22,7 +22,7 @@ import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem, UserAccount } from '../../types';
+import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } from '../../types';
 import { loadChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
@@ -62,6 +62,7 @@ import { playLockReason } from '../../utils/syncplayReady';
 interface WatchViewProps {
   item: MediaItem;
   currentUser: UserAccount;
+  watchThresholds?: WatchThresholds;
   initialSeason?: number;
   initialEpisode?: number;
   onEpisodeChange?: (seasonNumber: number, episodeNumber: number) => void;
@@ -89,6 +90,7 @@ interface WatchViewProps {
 export function WatchView({
   item,
   currentUser,
+  watchThresholds = DEFAULT_WATCH_THRESHOLDS,
   initialSeason,
   initialEpisode,
   onEpisodeChange,
@@ -484,6 +486,7 @@ export function WatchView({
     currentUser.syncplayEnabled && sync.connected && !isChatVisible && sync.hasUnreadMessages;
 
   const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
+  const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
   const anilistSeason = isAnimeMovie ? 1 : playingSeason;
   const anilist = useAniListSync({
@@ -498,7 +501,7 @@ export function WatchView({
       episode: isAnimeMovie ? 1 : currentEpisode?.number || 1,
     },
     autoSync: currentUser.anilistAutoSync,
-    thresholdPct: currentUser.anilistThresholdPct,
+    thresholdPct: anilistThresholdPct,
     watchedPct,
     onNotify,
   });
@@ -1063,7 +1066,7 @@ export function WatchView({
                   sync={anilist}
                   isMovie={isAnimeMovie}
                   autoSync={currentUser.anilistAutoSync}
-                  thresholdPct={currentUser.anilistThresholdPct}
+                  thresholdPct={anilistThresholdPct}
                   controlsVisible={controlsVisible}
                 />
               )}
