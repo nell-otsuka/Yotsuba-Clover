@@ -41,6 +41,18 @@ export class SubtitleVisibilityStore {
     this.save();
   }
 
+  removeItems(itemIds: string[]): number {
+    let removed = 0;
+    for (const itemId of itemIds) {
+      if (!itemId) continue;
+      if (this.hidden.delete(itemId)) {
+        removed += 1;
+      }
+    }
+    if (removed > 0) this.save();
+    return removed;
+  }
+
   private applyOne(itemId: string, trackKey: string, hide: boolean): void {
     let set = this.hidden.get(itemId);
     if (hide) {

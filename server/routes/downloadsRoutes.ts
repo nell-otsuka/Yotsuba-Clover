@@ -16,6 +16,7 @@ import { SeerrClient } from '../services/seerrClient.js';
 import { AddedDateStore } from '../store/addedDateStore.js';
 import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
+import { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
 const VALID_FORMATS = new Set(['movie', 'anime-movie', 'tv', 'anime-series']);
 
@@ -31,6 +32,13 @@ interface DownloadsRoutesDeps {
   catalog: CatalogStore;
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
+  subtitleVisibility?: SubtitleVisibilityStore;
+  getMediaItemIds?: (query: {
+    tmdbId: number;
+    mediaType: 'movie' | 'tv';
+    season?: number | null;
+    episodes?: number[];
+  }) => Promise<string[]>;
   preserveMovieAddedAt?: (tmdbId: number) => Promise<void>;
   seerr: SeerrClient;
   requireAdmin: RequestHandler;
@@ -93,12 +101,33 @@ export function createDownloadsRoutes({
   catalog,
   artwork,
   addedDates,
+  subtitleVisibility,
+  getMediaItemIds,
   preserveMovieAddedAt,
   seerr,
   requireAdmin,
   requireAdminOrMod,
 }: DownloadsRoutesDeps): Router {
   const router = Router();
+
+  const lookupRemovedItemIds = async (
+    target: DownloadTarget,
+    season?: number | null,
+    episodes?: number[] | null
+  ): Promise<string[]> => {
+    if (!subtitleVisibility || !getMediaItemIds) return [];
+    try {
+      const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
+      return await getMediaItemIds({
+        tmdbId: target.tmdbId,
+        mediaType,
+        season,
+        episodes: episodes ?? undefined,
+      });
+    } catch {
+      return [];
+    }
+  };
 
   /** Downloads that Sonarr or Radarr started are only known from their own list. */
   const findOther = async (id: string): Promise<DownloadView> => {
@@ -190,7 +219,9 @@ export function createDownloadsRoutes({
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
       if (body.replacing) {
+        const replacedItemIds = await lookupRemovedItemIds(target, season, episodes);
         await manager.start(target, season, releaseId, { replacing: true });
+        if (replacedItemIds.length > 0) subtitleVisibility?.removeItems(replacedItemIds);
       } else {
         await manager.start(target, season, releaseId);
       }
@@ -287,6 +318,7 @@ export function createDownloadsRoutes({
         season = parsed;
       }
       const kept = body.keepInCatalog as KeptTitle | undefined;
+      const removedItemIds = await lookupRemovedItemIds(target, season);
       await manager.forget(target, season);
       if (season === undefined) {
         await remover.deleteTitle(target);
@@ -296,6 +328,7 @@ export function createDownloadsRoutes({
       } else {
         await remover.deleteSeason(target, season);
       }
+      if (removedItemIds.length > 0) subtitleVisibility?.removeItems(removedItemIds);
       if (!kept?.id || !kept.title) return { ok: true };
       const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
       return { ok: true, poster, backdrop, artworkBytes };

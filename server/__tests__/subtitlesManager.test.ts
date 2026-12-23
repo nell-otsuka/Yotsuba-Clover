@@ -46,6 +46,24 @@ describe('SubtitleVisibilityStore', () => {
     expect(reloaded.isHidden('ep-1', 'emb:3')).toBe(false);
   });
 
+  it('removes stale entries for deleted or replaced items and persists the cleanup', () => {
+    const store = new SubtitleVisibilityStore(dir);
+    store.setHidden('ep-1', 'emb:3', true);
+    store.setHidden('ep-2', 'emb:4', true);
+    store.setHidden('ep-keep', 'emb:2', true);
+
+    expect(store.removeItems(['ep-1', 'ep-2', 'ep-missing', ''])).toBe(2);
+    expect(store.getHidden('ep-1')).toEqual([]);
+    expect(store.getHidden('ep-2')).toEqual([]);
+    expect(store.getHidden('ep-keep')).toEqual(['emb:2']);
+
+    const reloaded = new SubtitleVisibilityStore(dir);
+    expect(reloaded.getHidden('ep-1')).toEqual([]);
+    expect(reloaded.getHidden('ep-2')).toEqual([]);
+    expect(reloaded.getHidden('ep-keep')).toEqual(['emb:2']);
+    expect(reloaded.removeItems(['ep-1'])).toBe(0);
+  });
+
   it('builds stable keys for embedded and external streams', () => {
     expect(subtitleTrackKey({ Index: 4, IsExternal: false })).toBe('emb:4');
     expect(

@@ -7,6 +7,7 @@ import {
   JellyfinViewDto,
 } from '../services/jellyfinClient.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
   latestEpisodeBySeries,
   progressPercent,
@@ -21,7 +22,7 @@ import {
   ArtworkStore,
   normalizeArtworkContentType,
 } from '../store/artworkStore.js';
-import { AddedDateStore } from '../store/addedDateStore.js';
+import { AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
 import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -31,6 +32,7 @@ interface LibraryRoutesDeps {
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
   seerr: SeerrClient;
+  keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -236,11 +238,36 @@ export function createLibraryRoutes({
   artwork,
   addedDates,
   seerr,
+  keyLoader,
   requireAuth,
   requireAdmin,
 }: LibraryRoutesDeps): Router {
   const router = Router();
-  const syncedToJellyfin = new Set<string>();
+  const syncingArtwork = new Set<string>();
+  const inFlightAddedDates = new Set<string>();
+
+  const syncAddedDateToJellyfin = (
+    jellyfinId: string,
+    mediaType: AddedDateMediaType,
+    tmdbId: number,
+    dateCreated: string
+  ) => {
+    if (!addedDates || !jellyfinId || tmdbId <= 0) return;
+    const apiKey = keyLoader?.getKeys().jellyfin || '';
+    if (!apiKey) return;
+    const syncKey = `${mediaType}:${tmdbId}:${jellyfinId}`;
+    if (inFlightAddedDates.has(syncKey)) return;
+    inFlightAddedDates.add(syncKey);
+    void jellyfin
+      .setItemDateCreated(apiKey, jellyfinId, dateCreated)
+      .then((ok) => {
+        if (ok) addedDates.remove(mediaType, tmdbId);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        inFlightAddedDates.delete(syncKey);
+      });
+  };
 
   const syncCustomArtworkToJellyfin = (
     token: string,
@@ -251,17 +278,24 @@ export function createLibraryRoutes({
     if (!artwork || !jellyfinId || tmdbId <= 0) return;
     for (const slot of ['Primary', 'Backdrop'] as ArtworkSlot[]) {
       const file = artwork.readFile(mediaType, tmdbId, slot);
-      if (!file) continue;
+      if (!file || file.syncedJellyfinId === jellyfinId) continue;
       const syncKey = `${jellyfinId}:${slot}:${file.updatedAt}`;
-      if (syncedToJellyfin.has(syncKey)) continue;
-      syncedToJellyfin.add(syncKey);
+      if (syncingArtwork.has(syncKey)) continue;
+      syncingArtwork.add(syncKey);
       void fs.promises
         .readFile(file.filePath)
         .then((buf) =>
           jellyfin.uploadItemImage(token, jellyfinId, slot, buf.toString('base64'), file.contentType)
         )
-        .catch(() => {
-          syncedToJellyfin.delete(syncKey);
+        .then(() => {
+          const current = artwork.readFile(mediaType, tmdbId, slot);
+          if (current && current.updatedAt === file.updatedAt) {
+            artwork.markSynced(mediaType, tmdbId, slot, jellyfinId);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          syncingArtwork.delete(syncKey);
         });
     }
   };
@@ -368,9 +402,15 @@ export function createLibraryRoutes({
             resumeBySeries
           );
           if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
-          if (addedDates && jfItem.Type === 'Movie' && item.tmdbId > 0) {
-            const preservedAddedAt = addedDates.get('movie', item.tmdbId);
-            if (preservedAddedAt) item.addedAt = preservedAddedAt;
+          if (addedDates && item.tmdbId > 0) {
+            const mediaType: AddedDateMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
+            const preservedAddedAt = addedDates.get(mediaType, item.tmdbId);
+            if (preservedAddedAt) {
+              item.addedAt = preservedAddedAt;
+              if (item.jellyfinId) {
+                syncAddedDateToJellyfin(item.jellyfinId, mediaType, item.tmdbId, preservedAddedAt);
+              }
+            }
           }
           if (!item.poster && item.tmdbId > 0) {
             const saved =
@@ -638,7 +678,7 @@ export function createLibraryRoutes({
         artworkBytes: 0,
       };
       if (artwork && resolvedTmdbId > 0) {
-        const savedEntry = artwork.saveBuffer(
+        artwork.saveBuffer(
           resolvedMediaType,
           resolvedTmdbId,
           imageType,
@@ -646,9 +686,8 @@ export function createLibraryRoutes({
           image.contentType
         );
         customUrls = artwork.getUrls(resolvedMediaType, resolvedTmdbId);
-        const savedSlot = imageType === 'Backdrop' ? savedEntry.backdrop : savedEntry.primary;
-        if (jfId && savedSlot) {
-          syncedToJellyfin.add(`${jfId}:${imageType}:${savedSlot.updatedAt}`);
+        if (jfId) {
+          artwork.markSynced(resolvedMediaType, resolvedTmdbId, imageType, jfId);
         }
       }
 

@@ -11,6 +11,7 @@ export interface CustomArtworkFile {
   contentType: string;
   bytes: number;
   updatedAt: string;
+  syncedJellyfinId?: string;
 }
 
 export interface CustomArtworkEntry {
@@ -135,6 +136,7 @@ export class ArtworkStore {
       this.unlinkSafe(previousFile);
     }
 
+    // Omit syncedJellyfinId so newly saved artwork is pushed to Jellyfin on next sync
     const updated: CustomArtworkEntry = {
       ...existing,
       [slotKey]: {
@@ -149,11 +151,42 @@ export class ArtworkStore {
     return updated;
   }
 
+  markSynced(
+    mediaType: ArtworkMediaType,
+    tmdbId: number,
+    slot: ArtworkSlot,
+    jellyfinId: string
+  ): boolean {
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0 || !jellyfinId) return false;
+    const k = keyOf(mediaType, tmdbId);
+    const existing = this.entries.get(k);
+    const slotKey = slot === 'Backdrop' ? 'backdrop' : 'primary';
+    const file = existing?.[slotKey];
+    if (!existing || !file) return false;
+    if (file.syncedJellyfinId === jellyfinId) return true;
+    const updated: CustomArtworkEntry = {
+      ...existing,
+      [slotKey]: {
+        ...file,
+        syncedJellyfinId: jellyfinId,
+      },
+    };
+    this.entries.set(k, updated);
+    this.save();
+    return true;
+  }
+
   readFile(
     mediaType: ArtworkMediaType,
     tmdbId: number,
     slot: ArtworkSlot
-  ): { filePath: string; contentType: string; bytes: number; updatedAt: string } | null {
+  ): {
+    filePath: string;
+    contentType: string;
+    bytes: number;
+    updatedAt: string;
+    syncedJellyfinId?: string;
+  } | null {
     const entry = this.get(mediaType, tmdbId);
     const file = slot === 'Backdrop' ? entry?.backdrop : entry?.primary;
     if (!file) return null;
@@ -164,6 +197,7 @@ export class ArtworkStore {
       contentType: file.contentType,
       bytes: file.bytes,
       updatedAt: file.updatedAt,
+      syncedJellyfinId: file.syncedJellyfinId,
     };
   }
 
