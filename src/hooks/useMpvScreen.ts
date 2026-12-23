@@ -2,7 +2,7 @@ import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'reac
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import { SyncMessage } from '../types';
 import { MpvExpected, readMpv, SETTLE_MS } from '../utils/mpvSync';
-import { MpvChange, mpvScreen } from '../utils/tauriDesktop';
+import { MpvChange, mpvScreen, MpvState } from '../utils/tauriDesktop';
 
 const POLL_MS = 250;
 const PROGRESS_MS = 8000;
@@ -14,7 +14,11 @@ export interface MpvScreenOptions {
   title: string;
   startSec: number;
   inRoom: boolean;
+  isAnime?: boolean;
+  subtitlesOff?: boolean;
   isPlaying: boolean;
+  /** The playback speed selected while watching alone. */
+  playbackRate?: number;
   /** The speed the room asks for, or null when watching alone. */
   roomSpeed: number | null;
   seekRequest: { sec: number; nonce: number } | null;
@@ -41,12 +45,14 @@ export function useMpvScreen(options: MpvScreenOptions) {
   const expected = useRef<MpvExpected>({
     position: 0,
     paused: true,
+    speed: 1,
     at: 0,
     settleUntil: 0,
   });
   /** What progress is saved against: the video actually in MPV, not the one being opened. */
   const shown = useRef<{ itemId: string; mediaSourceId?: string } | null>(null);
   const stoppedReported = useRef(false);
+  const mountedRef = useRef(true);
   /** The video MPV is showing, once it is open. */
   const [openItem, setOpenItem] = useState<string | null>(null);
 
@@ -55,6 +61,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
     expected.current = {
       position: change.seek ?? expected.current.position,
       paused: change.paused ?? expected.current.paused,
+      speed: change.speed ?? expected.current.speed,
       at: now,
       settleUntil: now + SETTLE_MS,
     };
@@ -82,12 +89,24 @@ export function useMpvScreen(options: MpvScreenOptions) {
     let cancelled = false;
     stoppedReported.current = false;
     const open = async () => {
-      const { title, startSec, inRoom } = latest.current;
-      const { streamPath } = await playbackApi.getNativeSource(itemId);
+      const {
+        title,
+        startSec,
+        inRoom,
+        isPlaying,
+        isAnime,
+        subtitlesOff,
+        mediaSourceId,
+        roomSpeed,
+        playbackRate,
+      } = latest.current;
+      const { streamPath } = await playbackApi.getNativeSource(itemId, mediaSourceId);
       if (cancelled) return;
+      const initialPaused = !isPlaying;
       expected.current = {
         position: startSec,
-        paused: false,
+        paused: initialPaused,
+        speed: roomSpeed ?? playbackRate ?? 1,
         at: Date.now(),
         settleUntil: Date.now() + SETTLE_MS,
       };
@@ -96,8 +115,16 @@ export function useMpvScreen(options: MpvScreenOptions) {
         title,
         startSec: Math.floor(startSec),
         inRoom,
+        paused: initialPaused,
+        isAnime,
+        subtitlesOff,
       });
-      if (cancelled) return;
+      if (cancelled) {
+        if (!mountedRef.current) {
+          void mpvScreen.close().catch(() => {});
+        }
+        return;
+      }
       shown.current = { itemId, mediaSourceId: latest.current.mediaSourceId };
       setOpenItem(itemId);
     };
@@ -113,7 +140,13 @@ export function useMpvScreen(options: MpvScreenOptions) {
   }, [itemId, report]);
 
   // The window goes away with the screen
-  useEffect(() => () => void mpvScreen.close().catch(() => {}), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      void mpvScreen.close().catch(() => {});
+    };
+  }, []);
 
   const ready = Boolean(itemId && openItem === itemId);
 
@@ -121,13 +154,23 @@ export function useMpvScreen(options: MpvScreenOptions) {
     if (ready) apply({ paused: !options.isPlaying });
   }, [ready, options.isPlaying, apply]);
 
-  // The speed is the viewer's own again after leaving a room
-  const roomSpeedSet = useRef(false);
+  // Apply room or solo playback speed changes, keeping the user's mpv.conf speed on initial solo 1x
+  const appliedSpeedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!ready || (options.roomSpeed === null && !roomSpeedSet.current)) return;
-    roomSpeedSet.current = options.roomSpeed !== null;
-    apply({ speed: options.roomSpeed ?? 1 });
-  }, [ready, options.roomSpeed, apply]);
+    if (!ready) {
+      appliedSpeedRef.current = null;
+      return;
+    }
+    const target = options.roomSpeed ?? options.playbackRate;
+    if (target === undefined) return;
+    if (appliedSpeedRef.current === null && options.roomSpeed === null && target === 1) {
+      appliedSpeedRef.current = 1;
+      return;
+    }
+    if (appliedSpeedRef.current === target) return;
+    appliedSpeedRef.current = target;
+    apply({ speed: target });
+  }, [ready, options.roomSpeed, options.playbackRate, apply]);
 
   // Seeks made before MPV took over are already in where it started
   const nonce = options.seekRequest?.nonce;
@@ -146,7 +189,14 @@ export function useMpvScreen(options: MpvScreenOptions) {
     let loading = false;
     let timer = 0;
     const look = async () => {
-      const state = await mpvScreen.state().catch(() => null);
+      let state: MpvState | null;
+      try {
+        state = await mpvScreen.state();
+      } catch {
+        // Keep polling on transient IPC errors instead of falsely closing the screen.
+        if (!stopped) timer = window.setTimeout(look, POLL_MS);
+        return;
+      }
       if (stopped) return;
       if (!state) {
         latest.current.onClosed();
@@ -156,8 +206,8 @@ export function useMpvScreen(options: MpvScreenOptions) {
       const read = readMpv(expected.current, state, now);
       expected.current = read.expected;
       latest.current.positionRef.current = () => {
-        const { position, paused, at } = expected.current;
-        return paused ? position : position + (Date.now() - at) / 1000;
+        const { position, paused, at, speed = 1 } = expected.current;
+        return paused ? position : position + ((Date.now() - at) / 1000) * speed;
       };
       if (!state.loading && now >= read.expected.settleUntil) {
         latest.current.onTime(state.position);
@@ -190,10 +240,21 @@ export function useMpvScreen(options: MpvScreenOptions) {
     };
   }, [ready, apply, report]);
 
-  const newest = options.messages.at(-1)?.id;
+  const osdText = options.messages.map((m) => `${m.sender}: ${m.text}`).join('\n');
+  const hadOsdRef = useRef(false);
   useEffect(() => {
-    if (!ready || newest === undefined) return;
-    const text = latest.current.messages.map((m) => `${m.sender}: ${m.text}`).join('\n');
-    void mpvScreen.showText(text).catch(() => {});
-  }, [ready, newest]);
+    if (!ready) {
+      hadOsdRef.current = false;
+      return;
+    }
+    if (!osdText) {
+      if (hadOsdRef.current) {
+        hadOsdRef.current = false;
+        void mpvScreen.showText('').catch(() => {});
+      }
+      return;
+    }
+    hadOsdRef.current = true;
+    void mpvScreen.showText(osdText).catch(() => {});
+  }, [ready, osdText]);
 }

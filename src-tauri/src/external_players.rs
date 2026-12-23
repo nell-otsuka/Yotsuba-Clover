@@ -34,6 +34,10 @@ pub struct LaunchRequest {
     stream_path: String,
     title: String,
     start_sec: u32,
+    #[serde(default)]
+    is_anime: bool,
+    #[serde(default)]
+    subtitles_off: bool,
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -119,13 +123,24 @@ pub(crate) fn stream_url(page: &Url, stream_path: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-pub(crate) fn mpv_args(url: &str, title: &str, start_sec: u32) -> Vec<String> {
+pub(crate) fn mpv_args(
+    url: &str,
+    title: &str,
+    start_sec: u32,
+    is_anime: bool,
+    subtitles_off: bool,
+) -> Vec<String> {
     let mut args = vec![
         format!("--force-media-title={title}"),
         "--slang=en,eng,enUS".into(),
-        "--sub-visibility=yes".into(),
-        "--alang=jpn,ja,jp,en,eng".into(),
+        format!(
+            "--sub-visibility={}",
+            if subtitles_off { "no" } else { "yes" }
+        ),
     ];
+    if is_anime {
+        args.push("--alang=jpn,ja,jp,en,eng".into());
+    }
     if start_sec > 5 {
         args.push(format!("--start={start_sec}"));
     }
@@ -217,7 +232,13 @@ pub async fn launch_external_player(
 
     spawn_detached(
         &mpv_program(&app)?,
-        &mpv_args(url.as_str(), &request.title, request.start_sec),
+        &mpv_args(
+            url.as_str(),
+            &request.title,
+            request.start_sec,
+            request.is_anime,
+            request.subtitles_off,
+        ),
     )
 }
 
@@ -257,13 +278,24 @@ mod tests {
     #[test]
     fn mpv_resumes_and_keeps_the_stream_last() {
         let url = stream_url(&page(), "/api/playback/native-stream/abc").unwrap();
-        let args = mpv_args(url.as_str(), "--script=evil.lua", 90);
+        let args = mpv_args(url.as_str(), "--script=evil.lua", 90, true, false);
         assert_eq!(args[0], "--force-media-title=--script=evil.lua");
+        assert!(args.contains(&"--sub-visibility=yes".to_string()));
+        assert!(args.contains(&"--alang=jpn,ja,jp,en,eng".to_string()));
         assert!(args.contains(&"--start=90".to_string()));
         assert_eq!(args[args.len() - 2..], ["--".to_string(), url.to_string()]);
-        assert!(!mpv_args(url.as_str(), "x", 3)
+        assert!(!mpv_args(url.as_str(), "x", 3, false, false)
             .iter()
             .any(|a| a.starts_with("--start")));
+    }
+
+    #[test]
+    fn mpv_respects_non_anime_and_subtitles_off_preferences() {
+        let url = stream_url(&page(), "/api/playback/native-stream/abc").unwrap();
+        let args = mpv_args(url.as_str(), "Movie", 0, false, true);
+        assert!(args.contains(&"--sub-visibility=no".to_string()));
+        assert!(!args.contains(&"--sub-visibility=yes".to_string()));
+        assert!(!args.iter().any(|a| a.starts_with("--alang=")));
     }
 
     #[test]

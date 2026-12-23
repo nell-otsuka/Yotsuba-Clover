@@ -15,6 +15,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-title",
     "allow-open-server-picker",
+    "allow-set-server-origin",
     "allow-external-players",
     "allow-choose-external-player",
     "allow-launch-external-player",

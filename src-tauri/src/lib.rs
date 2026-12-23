@@ -3,7 +3,69 @@ mod mpv_screen;
 mod screenshots;
 mod server_launcher;
 
-use tauri::{Url, WebviewWindow};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
+
+const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
+
+#[derive(Default)]
+struct ServerOrigin(Mutex<Option<String>>);
+
+fn origin_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    Ok(dir.join(SERVER_ORIGIN_FILE))
+}
+
+fn load_saved_origin(app: &AppHandle) -> Option<String> {
+    let text = std::fs::read_to_string(origin_file_path(app).ok()?).ok()?;
+    parse_server_origin(&text).ok()
+}
+
+fn store_saved_origin(app: &AppHandle, origin: &str) -> Result<(), String> {
+    let path = origin_file_path(app)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, origin).map_err(|e| e.to_string())
+}
+
+fn is_launcher_url(url: &Url) -> bool {
+    matches!(
+        (url.scheme(), url.host_str()),
+        ("tauri", Some("localhost"))
+            | ("http", Some("tauri.localhost"))
+            | ("https", Some("tauri.localhost"))
+    )
+}
+
+fn parse_server_origin(raw: &str) -> Result<String, String> {
+    let parsed = Url::parse(raw.trim()).map_err(|e| e.to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("Server address must be an http or https URL".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Server address cannot contain credentials".into());
+    }
+    Ok(parsed.origin().ascii_serialization())
+}
+
+fn is_navigation_allowed(url: &Url, allowed_origin: Option<&str>) -> bool {
+    if is_launcher_url(url) {
+        return true;
+    }
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    if allowed_origin.is_some_and(|origin| url.origin().ascii_serialization() == origin) {
+        return true;
+    }
+    cfg!(debug_assertions)
+        && url.scheme() == "http"
+        && matches!(url.host_str(), Some("127.0.0.1" | "localhost"))
+        && url.port() == Some(5175)
+}
 
 #[tauri::command]
 fn open_server_picker(window: WebviewWindow) -> Result<(), String> {
@@ -16,16 +78,51 @@ fn open_server_picker(window: WebviewWindow) -> Result<(), String> {
     window.navigate(parsed).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn set_server_origin(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, ServerOrigin>,
+    url: String,
+) -> Result<(), String> {
+    let page = window.url().map_err(|e| e.to_string())?;
+    if !is_launcher_url(&page) {
+        return Err("Only the server picker can change the server address".into());
+    }
+    let origin = parse_server_origin(&url)?;
+    store_saved_origin(&app, &origin)?;
+    *state.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(origin);
+    Ok(())
+}
+
 pub fn run() {
     // On the homeserver host, auto-start the local Node server on :5175 if stopped.
     // On remote friends' PCs this is an instant no-op (<1ms).
     server_launcher::ensure_local_server();
 
+    let nav_guard = tauri::plugin::Builder::<tauri::Wry>::new("nav-guard")
+        .on_navigation(|webview, url| {
+            let state = webview.app_handle().state::<ServerOrigin>();
+            let allowed = state.0.lock().unwrap_or_else(|e| e.into_inner());
+            is_navigation_allowed(url, allowed.as_deref())
+        })
+        .build();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(nav_guard)
+        .manage(ServerOrigin::default())
         .manage(mpv_screen::MpvScreen::default())
+        .setup(|app| {
+            if let Some(origin) = load_saved_origin(app.handle()) {
+                let state = app.state::<ServerOrigin>();
+                *state.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(origin);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_server_picker,
+            set_server_origin,
             external_players::external_players,
             external_players::choose_external_player,
             external_players::launch_external_player,
@@ -41,4 +138,65 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Yotsuba Clover desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_launcher_origins() {
+        assert!(is_launcher_url(
+            &Url::parse("http://tauri.localhost/index.html?switch=1").unwrap()
+        ));
+        assert!(is_launcher_url(
+            &Url::parse("https://tauri.localhost/index.html").unwrap()
+        ));
+        assert!(is_launcher_url(
+            &Url::parse("tauri://localhost/index.html").unwrap()
+        ));
+        assert!(!is_launcher_url(
+            &Url::parse("http://evil.test/index.html").unwrap()
+        ));
+    }
+
+    #[test]
+    fn validates_and_normalizes_server_origin() {
+        assert_eq!(
+            parse_server_origin("http://100.64.0.10:5175/some/path").unwrap(),
+            "http://100.64.0.10:5175"
+        );
+        assert_eq!(
+            parse_server_origin("https://clover.example.com/").unwrap(),
+            "https://clover.example.com"
+        );
+        assert!(parse_server_origin("file:///etc/passwd").is_err());
+        assert!(parse_server_origin("javascript:alert(1)").is_err());
+        assert!(parse_server_origin("http://user:pass@127.0.0.1:5175").is_err());
+    }
+
+    #[test]
+    fn restricts_navigation_to_launcher_and_saved_origin() {
+        let saved = Some("http://100.64.0.10:5175");
+        assert!(is_navigation_allowed(
+            &Url::parse("http://tauri.localhost/index.html?switch=1").unwrap(),
+            saved
+        ));
+        assert!(is_navigation_allowed(
+            &Url::parse("http://100.64.0.10:5175/watch/123").unwrap(),
+            saved
+        ));
+        assert!(!is_navigation_allowed(
+            &Url::parse("http://100.64.0.10:9999/").unwrap(),
+            saved
+        ));
+        assert!(!is_navigation_allowed(
+            &Url::parse("https://evil.test/").unwrap(),
+            saved
+        ));
+        assert!(!is_navigation_allowed(
+            &Url::parse("file:///C:/Windows/System32").unwrap(),
+            saved
+        ));
+    }
 }
