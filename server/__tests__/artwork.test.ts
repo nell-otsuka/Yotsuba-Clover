@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
@@ -7,7 +8,11 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
-import { createLibraryRoutes } from '../routes/libraryRoutes.js';
+import {
+  createLibraryRoutes,
+  fetchImageBuffer,
+  isBlockedRemoteImageIp,
+} from '../routes/libraryRoutes.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
@@ -117,6 +122,12 @@ describe('artwork library routes permissions', () => {
         ImageTags: { Primary: 'tag-p' },
         BackdropImageTags: ['tag-b'],
       }),
+      fetchItemImage: vi.fn().mockResolvedValue(
+        new Response(Buffer.from('img-bytes'), {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg' },
+        })
+      ),
     } as unknown as JellyfinClient;
 
     const seerr = {} as unknown as SeerrClient;
@@ -186,6 +197,43 @@ describe('artwork library routes permissions', () => {
     expect(updated.poster).toContain('tag=tag-p');
     expect(updated.backdrop).toContain('tag=tag-b');
     expect(uploadItemImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires authentication for library image proxy', async () => {
+    expect((await fetch(`${base}/api/library/image/item-1/Primary`)).status).toBe(401);
+    const authed = await fetch(`${base}/api/library/image/item-1/Primary`, {
+      headers: { Cookie: `${SESSION_COOKIE}=${memberCookie}` },
+    });
+    expect(authed.status).toBe(200);
+    expect(authed.headers.get('content-type')).toContain('image/jpeg');
+  });
+
+  it('rejects private/loopback/metadata remote artwork URLs with 400', async () => {
+    for (const imageUrl of [
+      'http://127.0.0.1/secret.png',
+      'http://10.0.0.5/secret.png',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://100.64.0.1/internal.png',
+      'http://[::ffff:127.0.0.1]/secret.png',
+      'http://localhost:8096/Items/1/Images/Primary',
+    ]) {
+      const res = await fetch(`${base}/api/library/artwork`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+        },
+        body: JSON.stringify({
+          tmdbId: 0,
+          mediaType: 'tv',
+          jellyfinId: 'item-1',
+          type: 'Primary',
+          imageUrl,
+        }),
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(uploadItemImage).not.toHaveBeenCalled();
   });
 });
 
@@ -304,7 +352,10 @@ describe('persistent custom artwork for library titles', () => {
     expect(applied.poster).toContain('/api/library/custom-artwork/tv/211089/Primary?v=');
     expect(applied.artworkBytes).toBe(pngBytes.length);
 
-    const imgRes = await fetch(`${base}${applied.poster}`);
+    expect((await fetch(`${base}${applied.poster}`)).status).toBe(401);
+    const imgRes = await fetch(`${base}${applied.poster}`, {
+      headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
+    });
     expect(imgRes.status).toBe(200);
     expect(imgRes.headers.get('content-type')).toContain('image/png');
     const servedBuf = Buffer.from(await imgRes.arrayBuffer());
@@ -442,5 +493,146 @@ describe('persistent custom artwork for library titles', () => {
       'image/png'
     );
     expect(new ArtworkStore(dir).readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBe('jf-2');
+  });
+});
+
+describe('remote artwork SSRF protection', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('blocks private, loopback, link-local, CGNAT, multicast, unspecified, metadata, and IPv4-mapped IPv6 ranges', () => {
+    for (const ip of [
+      '0.0.0.0',
+      '10.0.0.1',
+      '10.255.255.254',
+      '100.64.0.1',
+      '100.127.255.254',
+      '127.0.0.1',
+      '127.42.0.9',
+      '169.254.0.1',
+      '169.254.169.254',
+      '172.16.0.1',
+      '172.31.255.254',
+      '192.0.0.1',
+      '192.168.1.1',
+      '198.18.0.1',
+      '224.0.0.1',
+      '255.255.255.255',
+      '::',
+      '::1',
+      '::ffff:127.0.0.1',
+      '::ffff:10.0.0.1',
+      '::ffff:169.254.169.254',
+      '::ffff:7f00:1',
+      '::ffff:8.8.8.8',
+      '::127.0.0.1',
+      '64:ff9b::127.0.0.1',
+      '2002:7f00:0001::',
+      'fc00::1',
+      'fd12:3456:789a::1',
+      'fe80::1',
+      'fe80::1%eth0',
+      'fec0::1',
+      'ff02::1',
+    ]) {
+      expect(isBlockedRemoteImageIp(ip), `expected ${ip} to be blocked`).toBe(true);
+    }
+
+    for (const ip of [
+      '1.1.1.1',
+      '8.8.8.8',
+      '100.63.255.255',
+      '100.128.0.0',
+      '172.15.255.255',
+      '172.32.0.0',
+      '151.101.1.69',
+      '2606:2800:220:1:248:1893:25c8:1946',
+    ]) {
+      expect(isBlockedRemoteImageIp(ip), `expected ${ip} to be allowed`).toBe(false);
+    }
+  });
+
+  it('rejects hostnames that resolve to private/loopback IPs including mixed DNS results', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValueOnce([
+      { address: '93.184.216.34', family: 4 },
+      { address: '127.0.0.1', family: 4 },
+    ]);
+
+    await expect(fetchImageBuffer('https://evil.example/poster.png')).rejects.toThrow(/not allowed/i);
+    expect(dns.promises.lookup).toHaveBeenCalledWith('evil.example', { all: true, verbatim: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses manual redirects and rejects a redirect hop to a private IP', async () => {
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+    ]);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://192.168.1.10/admin.png' },
+      })
+    );
+
+    await expect(fetchImageBuffer('https://cdn.example/poster.png')).rejects.toThrow(/not allowed/i);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][1]?.redirect).toBe('manual');
+  });
+
+  it('rejects redirects to non-HTTP schemes and chains exceeding 3 hops', async () => {
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+    ]);
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } })
+      );
+
+    await expect(fetchImageBuffer('https://cdn.example/a.png')).rejects.toThrow(/HTTP or HTTPS/i);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fetchSpy.mockReset();
+    for (let i = 1; i <= 4; i++) {
+      fetchSpy.mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: `https://cdn.example/hop-${i}.png` },
+        })
+      );
+    }
+
+    await expect(fetchImageBuffer('https://cdn.example/start.png')).rejects.toThrow(
+      /Too many redirects/i
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('follows up to 3 valid redirects to a public IP and returns the image buffer', async () => {
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+    ]);
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: 301, headers: { location: '/hop-1.png' } })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://cdn.example/hop-2.png' } })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status: 307, headers: { location: 'https://cdn.example/final.png' } })
+      )
+      .mockResolvedValueOnce(
+        new Response(pngBytes, { status: 200, headers: { 'content-type': 'image/png' } })
+      );
+
+    const result = await fetchImageBuffer('https://cdn.example/start.png');
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(result.contentType).toBe('image/png');
+    expect(result.buffer.equals(pngBytes)).toBe(true);
   });
 });

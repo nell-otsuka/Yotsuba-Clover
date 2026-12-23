@@ -1,4 +1,6 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
+import net from 'node:net';
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import {
@@ -45,7 +47,148 @@ interface LibraryRoutesDeps {
 
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGE_REDIRECTS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
+
+class UnsafeRemoteUrlError extends Error {}
+
+function normalizeHostLiteral(host: string): string {
+  return host.trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+}
+
+function expandIpv6Words(ip: string): number[] | null {
+  let addr = ip.toLowerCase();
+  const zoneIdx = addr.indexOf('%');
+  if (zoneIdx !== -1) addr = addr.slice(0, zoneIdx);
+
+  const lastColon = addr.lastIndexOf(':');
+  const tail = lastColon !== -1 ? addr.slice(lastColon + 1) : '';
+  if (tail.includes('.')) {
+    const octets = tail.split('.').map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return null;
+    }
+    const w1 = ((octets[0] << 8) | octets[1]).toString(16);
+    const w2 = ((octets[2] << 8) | octets[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${w1}:${w2}`;
+  }
+
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if (halves.length === 1 && left.length !== 8) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  const full = [...left, ...Array<string>(missing).fill('0'), ...right];
+  const words = full.map((part) => Number.parseInt(part, 16));
+  if (words.length !== 8 || words.some((w) => !Number.isInteger(w) || w < 0 || w > 0xffff)) {
+    return null;
+  }
+  return words;
+}
+
+function isBlockedIpv4Octets(a: number, b: number, c: number): boolean {
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 169 && b === 254) return true; // Link-local & cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // Private 172.16.0.0/12
+  if (a === 192 && b === 0 && c === 0) return true; // IETF protocol assignments
+  if (a === 192 && b === 168) return true; // Private 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking 198.18.0.0/15
+  if (a >= 224) return true; // Multicast & reserved
+  return false;
+}
+
+/** Returns true if an IP literal targets private, loopback, link-local, CGNAT, metadata, unspecified, multicast, or IPv4-mapped IPv6 ranges. */
+export function isBlockedRemoteImageIp(ip: string): boolean {
+  const withoutZone = ip.trim().split('%')[0];
+  const family = net.isIP(withoutZone);
+  if (family === 4) {
+    const octets = withoutZone.split('.').map(Number);
+    return isBlockedIpv4Octets(octets[0], octets[1], octets[2]);
+  }
+  if (family === 6) {
+    const words = expandIpv6Words(withoutZone);
+    if (!words) return true;
+    // Unspecified :: or loopback ::1
+    const allZeroPrefix = words.slice(0, 7).every((w) => w === 0);
+    if (allZeroPrefix && (words[7] === 0 || words[7] === 1)) return true;
+    // IPv4-mapped (::ffff:0:0/96)
+    const zeroToFive = words.slice(0, 5).every((w) => w === 0);
+    if (zeroToFive && words[5] === 0xffff) return true;
+    // IPv4-compatible (::/96)
+    if (zeroToFive && words[5] === 0) {
+      return isBlockedIpv4Octets((words[6] >> 8) & 0xff, words[6] & 0xff, (words[7] >> 8) & 0xff);
+    }
+    // NAT64 well-known prefix (64:ff9b::/96)
+    if (
+      words[0] === 0x0064 &&
+      words[1] === 0xff9b &&
+      words[2] === 0 &&
+      words[3] === 0 &&
+      words[4] === 0 &&
+      words[5] === 0
+    ) {
+      return isBlockedIpv4Octets((words[6] >> 8) & 0xff, words[6] & 0xff, (words[7] >> 8) & 0xff);
+    }
+    // 6to4 (2002::/16)
+    if (words[0] === 0x2002) {
+      return isBlockedIpv4Octets((words[1] >> 8) & 0xff, words[1] & 0xff, (words[2] >> 8) & 0xff);
+    }
+    if ((words[0] & 0xfe00) === 0xfc00) return true; // Unique local fc00::/7
+    if ((words[0] & 0xffc0) === 0xfe80) return true; // Link-local fe80::/10
+    if ((words[0] & 0xffc0) === 0xfec0) return true; // Site-local fec0::/10
+    if ((words[0] & 0xff00) === 0xff00) return true; // Multicast ff00::/8
+    return false;
+  }
+  return true;
+}
+
+async function assertSafeRemoteImageUrl(rawUrl: string): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new UnsafeRemoteUrlError('Invalid remote artwork URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new UnsafeRemoteUrlError('Remote artwork URL must use HTTP or HTTPS');
+  }
+  const host = normalizeHostLiteral(parsed.hostname);
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata.goog'
+  ) {
+    throw new UnsafeRemoteUrlError('Remote artwork host is not allowed');
+  }
+
+  const hostWithoutZone = host.split('%')[0];
+  if (net.isIP(hostWithoutZone) !== 0) {
+    if (isBlockedRemoteImageIp(hostWithoutZone)) {
+      throw new UnsafeRemoteUrlError('Remote artwork address is not allowed');
+    }
+    return parsed;
+  }
+
+  let resolved: dns.LookupAddress[];
+  try {
+    resolved = await dns.promises.lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new Error('Could not resolve remote artwork host');
+  }
+  if (resolved.length === 0) {
+    throw new Error('Could not resolve remote artwork host');
+  }
+  if (resolved.some((entry) => isBlockedRemoteImageIp(entry.address))) {
+    throw new UnsafeRemoteUrlError('Remote artwork address is not allowed');
+  }
+  return parsed;
+}
 
 /**
  * Strips Radarr/Sonarr folder provider tags (e.g. "Title (2024) [tmdbid-12345]")
@@ -59,8 +202,37 @@ export function cleanJellyfinTitle(name: string): string {
   return withoutFolderYear || withoutTag || name;
 }
 
-async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentType: string }> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+export async function fetchImageBuffer(
+  url: string
+): Promise<{ buffer: Buffer; contentType: string }> {
+  let currentUrl = url;
+  let res: Response | null = null;
+
+  for (let hop = 0; hop <= MAX_IMAGE_REDIRECTS; hop++) {
+    await assertSafeRemoteImageUrl(currentUrl);
+    const attempt = await fetch(currentUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (REDIRECT_STATUSES.has(attempt.status)) {
+      void attempt.body?.cancel().catch(() => {});
+      const location = attempt.headers.get('location');
+      if (!location) {
+        throw new Error(`Could not download image (${attempt.status})`);
+      }
+      if (hop >= MAX_IMAGE_REDIRECTS) {
+        throw new UnsafeRemoteUrlError('Too many redirects while downloading remote artwork');
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    res = attempt;
+    break;
+  }
+
+  if (!res) throw new UnsafeRemoteUrlError('Too many redirects while downloading remote artwork');
   if (!res.ok) throw new Error(`Could not download image (${res.status})`);
   const contentType = normalizeArtworkContentType(res.headers.get('content-type') || '');
   if (!contentType) throw new Error('Remote artwork is not a PNG, JPEG, or WebP image');
@@ -307,7 +479,7 @@ export function createLibraryRoutes({
   };
 
   // Serve persistent custom artwork stored in Yotsuba
-  router.get('/custom-artwork/:mediaType/:tmdbId/:imageType', (req, res) => {
+  router.get('/custom-artwork/:mediaType/:tmdbId/:imageType', requireAuth, (req, res) => {
     if (!artwork) {
       res.status(404).end();
       return;
@@ -340,12 +512,12 @@ export function createLibraryRoutes({
   });
 
   // Image proxy to Jellyfin (supports Primary, Backdrop, Thumb)
-  router.get('/image/:itemId/:imageType', async (req, res) => {
+  router.get('/image/:itemId/:imageType', requireAuth, async (req, res) => {
     const maxWidth = Math.min(1920, Math.max(120, Number(req.query.w) || 800));
     try {
       const upstream = await jellyfin.fetchItemImage(
-        req.params.itemId,
-        req.params.imageType,
+        String(req.params.itemId),
+        String(req.params.imageType),
         maxWidth
       );
       if (!upstream.ok) {
@@ -730,7 +902,7 @@ export function createLibraryRoutes({
       res.json({ poster, backdrop, artworkBytes: customUrls.artworkBytes });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update artwork';
-      res.status(502).json({ error: message });
+      res.status(err instanceof UnsafeRemoteUrlError ? 400 : 502).json({ error: message });
     }
   });
 

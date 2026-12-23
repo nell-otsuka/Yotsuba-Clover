@@ -83,9 +83,9 @@ export function createUserRoutes({
   const router = Router();
 
   // Proxy Jellyfin user avatar (works cleanly without exposing Jellyfin port directly)
-  router.get('/avatar/:userId', async (req, res) => {
+  router.get('/avatar/:userId', requireAuth, async (req, res) => {
     try {
-      const upstream = await jellyfin.fetchAvatarStream(req.params.userId);
+      const upstream = await jellyfin.fetchAvatarStream(String(req.params.userId));
       if (!upstream.ok) {
         void upstream.body?.cancel().catch(() => {});
         res.status(upstream.status >= 500 ? 502 : 404).end();
