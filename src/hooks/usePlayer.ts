@@ -7,7 +7,12 @@ import {
   savePlayerVolume,
 } from '../utils/playerVolume';
 import { loadAutoSkipSegments, saveAutoSkipSegments } from '../utils/skipSegments';
-import { isTauriRuntime, toggleTauriFullscreen } from '../utils/tauriDesktop';
+import {
+  isTauriFullscreen,
+  isTauriRuntime,
+  setTauriFullscreen,
+  toggleTauriFullscreen,
+} from '../utils/tauriDesktop';
 
 export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
 export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
@@ -165,10 +170,42 @@ export function usePlayer({
     }
   }, [playerRef]);
 
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onFs);
     return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    const syncFs = () => {
+      void isTauriFullscreen()
+        .then((actual) => {
+          if (active) setIsFullscreen(actual);
+        })
+        .catch(() => {});
+    };
+    syncFs();
+    window.addEventListener('resize', syncFs);
+    window.addEventListener('focus', syncFs);
+    return () => {
+      active = false;
+      window.removeEventListener('resize', syncFs);
+      window.removeEventListener('focus', syncFs);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    return () => {
+      if (isFullscreenRef.current) {
+        void setTauriFullscreen(false).catch(() => {});
+      }
+    };
   }, []);
 
   // Cinema keyboard shortcuts (including hold-Space for temporary 2x playback speed)

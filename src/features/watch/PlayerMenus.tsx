@@ -37,6 +37,7 @@ interface PlayerMenusProps {
   autoNext: boolean;
   onToggleAutoNext: () => void;
   onManageSubtitles?: () => void;
+  hideTrackMenus?: boolean;
 }
 
 export function PlayerMenus({
@@ -62,10 +63,11 @@ export function PlayerMenus({
   autoNext,
   onToggleAutoNext,
   onManageSubtitles,
+  hideTrackMenus = false,
 }: PlayerMenusProps) {
   const [subSettingsOpen, setSubSettingsOpen] = useState(false);
-  const showSubMenu = subOptions.length > 1 || Boolean(onManageSubtitles);
-  const showAudioMenu = audioOptions.length > 1;
+  const showSubMenu = !hideTrackMenus && (subOptions.length > 1 || Boolean(onManageSubtitles));
+  const showAudioMenu = !hideTrackMenus && audioOptions.length > 1;
   const activeSub = subOptions.find((s) => s.id === subTrack);
   const subtitleLabel = `Subtitles: ${activeSub?.label || 'Off'}`;
   const activeAudio = audioOptions.find((a) => a.id === audioTrack);

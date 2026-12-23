@@ -48,22 +48,30 @@ fn resolve_project_root() -> Option<PathBuf> {
     None
 }
 
+fn resolve_bind_host(env_host: Option<&str>) -> String {
+    match env_host.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(host) => host.to_string(),
+        None => "127.0.0.1".to_string(),
+    }
+}
+
 /// If running on a host with the built Yotsuba Clover Node server next to the app,
 /// auto-start it on :5175. On remote client PCs this is a fast no-op.
 pub fn ensure_local_server() {
-    if is_server_listening() {
-        return;
-    }
     let Some(root) = resolve_project_root() else {
         return;
     };
+    if is_server_listening() {
+        return;
+    }
 
     let node_bin = resolve_node_binary();
+    let host = resolve_bind_host(std::env::var("HOST").ok().as_deref());
     let mut cmd = Command::new(node_bin);
     cmd.arg(root.join("dist-server").join("index.js"))
         .current_dir(&root)
         .env("PORT", "5175")
-        .env("HOST", "0.0.0.0")
+        .env("HOST", host)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -79,5 +87,19 @@ pub fn ensure_local_server() {
             }
             std::thread::sleep(Duration::from_millis(120));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_host_to_loopback_unless_configured() {
+        assert_eq!(resolve_bind_host(None), "127.0.0.1");
+        assert_eq!(resolve_bind_host(Some("")), "127.0.0.1");
+        assert_eq!(resolve_bind_host(Some("   ")), "127.0.0.1");
+        assert_eq!(resolve_bind_host(Some("0.0.0.0")), "0.0.0.0");
+        assert_eq!(resolve_bind_host(Some(" 100.64.0.1 ")), "100.64.0.1");
     }
 }
