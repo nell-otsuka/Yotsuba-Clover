@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { authApi } from '../api/authApi';
 import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
@@ -11,6 +11,10 @@ export function useAccounts(notify: NotifyFn) {
   const [watchThresholds, setWatchThresholds] = useState<WatchThresholds>(DEFAULT_WATCH_THRESHOLDS);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
+  const profileSeqRef = useRef(0);
+  const lastConfirmedUserRef = useRef<UserAccount | null>(null);
+  const currentUserRef = useRef<UserAccount | null>(null);
+  currentUserRef.current = currentUser;
 
   const isAdmin = currentUser?.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser?.role);
@@ -50,6 +54,7 @@ export function useAccounts(notify: NotifyFn) {
       try {
         const { user, watchThresholds: thresholds } = await authApi.getMe();
         if (!active) return;
+        lastConfirmedUserRef.current = user;
         setCurrentUser(user);
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
         if (canViewAdminPages(user?.role)) {
@@ -68,6 +73,8 @@ export function useAccounts(notify: NotifyFn) {
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
     const { user, watchThresholds: thresholds } = await authApi.login(username, password);
+    profileSeqRef.current += 1;
+    lastConfirmedUserRef.current = user;
     setCurrentUser(user);
     setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
     if (canViewAdminPages(user.role)) {
@@ -84,22 +91,35 @@ export function useAccounts(notify: NotifyFn) {
     } catch {
       // ignore
     }
+    profileSeqRef.current += 1;
+    lastConfirmedUserRef.current = null;
     setCurrentUser(null);
     setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
     setAccounts([]);
   };
 
   const updateMyProfile = async (patch: Partial<UserAccount>) => {
-    if (!currentUser) return;
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    const seq = ++profileSeqRef.current;
+    const rollbackUser = lastConfirmedUserRef.current ?? activeUser;
     // Optimistic update for snappy sliders/accent clicks
     setCurrentUser((prev) => (prev ? { ...prev, ...patch } : prev));
     try {
       const { user } = await authApi.updateMyProfile(patch);
+      if (seq !== profileSeqRef.current) return;
+      lastConfirmedUserRef.current = user;
       setCurrentUser(user);
       if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
       }
     } catch (err) {
+      if (seq === profileSeqRef.current) {
+        setCurrentUser(rollbackUser);
+        if (canViewAdminPages(rollbackUser.role)) {
+          setAccounts((prev) => prev.map((a) => (a.id === rollbackUser.id ? rollbackUser : a)));
+        }
+      }
       notify(
         'Failed to save preference',
         err instanceof Error ? err.message : 'Server error',
@@ -111,6 +131,7 @@ export function useAccounts(notify: NotifyFn) {
   const uploadAvatar = async (dataUrl: string) => {
     try {
       const { user } = await authApi.uploadMyAvatar(dataUrl);
+      lastConfirmedUserRef.current = user;
       setCurrentUser(user);
       if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
@@ -127,6 +148,7 @@ export function useAccounts(notify: NotifyFn) {
   const removeAvatar = async () => {
     try {
       const { user } = await authApi.deleteMyAvatar();
+      lastConfirmedUserRef.current = user;
       setCurrentUser(user);
       if (canViewAdminPages(user.role)) {
         setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
@@ -140,7 +162,11 @@ export function useAccounts(notify: NotifyFn) {
     }
   };
 
-  const createUser = async (username: string, password: string, displayName?: string) => {
+  const createUser = async (
+    username: string,
+    password: string,
+    displayName?: string
+  ): Promise<boolean> => {
     try {
       const { user } = await authApi.createUser(username, password, displayName);
       setAccounts((prev) => [...prev, user]);
@@ -149,12 +175,14 @@ export function useAccounts(notify: NotifyFn) {
         `${user.displayName} (@${formatUsername(user.username)})`,
         'success'
       );
+      return true;
     } catch (err) {
       notify(
         'Could not create account',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
+      return false;
     }
   };
 

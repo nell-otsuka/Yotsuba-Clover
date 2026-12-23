@@ -18,15 +18,14 @@ import {
   SubtitleProviderStatus,
   subtitlesApi,
 } from '../../api/subtitlesApi';
-import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
-import { useScrollLock } from '../../hooks/useScrollLock';
 import { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
+import { ModalShell } from './ModalShell';
 
 export interface SubtitlesModalRequest {
   item: MediaItem;
@@ -101,40 +100,38 @@ export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalPr
   const lastRequest = useRef(request);
   if (request) lastRequest.current = request;
   const { mounted, closing } = usePresence(Boolean(request), 140);
-  useScrollLock(mounted);
-  if (!mounted || !lastRequest.current) return null;
+  if (!lastRequest.current) return null;
+
+  const shown = lastRequest.current;
+  const managerKey = `${shown.item.id}:${shown.season ?? ''}:${shown.episode ?? ''}`;
 
   return (
-    <div
-      onClick={onClose}
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md sm:p-4 ${
-        closing ? 'backdrop-exit' : 'backdrop-enter'
-      }`}
+    <ModalShell
+      mounted={mounted}
+      closing={closing}
+      onClose={onClose}
+      ariaLabelledBy="subtitles-modal-title"
+      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border"
     >
       <SubtitlesManager
-        request={lastRequest.current}
-        closing={closing}
+        key={managerKey}
+        request={shown}
         onClose={onClose}
         onChanged={onChanged}
       />
-    </div>
+    </ModalShell>
   );
 }
 
 function SubtitlesManager({
   request: { item, season: initialSeason, episode: initialEpisode },
-  closing,
   onClose,
   onChanged,
 }: {
   request: SubtitlesModalRequest;
-  closing: boolean;
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, !closing);
-
   const isMovie = isMovieFormat(item.format);
   const seasons = useMemo(
     () => groupEpisodesBySeason(item.episodes).filter((g) => g.downloadedCount > 0),
@@ -181,6 +178,8 @@ function SubtitlesManager({
   const [togglingSignature, setTogglingSignature] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const stateReqIdRef = useRef(0);
+  const searchReqIdRef = useRef(0);
   const seriesReqIdRef = useRef(0);
 
   const totalDownloadedEpisodes = useMemo(
@@ -204,33 +203,47 @@ function SubtitlesManager({
   );
 
   const loadState = useCallback(async () => {
-    if (!targetQuery) return;
+    const reqId = ++stateReqIdRef.current;
+    if (!targetQuery) {
+      setTracks([]);
+      setLoadingState(false);
+      return;
+    }
     setLoadingState(true);
     setError(null);
     try {
       const res = await subtitlesApi.getState(targetQuery);
+      if (stateReqIdRef.current !== reqId) return;
       setProviders(res.providers);
       setTracks(res.tracks);
     } catch (err) {
+      if (stateReqIdRef.current !== reqId) return;
       setError(err instanceof Error ? err.message : 'Could not load current subtitles');
     } finally {
-      setLoadingState(false);
+      if (stateReqIdRef.current === reqId) setLoadingState(false);
     }
   }, [targetQuery]);
 
   const runSearch = useCallback(async () => {
-    if (!targetQuery) return;
+    const reqId = ++searchReqIdRef.current;
+    if (!targetQuery) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
     setSearching(true);
     setSearchError(null);
     try {
       const res = await subtitlesApi.search(targetQuery);
+      if (searchReqIdRef.current !== reqId) return;
       setResults(res.results);
       if (res.providers.length > 0) setProviders(res.providers);
     } catch (err) {
+      if (searchReqIdRef.current !== reqId) return;
       setResults([]);
       setSearchError(err instanceof Error ? err.message : 'Subtitle search failed');
     } finally {
-      setSearching(false);
+      if (searchReqIdRef.current === reqId) setSearching(false);
     }
   }, [targetQuery]);
 
@@ -365,17 +378,7 @@ function SubtitlesManager({
   );
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="subtitles-modal-title"
-      onClick={(e) => e.stopPropagation()}
-      className={`flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl outline-none sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border ${
-        closing ? 'modal-exit' : 'modal-enter'
-      }`}
-    >
+    <>
       <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
         <div className="flex items-center gap-3">
           <MediaImage
@@ -802,6 +805,6 @@ function SubtitlesManager({
           </section>
         )}
       </div>
-    </div>
+    </>
   );
 }

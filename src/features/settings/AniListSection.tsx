@@ -16,6 +16,16 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
   const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const focusListenerRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusListenerRef.current) {
+        window.removeEventListener('focus', focusListenerRef.current);
+        focusListenerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (currentUser.anilistConnected) return;
@@ -47,10 +57,15 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
     if (!popup) {
       window.open(targetUrl, '_blank', 'noreferrer');
     }
+    if (focusListenerRef.current) {
+      window.removeEventListener('focus', focusListenerRef.current);
+    }
     const onFocusBack = () => {
       inputRef.current?.focus();
       window.removeEventListener('focus', onFocusBack);
+      if (focusListenerRef.current === onFocusBack) focusListenerRef.current = null;
     };
+    focusListenerRef.current = onFocusBack;
     window.addEventListener('focus', onFocusBack);
   };
 
@@ -85,6 +100,12 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         anilistConnected: false,
         anilistUsername: undefined,
       });
+    } catch (err) {
+      onNotify(
+        'Could Not Disconnect AniList',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
     } finally {
       setBusy(false);
     }

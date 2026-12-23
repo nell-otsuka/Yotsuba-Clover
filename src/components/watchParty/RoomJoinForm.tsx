@@ -1,14 +1,15 @@
 import { FormEvent, useState } from 'react';
 import { ArrowLeft, Loader2, LogIn } from 'lucide-react';
 import { ExternalRoomRequest } from '../../types';
-import { readLastRoomName, saveLastRoomName } from '../../utils/watchParty';
 
 interface RoomJoinFormProps {
   defaultServer: string;
   defaultRoomName: string;
+  lastRoomName?: string;
   connecting?: boolean;
   error?: string | null;
   onBack?: () => void;
+  onSaveLastRoom?: (roomName: string) => void;
   onSubmit: (room: ExternalRoomRequest) => void;
   className?: string;
 }
@@ -16,14 +17,16 @@ interface RoomJoinFormProps {
 export function RoomJoinForm({
   defaultServer,
   defaultRoomName,
+  lastRoomName,
   connecting = false,
   error = null,
   onBack,
+  onSaveLastRoom,
   onSubmit,
   className = '',
 }: RoomJoinFormProps) {
   const [server, setServer] = useState(defaultServer);
-  const [room, setRoom] = useState(() => readLastRoomName(defaultRoomName));
+  const [room, setRoom] = useState(() => lastRoomName?.trim() || defaultRoomName);
   const [password, setPassword] = useState('');
 
   const handleSubmit = (e: FormEvent) => {
@@ -31,7 +34,7 @@ export function RoomJoinForm({
     const trimmedServer = server.trim() || defaultServer;
     const trimmedRoom = room.trim();
     if (!trimmedRoom || !trimmedServer || connecting) return;
-    saveLastRoomName(trimmedRoom);
+    onSaveLastRoom?.(trimmedRoom);
     onSubmit({
       name: trimmedRoom,
       server: trimmedServer,

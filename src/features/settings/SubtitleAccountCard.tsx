@@ -52,23 +52,25 @@ export function SubtitleAccountCard() {
 
       {!account && !error && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />}
 
-      {account?.username && !showForm && (
+      {account?.username && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-zinc-300">
             Signed in as <span className="font-semibold text-white">{account.username}</span>
           </span>
           <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setUsername(account.username ?? '');
-                setEditing(true);
-              }}
-              className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/[0.08] disabled:opacity-60"
-            >
-              Change
-            </button>
+            {!showForm && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setUsername(account.username ?? '');
+                  setEditing(true);
+                }}
+                className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/[0.08] disabled:opacity-60"
+              >
+                Change
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}

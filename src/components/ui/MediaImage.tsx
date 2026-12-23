@@ -41,7 +41,6 @@ export function MediaImage({
     attempt: 0,
     status: cleanSrc ? 'loading' : 'failed',
   });
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const retryTimerRef = useRef<number | null>(null);
 
   if (state.src !== cleanSrc) {
@@ -59,7 +58,6 @@ export function MediaImage({
   }, [cleanSrc]);
 
   const checkCached = useCallback((el: HTMLImageElement | null) => {
-    imgRef.current = el;
     if (el && el.complete && el.naturalWidth > 0) {
       setState((prev) => (prev.status === 'loaded' ? prev : { ...prev, status: 'loaded' }));
     }

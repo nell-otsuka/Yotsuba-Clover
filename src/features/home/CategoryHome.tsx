@@ -134,7 +134,6 @@ export function CategoryHome({
         onNext={handleNextHero}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
-        onDownload={onDownload}
         onOpenReleases={onOpenReleases}
       />
 
