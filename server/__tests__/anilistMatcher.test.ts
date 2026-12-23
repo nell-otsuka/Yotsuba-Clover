@@ -95,4 +95,21 @@ describe('pickAniListMatch', () => {
       normalizeTitle('mahou shoujo madoka magica'),
     );
   });
+
+  it('never auto-matches Season 0 Specials to Season 1 TV', () => {
+    expect(pickAniListMatch({ ...series, season: 0 }, [madokaTv]).sure).toBe(false);
+  });
+
+  it('rejects punctuation-only titles that normalize to empty strings', () => {
+    expect(
+      pickAniListMatch({ title: '!!!', originalTitle: '...', year: 2011, isMovie: false, season: 1 }, [madokaTv]),
+    ).toEqual({ media: null, sure: false });
+  });
+
+  it('accepts OVA and SPECIAL as valid series formats', () => {
+    const ova: AniListMedia = { ...madokaTv, id: 500, format: 'OVA', year: 2012 };
+    const special: AniListMedia = { ...madokaTv, id: 501, format: 'SPECIAL', year: 2013 };
+    expect(pickAniListMatch({ ...series, year: 2012 }, [ova]).sure).toBe(true);
+    expect(pickAniListMatch({ ...series, year: 2013 }, [special]).sure).toBe(true);
+  });
 });

@@ -15,12 +15,22 @@ export interface AniListEntryState {
   entry: AniListEntry | null;
 }
 
+export class AniListApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+    this.name = 'AniListApiError';
+  }
+}
+
 export interface AniListScrobbleResult {
   mediaId: number;
   title: string;
   /** The entry as it is on AniList after this call. */
   progress: number;
-  status: AniListStatus;
+  status: AniListStatus | null;
   /** False when the entry was already at or past this episode and was left untouched. */
   changed: boolean;
 }
@@ -69,13 +79,37 @@ export class AniListClient {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(15_000),
     });
-    const json = (await res.json()) as {
+    const rawText = await res.text();
+    let json: {
       data?: T;
-      errors?: { message?: string }[];
-    };
-    if (!res.ok || json.errors?.length) {
-      throw new Error(json.errors?.[0]?.message || `AniList API error (${res.status})`);
+      errors?: { message?: string; status?: number }[];
+    } | null = null;
+    try {
+      json = rawText
+        ? (JSON.parse(rawText) as {
+            data?: T;
+            errors?: { message?: string; status?: number }[];
+          })
+        : null;
+    } catch {
+      json = null;
+    }
+    if (!res.ok) {
+      throw new AniListApiError(
+        json?.errors?.[0]?.message || `AniList API error (${res.status})`,
+        res.status
+      );
+    }
+    if (!json) {
+      throw new Error('Invalid JSON response from AniList');
+    }
+    if (json.errors?.length) {
+      throw new AniListApiError(
+        json.errors[0]?.message || 'AniList API error',
+        json.errors[0]?.status
+      );
     }
     if (!json.data) throw new Error('Empty AniList response');
     return json.data;
@@ -90,7 +124,7 @@ export class AniListClient {
     const data = await this.gql<{ Page: { media: RawMedia[] } }>(
       token,
       `query ($search: String) {
-        Page(perPage: 8) {
+        Page(perPage: 20) {
           media(search: $search, type: ANIME, sort: SEARCH_MATCH) { ${MEDIA_FIELDS} }
         }
       }`,
@@ -138,7 +172,7 @@ export class AniListClient {
         mediaId,
         title,
         progress: entry?.progress ?? 0,
-        status: entry?.status ?? 'PLANNING',
+        status: entry?.status ?? null,
         changed: false,
       };
     }

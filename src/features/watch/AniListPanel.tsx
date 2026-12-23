@@ -90,7 +90,11 @@ export function AniListPanel({
                   onBack={() => setSearching(false)}
                 />
               ) : error ? (
-                <p className="text-zinc-300">AniList did not answer. Nothing is synced for now.</p>
+                <p className="text-zinc-300">
+                  {error.toLowerCase().includes('expired')
+                    ? error
+                    : 'AniList did not answer. Nothing is synced for now.'}
+                </p>
               ) : match?.state === 'ignored' ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-300">Not synced for this title</span>
