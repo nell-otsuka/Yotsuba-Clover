@@ -145,4 +145,95 @@ describe('release names', () => {
     expect(hasMismatchedSeriesYear('The Twilight Zone S01E20 2019 Future Story 1080p', twilight1959)).toBe(false);
     expect(hasMismatchedSeriesYear('The Twilight Zone S01 1080p BluRay 2024 Remaster', twilight1959)).toBe(false);
   });
+
+  it('does not reject titles containing extra-like words while still rejecting actual extras', () => {
+    const theMenu = createInfo({
+      source: 'radarr',
+      title: 'The Menu',
+      year: 2022,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title: 'The Menu', season: null }],
+      episodes: [],
+    });
+    expect(
+      readRelease(
+        { title: 'The.Menu.2022.1080p.BluRay.x264-GRP', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+        { parsedMovieInfo: { movieTitles: ['The Menu'], year: 2022 } },
+        theMenu
+      )
+    ).not.toBeNull();
+    expect(
+      readRelease(
+        { title: 'The.Menu.2022.Trailer.1080p.WEB-DL', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+        { parsedMovieInfo: { movieTitles: ['The Menu'], year: 2022 } },
+        theMenu
+      )
+    ).toBeNull();
+    expect(
+      readRelease(
+        { title: 'The.Menu.2022.Menu.1080p.BluRay', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+        { parsedMovieInfo: { movieTitles: ['The Menu'], year: 2022 } },
+        theMenu
+      )
+    ).toBeNull();
+
+    const trailerPark = createInfo({
+      arrId: 1,
+      title: 'Trailer Park Boys',
+      year: 2001,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title: 'Trailer Park Boys', season: null }],
+      episodes: createEpisodes([6]),
+    });
+    expect(
+      readRelease(
+        { title: 'Trailer.Park.Boys.S01.1080p.NF.WEB-DL', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+        createParsed({ series: 'own', episodes: [[1, 1], [1, 2]], fullSeason: true, seriesTitle: 'Trailer Park Boys' }),
+        trailerPark
+      )
+    ).not.toBeNull();
+    expect(
+      readRelease(
+        { title: 'Trailer.Park.Boys.S01.Trailer.1080p.WEB-DL', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+        createParsed({ series: 'own', episodes: [[1, 1]], seriesTitle: 'Trailer Park Boys' }),
+        trailerPark
+      )
+    ).toBeNull();
+
+    const lioness = createInfo({
+      arrId: 1,
+      title: 'Special Ops: Lioness',
+      year: 2023,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title: 'Special Ops: Lioness', season: null }],
+      episodes: createEpisodes([8]),
+    });
+    expect(
+      readRelease(
+        { title: 'Special.Ops.Lioness.S01E01.1080p.WEB-DL', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+        createParsed({ series: 'own', episodes: [[1, 1]], seriesTitle: 'Special Ops: Lioness' }),
+        lioness
+      )
+    ).not.toBeNull();
+
+    const vampire = createInfo({
+      arrId: 1,
+      title: 'Interview with the Vampire',
+      year: 2022,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title: 'Interview with the Vampire', season: null }],
+      episodes: createEpisodes([7]),
+    });
+    expect(
+      readRelease(
+        { title: 'Interview.with.the.Vampire.2022.S01E01.1080p.WEB-DL', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+        createParsed({ series: 'own', episodes: [[1, 1]], seriesTitle: 'Interview with the Vampire' }),
+        vampire
+      )
+    ).not.toBeNull();
+  });
 });

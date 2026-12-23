@@ -99,4 +99,119 @@ describe('matchFiles', () => {
     );
     expect(files).toEqual([]);
   });
+
+  it('keeps videos whose titles contain extra-like words while filtering real extras', async () => {
+    const info = createInfo({
+      source: 'radarr',
+      title: 'The Menu',
+      year: 2022,
+      names: [{ title: 'The Menu', season: null }],
+      episodes: [],
+    });
+    const { files } = await matchFiles(
+      [
+        file(0, 'The.Menu.2022.1080p/The.Menu.2022.1080p.mkv', 900 * MB),
+        file(1, 'The.Menu.2022.1080p/The.Menu.2022.Trailer.mkv', 50 * MB),
+        file(2, 'The.Menu.2022.1080p/Extras/The.Menu.2022.Interview.mkv', 100 * MB),
+      ],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(files.map((f) => f.index)).toEqual([0]);
+  });
+
+  it('verifies single-file movie title/year and accepts short films above 25 MB', async () => {
+    const info = createInfo({
+      source: 'radarr',
+      title: 'Alien',
+      year: 1979,
+      names: [{ title: 'Alien', season: null }],
+      episodes: [],
+    });
+    const wrongYear = await matchFiles(
+      [file(0, 'A/Alien.2024.1080p.mkv', 900 * MB)],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(wrongYear.files).toEqual([]);
+    expect(wrongYear.contains).toBe('a different movie');
+
+    const wrongTitle = await matchFiles(
+      [file(0, 'A/Predator.1987.1080p.mkv', 900 * MB)],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(wrongTitle.files).toEqual([]);
+
+    const shortInfo = createInfo({
+      source: 'radarr',
+      title: 'Short Film',
+      year: 2024,
+      names: [{ title: 'Short Film', season: null }],
+      episodes: [],
+    });
+    const shortFilm = await matchFiles(
+      [file(0, 'Short.Film.2024.1080p.mkv', 60 * MB)],
+      { info: shortInfo, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(shortFilm.files.map((f) => f.index)).toEqual([0]);
+
+    const discStream = await matchFiles(
+      [file(0, 'BDMV/STREAM/00001.m2ts', 2000 * MB)],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(discStream.files.map((f) => f.index)).toEqual([0]);
+  });
+
+  it('does not let a smaller per-episode multi-episode file overwrite a larger single-episode file', async () => {
+    const info = createInfo();
+    const parseMulti = {
+      parse: async (_src: string, name: string) => {
+        if (name.includes('E01E02')) {
+          return {
+            series: { id: 7 },
+            episodes: [
+              { id: 1001, seasonNumber: 1, episodeNumber: 1 },
+              { id: 1002, seasonNumber: 1, episodeNumber: 2 },
+            ],
+          };
+        }
+        if (name.includes('E01')) {
+          return { series: { id: 7 }, episodes: [{ id: 1001, seasonNumber: 1, episodeNumber: 1 }] };
+        }
+        return { series: { id: 7 }, episodes: [{ id: 1002, seasonNumber: 1, episodeNumber: 2 }] };
+      },
+    } as unknown as ArrTitles;
+
+    const { files } = await matchFiles(
+      [
+        file(0, 'R/Monogatari.S01E01.mkv', 250 * MB),
+        file(1, 'R/Monogatari.S01E02.mkv', 900 * MB),
+        file(2, 'R/Monogatari.S01E01E02.mkv', 700 * MB),
+      ],
+      { info, season: 1, episodeIds: new Set([1001, 1002]), release: createRelease() },
+      parseMulti
+    );
+    expect(files.map((f) => f.index).sort()).toEqual([1, 2]);
+  });
+
+  it('avoids short-stem subtitle false matches across episodes and folders', async () => {
+    const info = createInfo();
+    const { files, subtitleIndexes } = await matchFiles(
+      [
+        file(0, 'R/S01/01.mkv', 300 * MB),
+        file(1, 'R/S01/01.en.srt', 1),
+        file(2, 'R/S01/010.srt', 1),
+        file(3, 'R/S01/S02E01.srt', 1),
+        file(4, 'R/S02/01.srt', 1),
+        file(5, 'R/S01/Subs/01/English.srt', 1),
+      ],
+      { info, season: 1, episodeIds: new Set([1001]), release: createRelease() },
+      titles
+    );
+    expect(files.map((f) => f.index)).toEqual([0]);
+    expect(subtitleIndexes).toEqual([1, 5]);
+  });
 });

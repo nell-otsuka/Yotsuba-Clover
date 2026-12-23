@@ -100,7 +100,7 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
     r.episodes === null ? 1 : 0,
     r.problems.includes('fewSeeders') ? 0 : 1,
     r.seeders,
-    { 'Blu-ray': 3, Web: 2, TV: 1, DVD: 0 }[r.source ?? 'TV'],
+    r.source ? { 'Blu-ray': 4, Web: 3, TV: 2, DVD: 1 }[r.source] : 0,
     r.confirmed ? 1 : 0,
     r.resolution ?? 0,
   ];
