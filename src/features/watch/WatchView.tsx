@@ -782,11 +782,11 @@ export function WatchView({
     const visible = playbackInfo.subtitleTracks.filter((t) => !t.hidden);
     if (visible.length === 0) return [];
     return [
+      { id: 'off', label: 'Off' },
       ...visible.map((t) => ({
         id: String(t.index),
         label: t.label,
       })),
-      { id: 'off', label: 'Off' },
     ];
   }, [playbackInfo]);
 
