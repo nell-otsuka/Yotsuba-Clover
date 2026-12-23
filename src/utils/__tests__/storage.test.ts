@@ -25,6 +25,13 @@ describe('computeStorageBreakdown', () => {
     const empty = computeStorageBreakdown(0, 0, 10);
     expect(empty.usedPct).toBe(0);
     expect(empty.mediaWidthPct).toBe(0);
+    expect(empty.usedGB).toBe(0);
+    expect(empty.otherGB).toBe(0);
+
+    const negative = computeStorageBreakdown(-10, 5, 10);
+    expect(negative.usedPct).toBe(0);
+    expect(negative.mediaWidthPct).toBe(0);
+    expect(negative.otherWidthPct).toBe(0);
   });
 
   it('keeps a visible sliver when media usage is very small on a large disk', () => {

@@ -125,7 +125,7 @@ function classifyView(view: JellyfinViewDto): {
   return null;
 }
 
-function mapJellyfinItem(
+export function mapJellyfinItem(
   item: JellyfinItemDto,
   category: CategoryTab,
   defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv',
@@ -199,13 +199,13 @@ function mapJellyfinItem(
     rating: Number((item.CommunityRating || 0).toFixed(1)),
     poster,
     backdrop,
-    overview: item.Overview || 'No synopsis available yet.',
-    genres: item.Genres && item.Genres.length > 0 ? item.Genres : ['General'],
+    overview: item.Overview || '',
+    genres: item.Genres || [],
     runtimeMin,
     episodesCount: item.Type === 'Series' ? item.RecursiveItemCount || undefined : undefined,
     seasonsCount: item.Type === 'Series' ? item.ChildCount || 1 : undefined,
     releaseStatus: resolveReleaseStatus(item.Status, releaseDate, mediaType),
-    studio: studios[0] || 'Unknown Studio',
+    studio: studios[0] || '',
     studios: studios.length > 0 ? studios : undefined,
     libraryStatus: 'ready' as const,
     inWatchlist: true,
@@ -754,7 +754,7 @@ export function createLibraryRoutes({
       poster: body.poster || '',
       backdrop: body.backdrop || body.poster || '',
       overview: body.overview || '',
-      genres: Array.isArray(body.genres) ? body.genres : ['General'],
+      genres: Array.isArray(body.genres) ? body.genres : [],
       runtimeMin: Number(body.runtimeMin || 0),
       runtimeVerified: Number(body.runtimeMin || 0) > 0,
       episodesCount: body.episodesCount,
@@ -764,7 +764,7 @@ export function createLibraryRoutes({
         releaseDate,
         isMovie ? 'movie' : 'tv'
       ),
-      studio: body.studio || 'Unknown',
+      studio: body.studio || '',
       studios: Array.isArray(body.studios) ? body.studios : undefined,
     });
     res.status(201).json({ item: mapCatalogEntry(saved, artwork) });
