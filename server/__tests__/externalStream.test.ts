@@ -7,7 +7,12 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
-import { createPlaybackRoutes } from '../routes/playbackRoutes.js';
+import {
+  createPlaybackRoutes,
+  hasUnsafeRawPath,
+  isSafeHlsSubPath,
+  subtitleTrackRank,
+} from '../routes/playbackRoutes.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { SessionStore } from '../store/sessionStore.js';
@@ -135,13 +140,190 @@ describe('StreamTicketStore', () => {
     vi.useRealTimers();
   });
 
-  it('expires links after 12 hours', () => {
+  it('expires links after 12 hours and prunes expired tickets on get()', () => {
     vi.useFakeTimers();
-    const store = new StreamTicketStore();
+    const store = new StreamTicketStore({ maxTickets: 2, maxTicketsPerSession: 2 });
     const id = store.create({ sessionId: 's', itemId: 'i', mediaSourceId: 'm' });
     vi.advanceTimersByTime(12 * 60 * 60 * 1000 - 1);
     expect(store.get(id)).toMatchObject({ itemId: 'i' });
     vi.advanceTimersByTime(1);
     expect(store.get(id)).toBeNull();
+  });
+
+  it('enforces per-session and global ticket caps', () => {
+    const store = new StreamTicketStore({ maxTickets: 3, maxTicketsPerSession: 2 });
+    const s1a = store.create({ sessionId: 's1', itemId: 'a', mediaSourceId: 'm' });
+    const s1b = store.create({ sessionId: 's1', itemId: 'b', mediaSourceId: 'm' });
+    const s1c = store.create({ sessionId: 's1', itemId: 'c', mediaSourceId: 'm' });
+    // Per-session cap evicted oldest ticket for s1
+    expect(store.get(s1a)).toBeNull();
+    expect(store.get(s1b)).toMatchObject({ itemId: 'b' });
+    expect(store.get(s1c)).toMatchObject({ itemId: 'c' });
+
+    const s2a = store.create({ sessionId: 's2', itemId: 'd', mediaSourceId: 'm' });
+    const s2b = store.create({ sessionId: 's2', itemId: 'e', mediaSourceId: 'm' });
+    // Global cap of 3 evicted oldest tickets across sessions
+    expect(store.get(s1b)).toBeNull();
+    expect(store.get(s1c)).toMatchObject({ itemId: 'c' });
+    expect(store.get(s2a)).toMatchObject({ itemId: 'd' });
+    expect(store.get(s2b)).toMatchObject({ itemId: 'e' });
+  });
+});
+
+describe('playbackRoutes helpers and hardening', () => {
+  it('validates HLS sub-paths strictly against traversal and backslashes', () => {
+    expect(isSafeHlsSubPath('master.m3u8')).toBe(true);
+    expect(isSafeHlsSubPath('hls1/main/0.mp4')).toBe(true);
+    expect(isSafeHlsSubPath('../secret')).toBe(false);
+    expect(isSafeHlsSubPath('hls1/../../secret')).toBe(false);
+    expect(isSafeHlsSubPath('%2e%2e/secret')).toBe(false);
+    expect(isSafeHlsSubPath('hls1\\main\\0.mp4')).toBe(false);
+    expect(isSafeHlsSubPath('/leading/slash.m3u8')).toBe(false);
+    expect(isSafeHlsSubPath('bad//segment.mp4')).toBe(false);
+    expect(isSafeHlsSubPath('bad%ZZpath')).toBe(false);
+
+    expect(hasUnsafeRawPath('/api/playback/proxy/hls/v1/master.m3u8?a=1')).toBe(false);
+    expect(hasUnsafeRawPath('/api/playback/proxy/hls/v1/%2e%2e/secret')).toBe(true);
+    expect(hasUnsafeRawPath('/api/playback/proxy/hls/v1/a%5cb')).toBe(true);
+    expect(hasUnsafeRawPath('/api/playback/proxy/hls/v1/../x')).toBe(true);
+  });
+
+  it('ranks English full dialogue ahead of SDH, signs/songs, and other languages', () => {
+    const tracks = [
+      { language: 'spa', label: 'Spanish', codec: 'ass', isSignsOrForced: false },
+      { language: 'eng', label: 'English · Signs & Songs', codec: 'ass', isSignsOrForced: true },
+      { language: 'eng', label: 'English · SDH', codec: 'ass', isSignsOrForced: false },
+      { language: 'eng', label: 'English', codec: 'srt', isSignsOrForced: false },
+      { language: 'eng', label: 'English', codec: 'ass', isSignsOrForced: false },
+    ];
+    const sorted = [...tracks].sort((a, b) => subtitleTrackRank(a) - subtitleTrackRank(b));
+    expect(sorted.map((t) => `${t.language}:${t.label}:${t.codec}`)).toEqual([
+      'eng:English:ass',
+      'eng:English:srt',
+      'eng:English · SDH:ass',
+      'eng:English · Signs & Songs:ass',
+      'spa:Spanish:ass',
+    ]);
+  });
+
+  it('only accepts GET for HLS proxy and rejects encoded traversal', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-hls-'));
+    const sessions = new SessionStore(dir);
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    const app = express();
+    app.use(cookieParser());
+    app.use(express.json());
+    const recorded: { method: string; url: string }[] = [];
+    const upstream = await listen((req, res) => {
+      recorded.push({ method: req.method || 'GET', url: req.url || '' });
+      if ((req.url || '').includes('/Videos/ActiveEncodings')) {
+        res.writeHead(204).end();
+        return;
+      }
+      if ((req.url || '').includes('/Sessions/Playing/Stopped')) {
+        res.writeHead(204).end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      res.end('#EXTM3U\n');
+    });
+    const jellyfin = {
+      getBaseUrl: () => upstream.url,
+      authHeader: () => 'MediaBrowser Token="t"',
+      getItem: async () => ({
+        Id: 'v1',
+        Name: 'Silent Video',
+        MediaSources: [
+          {
+            Id: 'm1',
+            Container: 'mp4',
+            MediaStreams: [
+              { Index: 0, Type: 'Video', Codec: 'h264', BitDepth: 8 },
+              { Index: 1, Type: 'Subtitle', Language: 'eng', Codec: 'ass', Title: 'Full' },
+            ],
+          },
+        ],
+      }),
+      getSeriesEpisodes: async () => [],
+    } as unknown as JellyfinClient;
+    app.use(
+      '/api/playback',
+      createPlaybackRoutes({
+        jellyfin,
+        sessions,
+        requireAuth: createAuthMiddleware(sessions, profiles).requireAuth,
+      })
+    );
+    const yotsuba = await listen(app);
+    const cookie = `${SESSION_COOKIE}=${
+      sessions.create({ userId: 'u', username: 'u', isAdmin: false, jellyfinToken: 't' }).sessionId
+    }`;
+
+    try {
+      // Info omits audioStreamIndex when 0 audio tracks and drops assUrl
+      const infoRes = await fetch(`${yotsuba.url}/api/playback/v1/info`, {
+        headers: { Cookie: cookie },
+      });
+      const info = (await infoRes.json()) as {
+        hlsBaseUrl: string;
+        subtitleTracks: Record<string, unknown>[];
+      };
+      expect(info.hlsBaseUrl).not.toContain('audioStreamIndex');
+      expect('assUrl' in info.subtitleTracks[0]).toBe(false);
+
+      // Non-GET rejected
+      const postRes = await fetch(`${yotsuba.url}/api/playback/proxy/hls/v1/master.m3u8`, {
+        method: 'POST',
+        headers: { Cookie: cookie },
+      });
+      expect(postRes.status).toBe(404);
+
+      // Encoded traversal and backslashes rejected (sent raw so fetch does not pre-normalize)
+      const rawStatus = (rawPath: string) =>
+        new Promise<number>((resolve, reject) => {
+          const url = new URL(yotsuba.url);
+          const req = http.request(
+            {
+              hostname: url.hostname,
+              port: url.port,
+              path: rawPath,
+              method: 'GET',
+              headers: { Cookie: cookie },
+            },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode || 0);
+            }
+          );
+          req.on('error', reject);
+          req.end();
+        });
+      expect(await rawStatus('/api/playback/proxy/hls/v1/%2e%2e/secret')).toBe(400);
+      expect(await rawStatus('/api/playback/proxy/hls/v1/hls1%5cmain%5c0.mp4')).toBe(400);
+
+      // master.m3u8 creates unique PlaySessionId including audio index/codec/nonce
+      await fetch(
+        `${yotsuba.url}/api/playback/proxy/hls/v1/master.m3u8?audioStreamIndex=2&allowHevc=1`,
+        { headers: { Cookie: cookie } }
+      );
+      const firstHls = recorded.find((r) => r.url.includes('/Videos/v1/master.m3u8'));
+      expect(firstHls?.url).toMatch(/PlaySessionId=yotsuba-[0-9a-f]+-v1-a2-hevc_aac-[0-9a-f]{12}/);
+
+      // Stopping playback calls Jellyfin DELETE /Videos/ActiveEncodings for that transcode
+      await fetch(`${yotsuba.url}/api/playback/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ itemId: 'v1', positionSec: 10, stopped: true }),
+      });
+      expect(
+        recorded.some((r) => r.method === 'DELETE' && r.url.includes('/Videos/ActiveEncodings'))
+      ).toBe(true);
+    } finally {
+      for (const s of [upstream.server, yotsuba.server]) {
+        s.closeAllConnections();
+        await new Promise((resolve) => s.close(resolve));
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

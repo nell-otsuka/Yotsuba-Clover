@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Loader2, Lock, Play } from 'lucide-react';
+import { AlertCircle, Loader2, Lock, Play, RotateCcw } from 'lucide-react';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -21,6 +21,8 @@ const CONTROLS_CLEARANCE_PX = 80;
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
   loadingStream: boolean;
+  streamError?: string | null;
+  onRetryStream?: () => void;
   fallbackImage: string;
   isPlaying: boolean;
   controlsVisible: boolean;
@@ -58,6 +60,8 @@ interface VideoViewportProps {
 export function VideoViewport({
   playbackInfo,
   loadingStream,
+  streamError = null,
+  onRetryStream,
   fallbackImage,
   isPlaying,
   controlsVisible,
@@ -448,21 +452,47 @@ export function VideoViewport({
             theaterMode || isFullscreen ? 'object-contain' : 'object-cover'
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />
-        <button
-          onClick={handleSurfaceClick}
-          onDoubleClick={handleSurfaceDoubleClick}
-          aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
-          title={!isPlaying && playLock ? playLock : undefined}
-          className="absolute inset-0 flex items-center justify-center"
-        >
-          {loadingStream ? (
-            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
-              <Loader2 className="h-6 w-6 animate-spin" />
+        {streamError && !loadingStream ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="absolute inset-0 flex items-center justify-center p-6"
+          >
+            <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 text-center shadow-2xl backdrop-blur-md">
+              <AlertCircle className="h-7 w-7 text-rose-400" />
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-semibold text-white">Unable to load video</p>
+                <p className="text-xs text-zinc-300">{streamError}</p>
+              </div>
+              {onRetryStream && (
+                <button
+                  type="button"
+                  onClick={onRetryStream}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              )}
             </div>
-          ) : !isPlaying ? (
-            <BigPlayIcon playLock={playLock} />
-          ) : null}
-        </button>
+          </div>
+        ) : (
+          <button
+            onClick={handleSurfaceClick}
+            onDoubleClick={handleSurfaceDoubleClick}
+            aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
+            title={!isPlaying && playLock ? playLock : undefined}
+            className="absolute inset-0 flex items-center justify-center"
+          >
+            {loadingStream ? (
+              <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : !isPlaying ? (
+              <BigPlayIcon playLock={playLock} />
+            ) : null}
+          </button>
+        )}
       </>
     );
   }

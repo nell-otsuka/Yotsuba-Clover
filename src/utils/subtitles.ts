@@ -85,18 +85,23 @@ const HONORIFICS = [
 /** A Japanese honorific joined to a word with a hyphen, not followed by more letters. */
 const HONORIFIC_SUFFIX = new RegExp(`(?<=\\p{L})-(?:${HONORIFICS})(?!\\p{L})`, 'giu');
 
+/** WebVTT cue tags: c, i, b, u, ruby, rt, v, lang, and cue timestamps. */
+const VTT_TAG_RE =
+  /<\/?(?:c|i|b|u|ruby|rt|v|lang)(?:[.\s][^>]*)?>|<\d{1,2}(?::\d{2}){1,2}[.,]\d{1,3}>/gi;
+
 /**
  * Cleans WebVTT / ASS-converted subtitle cue text for display:
  * 1. Handles honorific markers for fansub tools (`{**-kun}`): kept as `-kun`, or dropped.
  * 2. Strips all remaining `{...}` ASS override tags and inline comments.
- * 3. Strips HTML formatting tags and converts ASS `\N`, `\n`, and `\h` escapes.
+ * 3. Strips WebVTT formatting/voice/lang/timestamp tags (preserving literal text like `<3`)
+ *    and converts ASS `\N`, `\n`, and `\h` escapes.
  * 4. Removes honorifics written into the text when they are turned off.
  */
 export function cleanCueText(raw: string, keepHonorifics = true): string {
   const text = raw
     .replace(/\{\*\*\s*(-[a-z0-9-]+)\s*\}/gi, keepHonorifics ? '$1' : '')
     .replace(/\{[^}]*\}/g, '')
-    .replace(/<[^>]+>/g, '')
+    .replace(VTT_TAG_RE, '')
     .replace(/\\h/g, ' ')
     .replace(/\\N/gi, '\n')
     .replace(/[ \t]+\n/g, '\n')

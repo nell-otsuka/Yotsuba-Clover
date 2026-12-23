@@ -20,11 +20,18 @@ describe('cleanCueText', () => {
     expect(cleanCueText('{\\i1}Whispering{\\i0}')).toBe('Whispering');
   });
 
-  it('strips HTML tags and converts ASS line breaks and hard spaces', () => {
+  it('strips WebVTT formatting, voice, lang, ruby, and timestamp tags while preserving literal angle brackets', () => {
     expect(cleanCueText('<i>First line</i>\\N<b>Second\\hline</b>')).toBe(
       'First line\nSecond line'
     );
     expect(cleanCueText('Line one \\n Line two')).toBe('Line one\nLine two');
+    expect(cleanCueText('<c.yellow><v Alice>Hello</v></c> <lang ja>world</lang>')).toBe(
+      'Hello world'
+    );
+    expect(cleanCueText('<ruby>漢<rt>かん</rt></ruby> <00:01:02.345><u>now</u>')).toBe('漢かん now');
+    expect(cleanCueText('I <3 anime')).toBe('I <3 anime');
+    expect(cleanCueText('I <3 you > everyone')).toBe('I <3 you > everyone');
+    expect(cleanCueText('<cat> and <cool> stay intact')).toBe('<cat> and <cool> stay intact');
   });
 
   it('handles combined honorifics, ASS tags, and formatting together', () => {

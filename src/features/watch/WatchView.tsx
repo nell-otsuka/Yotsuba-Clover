@@ -130,6 +130,8 @@ export function WatchView({
   } | null>(null);
   const playbackInfo = loaded?.info ?? null;
   const [loadingStream, setLoadingStream] = useState(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const [streamRetryNonce, setStreamRetryNonce] = useState(0);
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState<number>(0);
   const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
@@ -161,6 +163,7 @@ export function WatchView({
   const hideControlsTimerRef = useRef<number | null>(null);
   const segmentWakeTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
+  const resumeClearedRef = useRef(false);
   const skipRangesRef = useRef<SkipRanges>({});
   const prevActiveSegmentRef = useRef<SkipKind | null>(null);
   const [lastSkip, setLastSkip] = useState<{
@@ -201,28 +204,37 @@ export function WatchView({
 
   const currentEpisode = useMemo(
     () =>
-      item.episodes?.find((e) => (e.season || 1) === playingSeason && e.number === epNum) ||
-      item.episodes?.[0],
-    [item.episodes, playingSeason, epNum]
+      hasEpisodes
+        ? item.episodes?.find((e) => (e.season || 1) === playingSeason && e.number === epNum)
+        : undefined,
+    [hasEpisodes, item.episodes, playingSeason, epNum]
   );
 
   const playableJellyfinId = useMemo(
-    () => resolvePlayableJellyfinId(item, currentEpisode?.number, playingSeason),
-    [item, currentEpisode?.number, playingSeason]
+    () => resolvePlayableJellyfinId(item, hasEpisodes ? epNum : undefined, playingSeason),
+    [item, hasEpisodes, epNum, playingSeason]
   );
 
   // Load real Jellyfin stream metadata + audio/subtitle tracks
   useEffect(() => {
     skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
+    resumeClearedRef.current = false;
     prevActiveSegmentRef.current = null;
     setLastSkip(null);
     // A seek in the last episode must not be replayed onto this one, and saved there
     setSeekRequest(null);
     setLiveDurationSec(null);
     setBufferedPct(0);
+    setStreamError(null);
 
     if (!playableJellyfinId) {
       setLoaded(null);
+      setLoadingStream(false);
+      setStreamError(
+        hasEpisodes
+          ? 'This episode is not available to stream yet.'
+          : 'This title is not available to stream yet.'
+      );
       return;
     }
 
@@ -233,14 +245,22 @@ export function WatchView({
       .then((info) => {
         if (cancelled) return;
         setLoaded({ id: playableJellyfinId, info });
+        setStreamError(null);
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
         setSelectedAudioIdx(pickPreferredAudioIndex(info.audioTracks, item.category === 'anime'));
         setSelectedSubIdx(
           pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
         );
       })
-      .catch(() => {
-        if (!cancelled) setLoaded(null);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoaded(null);
+          setStreamError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Could not load the stream from the server.'
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingStream(false);
@@ -249,14 +269,27 @@ export function WatchView({
     return () => {
       cancelled = true;
     };
-  }, [playableJellyfinId, currentUser.preferredSubs, item.category, subtitlesVersion]);
+  }, [
+    playableJellyfinId,
+    hasEpisodes,
+    currentUser.preferredSubs,
+    item.category,
+    subtitlesVersion,
+    streamRetryNonce,
+  ]);
 
+  const chosenInfo = loaded?.id === playableJellyfinId ? loaded.info : null;
   const durationSec =
-    liveDurationSec || (currentEpisode?.durationMin || item.runtimeMin || 24) * 60;
-  const startSec = playbackInfo
-    ? playbackInfo.resumeSec
+    liveDurationSec ?? (currentEpisode?.durationMin || item.runtimeMin || 0) * 60;
+  const startSec = chosenInfo
+    ? chosenInfo.resumeSec
     : item.resumeMinutes && (!hasEpisodes || epNum === item.resumeEpisode)
-      ? Math.min(durationSec - 30, item.resumeMinutes * 60)
+      ? Math.max(
+          0,
+          durationSec > 0
+            ? Math.min(durationSec - 30, item.resumeMinutes * 60)
+            : item.resumeMinutes * 60
+        )
       : 0;
 
   const triggerSeek = useCallback((sec: number, save = true) => {
@@ -279,7 +312,7 @@ export function WatchView({
     currentUser,
     durationSec,
     initialTimeSec: startSec,
-    isLiveVideo: Boolean(playbackInfo),
+    episodeKey: hasEpisodes ? `${item.id}:${playingSeason}:${epNum}` : item.id,
     syncRate: inWatchParty ? syncRate : null,
     playerRef,
     // Arrow keys seek like the 10 second buttons, so a watch party follows them
@@ -349,6 +382,7 @@ export function WatchView({
       isScrubbing: () => scrubbingRef.current,
       onCommand: (command) => {
         if (command.seek !== undefined && !scrubbingRef.current) {
+          resumeClearedRef.current = true;
           markManualSeek(skipStateRef.current, skipRangesRef.current, command.seek);
           setCurrentTimeRef.current(command.seek);
           triggerSeekRef.current(command.seek);
@@ -475,12 +509,11 @@ export function WatchView({
   );
 
   // Openings and endings only count for the episode that is chosen, not the one still playing before it
-  const chosenInfo = loaded?.id === playableJellyfinId ? loaded.info : null;
   const introStart = chosenInfo?.intro?.startSec;
   const introEnd = chosenInfo?.intro?.endSec;
   const outroStart = chosenInfo?.outro?.startSec;
   const outroEnd = chosenInfo?.outro?.endSec;
-  const outroEndsVideo = outroEnd !== undefined && outroEnd >= durationSec - 6;
+  const outroEndsVideo = durationSec > 0 && outroEnd !== undefined && outroEnd >= durationSec - 6;
 
   const skipRanges = useMemo(
     () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
@@ -528,6 +561,7 @@ export function WatchView({
         scrubbingRef.current = true;
         setIsScrubbing(true);
       }
+      resumeClearedRef.current = true;
       markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
@@ -537,12 +571,15 @@ export function WatchView({
   );
 
   const handleSeek = useCallback(
-    (sec: number) => {
+    (sec: number, isAutoSkip = false) => {
       if (scrubbingRef.current) {
         scrubbingRef.current = false;
         setIsScrubbing(false);
       }
-      markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
+      if (!isAutoSkip) {
+        resumeClearedRef.current = true;
+        markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
+      }
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
       triggerSeek(sec, true);
@@ -615,7 +652,7 @@ export function WatchView({
       if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
         selectEpisode(nextEpObj.number, nextEpObj.season || 1);
       } else {
-        handleSeek(skipTargetSec(range, durationSec));
+        handleSeek(skipTargetSec(range, durationSec), automatic);
         if (automatic) setLastSkip({ kind, startSec: range.startSec });
       }
     },
@@ -632,8 +669,14 @@ export function WatchView({
   }, [activeSegment, player.isPlaying, wakeControlsForSegment]);
 
   // Auto-skip openings and endings only on natural forward playback entry (solo playback)
-  const waitingForResume = (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && player.currentTime < 1;
   useEffect(() => {
+    if (chosenInfo && player.currentTime >= 1) {
+      resumeClearedRef.current = true;
+    }
+    const waitingForResume =
+      !resumeClearedRef.current &&
+      (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC &&
+      player.currentTime < 1;
     const kind = evaluateAutoSkip(skipStateRef.current, {
       enabled: player.autoSkipSegments,
       isPlaying: player.isPlaying,
@@ -643,6 +686,7 @@ export function WatchView({
       ranges: skipRanges,
       currentTime: player.currentTime,
       durationSec,
+      playbackRate: player.playbackRate,
       nowMs: Date.now(),
     });
     if (kind) {
@@ -652,10 +696,10 @@ export function WatchView({
   }, [
     player.autoSkipSegments,
     player.isPlaying,
+    player.playbackRate,
     inWatchParty,
     loadingStream,
     chosenInfo,
-    waitingForResume,
     skipRanges,
     player.currentTime,
     durationSec,
@@ -804,17 +848,12 @@ export function WatchView({
     return playbackInfo.subtitleTracks.find((t) => t.index === selectedSubIdx) || null;
   }, [playbackInfo, selectedSubIdx]);
 
-  const activeSubId = playbackInfo
-    ? selectedSubIdx === null
-      ? 'off'
-      : String(selectedSubIdx)
-    : player.subTrack;
+  const activeSubId = selectedSubIdx === null ? 'off' : String(selectedSubIdx);
 
-  const activeAudioId = playbackInfo
-    ? selectedAudioIdx !== undefined
+  const activeAudioId =
+    selectedAudioIdx !== undefined
       ? String(selectedAudioIdx)
-      : String(playbackInfo.audioTracks[0]?.index ?? '')
-    : player.audioTrack;
+      : String(playbackInfo?.audioTracks[0]?.index ?? '');
 
   return (
     <div className="relative flex flex-col gap-5 pb-16">
@@ -975,6 +1014,8 @@ export function WatchView({
                   playbackInfo={playbackInfo}
                   saveProgress={(report) => onSaveProgress(item, report)}
                   loadingStream={loadingStream}
+                  streamError={streamError}
+                  onRetryStream={() => setStreamRetryNonce((n) => n + 1)}
                   fallbackImage={currentEpisode?.still || item.backdrop}
                   isPlaying={player.isPlaying}
                   controlsVisible={controlsVisible}
@@ -1036,7 +1077,7 @@ export function WatchView({
                 isPlaying={player.isPlaying}
                 currentTime={player.currentTime}
                 durationSec={durationSec}
-                bufferedPct={playbackInfo ? bufferedPct : undefined}
+                bufferedPct={bufferedPct}
                 introStart={introStart}
                 introEnd={introEnd}
                 outroStart={outroStart}
@@ -1073,27 +1114,26 @@ export function WatchView({
                 onSeekSec={handleSeek}
                 onScrubSec={handleScrub}
                 onSkipDelta={(d) =>
-                  handleSeek(Math.max(0, Math.min(durationSec, player.currentTime + d)))
+                  handleSeek(
+                    Math.max(
+                      0,
+                      durationSec > 0
+                        ? Math.min(durationSec, player.currentTime + d)
+                        : player.currentTime + d
+                    )
+                  )
                 }
                 onToggleMute={() => player.setMuted((m) => !m)}
                 onChangeVolume={player.setVolumeSafe}
                 onSelectSub={(id) => {
-                  if (playbackInfo) {
-                    setSelectedSubIdx(id === 'off' ? null : Number(id));
-                  } else {
-                    player.setSubTrack(id);
-                  }
+                  setSelectedSubIdx(id === 'off' ? null : Number(id));
                 }}
                 subtitleSize={currentUser.subtitleSize}
                 onSelectSubtitleSize={(subtitleSize) => onUpdateProfile({ subtitleSize })}
                 keepHonorifics={currentUser.subtitleHonorifics}
                 onToggleHonorifics={(subtitleHonorifics) => onUpdateProfile({ subtitleHonorifics })}
                 onSelectAudio={(id) => {
-                  if (playbackInfo) {
-                    setSelectedAudioIdx(Number(id));
-                  } else {
-                    player.setAudioTrack(id);
-                  }
+                  setSelectedAudioIdx(Number(id));
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
                 onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
