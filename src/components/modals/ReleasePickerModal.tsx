@@ -15,6 +15,8 @@ import { isMovieFormat } from '../../utils/format';
 import {
   describeMissingSpace,
   filterReleases,
+  formatInstalledBadge,
+  getInstalledSizeGB,
   holdsEpisode,
   NO_FILTERS,
 } from '../../utils/releases';
@@ -96,6 +98,11 @@ function ReleasePicker({
 
   // A season that is still airing is picked one aired episode at a time
   const group = seasons.find((s) => s.seasonNum === season);
+  const isReplacingTarget =
+    season === null
+      ? item.libraryStatus === 'ready'
+      : Boolean(group && group.downloadedCount > 0);
+  const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season, group) : null;
   const aired = group ? listAiredEpisodes(group, new Date().toISOString().slice(0, 10)) : null;
   const episodes = aired && aired.length > 0 ? aired : null;
   const episode = episodes
@@ -140,9 +147,14 @@ function ReleasePicker({
           >
             {item.title}
           </h2>
-          <p className="text-xs tabular-nums text-zinc-400">
-            {freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-zinc-400">
+            {isReplacingTarget && (
+              <span className="inline-flex items-center rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                {formatInstalledBadge(installedGB)}
+              </span>
+            )}
+            <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}</span>
+          </div>
         </div>
         {seasons.length > 1 && (
           <SelectMenu
@@ -150,7 +162,10 @@ function ReleasePicker({
             value={String(season)}
             options={seasons.map((s) => ({
               value: String(s.seasonNum),
-              label: `Season ${s.seasonNum}`,
+              label:
+                s.downloadedCount > 0
+                  ? `Season ${s.seasonNum} · Installed`
+                  : `Season ${s.seasonNum}`,
             }))}
             onChange={(value) => {
               setSeason(Number(value));
@@ -204,6 +219,7 @@ function ReleasePicker({
             season={season}
             needsSubtitles={needsSubtitles}
             isDownloading={runningIds.includes(bestId ?? '')}
+            isReplacing={isReplacingTarget}
             note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
             onPick={pick}
           />
@@ -237,6 +253,7 @@ function ReleasePicker({
                   season={season}
                   needsSubtitles={needsSubtitles}
                   isDownloading={runningIds.includes(release.id)}
+                  isReplacing={isReplacingTarget}
                   onPick={pick}
                 />
               </li>

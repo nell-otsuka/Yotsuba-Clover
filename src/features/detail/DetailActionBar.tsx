@@ -85,11 +85,7 @@ export function DetailActionBar({
             ) : (
               <Download className="h-3.5 w-3.5 text-zinc-400" />
             )}
-            {isReplacing
-              ? 'Replacing...'
-              : isMovieFormat(item.format)
-                ? 'Replace Release'
-                : 'Pick Release'}
+            {isReplacing ? 'Replacing...' : 'Pick Release'}
           </button>
         )}
 
@@ -184,7 +180,7 @@ export function DetailActionBar({
         className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
       >
         <Download className="h-4 w-4" />
-        Download
+        Pick Release
       </button>
       <button
         onClick={() => onToggleInCatalog(item)}
