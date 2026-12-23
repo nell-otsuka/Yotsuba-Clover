@@ -89,7 +89,7 @@ export function PlayerMenus({
           <PopoverPanel
             open={openMenu === 'sub'}
             direction="up"
-            className="absolute bottom-10 right-0 z-50 max-h-64 w-60 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            className="absolute bottom-10 right-0 z-50 flex max-h-72 w-60 origin-bottom-right flex-col rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
           >
             {subSettingsOpen ? (
               <SubtitleSettings
@@ -101,7 +101,7 @@ export function PlayerMenus({
               />
             ) : (
               <>
-                <div className="flex items-center justify-between pl-2.5">
+                <div className="flex shrink-0 items-center justify-between pb-1 pl-2.5">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                     Subtitles
                   </span>
@@ -115,24 +115,26 @@ export function PlayerMenus({
                     <Settings className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                {subOptions.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      onSelectSub(t.id);
-                      onToggleMenu(null);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                      subTrack === t.id
-                        ? 'bg-accent text-accent-fg'
-                        : 'text-zinc-200 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="truncate">{t.label}</span>
-                  </button>
-                ))}
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {subOptions.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        onSelectSub(t.id);
+                        onToggleMenu(null);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                        subTrack === t.id
+                          ? 'bg-accent text-accent-fg'
+                          : 'text-zinc-200 hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="truncate">{t.label}</span>
+                    </button>
+                  ))}
+                </div>
                 {onManageSubtitles && (
-                  <>
+                  <div className="shrink-0">
                     <div className="my-1.5 h-px bg-white/[0.08]" />
                     <button
                       onClick={() => {
@@ -144,7 +146,7 @@ export function PlayerMenus({
                       <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
                       Manage Subtitles
                     </button>
-                  </>
+                  </div>
                 )}
               </>
             )}
