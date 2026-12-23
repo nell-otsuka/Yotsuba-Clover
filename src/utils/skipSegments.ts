@@ -35,6 +35,7 @@ export interface EvaluateAutoSkipParams {
   ranges: SkipRanges;
   currentTime: number;
   durationSec: number;
+  playbackRate?: number;
   nowMs: number;
 }
 
@@ -153,6 +154,7 @@ export function evaluateAutoSkip(
     ranges,
     currentTime,
     durationSec,
+    playbackRate = 1,
     nowMs,
   } = params;
 
@@ -179,10 +181,11 @@ export function evaluateAutoSkip(
   const range = ranges[kind];
   if (!range) return null;
 
+  const maxStepSec = MAX_PLAYBACK_STEP_SEC * Math.max(1, playbackRate);
   const crossedNaturally =
     prevTime !== null &&
     currentTime >= prevTime &&
-    currentTime - prevTime <= MAX_PLAYBACK_STEP_SEC &&
+    currentTime - prevTime <= maxStepSec &&
     segmentAt(ranges, prevTime) !== kind;
 
   const startedAtZeroOpening =

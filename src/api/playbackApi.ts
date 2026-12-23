@@ -20,7 +20,6 @@ export interface PlaybackSubtitleTrack {
   hidden?: boolean;
   isSignsOrForced?: boolean;
   vttUrl: string;
-  assUrl: string;
 }
 
 export interface PlaybackTrickplay {
@@ -64,11 +63,43 @@ export function browserSupportsHevc(bitDepth = 8): boolean {
   }
 }
 
+export function browserSupportsMkv(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const video = document.createElement('video');
+    const support = video.canPlayType('video/x-matroska');
+    return support === 'probably' || support === 'maybe';
+  } catch {
+    return false;
+  }
+}
+
+export function canDirectPlayContainer(
+  container: string | undefined,
+  mkvSupported = browserSupportsMkv()
+): boolean {
+  const raw = (container || '').toLowerCase();
+  if (!raw) return true;
+  const tokens = raw
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tokens.some((t) => t === 'mp4' || t === 'm4v' || t === 'mov' || t === 'webm')) {
+    return true;
+  }
+  if (tokens.some((t) => t === 'mkv' || t === 'matroska')) {
+    return mkvSupported;
+  }
+  return false;
+}
+
 export function canDirectPlayInBrowser(
   info: PlaybackInfo,
   selectedAudioIndex?: number,
-  hevcSupported = browserSupportsHevc(info.videoBitDepth || 8)
+  hevcSupported = browserSupportsHevc(info.videoBitDepth || 8),
+  mkvSupported = browserSupportsMkv()
 ): boolean {
+  if (!canDirectPlayContainer(info.container, mkvSupported)) return false;
   const vCodec = (info.videoCodec || '').toLowerCase();
   if (!DIRECT_VIDEO_CODECS.has(vCodec)) return false;
   // Browsers cannot hardware-decode Hi10P (10-bit H.264)
@@ -102,13 +133,14 @@ export function resolvePlayableJellyfinId(
   seasonNumber?: number
 ): string | null {
   if (item.episodes && item.episodes.length > 0) {
-    const season = seasonNumber || item.resumeSeason || 1;
-    const ep =
-      (epNumber
-        ? item.episodes.find((e) => (e.season || 1) === season && e.number === epNumber)
-        : undefined) ||
-      item.episodes.find((e) => e.downloaded) ||
-      item.episodes[0];
+    if (epNumber !== undefined && epNumber > 0) {
+      const season = seasonNumber || item.resumeSeason || 1;
+      const ep = item.episodes.find(
+        (e) => (e.season || 1) === season && e.number === epNumber
+      );
+      return ep?.jellyfinEpisodeId || null;
+    }
+    const ep = item.episodes.find((e) => e.downloaded) || item.episodes[0];
     return ep?.jellyfinEpisodeId || null;
   }
   return item.jellyfinId || null;
@@ -142,24 +174,8 @@ export function pickPreferredSubtitleIndex(
   tracks: PlaybackSubtitleTrack[],
   preference: 'always-en' | 'off'
 ): number | null {
-  const visible = tracks.filter((t) => !t.hidden);
-  if (preference === 'off' || visible.length === 0) return null;
-  const enTracks = visible.filter(
-    (t) => /^(en|eng)/i.test(t.language) || /english/i.test(t.label)
-  );
-  const pool = enTracks.length > 0 ? enTracks : visible;
-  const isSigns = (t: PlaybackSubtitleTrack) =>
-    Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
-
-  // Always pick full dialogue English subtitles - never auto-select Signs & Songs
-  const fullDialogue = pool.filter((t) => !isSigns(t) && !/sdh/i.test(t.label));
-  const bestPool = fullDialogue.length > 0 ? fullDialogue : pool.filter((t) => !isSigns(t));
-  const finalPool = bestPool.length > 0 ? bestPool : pool;
-
-  const ass = finalPool.find((t) => t.codec === 'ass' || t.codec === 'ssa');
-  if (ass) return ass.index;
-  const srt = finalPool.find((t) => t.codec === 'subrip' || t.codec === 'srt' || t.codec === 'vtt');
-  return srt?.index ?? finalPool[0]?.index ?? null;
+  if (preference === 'off') return null;
+  return tracks.find((t) => !t.hidden)?.index ?? null;
 }
 
 export interface ProgressReport {

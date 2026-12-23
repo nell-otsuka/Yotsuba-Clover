@@ -156,4 +156,34 @@ describe('skipSegments', () => {
     saveAutoSkipSegments(false, storage);
     expect(loadAutoSkipSegments(true, storage)).toBe(false);
   });
+
+  it('scales natural forward step tolerance by playbackRate', () => {
+    const normal = createSkipEpisodeState('ep-rate-1');
+    expect(
+      evaluateAutoSkip(normal, makeParams({ currentTime: 175, playbackRate: 1, nowMs: 1000 }))
+    ).toBeNull();
+    // A 4s jump at 1x exceeds MAX_PLAYBACK_STEP_SEC (3s) so it is treated as a seek
+    expect(
+      evaluateAutoSkip(normal, makeParams({ currentTime: 179, playbackRate: 1, nowMs: 2000 }))
+    ).toBeNull();
+
+    const fast = createSkipEpisodeState('ep-rate-2');
+    expect(
+      evaluateAutoSkip(fast, makeParams({ currentTime: 175, playbackRate: 2, nowMs: 1000 }))
+    ).toBeNull();
+    // A 4s jump at 2x is within scaled tolerance (6s) so auto-skip fires
+    expect(
+      evaluateAutoSkip(fast, makeParams({ currentTime: 179, playbackRate: 2, nowMs: 2000 }))
+    ).toBe('intro');
+  });
+
+  it('sets post-skip cooldown and ignores ticks until cooldown expires', () => {
+    const state = createSkipEpisodeState('ep-cd');
+    expect(evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }))).toBeNull();
+    expect(evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500 }))).toBe('intro');
+    expect(state.cooldownUntilMs).toBe(1500 + SKIP_SEEK_COOLDOWN_MS);
+    expect(
+      evaluateAutoSkip(state, makeParams({ currentTime: 1436.2, nowMs: 1500 + SKIP_SEEK_COOLDOWN_MS - 1 }))
+    ).toBeNull();
+  });
 });
