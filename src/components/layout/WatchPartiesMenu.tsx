@@ -120,11 +120,12 @@ export function WatchPartiesMenu({
           <div className="flex flex-col">
             <SyncplayRoomHeader
               currentUser={currentUser}
+              myUsername={sync.assignedUsername}
               roomName={sync.roomName}
               serverAddress={sync.serverAddress}
               isReady={sync.isReady}
               peers={sync.peers}
-              currentFileName=""
+              currentFileName={sync.currentFileName}
               onToggleReady={sync.toggleReady}
               onLeave={sync.leave}
             />

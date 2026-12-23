@@ -6,6 +6,7 @@ import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
 interface SyncplayPanelProps {
   currentUser: UserAccount;
+  myUsername?: string;
   currentFileName: string;
   connected: boolean;
   connecting?: boolean;
@@ -23,6 +24,7 @@ interface SyncplayPanelProps {
 
 export function SyncplayPanel({
   currentUser,
+  myUsername,
   currentFileName,
   connected,
   connecting = false,
@@ -62,6 +64,7 @@ export function SyncplayPanel({
     <div className="flex min-h-0 flex-1 flex-col">
       <SyncplayRoomHeader
         currentUser={currentUser}
+        myUsername={myUsername}
         roomName={roomName}
         serverAddress={serverAddress}
         isReady={isReady}

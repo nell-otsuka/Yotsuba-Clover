@@ -59,6 +59,10 @@ export class SyncClient {
     return this.playerPaused;
   }
 
+  getPlayerRate(): number {
+    return this.playerRate;
+  }
+
   getGlobalPosition(): number {
     if (this.lastGlobalUpdate === null) return 0;
     if (this.globalPaused) return this.globalPosition;
@@ -89,7 +93,8 @@ export class SyncClient {
     if (!paused) position += messageAge;
     const commands: PlayerCommand[] = [];
     const bySelf = setBy === this.username();
-    const pauseChanged = paused !== this.getGlobalPaused() || paused !== this.getPlayerPaused();
+    const prevGlobalPaused = this.lastGlobalUpdate === null ? true : this.globalPaused;
+    const pauseChanged = paused !== prevGlobalPaused || paused !== this.getPlayerPaused();
     const diff = this.getPlayerPosition() - position;
     const firstUpdate = this.lastGlobalUpdate === null;
     this.globalPosition = position;
@@ -98,22 +103,39 @@ export class SyncClient {
 
     if (firstUpdate) {
       this.seek(commands, position);
+      this.resetSpeed(commands);
       this.setPaused(commands, paused);
       return commands;
     }
-    if (doSeek && !bySelf) this.seek(commands, position);
-    if (diff > SYNC_RULES.rewindThreshold && !doSeek && !bySelf) this.seek(commands, position);
-    if (!doSeek && !paused) this.adjustSpeed(commands, diff, bySelf);
+
+    let currentDiff = diff;
+    if (doSeek && !bySelf) {
+      this.seek(commands, position);
+      this.resetSpeed(commands);
+      currentDiff = 0;
+    } else if (diff > SYNC_RULES.rewindThreshold && !doSeek && !bySelf) {
+      this.seek(commands, position);
+      this.resetSpeed(commands);
+      currentDiff = 0;
+    } else if (doSeek) {
+      this.resetSpeed(commands);
+      currentDiff = 0;
+    }
+
     if (pauseChanged) {
       // Pausing also lines everyone up on the room position
-      if (paused && !bySelf) this.seek(commands, this.getGlobalPosition());
+      if (paused && !bySelf) {
+        this.seek(commands, this.getGlobalPosition());
+        currentDiff = 0;
+      }
+      if (paused) this.resetSpeed(commands);
       this.setPaused(commands, paused);
+    } else if (paused) {
+      this.resetSpeed(commands);
     }
-    return commands;
-  }
 
-  private getGlobalPaused(): boolean {
-    return this.lastGlobalUpdate === null ? true : this.globalPaused;
+    if (!doSeek && !paused) this.adjustSpeed(commands, currentDiff, bySelf);
+    return commands;
   }
 
   private adjustSpeed(commands: PlayerCommand[], diff: number, bySelf: boolean) {
@@ -125,6 +147,12 @@ export class SyncClient {
       this.setRate(commands, 1);
       this.speedChanged = false;
     }
+  }
+
+  private resetSpeed(commands: PlayerCommand[]) {
+    if (!this.speedChanged) return;
+    this.setRate(commands, 1);
+    this.speedChanged = false;
   }
 
   // The player follows these commands; until its next report, assume it did.

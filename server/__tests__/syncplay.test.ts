@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { parseSyncplayAddress } from '../services/syncplayBridge.js';
+import http from 'node:http';
+import net, { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { SESSION_COOKIE } from '../middleware/auth.js';
+import {
+  attachSyncplayBridge,
+  isAllowedSyncplayHost,
+  isBlockedSyncplayIp,
+  parseSyncplayAddress,
+} from '../services/syncplayBridge.js';
+import { SessionStore } from '../store/sessionStore.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 describe('Syncplay helpers', () => {
   it('parses Syncplay server host and port cleanly', () => {
@@ -11,5 +24,148 @@ describe('Syncplay helpers', () => {
       host: 'syncplay.pl',
       port: 8999,
     });
+    expect(parseSyncplayAddress('[2001:db8::1]:9000')).toEqual({
+      host: '2001:db8::1',
+      port: 9000,
+    });
+  });
+
+  it('rejects empty or invalid Syncplay server addresses instead of defaulting to syncplay.pl', () => {
+    expect(parseSyncplayAddress('')).toBeNull();
+    expect(parseSyncplayAddress('   ')).toBeNull();
+    expect(parseSyncplayAddress(':8999')).toBeNull();
+    expect(parseSyncplayAddress('example.com:')).toBeNull();
+    expect(parseSyncplayAddress('example.com:0')).toBeNull();
+    expect(parseSyncplayAddress('example.com:70000')).toBeNull();
+    expect(parseSyncplayAddress('http://example.com:8999')).toBeNull();
+    expect(parseSyncplayAddress('bad host:8999')).toBeNull();
+    expect(parseSyncplayAddress('user@example.com:8999')).toBeNull();
+  });
+
+  it('blocks loopback, link-local, metadata, and mapped IPv6 targets unless configured', () => {
+    expect(isBlockedSyncplayIp('127.0.0.1')).toBe(true);
+    expect(isBlockedSyncplayIp('127.42.0.9')).toBe(true);
+    expect(isBlockedSyncplayIp('0.0.0.0')).toBe(true);
+    expect(isBlockedSyncplayIp('169.254.169.254')).toBe(true);
+    expect(isBlockedSyncplayIp('::1')).toBe(true);
+    expect(isBlockedSyncplayIp('::')).toBe(true);
+    expect(isBlockedSyncplayIp('fe80::1')).toBe(true);
+    expect(isBlockedSyncplayIp('::ffff:127.0.0.1')).toBe(true);
+    expect(isBlockedSyncplayIp('::ffff:169.254.169.254')).toBe(true);
+    expect(isBlockedSyncplayIp('::ffff:7f00:1')).toBe(true);
+    expect(isBlockedSyncplayIp('100.64.10.5')).toBe(false);
+    expect(isBlockedSyncplayIp('192.168.1.50')).toBe(false);
+    expect(isBlockedSyncplayIp('8.8.8.8')).toBe(false);
+
+    expect(isAllowedSyncplayHost('localhost')).toBe(false);
+    expect(isAllowedSyncplayHost('sub.localhost')).toBe(false);
+    expect(isAllowedSyncplayHost('127.0.0.1')).toBe(false);
+    expect(isAllowedSyncplayHost('169.254.169.254')).toBe(false);
+    expect(isAllowedSyncplayHost('metadata.google.internal')).toBe(false);
+    expect(isAllowedSyncplayHost('syncplay.pl')).toBe(true);
+
+    // Explicitly configured SYNCPLAY_SERVER continues to work (including loopback, LAN, Tailscale)
+    expect(isAllowedSyncplayHost('127.0.0.1', '127.0.0.1:8999')).toBe(true);
+    expect(isAllowedSyncplayHost('100.88.12.34', '100.88.12.34:8999')).toBe(true);
+    expect(isAllowedSyncplayHost('192.168.1.20', '192.168.1.20:8999')).toBe(true);
+    expect(isAllowedSyncplayHost('169.254.169.254', '100.88.12.34:8999')).toBe(false);
+  });
+});
+
+describe('Syncplay bridge hardening', () => {
+  const servers: http.Server[] = [];
+  const tcpServers: net.Server[] = [];
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    for (const s of servers.splice(0)) {
+      s.closeAllConnections();
+      await new Promise((resolve) => s.close(resolve));
+    }
+    for (const t of tcpServers.splice(0)) {
+      await new Promise((resolve) => t.close(resolve));
+    }
+    for (const d of tempDirs.splice(0)) {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  async function startBridge(configuredServer?: string) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-bridge-'));
+    tempDirs.push(dir);
+    const sessions = new SessionStore(dir);
+    const created = sessions.create({
+      userId: 'u1',
+      username: 'Nelly',
+      isAdmin: true,
+      jellyfinToken: 'tok',
+    });
+    const server = http.createServer((_req, res) => res.end('ok'));
+    servers.push(server);
+    attachSyncplayBridge(server, sessions, undefined, undefined, { configuredServer });
+    server.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws/syncplay`, {
+      headers: { cookie: `${SESSION_COOKIE}=${created.sessionId}` },
+    });
+    await new Promise((resolve) => ws.once('open', resolve));
+    const nextMessage = () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        ws.once('message', (data) => resolve(JSON.parse(data.toString('utf8'))));
+      });
+    return { ws, nextMessage };
+  }
+
+  async function startFakeTcp(onConnect: (socket: net.Socket) => void) {
+    const tcp = net.createServer(onConnect);
+    tcpServers.push(tcp);
+    tcp.listen(0, '127.0.0.1');
+    await new Promise((resolve) => tcp.once('listening', resolve));
+    return (tcp.address() as AddressInfo).port;
+  }
+
+  it('rejects malformed, null, and array server frames without crashing', async () => {
+    for (const payload of ['null\r\n', '[]\r\n', 'not-json\r\n']) {
+      const tcpPort = await startFakeTcp((sock) => {
+        sock.once('data', () => sock.write(payload));
+      });
+      const { ws, nextMessage } = await startBridge(`127.0.0.1:${tcpPort}`);
+      ws.send(JSON.stringify({ type: 'join', server: `127.0.0.1:${tcpPort}`, room: 'Test' }));
+      const msg = await nextMessage();
+      expect(msg.type).toBe('error');
+      ws.close();
+    }
+  });
+
+  it('disconnects with an error when the server exceeds the 64 KiB line buffer cap', async () => {
+    const tcpPort = await startFakeTcp((sock) => {
+      sock.once('data', () => {
+        sock.write('x'.repeat(70 * 1024));
+      });
+    });
+    const { ws, nextMessage } = await startBridge(`127.0.0.1:${tcpPort}`);
+    ws.send(JSON.stringify({ type: 'join', server: `127.0.0.1:${tcpPort}`, room: 'Test' }));
+    const msg = await nextMessage();
+    expect(msg).toEqual({
+      type: 'error',
+      message: 'Syncplay server sent an oversized message.',
+    });
+    ws.close();
+  });
+
+  it('blocks joining unconfigured loopback addresses and rejects empty server strings', async () => {
+    const { ws, nextMessage } = await startBridge(undefined);
+    ws.send(JSON.stringify({ type: 'join', server: '', room: 'Test' }));
+    expect(await nextMessage()).toEqual({
+      type: 'error',
+      message: 'Invalid Syncplay server address.',
+    });
+    ws.send(JSON.stringify({ type: 'join', server: '127.0.0.1:8999', room: 'Test' }));
+    expect(await nextMessage()).toEqual({
+      type: 'error',
+      message: 'This Syncplay server address is not allowed.',
+    });
+    ws.close();
   });
 });

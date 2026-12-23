@@ -5,9 +5,12 @@ export const SYNCPLAY_POPOUT_PARAM = 'syncplay-chat';
 export const SYNCPLAY_POPOUT_CHANNEL = 'yotsuba_syncplay_chat';
 
 export interface SyncplayPopoutState {
+  sessionId: string;
   connected: boolean;
   roomName: string;
   serverAddress: string;
+  currentFileName: string;
+  assignedUsername?: string;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
@@ -19,11 +22,30 @@ export interface SyncplayPopoutState {
 export type SyncplayPopoutMessage =
   | { type: 'state'; state: SyncplayPopoutState }
   | { type: 'request-state' }
-  | { type: 'send'; text: string }
-  | { type: 'mark-seen'; messageId: number }
-  | { type: 'set-chat-color'; chatColor: string }
-  | { type: 'toggle-ready' }
-  | { type: 'leave' };
+  | { type: 'send'; text: string; targetSessionId?: string }
+  | { type: 'mark-seen'; messageId: number; targetSessionId?: string }
+  | { type: 'set-chat-color'; chatColor: string; targetSessionId?: string }
+  | { type: 'toggle-ready'; targetSessionId?: string }
+  | { type: 'leave'; targetSessionId?: string };
+
+/**
+ * Merges incoming BroadcastChannel popout state without allowing a disconnected secondary tab
+ * to wipe out an active session owned by another tab.
+ */
+export function mergePopoutState(
+  current: SyncplayPopoutState,
+  incoming: SyncplayPopoutState
+): SyncplayPopoutState {
+  if (
+    current.connected &&
+    current.sessionId &&
+    incoming.sessionId !== current.sessionId &&
+    !incoming.connected
+  ) {
+    return current;
+  }
+  return incoming;
+}
 
 export function isSyncplayPopoutWindow(): boolean {
   try {
