@@ -177,7 +177,7 @@ All variables are documented in [`.env.example`](.env.example).
 | Variable | Default | Description |
 | --- | --- | --- |
 | `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL (required) |
-| `PORT` / `HOST` | `5175` (`.env.example`) / `0.0.0.0` | Listen port (`5176` if unset) and bind address |
+| `PORT` / `HOST` | `5175` / `0.0.0.0` | Listen port and bind address |
 | `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | `http://127.0.0.1:<port>` | Optional service endpoints and matching `*_API_KEY` values |
 | `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
 | `SYNCPLAY_SERVER` | `syncplay.pl:8999` | Default Syncplay server for new user profiles |
@@ -194,7 +194,7 @@ All variables are documented in [`.env.example`](.env.example).
 
 ```bash
 npm run dev          # Vite frontend dev server (port 5175)
-npm run dev:server   # Express backend in watch mode (port 5176 when PORT is unset)
+npm run dev:server   # Express backend in watch mode (port 5176)
 npm run tauri:dev    # Desktop app in dev mode
 ```
 

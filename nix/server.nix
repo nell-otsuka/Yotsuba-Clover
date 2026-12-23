@@ -5,23 +5,36 @@
   makeWrapper,
   nodejs_22,
 }:
+let
+  srcFiles = lib.fileset.unions [
+    ../index.html
+    ../package.json
+    ../package-lock.json
+    ../public
+    ../server
+    ../src
+    ../tsconfig.json
+    ../tsconfig.server.json
+    ../vite.config.ts
+  ];
+  # Exclude runtime data and tests so local tokens never enter the Nix store
+  excludedFiles = lib.fileset.unions [
+    (lib.fileset.maybeMissing ../server/data)
+    (lib.fileset.maybeMissing ../server/__tests__)
+    (lib.fileset.maybeMissing ../src/__tests__)
+    (lib.fileset.maybeMissing ../src/api/__tests__)
+    (lib.fileset.maybeMissing ../src/components/downloads/__tests__)
+    (lib.fileset.maybeMissing ../src/hooks/__tests__)
+    (lib.fileset.maybeMissing ../src/utils/__tests__)
+  ];
+in
 buildNpmPackage {
   pname = "yotsuba-clover-server";
   inherit (lib.importJSON ../package.json) version;
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [
-      ../index.html
-      ../package.json
-      ../package-lock.json
-      ../public
-      ../server
-      ../src
-      ../tsconfig.json
-      ../tsconfig.server.json
-      ../vite.config.ts
-    ];
+    fileset = lib.fileset.difference srcFiles excludedFiles;
   };
 
   nodejs = nodejs_22;
