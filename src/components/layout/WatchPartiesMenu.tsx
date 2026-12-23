@@ -3,10 +3,11 @@ import { Loader2, LogIn, RefreshCw, Users } from 'lucide-react';
 import { SyncplayChat } from '../../features/watch/SyncplayChat';
 import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, UserAccount, WatchParty } from '../../types';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
-import { ownRoomName, saveLastRoomName } from '../../utils/watchParty';
+import { ownRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { RoomJoinForm } from '../watchParty/RoomJoinForm';
 import { WatchPartyList } from '../watchParty/WatchPartyList';
@@ -18,6 +19,7 @@ interface WatchPartiesMenuProps {
   inPlayer: boolean;
   onJoin: (party: WatchParty) => void;
   onJoinExternal: (room: ExternalRoomRequest) => void;
+  onSaveLastRoom?: (roomName: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
 }
 
@@ -29,6 +31,7 @@ export function WatchPartiesMenu({
   inPlayer,
   onJoin,
   onJoinExternal,
+  onSaveLastRoom,
   onChangeChatColor,
 }: WatchPartiesMenuProps) {
   const [open, setOpen] = useState(false);
@@ -44,6 +47,7 @@ export function WatchPartiesMenu({
   };
 
   useClickOutside([menuRef], open, closeMenu);
+  useEscapeKey(open, closeMenu);
 
   const {
     connected: syncConnected,
@@ -184,9 +188,11 @@ export function WatchPartiesMenu({
             <RoomJoinForm
               defaultServer={currentUser.syncplayServer}
               defaultRoomName={ownRoomName(currentUser.displayName)}
+              lastRoomName={currentUser.lastSyncplayRoom}
               connecting={sync.connecting}
               error={sync.connectionError}
               onBack={joinFormOpen ? () => setJoinFormOpen(false) : undefined}
+              onSaveLastRoom={onSaveLastRoom}
               onSubmit={(room) => {
                 setJoinFormOpen(false);
                 onJoinExternal(room);
@@ -205,7 +211,7 @@ export function WatchPartiesMenu({
               parties={parties}
               currentUserName={currentUser.displayName}
               onJoin={(party) => {
-                saveLastRoomName(party.name);
+                onSaveLastRoom?.(party.name);
                 closeMenu();
                 onJoin(party);
               }}

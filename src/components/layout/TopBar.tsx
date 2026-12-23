@@ -17,6 +17,7 @@ interface TopBarProps {
   inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
+  onSaveLastRoom?: (roomName: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
 }
 
@@ -43,6 +44,7 @@ export function TopBar({
   inPlayer,
   onJoinParty,
   onJoinExternalRoom,
+  onSaveLastRoom,
   onChangeChatColor,
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
@@ -88,6 +90,7 @@ export function TopBar({
             inPlayer={inPlayer}
             onJoin={onJoinParty}
             onJoinExternal={onJoinExternalRoom}
+            onSaveLastRoom={onSaveLastRoom}
             onChangeChatColor={onChangeChatColor}
           />
         )}

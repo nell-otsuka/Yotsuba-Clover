@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
-import { loadChatSoundEnabled, playChatNotificationSound } from '../utils/chatSound';
+import { playChatNotificationSound } from '../utils/chatSound';
 import {
   advanceLastSeenMessageId,
   getLatestIncomingMessageId,
@@ -331,8 +331,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             const me = (assignedUsernameRef.current || userRef.current?.displayName || '')
               .trim()
               .toLowerCase();
-            if (sender.trim().toLowerCase() !== me && loadChatSoundEnabled()) {
-              void playChatNotificationSound();
+            const user = userRef.current;
+            if (sender.trim().toLowerCase() !== me && user?.chatSound !== false) {
+              void playChatNotificationSound(user?.chatSoundVolume);
             }
             setMessages((prev) => [
               ...prev.slice(-60),

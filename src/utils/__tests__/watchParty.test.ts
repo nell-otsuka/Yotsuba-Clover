@@ -1,13 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WatchParty } from '../../types';
 import {
   isInParty,
-  LAST_SYNCPLAY_ROOM_KEY,
   ownRoomName,
   partyStatus,
   peerFileNote,
-  readLastRoomName,
-  saveLastRoomName,
 } from '../watchParty';
 
 const party: WatchParty = {
@@ -42,36 +39,5 @@ describe('watch party helpers', () => {
   it('knows who is in the room whatever the case', () => {
     expect(isInParty(party, 'peri')).toBe(true);
     expect(isInParty(party, 'Sam')).toBe(false);
-  });
-
-  describe('last room name persistence', () => {
-    const store = new Map<string, string>();
-    beforeEach(() => {
-      store.clear();
-      vi.stubGlobal('window', {
-        localStorage: {
-          getItem: (k: string) => store.get(k) ?? null,
-          setItem: (k: string, v: string) => {
-            store.set(k, v);
-          },
-        },
-      });
-    });
-
-    it('falls back to the default room name when nothing is saved', () => {
-      expect(readLastRoomName("Nelly's room")).toBe("Nelly's room");
-    });
-
-    it('remembers and restores the last used room name', () => {
-      saveLastRoomName('  Movie Night  ');
-      expect(store.get(LAST_SYNCPLAY_ROOM_KEY)).toBe('Movie Night');
-      expect(readLastRoomName("Nelly's room")).toBe('Movie Night');
-    });
-
-    it('ignores blank room names when saving', () => {
-      saveLastRoomName('Anime Club');
-      saveLastRoomName('   ');
-      expect(readLastRoomName("Nelly's room")).toBe('Anime Club');
-    });
   });
 });

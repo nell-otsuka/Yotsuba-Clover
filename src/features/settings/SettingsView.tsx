@@ -30,7 +30,7 @@ interface SettingsViewProps {
   onUploadAvatar: (dataUrl: string) => void;
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
-  onAddUser: (username: string, password: string, displayName?: string) => void;
+  onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
   onChangeUserRole: (userId: string, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;

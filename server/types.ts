@@ -9,6 +9,13 @@ export type AccentId =
 
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
+export interface ChatPopupModes {
+  fullscreen: boolean;
+  cinema: boolean;
+  normal: boolean;
+  maxMessages: number;
+}
+
 export interface CastMemberDto {
   name: string;
   character: string;
@@ -52,6 +59,10 @@ export interface UserProfilePrefs {
   syncplayServer: string;
   syncplayAutoReady: boolean;
   chatColor: string;
+  chatPopupModes: ChatPopupModes;
+  chatSound: boolean;
+  chatSoundVolume: number;
+  lastSyncplayRoom?: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistToken?: string;
@@ -89,11 +100,13 @@ export interface HydratedUser {
   syncplayServer: string;
   syncplayAutoReady: boolean;
   chatColor: string;
+  chatPopupModes: ChatPopupModes;
+  chatSound: boolean;
+  chatSoundVolume: number;
+  lastSyncplayRoom?: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
-  autoApproveRequests: boolean;
-  allowedCategories: CategoryTab[];
 }
 
 export interface JellyfinUserDto {

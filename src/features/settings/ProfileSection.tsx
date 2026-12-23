@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Upload } from 'lucide-react';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -23,9 +23,24 @@ export function ProfileSection({
   onChangePassword,
 }: ProfileSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [nameDraft, setNameDraft] = useState(currentUser.displayName);
+
+  useEffect(() => {
+    setNameDraft(currentUser.displayName);
+  }, [currentUser.id, currentUser.displayName]);
+
+  const commitDisplayName = () => {
+    const trimmed = nameDraft.trim();
+    const resolved = trimmed || currentUser.username;
+    setNameDraft(resolved);
+    if (resolved !== currentUser.displayName) {
+      onUpdateProfile({ displayName: trimmed });
+    }
+  };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -76,12 +91,17 @@ export function ProfileSection({
             <input
               type="text"
               autoComplete="off"
-              value={currentUser.displayName}
-              onChange={(e) =>
-                onUpdateProfile({
-                  displayName: e.target.value || currentUser.username,
-                })
-              }
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={commitDisplayName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setNameDraft(currentUser.displayName);
+                  e.currentTarget.blur();
+                }
+              }}
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white outline-none focus:border-white/30"
             />
           </label>

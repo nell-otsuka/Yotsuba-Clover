@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ToastNotice } from '../types';
 
 export type NotifyFn = (
@@ -10,10 +10,27 @@ export type NotifyFn = (
 const TOAST_VISIBLE_MS = 3800;
 const TOAST_EXIT_MS = 220;
 
+export function clearTimerMap(map: Map<number, number>) {
+  for (const timer of map.values()) {
+    window.clearTimeout(timer);
+  }
+  map.clear();
+}
+
 export function useToasts() {
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const nextId = useRef(1);
   const timers = useRef<Map<number, number>>(new Map());
+  const exitTimers = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    const visible = timers.current;
+    const exiting = exitTimers.current;
+    return () => {
+      clearTimerMap(visible);
+      clearTimerMap(exiting);
+    };
+  }, []);
 
   const dismiss = useCallback((id: number) => {
     const existing = timers.current.get(id);
@@ -21,10 +38,13 @@ export function useToasts() {
       window.clearTimeout(existing);
       timers.current.delete(id);
     }
+    if (exitTimers.current.has(id)) return;
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
-    window.setTimeout(() => {
+    const exitTimer = window.setTimeout(() => {
+      exitTimers.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, TOAST_EXIT_MS);
+    exitTimers.current.set(id, exitTimer);
   }, []);
 
   const notify: NotifyFn = useCallback(
