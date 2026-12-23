@@ -1,4 +1,11 @@
-import { Download, DownloadStep, MediaFormat, MediaItem, RecentImport } from '../types';
+import {
+  Download,
+  DownloadEpisode,
+  DownloadStep,
+  MediaFormat,
+  MediaItem,
+  RecentImport,
+} from '../types';
 import { formatDurationMinutes, isMovieFormat } from './format';
 
 const RUNNING_STEPS: DownloadStep[] = ['searching', 'checking', 'waiting', 'downloading', 'importing'];
@@ -196,6 +203,23 @@ export function formatNumbers(numbers: number[]): string {
 
 export function formatEpisodes(numbers: number[]): string {
   return `${numbers.length === 1 ? 'Episode' : 'Episodes'} ${formatNumbers(numbers)}`;
+}
+
+export function hasEpisodeProgressDetails(download: Download): boolean {
+  return (
+    isRunning(download) &&
+    download.episodes.length > 1 &&
+    download.episodes.some((e) => e.progressPct !== undefined)
+  );
+}
+
+/** "24 episodes · 4 complete" or "24 episodes" when none have finished. */
+export function formatEpisodeProgressSummary(episodes: DownloadEpisode[]): string {
+  const total = episodes.length;
+  if (total === 0) return '';
+  const complete = episodes.filter((e) => (e.progressPct ?? 0) >= 100).length;
+  const label = `${total} ${total === 1 ? 'episode' : 'episodes'}`;
+  return complete > 0 ? `${label} · ${complete} complete` : label;
 }
 
 export function formatDuration(seconds: number): string {
