@@ -90,6 +90,32 @@ describe('UI cleanups', () => {
     expect(html).toContain('Frieren');
     expect(html).not.toContain('Track');
     expect(html).not.toContain('Tracking');
+    expect(html).not.toContain('role="button"');
+    expect(html).not.toContain('hover:underline');
+
+    const linkedHtml = renderToStaticMarkup(
+      <ScheduleView
+        events={[
+          {
+            id: 'ev-1',
+            mediaId: 'm-1',
+            title: 'Frieren',
+            subtitle: 'Episode 1',
+            source: 'Sonarr',
+            category: 'anime',
+            airDate: '2026-12-24',
+            countdown: 'Tomorrow',
+            poster: '',
+            monitored: false,
+          },
+        ]}
+        allItems={[createItem({ id: 'm-1', title: 'Frieren' })]}
+        onOpenItem={noop}
+      />
+    );
+    expect(linkedHtml).toContain('<button type="button"');
+    expect(linkedHtml).toContain('group-hover:underline');
+    expect(linkedHtml).not.toContain('role="button"');
   });
 
   it('ModalShell renders an accessible modal dialog container', () => {

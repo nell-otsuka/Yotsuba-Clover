@@ -871,7 +871,7 @@ export function WatchView({
   return (
     <div className="relative flex flex-col gap-5 pb-16">
       {/* Top Strip (z-[35] floats above z-[25] cinema grid) */}
-      <div className="relative z-[35] flex flex-wrap items-center justify-between gap-3">
+      <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             onClick={onBackToDetail}
@@ -951,7 +951,7 @@ export function WatchView({
             className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
               player.isFullscreen
                 ? isTauriRuntime()
-                  ? 'window-fullscreen fixed inset-0 h-screen w-screen rounded-none border-0'
+                  ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen rounded-none border-0'
                   : 'relative h-screen rounded-none border-0'
                 : effectiveTheaterMode
                   ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl md:col-span-2'
