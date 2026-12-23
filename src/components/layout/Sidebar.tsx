@@ -50,7 +50,7 @@ export function Sidebar({
   const settingsActive = activeTab === 'settings';
 
   return (
-    <aside className="group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-all duration-200 ease-out">
+    <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-all duration-200 ease-out">
       <div className="flex flex-col gap-2 px-2.5 pt-4">
         <button
           onClick={() => onSelect('anime')}

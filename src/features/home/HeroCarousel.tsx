@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { AnimationEvent, useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,6 +19,11 @@ import {
   formatResumeCta,
 } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import {
+  isKeyboardFocusTarget,
+  nextSlideTransition,
+  SlideTransition,
+} from './heroCarouselState';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -32,20 +37,12 @@ interface HeroCarouselProps {
   onOpenReleases: (item: MediaItem) => void;
 }
 
-interface SlideTransition {
-  slideKey: string;
-  current: number;
-  previous: number | null;
-  dir: 1 | -1;
-  seq: number;
-}
-
 interface HeroSlideCardProps {
   slide: MediaItem;
   isAdmin: boolean;
   interactive: boolean;
   className: string;
-  onAnimationEnd?: () => void;
+  onAnimationEnd?: (e: AnimationEvent<HTMLDivElement>) => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
@@ -87,7 +84,7 @@ function HeroSlideCard({
             {formatHeroBadge(slide.format)}
           </span>
           <span>{formatReleaseDate(slide.releaseDate, slide.year)}</span>
-          {Boolean(slide.episodesCount) && (
+          {(slide.episodesCount ?? 0) > 0 && (
             <>
               <span className="text-zinc-600">•</span>
               <span>{slide.episodesCount} Episodes</span>
@@ -183,25 +180,25 @@ export function HeroCarousel({
   const count = slides.length;
   const safeIndex = count > 0 ? activeIndex % count : 0;
   const slideKey = slides.map((s) => s.id).join(',');
+  const activeId = slides[safeIndex]?.id ?? '';
 
   const [transition, setTransition] = useState<SlideTransition>({
     slideKey,
+    activeId,
     current: safeIndex,
     previous: null,
     dir: 1,
     seq: 0,
   });
 
-  if (slideKey !== transition.slideKey) {
-    setTransition({ slideKey, current: safeIndex, previous: null, dir: 1, seq: transition.seq + 1 });
-  } else if (safeIndex !== transition.current) {
-    setTransition({
-      slideKey,
-      current: safeIndex,
-      previous: transition.current,
-      dir: navDir,
-      seq: transition.seq + 1,
-    });
+  const nextTransition = nextSlideTransition(transition, {
+    slideKey,
+    safeIndex,
+    activeId,
+    dir: navDir,
+  });
+  if (nextTransition !== transition) {
+    setTransition(nextTransition);
   }
 
   const handlePrev = useCallback(() => {
@@ -257,7 +254,11 @@ export function HeroCarousel({
     <section
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => {
+        if (isKeyboardFocusTarget(e.target)) {
+          setFocused(true);
+        }
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           setFocused(false);
@@ -280,14 +281,15 @@ export function HeroCarousel({
         )}
 
         <HeroSlideCard
-          key={`in-${activeSeq}-${activeSlide.id}`}
+          key={`in-${activeSlide.id}`}
           slide={activeSlide}
           isAdmin={isAdmin}
           interactive
           className={`z-10 ${inClass}`}
-          onAnimationEnd={() =>
-            setTransition((t) => (t.seq === activeSeq ? { ...t, previous: null } : t))
-          }
+          onAnimationEnd={(e) => {
+            if (e.target !== e.currentTarget) return;
+            setTransition((t) => (t.seq === activeSeq ? { ...t, previous: null } : t));
+          }}
           onWatch={onWatch}
           onOpen={onOpen}
           onOpenReleases={onOpenReleases}

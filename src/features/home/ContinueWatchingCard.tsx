@@ -32,14 +32,18 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
           return (
             <div
               key={item.id}
-              role="button"
-              onClick={() => onOpen(item)}
-              className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
+              className="group relative flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
-              <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
+              <button
+                type="button"
+                onClick={() => onOpen(item)}
+                aria-label={`Open ${item.title}`}
+                className="absolute inset-0 z-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              />
+              <div className="pointer-events-none relative z-10 h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
                 <MediaImage src={item.poster} />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="pointer-events-none relative z-10 min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-zinc-100 group-hover:text-white">
                   {item.title}
                 </div>
@@ -53,12 +57,11 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 </div>
               </div>
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onResume(item, item.resumeEpisode, item.resumeSeason);
-                }}
+                type="button"
+                onClick={() => onResume(item, item.resumeEpisode, item.resumeSeason)}
                 title="Resume"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white transition-colors hover:bg-white hover:text-black"
+                aria-label={`Resume ${item.title}`}
+                className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white transition-colors hover:bg-white hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               >
                 <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
               </button>
