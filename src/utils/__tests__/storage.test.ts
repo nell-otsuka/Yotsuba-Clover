@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   BYTES_PER_GB,
+  computeCategoryStorageBreakdown,
   computeStorageBreakdown,
+  filterAndSortStorageItems,
+  formatLastWatched,
   formatStorageBytes,
   storagePressureTone,
   totalItemBytes,
 } from '../storage';
+import { createItem } from './fixtures';
 
 describe('computeStorageBreakdown', () => {
   it('separates media library usage from other host disk usage', () => {
@@ -117,5 +121,179 @@ describe('storagePressureTone', () => {
     expect(storagePressureTone(49.9, 4000)).toBe('warning');
     expect(storagePressureTone(50, 4000)).toBe('neutral');
     expect(storagePressureTone(200, 4000)).toBe('neutral');
+  });
+});
+
+describe('computeCategoryStorageBreakdown', () => {
+  it('breaks disk usage down across anime, movies, tv, other files, and free space', () => {
+    const items = [
+      createItem({ category: 'anime', libraryStatus: 'ready', sizeGB: 50 }),
+      createItem({ category: 'anime', libraryStatus: 'saved', sizeGB: 0, artworkBytes: 0 }),
+      createItem({ category: 'movies', libraryStatus: 'ready', sizeGB: 30 }),
+      createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 20 }),
+    ];
+
+    const res = computeCategoryStorageBreakdown(items, 1000, 200);
+    expect(res.totalInstalledCount).toBe(3);
+    expect(res.mediaGB).toBeCloseTo(100, 1);
+    expect(res.usedGB).toBeCloseTo(800, 1);
+    expect(res.otherGB).toBeCloseTo(700, 1);
+    expect(res.freeGB).toBeCloseTo(200, 1);
+    expect(res.usedPct).toBe(80);
+    expect(res.freePct).toBe(20);
+    expect(res.pressureTone).toBe('neutral');
+
+    expect(res.categories.anime.gb).toBeCloseTo(50, 1);
+    expect(res.categories.anime.count).toBe(1);
+    expect(res.categories.anime.mediaPct).toBe(50);
+    expect(res.categories.anime.pct).toBe(5);
+
+    expect(res.categories.movies.gb).toBeCloseTo(30, 1);
+    expect(res.categories.movies.count).toBe(1);
+    expect(res.categories.movies.mediaPct).toBe(30);
+    expect(res.categories.movies.pct).toBe(3);
+
+    expect(res.categories.tv.gb).toBeCloseTo(20, 1);
+    expect(res.categories.tv.count).toBe(1);
+    expect(res.categories.tv.mediaPct).toBe(20);
+    expect(res.categories.tv.pct).toBe(2);
+
+    const totalWidth =
+      res.categories.anime.widthPct +
+      res.categories.movies.widthPct +
+      res.categories.tv.widthPct +
+      res.otherWidthPct;
+    expect(totalWidth).toBeCloseTo(80, 2);
+  });
+
+  it('includes artwork bytes from saved items and handles unavailable disk metrics', () => {
+    const items = [
+      createItem({ category: 'anime', libraryStatus: 'ready', sizeGB: 10 }),
+      createItem({ category: 'movies', libraryStatus: 'saved', sizeGB: 0, artworkBytes: 512_000 }),
+    ];
+
+    const unavailable = computeCategoryStorageBreakdown(items, 0, 0);
+    expect(unavailable.usedGB).toBe(0);
+    expect(unavailable.otherWidthPct).toBe(0);
+    expect(unavailable.categories.anime.widthPct).toBe(0);
+    expect(unavailable.categories.anime.count).toBe(1);
+    expect(unavailable.categories.movies.count).toBe(0);
+    expect(unavailable.categories.movies.bytes).toBe(512_000);
+    expect(unavailable.pressureTone).toBe('neutral');
+  });
+
+  it('gives tiny non-zero categories a visible sliver without overflowing used space', () => {
+    const items = [
+      createItem({ category: 'anime', libraryStatus: 'ready', sizeGB: 200 }),
+      createItem({ category: 'movies', libraryStatus: 'ready', sizeGB: 0.2 }),
+      createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 0.1 }),
+    ];
+
+    const res = computeCategoryStorageBreakdown(items, 4000, 1000);
+    expect(res.categories.movies.widthPct).toBeGreaterThanOrEqual(0.5);
+    expect(res.categories.tv.widthPct).toBeGreaterThanOrEqual(0.5);
+    const totalWidth =
+      res.categories.anime.widthPct +
+      res.categories.movies.widthPct +
+      res.categories.tv.widthPct +
+      res.otherWidthPct;
+    expect(totalWidth).toBeCloseTo(75, 2);
+  });
+
+  it('reports warning and critical pressure tones on low free space', () => {
+    const items = [createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 10 })];
+    expect(computeCategoryStorageBreakdown(items, 500, 40).pressureTone).toBe('warning');
+    expect(computeCategoryStorageBreakdown(items, 500, 10).pressureTone).toBe('critical');
+  });
+});
+
+describe('filterAndSortStorageItems', () => {
+  const sample = [
+    createItem({
+      id: '1',
+      tmdbId: 1,
+      category: 'anime',
+      title: 'Frieren',
+      originalTitle: 'Sousou no Frieren',
+      sizeGB: 25,
+      lastPlayedAt: '2026-12-10T00:00:00.000Z',
+    }),
+    createItem({
+      id: '2',
+      tmdbId: 2,
+      category: 'movies',
+      format: 'movie',
+      title: 'Spirited Away',
+      sizeGB: 12,
+      lastPlayedAt: undefined,
+    }),
+    createItem({
+      id: '3',
+      tmdbId: 3,
+      category: 'tv',
+      format: 'tv',
+      title: 'Andor',
+      sizeGB: 40,
+      lastPlayedAt: '2026-11-01T00:00:00.000Z',
+    }),
+    createItem({
+      id: '4',
+      tmdbId: 4,
+      category: 'movies',
+      format: 'movie',
+      title: 'New Import',
+      sizeGB: 0,
+      lastPlayedAt: undefined,
+    }),
+  ];
+
+  it('filters by category and search query across title and originalTitle', () => {
+    expect(
+      filterAndSortStorageItems(sample, { category: 'movies', query: '', sort: 'largest' }).map(
+        (i) => i.id
+      )
+    ).toEqual(['2', '4']);
+
+    expect(
+      filterAndSortStorageItems(sample, { category: 'all', query: 'sousou', sort: 'largest' }).map(
+        (i) => i.id
+      )
+    ).toEqual(['1']);
+  });
+
+  it('sorts largest first, smallest positive first (zero last), and least recently watched first', () => {
+    expect(
+      filterAndSortStorageItems(sample, { category: 'all', query: '', sort: 'largest' }).map(
+        (i) => i.id
+      )
+    ).toEqual(['3', '1', '2', '4']);
+
+    expect(
+      filterAndSortStorageItems(sample, { category: 'all', query: '', sort: 'smallest' }).map(
+        (i) => i.id
+      )
+    ).toEqual(['2', '1', '3', '4']);
+
+    expect(
+      filterAndSortStorageItems(sample, {
+        category: 'all',
+        query: '',
+        sort: 'least-recently-watched',
+      }).map((i) => i.id)
+    ).toEqual(['2', '4', '3', '1']);
+  });
+});
+
+describe('formatLastWatched', () => {
+  const now = Date.parse('2026-12-23T12:00:00.000Z');
+
+  it('handles missing, invalid, and relative timestamps', () => {
+    expect(formatLastWatched(undefined, now)).toBe('Never watched');
+    expect(formatLastWatched('not-a-date', now)).toBe('Never watched');
+    expect(formatLastWatched('2026-12-23T08:00:00.000Z', now)).toBe('Watched today');
+    expect(formatLastWatched('2026-12-22T10:00:00.000Z', now)).toBe('1 day ago');
+    expect(formatLastWatched('2026-12-10T10:00:00.000Z', now)).toBe('13 days ago');
+    expect(formatLastWatched('2026-09-10T10:00:00.000Z', now)).toBe('3 mo ago');
+    expect(formatLastWatched('2024-11-01T10:00:00.000Z', now)).toBe('2 yr ago');
   });
 });
