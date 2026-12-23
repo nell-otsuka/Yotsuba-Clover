@@ -4,6 +4,8 @@ import {
   attachDownloads,
   describeNumbers,
   describeStep,
+  formatEpisodeProgressSummary,
+  hasEpisodeProgressDetails,
   isEpisodeDownloading,
   formatAgo,
   formatDuration,
@@ -227,6 +229,63 @@ describe('listRecentAdditions', () => {
 });
 
 describe('texts', () => {
+  it('shows episode progress details only for running multi-episode downloads with progress', () => {
+    expect(hasEpisodeProgressDetails(createDownload({ episodes: [] }))).toBe(false);
+    expect(
+      hasEpisodeProgressDetails(createDownload({ episodes: [{ number: 1, progressPct: 50 }] }))
+    ).toBe(false);
+    expect(
+      hasEpisodeProgressDetails(
+        createDownload({ episodes: [{ number: 1 }, { number: 2 }] })
+      )
+    ).toBe(false);
+    expect(
+      hasEpisodeProgressDetails(
+        createDownload({
+          step: 'failed',
+          episodes: [
+            { number: 1, progressPct: 100 },
+            { number: 2, progressPct: 40 },
+          ],
+        })
+      )
+    ).toBe(false);
+    expect(
+      hasEpisodeProgressDetails(
+        createDownload({
+          step: 'downloading',
+          episodes: [
+            { number: 1, progressPct: 100 },
+            { number: 2, progressPct: 40 },
+          ],
+        })
+      )
+    ).toBe(true);
+  });
+
+  it('formats episode progress summaries with optional completed counts', () => {
+    expect(formatEpisodeProgressSummary([])).toBe('');
+    expect(formatEpisodeProgressSummary([{ number: 1, progressPct: 50 }])).toBe('1 episode');
+    expect(formatEpisodeProgressSummary([{ number: 1, progressPct: 100 }])).toBe(
+      '1 episode · 1 complete'
+    );
+    expect(
+      formatEpisodeProgressSummary([
+        { number: 1, progressPct: 0 },
+        { number: 2, progressPct: 40 },
+        { number: 3 },
+      ])
+    ).toBe('3 episodes');
+    expect(
+      formatEpisodeProgressSummary([
+        { number: 1, progressPct: 100 },
+        { number: 2, progressPct: 100 },
+        { number: 3, progressPct: 60 },
+        { number: 4, progressPct: 120 },
+      ])
+    ).toBe('4 episodes · 3 complete');
+  });
+
   it('joins episodes that follow each other', () => {
     expect(formatEpisodes([3, 1, 2, 5])).toBe('Episodes 1-3, 5');
     expect(formatEpisodes([4])).toBe('Episode 4');

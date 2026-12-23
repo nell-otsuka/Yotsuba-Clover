@@ -1,10 +1,13 @@
-import { AlertTriangle } from 'lucide-react';
+import { useId, useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Download } from '../../types';
 import {
   describeNumbers,
   describeStep,
+  formatEpisodeProgressSummary,
   formatEpisodes,
   getProgress,
+  hasEpisodeProgressDetails,
   isRunning,
   needsAttention,
 } from '../../utils/downloads';
@@ -23,11 +26,13 @@ interface DownloadCardProps {
 
 export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const { season, episodes, release, releaseCount } = download;
+  const [episodesOpen, setEpisodesOpen] = useState(false);
+  const episodeListId = useId();
   const progressPct = getProgress(download);
   const isProblem = needsAttention(download);
   const running = isRunning(download);
   const numbers = running ? describeNumbers(download) : '';
-  const hasEpisodeProgress = running && episodes.some((e) => e.progressPct !== undefined);
+  const showEpisodeDetails = hasEpisodeProgressDetails(download);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part = [
     season !== null && `Season ${season}`,
@@ -136,9 +141,32 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           <div className="mt-2 text-[11px] tabular-nums text-zinc-400">{numbers}</div>
         )}
 
-        {hasEpisodeProgress && (
-          <div className="mt-3 border-t border-white/[0.07] pt-3">
-            <EpisodeProgressList episodes={episodes} />
+        {showEpisodeDetails && (
+          <div className="mt-3 border-t border-white/[0.07] pt-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] tabular-nums text-zinc-400">
+                {formatEpisodeProgressSummary(episodes)}
+              </span>
+              <button
+                type="button"
+                aria-expanded={episodesOpen}
+                aria-controls={episodeListId}
+                onClick={() => setEpisodesOpen((open) => !open)}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/5 hover:text-white"
+              >
+                {episodesOpen ? 'Hide details' : 'Show details'}
+                {episodesOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {episodesOpen && (
+              <div className="mt-2.5">
+                <EpisodeProgressList id={episodeListId} episodes={episodes} />
+              </div>
+            )}
           </div>
         )}
       </div>
