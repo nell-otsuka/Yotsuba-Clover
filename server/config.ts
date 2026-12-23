@@ -53,7 +53,7 @@ export function loadConfig(): ServerConfig {
   loadDotEnv();
 
   const rawPort = process.env.PORT;
-  const port = rawPort === undefined || rawPort === '' ? 5176 : Number(rawPort);
+  const port = rawPort === undefined || rawPort === '' ? 5175 : Number(rawPort);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`Invalid PORT: ${rawPort}`);
   }
