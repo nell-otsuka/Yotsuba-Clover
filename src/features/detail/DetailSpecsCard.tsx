@@ -53,25 +53,29 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
         )}
         <span className="text-zinc-400">Status</span>
         <span className="text-right font-medium text-zinc-200">{item.releaseStatus}</span>
-        <span className="text-zinc-400">Studio</span>
-        {extraStudios > 0 ? (
-          <div className="flex min-w-0 flex-col items-end gap-1 text-right font-medium text-zinc-200">
-            <span className="flex max-w-full items-center justify-end">
-              <span className="truncate">{primaryStudio}</span>
-              <span className="shrink-0 text-zinc-400">,</span>
-              <button
-                type="button"
-                aria-expanded={studiosOpen}
-                onClick={() => setStudiosOpen((v) => !v)}
-                className="ml-1 shrink-0 text-zinc-400 transition-colors hover:text-white"
-              >
-                +{extraStudios}
-              </button>
-            </span>
-            {studiosOpen && <span>{studios.join(', ')}</span>}
-          </div>
-        ) : (
-          <span className="truncate text-right font-medium text-zinc-200">{primaryStudio}</span>
+        {primaryStudio && (
+          <>
+            <span className="text-zinc-400">Studio</span>
+            {extraStudios > 0 ? (
+              <div className="flex min-w-0 flex-col items-end gap-1 text-right font-medium text-zinc-200">
+                <span className="flex max-w-full items-center justify-end">
+                  <span className="truncate">{primaryStudio}</span>
+                  <span className="shrink-0 text-zinc-400">,</span>
+                  <button
+                    type="button"
+                    aria-expanded={studiosOpen}
+                    onClick={() => setStudiosOpen((v) => !v)}
+                    className="ml-1 shrink-0 text-zinc-400 transition-colors hover:text-white"
+                  >
+                    +{extraStudios}
+                  </button>
+                </span>
+                {studiosOpen && <span>{studios.join(', ')}</span>}
+              </div>
+            ) : (
+              <span className="truncate text-right font-medium text-zinc-200">{primaryStudio}</span>
+            )}
+          </>
         )}
         {canViewAdmin && storageBytes > 0 && (
           <>

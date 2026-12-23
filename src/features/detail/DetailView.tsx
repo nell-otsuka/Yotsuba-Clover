@@ -92,18 +92,24 @@ export function DetailView({
               {item.title}
             </h1>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {item.genres.map((g) => (
-                <span
-                  key={g}
-                  className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300"
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
+            {item.genres.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {item.genres.map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300"
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
+            )}
 
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-300">{item.overview}</p>
+            {item.overview.trim() && (
+              <p className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-300">
+                {item.overview}
+              </p>
+            )}
           </div>
 
           <DetailActionBar
