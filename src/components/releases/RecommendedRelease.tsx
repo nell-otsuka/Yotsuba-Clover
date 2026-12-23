@@ -7,6 +7,7 @@ interface RecommendedReleaseProps {
   season: number | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
+  isReplacing?: boolean;
   /** Says when a better release does not fit on the disk. */
   note: string | null;
   onPick: (release: Release) => void;
@@ -21,6 +22,7 @@ export function RecommendedRelease({
   season,
   needsSubtitles,
   isDownloading,
+  isReplacing = false,
   note,
   onPick,
 }: RecommendedReleaseProps) {
@@ -53,6 +55,7 @@ export function RecommendedRelease({
       season={season}
       needsSubtitles={needsSubtitles}
       isDownloading={isDownloading}
+      isReplacing={isReplacing}
       isBest
       note={note}
       onPick={onPick}

@@ -5,13 +5,16 @@ import {
   describeMissingSpace,
   describeQuality,
   filterReleases,
+  formatInstalledBadge,
   formatUploadDate,
+  getInstalledSizeGB,
+  getReleaseActionLabel,
   holdsEpisode,
   keepOrder,
   listProblems,
   NO_FILTERS,
 } from '../releases';
-import { createRelease } from './fixtures';
+import { createItem, createRelease } from './fixtures';
 
 const season = createRelease({ id: 'season' });
 const episode = createRelease({ id: 'episode', episodes: [3], needsGB: 1, seeders: 90, resolution: 720 });
@@ -105,5 +108,79 @@ describe('release texts', () => {
   it('does not repeat as a problem what the row says already', () => {
     const release = createRelease({ problems: ['quality', 'noEnglishSubtitles', 'fewSeeders'] });
     expect(listProblems(release)).toEqual(['No English subtitles', 'Few seeders']);
+  });
+});
+
+describe('installed target and release action labels', () => {
+  it('computes installed size for ready movies and downloaded episodes in a season', () => {
+    const readyMovie = createItem({ format: 'movie', libraryStatus: 'ready', sizeGB: 3.8 });
+    const savedMovie = createItem({ format: 'movie', libraryStatus: 'saved', sizeGB: 3.8 });
+    const movieNoSize = createItem({ format: 'movie', libraryStatus: 'ready' });
+    expect(getInstalledSizeGB(readyMovie, null)).toBe(3.8);
+    expect(getInstalledSizeGB(savedMovie, null)).toBeNull();
+    expect(getInstalledSizeGB(movieNoSize, null)).toBeNull();
+
+    const series = createItem({ format: 'tv', libraryStatus: 'ready' });
+    const seasonGroup = {
+      episodes: [
+        {
+          number: 1,
+          season: 1,
+          title: 'Ep 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+          sizeGB: 1.2,
+        },
+        {
+          number: 2,
+          season: 1,
+          title: 'Ep 2',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+          sizeGB: 1.5,
+        },
+        {
+          number: 3,
+          season: 1,
+          title: 'Ep 3',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: false,
+          watched: false,
+          sizeGB: 2.0,
+        },
+      ],
+    };
+    expect(getInstalledSizeGB(series, 1, seasonGroup)).toBeCloseTo(2.7);
+    expect(getInstalledSizeGB(series, 2, undefined)).toBeNull();
+    expect(
+      getInstalledSizeGB(series, 1, {
+        episodes: [{ ...seasonGroup.episodes[2], downloaded: false }],
+      })
+    ).toBeNull();
+  });
+
+  it('formats installed badge with size when available', () => {
+    expect(formatInstalledBadge(3.8)).toBe('Installed · 3.8 GB');
+    expect(formatInstalledBadge(14.2)).toBe('Installed · 14 GB');
+    expect(formatInstalledBadge(null)).toBe('Installed');
+    expect(formatInstalledBadge(0)).toBe('Installed');
+  });
+
+  it('derives Download vs Replace row action labels', () => {
+    expect(getReleaseActionLabel(false, false)).toBe('Download');
+    expect(getReleaseActionLabel(false, true)).toBe('Replace');
+    expect(getReleaseActionLabel(true, false)).toBe('Downloading');
+    expect(getReleaseActionLabel(true, true)).toBe('Replacing');
   });
 });
