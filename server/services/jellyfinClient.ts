@@ -47,6 +47,7 @@ export interface JellyfinMediaStreamDto {
   Index: number;
   IsDefault?: boolean;
   IsForced?: boolean;
+  IsHearingImpaired?: boolean;
   IsExternal?: boolean;
   Path?: string;
 }
