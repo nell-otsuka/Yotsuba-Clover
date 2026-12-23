@@ -138,43 +138,49 @@ export function SystemView({
               <h2 className="font-display text-sm font-bold text-white">Host Media Storage</h2>
             </div>
             <span className="font-mono text-xs text-zinc-300 tabular-nums">
-              {freeSpaceGB.toFixed(1)} GB free / {totalSpaceGB} GB
+              {totalSpaceGB > 0
+                ? `${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`
+                : 'Disk space unavailable'}
             </span>
           </div>
 
-          <div className="mt-3 flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-white/10">
-            {storage.mediaWidthPct > 0 && (
-              <div
-                title={`Media library: ${storage.mediaGB.toFixed(1)} GB (${storage.mediaPct}%)`}
-                className="bg-accent h-full transition-all duration-500"
-                style={{ width: `${storage.mediaWidthPct}%` }}
-              />
-            )}
-            {storage.otherWidthPct > 0 && (
-              <div
-                title={`Other files: ${storage.otherGB.toFixed(1)} GB`}
-                className={`h-full transition-all duration-500 ${otherBarClass}`}
-                style={{ width: `${storage.otherWidthPct}%` }}
-              />
-            )}
-          </div>
+          {totalSpaceGB > 0 && (
+            <>
+              <div className="mt-3 flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-white/10">
+                {storage.mediaWidthPct > 0 && (
+                  <div
+                    title={`Media library: ${storage.mediaGB.toFixed(1)} GB (${storage.mediaPct}%)`}
+                    className="bg-accent h-full transition-all duration-500"
+                    style={{ width: `${storage.mediaWidthPct}%` }}
+                  />
+                )}
+                {storage.otherWidthPct > 0 && (
+                  <div
+                    title={`Other files: ${storage.otherGB.toFixed(1)} GB`}
+                    className={`h-full transition-all duration-500 ${otherBarClass}`}
+                    style={{ width: `${storage.otherWidthPct}%` }}
+                  />
+                )}
+              </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="bg-accent h-2 w-2 rounded-full" />
-              <span>
-                Media library: {storage.mediaGB.toFixed(1)} GB
-                {storage.mediaGB > 0 ? ` (${storage.mediaPct < 1 ? '<1' : storage.mediaPct}%)` : ''}
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${otherBarClass}`} />
-              <span>Other files: {storage.otherGB.toFixed(1)} GB</span>
-            </span>
-            <span className="ml-auto text-zinc-500 tabular-nums">
-              {storage.usedPct}% allocated
-            </span>
-          </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="bg-accent h-2 w-2 rounded-full" />
+                  <span>
+                    Media library: {storage.mediaGB.toFixed(1)} GB
+                    {storage.mediaGB > 0 ? ` (${storage.mediaPct < 1 ? '<1' : storage.mediaPct}%)` : ''}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${otherBarClass}`} />
+                  <span>Other files: {storage.otherGB.toFixed(1)} GB</span>
+                </span>
+                <span className="ml-auto text-zinc-500 tabular-nums">
+                  {storage.usedPct}% allocated
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {largestItems.length > 0 && (
