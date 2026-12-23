@@ -173,4 +173,102 @@ describe('JellyfinClient hardening', () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
+
+  it('preserves existing DTO metadata when writing DateCreated via setItemDateCreated', async () => {
+    const existingDto = {
+      Id: 'jf-m1',
+      Name: 'Spirited Away',
+      OriginalTitle: 'Sen to Chihiro',
+      Overview: 'Keep me',
+      Genres: ['Animation'],
+      Tags: ['classic'],
+      Studios: [{ Name: 'Studio Ghibli' }],
+      ProviderIds: { Tmdb: '129' },
+      DateCreated: '2026-12-01T00:00:00.000Z',
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ Items: [existingDto] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [{ ...existingDto, DateCreated: '2024-05-01T10:00:00.0000000Z' }],
+        })
+      );
+
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    const updated = await client.setItemDateCreated('api-key', 'jf-m1', '2024-05-01T10:00:00.000Z');
+    expect(updated).toBe(true);
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('Ids=jf-m1');
+    expect(String(fetchSpy.mock.calls[1][0])).toBe('http://127.0.0.1:8096/Items/jf-m1');
+    expect(fetchSpy.mock.calls[1][1]?.method).toBe('POST');
+    const body = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      Id: 'jf-m1',
+      Name: 'Spirited Away',
+      Overview: 'Keep me',
+      Genres: ['Animation'],
+      Tags: ['classic'],
+      DateCreated: '2024-05-01T10:00:00.000Z',
+    });
+
+    // Matching timestamp skips redundant POST
+    const alreadySynced = await client.setItemDateCreated(
+      'api-key',
+      'jf-m1',
+      '2024-05-01T10:00:00.000Z'
+    );
+    expect(alreadySynced).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('looks up movie, series, season 0, and episode subset IDs via getMediaItemIds', async () => {
+    const episodes = [
+      { Id: 'ep-s0e1', ParentIndexNumber: 0, IndexNumber: 1 },
+      { Id: 'ep-s1e1', ParentIndexNumber: 1, IndexNumber: 1 },
+      { Id: 'ep-s1e2', ParentIndexNumber: 1, IndexNumber: 2 },
+      { Id: 'ep-s2e1', ParentIndexNumber: 2, IndexNumber: 1 },
+    ];
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ Items: [{ Id: 'movie-1', ProviderIds: { Tmdb: '55' } }] })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ Items: [{ Id: 'series-1', ProviderIds: { Tmdb: '77' } }] })
+      )
+      .mockResolvedValueOnce(Response.json({ Items: episodes }))
+      .mockResolvedValueOnce(
+        Response.json({ Items: [{ Id: 'series-1', ProviderIds: { Tmdb: '77' } }] })
+      )
+      .mockResolvedValueOnce(Response.json({ Items: episodes }))
+      .mockResolvedValueOnce(
+        Response.json({ Items: [{ Id: 'series-1', ProviderIds: { Tmdb: '77' } }] })
+      )
+      .mockResolvedValueOnce(Response.json({ Items: episodes }))
+      .mockResolvedValueOnce(
+        Response.json({ Items: [{ Id: 'series-1', ProviderIds: { Tmdb: '77' } }] })
+      )
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }));
+
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    expect(await client.getMediaItemIds('key', { tmdbId: 55, mediaType: 'movie' })).toEqual([
+      'movie-1',
+    ]);
+    expect(await client.getMediaItemIds('key', { tmdbId: 77, mediaType: 'tv' })).toEqual([
+      'series-1',
+      'ep-s0e1',
+      'ep-s1e1',
+      'ep-s1e2',
+      'ep-s2e1',
+    ]);
+    expect(
+      await client.getMediaItemIds('key', { tmdbId: 77, mediaType: 'tv', season: 0 })
+    ).toEqual(['ep-s0e1']);
+    expect(
+      await client.getMediaItemIds('key', { tmdbId: 77, mediaType: 'tv', season: 1, episodes: [2] })
+    ).toEqual(['ep-s1e2']);
+    expect(
+      await client.getMediaItemIds('key', { tmdbId: 77, mediaType: 'tv', season: 1 })
+    ).toEqual([]);
+  });
 });

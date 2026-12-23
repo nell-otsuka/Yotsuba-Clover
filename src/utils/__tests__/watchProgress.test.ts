@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MediaItem } from '../../types';
-import { applySavedWatchState, applyWatchProgress } from '../watchProgress';
+import { applySavedWatchState, applyWatchProgress, keepEpisodeProgress } from '../watchProgress';
 
 const baseMovie: MediaItem = {
   id: 'jf-m1',
@@ -121,6 +121,114 @@ describe('applyWatchProgress', () => {
     });
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: 42 });
     expect(patch).toMatchObject({ resumeEpisode: 1, resumeMinutes: 10 });
+  });
+
+  it('uses custom Jellyfin watch thresholds instead of hardcoded defaults', () => {
+    // Custom maxResumePct of 80 finishes earlier than 90
+    const earlyFinish = applyWatchProgress(
+      baseSeries,
+      { positionSec: 20 * 60, durationSec: 24 * 60, seasonNumber: 1, episodeNumber: 1 },
+      { minResumePct: 5, maxResumePct: 80, minResumeDurationSeconds: 300 }
+    );
+    expect(earlyFinish.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
+    expect(earlyFinish.resumeEpisode).toBeUndefined();
+
+    // Custom maxResumePct of 95 keeps episode in progress at 92%
+    const highThreshold = applyWatchProgress(
+      baseSeries,
+      { positionSec: 22 * 60, durationSec: 24 * 60, seasonNumber: 1, episodeNumber: 2 },
+      { minResumePct: 5, maxResumePct: 95, minResumeDurationSeconds: 300 }
+    );
+    expect(highThreshold.episodes?.[1]).toMatchObject({ watched: false, progressPct: 92 });
+    expect(highThreshold.resumeEpisode).toBe(2);
+
+    // Position below minResumePct clears resume state
+    const belowPct = applyWatchProgress(
+      baseSeries,
+      { positionSec: 30, durationSec: 24 * 60, seasonNumber: 1, episodeNumber: 1 },
+      { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 300 }
+    );
+    expect(belowPct.episodes?.[0]).toMatchObject({ watched: false, progressPct: undefined });
+    expect(belowPct.resumeEpisode).toBeUndefined();
+
+    // Lower minResumePct allows resuming at 30s (2.1%)
+    const lowMinPct = applyWatchProgress(
+      baseSeries,
+      { positionSec: 30, durationSec: 24 * 60, seasonNumber: 1, episodeNumber: 1 },
+      { minResumePct: 2, maxResumePct: 90, minResumeDurationSeconds: 300 }
+    );
+    expect(lowMinPct.episodes?.[0]).toMatchObject({ watched: false, progressPct: 2 });
+    expect(lowMinPct.resumeEpisode).toBe(1);
+
+    // Duration shorter than minResumeDurationSeconds clears resume unless finished
+    const shortPartial = applyWatchProgress(
+      baseMovie,
+      { positionSec: 60, durationSec: 180 },
+      { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 300 }
+    );
+    expect(shortPartial.resumeMinutes).toBeUndefined();
+
+    // Same short video becomes resumable when minResumeDurationSeconds is lowered
+    const shortAllowed = applyWatchProgress(
+      baseMovie,
+      { positionSec: 60, durationSec: 180 },
+      { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 120 }
+    );
+    expect(shortAllowed.resumeMinutes).toBe(1);
+  });
+
+  it('preserves Season 0 specials separately from Season 1', () => {
+    const seriesWithSpecial: MediaItem = {
+      ...baseSeries,
+      resumeSeason: 0,
+      resumeEpisode: 1,
+      episodes: [
+        {
+          number: 1,
+          season: 0,
+          title: 'OVA 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+          progressPct: 10,
+        },
+        ...baseSeries.episodes!,
+      ],
+    };
+
+    const patch = applyWatchProgress(seriesWithSpecial, {
+      positionSec: 12 * 60,
+      durationSec: 24 * 60,
+      seasonNumber: 0,
+      episodeNumber: 1,
+    });
+    expect(patch.resumeSeason).toBe(0);
+    expect(patch.resumeEpisode).toBe(1);
+    expect(patch.episodes?.[0]).toMatchObject({ season: 0, number: 1, progressPct: 50 });
+    expect(patch.episodes?.[1]).toMatchObject({ season: 1, number: 1, progressPct: 20 });
+
+    const finishedSpecial = applyWatchProgress(seriesWithSpecial, {
+      positionSec: 23 * 60,
+      durationSec: 24 * 60,
+      seasonNumber: 0,
+      episodeNumber: 1,
+    });
+    expect(finishedSpecial.resumeSeason).toBeUndefined();
+    expect(finishedSpecial.episodes?.[0]).toMatchObject({ season: 0, watched: true, progressPct: undefined });
+    expect(finishedSpecial.episodes?.[1]).toMatchObject({ season: 1, watched: false, progressPct: 20 });
+
+    const kept = keepEpisodeProgress(
+      [
+        { ...seriesWithSpecial.episodes![0], watched: false, progressPct: undefined },
+        { ...seriesWithSpecial.episodes![1], watched: false, progressPct: undefined },
+      ],
+      patch.episodes
+    );
+    expect(kept?.[0]).toMatchObject({ season: 0, progressPct: 50 });
+    expect(kept?.[1]).toMatchObject({ season: 1, progressPct: 20 });
   });
 });
 

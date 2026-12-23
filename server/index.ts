@@ -159,7 +159,19 @@ export function createApp(config: ServerConfig) {
       requireAdminOrMod,
     })
   );
-  app.use('/api/library', createLibraryRoutes({ jellyfin, catalog, artwork, addedDates, seerr, requireAuth, requireAdmin }));
+  app.use(
+    '/api/library',
+    createLibraryRoutes({
+      jellyfin,
+      catalog,
+      artwork,
+      addedDates,
+      seerr,
+      keyLoader,
+      requireAuth,
+      requireAdmin,
+    })
+  );
   app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, requireAuth }));
   app.use(
     '/api/subtitles',
@@ -180,6 +192,8 @@ export function createApp(config: ServerConfig) {
       catalog,
       artwork,
       addedDates,
+      subtitleVisibility,
+      getMediaItemIds: (query) => jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
       preserveMovieAddedAt: async (tmdbId) => {
         if (addedDates.get('movie', tmdbId)) return;
         const dateCreated = await jellyfin.getMovieDateCreated(keyLoader.getKeys().jellyfin, tmdbId);

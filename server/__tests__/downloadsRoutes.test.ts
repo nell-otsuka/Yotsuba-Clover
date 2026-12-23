@@ -13,6 +13,7 @@ import { DownloadManager, ReleaseNotFoundError } from '../services/downloads/dow
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { CatalogStore } from '../store/catalogStore.js';
+import { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
 describe('downloadsRoutes', () => {
   let dir: string;
@@ -43,6 +44,8 @@ describe('downloadsRoutes', () => {
     readRecent: ReturnType<typeof vi.fn>;
   };
   let titles: { findExisting: ReturnType<typeof vi.fn> };
+  let subtitleVisibility: SubtitleVisibilityStore;
+  let getMediaItemIds: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-routes-'));
@@ -71,6 +74,8 @@ describe('downloadsRoutes', () => {
     titles = {
       findExisting: vi.fn(async () => undefined),
     };
+    subtitleVisibility = new SubtitleVisibilityStore(dir);
+    getMediaItemIds = vi.fn(async () => []);
     const app = express();
     app.use(express.json());
     app.use(
@@ -82,6 +87,8 @@ describe('downloadsRoutes', () => {
         titles: titles as unknown as ArrTitles,
         bazarr: { searchMissing: vi.fn(), replaceEnglish: vi.fn() } as unknown as BazarrClient,
         catalog: new CatalogStore(dir),
+        subtitleVisibility,
+        getMediaItemIds,
         seerr: {} as SeerrClient,
         requireAdmin: allow,
         requireAdminOrMod: allow,
@@ -190,5 +197,62 @@ describe('downloadsRoutes', () => {
     });
     expect(res.status).toBe(200);
     expect(order).toEqual(['clear', 'forget', 'start']);
+  });
+
+  it('prunes hidden subtitle rules when deleting or replacing titles and seasons', async () => {
+    subtitleVisibility.setHidden('ep-s1e1', 'emb:3', true);
+    subtitleVisibility.setHidden('ep-s1e2', 'emb:4', true);
+    subtitleVisibility.setHidden('ep-keep', 'emb:2', true);
+
+    getMediaItemIds.mockResolvedValueOnce(['ep-s1e1', 'ep-s1e2']);
+    const freeRes = await post('/api/downloads/free', {
+      tmdbId: 42,
+      format: 'tv',
+      title: 'Show',
+      season: 1,
+    });
+    expect(freeRes.status).toBe(200);
+    expect(getMediaItemIds).toHaveBeenCalledWith({
+      tmdbId: 42,
+      mediaType: 'tv',
+      season: 1,
+      episodes: undefined,
+    });
+    expect(subtitleVisibility.getHidden('ep-s1e1')).toEqual([]);
+    expect(subtitleVisibility.getHidden('ep-s1e2')).toEqual([]);
+    expect(subtitleVisibility.getHidden('ep-keep')).toEqual(['emb:2']);
+
+    // Failed replacement start must not prune existing subtitle rules
+    subtitleVisibility.setHidden('movie-1', 'emb:2', true);
+    getMediaItemIds.mockResolvedValueOnce(['movie-1']);
+    manager.start.mockRejectedValueOnce(new Error('qbit offline'));
+    const failedReplace = await post('/api/downloads', {
+      tmdbId: 10,
+      format: 'movie',
+      releaseId: 'r1',
+      replacing: true,
+    });
+    expect(failedReplace.status).toBe(502);
+    expect(subtitleVisibility.getHidden('movie-1')).toEqual(['emb:2']);
+
+    // Successful replacement prunes the replaced item's hidden subtitle rules
+    getMediaItemIds.mockResolvedValueOnce(['movie-1']);
+    const okReplace = await post('/api/downloads', {
+      tmdbId: 10,
+      format: 'movie',
+      releaseId: 'r2',
+      replacing: true,
+    });
+    expect(okReplace.status).toBe(200);
+    expect(subtitleVisibility.getHidden('movie-1')).toEqual([]);
+
+    // Jellyfin lookup failure is non-fatal
+    getMediaItemIds.mockRejectedValueOnce(new Error('jellyfin unreachable'));
+    const tolerantFree = await post('/api/downloads/free', {
+      tmdbId: 55,
+      format: 'movie',
+      title: 'Movie',
+    });
+    expect(tolerantFree.status).toBe(200);
   });
 });
