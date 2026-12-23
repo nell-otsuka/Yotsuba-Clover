@@ -1,4 +1,4 @@
-import { AccentId, UserAccount } from '../types';
+import { AccentId } from '../types';
 
 export interface AccentPreset {
   id: AccentId;
@@ -15,63 +15,4 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { id: 'amber', name: 'Amber', hex: '#fbbf24', fg: '#09090b' },
   { id: 'crimson', name: 'Crimson', hex: '#fb7185', fg: '#09090b' },
   { id: 'violet', name: 'Violet', hex: '#a78bfa', fg: '#09090b' },
-];
-
-export const AVATAR_PRESETS = [
-  'https://image.tmdb.org/t/p/w185/a5Mkd66GV1l3c9bZZtnvjUf33T2.jpg',
-  'https://image.tmdb.org/t/p/w185/jxWuA4K0ZPkOQMeIgLlzaHSkgiV.jpg',
-  'https://image.tmdb.org/t/p/w185/6aclsUgkBYm0868ZDyqegGHKTZt.jpg',
-  'https://image.tmdb.org/t/p/w185/gEZVaoDeVK04HCmv0dJr6MGO9Se.jpg',
-];
-
-export const INITIAL_ACCOUNTS: UserAccount[] = [
-  {
-    id: 'user-admin',
-    username: 'Admin',
-    displayName: 'Admin',
-    role: 'admin',
-    accent: 'white',
-    detailBackdrop: true,
-    defaultPlayer: 'web',
-    preferredSubs: 'always-en',
-    subtitleSize: 'normal',
-    subtitleHonorifics: true,
-    autoPlay: true,
-    autoSkipSegments: true,
-    autoNext: true,
-    seekThumbnails: true,
-    syncplayEnabled: true,
-    syncplayServer: 'syncplay.pl:8999',
-    syncplayAutoReady: true,
-    anilistConnected: false,
-    anilistAutoSync: true,
-    anilistThresholdPct: 85,
-    autoApproveRequests: true,
-    allowedCategories: ['anime', 'movies', 'tv'],
-  },
-  {
-    id: 'user-member',
-    username: 'Member',
-    displayName: 'Member',
-    role: 'member',
-    avatarUrl: AVATAR_PRESETS[1],
-    accent: 'sakura',
-    detailBackdrop: true,
-    defaultPlayer: 'web',
-    preferredSubs: 'always-en',
-    subtitleSize: 'normal',
-    subtitleHonorifics: true,
-    autoPlay: true,
-    autoSkipSegments: true,
-    autoNext: true,
-    seekThumbnails: true,
-    syncplayEnabled: true,
-    syncplayServer: 'syncplay.pl:8999',
-    syncplayAutoReady: true,
-    anilistConnected: false,
-    anilistAutoSync: true,
-    anilistThresholdPct: 85,
-    autoApproveRequests: false,
-    allowedCategories: ['anime', 'movies', 'tv'],
-  },
 ];

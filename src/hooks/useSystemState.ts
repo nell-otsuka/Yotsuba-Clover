@@ -15,7 +15,7 @@ export function useSystemState(
   const [canSwitchVpn, setCanSwitchVpn] = useState(true);
   const [freeSpaceGB, setFreeSpaceGB] = useState(0);
   const [seasonsMatch, setSeasonsMatch] = useState(true);
-  const [totalSpaceGB, setTotalSpaceGB] = useState(500);
+  const [totalSpaceGB, setTotalSpaceGB] = useState(0);
 
   const refreshSystem = useCallback(async () => {
     if (!canViewAdmin) return;

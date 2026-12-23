@@ -255,6 +255,37 @@ describe('SeerrClient discover and search pagination', () => {
     expect(p2.items).toHaveLength(10);
     expect(p2.totalPages).toBe(2);
   });
+
+  it('returns empty overview, genres, and studio instead of fake placeholders when absent', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({
+        page: 1,
+        totalPages: 1,
+        totalResults: 1,
+        results: [
+          {
+            id: 777,
+            mediaType: 'movie',
+            title: 'Bare Movie',
+            originalLanguage: 'en',
+            genreIds: [],
+            posterPath: '/poster-777.jpg',
+            backdropPath: '/bg-777.jpg',
+            voteAverage: 7.0,
+            releaseDate: '2025-02-01',
+          },
+        ],
+      })
+    );
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    const res = await client.discover('movies', 1);
+
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].overview).toBe('');
+    expect(res.items[0].genres).toEqual([]);
+    expect(res.items[0].studio).toBe('');
+  });
 });
 
 describe('resolveReleaseStatus', () => {

@@ -115,9 +115,11 @@ function HeroSlideCard({
           {slide.title}
         </h1>
 
-        <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-zinc-300/90 sm:line-clamp-3">
-          {slide.overview}
-        </p>
+        {slide.overview.trim() && (
+          <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-zinc-300/90 sm:line-clamp-3">
+            {slide.overview}
+          </p>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
           {slide.libraryStatus === 'ready' ? (
