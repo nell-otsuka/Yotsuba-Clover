@@ -22,6 +22,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify version matches tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          pkg_version=$(jq -r .version package.json)
+          tauri_version=$(jq -r .version src-tauri/tauri.conf.json)
+          cargo_version=$(awk -F'"' '/^\[package\]/{in_pkg=1; next} /^\[/{in_pkg=0} in_pkg && /^version[[:space:]]*=/{print $2; exit}' src-tauri/Cargo.toml)
+          echo "Tag: $version | package.json: $pkg_version | tauri.conf.json: $tauri_version | Cargo.toml: $cargo_version"
+          test "$pkg_version" = "$version" || { echo "package.json version ($pkg_version) does not match tag ($version)"; exit 1; }
+          test "$tauri_version" = "$version" || { echo "src-tauri/tauri.conf.json version ($tauri_version) does not match tag ($version)"; exit 1; }
+          test "$cargo_version" = "$version" || { echo "src-tauri/Cargo.toml version ($cargo_version) does not match tag ($version)"; exit 1; }
+
       - name: Create draft release
         id: create
         env:
@@ -29,11 +42,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
+          IMAGE_LOWER=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')
           cat > notes.md <<NOTES
           ## Which file do I need?
 
           **Server** (one per home server)
-          - **Docker:** \`docker pull ${IMAGE}:${version}\`. See [Docker Compose](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/DEPLOYMENT.md#docker-compose).
+          - **Docker:** \`docker pull ${IMAGE_LOWER}:${version}\`. See [Docker Compose](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/DEPLOYMENT.md#docker-compose).
           - **Without Docker:** \`yotsuba-clover-server-${version}.tar.gz\`. Needs Node.js 22. Unpack it, copy \`.env.example\` to \`.env\`, set \`JELLYFIN_URL\`, then run \`node dist-server/index.js\`.
 
           **Desktop app** (optional, for each viewer)
@@ -139,11 +153,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Lowercase image name
+        id: image
+        run: |
+          echo "name=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
       - name: Image tags
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ steps.image.outputs.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
