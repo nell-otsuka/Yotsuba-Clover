@@ -1,5 +1,6 @@
-import { Release, ReleaseProblem } from '../types';
+import { MediaItem, Release, ReleaseProblem } from '../types';
 import { formatEpisodes, formatGB, formatNumbers } from './downloads';
+import { SeasonGroup } from './seasons';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
 export type SubtitleFilter = 'all' | 'english';
@@ -108,4 +109,29 @@ export function describeLanguage({ audio, subtitles }: Release, needsSubtitles: 
 
 export function listProblems(release: Release): string[] {
   return release.problems.flatMap((p) => PROBLEM_LABELS[p] ?? []);
+}
+
+export function getInstalledSizeGB(
+  item: MediaItem,
+  season: number | null,
+  seasonGroup?: Pick<SeasonGroup, 'episodes'>
+): number | null {
+  if (season === null) {
+    return item.libraryStatus === 'ready' && item.sizeGB && item.sizeGB > 0 ? item.sizeGB : null;
+  }
+  if (!seasonGroup) return null;
+  const sum = seasonGroup.episodes.reduce(
+    (total, ep) => (ep.downloaded && ep.sizeGB && ep.sizeGB > 0 ? total + ep.sizeGB : total),
+    0
+  );
+  return sum > 0 ? sum : null;
+}
+
+export function formatInstalledBadge(installedGB: number | null | undefined): string {
+  return installedGB && installedGB > 0 ? `Installed · ${formatGB(installedGB)}` : 'Installed';
+}
+
+export function getReleaseActionLabel(isDownloading: boolean, isReplacing: boolean): string {
+  if (isDownloading) return isReplacing ? 'Replacing' : 'Downloading';
+  return isReplacing ? 'Replace' : 'Download';
 }

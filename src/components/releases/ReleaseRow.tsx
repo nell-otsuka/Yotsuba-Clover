@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, HardDrive, Sparkles } from 'lucide-react';
+import { AlertTriangle, Download, HardDrive, RefreshCw, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -6,6 +6,7 @@ import {
   describeLanguage,
   describeQuality,
   formatUploadDate,
+  getReleaseActionLabel,
   listProblems,
 } from '../../utils/releases';
 
@@ -14,6 +15,8 @@ interface ReleaseRowProps {
   season: number | null;
   needsSubtitles: boolean;
   isDownloading: boolean;
+  /** True when picking a release replaces an already-installed movie or season. */
+  isReplacing?: boolean;
   /** The Best choice card above the list. */
   isBest?: boolean;
   /** Something worth knowing about the choice, such as a better release that does not fit. */
@@ -27,10 +30,13 @@ export function ReleaseRow({
   season,
   needsSubtitles,
   isDownloading,
+  isReplacing = false,
   isBest = false,
   note,
   onPick,
 }: ReleaseRowProps) {
+  const actionLabel = getReleaseActionLabel(isDownloading, isReplacing);
+  const actionVerb = isReplacing ? 'Replace' : 'Download';
   const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
   const origin = [
     release.group,
@@ -94,15 +100,19 @@ export function ReleaseRow({
         <button
           onClick={() => onPick(release)}
           disabled={isDownloading || release.problems.includes('tooBig')}
-          aria-label={`Download ${release.title}`}
+          aria-label={`${actionVerb} ${release.title}`}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
             isBest
               ? 'bg-accent text-accent-fg border-transparent'
               : 'border-white/15 bg-white/[0.06] text-white enabled:hover:bg-white/15'
           }`}
         >
-          <Download className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">{isDownloading ? 'Downloading' : 'Download'}</span>
+          {isReplacing ? (
+            <RefreshCw className="h-3.5 w-3.5" />
+          ) : (
+            <Download className="h-3.5 w-3.5" />
+          )}
+          <span className="hidden sm:inline">{actionLabel}</span>
         </button>
       </div>
       <div className="mt-2 break-all border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
