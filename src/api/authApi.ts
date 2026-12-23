@@ -1,11 +1,11 @@
-import { UserAccount, UserRole } from '../types';
+import { UserAccount, UserRole, WatchThresholds } from '../types';
 import { apiFetch } from './client';
 
 export const authApi = {
-  getMe: () => apiFetch<{ user: UserAccount | null }>('/api/auth/me'),
+  getMe: () => apiFetch<{ user: UserAccount | null; watchThresholds?: WatchThresholds }>('/api/auth/me'),
 
   login: (username: string, password: string) =>
-    apiFetch<{ user: UserAccount }>('/api/auth/login', {
+    apiFetch<{ user: UserAccount; watchThresholds?: WatchThresholds }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
