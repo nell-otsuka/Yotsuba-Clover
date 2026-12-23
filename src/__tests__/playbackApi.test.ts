@@ -8,7 +8,9 @@ import {
   PlaybackAudioTrack,
   PlaybackInfo,
   PlaybackSubtitleTrack,
+  resolvePlayableJellyfinId,
 } from '../api/playbackApi';
+import { MediaItem } from '../types';
 
 describe('playbackApi helpers', () => {
   it('updates audioStreamIndex in HLS base URL without duplicating params', () => {
@@ -29,27 +31,17 @@ describe('playbackApi helpers', () => {
     expect(pickPreferredAudioIndex(tracks, false)).toBe(1);
   });
 
-  it('skips Signs & Songs and picks full English dialogue when always-en is preferred', () => {
+  it('picks the first visible server-ranked subtitle track when always-en is preferred', () => {
     const subs: PlaybackSubtitleTrack[] = [
-      {
-        index: 3,
-        language: 'eng',
-        codec: 'ass',
-        label: 'English · Signs & Songs (REVO)',
-        isDefault: true,
-        isSignsOrForced: true,
-        vttUrl: '/vtt/3',
-        assUrl: '/ass/3',
-      },
       {
         index: 4,
         language: 'eng',
         codec: 'ass',
         label: 'English · Dialogue (REVO)',
         isDefault: false,
+        hidden: true,
         isSignsOrForced: false,
         vttUrl: '/vtt/4',
-        assUrl: '/ass/4',
       },
       {
         index: 5,
@@ -59,14 +51,22 @@ describe('playbackApi helpers', () => {
         isDefault: false,
         isSignsOrForced: false,
         vttUrl: '/vtt/5',
-        assUrl: '/ass/5',
+      },
+      {
+        index: 3,
+        language: 'eng',
+        codec: 'ass',
+        label: 'English · Signs & Songs (REVO)',
+        isDefault: true,
+        isSignsOrForced: true,
+        vttUrl: '/vtt/3',
       },
     ];
-    expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(4);
+    expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(5);
     expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
   });
 
-  it('decides Direct Play accurately based on video bit depth and audio codec', () => {
+  it('decides Direct Play accurately based on container, video bit depth, and audio codec', () => {
     const base: PlaybackInfo = {
       itemId: '1',
       mediaSourceId: '1',
@@ -88,14 +88,21 @@ describe('playbackApi helpers', () => {
       trickplay: null,
     };
 
-    expect(canDirectPlayInBrowser(base, 1, true)).toBe(true);
-    expect(canDirectPlayInBrowser(base, 1, false)).toBe(false);
+    expect(canDirectPlayInBrowser(base, 1, true, true)).toBe(true);
+    // Safari/Firefox without MKV support must remux instead of Direct Play
+    expect(canDirectPlayInBrowser(base, 1, true, false)).toBe(false);
+    // MP4 and WebM Direct Play even when MKV is unsupported
+    expect(canDirectPlayInBrowser({ ...base, container: 'mov,mp4,m4a' }, 1, true, false)).toBe(true);
+    expect(canDirectPlayInBrowser({ ...base, container: 'webm' }, 1, true, false)).toBe(true);
+    // Unsupported container remuxes via HLS
+    expect(canDirectPlayInBrowser({ ...base, container: 'avi' }, 1, true, true)).toBe(false);
+    expect(canDirectPlayInBrowser(base, 1, false, true)).toBe(false);
     // Secondary audio track requires HLS remux in HTML5 video
-    expect(canDirectPlayInBrowser(base, 2, true)).toBe(false);
+    expect(canDirectPlayInBrowser(base, 2, true, true)).toBe(false);
     // Hi10P (10-bit H.264) cannot Direct Play in Chrome
-    expect(canDirectPlayInBrowser({ ...base, videoCodec: 'h264', videoBitDepth: 10 }, 1, true)).toBe(
-      false
-    );
+    expect(
+      canDirectPlayInBrowser({ ...base, videoCodec: 'h264', videoBitDepth: 10 }, 1, true, true)
+    ).toBe(false);
     // AC3 audio requires remux
     expect(
       canDirectPlayInBrowser(
@@ -104,9 +111,27 @@ describe('playbackApi helpers', () => {
           audioTracks: [{ index: 1, language: 'eng', codec: 'ac3', label: 'EN AC3', isDefault: true }],
         },
         1,
+        true,
         true
       )
     ).toBe(false);
+  });
+
+  it('returns null from resolvePlayableJellyfinId when an explicitly requested episode is missing', () => {
+    const show = {
+      id: 'show-1',
+      episodes: [
+        { number: 1, season: 1, title: 'Ep 1', downloaded: true, jellyfinEpisodeId: 'jf-ep1' },
+        { number: 2, season: 1, title: 'Ep 2', downloaded: false },
+      ],
+    } as MediaItem;
+
+    expect(resolvePlayableJellyfinId(show, 1, 1)).toBe('jf-ep1');
+    expect(resolvePlayableJellyfinId(show, 2, 1)).toBeNull();
+    expect(resolvePlayableJellyfinId(show, 99, 1)).toBeNull();
+    expect(resolvePlayableJellyfinId(show, 1, 2)).toBeNull();
+    // Without an explicit episode number, pick the first downloaded episode
+    expect(resolvePlayableJellyfinId(show)).toBe('jf-ep1');
   });
 
   describe('getNativeSource', () => {

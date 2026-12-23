@@ -14,8 +14,6 @@ import {
   toggleTauriFullscreen,
 } from '../utils/tauriDesktop';
 
-export const SUB_TRACKS = ['EN ASS (Styled)', 'EN SRT', 'Off'];
-export const AUDIO_TRACKS = ['Japanese · Original', 'English'];
 export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const NORMAL_SPEED_IDX = 1;
 const SPACE_HOLD_MS = 220;
@@ -25,7 +23,8 @@ interface UsePlayerOptions {
   currentUser: UserAccount;
   durationSec: number;
   initialTimeSec: number;
-  isLiveVideo: boolean;
+  /** Changes when the active episode changes so position resets without reacting to async metadata. */
+  episodeKey?: string;
   /** The watch party's speed while in one; it locks the speed controls. */
   syncRate?: number | null;
   playerRef: RefObject<HTMLDivElement | null>;
@@ -46,22 +45,13 @@ export function usePlayer({
   currentUser,
   durationSec,
   initialTimeSec,
-  isLiveVideo,
+  episodeKey,
   syncRate = null,
   playerRef,
   onKeyboardSeek,
   onKeyboardTogglePlay,
   onBeforeEscape,
 }: UsePlayerOptions) {
-  const defaultSub =
-    currentUser.preferredSubs === 'off'
-      ? SUB_TRACKS[2]
-      : item.category === 'anime'
-      ? SUB_TRACKS[0]
-      : SUB_TRACKS[1];
-
-  const defaultAudio = item.category === 'anime' ? AUDIO_TRACKS[0] : AUDIO_TRACKS[1];
-
   const [isPlaying, setIsPlaying] = useState(currentUser.autoPlay);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const currentTimeRef = useRef(currentTime);
@@ -69,8 +59,6 @@ export function usePlayer({
   const [initialVol] = useState(() => loadPlayerVolume());
   const [volume, setVolume] = useState(initialVol.volume);
   const [muted, setMuted] = useState(initialVol.muted);
-  const [subTrack, setSubTrack] = useState(defaultSub);
-  const [audioTrack, setAudioTrack] = useState(defaultAudio);
   const [speedIdx, setSpeedIdx] = useState(NORMAL_SPEED_IDX);
   const [isBoosted, setIsBoosted] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
@@ -118,43 +106,47 @@ export function usePlayer({
     if (!isPlaying) setIsBoosted(false);
   }, [isPlaying]);
 
+  const resolvedEpisodeKey = episodeKey ?? item.id;
+  const initialTimeSecRef = useRef(initialTimeSec);
+  initialTimeSecRef.current = initialTimeSec;
+  const userDefaultsRef = useRef({
+    autoPlay: currentUser.autoPlay,
+    autoNext: currentUser.autoNext,
+  });
+  userDefaultsRef.current = {
+    autoPlay: currentUser.autoPlay,
+    autoNext: currentUser.autoNext,
+  };
+  const prevResetRef = useRef({
+    itemId: item.id,
+    userId: currentUser.id,
+    episodeKey: resolvedEpisodeKey,
+  });
+
+  // Reset only when switching titles, users, or episodes (not when async playbackInfo resolves)
   useEffect(() => {
-    setCurrentTime(initialTimeSec);
-    setIsPlaying(currentUser.autoPlay);
-    setSubTrack(defaultSub);
-    setAudioTrack(defaultAudio);
-    setAutoPlay(currentUser.autoPlay);
-    setAutoNext(currentUser.autoNext);
-  }, [
-    item.id,
-    currentUser.id,
-    initialTimeSec,
-    defaultSub,
-    defaultAudio,
-    currentUser.autoPlay,
-    currentUser.autoNext,
-  ]);
+    const prev = prevResetRef.current;
+    const itemOrUserChanged = prev.itemId !== item.id || prev.userId !== currentUser.id;
+    const episodeChanged = prev.episodeKey !== resolvedEpisodeKey;
+    prevResetRef.current = {
+      itemId: item.id,
+      userId: currentUser.id,
+      episodeKey: resolvedEpisodeKey,
+    };
+    if (!itemOrUserChanged && !episodeChanged) return;
+    setCurrentTime(initialTimeSecRef.current);
+    if (itemOrUserChanged) {
+      setIsPlaying(userDefaultsRef.current.autoPlay);
+      setAutoPlay(userDefaultsRef.current.autoPlay);
+      setAutoNext(userDefaultsRef.current.autoNext);
+    }
+  }, [item.id, currentUser.id, resolvedEpisodeKey]);
 
   const playbackRate = resolvePlaybackRate({
     selectedRate: PLAYBACK_SPEEDS[speedIdx] ?? 1,
     isBoosted,
     syncRate,
   });
-
-  // Fallback preview ticker only when no live <video> is attached
-  useEffect(() => {
-    if (isLiveVideo || !isPlaying) return;
-    const id = setInterval(() => {
-      setCurrentTime((t) => {
-        if (t + playbackRate >= durationSec) {
-          setIsPlaying(false);
-          return durationSec;
-        }
-        return t + playbackRate;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [isLiveVideo, isPlaying, playbackRate, durationSec]);
 
   const toggleFullscreen = useCallback(() => {
     if (isTauriRuntime()) {
@@ -283,7 +275,10 @@ export function usePlayer({
         e.stopPropagation();
         toggleFullscreen();
       } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
-        const next = Math.min(durationRef.current, currentTimeRef.current + 10);
+        const next =
+          durationRef.current > 0
+            ? Math.min(durationRef.current, currentTimeRef.current + 10)
+            : currentTimeRef.current + 10;
         setCurrentTime(next);
         keyboardSeekRef.current?.(next);
       } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
@@ -359,10 +354,6 @@ export function usePlayer({
     setVolumeSafe,
     muted,
     setMuted,
-    subTrack,
-    setSubTrack,
-    audioTrack,
-    setAudioTrack,
     speedIdx,
     setSpeedIdx: setSpeedIdxSafe,
     playbackRate,

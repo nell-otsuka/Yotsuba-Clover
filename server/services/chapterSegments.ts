@@ -23,21 +23,25 @@ const TICKS_PER_SEC = 10_000_000;
 /** An anime opening or ending runs about a minute and a half. */
 const TYPICAL_SONG_SEC = 90;
 
-const EXPLICIT_OP_RE = /^(op|opening)(\s*\d*|\b)/i;
-const FALLBACK_INTRO_RE = /^(intro|theme|title\s*sequence)$/i;
-const EXPLICIT_ED_RE = /^(ed|ending|ending\s*theme)(\s*\d*|\b)/i;
-const FALLBACK_OUTRO_RE = /^(outro|credits|end\s*credits)(\s*\d*|\b)/i;
+const EXPLICIT_OP_RE =
+  /^(?:op(?:\s*\d+)?|opening(?:\s*\d+|\s+(?:theme|song|sequence|credits))?)$/i;
+const FALLBACK_INTRO_RE = /^(?:intro|theme|title\s*sequence)$/i;
+const EXPLICIT_ED_RE =
+  /^(?:ed(?:\s*\d+)?|ending(?:\s*\d+|\s+(?:theme|song|sequence|credits))?)$/i;
+const FALLBACK_OUTRO_RE = /^(?:outro|credits|end\s*credits|closing\s*credits)$/i;
 
 const length = (s: TimeSegment) => s.endSec - s.startSec;
 
 function looksLikeOpening(s: TimeSegment, durationSec: number): boolean {
   const len = length(s);
-  return len >= 20 && len <= 180 && (durationSec <= 0 || s.startSec < durationSec * 0.45);
+  const maxLen = durationSec >= 3600 ? 300 : 180;
+  return len >= 10 && len <= maxLen && (durationSec <= 0 || s.startSec < durationSec * 0.45);
 }
 
 function looksLikeEnding(s: TimeSegment, durationSec: number): boolean {
   const len = length(s);
-  return len >= 15 && len <= 240 && (durationSec <= 0 || s.startSec >= durationSec * 0.4);
+  const maxLen = durationSec >= 3600 ? Math.max(600, Math.round(durationSec * 0.2)) : 240;
+  return len >= 10 && len <= maxLen && (durationSec <= 0 || s.startSec >= durationSec * 0.4);
 }
 
 /** Of several candidates, the one closest to the length of a theme song. */
