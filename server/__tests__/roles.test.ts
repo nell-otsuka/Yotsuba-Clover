@@ -137,6 +137,11 @@ describe('role permissions', () => {
       deleteUser: mutation,
       resetPassword: mutation,
       refreshLibrary: mutation,
+      fetchAvatarStream: async () =>
+        new Response(Buffer.from('avatar'), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        }),
     } as unknown as JellyfinClient;
     const seerr = {
       discover: async () => [],
@@ -439,5 +444,12 @@ describe('role permissions', () => {
     const res = await call('admin', 'GET', '/api/auth/me');
     expect(await res.json()).toMatchObject({ user: { role: 'member' } });
     expect((await call('admin', 'POST', '/api/system/vpn/switch')).status).toBe(403);
+  });
+
+  it('requires authentication for user avatar proxy', async () => {
+    expect((await call(null, 'GET', '/api/users/avatar/watcher')).status).toBe(401);
+    const authed = await call('watcher', 'GET', '/api/users/avatar/watcher');
+    expect(authed.status).toBe(200);
+    expect(authed.headers.get('content-type')).toContain('image/png');
   });
 });
