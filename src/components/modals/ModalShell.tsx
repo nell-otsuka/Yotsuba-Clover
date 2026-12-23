@@ -52,7 +52,7 @@ export function ModalShell({
   return (
     <div
       onClick={onClose}
-      className={`fixed inset-0 ${zIndexClass} flex bg-black/75 backdrop-blur-md ${backdropClassName} ${
+      className={`fixed inset-0 ${zIndexClass} flex overscroll-contain bg-black/75 backdrop-blur-md ${backdropClassName} ${
         closing ? 'backdrop-exit' : 'backdrop-enter'
       }`}
     >

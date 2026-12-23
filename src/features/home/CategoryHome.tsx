@@ -59,13 +59,13 @@ export function CategoryHome({
   onGoToDiscover,
   onGoToSchedule,
 }: CategoryHomeProps) {
-  const [heroIndex, setHeroIndex] = useState(0);
+  const [heroState, setHeroState] = useState<{ category: CategoryTab; index: number }>({
+    category,
+    index: 0,
+  });
+  const heroIndex = heroState.category === category ? heroState.index : 0;
   const gridTopRef = useRef<HTMLDivElement>(null);
   const { status: statusFilter, genre: selectedGenre, sort: sortMode, dir: sortDir } = query;
-
-  useEffect(() => {
-    setHeroIndex(0);
-  }, [category]);
 
   const setStatusFilter = (status: LibraryStatusFilter) =>
     onQueryChange({ ...query, status, page: 1 });
@@ -119,12 +119,24 @@ export function CategoryHome({
   const isCollectionEmpty = libraryItems.length === 0;
 
   const handlePrevHero = useCallback(() => {
-    setHeroIndex((idx) => (idx - 1 + heroSlides.length) % Math.max(1, heroSlides.length));
-  }, [heroSlides.length]);
+    setHeroState((prev) => {
+      const current = prev.category === category ? prev.index : 0;
+      return {
+        category,
+        index: (current - 1 + heroSlides.length) % Math.max(1, heroSlides.length),
+      };
+    });
+  }, [category, heroSlides.length]);
 
   const handleNextHero = useCallback(() => {
-    setHeroIndex((idx) => (idx + 1) % Math.max(1, heroSlides.length));
-  }, [heroSlides.length]);
+    setHeroState((prev) => {
+      const current = prev.category === category ? prev.index : 0;
+      return {
+        category,
+        index: (current + 1) % Math.max(1, heroSlides.length),
+      };
+    });
+  }, [category, heroSlides.length]);
 
   return (
     <div className="flex flex-col gap-6 pb-14">
