@@ -40,8 +40,6 @@ export interface DownloadRecord {
   episodes: number[] | null;
   /** One torrent for a whole season, or one for each episode. */
   parts: DownloadPart[];
-  /** Something worth knowing that does not stop the download. */
-  note?: string;
   /** What went wrong. */
   reason?: string;
   /** False for English-original titles where English subtitles are not required. */
