@@ -21,10 +21,99 @@ interface PlaybackRoutesDeps {
 }
 
 const TICKS_PER_SEC = 10_000_000;
+const MEDIA_SEGMENTS_TIMEOUT_MS = 5_000;
+const SUBTITLE_PROXY_TIMEOUT_MS = 15_000;
+const PROGRESS_SAVE_TIMEOUT_MS = 10_000;
+const STOP_TRANSCODE_TIMEOUT_MS = 5_000;
 
 /** Separates the conversions of two devices without putting the session id in an address. */
 function playSessionKey(sessionId: string): string {
   return crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, 16);
+}
+
+function createRequestAbort(
+  res: Response,
+  timeoutMs: number
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  res.on('close', onClose);
+  return {
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]),
+    cleanup: () => res.off('close', onClose),
+  };
+}
+
+/** Rejects raw URLs containing encoded or literal traversal or backslash sequences. */
+export function hasUnsafeRawPath(rawUrl: string): boolean {
+  const pathPart = rawUrl.split('?')[0] || '';
+  return (
+    pathPart.includes('..') ||
+    pathPart.includes('\\') ||
+    pathPart.includes('\0') ||
+    /%2e/i.test(pathPart) ||
+    /%5c/i.test(pathPart) ||
+    /%00/.test(pathPart)
+  );
+}
+
+/** Validates an HLS sub-path relative to /Videos/:itemId/. */
+export function isSafeHlsSubPath(subPath: string): boolean {
+  if (!subPath || subPath.length > 512) return false;
+  if (subPath.startsWith('/') || subPath.includes('\\') || subPath.includes('\0')) return false;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(subPath);
+  } catch {
+    return false;
+  }
+  if (decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0')) return false;
+  const segments = decoded.split('/');
+  return !segments.some((seg) => seg === '' || seg === '.' || seg === '..');
+}
+
+/**
+ * Ranks subtitle tracks so the server returns the preferred order:
+ * English full dialogue > English SDH > English signs/songs > other languages,
+ * with ASS/SSA preferred over SRT/VTT within each tier.
+ */
+export function subtitleTrackRank(t: {
+  language: string;
+  label: string;
+  codec: string;
+  isSignsOrForced?: boolean;
+}): number {
+  const isEn = /^(en|eng)/i.test(t.language) || /english/i.test(t.label);
+  const isSigns = Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
+  const isSdh = /\bsdh\b/i.test(t.label);
+  const codec = t.codec.toLowerCase();
+  const codecRank =
+    codec === 'ass' || codec === 'ssa'
+      ? 0
+      : codec === 'subrip' || codec === 'srt' || codec === 'vtt'
+        ? 1
+        : 2;
+  const langTier = isEn ? 0 : 1;
+  const kindTier = !isSigns && !isSdh ? 0 : !isSigns ? 1 : 2;
+  return langTier * 100 + kindTier * 10 + codecRank;
+}
+
+async function stopJellyfinTranscode(
+  jellyfin: JellyfinClient,
+  token: string,
+  deviceId: string,
+  playSessionId: string
+): Promise<void> {
+  try {
+    const url = `${jellyfin.getBaseUrl()}/Videos/ActiveEncodings?deviceId=${encodeURIComponent(deviceId)}&playSessionId=${encodeURIComponent(playSessionId)}`;
+    await fetch(url, {
+      method: 'DELETE',
+      headers: { Authorization: jellyfin.authHeader(token) },
+      signal: AbortSignal.timeout(STOP_TRANSCODE_TIMEOUT_MS),
+    });
+  } catch {
+    // Cleanup is best-effort and must not block playback or stop responses
+  }
 }
 
 // Jellyfin calls its token api_key or ApiKey depending on the version
@@ -129,6 +218,10 @@ export function createPlaybackRoutes({
 }: PlaybackRoutesDeps): Router {
   const router = Router();
   const tickets = new StreamTicketStore();
+  const activeTranscodes = new Map<
+    string,
+    { deviceId: string; playSessionId: string; itemId: string }
+  >();
 
   // Fetch stream URLs, audio/subtitle tracks, duration, and intro markers for a Jellyfin item
   router.get('/:itemId/info', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -184,23 +277,15 @@ export function createPlaybackRoutes({
             hidden: subtitleVisibility ? subtitleVisibility.isHidden(resolvedId, trackKey) : false,
             isSignsOrForced,
             vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
-            assUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.ass`,
           };
         });
 
-      // Rank Full English dialogue first, then English signs/songs, then other languages
-      const subtitleTracks = rawSubTracks.sort((a, b) => {
-        const rank = (t: (typeof rawSubTracks)[number]) => {
-          const isEn = /^(en|eng)/i.test(t.language);
-          if (isEn && !t.isSignsOrForced) return 0;
-          if (isEn && t.isSignsOrForced) return 1;
-          return 2;
-        };
-        return rank(a) - rank(b);
-      });
+      const subtitleTracks = rawSubTracks.sort(
+        (a, b) => subtitleTrackRank(a) - subtitleTrackRank(b)
+      );
 
       const defaultAudioIdx =
-        audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index ?? 1;
+        audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index;
 
       const durationSec = jfItem.RunTimeTicks
         ? Math.round(jfItem.RunTimeTicks / TICKS_PER_SEC)
@@ -211,16 +296,22 @@ export function createPlaybackRoutes({
 
       // Openings and endings from the chapters and Jellyfin's segments (from its plugins, if any)
       let mediaSegments: JellyfinMediaSegmentDto[] | undefined;
+      const segAbort = createRequestAbort(res, MEDIA_SEGMENTS_TIMEOUT_MS);
       try {
         const segRes = await fetch(
           `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro`,
-          { headers: { Authorization: jellyfin.authHeader(session.jellyfinToken) } }
+          {
+            headers: { Authorization: jellyfin.authHeader(session.jellyfinToken) },
+            signal: segAbort.signal,
+          }
         );
         if (segRes.ok) {
           mediaSegments = ((await segRes.json()) as { Items?: JellyfinMediaSegmentDto[] }).Items;
         }
       } catch {
         // Segments are optional; chapters still work without them
+      } finally {
+        segAbort.cleanup();
       }
       const { intro, outro } = pickSkipSegments(jfItem.Chapters, mediaSegments, durationSec);
 
@@ -257,6 +348,11 @@ export function createPlaybackRoutes({
         }
       }
 
+      const hlsParams = new URLSearchParams({ mediaSourceId });
+      if (defaultAudioIdx !== undefined) {
+        hlsParams.set('audioStreamIndex', String(defaultAudioIdx));
+      }
+
       res.json({
         itemId: resolvedId,
         mediaSourceId,
@@ -267,7 +363,7 @@ export function createPlaybackRoutes({
         durationSec,
         resumeSec,
         directUrl: `/api/playback/proxy/stream/${encodeURIComponent(resolvedId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
-        hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(resolvedId)}/master.m3u8?mediaSourceId=${encodeURIComponent(mediaSourceId)}&audioStreamIndex=${defaultAudioIdx}`,
+        hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(resolvedId)}/master.m3u8?${hlsParams.toString()}`,
         audioTracks,
         subtitleTracks,
         intro,
@@ -328,63 +424,115 @@ export function createPlaybackRoutes({
   });
 
   // HLS master/playlist/segment proxy (NVENC hardware transcoding / remuxing via Jellyfin)
-  router.use('/proxy/hls/:itemId', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const itemId = String(req.params.itemId);
-    const subPath = req.path.replace(/^\/+/, '') || 'master.m3u8';
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(req.query)) {
-      if (typeof v === 'string' && !TOKEN_PARAM.test(k)) params.set(k, v);
-    }
-    if (subPath === 'master.m3u8') {
-      const allowHevc = params.get('allowHevc') === '1';
-      params.delete('allowHevc');
-      params.set('VideoCodec', allowHevc ? 'hevc,h264' : 'h264');
-      params.set('AudioCodec', 'aac,mp3');
-      params.set('TranscodingMaxAudioChannels', '2');
-      params.set('SegmentContainer', 'mp4');
-      params.set('MinSegments', '1');
-      params.set('AllowVideoStreamCopy', 'true');
-      params.set('EnableVideoStreamCopy', 'true');
-      params.set('BreakOnNonKeyFrames', 'true');
-      params.set('MaxStreamingBitrate', '120000000');
-      params.set('DeviceId', 'yotsuba-clover-web');
-      params.set('PlaySessionId', `yotsuba-${playSessionKey(session.sessionId)}-${itemId}`);
-    }
-    params.set('api_key', session.jellyfinToken);
+  router.get(
+    '/proxy/hls/:itemId/{*subPath}',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const session = req.session!;
+      const itemId = String(req.params.itemId);
+      const rawSubPath = req.params.subPath;
+      const subPath =
+        rawSubPath === undefined
+          ? 'master.m3u8'
+          : Array.isArray(rawSubPath)
+            ? rawSubPath.join('/')
+            : String(rawSubPath);
 
-    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${subPath}?${params.toString()}`;
-    const abort = new AbortController();
-    res.on('close', () => abort.abort());
-    try {
-      const upstream = await fetch(upstreamUrl, {
-        signal: abort.signal,
-        headers: {
-          Authorization: jellyfin.authHeader(session.jellyfinToken),
-        },
-      });
-      res.status(upstream.status);
-      const ct = upstream.headers.get('content-type');
-      if (ct) res.setHeader('Content-Type', ct);
-
-      if (subPath.endsWith('.m3u8')) {
-        const text = await upstream.text();
-        // The proxy adds the token on the server, so the browser never needs it
-        const cleaned = text.replace(TOKEN_IN_PLAYLIST, '');
-        res.send(cleaned);
-      } else if (upstream.body) {
-        await pipeline(
-          Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]),
-          res
-        );
-      } else {
-        res.end();
+      if (hasUnsafeRawPath(req.originalUrl) || !isSafeHlsSubPath(subPath)) {
+        res.status(400).json({ error: 'Invalid HLS path' });
+        return;
       }
-    } catch {
-      if (!res.headersSent) res.status(502).end();
-      else res.destroy();
+
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(req.query)) {
+        if (typeof v === 'string' && !TOKEN_PARAM.test(k)) params.set(k, v);
+      }
+
+      const sessionKey = playSessionKey(session.sessionId);
+      let startedPlaySessionId: string | null = null;
+      if (subPath === 'master.m3u8') {
+        const allowHevc = params.get('allowHevc') === '1';
+        params.delete('allowHevc');
+        const audioIdx = params.get('audioStreamIndex');
+        const safeAudio = audioIdx ? audioIdx.replace(/[^a-zA-Z0-9_-]/g, '') || 'none' : 'none';
+        const videoCodec = allowHevc ? 'hevc,h264' : 'h264';
+        const audioCodec = 'aac,mp3';
+        const codecKey = `${allowHevc ? 'hevc' : 'h264'}_aac`;
+        const safeItemKey = itemId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'item';
+        const nonce = crypto.randomBytes(6).toString('hex');
+        const deviceId = `yotsuba-clover-${sessionKey}`;
+        const playSessionId = `yotsuba-${sessionKey}-${safeItemKey}-a${safeAudio}-${codecKey}-${nonce}`;
+
+        const previous = activeTranscodes.get(sessionKey);
+        activeTranscodes.set(sessionKey, { deviceId, playSessionId, itemId });
+        startedPlaySessionId = playSessionId;
+        if (previous && previous.playSessionId !== playSessionId) {
+          void stopJellyfinTranscode(
+            jellyfin,
+            session.jellyfinToken,
+            previous.deviceId,
+            previous.playSessionId
+          );
+        }
+
+        params.set('VideoCodec', videoCodec);
+        params.set('AudioCodec', audioCodec);
+        params.set('TranscodingMaxAudioChannels', '2');
+        params.set('SegmentContainer', 'mp4');
+        params.set('MinSegments', '1');
+        params.set('AllowVideoStreamCopy', 'true');
+        params.set('EnableVideoStreamCopy', 'true');
+        params.set('BreakOnNonKeyFrames', 'true');
+        params.set('MaxStreamingBitrate', '120000000');
+        params.set('DeviceId', deviceId);
+        params.set('PlaySessionId', playSessionId);
+      }
+      params.set('api_key', session.jellyfinToken);
+
+      const safeUpstreamPath = subPath.split('/').map(encodeURIComponent).join('/');
+      const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${safeUpstreamPath}?${params.toString()}`;
+      const abort = new AbortController();
+      const onClose = () => abort.abort();
+      res.on('close', onClose);
+      try {
+        const upstream = await fetch(upstreamUrl, {
+          signal: abort.signal,
+          headers: {
+            Authorization: jellyfin.authHeader(session.jellyfinToken),
+          },
+        });
+        if (
+          startedPlaySessionId &&
+          !upstream.ok &&
+          activeTranscodes.get(sessionKey)?.playSessionId === startedPlaySessionId
+        ) {
+          activeTranscodes.delete(sessionKey);
+        }
+        res.status(upstream.status);
+        const ct = upstream.headers.get('content-type');
+        if (ct) res.setHeader('Content-Type', ct);
+
+        if (subPath.endsWith('.m3u8')) {
+          const text = await upstream.text();
+          // The proxy adds the token on the server, so the browser never needs it
+          const cleaned = text.replace(TOKEN_IN_PLAYLIST, '');
+          res.send(cleaned);
+        } else if (upstream.body) {
+          await pipeline(
+            Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]),
+            res
+          );
+        } else {
+          res.end();
+        }
+      } catch {
+        if (!res.headersSent) res.status(502).end();
+        else res.destroy();
+      } finally {
+        res.off('close', onClose);
+      }
     }
-  });
+  );
 
   // Subtitle proxy (.vtt or .ass converted cleanly by Jellyfin)
   router.get(
@@ -396,8 +544,9 @@ export function createPlaybackRoutes({
       const safeExt = ext === 'ass' ? 'ass' : 'vtt';
       const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(String(itemId))}/${encodeURIComponent(String(mediaSourceId))}/Subtitles/${encodeURIComponent(String(index))}/0/Stream.${safeExt}?api_key=${encodeURIComponent(session.jellyfinToken)}`;
 
+      const subAbort = createRequestAbort(res, SUBTITLE_PROXY_TIMEOUT_MS);
       try {
-        const upstream = await fetch(upstreamUrl);
+        const upstream = await fetch(upstreamUrl, { signal: subAbort.signal });
         if (!upstream.ok) {
           res.status(upstream.status).end();
           return;
@@ -408,7 +557,9 @@ export function createPlaybackRoutes({
         );
         res.send(await upstream.text());
       } catch {
-        res.status(502).end();
+        if (!res.headersSent) res.status(502).end();
+      } finally {
+        subAbort.cleanup();
       }
     }
   );
@@ -462,6 +613,7 @@ export function createPlaybackRoutes({
 
     const positionTicks = Math.max(0, Math.floor((Number(positionSec) || 0) * TICKS_PER_SEC));
     const endpoint = stopped ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
+    const progressAbort = createRequestAbort(res, PROGRESS_SAVE_TIMEOUT_MS);
 
     try {
       const upstream = await fetch(`${jellyfin.getBaseUrl()}${endpoint}`, {
@@ -477,7 +629,21 @@ export function createPlaybackRoutes({
           IsPaused: Boolean(isPaused),
           PlayMethod: 'Transcode',
         }),
+        signal: progressAbort.signal,
       });
+      if (stopped) {
+        const sessionKey = playSessionKey(session.sessionId);
+        const active = activeTranscodes.get(sessionKey);
+        if (active && active.itemId === itemId) {
+          activeTranscodes.delete(sessionKey);
+          await stopJellyfinTranscode(
+            jellyfin,
+            session.jellyfinToken,
+            active.deviceId,
+            active.playSessionId
+          );
+        }
+      }
       if (!upstream.ok) {
         res.status(502).json({ error: `Jellyfin did not save the position (${upstream.status})` });
         return;
@@ -495,7 +661,11 @@ export function createPlaybackRoutes({
       ).catch(() => undefined);
       res.json({ ok: true, saved });
     } catch {
-      res.status(502).json({ error: 'Could not reach Jellyfin to save the position' });
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Could not reach Jellyfin to save the position' });
+      }
+    } finally {
+      progressAbort.cleanup();
     }
   });
 

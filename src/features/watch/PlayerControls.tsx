@@ -179,8 +179,7 @@ export function PlayerControls({
     return () => el.removeEventListener('wheel', handleWheel);
   }, [inMpv]);
   const progressPct = Math.min(100, (currentTime / safeDuration) * 100);
-  const resolvedBuffered =
-    bufferedPct !== undefined ? bufferedPct : Math.min(100, progressPct + 12);
+  const resolvedBuffered = bufferedPct ?? 0;
 
   const highlightRanges: { startPct: number; widthPct: number }[] = [];
   if (introStart !== undefined && introEnd !== undefined && introEnd > introStart) {
