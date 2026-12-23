@@ -96,6 +96,7 @@ export interface ServiceHealth {
   role: string;
   status: 'healthy' | 'warning' | 'unknown';
   detail: string;
+  metricLabel?: string;
   metric: string;
   url?: string;
 }
