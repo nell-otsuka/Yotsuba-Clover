@@ -93,4 +93,81 @@ describe('pickSkipSegments', () => {
       ).outro
     ).toBeNull();
   });
+
+  it('does not treat narrative chapters like Opening Scene or Ending Scene as explicit skips', () => {
+    const chapters = [
+      { Name: 'Opening Scene', StartPositionTicks: 0 },
+      { Name: 'Act 1', StartPositionTicks: 90 * T },
+      { Name: 'Ending Scene', StartPositionTicks: 1300 * T },
+      { Name: 'Epilogue', StartPositionTicks: 1390 * T },
+    ];
+    expect(extractSegmentsFromChapters(chapters, 1440)).toEqual({
+      intro: null,
+      outro: null,
+      explicitIntro: false,
+      explicitOutro: false,
+    });
+    expect(
+      pickSkipSegments(
+        chapters,
+        [
+          { Type: 'Intro', StartTicks: 120 * T, EndTicks: 210 * T },
+          { Type: 'Outro', StartTicks: 1320 * T, EndTicks: 1410 * T },
+        ],
+        1440
+      )
+    ).toEqual({
+      intro: { startSec: 120, endSec: 210 },
+      outro: { startSec: 1320, endSec: 1410 },
+    });
+  });
+
+  it('prefers MediaSegments over loose Intro/Credits chapter matches', () => {
+    const chapters = [
+      { Name: 'Intro', StartPositionTicks: 0 },
+      { Name: 'Part A', StartPositionTicks: 90 * T },
+      { Name: 'Credits', StartPositionTicks: 1300 * T },
+    ];
+    expect(
+      pickSkipSegments(
+        chapters,
+        [
+          { Type: 'Intro', StartTicks: 110 * T, EndTicks: 200 * T },
+          { Type: 'Outro', StartTicks: 1330 * T, EndTicks: 1420 * T },
+        ],
+        1440
+      )
+    ).toEqual({
+      intro: { startSec: 110, endSec: 200 },
+      outro: { startSec: 1330, endSec: 1420 },
+    });
+  });
+
+  it('matches explicit Opening Theme and Ending Credits labels', () => {
+    const chapters = [
+      { Name: 'Opening Theme', StartPositionTicks: 60 * T },
+      { Name: 'Main', StartPositionTicks: 150 * T },
+      { Name: 'Ending Credits', StartPositionTicks: 1320 * T },
+    ];
+    expect(extractSegmentsFromChapters(chapters, 1410)).toEqual({
+      intro: { startSec: 60, endSec: 150 },
+      outro: { startSec: 1320, endSec: 1410 },
+      explicitIntro: true,
+      explicitOutro: true,
+    });
+  });
+
+  it('accepts short intros and long movie end credits', () => {
+    const movieChapters = [
+      { Name: 'Opening Theme', StartPositionTicks: 0 },
+      { Name: 'Act 1', StartPositionTicks: 14 * T },
+      { Name: 'End Credits', StartPositionTicks: 6600 * T },
+    ];
+    expect(extractSegmentsFromChapters(movieChapters, 7200)).toEqual({
+      intro: { startSec: 0, endSec: 14 },
+      outro: { startSec: 6600, endSec: 7200 },
+      explicitIntro: true,
+      explicitOutro: false,
+    });
+  });
 });
