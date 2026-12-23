@@ -77,13 +77,17 @@ export function useRouter() {
 
   const replaceRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
+    const shouldScrollTop = Boolean(options?.scrollTop);
     window.history.replaceState(
-      { ...readHistoryState(), scrollY: window.scrollY } satisfies HistoryEntry,
+      {
+        ...readHistoryState(),
+        scrollY: shouldScrollTop ? 0 : window.scrollY,
+      } satisfies HistoryEntry,
       '',
       targetUrl
     );
     setRoute(next);
-    if (options?.scrollTop) window.scrollTo(0, 0);
+    if (shouldScrollTop) window.scrollTo(0, 0);
   }, []);
 
   /** Opens a parent page, such as the title page from its player, without growing the history. */

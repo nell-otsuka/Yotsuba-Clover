@@ -1,13 +1,12 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
-import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
-import { useScrollLock } from '../../hooks/useScrollLock';
 import { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
 import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';
+import { ModalShell } from './ModalShell';
 
 const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
@@ -43,43 +42,39 @@ export function ArtworkPickerModal({ item, onClose, onApplied }: ArtworkPickerMo
   const lastItem = useRef(item);
   if (item) lastItem.current = item;
   const { mounted, closing } = usePresence(Boolean(item), 140);
-  useScrollLock(mounted);
-  if (!mounted || !lastItem.current) return null;
+  if (!lastItem.current) return null;
 
   return (
-    <div
-      onClick={onClose}
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md sm:p-4 ${
-        closing ? 'backdrop-exit' : 'backdrop-enter'
-      }`}
+    <ModalShell
+      mounted={mounted}
+      closing={closing}
+      onClose={onClose}
+      ariaLabelledBy="artwork-picker-title"
+      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,800px)] sm:rounded-2xl sm:border"
     >
       <ArtworkPicker
+        key={lastItem.current.id}
         item={lastItem.current}
-        closing={closing}
         onClose={onClose}
         onApplied={onApplied}
       />
-    </div>
+    </ModalShell>
   );
 }
 
 function ArtworkPicker({
   item,
-  closing,
   onClose,
   onApplied,
 }: {
   item: MediaItem;
-  closing: boolean;
   onClose: () => void;
   onApplied: (
     item: MediaItem,
     updated: { poster: string; backdrop: string; artworkBytes?: number }
   ) => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  useDialogFocus(dialogRef, !closing);
 
   const [tab, setTab] = useState<ArtworkType>('Primary');
   const [images, setImages] = useState<RemoteArtworkOption[]>([]);
@@ -96,7 +91,12 @@ function ArtworkPicker({
   const canEdit = Boolean(jellyfinId) || item.tmdbId > 0;
 
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canEdit) {
+      setLoading(false);
+      setImages([]);
+      setProviders([]);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -206,17 +206,7 @@ function ArtworkPicker({
   };
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="artwork-picker-title"
-      onClick={(e) => e.stopPropagation()}
-      className={`flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl outline-none sm:h-[min(88vh,800px)] sm:rounded-2xl sm:border ${
-        closing ? 'modal-exit' : 'modal-enter'
-      }`}
-    >
+    <>
       <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
         <MediaImage
           src={item.poster}
@@ -407,6 +397,6 @@ function ArtworkPicker({
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }

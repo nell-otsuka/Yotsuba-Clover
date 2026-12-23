@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTO_SKIP_STORAGE_KEY,
   createSkipEpisodeState,
   evaluateAutoSkip,
-  loadAutoSkipSegments,
   markManualSeek,
   markUnskipped,
-  saveAutoSkipSegments,
   segmentAt,
   SKIP_SEEK_COOLDOWN_MS,
   skipTargetSec,
@@ -138,23 +135,6 @@ describe('skipSegments', () => {
     expect(landing).toBe(268);
     expect(segmentAt(madoka, landing)).toBeNull();
     expect(segmentAt(madoka, 267.6)).toBeNull();
-  });
-
-  it('persists auto-skip preference in browser storage', () => {
-    const backing = new Map<string, string>();
-    const storage = {
-      getItem: (k: string) => backing.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        backing.set(k, v);
-      },
-    };
-    expect(loadAutoSkipSegments(false, storage)).toBe(false);
-    expect(loadAutoSkipSegments(true, storage)).toBe(true);
-    saveAutoSkipSegments(true, storage);
-    expect(backing.get(AUTO_SKIP_STORAGE_KEY)).toBe('true');
-    expect(loadAutoSkipSegments(false, storage)).toBe(true);
-    saveAutoSkipSegments(false, storage);
-    expect(loadAutoSkipSegments(true, storage)).toBe(false);
   });
 
   it('scales natural forward step tolerance by playbackRate', () => {

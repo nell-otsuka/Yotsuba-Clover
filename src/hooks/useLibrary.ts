@@ -23,7 +23,7 @@ import { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
   notify: NotifyFn;
-  adjustFreeSpace: (deltaGB: number) => void;
+  onRefreshSystem?: () => void;
   currentUser: UserAccount | null;
   watchThresholds?: WatchThresholds;
   onItemMutated?: (
@@ -54,7 +54,7 @@ export function mergeRefreshedItem(
 
 export function useLibrary({
   notify,
-  adjustFreeSpace,
+  onRefreshSystem,
   currentUser,
   watchThresholds = DEFAULT_WATCH_THRESHOLDS,
   onItemMutated,
@@ -66,9 +66,44 @@ export function useLibrary({
   const inFlightCatalogRef = useRef<Set<string>>(new Set());
   const onItemMutatedRef = useRef(onItemMutated);
   onItemMutatedRef.current = onItemMutated;
+  const onRefreshSystemRef = useRef(onRefreshSystem);
+  onRefreshSystemRef.current = onRefreshSystem;
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const watchGuardRef = useRef(new WatchSaveGuard());
+  const detailSeqRef = useRef<Map<string, number>>(new Map());
+  const sessionSeqRef = useRef(0);
+  const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  const clearPendingTimers = useCallback(() => {
+    for (const timer of pendingTimersRef.current) {
+      clearTimeout(timer);
+    }
+    pendingTimersRef.current.clear();
+  }, []);
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const timer = setTimeout(() => {
+      pendingTimersRef.current.delete(timer);
+      fn();
+    }, ms);
+    pendingTimersRef.current.add(timer);
+    return timer;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPendingTimers();
+    };
+  }, [clearPendingTimers]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      sessionSeqRef.current += 1;
+      detailSeqRef.current.clear();
+      clearPendingTimers();
+    }
+  }, [currentUser, clearPendingTimers]);
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
     const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
@@ -156,6 +191,9 @@ export function useLibrary({
       const isSeries = item.format === 'anime-series' || item.format === 'tv';
       const mediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
       const reloadStart = watchGuardRef.current.reloadStarted();
+      const sessionSeq = sessionSeqRef.current;
+      const reqSeq = (detailSeqRef.current.get(item.id) ?? 0) + 1;
+      detailSeqRef.current.set(item.id, reqSeq);
 
       try {
         const [jfDetail, tmdbDetail] = await Promise.all([
@@ -165,6 +203,9 @@ export function useLibrary({
             : null,
         ]);
 
+        if (sessionSeqRef.current !== sessionSeq || detailSeqRef.current.get(item.id) !== reqSeq) {
+          return null;
+        }
         if (!jfDetail && !tmdbDetail) return null;
 
         let mergedEpisodes = item.episodes;
@@ -259,7 +300,8 @@ export function useLibrary({
           });
         }
         notify(`Season ${seasonNum} Deleted`, item.title, 'success');
-        setTimeout(() => void refreshLibrary(), 2500);
+        onRefreshSystemRef.current?.();
+        scheduleTimer(() => void refreshLibrary(), 2500);
       })
       .catch((err) => {
         notify('Could Not Delete Season', err instanceof Error ? err.message : 'Server error', 'warning');
@@ -268,11 +310,9 @@ export function useLibrary({
 
   const deleteTitle = (item: MediaItem) => {
     if (!isAdmin) return;
-    const reclaimed = item.sizeGB || 0;
     void downloadsApi
       .deleteFiles(item)
       .then(({ poster = '', backdrop = '', artworkBytes }) => {
-        if (reclaimed > 0) adjustFreeSpace(reclaimed);
         patchItem(item, {
           poster,
           backdrop,
@@ -283,45 +323,18 @@ export function useLibrary({
           episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
         });
         notify('Files Deleted', `${item.title} stays in your library`, 'success');
-        setTimeout(() => void refreshLibrary(), 2500);
-        setTimeout(() => void refreshLibrary(), 7000);
+        onRefreshSystemRef.current?.();
+        scheduleTimer(() => {
+          onRefreshSystemRef.current?.();
+          void refreshLibrary();
+        }, 2500);
+        scheduleTimer(() => {
+          onRefreshSystemRef.current?.();
+          void refreshLibrary();
+        }, 7000);
       })
       .catch((err) => {
         notify('Could Not Delete Files', err instanceof Error ? err.message : 'Server error', 'warning');
-      });
-  };
-
-  const replaceSubtitles = (item: MediaItem, episode?: { season: number; episode: number }) => {
-    if (!isAdmin) return;
-    notify('Finding Another Subtitle', item.title, 'success');
-    void downloadsApi
-      .replaceSubtitles(item, episode)
-      .then(({ replaced }) => {
-        if (replaced) notify('Subtitle Replaced', item.title, 'success');
-        else notify('No Other Subtitle Found', item.title, 'warning');
-      })
-      .catch((err) => {
-        notify(
-          'Could Not Replace Subtitle',
-          err instanceof Error ? err.message : 'Try again later',
-          'warning'
-        );
-      });
-  };
-
-  const fetchSubtitles = (item: MediaItem) => {
-    if (!isAdmin) return;
-    void downloadsApi
-      .fetchSubtitles(item)
-      .then(() => {
-        notify('Searching Subtitles', item.title, 'success');
-      })
-      .catch((err) => {
-        notify(
-          'Could Not Search Subtitles',
-          err instanceof Error ? err.message : 'Try again later',
-          'warning'
-        );
       });
   };
 
@@ -407,12 +420,6 @@ export function useLibrary({
     [patchItem]
   );
 
-  const toggleScheduleMonitor = (eventId: string) => {
-    setSchedule((prev) =>
-      prev.map((ev) => (ev.id === eventId ? { ...ev, monitored: !ev.monitored } : ev))
-    );
-  };
-
   return {
     items,
     libraryLoaded,
@@ -425,9 +432,6 @@ export function useLibrary({
     saveWatchProgress,
     deleteSeason,
     deleteTitle,
-    fetchSubtitles,
-    replaceSubtitles,
     toggleInCatalog,
-    toggleScheduleMonitor,
   };
 }

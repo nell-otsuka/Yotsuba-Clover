@@ -14,7 +14,7 @@ interface UsersAdminSectionProps {
   currentUserId: string;
   isAdmin: boolean;
   accounts: UserAccount[];
-  onAddUser: (username: string, password: string, displayName?: string) => void;
+  onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
   onChangeRole: (userId: string, role: UserRole) => void;
   onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
@@ -32,19 +32,27 @@ export function UsersAdminSection({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [addingUser, setAddingUser] = useState(false);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [resetPw, setResetPw] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
 
   const sortedAccounts = useMemo(() => sortUsersByRoleAndName(accounts), [accounts]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim()) return;
-    onAddUser(username.trim(), password, displayName.trim() || undefined);
-    setUsername('');
-    setPassword('');
-    setDisplayName('');
+    if (!username.trim() || addingUser) return;
+    setAddingUser(true);
+    try {
+      const ok = await onAddUser(username.trim(), password, displayName.trim() || undefined);
+      if (ok) {
+        setUsername('');
+        setPassword('');
+        setDisplayName('');
+      }
+    } finally {
+      setAddingUser(false);
+    }
   };
 
   const handleResetSubmit = async (e: React.FormEvent, userId: string) => {
@@ -186,7 +194,7 @@ export function UsersAdminSection({
 
       {isAdmin && (
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => void handleSubmit(e)}
           autoComplete="off"
           className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
         >
@@ -223,9 +231,10 @@ export function UsersAdminSection({
           />
           <button
             type="submit"
-            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+            disabled={addingUser || !username.trim()}
+            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5" />
+            {addingUser ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
             Add Watcher
           </button>
         </form>

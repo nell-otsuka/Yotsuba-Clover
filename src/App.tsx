@@ -73,6 +73,10 @@ const SystemView = lazyView(() =>
 const PRELOAD_DELAY_MS = 1500;
 const LIBRARY_RELOAD_MS = [3_000, 15_000, 35_000];
 
+function detailHydrationKey(routeItemId: string, item: MediaItem): string {
+  return `${routeItemId}:${item.id}:${item.libraryStatus}:${item.episodesCount ?? 0}`;
+}
+
 export default function App() {
   const { toasts, notify, dismiss } = useToasts();
   const {
@@ -232,7 +236,7 @@ export default function App() {
   const general = useGeneralSettings(currentUser, notify);
   const library = useLibrary({
     notify,
-    adjustFreeSpace: system.adjustFreeSpace,
+    onRefreshSystem: () => void system.refreshSystem(),
     currentUser,
     watchThresholds,
     onItemMutated: (target, patch) => {
@@ -251,10 +255,39 @@ export default function App() {
   // Jellyfin needs a while to read new files, so the library is loaded a few times
   const openedItemRef = useRef<MediaItem | null>(null);
   const lastOpenedTitleRef = useRef<{ routeItemId: string; item: MediaItem } | null>(null);
+  const reloadTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  const clearReloadTimers = () => {
+    for (const timer of reloadTimersRef.current) {
+      clearTimeout(timer);
+    }
+    reloadTimersRef.current.clear();
+  };
+
+  useEffect(() => {
+    const timers = reloadTimersRef.current;
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      for (const timer of reloadTimersRef.current) {
+        clearTimeout(timer);
+      }
+      reloadTimersRef.current.clear();
+    }
+  }, [currentUser]);
+
   const reloadAfterDownload = () => {
     void system.refreshSystem();
     for (const delay of LIBRARY_RELOAD_MS) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        reloadTimersRef.current.delete(timer);
         void system.refreshSystem();
         void library.refreshSchedule();
         void library.refreshLibrary().then((freshItems) => {
@@ -267,6 +300,7 @@ export default function App() {
           void library.loadItemDetail(freshMatch);
         });
       }, delay);
+      reloadTimersRef.current.add(timer);
     }
   };
 
@@ -380,7 +414,7 @@ export default function App() {
         replaceRoute({ kind: 'title', itemId: resolvedItem.id }, { scrollTop: true });
         return;
       }
-      const detailKey = `${routeItemId}:${resolvedItem.id}:${resolvedItem.libraryStatus}:${resolvedItem.episodesCount ?? 0}`;
+      const detailKey = detailHydrationKey(routeItemId, resolvedItem);
       if (hydratedDetailRef.current !== detailKey) {
         hydratedDetailRef.current = detailKey;
         void loadItemDetail(resolvedItem);
@@ -426,7 +460,7 @@ export default function App() {
           cast: detail.cast,
           episodes: detail.episodes,
         };
-        hydratedDetailRef.current = routeItemId;
+        hydratedDetailRef.current = detailHydrationKey(routeItemId, hydrated);
         setOpenedExternalItem(hydrated);
       })
       .catch(() => {
@@ -531,7 +565,7 @@ export default function App() {
 
   const openItem = (item: MediaItem) => {
     setOpenedExternalItem(item);
-    hydratedDetailRef.current = item.id;
+    hydratedDetailRef.current = detailHydrationKey(item.id, item);
     void library.loadItemDetail(item);
     pushRoute({ kind: 'title', itemId: item.id });
   };
@@ -546,7 +580,7 @@ export default function App() {
     setWatchInMpv(
       Boolean(external.players?.mpv && (openInMpv || currentUser?.defaultPlayer === 'mpv'))
     );
-    hydratedDetailRef.current = item.id;
+    hydratedDetailRef.current = detailHydrationKey(item.id, item);
     void library.loadItemDetail(item);
     const isMovie = isMovieFormat(item.format);
     const episode = isMovie ? undefined : epNumber ?? item.resumeEpisode;
@@ -562,7 +596,7 @@ export default function App() {
     const playing = party.playing;
     const item = playing && items.find((i) => i.id === playing.itemId);
     if (!playing || !item) return;
-    hydratedDetailRef.current = item.id;
+    hydratedDetailRef.current = detailHydrationKey(item.id, item);
     void library.loadItemDetail(item);
     if (route.kind !== 'watch') {
       setWatchInMpv(Boolean(external.players?.mpv && currentUser?.defaultPlayer === 'mpv'));
@@ -698,8 +732,10 @@ export default function App() {
           inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
           onJoinExternalRoom={joinExternalRoom}
+          onSaveLastRoom={(lastSyncplayRoom) => void updateMyProfile({ lastSyncplayRoom })}
           onChangeChatColor={(chatColor) => void updateMyProfile({ chatColor })}
           onSignOut={() => {
+            clearReloadTimers();
             sync.leave();
             void signOut();
             setOpenedExternalItem(null);
@@ -820,8 +856,6 @@ export default function App() {
               <ScheduleView
                 events={library.schedule}
                 allItems={items}
-                isAdmin={isAdmin}
-                onToggleMonitor={library.toggleScheduleMonitor}
                 onOpenItem={openItem}
               />
             ) : route.kind === 'system' && canViewAdmin ? (
@@ -856,7 +890,7 @@ export default function App() {
                 onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
                 onRemoveAvatar={() => void removeAvatar()}
                 onChangePassword={changeMyPassword}
-                onAddUser={(u, pw, dn) => void createUser(u, pw, dn)}
+                onAddUser={createUser}
                 onChangeUserRole={(id, role) => void changeUserRole(id, role)}
                 onResetUserPassword={resetUserPassword}
                 onDeleteUser={(id) => void deleteUser(id)}

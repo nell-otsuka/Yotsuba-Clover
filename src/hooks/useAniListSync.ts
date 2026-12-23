@@ -23,6 +23,43 @@ export function hasReachedThreshold(
 
 /** States where the server has a saved match and will sync. */
 const SYNCS = new Set(['auto', 'confirmed']);
+const AUTO_RETRY_COOLDOWN_MS = 30_000;
+
+/**
+ * Coordinates AniList scrobble deduping so concurrent calls share one request while
+ * failed attempts leave `synced` false and allow immediate manual retry or later auto retry.
+ */
+export function createScrobbleCoordinator() {
+  let inFlightKey: string | null = null;
+  let retryAfter = new Map<string, number>();
+
+  return {
+    canStart(key: string, manual: boolean, nowMs: number): boolean {
+      if (inFlightKey === key) return false;
+      if (!manual) {
+        const blockedUntil = retryAfter.get(key) ?? 0;
+        if (nowMs < blockedUntil) return false;
+      }
+      return true;
+    },
+    markStart(key: string) {
+      inFlightKey = key;
+    },
+    markSuccess(key: string) {
+      retryAfter.delete(key);
+    },
+    markFailure(key: string, nowMs: number) {
+      retryAfter.set(key, nowMs + AUTO_RETRY_COOLDOWN_MS);
+    },
+    markDone(key: string) {
+      if (inFlightKey === key) inFlightKey = null;
+    },
+    reset() {
+      inFlightKey = null;
+      retryAfter = new Map<string, number>();
+    },
+  };
+}
 
 /**
  * The AniList entry matched to what is playing, and syncing it once enough is watched.
@@ -42,6 +79,7 @@ export function useAniListSync({
   const [busy, setBusy] = useState(false);
   const [syncedKey, setSyncedKey] = useState<string | null>(null);
   const requestRef = useRef(0);
+  const coordinatorRef = useRef(createScrobbleCoordinator());
   const queryRef = useRef(query);
   queryRef.current = query;
 
@@ -68,6 +106,7 @@ export function useAniListSync({
   useEffect(() => {
     if (!enabled) {
       requestRef.current++;
+      coordinatorRef.current.reset();
       setMatch(null);
       return;
     }
@@ -80,6 +119,10 @@ export function useAniListSync({
   const syncNow = useCallback(
     async (manual: boolean) => {
       const q = queryRef.current;
+      const targetKey = `${q.key}:${q.episode}`;
+      const coordinator = coordinatorRef.current;
+      if (!coordinator.canStart(targetKey, manual, Date.now())) return;
+      coordinator.markStart(targetKey);
       setBusy(true);
       try {
         const res = await anilistApi.scrobble({
@@ -89,7 +132,8 @@ export function useAniListSync({
           isMovie: q.isMovie,
           manual,
         });
-        setSyncedKey(`${q.key}:${q.episode}`);
+        coordinator.markSuccess(targetKey);
+        setSyncedKey(targetKey);
         if (res.result && (res.result.changed || manual)) {
           onNotify(
             res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
@@ -99,6 +143,7 @@ export function useAniListSync({
         }
         if (res.result?.changed) void reload();
       } catch (err) {
+        coordinator.markFailure(targetKey, Date.now());
         if (manual) {
           onNotify(
             'Could Not Update AniList',
@@ -107,6 +152,7 @@ export function useAniListSync({
           );
         }
       } finally {
+        coordinator.markDone(targetKey);
         setBusy(false);
       }
     },
@@ -115,8 +161,6 @@ export function useAniListSync({
 
   useEffect(() => {
     if (!autoSync || !canSync || !thresholdReached || busy || syncedKey === episodeKey) return;
-    // Mark first so a slow answer never sends the same episode twice
-    setSyncedKey(episodeKey);
     void syncNow(false);
   }, [autoSync, canSync, thresholdReached, busy, syncedKey, episodeKey, syncNow]);
 

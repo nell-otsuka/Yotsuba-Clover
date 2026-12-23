@@ -161,4 +161,78 @@ describe('UserProfileStore', () => {
     store.deletePrefs('abc-def-123');
     expect(store.getRole('ABCDEF123', false)).toBe('member');
   });
+
+  it('persists chat and syncplay room preferences per user and omits dead fields', () => {
+    const dir = makeTempDir();
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+
+    const defaults = store.hydrate({ Id: 'user-1', Name: 'Nelly', Policy: { IsAdministrator: true } });
+    expect(defaults.chatPopupModes).toEqual({
+      fullscreen: true,
+      cinema: true,
+      normal: false,
+      maxMessages: 3,
+    });
+    expect(defaults.chatSound).toBe(true);
+    expect(defaults.chatSoundVolume).toBe(60);
+    expect(defaults.lastSyncplayRoom).toBeUndefined();
+    expect('autoApproveRequests' in defaults).toBe(false);
+    expect('allowedCategories' in defaults).toBe(false);
+
+    store.updatePrefs('user-1', {
+      chatPopupModes: { fullscreen: false, cinema: true, normal: true, maxMessages: 6 },
+      chatSound: false,
+      chatSoundVolume: 42,
+      lastSyncplayRoom: 'Anime Night',
+    });
+
+    const user1 = store.hydrate({ Id: 'user-1', Name: 'Nelly', Policy: {} });
+    const user2 = store.hydrate({ Id: 'user-2', Name: 'Mika', Policy: {} });
+    expect(user1.chatPopupModes).toEqual({
+      fullscreen: false,
+      cinema: true,
+      normal: true,
+      maxMessages: 6,
+    });
+    expect(user1.chatSound).toBe(false);
+    expect(user1.chatSoundVolume).toBe(42);
+    expect(user1.lastSyncplayRoom).toBe('Anime Night');
+
+    // User 2 keeps independent defaults
+    expect(user2.chatPopupModes).toEqual({
+      fullscreen: true,
+      cinema: true,
+      normal: false,
+      maxMessages: 3,
+    });
+    expect(user2.chatSound).toBe(true);
+    expect(user2.chatSoundVolume).toBe(60);
+    expect(user2.lastSyncplayRoom).toBeUndefined();
+  });
+
+  it('normalizes malformed chat preference values loaded from disk', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'users.json'),
+      JSON.stringify({
+        'user-1': {
+          chatPopupModes: { fullscreen: 'nope', cinema: false, normal: 1, maxMessages: 99 },
+          chatSound: 'off',
+          chatSoundVolume: -50,
+          lastSyncplayRoom: '   ',
+        },
+      })
+    );
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+    const prefs = store.getPrefs('user-1');
+    expect(prefs.chatPopupModes).toEqual({
+      fullscreen: true,
+      cinema: false,
+      normal: false,
+      maxMessages: 10,
+    });
+    expect(prefs.chatSound).toBe(true);
+    expect(prefs.chatSoundVolume).toBe(0);
+    expect(prefs.lastSyncplayRoom).toBeUndefined();
+  });
 });

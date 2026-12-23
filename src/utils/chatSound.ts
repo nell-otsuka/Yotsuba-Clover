@@ -1,5 +1,3 @@
-const SOUND_STORAGE_KEY = 'yotsuba_chat_sound';
-const VOLUME_STORAGE_KEY = 'yotsuba_chat_sound_volume';
 const AUDIO_IDLE_CLOSE_MS = 30_000;
 
 export const DEFAULT_CHAT_SOUND_VOLUME = 60;
@@ -30,56 +28,9 @@ export function clampChatSoundVolume(value: unknown): number {
   return Math.min(100, Math.max(0, n));
 }
 
-export function loadChatSoundEnabled(
-  storage: Pick<Storage, 'getItem'> = window.localStorage
-): boolean {
-  try {
-    const raw = storage.getItem(SOUND_STORAGE_KEY);
-    if (raw === 'off' || raw === 'false') return false;
-    if (raw === 'on' || raw === 'true') return true;
-  } catch {
-    // Ignore storage errors
-  }
-  return true;
-}
-
-export function saveChatSoundEnabled(
-  enabled: boolean,
-  storage: Pick<Storage, 'setItem'> = window.localStorage
-): void {
-  try {
-    storage.setItem(SOUND_STORAGE_KEY, enabled ? 'on' : 'off');
-  } catch {
-    // Ignore storage errors in private mode
-  }
-}
-
-export function loadChatSoundVolume(
-  storage: Pick<Storage, 'getItem'> = window.localStorage
-): number {
-  try {
-    const raw = storage.getItem(VOLUME_STORAGE_KEY);
-    if (raw !== null) return clampChatSoundVolume(Number(raw));
-  } catch {
-    // Ignore storage errors
-  }
-  return DEFAULT_CHAT_SOUND_VOLUME;
-}
-
-export function saveChatSoundVolume(
-  volume: number,
-  storage: Pick<Storage, 'setItem'> = window.localStorage
-): void {
-  try {
-    storage.setItem(VOLUME_STORAGE_KEY, String(clampChatSoundVolume(volume)));
-  } catch {
-    // Ignore storage errors in private mode
-  }
-}
-
 /** Plays a soft two-note notification chime using the Web Audio API. */
 export async function playChatNotificationSound(
-  volume = loadChatSoundVolume()
+  volume = DEFAULT_CHAT_SOUND_VOLUME
 ): Promise<void> {
   const pct = clampChatSoundVolume(volume);
   if (pct <= 0) return;
