@@ -838,6 +838,7 @@ export default function App() {
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
                 onMatchSeasons={system.matchSeasons}
+                onOpenReleases={(item) => void openReleases(item)}
                 onDeleteTitle={askDeleteTitle}
                 onOpenItem={openItem}
               />
