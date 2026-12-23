@@ -1,60 +1,85 @@
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
-import { UserProfilePrefs, UserRole } from '../types.js';
+import { AccentId, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
+import { normalizeUserId } from '../utils/userId.js';
 
 interface UserRoutesDeps {
   jellyfin: JellyfinClient;
   sessions: SessionStore;
   profiles: UserProfileStore;
+  keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
 
-const ALLOWED_PREF_KEYS: (keyof UserProfilePrefs)[] = [
-  'displayName',
-  'accent',
-  'detailBackdrop',
-  'defaultPlayer',
-  'preferredSubs',
-  'subtitleSize',
-  'subtitleHonorifics',
-  'autoPlay',
-  'autoSkipSegments',
-  'autoNext',
-  'seekThumbnails',
-  'syncplayEnabled',
-  'syncplayServer',
-  'syncplayAutoReady',
-  'chatColor',
-  'anilistConnected',
-  'anilistUsername',
-  'anilistAutoSync',
-  'anilistThresholdPct',
+const ACCENTS: readonly AccentId[] = [
+  'white',
+  'sakura',
+  'ice',
+  'emerald',
+  'amber',
+  'crimson',
+  'violet',
 ];
+const DEFAULT_PLAYERS = ['web', 'mpv'] as const;
+const PREFERRED_SUBS = ['always-en', 'off'] as const;
+const SUBTITLE_SIZES: readonly SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const MAX_DISPLAY_NAME_LEN = 64;
+const MAX_SYNCPLAY_SERVER_LEN = 255;
+
+type PrefValidator = (value: unknown) => unknown;
+
+const PREF_VALIDATORS: Record<string, PrefValidator> = {
+  displayName: (v) =>
+    typeof v === 'string' && v.trim().length <= MAX_DISPLAY_NAME_LEN ? v.trim() : undefined,
+  accent: (v) => (typeof v === 'string' && ACCENTS.includes(v as AccentId) ? v : undefined),
+  detailBackdrop: (v) => (typeof v === 'boolean' ? v : undefined),
+  defaultPlayer: (v) =>
+    typeof v === 'string' && (DEFAULT_PLAYERS as readonly string[]).includes(v) ? v : undefined,
+  preferredSubs: (v) =>
+    typeof v === 'string' && (PREFERRED_SUBS as readonly string[]).includes(v) ? v : undefined,
+  subtitleSize: (v) =>
+    typeof v === 'string' && SUBTITLE_SIZES.includes(v as SubtitleSize) ? v : undefined,
+  subtitleHonorifics: (v) => (typeof v === 'boolean' ? v : undefined),
+  autoPlay: (v) => (typeof v === 'boolean' ? v : undefined),
+  autoSkipSegments: (v) => (typeof v === 'boolean' ? v : undefined),
+  autoNext: (v) => (typeof v === 'boolean' ? v : undefined),
+  seekThumbnails: (v) => (typeof v === 'boolean' ? v : undefined),
+  syncplayEnabled: (v) => (typeof v === 'boolean' ? v : undefined),
+  syncplayServer: (v) =>
+    typeof v === 'string' && v.trim().length <= MAX_SYNCPLAY_SERVER_LEN ? v.trim() : undefined,
+  syncplayAutoReady: (v) => (typeof v === 'boolean' ? v : undefined),
+  chatColor: (v) => (typeof v === 'string' && HEX_COLOR_RE.test(v) ? v.toLowerCase() : undefined),
+  anilistAutoSync: (v) => (typeof v === 'boolean' ? v : undefined),
+  anilistThresholdPct: (v) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100
+      ? Math.round(v)
+      : undefined,
+};
 
 function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs> {
   const patch: Record<string, unknown> = {};
-  for (const key of ALLOWED_PREF_KEYS) {
-    if (key in body) patch[key] = body[key];
+  for (const [key, validate] of Object.entries(PREF_VALIDATORS)) {
+    if (!(key in body)) continue;
+    const validated = validate(body[key]);
+    if (validated !== undefined) patch[key] = validated;
   }
   return patch as Partial<UserProfilePrefs>;
 }
 
 const USER_ROLES: UserRole[] = ['admin', 'moderator', 'member'];
 
-/** Jellyfin accepts user ids with or without dashes and in any case. */
-function normalizeUserId(id: string): string {
-  return id.replace(/-/g, '').toLowerCase();
-}
-
 export function createUserRoutes({
   jellyfin,
   sessions,
   profiles,
+  keyLoader,
   requireAuth,
   requireAdmin,
   requireAdminOrMod,
@@ -66,7 +91,8 @@ export function createUserRoutes({
     try {
       const upstream = await jellyfin.fetchAvatarStream(req.params.userId);
       if (!upstream.ok) {
-        res.status(404).end();
+        void upstream.body?.cancel().catch(() => {});
+        res.status(upstream.status >= 500 ? 502 : 404).end();
         return;
       }
       res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
@@ -74,7 +100,7 @@ export function createUserRoutes({
       const buf = Buffer.from(await upstream.arrayBuffer());
       res.send(buf);
     } catch {
-      res.status(404).end();
+      res.status(502).end();
     }
   });
 
@@ -157,12 +183,20 @@ export function createUserRoutes({
   router.get('/', requireAdminOrMod, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
-      // A Moderator's own token may be refused the full list, so fall back to the public one
-      const list = session.isAdmin
-        ? await jellyfin.listUsers(session.jellyfinToken)
-        : await jellyfin
-            .listUsers(session.jellyfinToken)
-            .catch(() => jellyfin.getPublicUsers());
+      let list;
+      if (session.isAdmin) {
+        list = await jellyfin.listUsers(session.jellyfinToken);
+      } else {
+        try {
+          list = await jellyfin.listUsers(session.jellyfinToken);
+        } catch {
+          const serverKey = keyLoader?.getKeys().jellyfin;
+          if (!serverKey) {
+            throw new Error('Server Jellyfin API key is not configured');
+          }
+          list = await jellyfin.listUsers(serverKey);
+        }
+      }
       res.json({ users: list.map((u) => profiles.hydrate(u)) });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to list users';
@@ -209,6 +243,7 @@ export function createUserRoutes({
 
     try {
       await jellyfin.resetPassword(req.session!.jellyfinToken, userId, newPassword);
+      sessions.revokeUser(userId);
       res.json({ ok: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to reset password';
@@ -253,6 +288,7 @@ export function createUserRoutes({
 
     try {
       await jellyfin.deleteUser(req.session!.jellyfinToken, userId);
+      sessions.revokeUser(userId);
       profiles.deletePrefs(userId);
       res.json({ ok: true });
     } catch (err) {

@@ -1,5 +1,28 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+
+const MAX_RENAME_ATTEMPTS = 5;
+const RENAME_RETRY_DELAY_MS = 15;
+
+function renameWithRetry(src: string, dest: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.renameSync(src, dest);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const retryable = code === 'EPERM' || code === 'EBUSY';
+      if (!retryable || attempt >= MAX_RENAME_ATTEMPTS) throw err;
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        RENAME_RETRY_DELAY_MS * attempt
+      );
+    }
+  }
+}
 
 /** Reads a JSON file. A damaged file is kept next to the original instead of being overwritten. */
 export function readJsonFile(filePath: string): unknown {
@@ -8,7 +31,7 @@ export function readJsonFile(filePath: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
-    const backup = `${filePath}.damaged`;
+    const backup = `${filePath}.${Date.now()}.damaged`;
     console.error(`[store] ${path.basename(filePath)} is damaged, keeping a copy as ${path.basename(backup)}`);
     fs.copyFileSync(filePath, backup);
     return null;
@@ -18,14 +41,20 @@ export function readJsonFile(filePath: string): unknown {
 /** Writes to a temporary file first, so a crash never leaves a half-written file behind. */
 export function writeJsonFile(filePath: string, data: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tempPath = `${filePath}.tmp`;
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
   const content = JSON.stringify(data, null, 2);
   // The files hold sign-in tokens, so only the server account may read them
   fs.writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o600, flush: true });
   try {
-    fs.renameSync(tempPath, filePath);
+    renameWithRetry(tempPath, filePath);
   } catch {
     // Windows refuses the swap while another program, such as a virus scanner, has the file open
-    fs.writeFileSync(filePath, content, { encoding: 'utf8', flush: true });
+    fs.writeFileSync(filePath, content, { encoding: 'utf8', mode: 0o600, flush: true });
+  } finally {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // Ignore cleanup errors for temporary file
+    }
   }
 }

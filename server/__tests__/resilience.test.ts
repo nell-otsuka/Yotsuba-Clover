@@ -199,6 +199,12 @@ describe('saved files', () => {
     fs.writeFileSync(file, '{"abc": {"userId"');
     const store = new SessionStore(path.dirname(file));
     expect(store.get('abc')).toBeNull();
-    expect(fs.readFileSync(`${file}.damaged`, 'utf8')).toBe('{"abc": {"userId"');
+    const backups = fs
+      .readdirSync(path.dirname(file))
+      .filter((name) => /^sessions\.json\.\d+\.damaged$/.test(name));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(path.dirname(file), backups[0]), 'utf8')).toBe(
+      '{"abc": {"userId"'
+    );
   });
 });
