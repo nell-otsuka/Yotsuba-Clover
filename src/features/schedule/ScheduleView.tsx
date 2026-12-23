@@ -3,6 +3,7 @@ import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import { formatAirDate } from '../../utils/format';
+import { findScheduleMediaItem } from '../../utils/schedule';
 
 interface ScheduleViewProps {
   events: ScheduleEvent[];
@@ -57,7 +58,7 @@ export function ScheduleView({
           </div>
         ) : (
           visible.map((ev) => {
-            const media = allItems.find((m) => m.id === ev.mediaId);
+            const media = findScheduleMediaItem(allItems, ev.mediaId);
             return (
               <div
                 key={ev.id}

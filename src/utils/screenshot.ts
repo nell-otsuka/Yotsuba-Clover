@@ -4,6 +4,7 @@ function pad(n: number): string {
 
 /** `14m05s`, or `1h02m05s` past the first hour. */
 export function formatShotTime(sec: number): string {
+  if (!Number.isFinite(sec)) return '0m00s';
   const total = Math.max(0, Math.floor(sec));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);

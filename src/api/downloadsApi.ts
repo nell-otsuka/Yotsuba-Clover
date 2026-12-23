@@ -45,17 +45,38 @@ export const downloadsApi = {
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = '';
     let finished = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const lines = (rest + value).split('\n');
-      rest = lines.pop()!;
-      for (const line of lines) {
-        const update = JSON.parse(line) as ReleaseSearchState & { error?: string };
-        if (update.error) throw new Error(update.error);
-        finished = update.finished;
-        onUpdate(update);
+    let streamDone = false;
+
+    const handleLine = (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      const update = JSON.parse(trimmed) as ReleaseSearchState & { error?: string };
+      if (update.error) throw new Error(update.error);
+      finished = update.finished;
+      onUpdate(update);
+    };
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          streamDone = true;
+          break;
+        }
+        const lines = (rest + value).split('\n');
+        rest = lines.pop() ?? '';
+        for (const line of lines) {
+          handleLine(line);
+        }
       }
+      if (rest.trim()) {
+        handleLine(rest);
+      }
+    } finally {
+      if (!streamDone) {
+        await reader.cancel().catch(() => undefined);
+      }
+      reader.releaseLock();
     }
     if (!finished) throw new Error('The connection was lost during the search');
   },

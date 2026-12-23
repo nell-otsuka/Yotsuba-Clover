@@ -65,7 +65,9 @@ export function getAdjacentDownloadedEpisodes(
   season: number,
   epNumber: number
 ): { prev: EpisodeItem | null; next: EpisodeItem | null } {
-  const ordered = (episodes || []).filter((e) => e.downloaded);
+  const ordered = (episodes || [])
+    .filter((e) => e.downloaded)
+    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
   const idx = ordered.findIndex(
     (e) => (e.season ?? 1) === season && e.number === epNumber
   );

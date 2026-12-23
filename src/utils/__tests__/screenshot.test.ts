@@ -6,6 +6,8 @@ describe('screenshot names', () => {
     expect(formatShotTime(845)).toBe('14m05s');
     expect(formatShotTime(3725.9)).toBe('1h02m05s');
     expect(formatShotTime(-3)).toBe('0m00s');
+    expect(formatShotTime(Number.NaN)).toBe('0m00s');
+    expect(formatShotTime(Number.POSITIVE_INFINITY)).toBe('0m00s');
   });
 
   it('names episodes and movies', () => {

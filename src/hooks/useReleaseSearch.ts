@@ -17,8 +17,11 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
   const [state, setState] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [searchSeq, setSearchSeq] = useState(0);
   const running = useRef<AbortController | null>(null);
   const isSearching = !state.finished && !error;
+
+  const { tmdbId, format, title } = item;
 
   const search = useCallback(
     (fresh: boolean) => {
@@ -28,8 +31,9 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
       setState(EMPTY);
       setError(null);
       setElapsedSeconds(0);
+      setSearchSeq((n) => n + 1);
       downloadsApi
-        .searchReleases(item, season, {
+        .searchReleases({ tmdbId, format, title, poster: '' }, season, {
           fresh,
           signal: controller.signal,
           onUpdate: (update) => {
@@ -46,7 +50,7 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
           setError(err instanceof Error ? err.message : 'The search failed');
         });
     },
-    [item, season]
+    [tmdbId, format, title, season]
   );
 
   useEffect(() => {
@@ -58,7 +62,7 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
     if (!isSearching) return;
     const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
-  }, [isSearching]);
+  }, [isSearching, searchSeq]);
 
   return {
     ...state,
