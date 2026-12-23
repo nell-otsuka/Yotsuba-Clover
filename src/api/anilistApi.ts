@@ -27,8 +27,10 @@ export interface AniListMatchResponse {
 }
 
 export interface AniListMatchQuery {
-  /** `<library item id>:<season>` */
+  /** Stable `<tmdb-movie|tmdb-tv>-<tmdbId>:<season>` (falls back to `<library item id>:<season>`). */
   key: string;
+  /** Previous `<library item id>:<season>` key so saved matches remain readable. */
+  legacyKey?: string;
   title: string;
   originalTitle?: string;
   year?: number;
@@ -44,7 +46,7 @@ export interface AniListScrobbleResponse {
     mediaId: number;
     title: string;
     progress: number;
-    status: AniListStatus;
+    status: AniListStatus | null;
     /** False when the entry was already at or past this episode and was left as it was. */
     changed: boolean;
   };
@@ -85,12 +87,20 @@ export const anilistApi = {
   search: (q: string) =>
     apiFetch<{ results: AniListMedia[] }>(`/api/anilist/search?q=${encodeURIComponent(q)}`),
 
-  removeMatch: (key: string) =>
-    apiFetch<{ ok: boolean }>(`/api/anilist/matches/${encodeURIComponent(key)}`, {
+  removeMatch: (key: string, legacyKey?: string) => {
+    const query = legacyKey ? `?legacyKey=${encodeURIComponent(legacyKey)}` : '';
+    return apiFetch<{ ok: boolean }>(`/api/anilist/matches/${encodeURIComponent(key)}${query}`, {
       method: 'DELETE',
-    }),
+    });
+  },
 
-  scrobble: (payload: { key: string; episodeNumber: number; isMovie: boolean; manual?: boolean }) =>
+  scrobble: (payload: {
+    key: string;
+    legacyKey?: string;
+    episodeNumber: number;
+    isMovie: boolean;
+    manual?: boolean;
+  }) =>
     apiFetch<AniListScrobbleResponse>('/api/anilist/scrobble', {
       method: 'POST',
       body: JSON.stringify(payload),

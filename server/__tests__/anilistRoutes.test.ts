@@ -7,7 +7,7 @@ import express, { RequestHandler } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createAniListRoutes } from '../routes/anilistRoutes.js';
-import { AniListClient } from '../services/anilistClient.js';
+import { AniListApiError, AniListClient } from '../services/anilistClient.js';
 import { AniListMedia } from '../services/anilistMatcher.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -148,5 +148,63 @@ describe('AniList routes', () => {
     expect((await post('/api/anilist/match', { ...query, key: '../x' })).status).toBe(400);
     expect((await post('/api/anilist/match', { ...query, mediaId: -3 }, 'PUT')).status).toBe(400);
     expect((await post('/api/anilist/scrobble', { key: 'x' })).status).toBe(400);
+    expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 0 })).status).toBe(400);
+    expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: -2 })).status).toBe(400);
+    expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 1.5 })).status).toBe(400);
+  });
+
+  it('falls back to plain-title search when "<title> season N" returns no matches', async () => {
+    const s2: AniListMedia = {
+      id: 2222,
+      format: 'TV',
+      episodes: 12,
+      year: 2024,
+      title: { english: 'Madoka Sequel' },
+    };
+    anilist.searchAnime.mockResolvedValueOnce([]).mockResolvedValueOnce([s2]);
+    anilist.getEntryState.mockResolvedValueOnce({
+      media: s2,
+      entry: { status: 'COMPLETED' as const, progress: 12 },
+    });
+
+    const res = await post('/api/anilist/match', { ...query, season: 2 });
+    expect(anilist.searchAnime).toHaveBeenNthCalledWith(1, 'tok', 'Puella Magi Madoka Magica season 2');
+    expect(anilist.searchAnime).toHaveBeenNthCalledWith(2, 'tok', 'Puella Magi Madoka Magica');
+    expect(res.body).toMatchObject({ state: 'unsure', media: { id: 2222 } });
+  });
+
+  it('reads legacy Jellyfin UUID matches when querying with a stable TMDB key', async () => {
+    profiles.setAniListMatch('u1', 'jf-legacy-uuid:1', {
+      mediaId: 9756,
+      localTitle: 'Puella Magi Madoka Magica',
+      season: 1,
+      confirmed: true,
+    });
+
+    const res = await post('/api/anilist/match', {
+      ...query,
+      key: 'tmdb-tv-9999:1',
+      legacyKey: 'jf-legacy-uuid:1',
+    });
+    expect(res.body).toMatchObject({ state: 'confirmed', media: { id: 9756 } });
+    expect(anilist.searchAnime).not.toHaveBeenCalled();
+
+    const scrobble = await post('/api/anilist/scrobble', {
+      key: 'tmdb-tv-9999:1',
+      legacyKey: 'jf-legacy-uuid:1',
+      episodeNumber: 4,
+    });
+    expect(scrobble.status).toBe(200);
+    expect(anilist.saveWatched).toHaveBeenCalledWith('tok', 9756, { episode: 4, isMovie: false });
+  });
+
+  it('disconnects AniList and returns 401 on token expiry errors', async () => {
+    anilist.searchAnime.mockRejectedValueOnce(new AniListApiError('Invalid token', 401));
+
+    const res = await post('/api/anilist/match', query);
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ tokenExpired: true });
+    expect(profiles.getPrefs('u1').anilistConnected).toBe(false);
+    expect(profiles.getPrefs('u1').anilistToken).toBeUndefined();
   });
 });

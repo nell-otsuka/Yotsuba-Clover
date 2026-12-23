@@ -37,56 +37,65 @@ export interface DiscoverPageDto {
   genres: string[];
 }
 
-const MOVIE_DISCOVER_GENRES: Record<string, number> = {
-  Action: 28,
-  Adventure: 12,
-  Animation: 16,
-  Comedy: 35,
-  Crime: 80,
-  Documentary: 99,
-  Drama: 18,
-  Family: 10751,
-  Fantasy: 14,
-  History: 36,
-  Horror: 27,
-  Music: 10402,
-  Mystery: 9648,
-  Romance: 10749,
-  'Sci-Fi': 878,
-  Thriller: 53,
-  War: 10752,
-  Western: 37,
-};
+const MAX_DETAIL_CACHE = 200;
 
-const TV_DISCOVER_GENRES: Record<string, number> = {
-  'Action & Adventure': 10759,
-  Animation: 16,
-  Comedy: 35,
-  Crime: 80,
-  Drama: 18,
-  Family: 10751,
-  Kids: 10762,
-  Mystery: 9648,
-  'Sci-Fi & Fantasy': 10765,
-  'War & Politics': 10768,
-  Western: 37,
-};
+interface TmdbGenreDef {
+  name: string;
+  movieId?: number;
+  tvId?: number;
+  movieFilter?: boolean;
+  tvFilter?: boolean;
+  animeFilter?: boolean;
+}
 
-const ANIME_DISCOVER_GENRES: Record<string, { tv?: number; movie?: number }> = {
-  Action: { tv: 10759, movie: 28 },
-  Adventure: { tv: 10759, movie: 12 },
-  Comedy: { tv: 35, movie: 35 },
-  Crime: { tv: 80, movie: 80 },
-  Drama: { tv: 18, movie: 18 },
-  Family: { tv: 10751, movie: 10751 },
-  Fantasy: { tv: 10765, movie: 14 },
-  Horror: { movie: 27 },
-  Music: { movie: 10402 },
-  Mystery: { tv: 9648, movie: 9648 },
-  Romance: { movie: 10749 },
-  'Sci-Fi': { tv: 10765, movie: 878 },
-  Thriller: { movie: 53 },
-};
+const CANONICAL_GENRES: readonly TmdbGenreDef[] = [
+  { name: 'Action', movieId: 28, tvId: 10759, movieFilter: true, animeFilter: true },
+  { name: 'Action & Adventure', tvId: 10759, tvFilter: true },
+  { name: 'Adventure', movieId: 12, tvId: 10759, movieFilter: true, animeFilter: true },
+  { name: 'Animation', movieId: 16, tvId: 16, movieFilter: true, tvFilter: true },
+  { name: 'Comedy', movieId: 35, tvId: 35, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Crime', movieId: 80, tvId: 80, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Documentary', movieId: 99, tvId: 99, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Drama', movieId: 18, tvId: 18, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Family', movieId: 10751, tvId: 10751, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Fantasy', movieId: 14, tvId: 10765, movieFilter: true, animeFilter: true },
+  { name: 'History', movieId: 36, movieFilter: true },
+  { name: 'Horror', movieId: 27, movieFilter: true },
+  { name: 'Kids', tvId: 10762, tvFilter: true },
+  { name: 'Music', movieId: 10402, movieFilter: true },
+  { name: 'Mystery', movieId: 9648, tvId: 9648, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'News', tvId: 10763, tvFilter: true },
+  { name: 'Reality', tvId: 10764, tvFilter: true },
+  { name: 'Romance', movieId: 10749, movieFilter: true },
+  { name: 'Sci-Fi', movieId: 878, tvId: 10765, movieFilter: true, animeFilter: true },
+  { name: 'Sci-Fi & Fantasy', tvId: 10765, tvFilter: true },
+  { name: 'Soap', tvId: 10766, tvFilter: true },
+  { name: 'Talk', tvId: 10767, tvFilter: true },
+  { name: 'Thriller', movieId: 53, movieFilter: true },
+  { name: 'TV Movie', movieId: 10770, movieFilter: true },
+  { name: 'War', movieId: 10752, movieFilter: true },
+  { name: 'War & Politics', tvId: 10768, tvFilter: true },
+  { name: 'Western', movieId: 37, tvId: 37, movieFilter: true, tvFilter: true, animeFilter: true },
+];
+
+const MOVIE_DISCOVER_GENRES: Record<string, number> = {};
+const TV_DISCOVER_GENRES: Record<string, number> = {};
+const ANIME_DISCOVER_GENRES: Record<string, { tv: number; movie: number }> = {};
+export const TMDB_GENRES: Record<number, string> = {};
+
+for (const def of CANONICAL_GENRES) {
+  if (def.movieFilter && def.movieId !== undefined) {
+    MOVIE_DISCOVER_GENRES[def.name] = def.movieId;
+    TMDB_GENRES[def.movieId] = def.name;
+  }
+  if (def.tvFilter && def.tvId !== undefined) {
+    TV_DISCOVER_GENRES[def.name] = def.tvId;
+    TMDB_GENRES[def.tvId] = def.name;
+  }
+  if (def.animeFilter && def.movieId !== undefined && def.tvId !== undefined) {
+    ANIME_DISCOVER_GENRES[def.name] = { tv: def.tvId, movie: def.movieId };
+  }
+}
 
 export function getDiscoverGenres(tab: DiscoverTab): string[] {
   if (tab === 'movies') return Object.keys(MOVIE_DISCOVER_GENRES);
@@ -153,7 +162,7 @@ function buildDiscoverEndpoint(
     if (mediaType === 'movie') {
       params.set('primaryReleaseDateLte', todayIso);
     } else {
-      params.set('status', '3');
+      params.set('status', '3|4');
       params.set('firstAirDateLte', todayIso);
     }
   } else if (sort === 'newest') {
@@ -186,26 +195,6 @@ function interleaveUnique(a: DiscoverMediaDto[], b: DiscoverMediaDto[]): Discove
   }
   return out;
 }
-
-const TMDB_GENRES: Record<number, string> = {
-  12: 'Adventure',
-  14: 'Fantasy',
-  16: 'Animation',
-  18: 'Drama',
-  27: 'Horror',
-  28: 'Action',
-  35: 'Comedy',
-  36: 'History',
-  53: 'Thriller',
-  80: 'Crime',
-  878: 'Sci-Fi',
-  9648: 'Mystery',
-  10402: 'Music',
-  10749: 'Romance',
-  10751: 'Family',
-  10759: 'Action & Adventure',
-  10765: 'Sci-Fi & Fantasy',
-};
 
 interface SeerrResultDto {
   id: number;
@@ -304,7 +293,7 @@ export function resolveReleaseStatus(
     return 'Released';
   }
   if (s) return s;
-  return mediaType === 'movie' ? 'Released' : 'Released';
+  return mediaType === 'movie' ? 'Released' : '';
 }
 
 export interface DiscoverMediaDto {
@@ -437,7 +426,8 @@ export class SeerrClient {
     endpoint: string,
     fallbackType: 'movie' | 'tv',
     page: number,
-    statusHint?: string
+    statusHint?: string,
+    requirePoster = true
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const res = await fetch(`${this.baseUrl}${endpoint}`, {
       headers: this.headers(),
@@ -452,7 +442,7 @@ export class SeerrClient {
     const rawResults = data.results || [];
     const items = rawResults
       .map((r) => mapSeerrItem(r, fallbackType, statusHint))
-      .filter((x): x is DiscoverMediaDto => Boolean(x && x.poster));
+      .filter((x): x is DiscoverMediaDto => Boolean(x && (!requirePoster || x.poster)));
     const rawTotal = Number(data.totalPages) || (rawResults.length > 0 ? page : 1);
     const totalPages =
       data.totalResults === 0 ? 1 : Math.min(MAX_DISCOVER_PAGES, Math.max(1, rawTotal));
@@ -577,10 +567,10 @@ export class SeerrClient {
 
     if (tab === 'anime') {
       const mapping = genreName ? ANIME_DISCOVER_GENRES[genreName] : undefined;
-      const wantTv = !genreName || Boolean(mapping?.tv);
-      const wantMovie = !genreName || Boolean(mapping?.movie);
-      const tvGenres = mapping?.tv ? [16, mapping.tv] : [16];
-      const movieGenres = mapping?.movie ? [16, mapping.movie] : [16];
+      const wantTv = true;
+      const wantMovie = true;
+      const tvGenres = mapping ? [16, mapping.tv] : [16];
+      const movieGenres = mapping ? [16, mapping.movie] : [16];
 
       const packed = await this.paginator.getPage(
         `anime:${genreName}:${sort}:${dir}:${status}`,
@@ -621,7 +611,7 @@ export class SeerrClient {
     const packed = await this.paginator.getPage(
       `search:${trimmed.toLowerCase()}`,
       safePage,
-      (u) => this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u),
+      (u) => this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u, undefined, false),
       exclude
     );
     return { ...packed, genres: [] };
@@ -632,8 +622,11 @@ export class SeerrClient {
     const cacheKey = `${mediaType}:${tmdbId}`;
     const cached = this.detailCache.get(cacheKey);
     if (cached && Date.now() - cached.at < 5 * 60_000) {
+      this.detailCache.delete(cacheKey);
+      this.detailCache.set(cacheKey, cached);
       return cached.data;
     }
+    if (cached) this.detailCache.delete(cacheKey);
 
     const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
       headers: this.headers(),
@@ -695,6 +688,7 @@ export class SeerrClient {
 
     const episodes: TmdbDetailEpisodeDto[] = [];
     let seasonsCount = mediaType === 'tv' ? raw.numberOfSeasons || 1 : undefined;
+    let hasSeasonFailure = false;
 
     if (mediaType === 'tv') {
       const seasonNums = (raw.seasons || [])
@@ -711,7 +705,10 @@ export class SeerrClient {
                 `${this.baseUrl}/api/v1/tv/${tmdbId}/season/${sNum}`,
                 { headers: this.headers(), signal: AbortSignal.timeout(8000) }
               );
-              if (!sRes.ok) return [];
+              if (!sRes.ok) {
+                hasSeasonFailure = true;
+                return [];
+              }
               const sData = (await sRes.json()) as {
                 episodes?: {
                   episodeNumber?: number;
@@ -725,6 +722,7 @@ export class SeerrClient {
               };
               return sData.episodes || [];
             } catch {
+              hasSeasonFailure = true;
               return [];
             }
           })
@@ -735,7 +733,7 @@ export class SeerrClient {
             if (!ep.episodeNumber) continue;
             episodes.push({
               number: ep.episodeNumber,
-              season: ep.seasonNumber || 1,
+              season: ep.seasonNumber ?? 1,
               title: ep.name || `Episode ${ep.episodeNumber}`,
               overview: ep.overview || '',
               durationMin: ep.runtime && ep.runtime > 0 ? ep.runtime : defaultRuntime || 0,
@@ -805,7 +803,15 @@ export class SeerrClient {
       episodes,
     };
 
-    this.detailCache.set(cacheKey, { at: Date.now(), data: result });
+    if (!hasSeasonFailure) {
+      if (this.detailCache.has(cacheKey)) {
+        this.detailCache.delete(cacheKey);
+      } else if (this.detailCache.size >= MAX_DETAIL_CACHE) {
+        const oldestKey = this.detailCache.keys().next().value;
+        if (oldestKey !== undefined) this.detailCache.delete(oldestKey);
+      }
+      this.detailCache.set(cacheKey, { at: Date.now(), data: result });
+    }
     return result;
   }
 
@@ -938,14 +944,21 @@ export class SeerrClient {
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
         headers: this.headers(),
+        signal: AbortSignal.timeout(8_000),
       });
       if (!res.ok) return;
       const detail = (await res.json()) as { mediaInfo?: { id?: number } };
       if (detail.mediaInfo?.id) {
-        await fetch(`${this.baseUrl}/api/v1/media/${detail.mediaInfo.id}`, {
+        const delRes = await fetch(`${this.baseUrl}/api/v1/media/${detail.mediaInfo.id}`, {
           method: 'DELETE',
           headers: this.headers(),
+          signal: AbortSignal.timeout(8_000),
         });
+        if (!delRes.ok && delRes.status !== 404) {
+          console.warn(
+            `[seerr] deleteMediaRecordByTmdb(${mediaType}:${tmdbId}) failed (${delRes.status})`
+          );
+        }
       }
     } catch {
       // Best-effort cleanup

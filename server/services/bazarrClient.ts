@@ -56,9 +56,28 @@ interface RawBazarrCandidate {
 }
 
 interface BazarrHistoryEvent {
+  action?: number;
   provider?: string | null;
   subs_id?: string | null;
+  subtitles_path?: string | null;
   language?: { code2?: string; forced?: boolean } | null;
+}
+
+function findMatchingDownloadEvent(
+  events: BazarrHistoryEvent[],
+  subtitlePath: string
+): BazarrHistoryEvent | undefined {
+  const candidates = events.filter(
+    (e) =>
+      e.action !== 0 &&
+      Boolean(e.provider) &&
+      Boolean(e.subs_id) &&
+      e.language?.code2 === 'en' &&
+      !e.language.forced
+  );
+  return (
+    candidates.find((e) => e.subtitles_path && e.subtitles_path === subtitlePath) ?? candidates[0]
+  );
 }
 
 /** Bazarr's name for OpenSubtitles.com. */
@@ -125,10 +144,8 @@ export class BazarrClient {
         ? `episodes/history?episodeid=${video.sonarrEpisodeId}`
         : `movies/history?radarrid=${arrId}`;
     const { data: events } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
-    // The newest download of this subtitle; history paths can differ from the file on disk
-    const download = events.find(
-      (e) => e.provider && e.subs_id && e.language?.code2 === 'en' && !e.language.forced
-    );
+    // Match exact disk path when present in history; otherwise take the newest English download
+    const download = findMatchingDownloadEvent(events || [], subtitle.path);
     if (!download?.provider || !download.subs_id) {
       throw new Error('This subtitle was not downloaded by Bazarr');
     }
@@ -150,7 +167,17 @@ export class BazarrClient {
     await this.request(`${blacklist}?${params}`, 'POST', 180_000);
 
     const after = await this.findVideo(source, arrId, episode);
-    return Boolean(after?.subtitles?.some((s) => s.code2 === 'en' && !s.forced && s.path));
+    const afterSub = after?.subtitles?.find((s) => s.code2 === 'en' && !s.forced && s.path);
+    if (!afterSub?.path) return false;
+    if (afterSub.path !== subtitle.path) return true;
+
+    // Same file path on disk: verify history shows a different subtitle download
+    const { data: afterEvents } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
+    const afterDownload = findMatchingDownloadEvent(afterEvents || [], afterSub.path);
+    if (!afterDownload?.provider || !afterDownload.subs_id) return false;
+    return (
+      afterDownload.provider !== download.provider || afterDownload.subs_id !== download.subs_id
+    );
   }
 
   private async findVideo(
@@ -243,7 +270,7 @@ export class BazarrClient {
           subtitle: c.subtitle!,
           releaseInfo: rawRelease || c.provider!,
           score: typeof c.score === 'number' ? Math.round(c.score) : 0,
-          language: (c.language || 'en').toLowerCase(),
+          language: (c.language || '').toLowerCase(),
           hi,
           forced,
           uploader: (c.uploader || '').trim(),
@@ -329,6 +356,7 @@ export class BazarrClient {
       ['settings-opensubtitlescom-password', password],
       ...providerFields([...providers.filter((p) => p !== OPENSUBTITLES), OPENSUBTITLES]),
     ]);
+    await this.resetProviderThrottle();
   }
 
   /** Clears the account and turns OpenSubtitles.com off. */
@@ -339,6 +367,11 @@ export class BazarrClient {
       ['settings-opensubtitlescom-password', ''],
       ...providerFields(providers.filter((p) => p !== OPENSUBTITLES)),
     ]);
+    await this.resetProviderThrottle();
+  }
+
+  private async resetProviderThrottle(): Promise<void> {
+    await this.request('providers?action=reset', 'POST', 10_000).catch(() => undefined);
   }
 
   private async enabledProviders(): Promise<string[]> {

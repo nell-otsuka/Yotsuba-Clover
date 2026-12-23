@@ -51,7 +51,7 @@ export function watchStateOf(item: JellyfinItemDto | undefined, isEpisode = fals
   return {
     resumeMinutes: Math.max(1, Math.round(positionTicks(item) / TICKS_PER_MINUTE)),
     ...(isEpisode
-      ? { resumeSeason: item.ParentIndexNumber || 1, resumeEpisode: item.IndexNumber || 1 }
+      ? { resumeSeason: item.ParentIndexNumber ?? 1, resumeEpisode: item.IndexNumber ?? 1 }
       : {}),
     lastPlayedAt: item.UserData?.LastPlayedDate || undefined,
   };
