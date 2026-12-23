@@ -58,7 +58,7 @@ export function DetailView({
   const activeSeason = chosenSeason ?? item.resumeSeason ?? seasonGroups[0]?.seasonNum ?? 1;
   const downloads = item.downloads?.filter(isOpen) ?? [];
 
-  useEffect(() => setChosenSeason(null), [item.tmdbId, item.format]);
+  useEffect(() => setChosenSeason(null), [item.id]);
 
   const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 12), [item, allItems]);
 
@@ -141,6 +141,7 @@ export function DetailView({
           )}
 
           <SeasonEpisodesPanel
+            key={item.id}
             item={item}
             seasonGroups={seasonGroups}
             activeSeason={activeSeason}

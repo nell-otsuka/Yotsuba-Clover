@@ -96,7 +96,7 @@ export function describeStep(download: Download): string {
 export function isReplacingRelease(item: MediaItem, season: number | null): boolean {
   if (item.libraryStatus !== 'ready') return false;
   if (season === null) return true;
-  return Boolean(item.episodes?.some((ep) => (ep.season || 1) === season && ep.downloaded));
+  return Boolean(item.episodes?.some((ep) => (ep.season ?? 1) === season && ep.downloaded));
 }
 
 export function attachDownloads(items: MediaItem[], downloads: Download[]): MediaItem[] {

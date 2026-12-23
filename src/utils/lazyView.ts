@@ -5,10 +5,14 @@ const RELOAD_COOLDOWN_MS = 30_000;
 
 /** True at most once per cooldown, so a file that stays missing cannot cause a reload loop. */
 export function shouldReloadForMissingView(storage: Storage, now: number): boolean {
-  const last = Number(storage.getItem(RELOAD_KEY) || 0);
-  if (now - last < RELOAD_COOLDOWN_MS) return false;
-  storage.setItem(RELOAD_KEY, String(now));
-  return true;
+  try {
+    const last = Number(storage.getItem(RELOAD_KEY) || 0);
+    if (now - last < RELOAD_COOLDOWN_MS) return false;
+    storage.setItem(RELOAD_KEY, String(now));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -24,7 +28,13 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
     try {
       return { default: await preload() };
     } catch (err) {
-      if (!shouldReloadForMissingView(window.sessionStorage, Date.now())) throw err;
+      let shouldReload = false;
+      try {
+        shouldReload = shouldReloadForMissingView(window.sessionStorage, Date.now());
+      } catch {
+        throw err;
+      }
+      if (!shouldReload) throw err;
       window.location.reload();
       return new Promise<never>(() => undefined);
     }

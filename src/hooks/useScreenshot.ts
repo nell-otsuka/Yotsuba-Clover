@@ -9,12 +9,26 @@ export interface ScreenshotNote {
   error: boolean;
 }
 
-async function copyToClipboard(png: Blob): Promise<boolean> {
+async function copyToClipboard(pngPromise: Promise<Blob>): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    return false;
+  }
   try {
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    // Pass the pending promise synchronously to preserve Safari user-gesture activation
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
     return true;
   } catch {
-    return false;
+    try {
+      const png = await pngPromise;
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -25,34 +39,43 @@ async function copyToClipboard(png: Blob): Promise<boolean> {
 export function useScreenshot(playerRef: RefObject<HTMLElement | null>) {
   const [note, setNote] = useState<ScreenshotNote | null>(null);
   const timerRef = useRef<number | null>(null);
+  const unmountedRef = useRef(false);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    []
-  );
+    };
+  }, []);
 
   const show = useCallback((text: string, error = false) => {
+    if (unmountedRef.current) return;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setNote({ text, error });
-    timerRef.current = window.setTimeout(() => setNote(null), NOTE_MS);
+    timerRef.current = window.setTimeout(() => {
+      if (!unmountedRef.current) setNote(null);
+    }, NOTE_MS);
   }, []);
 
   const takeScreenshot = useCallback(
     async (fileName: string) => {
       const video = playerRef.current?.querySelector('video');
       if (!video) return;
+      const pngPromise = captureVideoFrame(video);
+      const copyPromise = copyToClipboard(pngPromise);
+
       let png: Blob;
       try {
-        png = await captureVideoFrame(video);
+        png = await pngPromise;
       } catch (err) {
+        await copyPromise;
         show(err instanceof Error ? err.message : 'Could not take the screenshot', true);
         return;
       }
 
       const [copied, saved] = await Promise.all([
-        copyToClipboard(png),
+        copyPromise,
         isTauriRuntime()
           ? saveScreenshotToFolder(png, fileName).catch((err: unknown) =>
               err instanceof Error ? err : new Error(String(err))

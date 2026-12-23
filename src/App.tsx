@@ -816,6 +816,7 @@ export default function App() {
                 items={allVisibleItems.filter((i) => i.category === route.category)}
                 allItems={items}
                 schedule={library.schedule}
+                loading={!library.libraryLoaded}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
                 onDownload={(it) => void openReleases(it)}
