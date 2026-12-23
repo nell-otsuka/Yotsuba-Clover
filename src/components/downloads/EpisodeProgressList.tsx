@@ -1,9 +1,14 @@
 import { DownloadEpisode } from '../../types';
 
-export function EpisodeProgressList({ episodes }: { episodes: DownloadEpisode[] }) {
-  if (episodes.every((e) => e.progressPct === undefined)) return null;
+interface EpisodeProgressListProps {
+  episodes: DownloadEpisode[];
+  id?: string;
+}
+
+export function EpisodeProgressList({ episodes, id }: EpisodeProgressListProps) {
+  if (episodes.length <= 1 || episodes.every((e) => e.progressPct === undefined)) return null;
   return (
-    <ul className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
+    <ul id={id} className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
       {episodes.map(({ number, progressPct = 0 }) => (
         <li key={number} className="flex items-center gap-2 text-[11px] tabular-nums text-zinc-400">
           <span className="w-10 shrink-0 font-medium text-zinc-300">EP {number}</span>
