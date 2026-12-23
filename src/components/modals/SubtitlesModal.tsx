@@ -13,6 +13,8 @@ import { resolvePlayableJellyfinId } from '../../api/playbackApi';
 import {
   ManagedSubtitleTrack,
   ManualSubtitleResult,
+  SeriesSubtitleState,
+  SeriesSubtitleTrack,
   SubtitleProviderStatus,
   subtitlesApi,
 } from '../../api/subtitlesApi';
@@ -36,6 +38,51 @@ interface SubtitlesModalProps {
   request: SubtitlesModalRequest | null;
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
+}
+
+type SubtitleScope = 'episode' | 'season' | 'all';
+
+function TriStateToggle({
+  state,
+  disabled,
+  onClick,
+  ariaLabel,
+  title,
+}: {
+  state: 'on' | 'mixed' | 'off';
+  disabled?: boolean;
+  onClick: () => void;
+  ariaLabel: string;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={state === 'mixed' ? 'mixed' : state === 'on'}
+      aria-label={ariaLabel}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className={`h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors disabled:opacity-50 ${
+        state === 'on'
+          ? 'bg-accent'
+          : state === 'mixed'
+            ? 'bg-accent/45'
+            : 'bg-white/15'
+      }`}
+    >
+      <div
+        className={`h-5 w-5 rounded-full transition-transform ${
+          state === 'on'
+            ? 'translate-x-4 bg-black'
+            : state === 'mixed'
+              ? 'translate-x-2 bg-white'
+              : 'translate-x-0 bg-zinc-400'
+        }`}
+      />
+    </button>
+  );
 }
 
 function formatProviderWarning(p: SubtitleProviderStatus): string {
@@ -119,8 +166,11 @@ function SubtitlesManager({
     [item, isMovie, episode, season]
   );
 
+  const [scope, setScope] = useState<SubtitleScope>('episode');
   const [providers, setProviders] = useState<SubtitleProviderStatus[]>([]);
   const [tracks, setTracks] = useState<ManagedSubtitleTrack[]>([]);
+  const [seriesState, setSeriesState] = useState<SeriesSubtitleState | null>(null);
+  const [loadingSeriesState, setLoadingSeriesState] = useState(false);
   const [results, setResults] = useState<ManualSubtitleResult[]>([]);
   const [languageFilter, setLanguageFilter] = useState('all');
   const [loadingState, setLoadingState] = useState(true);
@@ -128,23 +178,16 @@ function SubtitlesManager({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
-  const [lastToggle, setLastToggle] = useState<{
-    label: string;
-    language: string;
-    codec: string;
-    isExternal: boolean;
-    hidden: boolean;
-    episode: number;
-    appliedNote?: string;
-  } | null>(null);
-  const [batchApplying, setBatchApplying] = useState(false);
+  const [togglingSignature, setTogglingSignature] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const seriesReqIdRef = useRef(0);
 
   const totalDownloadedEpisodes = useMemo(
     () => seasons.reduce((sum, s) => sum + s.downloadedCount, 0),
     [seasons]
   );
+  const canBatchScope = !isMovie && Boolean(item.jellyfinId) && totalDownloadedEpisodes > 1;
 
   const targetQuery = useMemo(
     () =>
@@ -191,12 +234,37 @@ function SubtitlesManager({
     }
   }, [targetQuery]);
 
+  const loadSeriesState = useCallback(async () => {
+    if (!item.jellyfinId || scope === 'episode') return;
+    const reqId = ++seriesReqIdRef.current;
+    setLoadingSeriesState(true);
+    setError(null);
+    try {
+      const res = await subtitlesApi.getSeriesState(
+        item.jellyfinId,
+        scope === 'season' ? season : undefined
+      );
+      if (seriesReqIdRef.current !== reqId) return;
+      setSeriesState(res);
+    } catch (err) {
+      if (seriesReqIdRef.current !== reqId) return;
+      setError(err instanceof Error ? err.message : 'Could not load series subtitle state');
+    } finally {
+      if (seriesReqIdRef.current === reqId) setLoadingSeriesState(false);
+    }
+  }, [item.jellyfinId, scope, season]);
+
   useEffect(() => {
     setLanguageFilter('all');
-    setLastToggle(null);
     void loadState();
     void runSearch();
   }, [loadState, runSearch]);
+
+  useEffect(() => {
+    if (scope !== 'episode') {
+      void loadSeriesState();
+    }
+  }, [scope, loadSeriesState]);
 
   const handleToggleTrack = async (track: ManagedSubtitleTrack, nextEnabled: boolean) => {
     if (!jellyfinItemId || togglingKey) return;
@@ -207,16 +275,6 @@ function SubtitlesManager({
     );
     try {
       await subtitlesApi.setVisibility(jellyfinItemId, track.trackKey, nextHidden);
-      if (!isMovie && item.jellyfinId && totalDownloadedEpisodes > 1 && episode !== undefined) {
-        setLastToggle({
-          label: track.label,
-          language: track.language,
-          codec: track.codec,
-          isExternal: track.isExternal,
-          hidden: nextHidden,
-          episode,
-        });
-      }
       onChanged?.(jellyfinItemId);
     } catch (err) {
       setTracks((prev) =>
@@ -228,35 +286,25 @@ function SubtitlesManager({
     }
   };
 
-  const handleApplyBatch = async (scopeSeason?: number) => {
-    if (!lastToggle || !item.jellyfinId || batchApplying) return;
-    setBatchApplying(true);
+  const handleToggleSeriesTrack = async (track: SeriesSubtitleTrack) => {
+    if (!item.jellyfinId || togglingSignature) return;
+    const allVisible = track.hiddenCount === 0;
+    const nextHidden = allVisible;
+    setTogglingSignature(track.signature);
     setError(null);
     try {
-      const res = await subtitlesApi.setVisibilityBatch({
+      await subtitlesApi.setVisibilityBatch({
         seriesJellyfinId: item.jellyfinId,
-        season: scopeSeason,
-        match: {
-          label: lastToggle.label,
-          language: lastToggle.language,
-          codec: lastToggle.codec,
-          isExternal: lastToggle.isExternal,
-        },
-        hidden: lastToggle.hidden,
+        season: scope === 'season' ? season : undefined,
+        signature: track.signature,
+        hidden: nextHidden,
       });
-      setLastToggle((prev) =>
-        prev
-          ? {
-              ...prev,
-              appliedNote: `Applied to ${res.matchedEpisodes} of ${res.totalEpisodes} episodes`,
-            }
-          : null
-      );
+      await Promise.all([loadSeriesState(), loadState()]);
       if (jellyfinItemId) onChanged?.(jellyfinItemId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not apply to other episodes');
+      setError(err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes');
     } finally {
-      setBatchApplying(false);
+      setTogglingSignature(null);
     }
   };
 
@@ -272,7 +320,6 @@ function SubtitlesManager({
         path: track.path,
       });
       await loadState();
-      setLastToggle(null);
       onChanged?.(targetQuery.jellyfinItemId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete subtitle');
@@ -295,7 +342,6 @@ function SubtitlesManager({
       // Give Jellyfin a brief moment to index the new external subtitle file
       await new Promise((r) => window.setTimeout(r, 1200));
       await loadState();
-      setLastToggle(null);
       onChanged?.(targetQuery.jellyfinItemId);
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');
@@ -330,94 +376,150 @@ function SubtitlesManager({
         closing ? 'modal-exit' : 'modal-enter'
       }`}
     >
-      <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-        <MediaImage
-          src={item.poster}
-          className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-        />
-        <div className="min-w-0 flex-1">
-          <h2
-            id="subtitles-modal-title"
-            className="truncate font-display text-base font-bold text-white"
+      <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-3">
+          <MediaImage
+            src={item.poster}
+            className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+          />
+          <div className="min-w-0 flex-1">
+            <h2
+              id="subtitles-modal-title"
+              className="truncate font-display text-base font-bold text-white"
+            >
+              {item.title}
+            </h2>
+            <p className="text-xs text-zinc-400">Manage subtitles</p>
+          </div>
+
+          {!isMovie && seasons.length > 1 && season !== undefined && scope !== 'all' && (
+            <SelectMenu
+              ariaLabel="Season"
+              value={String(season)}
+              options={seasons.map((s) => ({
+                value: String(s.seasonNum),
+                label: `Season ${s.seasonNum}`,
+              }))}
+              onChange={(value) => setSeason(Number(value))}
+            />
+          )}
+
+          {!isMovie && downloadedEpisodes.length > 0 && episode !== undefined && scope === 'episode' && (
+            <SelectMenu
+              ariaLabel="Episode"
+              value={String(episode)}
+              options={downloadedEpisodes.map((ep) => ({
+                value: String(ep.number),
+                label: `Ep ${ep.number}`,
+              }))}
+              onChange={(value) => setEpisode(Number(value))}
+            />
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
           >
-            {item.title}
-          </h2>
-          <p className="text-xs text-zinc-400">Manage subtitles</p>
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {!isMovie && seasons.length > 1 && season !== undefined && (
-          <SelectMenu
-            ariaLabel="Season"
-            value={String(season)}
-            options={seasons.map((s) => ({
-              value: String(s.seasonNum),
-              label: `Season ${s.seasonNum}`,
-            }))}
-            onChange={(value) => setSeason(Number(value))}
-          />
+        {canBatchScope && (
+          <div
+            role="tablist"
+            aria-label="Subtitle management scope"
+            className="mt-3 inline-flex items-center gap-0.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scope === 'episode'}
+              onClick={() => setScope('episode')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                scope === 'episode'
+                  ? 'bg-white/[0.12] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              This episode
+            </button>
+            {season !== undefined && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === 'season'}
+                onClick={() => setScope('season')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  scope === 'season'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Season {season}
+              </button>
+            )}
+            {seasons.length > 1 && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === 'all'}
+                onClick={() => setScope('all')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  scope === 'all'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                All seasons
+              </button>
+            )}
+          </div>
         )}
-
-        {!isMovie && downloadedEpisodes.length > 0 && episode !== undefined && (
-          <SelectMenu
-            ariaLabel="Episode"
-            value={String(episode)}
-            options={downloadedEpisodes.map((ep) => ({
-              value: String(ep.number),
-              label: `Ep ${ep.number}`,
-            }))}
-            onChange={(value) => setEpisode(Number(value))}
-          />
-        )}
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
       </header>
 
-      <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 text-xs text-zinc-400">
-          {providers.length > 0 ? (
-            providers.map((p) =>
-              p.healthy ? (
-                <span key={p.name} className="inline-flex items-center gap-1.5">
-                  <Check className="h-3 w-3 text-emerald-400" />
-                  <span>{p.name}</span>
-                </span>
-              ) : (
-                <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
-                  <span className="group relative inline-flex items-center">
-                    <AlertTriangle className="h-3 w-3 text-amber-400" />
-                    <span
-                      role="tooltip"
-                      className="pointer-events-none absolute left-0 top-full z-40 mt-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-[#111117] px-2.5 py-1 text-[11px] font-medium text-amber-200 opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100"
-                    >
-                      {formatProviderWarning(p)}
-                    </span>
+      {scope === 'episode' && (
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 text-xs text-zinc-400">
+            {providers.length > 0 ? (
+              providers.map((p) =>
+                p.healthy ? (
+                  <span key={p.name} className="inline-flex items-center gap-1.5">
+                    <Check className="h-3 w-3 text-emerald-400" />
+                    <span>{p.name}</span>
                   </span>
-                  <span>{p.name}</span>
-                </span>
+                ) : (
+                  <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
+                    <span className="group relative inline-flex items-center">
+                      <AlertTriangle className="h-3 w-3 text-amber-400" />
+                      <span
+                        role="tooltip"
+                        className="pointer-events-none absolute left-0 top-full z-40 mt-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-[#111117] px-2.5 py-1 text-[11px] font-medium text-amber-200 opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100"
+                      >
+                        {formatProviderWarning(p)}
+                      </span>
+                    </span>
+                    <span>{p.name}</span>
+                  </span>
+                )
               )
-            )
-          ) : (
-            <span className="text-zinc-500">Checking subtitle providers...</span>
-          )}
-        </div>
+            ) : (
+              <span className="text-zinc-500">Checking subtitle providers...</span>
+            )}
+          </div>
 
-        <button
-          type="button"
-          disabled={searching}
-          onClick={() => void runSearch()}
-          className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3 w-3 ${searching ? 'animate-spin' : ''}`} />
-          Search Again
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={searching}
+            onClick={() => void runSearch()}
+            className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${searching ? 'animate-spin' : ''}`} />
+            Search Again
+          </button>
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
         {error && (
@@ -426,214 +528,279 @@ function SubtitlesManager({
           </p>
         )}
 
-        <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Installed Subtitles
-          </h3>
-          {loadingState ? (
-            <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Loading tracks...
-            </div>
-          ) : tracks.length === 0 ? (
-            <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-500">
-              No subtitle tracks found for this video yet.
-            </p>
-          ) : (
-            <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
-              {tracks.map((track) => (
-                <div
-                  key={track.trackKey}
-                  className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`truncate text-xs font-medium ${
-                          track.hidden ? 'text-zinc-500 line-through' : 'text-zinc-100'
-                        }`}
-                      >
-                        {track.label}
-                      </span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                          track.isExternal
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-white/[0.07] text-zinc-400'
-                        }`}
-                      >
-                        {track.isExternal ? 'Downloaded' : 'Embedded'}
-                      </span>
-                      <span className="text-[10px] uppercase text-zinc-500">{track.codec}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    {track.isExternal && track.path && (
-                      <button
-                        type="button"
-                        disabled={deletingKey === track.trackKey}
-                        onClick={() => void handleDeleteTrack(track)}
-                        title="Delete downloaded subtitle"
-                        aria-label={`Delete ${track.label}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50"
-                      >
-                        {deletingKey === track.trackKey ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    )}
-                    <ToggleSwitch
-                      checked={!track.hidden}
-                      onChange={(enabled) => void handleToggleTrack(track, enabled)}
-                      ariaLabel={`${track.hidden ? 'Enable' : 'Disable'} ${track.label}`}
-                    />
-                  </div>
+        {scope === 'episode' ? (
+          <>
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Installed Subtitles
+              </h3>
+              {loadingState ? (
+                <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Loading tracks...
                 </div>
-              ))}
-            </div>
-          )}
-
-          {lastToggle && !isMovie && totalDownloadedEpisodes > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2 text-xs">
-              <span className="min-w-0 truncate text-zinc-300">
-                {lastToggle.appliedNote ? (
-                  <span className="text-emerald-300">{lastToggle.appliedNote}</span>
-                ) : (
-                  <>
-                    {lastToggle.hidden ? 'Disabled' : 'Enabled'}{' '}
-                    <span className="font-medium text-white">{lastToggle.label}</span> on Ep{' '}
-                    {lastToggle.episode}
-                  </>
-                )}
-              </span>
-
-              {!lastToggle.appliedNote && (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {seasons.length > 1 && season !== undefined && downloadedEpisodes.length > 1 && (
-                    <button
-                      type="button"
-                      disabled={batchApplying}
-                      onClick={() => void handleApplyBatch(season)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white disabled:opacity-50"
+              ) : tracks.length === 0 ? (
+                <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-500">
+                  No subtitle tracks found for this video yet.
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+                  {tracks.map((track) => (
+                    <div
+                      key={track.trackKey}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
-                      {batchApplying && <Loader2 className="h-3 w-3 animate-spin" />}
-                      Apply to Season {season}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={batchApplying}
-                    onClick={() => void handleApplyBatch(undefined)}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white disabled:opacity-50"
-                  >
-                    {batchApplying && <Loader2 className="h-3 w-3 animate-spin" />}
-                    {seasons.length > 1
-                      ? `All ${totalDownloadedEpisodes} episodes`
-                      : `Apply to all ${totalDownloadedEpisodes} episodes`}
-                  </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`truncate text-xs font-medium ${
+                              track.hidden ? 'text-zinc-500 line-through' : 'text-zinc-100'
+                            }`}
+                          >
+                            {track.label}
+                          </span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                              track.isExternal
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-white/[0.07] text-zinc-400'
+                            }`}
+                          >
+                            {track.isExternal ? 'Downloaded' : 'Embedded'}
+                          </span>
+                          <span className="text-[10px] uppercase text-zinc-500">{track.codec}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        {track.isExternal && track.path && (
+                          <button
+                            type="button"
+                            disabled={deletingKey === track.trackKey}
+                            onClick={() => void handleDeleteTrack(track)}
+                            title="Delete downloaded subtitle"
+                            aria-label={`Delete ${track.label}`}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50"
+                          >
+                            {deletingKey === track.trackKey ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <ToggleSwitch
+                          checked={!track.hidden}
+                          onChange={(enabled) => void handleToggleTrack(track, enabled)}
+                          ariaLabel={`${track.hidden ? 'Enable' : 'Disable'} ${track.label}`}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
-            </div>
-          )}
-        </section>
+            </section>
 
-        <section className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Available Subtitles {!searching && `(${filteredResults.length})`}
-            </h3>
-            {languages.length > 1 && (
-              <SelectMenu
-                ariaLabel="Filter subtitle language"
-                value={languageFilter}
-                options={[
-                  { value: 'all', label: 'All languages' },
-                  ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
-                ]}
-                onChange={setLanguageFilter}
-              />
-            )}
-          </div>
+            <section className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Available Subtitles {!searching && `(${filteredResults.length})`}
+                </h3>
+                {languages.length > 1 && (
+                  <SelectMenu
+                    ariaLabel="Filter subtitle language"
+                    value={languageFilter}
+                    options={[
+                      { value: 'all', label: 'All languages' },
+                      ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
+                    ]}
+                    onChange={setLanguageFilter}
+                  />
+                )}
+              </div>
 
-          {searchError && (
-            <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              {searchError}
-            </p>
-          )}
+              {searchError && (
+                <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  {searchError}
+                </p>
+              )}
 
-          {searching ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Searching subtitle providers...
-            </div>
-          ) : filteredResults.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] py-10 text-center text-zinc-400">
-              <Subtitles className="h-6 w-6 text-zinc-600" />
-              <p className="text-xs font-medium text-zinc-300">No subtitles found</p>
-              <p className="text-[11px] text-zinc-500">
-                Check the provider statuses above for rate limits or errors.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {filteredResults.map((cand) => {
-                const isBusy = downloadingId === cand.id;
-                return (
-                  <div
-                    key={cand.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
-                          {cand.score}%
-                        </span>
-                        <span className="font-medium uppercase text-zinc-200">{cand.language}</span>
-                        <span className="text-zinc-400">{cand.provider}</span>
-                        {cand.hi && (
-                          <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                            HI
-                          </span>
-                        )}
-                        {cand.forced && (
-                          <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                            Forced
-                          </span>
-                        )}
-                        {cand.uploader && (
-                          <span className="truncate text-[11px] text-zinc-500">{cand.uploader}</span>
-                        )}
-                      </div>
-                      <p
-                        title={cand.releaseInfo}
-                        className="mt-1 truncate font-mono text-[11px] text-zinc-400"
+              {searching ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Searching subtitle providers...
+                </div>
+              ) : filteredResults.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] py-10 text-center text-zinc-400">
+                  <Subtitles className="h-6 w-6 text-zinc-600" />
+                  <p className="text-xs font-medium text-zinc-300">No subtitles found</p>
+                  <p className="text-[11px] text-zinc-500">
+                    Check the provider statuses above for rate limits or errors.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {filteredResults.map((cand) => {
+                    const isBusy = downloadingId === cand.id;
+                    return (
+                      <div
+                        key={cand.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5"
                       >
-                        {cand.releaseInfo}
-                      </p>
-                    </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
+                              {cand.score}%
+                            </span>
+                            <span className="font-medium uppercase text-zinc-200">{cand.language}</span>
+                            <span className="text-zinc-400">{cand.provider}</span>
+                            {cand.hi && (
+                              <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                HI
+                              </span>
+                            )}
+                            {cand.forced && (
+                              <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                Forced
+                              </span>
+                            )}
+                            {cand.uploader && (
+                              <span className="truncate text-[11px] text-zinc-500">{cand.uploader}</span>
+                            )}
+                          </div>
+                          <p
+                            title={cand.releaseInfo}
+                            className="mt-1 truncate font-mono text-[11px] text-zinc-400"
+                          >
+                            {cand.releaseInfo}
+                          </p>
+                        </div>
 
-                    <button
-                      type="button"
-                      disabled={Boolean(downloadingId)}
-                      onClick={() => void handleDownload(cand)}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/10 disabled:opacity-50"
-                    >
-                      {isBusy ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" />
-                      )}
-                      {isBusy ? 'Saving...' : 'Download'}
-                    </button>
-                  </div>
-                );
-              })}
+                        <button
+                          type="button"
+                          disabled={Boolean(downloadingId)}
+                          onClick={() => void handleDownload(cand)}
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/10 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          {isBusy ? 'Saving...' : 'Download'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                {scope === 'season' ? `Season ${season} Subtitles` : 'All Seasons Subtitles'}
+              </h3>
+              {seriesState && !loadingSeriesState && (
+                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">
+                  {seriesState.totalEpisodes} episodes
+                </span>
+              )}
             </div>
-          )}
-        </section>
+
+            {loadingSeriesState ? (
+              <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Loading series tracks...
+              </div>
+            ) : !seriesState || seriesState.tracks.length === 0 ? (
+              <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-500">
+                No subtitle tracks found across these episodes.
+              </p>
+            ) : (
+              <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+                {seriesState.tracks.map((track) => {
+                  const allHidden = track.episodeCount > 0 && track.hiddenCount === track.episodeCount;
+                  const allVisible = track.hiddenCount === 0;
+                  const toggleState: 'on' | 'mixed' | 'off' = allVisible
+                    ? 'on'
+                    : allHidden
+                      ? 'off'
+                      : 'mixed';
+                  const isBusy = togglingSignature === track.signature;
+                  const visibleCount = track.episodeCount - track.hiddenCount;
+                  const variantTooltip =
+                    track.variantLabels.length > 0
+                      ? `Variants:\n${track.variantLabels.join('\n')}`
+                      : undefined;
+
+                  return (
+                    <div
+                      key={track.signature}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1" title={variantTooltip}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`truncate text-xs font-medium ${
+                              allHidden ? 'text-zinc-500 line-through' : 'text-zinc-100'
+                            }`}
+                          >
+                            {track.label}
+                          </span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                              track.isExternal
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-white/[0.07] text-zinc-400'
+                            }`}
+                          >
+                            {track.isExternal ? 'Downloaded' : 'Embedded'}
+                          </span>
+                          <span className="text-[10px] uppercase text-zinc-500">{track.codec}</span>
+                          {track.forced && (
+                            <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                              Forced
+                            </span>
+                          )}
+                          {track.hi && (
+                            <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                              HI
+                            </span>
+                          )}
+                          <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-300">
+                            {track.episodeCount} / {seriesState.totalEpisodes} eps
+                          </span>
+                          {toggleState === 'mixed' && (
+                            <span className="text-[10px] tabular-nums text-amber-300">
+                              {visibleCount} on
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />}
+                        <TriStateToggle
+                          state={toggleState}
+                          disabled={Boolean(togglingSignature)}
+                          onClick={() => void handleToggleSeriesTrack(track)}
+                          ariaLabel={`${allVisible ? 'Disable' : 'Enable'} ${track.label} across ${track.episodeCount} episodes`}
+                          title={
+                            allVisible
+                              ? `Hide on all ${track.episodeCount} episodes`
+                              : `Show on all ${track.episodeCount} episodes`
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

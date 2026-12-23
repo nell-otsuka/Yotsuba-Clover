@@ -21,6 +21,24 @@ export interface ManagedSubtitleTrack {
   path: string | null;
 }
 
+export interface SeriesSubtitleTrack {
+  signature: string;
+  label: string;
+  language: string;
+  codec: string;
+  isExternal: boolean;
+  forced: boolean;
+  hi: boolean;
+  episodeCount: number;
+  hiddenCount: number;
+  variantLabels: string[];
+}
+
+export interface SeriesSubtitleState {
+  totalEpisodes: number;
+  tracks: SeriesSubtitleTrack[];
+}
+
 export interface ManualSubtitleResult {
   id: string;
   provider: string;
@@ -60,6 +78,12 @@ export const subtitlesApi = {
       `/api/subtitles/state?${buildParams(q)}`
     ),
 
+  getSeriesState: (seriesJellyfinId: string, season?: number) => {
+    const params = new URLSearchParams({ seriesJellyfinId });
+    if (season !== undefined) params.set('season', String(season));
+    return apiFetch<SeriesSubtitleState>(`/api/subtitles/series-state?${params.toString()}`);
+  },
+
   search: (q: SubtitleTargetQuery) =>
     apiFetch<{ providers: SubtitleProviderStatus[]; results: ManualSubtitleResult[] }>(
       `/api/subtitles/search?${buildParams(q)}`
@@ -92,7 +116,15 @@ export const subtitlesApi = {
   setVisibilityBatch: (payload: {
     seriesJellyfinId: string;
     season?: number;
-    match: { label: string; language: string; codec: string; isExternal: boolean };
+    signature?: string;
+    match?: {
+      label: string;
+      language: string;
+      codec: string;
+      isExternal: boolean;
+      forced?: boolean;
+      hi?: boolean;
+    };
     hidden: boolean;
   }) =>
     apiFetch<{ matchedEpisodes: number; totalEpisodes: number }>('/api/subtitles/visibility/batch', {
