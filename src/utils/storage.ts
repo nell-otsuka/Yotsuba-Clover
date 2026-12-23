@@ -1,5 +1,29 @@
 export const BYTES_PER_GB = 1024 ** 3;
 
+export type StoragePressureTone = 'neutral' | 'warning' | 'critical';
+
+/**
+ * Classifies remaining disk space into a display pressure tone.
+ * Uses free GB thresholds on drives >= 300 GB and percentage thresholds on smaller drives.
+ */
+export function storagePressureTone(
+  freeSpaceGB: number,
+  totalSpaceGB: number
+): StoragePressureTone {
+  if (!Number.isFinite(totalSpaceGB) || !Number.isFinite(freeSpaceGB) || totalSpaceGB <= 0) {
+    return 'neutral';
+  }
+  if (totalSpaceGB < 300) {
+    const freePct = (freeSpaceGB / totalSpaceGB) * 100;
+    if (freePct < 5) return 'critical';
+    if (freePct < 15) return 'warning';
+    return 'neutral';
+  }
+  if (freeSpaceGB < 15) return 'critical';
+  if (freeSpaceGB < 50) return 'warning';
+  return 'neutral';
+}
+
 export interface StorageBreakdown {
   usedGB: number;
   mediaGB: number;
