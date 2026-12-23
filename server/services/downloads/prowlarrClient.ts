@@ -96,13 +96,13 @@ export class ProwlarrClient {
     params.append('categories', '5000');
     if (opts.movie) params.append('categories', '2000');
 
-    const timeout = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
     const records = await arrRequest<SearchRecord[]>(
       `${this.baseUrl}/api/v1/search?${params}`,
       this.apiKey,
       {
         service: 'Prowlarr',
-        signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+        signal: opts.signal,
+        timeoutMs: SEARCH_TIMEOUT_MS,
       }
     );
     return records
