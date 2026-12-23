@@ -234,6 +234,7 @@ export default function App() {
     notify,
     adjustFreeSpace: system.adjustFreeSpace,
     currentUser,
+    watchThresholds,
     onItemMutated: (target, patch) => {
       setOpenedExternalItem((prev) =>
         prev &&

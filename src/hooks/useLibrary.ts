@@ -3,7 +3,13 @@ import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
-import { MediaItem, ScheduleEvent, UserAccount } from '../types';
+import {
+  DEFAULT_WATCH_THRESHOLDS,
+  MediaItem,
+  ScheduleEvent,
+  UserAccount,
+  WatchThresholds,
+} from '../types';
 import {
   applySavedWatchState,
   applyWatchProgress,
@@ -18,6 +24,7 @@ interface UseLibraryOptions {
   notify: NotifyFn;
   adjustFreeSpace: (deltaGB: number) => void;
   currentUser: UserAccount | null;
+  watchThresholds?: WatchThresholds;
   onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
 }
 
@@ -45,6 +52,7 @@ export function useLibrary({
   notify,
   adjustFreeSpace,
   currentUser,
+  watchThresholds = DEFAULT_WATCH_THRESHOLDS,
   onItemMutated,
 }: UseLibraryOptions) {
   const isAdmin = currentUser?.role === 'admin';
@@ -363,9 +371,9 @@ export function useLibrary({
   const recordWatchProgress = useCallback(
     (item: MediaItem, update: WatchProgressUpdate) => {
       watchGuardRef.current.changed(item.id);
-      patchItem(item, applyWatchProgress(item, update));
+      patchItem(item, applyWatchProgress(item, update, watchThresholds));
     },
-    [patchItem]
+    [patchItem, watchThresholds]
   );
 
   // Saves the position in Jellyfin. A stop then shows what Jellyfin actually saved.

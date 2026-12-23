@@ -689,6 +689,56 @@ export class JellyfinClient {
     return query.episodes.every((num) => inSeason.has(num));
   }
 
+  /** Returns Jellyfin item IDs for a movie, or a series and its episodes optionally filtered by season/episode. */
+  async getMediaItemIds(
+    apiKey: string,
+    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season?: number | null; episodes?: number[] }
+  ): Promise<string[]> {
+    if (!apiKey || query.tmdbId <= 0) return [];
+    const itemType = query.mediaType === 'movie' ? 'Movie' : 'Series';
+    const params = new URLSearchParams({
+      Recursive: 'true',
+      IncludeItemTypes: itemType,
+      AnyProviderIdEquals: `tmdb.${query.tmdbId}`,
+      Fields: 'ProviderIds',
+    });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === query.tmdbId);
+    if (!match) return [];
+    if (query.mediaType === 'movie') return [match.Id];
+
+    const epParams = new URLSearchParams({
+      ParentId: match.Id,
+      Recursive: 'true',
+      IncludeItemTypes: 'Episode',
+      Fields: 'ParentIndexNumber,IndexNumber',
+    });
+    const epRes = await this.request(`${this.baseUrl}/Items?${epParams.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!epRes.ok) return query.season != null ? [] : [match.Id];
+    const epData = (await epRes.json()) as { Items?: JellyfinItemDto[] };
+    const episodes = epData.Items || [];
+    if (query.season != null) {
+      const episodeFilter =
+        query.episodes && query.episodes.length > 0 ? new Set(query.episodes) : null;
+      return episodes
+        .filter(
+          (e) =>
+            (e.ParentIndexNumber ?? 1) === query.season &&
+            (!episodeFilter || episodeFilter.has(e.IndexNumber ?? 0))
+        )
+        .map((e) => e.Id);
+    }
+    return [match.Id, ...episodes.map((e) => e.Id)];
+  }
+
   /** Returns the current Jellyfin DateCreated timestamp for an installed movie by TMDB ID, if present. */
   async getMovieDateCreated(apiKey: string, tmdbId: number): Promise<string | null> {
     if (!apiKey || tmdbId <= 0) return null;
@@ -706,6 +756,59 @@ export class JellyfinClient {
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === tmdbId);
     return match?.DateCreated || null;
+  }
+
+  /** Writes DateCreated back onto a Jellyfin item while preserving its existing metadata fields. */
+  async setItemDateCreated(apiKey: string, itemId: string, dateCreated: string): Promise<boolean> {
+    if (!apiKey || !itemId || !dateCreated.trim()) return false;
+    const params = new URLSearchParams({
+      Ids: itemId,
+      Fields: [
+        'Overview',
+        'Genres',
+        'Tags',
+        'Taglines',
+        'Studios',
+        'People',
+        'ProviderIds',
+        'OriginalTitle',
+        'SortName',
+        'DateCreated',
+        'CustomRating',
+        'ExternalUrls',
+        'RemoteTrailers',
+        'ProductionLocations',
+      ].join(','),
+    });
+    const getRes = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!getRes.ok) return false;
+    const data = (await getRes.json()) as { Items?: Record<string, unknown>[] };
+    const existing = (data.Items || []).find((i) => i.Id === itemId);
+    if (!existing) return false;
+
+    const currentMs =
+      typeof existing.DateCreated === 'string' ? Date.parse(existing.DateCreated) : NaN;
+    const targetMs = Date.parse(dateCreated);
+    if (
+      existing.DateCreated === dateCreated ||
+      (Number.isFinite(currentMs) && Number.isFinite(targetMs) && currentMs === targetMs)
+    ) {
+      return true;
+    }
+
+    const postRes = await this.request(`${this.baseUrl}/Items/${encodeURIComponent(itemId)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: this.authHeader(apiKey),
+      },
+      body: JSON.stringify({ ...existing, DateCreated: dateCreated }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return postRes.ok;
   }
 
   /** Waits until Jellyfin indexes the newly imported files, or until timeout. */

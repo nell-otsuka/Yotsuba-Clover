@@ -1,4 +1,10 @@
-import { EpisodeItem, MediaItem, SavedWatchState } from '../types';
+import {
+  DEFAULT_WATCH_THRESHOLDS,
+  EpisodeItem,
+  MediaItem,
+  SavedWatchState,
+  WatchThresholds,
+} from '../types';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -7,30 +13,30 @@ export interface WatchProgressUpdate {
   episodeNumber?: number;
 }
 
-/** Matches Jellyfin's default 90% played threshold. */
-const FINISHED_PCT = 90;
-const MIN_RESUME_SEC = 5;
-
 /**
  * Computes the immediate local library patch after watching, seeking, or finishing
  * a movie or episode so the UI updates without waiting for a full page reload.
  */
 export function applyWatchProgress(
   item: MediaItem,
-  { positionSec, durationSec, seasonNumber, episodeNumber }: WatchProgressUpdate
+  { positionSec, durationSec, seasonNumber, episodeNumber }: WatchProgressUpdate,
+  thresholds: WatchThresholds = DEFAULT_WATCH_THRESHOLDS
 ): Partial<MediaItem> {
   const safeDuration = Math.max(0, durationSec);
   const safePos = Math.max(0, Math.min(safeDuration || positionSec, positionSec));
   const pct = safeDuration > 0 ? (safePos / safeDuration) * 100 : 0;
-  const finished =
-    safeDuration > 0 && (pct >= FINISHED_PCT || (safeDuration > 60 && safePos >= safeDuration - 15));
-  const nearStart = safePos < MIN_RESUME_SEC;
+  const finished = safeDuration > 0 && pct >= thresholds.maxResumePct;
+  const belowMinResume =
+    safeDuration <= 0 ||
+    safePos <= 0 ||
+    safeDuration < thresholds.minResumeDurationSeconds ||
+    pct < thresholds.minResumePct;
 
   const isSeries =
     item.format === 'anime-series' || item.format === 'tv' || Boolean(item.episodes?.length);
 
   if (!isSeries) {
-    if (finished || nearStart) {
+    if (finished || belowMinResume) {
       return {
         resumeMinutes: undefined,
         resumeSeason: undefined,
@@ -45,27 +51,27 @@ export function applyWatchProgress(
     };
   }
 
-  const targetSeason = seasonNumber || 1;
+  const targetSeason = seasonNumber ?? 1;
   const targetEp = episodeNumber || 1;
   const updatedEpisodes = item.episodes?.map((ep) => {
-    if ((ep.season || 1) !== targetSeason || ep.number !== targetEp) return ep;
+    if ((ep.season ?? 1) !== targetSeason || ep.number !== targetEp) return ep;
     if (finished) {
       return { ...ep, watched: true, progressPct: undefined };
     }
-    if (nearStart) {
+    if (belowMinResume) {
       return { ...ep, progressPct: undefined };
     }
     // A rewatch keeps its watched mark, like Jellyfin does
     return {
       ...ep,
-      progressPct: Math.min(95, Math.max(1, Math.round(pct))),
+      progressPct: Math.min(99, Math.max(1, Math.round(pct))),
     };
   });
 
-  if (finished || nearStart) {
+  if (finished || belowMinResume) {
     const clearsCurrentResume =
       !item.resumeEpisode ||
-      (item.resumeEpisode === targetEp && (item.resumeSeason || 1) === targetSeason);
+      (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
     return {
       ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),
       ...(clearsCurrentResume
@@ -99,9 +105,9 @@ export function keepEpisodeProgress(
   from: EpisodeItem[] | undefined
 ): EpisodeItem[] | undefined {
   if (!episodes || !from) return episodes;
-  const byKey = new Map(from.map((ep) => [`${ep.season || 1}:${ep.number}`, ep]));
+  const byKey = new Map(from.map((ep) => [`${ep.season ?? 1}:${ep.number}`, ep]));
   return episodes.map((ep) => {
-    const old = byKey.get(`${ep.season || 1}:${ep.number}`);
+    const old = byKey.get(`${ep.season ?? 1}:${ep.number}`);
     return old ? { ...ep, watched: old.watched, progressPct: old.progressPct } : ep;
   });
 }
