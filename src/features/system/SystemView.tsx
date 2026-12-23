@@ -15,8 +15,10 @@ import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
 import {
   BYTES_PER_GB,
+  StoragePressureTone,
   computeStorageBreakdown,
   formatStorageBytes,
+  storagePressureTone,
   totalItemBytes,
 } from '../../utils/storage';
 
@@ -24,6 +26,12 @@ const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
   healthy: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
   warning: 'border-amber-400/25 bg-amber-500/10 text-amber-300',
+};
+
+const STORAGE_TONE_STYLES: Record<StoragePressureTone, { bar: string; readout: string }> = {
+  neutral: { bar: 'bg-white/30', readout: 'text-zinc-300' },
+  warning: { bar: 'bg-amber-400/80', readout: 'text-amber-300' },
+  critical: { bar: 'bg-red-400/85', readout: 'text-red-300' },
 };
 
 interface SystemViewProps {
@@ -64,7 +72,7 @@ export function SystemView({
   const allTracked = libraryItems ?? readyItems;
   const totalMediaGB = allTracked.reduce((sum, i) => sum + totalItemBytes(i) / BYTES_PER_GB, 0);
   const storage = computeStorageBreakdown(totalSpaceGB, freeSpaceGB, totalMediaGB);
-  const otherBarClass = storage.usedPct > 88 ? 'bg-amber-300/80' : 'bg-white/30';
+  const storageStyles = STORAGE_TONE_STYLES[storagePressureTone(freeSpaceGB, totalSpaceGB)];
 
   const largestItems = [...readyItems]
     .filter((i) => totalItemBytes(i) > 0)
@@ -137,7 +145,7 @@ export function SystemView({
               <HardDrive className="h-4 w-4 text-zinc-300" />
               <h2 className="font-display text-sm font-bold text-white">Host Media Storage</h2>
             </div>
-            <span className="font-mono text-xs text-zinc-300 tabular-nums">
+            <span className={`font-mono text-xs tabular-nums ${storageStyles.readout}`}>
               {totalSpaceGB > 0
                 ? `${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`
                 : 'Disk space unavailable'}
@@ -157,7 +165,7 @@ export function SystemView({
                 {storage.otherWidthPct > 0 && (
                   <div
                     title={`Other files: ${storage.otherGB.toFixed(1)} GB`}
-                    className={`h-full transition-all duration-500 ${otherBarClass}`}
+                    className={`h-full transition-all duration-500 ${storageStyles.bar}`}
                     style={{ width: `${storage.otherWidthPct}%` }}
                   />
                 )}
@@ -172,7 +180,7 @@ export function SystemView({
                   </span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className={`h-2 w-2 rounded-full ${otherBarClass}`} />
+                  <span className={`h-2 w-2 rounded-full ${storageStyles.bar}`} />
                   <span>Other files: {storage.otherGB.toFixed(1)} GB</span>
                 </span>
                 <span className="ml-auto text-zinc-500 tabular-nums">
