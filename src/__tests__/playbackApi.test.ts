@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildHlsUrlWithAudio,
   canDirectPlayInBrowser,
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
+  playbackApi,
   PlaybackAudioTrack,
   PlaybackInfo,
   PlaybackSubtitleTrack,
@@ -106,5 +107,34 @@ describe('playbackApi helpers', () => {
         true
       )
     ).toBe(false);
+  });
+
+  describe('getNativeSource', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('passes mediaSourceId as a query param when provided', async () => {
+      const fetchMock = vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ streamPath: '/api/playback/native-stream/t1' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      await playbackApi.getNativeSource('item/1', 'src 2');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/playback/item%2F1/native-source?mediaSourceId=src%202',
+        expect.anything()
+      );
+
+      fetchMock.mockClear();
+      await playbackApi.getNativeSource('item-1');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/playback/item-1/native-source',
+        expect.anything()
+      );
+    });
   });
 });

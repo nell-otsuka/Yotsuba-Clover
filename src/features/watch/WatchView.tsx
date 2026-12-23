@@ -927,7 +927,10 @@ export function WatchView({
                     chosenInfo?.resumeSec ?? startSec
                   )}
                   inRoom={sync.connected}
+                  isAnime={item.category === 'anime'}
+                  subtitlesOff={currentUser.preferredSubs === 'off'}
                   isPlaying={player.isPlaying}
+                  playbackRate={player.playbackRate}
                   roomSpeed={inWatchParty ? syncRate : null}
                   seekRequest={seekRequest}
                   messages={mpvPopups}
@@ -1027,6 +1030,7 @@ export function WatchView({
               <PlayerControls
                 menusRef={playerMenusRef}
                 visible={controlsVisible}
+                inMpv={inMpv}
                 skipAction={skipAction}
                 onControlsHoverChange={setControlsHovered}
                 isPlaying={player.isPlaying}

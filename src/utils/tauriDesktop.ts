@@ -2,6 +2,16 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export async function isTauriFullscreen(): Promise<boolean> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow().isFullscreen();
+}
+
+export async function setTauriFullscreen(fullscreen: boolean): Promise<void> {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().setFullscreen(fullscreen);
+}
+
 export async function toggleTauriFullscreen(): Promise<boolean> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   const win = getCurrentWindow();
@@ -24,6 +34,8 @@ export interface ExternalLaunchRequest {
   streamPath: string;
   title: string;
   startSec: number;
+  isAnime?: boolean;
+  subtitlesOff?: boolean;
 }
 
 export async function getExternalPlayers(): Promise<ExternalPlayers | null> {
@@ -88,11 +100,15 @@ export interface MpvOpenRequest {
   title: string;
   startSec: number;
   inRoom: boolean;
+  paused?: boolean;
+  isAnime?: boolean;
+  subtitlesOff?: boolean;
 }
 
 export interface MpvState {
   position: number;
   paused: boolean;
+  speed?: number;
   /** Seeking or waiting for the network, so the position is not moving. */
   loading: boolean;
   ended: boolean;

@@ -174,8 +174,12 @@ export const playbackApi = {
   getInfo: (itemId: string) =>
     apiFetch<PlaybackInfo>(`/api/playback/${encodeURIComponent(itemId)}/info`),
 
-  getNativeSource: (itemId: string) =>
-    apiFetch<{ streamPath: string }>(`/api/playback/${encodeURIComponent(itemId)}/native-source`),
+  getNativeSource: (itemId: string, mediaSourceId?: string) => {
+    const query = mediaSourceId ? `?mediaSourceId=${encodeURIComponent(mediaSourceId)}` : '';
+    return apiFetch<{ streamPath: string }>(
+      `/api/playback/${encodeURIComponent(itemId)}/native-source${query}`
+    );
+  },
 
   /** Saves the position in Jellyfin. A stop answers with what Jellyfin saved for the title. */
   reportProgress: (payload: ProgressReport) =>
