@@ -58,7 +58,6 @@ export interface UserProfilePrefs {
   /** The AniList entry this user chose or accepted per title and season, keyed `itemId:season`. */
   anilistMatches?: Record<string, SavedAniListMatch>;
   anilistAutoSync: boolean;
-  anilistThresholdPct: number;
 }
 
 export interface SessionRecord {
@@ -93,7 +92,6 @@ export interface HydratedUser {
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
-  anilistThresholdPct: number;
   autoApproveRequests: boolean;
   allowedCategories: CategoryTab[];
 }

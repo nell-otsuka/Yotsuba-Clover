@@ -78,6 +78,7 @@ export default function App() {
   const {
     accounts,
     currentUser,
+    watchThresholds,
     isAdmin,
     canViewAdmin,
     authLoading,
@@ -710,6 +711,7 @@ export default function App() {
               <WatchView
                 item={watchingItem}
                 currentUser={currentUser}
+                watchThresholds={watchThresholds}
                 initialSeason={route.season}
                 initialEpisode={route.episode}
                 onEpisodeChange={(season, episode) =>
