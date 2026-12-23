@@ -26,6 +26,7 @@ function cleanLegacyPrefs(
 ): Partial<UserProfilePrefs> {
   const cleaned: Partial<UserProfilePrefs> & Record<string, unknown> = { ...raw };
   delete cleaned.defaultTab;
+  delete cleaned.anilistThresholdPct;
   // The setting used to be called autoSkipIntro; keep each user's choice
   if (typeof cleaned.autoSkipIntro === 'boolean' && cleaned.autoSkipSegments === undefined) {
     cleaned.autoSkipSegments = cleaned.autoSkipIntro;
@@ -81,7 +82,6 @@ export class UserProfileStore {
       chatColor: DEFAULT_CHAT_COLOR,
       anilistConnected: false,
       anilistAutoSync: true,
-      anilistThresholdPct: 85,
     };
     const merged = { ...base, ...existing };
     if (merged.preferredSubs !== 'off') {
@@ -179,7 +179,6 @@ export class UserProfileStore {
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,
-      anilistThresholdPct: prefs.anilistThresholdPct,
       autoApproveRequests: isAdmin,
       allowedCategories: ['anime', 'movies', 'tv'],
     };

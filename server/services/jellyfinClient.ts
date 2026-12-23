@@ -6,6 +6,24 @@ import { APP_VERSION } from '../version.js';
 
 const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Version="${APP_VERSION}"`;
 const REQUEST_TIMEOUT_MS = 30_000;
+const PLAYBACK_THRESHOLDS_TTL_MS = 5 * 60_000;
+
+export interface WatchThresholds {
+  minResumePct: number;
+  maxResumePct: number;
+  minResumeDurationSeconds: number;
+}
+
+export const DEFAULT_WATCH_THRESHOLDS: WatchThresholds = {
+  minResumePct: 5,
+  maxResumePct: 90,
+  minResumeDurationSeconds: 300,
+};
+
+function readThreshold(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
 
 export class JellyfinError extends Error {
   constructor(
@@ -134,6 +152,8 @@ export interface JellyfinItemImageDto {
 }
 
 export class JellyfinClient {
+  private playbackThresholdsCache: { value: WatchThresholds; expiresAt: number } | null = null;
+
   constructor(private readonly baseUrl: string) {}
 
   /** Without a DeviceId, Jellyfin uses the one that belongs to the token. */
@@ -736,6 +756,39 @@ export class JellyfinClient {
       SearchProviderName?: string;
     }>;
     return Array.isArray(data) ? data : [];
+  }
+
+  async getPlaybackThresholds(apiKey: string): Promise<WatchThresholds> {
+    const now = Date.now();
+    if (this.playbackThresholdsCache && now < this.playbackThresholdsCache.expiresAt) {
+      return { ...this.playbackThresholdsCache.value };
+    }
+    if (!apiKey) return { ...DEFAULT_WATCH_THRESHOLDS };
+
+    try {
+      const res = await this.request(`${this.baseUrl}/System/Configuration`, {
+        headers: { Authorization: this.authHeader(apiKey) },
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) return { ...DEFAULT_WATCH_THRESHOLDS };
+
+      const raw = (await res.json()) as Record<string, unknown> | null;
+      const data = raw && typeof raw === 'object' ? raw : {};
+      const value: WatchThresholds = {
+        minResumePct: readThreshold(data.MinResumePct, DEFAULT_WATCH_THRESHOLDS.minResumePct, 0, 100),
+        maxResumePct: readThreshold(data.MaxResumePct, DEFAULT_WATCH_THRESHOLDS.maxResumePct, 0, 100),
+        minResumeDurationSeconds: readThreshold(
+          data.MinResumeDurationSeconds,
+          DEFAULT_WATCH_THRESHOLDS.minResumeDurationSeconds,
+          0,
+          Number.MAX_SAFE_INTEGER
+        ),
+      };
+      this.playbackThresholdsCache = { value, expiresAt: now + PLAYBACK_THRESHOLDS_TTL_MS };
+      return { ...value };
+    } catch {
+      return { ...DEFAULT_WATCH_THRESHOLDS };
+    }
   }
 
   async ping(): Promise<boolean> {

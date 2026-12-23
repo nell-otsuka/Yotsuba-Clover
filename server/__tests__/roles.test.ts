@@ -120,6 +120,15 @@ describe('role permissions', () => {
       listUsers,
       getPublicUsers: async () => [users.admin],
       getUser: async (id: string) => users[id],
+      authenticateByName: async (username: string) => ({
+        AccessToken: `tok-${username}`,
+        User: users[username],
+      }),
+      getPlaybackThresholds: vi.fn(async () => ({
+        minResumePct: 5,
+        maxResumePct: 92,
+        minResumeDurationSeconds: 300,
+      })),
       setUserAdmin: async (_token: string, id: string, isAdmin: boolean) => {
         users[id] = { ...users[id], Policy: { IsAdministrator: isAdmin } };
         return users[id];
@@ -146,7 +155,7 @@ describe('role permissions', () => {
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
-    app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
+    app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader }));
     app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, keyLoader, ...guards }));
     app.use('/api/discover', createDiscoverRoutes({ seerr, ...guards }));
     app.use(
@@ -369,7 +378,6 @@ describe('role permissions', () => {
       displayName: 'x'.repeat(100),
       syncplayServer: 's'.repeat(300),
       autoPlay: 'yes',
-      anilistThresholdPct: 150,
       anilistConnected: true,
       anilistUsername: 'spoofed',
     });
@@ -383,7 +391,6 @@ describe('role permissions', () => {
     expect(prefs.displayName).toBeUndefined();
     expect(prefs.syncplayServer).toBe('');
     expect(prefs.autoPlay).toBe(true);
-    expect(prefs.anilistThresholdPct).toBe(85);
     expect(prefs.anilistConnected).toBe(false);
     expect(prefs.anilistUsername).toBeUndefined();
 
@@ -391,13 +398,40 @@ describe('role permissions', () => {
       displayName: 'Mika',
       accent: 'sakura',
       chatColor: '#AABBCC',
-      anilistThresholdPct: 90,
+      anilistThresholdPct: 75,
     });
     const valid = profiles.getPrefs('watcher');
     expect(valid.displayName).toBe('Mika');
     expect(valid.accent).toBe('sakura');
     expect(valid.chatColor).toBe('#aabbcc');
-    expect(valid.anilistThresholdPct).toBe(90);
+    expect('anilistThresholdPct' in valid).toBe(false);
+  });
+
+  it('includes Jellyfin watchThresholds in /api/auth/me and /api/auth/login responses', async () => {
+    const meRes = await call('admin', 'GET', '/api/auth/me');
+    expect(meRes.status).toBe(200);
+    expect(await meRes.json()).toMatchObject({
+      user: { id: 'admin' },
+      watchThresholds: {
+        minResumePct: 5,
+        maxResumePct: 92,
+        minResumeDurationSeconds: 300,
+      },
+    });
+
+    const loginRes = await call(null, 'POST', '/api/auth/login', {
+      username: 'watcher',
+      password: 'secret',
+    });
+    expect(loginRes.status).toBe(200);
+    expect(await loginRes.json()).toMatchObject({
+      user: { id: 'watcher' },
+      watchThresholds: {
+        minResumePct: 5,
+        maxResumePct: 92,
+        minResumeDurationSeconds: 300,
+      },
+    });
   });
 
   it('syncs the session with Jellyfin when admin is removed outside the app', async () => {
