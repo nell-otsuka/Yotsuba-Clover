@@ -2,6 +2,7 @@ import { AlertTriangle, Bookmark, Play, Download, Star, Tv2, Film } from 'lucide
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, isMovieFormat } from '../../utils/format';
+import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import { MediaImage } from './MediaImage';
 
 interface PosterCardProps {
@@ -23,6 +24,7 @@ export function PosterCard({
   onToggleInCatalog,
 }: PosterCardProps) {
   const isReady = item.libraryStatus === 'ready';
+  const isUnreleased = isUnreleasedTitle(item);
   const download = summarizeDownloads(item.downloads);
   const isMovie = isMovieFormat(item.format);
   const dateLabel = showFullDate ? formatReleaseDate(item.releaseDate, item.year) : item.year;
@@ -70,7 +72,7 @@ export function PosterCard({
             </button>
           ) : !isReady ? (
             <>
-              {(!download || download.needsAttention) && onDownload && (
+              {(!download || download.needsAttention) && !isUnreleased && onDownload && (
                 <button
                   type="button"
                   onClick={(e) => {
