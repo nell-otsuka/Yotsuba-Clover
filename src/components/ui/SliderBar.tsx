@@ -1,4 +1,5 @@
-import { ReactNode, useRef, useState } from 'react';
+import { KeyboardEvent, ReactNode, useRef, useState } from 'react';
+import { nextSliderPct } from '../../utils/slider';
 
 interface SliderBarProps {
   valuePct: number;
@@ -55,6 +56,15 @@ export function SliderBar({
   const tooltipLeftPct =
     hoverPct !== null ? Math.max(edgePadPct, Math.min(100 - edgePadPct, hoverPct)) : 0;
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = nextSliderPct(clamped, e.key, e.shiftKey);
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onChangePct(next);
+    onCommitPct?.(next);
+  };
+
   return (
     <div
       ref={trackRef}
@@ -66,6 +76,7 @@ export function SliderBar({
       aria-valuenow={Math.round(clamped)}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={handleKeyDown}
       onPointerDown={(e) => {
         e.stopPropagation();
         draggingRef.current = true;

@@ -6,7 +6,6 @@ import {
   resolvePlaybackRate,
   savePlayerVolume,
 } from '../utils/playerVolume';
-import { loadAutoSkipSegments, saveAutoSkipSegments } from '../utils/skipSegments';
 import {
   isTauriFullscreen,
   isTauriRuntime,
@@ -31,6 +30,7 @@ interface UsePlayerOptions {
   onKeyboardSeek?: (sec: number) => void;
   onKeyboardTogglePlay?: () => void;
   onBeforeEscape?: () => boolean;
+  onUpdateProfile?: (patch: Partial<UserAccount>) => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -51,6 +51,7 @@ export function usePlayer({
   onKeyboardSeek,
   onKeyboardTogglePlay,
   onBeforeEscape,
+  onUpdateProfile,
 }: UsePlayerOptions) {
   const [isPlaying, setIsPlaying] = useState(currentUser.autoPlay);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
@@ -63,11 +64,9 @@ export function usePlayer({
   const [isBoosted, setIsBoosted] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [autoPlay, setAutoPlay] = useState(currentUser.autoPlay);
-  const [autoSkipSegments, setAutoSkipSegments] = useState(() =>
-    loadAutoSkipSegments(currentUser.autoSkipSegments)
-  );
-  const [autoNext, setAutoNext] = useState(currentUser.autoNext);
+  const autoPlay = currentUser.autoPlay;
+  const autoSkipSegments = currentUser.autoSkipSegments;
+  const autoNext = currentUser.autoNext;
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
@@ -83,16 +82,15 @@ export function usePlayer({
   durationRef.current = durationSec;
   const beforeEscapeRef = useRef(onBeforeEscape);
   beforeEscapeRef.current = onBeforeEscape;
+  const onUpdateProfileRef = useRef(onUpdateProfile);
+  onUpdateProfileRef.current = onUpdateProfile;
+  const prefValuesRef = useRef({ autoPlay, autoSkipSegments, autoNext });
+  prefValuesRef.current = { autoPlay, autoSkipSegments, autoNext };
 
   // Persist volume & muted state across episodes, titles, and reloads
   useEffect(() => {
     savePlayerVolume({ volume, muted });
   }, [volume, muted]);
-
-  // Persist auto-skip preference in browser storage instead of tying it to the account
-  useEffect(() => {
-    saveAutoSkipSegments(autoSkipSegments);
-  }, [autoSkipSegments]);
 
   // Reset speed to 1x and cancel temporary 2x boost while Syncplay is connected
   useEffect(() => {
@@ -137,8 +135,6 @@ export function usePlayer({
     setCurrentTime(initialTimeSecRef.current);
     if (itemOrUserChanged) {
       setIsPlaying(userDefaultsRef.current.autoPlay);
-      setAutoPlay(userDefaultsRef.current.autoPlay);
-      setAutoNext(userDefaultsRef.current.autoNext);
     }
   }, [item.id, currentUser.id, resolvedEpisodeKey]);
 
@@ -345,6 +341,18 @@ export function usePlayer({
     setSpeedIdx(nextIdx);
   }, []);
 
+  const toggleAutoPlay = useCallback(() => {
+    onUpdateProfileRef.current?.({ autoPlay: !prefValuesRef.current.autoPlay });
+  }, []);
+
+  const toggleAutoSkipSegments = useCallback(() => {
+    onUpdateProfileRef.current?.({ autoSkipSegments: !prefValuesRef.current.autoSkipSegments });
+  }, []);
+
+  const toggleAutoNext = useCallback(() => {
+    onUpdateProfileRef.current?.({ autoNext: !prefValuesRef.current.autoNext });
+  }, []);
+
   return {
     isPlaying,
     setIsPlaying,
@@ -363,10 +371,10 @@ export function usePlayer({
     isFullscreen,
     toggleFullscreen,
     autoPlay,
-    setAutoPlay,
+    toggleAutoPlay,
     autoSkipSegments,
-    setAutoSkipSegments,
+    toggleAutoSkipSegments,
     autoNext,
-    setAutoNext,
+    toggleAutoNext,
   };
 }

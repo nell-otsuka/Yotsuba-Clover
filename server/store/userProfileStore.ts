@@ -1,5 +1,6 @@
 import path from 'node:path';
 import {
+  ChatPopupModes,
   HydratedUser,
   JellyfinUserDto,
   SavedAniListMatch,
@@ -16,6 +17,48 @@ const MAX_ANILIST_MATCHES = 5000;
 const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 const DEFAULT_CHAT_COLOR = '#e4e4e7';
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const DEFAULT_CHAT_SOUND_VOLUME = 60;
+const DEFAULT_POPUP_LIMIT = 3;
+const MIN_POPUP_LIMIT = 1;
+const MAX_POPUP_LIMIT = 10;
+const MAX_ROOM_NAME_LEN = 128;
+
+const DEFAULT_CHAT_POPUP_MODES: ChatPopupModes = {
+  fullscreen: true,
+  cinema: true,
+  normal: false,
+  maxMessages: DEFAULT_POPUP_LIMIT,
+};
+
+function normalizeChatPopupModes(raw: unknown): ChatPopupModes {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_CHAT_POPUP_MODES };
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawMax = typeof obj.maxMessages === 'number' ? Math.round(obj.maxMessages) : Number.NaN;
+  const maxMessages = Number.isFinite(rawMax)
+    ? Math.min(MAX_POPUP_LIMIT, Math.max(MIN_POPUP_LIMIT, rawMax))
+    : DEFAULT_POPUP_LIMIT;
+  return {
+    fullscreen: typeof obj.fullscreen === 'boolean' ? obj.fullscreen : DEFAULT_CHAT_POPUP_MODES.fullscreen,
+    cinema: typeof obj.cinema === 'boolean' ? obj.cinema : DEFAULT_CHAT_POPUP_MODES.cinema,
+    normal: typeof obj.normal === 'boolean' ? obj.normal : DEFAULT_CHAT_POPUP_MODES.normal,
+    maxMessages,
+  };
+}
+
+function normalizeChatSoundVolume(raw: unknown): number {
+  const n = typeof raw === 'number' ? Math.round(raw) : Number.NaN;
+  if (!Number.isFinite(n)) return DEFAULT_CHAT_SOUND_VOLUME;
+  return Math.min(100, Math.max(0, n));
+}
+
+function normalizeRoomName(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_ROOM_NAME_LEN) return undefined;
+  return trimmed;
+}
 
 interface ProfileDefaults {
   syncplayServer: string;
@@ -80,6 +123,9 @@ export class UserProfileStore {
       syncplayServer: this.defaults.syncplayServer,
       syncplayAutoReady: true,
       chatColor: DEFAULT_CHAT_COLOR,
+      chatPopupModes: { ...DEFAULT_CHAT_POPUP_MODES },
+      chatSound: true,
+      chatSoundVolume: DEFAULT_CHAT_SOUND_VOLUME,
       anilistConnected: false,
       anilistAutoSync: true,
     };
@@ -92,6 +138,10 @@ export class UserProfileStore {
     if (typeof merged.chatColor !== 'string' || !HEX_COLOR_RE.test(merged.chatColor)) {
       merged.chatColor = DEFAULT_CHAT_COLOR;
     }
+    merged.chatPopupModes = normalizeChatPopupModes(merged.chatPopupModes);
+    merged.chatSound = merged.chatSound !== false;
+    merged.chatSoundVolume = normalizeChatSoundVolume(merged.chatSoundVolume);
+    merged.lastSyncplayRoom = normalizeRoomName(merged.lastSyncplayRoom);
     return merged;
   }
 
@@ -176,11 +226,13 @@ export class UserProfileStore {
       syncplayServer: prefs.syncplayServer,
       syncplayAutoReady: prefs.syncplayAutoReady,
       chatColor: prefs.chatColor,
+      chatPopupModes: prefs.chatPopupModes,
+      chatSound: prefs.chatSound,
+      chatSoundVolume: prefs.chatSoundVolume,
+      lastSyncplayRoom: prefs.lastSyncplayRoom,
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,
-      autoApproveRequests: isAdmin,
-      allowedCategories: ['anime', 'movies', 'tv'],
     };
   }
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Check, Settings } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import {
   CHAT_COLOR_PRESETS,
   chatColorForeground,
@@ -52,6 +53,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   useClickOutside([containerRef], open, () => setOpen(false));
+  useEscapeKey(open, () => setOpen(false));
 
   const active = normalizeChatColor(value);
 
