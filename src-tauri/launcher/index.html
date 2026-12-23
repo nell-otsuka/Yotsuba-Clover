@@ -177,6 +177,9 @@
           clearTimeout(timer);
           if (!res.ok) throw new Error('HTTP ' + res.status);
           localStorage.setItem(KEY, url);
+          if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+            await window.__TAURI_INTERNALS__.invoke('set_server_origin', { url });
+          }
           window.location.replace(url);
         } catch {
           btn.disabled = false;

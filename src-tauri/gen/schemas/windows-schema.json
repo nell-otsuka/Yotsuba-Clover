@@ -255,6 +255,12 @@
           "markdownDescription": "Enables the set_screenshot_saving command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_server_origin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-server-origin",
+          "markdownDescription": "Enables the set_server_origin command without any pre-configured scope."
+        },
+        {
           "description": "Denies the choose_external_player command without any pre-configured scope.",
           "type": "string",
           "const": "deny-choose-external-player",
@@ -331,6 +337,12 @@
           "type": "string",
           "const": "deny-set-screenshot-saving",
           "markdownDescription": "Denies the set_screenshot_saving command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_server_origin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-server-origin",
+          "markdownDescription": "Denies the set_server_origin command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

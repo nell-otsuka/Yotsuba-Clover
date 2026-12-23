@@ -91,6 +91,7 @@ interface PlayerControlsProps {
   onScreenshot: () => void;
   skipAction?: PlayerSkipAction | null;
   onControlsHoverChange?: (hovered: boolean) => void;
+  inMpv?: boolean;
 }
 
 export function PlayerControls({
@@ -152,6 +153,7 @@ export function PlayerControls({
   onScreenshot,
   skipAction = null,
   onControlsHoverChange,
+  inMpv = false,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
   const volumeWrapRef = useRef<HTMLDivElement>(null);
@@ -175,7 +177,7 @@ export function PlayerControls({
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
+  }, [inMpv]);
   const progressPct = Math.min(100, (currentTime / safeDuration) * 100);
   const resolvedBuffered =
     bufferedPct !== undefined ? bufferedPct : Math.min(100, progressPct + 12);
@@ -295,29 +297,31 @@ export function PlayerControls({
             <RotateCw className="h-4 w-4" />
           </button>
 
-          <div
-            ref={volumeWrapRef}
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
-          >
-            <button
-              onClick={onToggleMute}
-              title="Mute / Unmute (M)"
-              className="text-zinc-200 hover:text-white"
+          {!inMpv && (
+            <div
+              ref={volumeWrapRef}
+              className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
             >
-              {muted || volume === 0 ? (
-                <VolumeX className="h-4 w-4" />
-              ) : (
-                <Volume2 className="h-4 w-4" />
-              )}
-            </button>
-            <SliderBar
-              ariaLabel="Volume"
-              size="sm"
-              className="w-18 sm:w-22"
-              valuePct={muted ? 0 : volume}
-              onChangePct={(pct) => onChangeVolume(pct)}
-            />
-          </div>
+              <button
+                onClick={onToggleMute}
+                title="Mute / Unmute (M)"
+                className="text-zinc-200 hover:text-white"
+              >
+                {muted || volume === 0 ? (
+                  <VolumeX className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+              <SliderBar
+                ariaLabel="Volume"
+                size="sm"
+                className="w-18 sm:w-22"
+                valuePct={muted ? 0 : volume}
+                onChangePct={(pct) => onChangeVolume(pct)}
+              />
+            </div>
+          )}
 
           <span className="ml-1 font-mono text-xs text-zinc-300">
             <span className="text-white">{formatTime(currentTime)}</span>
@@ -327,15 +331,17 @@ export function PlayerControls({
         </div>
 
         <div ref={menusRef} className="relative flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onScreenshot}
-            title="Screenshot"
-            aria-label="Screenshot"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
-          >
-            <Camera className="h-4 w-4" />
-          </button>
+          {!inMpv && (
+            <button
+              type="button"
+              onClick={onScreenshot}
+              title="Screenshot"
+              aria-label="Screenshot"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
+          )}
 
           <PlayerMenus
             openMenu={openMenu}
@@ -360,6 +366,7 @@ export function PlayerControls({
             autoNext={autoNext}
             onToggleAutoNext={onToggleAutoNext}
             onManageSubtitles={onManageSubtitles}
+            hideTrackMenus={inMpv}
           />
 
           {showFullscreenChat && onToggleFullscreenChat && (
@@ -411,13 +418,15 @@ export function PlayerControls({
             </button>
           )}
 
-          <button
-            onClick={onToggleFullscreen}
-            title="Fullscreen (F)"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
-          >
-            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-          </button>
+          {!inMpv && (
+            <button
+              onClick={onToggleFullscreen}
+              title="Fullscreen (F)"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
+            >
+              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+          )}
         </div>
       </div>
     </div>
