@@ -20,6 +20,16 @@ export function isInLibrary(item: MediaItem): boolean {
   return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
 }
 
+/** True when a title is marked Upcoming and is not already installed. */
+export function isUnreleasedTitle(
+  item: Pick<MediaItem, 'releaseStatus' | 'libraryStatus'>
+): boolean {
+  return (
+    item.libraryStatus !== 'ready' &&
+    (item.releaseStatus || '').trim().toLowerCase() === 'upcoming'
+  );
+}
+
 export function filterDiscoverItems(
   items: MediaItem[],
   libraryFilter: DiscoverLibraryFilter
