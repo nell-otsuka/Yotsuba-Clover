@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
+
+const REFRESH_NOW_MS = 30_000;
 
 interface RecentAdditionsProps {
   additions: RecentAddition[];
@@ -11,7 +13,12 @@ interface RecentAdditionsProps {
 }
 
 export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAdditionsProps) {
-  const [now] = useState(Date.now);
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), REFRESH_NOW_MS);
+    return () => window.clearInterval(id);
+  }, []);
 
   return (
     <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

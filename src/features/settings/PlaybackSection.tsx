@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
-import { loadAutoSkipSegments, saveAutoSkipSegments } from '../../utils/skipSegments';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
 import { ExternalPlayers } from '../../utils/tauriDesktop';
 
@@ -19,10 +17,6 @@ export function PlaybackSection({
   externalPlayers,
   onChooseExternalPlayer,
 }: PlaybackSectionProps) {
-  const [autoSkipSegments, setAutoSkipSegments] = useState(() =>
-    loadAutoSkipSegments(currentUser.autoSkipSegments)
-  );
-
   return (
     <>
       <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -75,11 +69,8 @@ export function PlaybackSection({
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-xs text-zinc-200">Skip openings and endings</span>
             <ToggleSwitch
-              checked={autoSkipSegments}
-              onChange={(next) => {
-                setAutoSkipSegments(next);
-                saveAutoSkipSegments(next);
-              }}
+              checked={currentUser.autoSkipSegments}
+              onChange={(next) => onUpdateUser(currentUser.id, { autoSkipSegments: next })}
               ariaLabel="Skip openings and endings"
             />
           </div>

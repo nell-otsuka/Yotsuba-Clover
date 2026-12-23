@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, BellOff, Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
+import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import { formatAirDate } from '../../utils/format';
@@ -7,16 +7,12 @@ import { formatAirDate } from '../../utils/format';
 interface ScheduleViewProps {
   events: ScheduleEvent[];
   allItems: MediaItem[];
-  isAdmin: boolean;
-  onToggleMonitor: (eventId: string) => void;
   onOpenItem: (item: MediaItem) => void;
 }
 
 export function ScheduleView({
   events,
   allItems,
-  isAdmin,
-  onToggleMonitor,
   onOpenItem,
 }: ScheduleViewProps) {
   const [filter, setFilter] = useState<'all' | CategoryTab>('all');
@@ -61,64 +57,41 @@ export function ScheduleView({
           </div>
         ) : (
           visible.map((ev) => {
-          const media = allItems.find((m) => m.id === ev.mediaId);
-          return (
-            <div
-              key={ev.id}
-              className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-colors hover:border-white/15 sm:flex-row sm:items-center"
-            >
+            const media = allItems.find((m) => m.id === ev.mediaId);
+            return (
               <div
-                role={media ? 'button' : undefined}
-                onClick={() => media && onOpenItem(media)}
-                className="flex items-center gap-4"
+                key={ev.id}
+                className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-colors hover:border-white/15 sm:flex-row sm:items-center"
               >
-                <MediaImage
-                  src={ev.poster}
-                  className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
-                />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-                      {ev.category}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
-                      <Clock className="h-3 w-3 text-zinc-400" />
-                      {ev.countdown}
-                    </span>
-                    <span className="text-zinc-500">· {formatAirDate(ev)}</span>
+                <div
+                  role={media ? 'button' : undefined}
+                  onClick={() => media && onOpenItem(media)}
+                  className="flex items-center gap-4"
+                >
+                  <MediaImage
+                    src={ev.poster}
+                    className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
+                  />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+                        {ev.category}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+                        <Clock className="h-3 w-3 text-zinc-400" />
+                        {ev.countdown}
+                      </span>
+                      <span className="text-zinc-500">· {formatAirDate(ev)}</span>
+                    </div>
+                    <h3 className="mt-1 font-display text-sm font-bold text-white hover:underline">
+                      {ev.title}
+                    </h3>
+                    <p className="text-xs text-zinc-400">{ev.subtitle}</p>
                   </div>
-                  <h3 className="mt-1 font-display text-sm font-bold text-white hover:underline">
-                    {ev.title}
-                  </h3>
-                  <p className="text-xs text-zinc-400">{ev.subtitle}</p>
                 </div>
               </div>
-
-              {isAdmin && (
-                <button
-                  onClick={() => onToggleMonitor(ev.id)}
-                  className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors ${
-                    ev.monitored
-                      ? 'bg-accent text-accent-fg border-transparent'
-                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/10'
-                  }`}
-                >
-                  {ev.monitored ? (
-                    <>
-                      <Bell className="h-3.5 w-3.5" />
-                      Tracking
-                    </>
-                  ) : (
-                    <>
-                      <BellOff className="h-3.5 w-3.5" />
-                      Track
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          );
-        })
+            );
+          })
         )}
       </div>
     </div>

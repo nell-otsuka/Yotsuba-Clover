@@ -16,7 +16,7 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   activeDownloadsCount: number;
-  allHealthy: boolean;
+  allHealthy: boolean | null;
   currentUser: UserAccount;
 }
 
@@ -124,7 +124,11 @@ export function Sidebar({
                     {t.id === 'system' && (
                       <span
                         className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
-                          allHealthy ? 'bg-emerald-400' : 'bg-amber-400'
+                          allHealthy === null
+                            ? 'bg-zinc-500'
+                            : allHealthy
+                              ? 'bg-emerald-400'
+                              : 'bg-amber-400'
                         }`}
                       />
                     )}

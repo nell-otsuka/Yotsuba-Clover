@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
-import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { usePresence } from '../../hooks/usePresence';
-import { useScrollLock } from '../../hooks/useScrollLock';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
+import { ModalShell } from './ModalShell';
 import { Download, MediaItem, Release } from '../../types';
 import {
   formatGB,
@@ -54,30 +53,31 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
   const lastRequest = useRef(request);
   if (request) lastRequest.current = request;
   const { mounted, closing } = usePresence(Boolean(request), 140);
-  useScrollLock(mounted);
-  if (!mounted || !lastRequest.current) return null;
+  if (!lastRequest.current) return null;
+
+  const shown = lastRequest.current;
+  const pickerKey = `${shown.item.id}:${shown.season ?? 'default'}`;
 
   return (
-    <div
-      onClick={props.onClose}
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md sm:p-4 ${
-        closing ? 'backdrop-exit' : 'backdrop-enter'
-      }`}
+    <ModalShell
+      mounted={mounted}
+      closing={closing}
+      onClose={props.onClose}
+      ariaLabelledBy="release-picker-title"
+      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border"
     >
-      <ReleasePicker {...props} request={lastRequest.current} closing={closing} />
-    </div>
+      <ReleasePicker key={pickerKey} {...props} request={shown} />
+    </ModalShell>
   );
 }
 
 function ReleasePicker({
   request: { item, season: requestedSeason },
-  closing,
   downloads,
   freeGB,
   onClose,
   onPick,
-}: PickerProps & { request: ReleasePickerRequest; closing: boolean }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
+}: PickerProps & { request: ReleasePickerRequest }) {
   const seasons = groupEpisodesBySeason(item.episodes);
   const [season, setSeason] = useState<number | null>(() =>
     isMovieFormat(item.format)
@@ -88,7 +88,6 @@ function ReleasePicker({
   const [filters, setFilters] = useState(NO_FILTERS);
   const [contentOverridden, setContentOverridden] = useState(false);
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(item, season);
-  useDialogFocus(dialogRef, !closing);
 
   const running = listSeasonDownloads(
     downloads.filter((d) => isSameTitle(d, item)),
@@ -124,17 +123,7 @@ function ReleasePicker({
   const pick = (release: Release) => onPick(item, season, release);
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="release-picker-title"
-      onClick={(e) => e.stopPropagation()}
-      className={`flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl outline-none sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border ${
-        closing ? 'modal-exit' : 'modal-enter'
-      }`}
-    >
+    <>
       <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
         <MediaImage
           src={item.poster}
@@ -283,6 +272,6 @@ function ReleasePicker({
           </p>
         )}
       </div>
-    </div>
+    </>
   );
 }

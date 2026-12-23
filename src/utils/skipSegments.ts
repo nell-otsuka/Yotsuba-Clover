@@ -1,8 +1,6 @@
 /** A saved position below this is treated as starting from the beginning. */
 export const MIN_RESUME_SEC = 3;
 
-export const AUTO_SKIP_STORAGE_KEY = 'yotsuba_auto_skip_segments';
-
 /** Cooldown after a seek or skip so stale timeupdate ticks cannot double-trigger. */
 export const SKIP_SEEK_COOLDOWN_MS = 1500;
 
@@ -40,35 +38,6 @@ export interface EvaluateAutoSkipParams {
 }
 
 const KINDS: SkipKind[] = ['intro', 'outro'];
-
-export function loadAutoSkipSegments(
-  fallback = false,
-  storage?: Pick<Storage, 'getItem'> | null
-): boolean {
-  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
-  if (!store) return fallback;
-  try {
-    const raw = store.getItem(AUTO_SKIP_STORAGE_KEY);
-    if (raw === 'true') return true;
-    if (raw === 'false') return false;
-    return fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-export function saveAutoSkipSegments(
-  enabled: boolean,
-  storage?: Pick<Storage, 'setItem'> | null
-): void {
-  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
-  if (!store) return;
-  try {
-    store.setItem(AUTO_SKIP_STORAGE_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // Ignore storage quota or private-mode restrictions
-  }
-}
 
 export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeState {
   return {

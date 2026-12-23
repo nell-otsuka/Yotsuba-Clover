@@ -16,25 +16,24 @@ function renderHero(itemPatch: Parameters<typeof createItem>[0], isAdmin = true)
       onNext={noop}
       onWatch={noop}
       onOpen={noop}
-      onDownload={noop}
       onOpenReleases={noop}
     />
   );
 }
 
 describe('HeroCarousel upcoming title actions', () => {
-  it('hides Download and Pick Release on unreleased Upcoming titles', () => {
+  it('hides Pick Release on unreleased Upcoming titles', () => {
     const html = renderHero({ libraryStatus: 'saved', releaseStatus: 'Upcoming' });
     expect(html).not.toContain('Pick Release');
     expect(html).not.toContain('>Download<');
     expect(html).toContain('Details');
   });
 
-  it('keeps Download and Pick Release on Releasing, Released, and Finished titles', () => {
+  it('shows a single Pick Release action on Releasing, Released, and Finished titles', () => {
     for (const releaseStatus of ['Releasing', 'Released', 'Finished']) {
       const html = renderHero({ libraryStatus: 'discover', releaseStatus });
-      expect(html).toContain('Download');
       expect(html).toContain('Pick Release');
+      expect(html).not.toContain('>Download<');
     }
   });
 

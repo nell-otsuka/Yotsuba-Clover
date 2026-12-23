@@ -137,7 +137,7 @@ export function PosterCard({
             {formatTag}
           </span>
           {dateLabel && <span className="truncate">{dateLabel}</span>}
-          {item.episodesCount && (
+          {Boolean(item.episodesCount) && (
             <>
               <span className="shrink-0">·</span>
               <span className="shrink-0">{item.episodesCount} ep</span>

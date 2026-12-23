@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { ChatColorSwatches } from '../../components/ui/ChatColorPicker';
 import { SelectMenu } from '../../components/ui/SelectMenu';
@@ -8,17 +8,10 @@ import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount } from '../../types';
 import { MAX_POPUP_LIMIT, MIN_POPUP_LIMIT } from '../../utils/chat';
 import { normalizeChatColor } from '../../utils/chatColor';
+import { ChatPopupModes, normalizeChatPopupModes } from '../../utils/chatPopupSetting';
 import {
-  ChatPopupModes,
-  loadChatPopupModes,
-  saveChatPopupModes,
-} from '../../utils/chatPopupSetting';
-import {
-  loadChatSoundEnabled,
-  loadChatSoundVolume,
+  clampChatSoundVolume,
   playChatNotificationSound,
-  saveChatSoundEnabled,
-  saveChatSoundVolume,
 } from '../../utils/chatSound';
 
 interface SyncplaySectionProps {
@@ -43,24 +36,38 @@ const MAX_MESSAGE_OPTIONS = Array.from(
 );
 
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
-  const [popupModes, setPopupModes] = useState<ChatPopupModes>(() => loadChatPopupModes());
-  const [chatSound, setChatSound] = useState<boolean>(() => loadChatSoundEnabled());
-  const [chatSoundVolume, setChatSoundVolume] = useState<number>(() => loadChatSoundVolume());
+  const [serverDraft, setServerDraft] = useState(currentUser.syncplayServer);
+
+  useEffect(() => {
+    setServerDraft(currentUser.syncplayServer);
+  }, [currentUser.id, currentUser.syncplayServer]);
+
+  const commitServer = () => {
+    const trimmed = serverDraft.trim();
+    if (trimmed !== currentUser.syncplayServer) {
+      onUpdateUser(currentUser.id, { syncplayServer: trimmed });
+    }
+    if (trimmed !== serverDraft) {
+      setServerDraft(trimmed);
+    }
+  };
+
+  const popupModes = normalizeChatPopupModes(currentUser.chatPopupModes);
+  const chatSound = currentUser.chatSound !== false;
+  const chatSoundVolume = clampChatSoundVolume(currentUser.chatSoundVolume);
 
   const updatePopupModes = (patch: Partial<ChatPopupModes>) => {
-    const updated = { ...popupModes, ...patch };
-    saveChatPopupModes(updated);
-    setPopupModes(updated);
+    onUpdateUser(currentUser.id, {
+      chatPopupModes: { ...popupModes, ...patch },
+    });
   };
 
   const toggleChatSound = (next: boolean) => {
-    saveChatSoundEnabled(next);
-    setChatSound(next);
+    onUpdateUser(currentUser.id, { chatSound: next });
   };
 
   const updateChatSoundVolume = (next: number) => {
-    saveChatSoundVolume(next);
-    setChatSoundVolume(next);
+    onUpdateUser(currentUser.id, { chatSoundVolume: clampChatSoundVolume(next) });
   };
 
   return (
@@ -88,8 +95,17 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             <input
               type="text"
               autoComplete="off"
-              value={currentUser.syncplayServer}
-              onChange={(e) => onUpdateUser(currentUser.id, { syncplayServer: e.target.value })}
+              value={serverDraft}
+              onChange={(e) => setServerDraft(e.target.value)}
+              onBlur={commitServer}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setServerDraft(currentUser.syncplayServer);
+                  e.currentTarget.blur();
+                }
+              }}
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
             />
           </label>

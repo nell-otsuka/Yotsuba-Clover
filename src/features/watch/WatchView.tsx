@@ -17,13 +17,14 @@ import {
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } from '../../types';
-import { loadChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
+import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
@@ -148,7 +149,6 @@ export function WatchView({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
   const [segmentWake, setSegmentWake] = useState(false);
-  const [syncConnected, setSyncConnected] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
@@ -184,6 +184,7 @@ export function WatchView({
   onWatchProgressRef.current = onWatchProgress;
 
   useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
+  useEscapeKey(Boolean(openMenu), () => setOpenMenu(null));
 
   /** In a watch party the room's chat stays open when the episode changes. */
   const inPartyRef = useRef(false);
@@ -299,7 +300,7 @@ export function WatchView({
     setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1, save }));
   }, []);
 
-  const inWatchParty = currentUser.syncplayEnabled && syncConnected;
+  const inWatchParty = currentUser.syncplayEnabled && sync.connected;
   /** The watch party slows us down when we are ahead of the room. */
   const [syncRate, setSyncRate] = useState(1);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
@@ -325,6 +326,7 @@ export function WatchView({
       setFsChatOpen(false);
       return true;
     },
+    onUpdateProfile,
   });
 
   latestProgressRef.current = {
@@ -417,7 +419,6 @@ export function WatchView({
   }, [sync.connected, sync.connecting, hasEpisodes]);
 
   useEffect(() => {
-    setSyncConnected(sync.connected);
     if (!sync.connected) {
       setFsChatOpen(false);
       setSyncRate(1);
@@ -434,7 +435,10 @@ export function WatchView({
     sync.connected &&
     (player.isFullscreen ? fsChatOpen : hasRightRail && (!hasEpisodes || railTab === 'syncplay'));
 
-  const popupModes = loadChatPopupModes();
+  const popupModes = useMemo(
+    () => normalizeChatPopupModes(currentUser.chatPopupModes),
+    [currentUser.chatPopupModes]
+  );
   const chatPopups = useChatPopups(
     sync.messages,
     sync.connected &&
@@ -1145,9 +1149,9 @@ export function WatchView({
                   setSelectedAudioIdx(Number(id));
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
-                onToggleAutoPlay={() => player.setAutoPlay((v) => !v)}
-                onToggleAutoSkipSegments={() => player.setAutoSkipSegments((v) => !v)}
-                onToggleAutoNext={() => player.setAutoNext((v) => !v)}
+                onToggleAutoPlay={player.toggleAutoPlay}
+                onToggleAutoSkipSegments={player.toggleAutoSkipSegments}
+                onToggleAutoNext={player.toggleAutoNext}
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}
                 onManageSubtitles={

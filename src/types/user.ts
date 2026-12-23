@@ -21,6 +21,13 @@ export type AccentId =
   | 'crimson'
   | 'violet';
 
+export interface ChatPopupModes {
+  fullscreen: boolean;
+  cinema: boolean;
+  normal: boolean;
+  maxMessages: number;
+}
+
 export interface UserAccount {
   id: string;
   username: string;
@@ -41,11 +48,13 @@ export interface UserAccount {
   syncplayServer: string;
   syncplayAutoReady: boolean;
   chatColor?: string;
+  chatPopupModes: ChatPopupModes;
+  chatSound: boolean;
+  chatSoundVolume: number;
+  lastSyncplayRoom?: string;
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
-  autoApproveRequests: boolean;
-  allowedCategories: CategoryTab[];
 }
 
 export interface WatchThresholds {

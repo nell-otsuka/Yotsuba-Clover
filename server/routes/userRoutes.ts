@@ -32,10 +32,35 @@ const SUBTITLE_SIZES: readonly SubtitleSize[] = ['small', 'normal', 'large', 'xl
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_DISPLAY_NAME_LEN = 64;
 const MAX_SYNCPLAY_SERVER_LEN = 255;
+const MAX_ROOM_NAME_LEN = 128;
+const MIN_POPUP_LIMIT = 1;
+const MAX_POPUP_LIMIT = 10;
 
 type PrefValidator = (value: unknown) => unknown;
 
-const PREF_VALIDATORS: Record<string, PrefValidator> = {
+function validateChatPopupModes(v: unknown) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const obj = v as Record<string, unknown>;
+  if (
+    typeof obj.fullscreen !== 'boolean' ||
+    typeof obj.cinema !== 'boolean' ||
+    typeof obj.normal !== 'boolean' ||
+    typeof obj.maxMessages !== 'number' ||
+    !Number.isFinite(obj.maxMessages)
+  ) {
+    return undefined;
+  }
+  const rounded = Math.round(obj.maxMessages);
+  if (rounded < MIN_POPUP_LIMIT || rounded > MAX_POPUP_LIMIT) return undefined;
+  return {
+    fullscreen: obj.fullscreen,
+    cinema: obj.cinema,
+    normal: obj.normal,
+    maxMessages: rounded,
+  };
+}
+
+export const PREF_VALIDATORS: Record<string, PrefValidator> = {
   displayName: (v) =>
     typeof v === 'string' && v.trim().length <= MAX_DISPLAY_NAME_LEN ? v.trim() : undefined,
   accent: (v) => (typeof v === 'string' && ACCENTS.includes(v as AccentId) ? v : undefined),
@@ -56,10 +81,21 @@ const PREF_VALIDATORS: Record<string, PrefValidator> = {
     typeof v === 'string' && v.trim().length <= MAX_SYNCPLAY_SERVER_LEN ? v.trim() : undefined,
   syncplayAutoReady: (v) => (typeof v === 'boolean' ? v : undefined),
   chatColor: (v) => (typeof v === 'string' && HEX_COLOR_RE.test(v) ? v.toLowerCase() : undefined),
+  chatPopupModes: validateChatPopupModes,
+  chatSound: (v) => (typeof v === 'boolean' ? v : undefined),
+  chatSoundVolume: (v) =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.min(100, Math.max(0, Math.round(v)))
+      : undefined,
+  lastSyncplayRoom: (v) => {
+    if (typeof v !== 'string') return undefined;
+    const trimmed = v.trim();
+    return trimmed.length > 0 && trimmed.length <= MAX_ROOM_NAME_LEN ? trimmed : undefined;
+  },
   anilistAutoSync: (v) => (typeof v === 'boolean' ? v : undefined),
 };
 
-function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs> {
+export function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs> {
   const patch: Record<string, unknown> = {};
   for (const [key, validate] of Object.entries(PREF_VALIDATORS)) {
     if (!(key in body)) continue;

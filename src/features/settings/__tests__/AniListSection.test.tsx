@@ -22,11 +22,12 @@ const connectedUser: UserAccount = {
   syncplayEnabled: true,
   syncplayServer: '',
   syncplayAutoReady: true,
+  chatPopupModes: { fullscreen: true, cinema: true, normal: false, maxMessages: 3 },
+  chatSound: true,
+  chatSoundVolume: 60,
   anilistConnected: true,
   anilistUsername: 'mika',
   anilistAutoSync: true,
-  autoApproveRequests: false,
-  allowedCategories: ['anime', 'movies', 'tv'],
 };
 
 describe('AniListSection and threshold integration', () => {

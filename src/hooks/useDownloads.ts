@@ -33,12 +33,17 @@ export function useDownloads({
   const [recent, setRecent] = useState<RecentImport[]>([]);
   const [isServerAnswering, setIsServerAnswering] = useState(true);
   const steps = useRef<Map<string, Download['step']> | null>(null);
+  const suppressedGoneIdsRef = useRef<Set<string>>(new Set());
+  const refreshSeqRef = useRef(0);
+  const recentSeqRef = useRef(0);
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
 
   const refreshRecent = useCallback(async () => {
+    const seq = ++recentSeqRef.current;
     try {
-      setRecent((await downloadsApi.getRecent()).items);
+      const next = (await downloadsApi.getRecent()).items;
+      if (seq === recentSeqRef.current) setRecent(next);
     } catch {
       // The list from before stays
     }
@@ -48,7 +53,11 @@ export function useDownloads({
   const announce = useCallback(
     (downloads: Download[]) => {
       const before = steps.current;
-      steps.current = new Map(downloads.map((d) => [d.id, d.step]));
+      const nextSteps = new Map(downloads.map((d) => [d.id, d.step]));
+      steps.current = nextSteps;
+      for (const id of suppressedGoneIdsRef.current) {
+        if (!nextSteps.has(id)) suppressedGoneIdsRef.current.delete(id);
+      }
       if (!before) return;
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
@@ -59,7 +68,11 @@ export function useDownloads({
           notify(describeStep(d), [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
         }
       }
-      const isGone = [...before.keys()].some((id) => !steps.current!.has(id));
+      const isGone = [...before.entries()].some(([id, prevStep]) => {
+        if (nextSteps.has(id)) return false;
+        if (suppressedGoneIdsRef.current.has(id)) return false;
+        return prevStep !== 'failed' && prevStep !== 'ready';
+      });
       if (isGone || changed.some((d) => d.step === 'ready')) {
         onFinishedRef.current();
         void refreshRecent();
@@ -69,13 +82,15 @@ export function useDownloads({
   );
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const next = await downloadsApi.getOverview();
+      if (seq !== refreshSeqRef.current) return;
       announce(next.downloads);
       setOverview(next);
       setIsServerAnswering(true);
     } catch {
-      setIsServerAnswering(false);
+      if (seq === refreshSeqRef.current) setIsServerAnswering(false);
     }
   }, [announce]);
 
@@ -92,17 +107,26 @@ export function useDownloads({
       void refreshRecent();
       return;
     }
+    refreshSeqRef.current += 1;
+    recentSeqRef.current += 1;
+    suppressedGoneIdsRef.current.clear();
     steps.current = null;
     setOverview(null);
     setRecent([]);
   }, [canView, refresh, refreshRecent]);
 
-  const act = async (work: () => Promise<unknown>, failedTitle: string): Promise<boolean> => {
+  const act = async (
+    work: () => Promise<unknown>,
+    failedTitle: string,
+    suppressGoneId?: string
+  ): Promise<boolean> => {
+    if (suppressGoneId) suppressedGoneIdsRef.current.add(suppressGoneId);
     try {
       await work();
       await refresh();
       return true;
     } catch (err) {
+      if (suppressGoneId) suppressedGoneIdsRef.current.delete(suppressGoneId);
       notify(failedTitle, err instanceof Error ? err.message : 'Server error', 'warning');
       return false;
     }
@@ -133,8 +157,9 @@ export function useDownloads({
     isServerAnswering,
     start,
     retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
-    cancel: (d: Download) => void act(() => downloadsApi.cancel(d.id), 'Could Not Cancel'),
-    dismiss: (d: Download) => void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove It'),
+    cancel: (d: Download) => void act(() => downloadsApi.cancel(d.id), 'Could Not Cancel', d.id),
+    dismiss: (d: Download) =>
+      void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove It', d.id),
     searchSubtitles: (d: Download) =>
       void act(() => downloadsApi.searchSubtitles(d.id), 'Could Not Search Subtitles'),
   };

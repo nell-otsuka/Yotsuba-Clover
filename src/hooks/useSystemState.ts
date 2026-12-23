@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { systemApi } from '../api/arrApi';
-import { ServiceHealth, UserAccount } from '../types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LiveSystemStatus, systemApi } from '../api/arrApi';
+import { UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
@@ -10,49 +10,59 @@ export function useSystemState(
   onAfterScan?: () => void
 ) {
   const canViewAdmin = canViewAdminPages(currentUser?.role);
-  const [services, setServices] = useState<ServiceHealth[]>([]);
-  const [vpnNode, setVpnNode] = useState('ProtonVPN');
-  const [canSwitchVpn, setCanSwitchVpn] = useState(true);
-  const [freeSpaceGB, setFreeSpaceGB] = useState(0);
-  const [seasonsMatch, setSeasonsMatch] = useState(true);
-  const [totalSpaceGB, setTotalSpaceGB] = useState(0);
+  const [status, setStatus] = useState<LiveSystemStatus | null>(null);
+  const reqSeqRef = useRef(0);
+  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onAfterScanRef = useRef(onAfterScan);
+  onAfterScanRef.current = onAfterScan;
+
+  const clearScanTimer = useCallback(() => {
+    if (scanTimerRef.current !== null) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearScanTimer, [clearScanTimer]);
 
   const refreshSystem = useCallback(async () => {
     if (!canViewAdmin) return;
+    const seq = ++reqSeqRef.current;
     try {
-      const status = await systemApi.getStatus();
-      setServices(status.services);
-      setVpnNode(status.vpnNode);
-      setCanSwitchVpn(status.canSwitchVpn);
-      setFreeSpaceGB(status.freeSpaceGB);
-      setTotalSpaceGB(status.totalSpaceGB);
-      setSeasonsMatch(status.seasonsMatch);
+      const next = await systemApi.getStatus();
+      if (seq === reqSeqRef.current) setStatus(next);
     } catch {
       // Keep last known status
     }
   }, [canViewAdmin]);
 
   useEffect(() => {
-    if (!canViewAdmin) return;
+    if (!canViewAdmin) {
+      reqSeqRef.current += 1;
+      clearScanTimer();
+      setStatus(null);
+      return;
+    }
     void refreshSystem();
     const timer = setInterval(() => void refreshSystem(), 20_000);
     return () => clearInterval(timer);
-  }, [canViewAdmin, refreshSystem]);
+  }, [canViewAdmin, refreshSystem, clearScanTimer]);
 
-  const allHealthy = useMemo(() => services.every((s) => s.status !== 'warning'), [services]);
-
+  const services = status?.services ?? [];
+  const vpnNode = status?.vpnNode ?? null;
+  const canSwitchVpn = status?.canSwitchVpn ?? false;
+  const freeSpaceGB = status?.freeSpaceGB ?? 0;
+  const totalSpaceGB = status?.totalSpaceGB ?? 0;
+  const seasonsMatch = status?.seasonsMatch ?? true;
+  const allHealthy = status?.allHealthy ?? null;
   const vpnStatus = services.find((s) => s.id === 'gluetun')?.status ?? 'unknown';
-
-  const adjustFreeSpace = useCallback((deltaGB: number) => {
-    setFreeSpaceGB((gb) => Math.max(0, Number((gb + deltaGB).toFixed(1))));
-  }, []);
 
   const switchVpn = useCallback(() => {
     notify('Switching ProtonVPN Node...', 'Restarting Gluetun + qBittorrent (~15s)');
     void systemApi
       .switchVpn()
       .then((res) => {
-        setVpnNode(res.vpnNode);
+        setStatus((prev) => (prev ? { ...prev, vpnNode: res.vpnNode } : prev));
         void refreshSystem();
         notify('Switched ProtonVPN Node', `Connected to ${res.vpnNode}`, 'success');
       })
@@ -74,7 +84,11 @@ export function useSystemState(
           'Scanning Anime, Anime Movies, Movies & TV Shows',
           'success'
         );
-        setTimeout(() => onAfterScan?.(), 3500);
+        clearScanTimer();
+        scanTimerRef.current = setTimeout(() => {
+          scanTimerRef.current = null;
+          onAfterScanRef.current?.();
+        }, 3500);
       })
       .catch((err) => {
         notify(
@@ -83,7 +97,7 @@ export function useSystemState(
           'warning'
         );
       });
-  }, [notify, onAfterScan]);
+  }, [notify, clearScanTimer]);
 
   const syncProwlarr = useCallback(() => {
     void systemApi
@@ -104,7 +118,7 @@ export function useSystemState(
     void systemApi
       .useSonarrSeasons()
       .then(() => {
-        setSeasonsMatch(true);
+        setStatus((prev) => (prev ? { ...prev, seasonsMatch: true } : prev));
         notify('Seasons Now Match Sonarr', undefined, 'success');
       })
       .catch((err) => {
@@ -125,7 +139,6 @@ export function useSystemState(
     totalSpaceGB,
     allHealthy,
     refreshSystem,
-    adjustFreeSpace,
     switchVpn,
     scanJellyfin,
     syncProwlarr,

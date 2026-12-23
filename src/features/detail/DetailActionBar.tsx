@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatResumeCta, isMovieFormat } from '../../utils/format';
@@ -50,6 +51,7 @@ export function DetailActionBar({
   const moreRef = useRef<HTMLDivElement>(null);
 
   useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
+  useEscapeKey(moreOpen, () => setMoreOpen(false));
 
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
@@ -95,6 +97,8 @@ export function DetailActionBar({
             <button
               onClick={() => setMoreOpen((v) => !v)}
               aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
               className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
             >
               <MoreHorizontal className="h-4 w-4" />
@@ -211,6 +215,8 @@ export function DetailActionBar({
           <button
             onClick={() => setMoreOpen((v) => !v)}
             aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
             className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
           >
             <MoreHorizontal className="h-4 w-4" />

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { UserAccount } from '../../types';
 import { formatUsername } from '../../utils/roles';
 import { PopoverPanel } from '../ui/PopoverPanel';
@@ -21,6 +22,7 @@ export function AccountMenu({
   const menuRef = useRef<HTMLDivElement>(null);
 
   useClickOutside([menuRef], open, () => setOpen(false));
+  useEscapeKey(open, () => setOpen(false));
 
   return (
     <div ref={menuRef} className="relative flex justify-end sm:min-w-[120px]">

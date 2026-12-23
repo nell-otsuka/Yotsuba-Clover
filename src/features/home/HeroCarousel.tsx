@@ -6,7 +6,6 @@ import {
   Download,
   Info,
   Play,
-  SlidersHorizontal,
   Star,
 } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
@@ -30,7 +29,6 @@ interface HeroCarouselProps {
   onNext: () => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
-  onDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
 }
 
@@ -50,7 +48,6 @@ interface HeroSlideCardProps {
   onAnimationEnd?: () => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
-  onDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
 }
 
@@ -62,7 +59,6 @@ function HeroSlideCard({
   onAnimationEnd,
   onWatch,
   onOpen,
-  onDownload,
   onOpenReleases,
 }: HeroSlideCardProps) {
   const download = summarizeDownloads(slide.downloads);
@@ -91,7 +87,7 @@ function HeroSlideCard({
             {formatHeroBadge(slide.format)}
           </span>
           <span>{formatReleaseDate(slide.releaseDate, slide.year)}</span>
-          {slide.episodesCount && (
+          {Boolean(slide.episodesCount) && (
             <>
               <span className="text-zinc-600">•</span>
               <span>{slide.episodesCount} Episodes</span>
@@ -106,11 +102,15 @@ function HeroSlideCard({
               </span>
             </>
           )}
-          <span className="text-zinc-600">•</span>
-          <span className="inline-flex items-center gap-1 font-semibold text-white">
-            <Star className="h-3 w-3 fill-white text-white" />
-            {slide.rating.toFixed(1)}
-          </span>
+          {slide.rating > 0 && (
+            <>
+              <span className="text-zinc-600">•</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-white">
+                <Star className="h-3 w-3 fill-white text-white" />
+                {slide.rating.toFixed(1)}
+              </span>
+            </>
+          )}
         </div>
 
         <h1 className="line-clamp-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
@@ -143,22 +143,13 @@ function HeroSlideCard({
                 : `Downloading ${download.label}`}
             </button>
           ) : isAdmin && !isUnreleased ? (
-            <>
-              <button
-                onClick={() => onDownload(slide)}
-                className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
-              >
-                <Download className="h-4 w-4" />
-                Download
-              </button>
-              <button
-                onClick={() => onOpenReleases(slide)}
-                className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-100"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Pick Release
-              </button>
-            </>
+            <button
+              onClick={() => onOpenReleases(slide)}
+              className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              Pick Release
+            </button>
           ) : null}
 
           <button
@@ -183,7 +174,6 @@ export function HeroCarousel({
   onNext,
   onWatch,
   onOpen,
-  onDownload,
   onOpenReleases,
 }: HeroCarouselProps) {
   const [hovered, setHovered] = useState(false);
@@ -285,7 +275,6 @@ export function HeroCarousel({
             className={`z-0 ${outClass}`}
             onWatch={onWatch}
             onOpen={onOpen}
-            onDownload={onDownload}
             onOpenReleases={onOpenReleases}
           />
         )}
@@ -301,7 +290,6 @@ export function HeroCarousel({
           }
           onWatch={onWatch}
           onOpen={onOpen}
-          onDownload={onDownload}
           onOpenReleases={onOpenReleases}
         />
 
