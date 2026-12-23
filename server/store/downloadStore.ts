@@ -65,9 +65,38 @@ export class DownloadStore {
 
   constructor(dataDir: string) {
     this.filePath = path.join(dataDir, 'downloads.json');
-    const saved = readJsonFile(this.filePath) as Partial<SavedDownloads> | null;
-    this.records = new Map((saved?.records ?? []).map((r) => [r.id, r]));
-    this.temporarySeries = new Map(saved?.temporarySeries ?? []);
+    const raw = readJsonFile(this.filePath);
+    const saved =
+      raw && typeof raw === 'object' && !Array.isArray(raw)
+        ? (raw as Partial<SavedDownloads>)
+        : null;
+
+    const validRecords: [string, DownloadRecord][] = [];
+    if (Array.isArray(saved?.records)) {
+      for (const r of saved.records) {
+        if (r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id) {
+          validRecords.push([r.id, r]);
+        }
+      }
+    }
+    this.records = new Map(validRecords);
+
+    const validTemp: [number, number][] = [];
+    if (Array.isArray(saved?.temporarySeries)) {
+      for (const entry of saved.temporarySeries) {
+        if (
+          Array.isArray(entry) &&
+          entry.length === 2 &&
+          typeof entry[0] === 'number' &&
+          Number.isFinite(entry[0]) &&
+          typeof entry[1] === 'number' &&
+          Number.isFinite(entry[1])
+        ) {
+          validTemp.push([entry[0], entry[1]]);
+        }
+      }
+    }
+    this.temporarySeries = new Map(validTemp);
   }
 
   save(): void {

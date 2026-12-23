@@ -13,6 +13,7 @@ type ArrSource = 'sonarr' | 'radarr';
 export class ImportWatcher {
   private readonly lastImport = new Map<ArrSource, number>();
   private checking = false;
+  private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly urls: Record<ArrSource, string>,
@@ -21,8 +22,16 @@ export class ImportWatcher {
   ) {}
 
   start(): void {
+    if (this.timer) return;
     void this.check();
-    setInterval(() => void this.check(), POLL_MS).unref();
+    this.timer = setInterval(() => void this.check(), POLL_MS);
+    this.timer.unref();
+  }
+
+  stop(): void {
+    if (!this.timer) return;
+    clearInterval(this.timer);
+    this.timer = null;
   }
 
   async check(): Promise<void> {

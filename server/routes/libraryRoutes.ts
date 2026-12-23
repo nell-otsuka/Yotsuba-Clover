@@ -56,12 +56,41 @@ async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentT
   if (!res.ok) throw new Error(`Could not download image (${res.status})`);
   const contentType = normalizeArtworkContentType(res.headers.get('content-type') || '');
   if (!contentType) throw new Error('Remote artwork is not a PNG, JPEG, or WebP image');
-  const buffer = Buffer.from(await res.arrayBuffer());
-  if (buffer.length === 0) throw new Error('Remote artwork file is empty');
-  if (buffer.length > MAX_REMOTE_IMAGE_BYTES) {
-    throw new Error('Remote artwork exceeds maximum allowed size');
+
+  const contentLengthHeader = res.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > MAX_REMOTE_IMAGE_BYTES) {
+      void res.body?.cancel().catch(() => {});
+      throw new Error('Remote artwork exceeds maximum allowed size');
+    }
   }
-  return { buffer, contentType };
+
+  if (!res.body) {
+    throw new Error('Remote artwork file is empty');
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > MAX_REMOTE_IMAGE_BYTES) {
+        void reader.cancel().catch(() => {});
+        throw new Error('Remote artwork exceeds maximum allowed size');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (total === 0) throw new Error('Remote artwork file is empty');
+  return { buffer: Buffer.concat(chunks, total), contentType };
 }
 
 function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: string } | null {
@@ -144,7 +173,7 @@ function mapJellyfinItem(
         character: p.Role || '',
         profile:
           p.Id && p.PrimaryImageTag
-            ? `/api/library/image/${encodeURIComponent(p.Id)}/Primary?w=200`
+            ? `/api/library/image/${encodeURIComponent(p.Id)}/Primary?w=200&tag=${encodeURIComponent(p.PrimaryImageTag)}`
             : null,
       }))
   );
@@ -280,14 +309,15 @@ export function createLibraryRoutes({
         maxWidth
       );
       if (!upstream.ok) {
-        res.status(404).end();
+        void upstream.body?.cancel().catch(() => {});
+        res.status(upstream.status >= 500 ? 502 : 404).end();
         return;
       }
       res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(Buffer.from(await upstream.arrayBuffer()));
     } catch {
-      res.status(404).end();
+      res.status(502).end();
     }
   });
 
@@ -317,12 +347,18 @@ export function createLibraryRoutes({
       for (const view of views) {
         const mapped = classifyView(view);
         if (!mapped) continue;
+        const isMovieView =
+          view.CollectionType === 'movies' ||
+          mapped.defaultFormat === 'movie' ||
+          mapped.defaultFormat === 'anime-movie';
         const [jfItems, seriesBytes] = await Promise.all([
           jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.Id),
-          jellyfin
-            .getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id)
-            .then(sumSeriesBytes)
-            .catch(() => new Map<string, number>()),
+          isMovieView
+            ? Promise.resolve(new Map<string, number>())
+            : jellyfin
+                .getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id)
+                .then(sumSeriesBytes)
+                .catch(() => new Map<string, number>()),
         ]);
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
@@ -665,105 +701,6 @@ export function createLibraryRoutes({
       res.json({ images, providers });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load remote artwork';
-      res.status(502).json({ error: message });
-    }
-  });
-
-  // Admin: apply a remote artwork URL or uploaded custom image (Cover or Background)
-  router.post('/:jellyfinId/images', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const jellyfinId = String(req.params.jellyfinId);
-    const { type, imageUrl, providerName, dataUrl } = (req.body || {}) as {
-      type?: string;
-      imageUrl?: string;
-      providerName?: string;
-      dataUrl?: string;
-    };
-    const imageType = type === 'Backdrop' ? 'Backdrop' : type === 'Primary' ? 'Primary' : null;
-    if (!imageType) {
-      res.status(400).json({ error: 'Image type must be Primary or Backdrop' });
-      return;
-    }
-
-    try {
-      if (typeof dataUrl === 'string' && dataUrl.length > 0) {
-        const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
-        if (!match) {
-          res.status(400).json({ error: 'Expected a PNG, JPEG, or WebP image' });
-          return;
-        }
-        const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
-        await jellyfin.uploadItemImage(
-          session.jellyfinToken,
-          jellyfinId,
-          imageType,
-          match[2],
-          contentType
-        );
-      } else if (
-        typeof imageUrl === 'string' &&
-        /^https?:\/\//i.test(imageUrl) &&
-        typeof providerName === 'string' &&
-        providerName.trim()
-      ) {
-        await jellyfin.downloadRemoteImage(
-          session.jellyfinToken,
-          jellyfinId,
-          imageType,
-          providerName.trim(),
-          imageUrl
-        );
-      } else {
-        res.status(400).json({ error: 'Provide either a remote artwork URL or an uploaded image' });
-        return;
-      }
-
-      const fresh = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
-      const tmdbId = Number(fresh.ProviderIds?.Tmdb || 0);
-      const mediaType: ArtworkMediaType = fresh.Type === 'Movie' ? 'movie' : 'tv';
-      let customUrls: { poster?: string; backdrop?: string; artworkBytes: number } = {
-        artworkBytes: 0,
-      };
-      if (artwork && tmdbId > 0) {
-        try {
-          const parsed =
-            typeof dataUrl === 'string' && dataUrl.length > 0
-              ? parseDataUrlImage(dataUrl)
-              : typeof imageUrl === 'string' && /^https?:\/\//i.test(imageUrl)
-                ? await fetchImageBuffer(imageUrl)
-                : null;
-          if (parsed) {
-            const savedEntry = artwork.saveBuffer(
-              mediaType,
-              tmdbId,
-              imageType,
-              parsed.buffer,
-              parsed.contentType
-            );
-            customUrls = artwork.getUrls(mediaType, tmdbId);
-            const savedSlot = imageType === 'Backdrop' ? savedEntry.backdrop : savedEntry.primary;
-            if (savedSlot) {
-              syncedToJellyfin.add(`${fresh.Id}:${imageType}:${savedSlot.updatedAt}`);
-            }
-          }
-        } catch {
-          // Best-effort local persistence when using legacy route
-        }
-      }
-
-      const primaryTag = fresh.ImageTags?.Primary;
-      const backdropTag = fresh.BackdropImageTags?.[0];
-      const jfPoster = primaryTag
-        ? `/api/library/image/${encodeURIComponent(fresh.Id)}/Primary?w=500&tag=${encodeURIComponent(primaryTag)}`
-        : '';
-      const jfBackdrop = backdropTag
-        ? `/api/library/image/${encodeURIComponent(fresh.Id)}/Backdrop?w=1280&tag=${encodeURIComponent(backdropTag)}`
-        : jfPoster;
-      const poster = customUrls.poster || jfPoster;
-      const backdrop = customUrls.backdrop || jfBackdrop || poster;
-      res.json({ poster, backdrop, artworkBytes: customUrls.artworkBytes });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update artwork';
       res.status(502).json({ error: message });
     }
   });

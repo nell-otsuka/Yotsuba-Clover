@@ -21,6 +21,7 @@ import { DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
 import { CatalogStore } from '../store/catalogStore.js';
@@ -140,12 +141,13 @@ describe('role permissions', () => {
     } as unknown as SystemService;
     const vpn = { switchNode: mutation } as unknown as VpnService;
 
+    const keyLoader = { getKeys: () => ({ jellyfin: 'server-jf-key' }) } as unknown as ServiceKeyLoader;
     const guards = createAuthMiddleware(sessions, profiles);
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
     app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles }));
-    app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, ...guards }));
+    app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, keyLoader, ...guards }));
     app.use('/api/discover', createDiscoverRoutes({ seerr, ...guards }));
     app.use(
       '/api/downloads',
@@ -281,11 +283,15 @@ describe('role permissions', () => {
     });
   });
 
-  it('falls back to public users when Jellyfin refuses a Moderator the full list', async () => {
-    listUsers.mockRejectedValue(new Error('Failed to list users (403)'));
+  it('falls back to the server Jellyfin API key when Jellyfin refuses a Moderator the full list', async () => {
+    listUsers
+      .mockRejectedValueOnce(new Error('Failed to list users (403)'))
+      .mockResolvedValueOnce(Object.values(users));
     const res = await call('mod', 'GET', '/api/users');
+    expect(res.status).toBe(200);
     const { users: list } = (await res.json()) as { users: { id: string }[] };
-    expect(list.map((u) => u.id)).toEqual(['admin']);
+    expect(list.map((u) => u.id)).toEqual(['admin', 'mod', 'watcher']);
+    expect(listUsers).toHaveBeenNthCalledWith(2, 'server-jf-key');
   });
 
   it('applies role changes to live sessions immediately', async () => {
@@ -329,16 +335,69 @@ describe('role permissions', () => {
     expect(mutation).not.toHaveBeenCalled();
   });
 
-  it('removes the saved profile together with the account', async () => {
+  it('removes the saved profile and revokes sessions together with the account', async () => {
+    const victimSid = sessions.create({
+      userId: 'abc123',
+      username: 'Victim',
+      isAdmin: false,
+      jellyfinToken: 'tok-victim',
+    }).sessionId;
     profiles.setRole('abc123', 'moderator');
     expect((await call('admin', 'DELETE', '/api/users/ABC-123')).status).toBe(200);
     expect(mutation).toHaveBeenCalledWith('tok-admin', 'abc123');
     expect(profiles.getRole('abc123', false)).toBe('member');
+    expect(sessions.get(victimSid)).toBeNull();
   });
 
-  it('does not let a profile update set the role', async () => {
-    await call('watcher', 'PATCH', '/api/users/me/profile', { role: 'moderator' });
+  it('revokes user sessions when an admin resets their password', async () => {
+    const watcherSid = cookies.watcher;
+    expect(
+      (await call('admin', 'POST', '/api/users/WATCHER/reset-password', { newPassword: 'newpassword' }))
+        .status
+    ).toBe(200);
+    expect(sessions.get(watcherSid)).toBeNull();
+  });
+
+  it('validates profile preferences strictly and ignores AniList connection fields', async () => {
+    await call('watcher', 'PATCH', '/api/users/me/profile', {
+      role: 'moderator',
+      accent: 'neon-invalid',
+      defaultPlayer: 'vlc',
+      preferredSubs: 'all',
+      subtitleSize: 'giant',
+      chatColor: 'red',
+      displayName: 'x'.repeat(100),
+      syncplayServer: 's'.repeat(300),
+      autoPlay: 'yes',
+      anilistThresholdPct: 150,
+      anilistConnected: true,
+      anilistUsername: 'spoofed',
+    });
+    const prefs = profiles.getPrefs('watcher');
     expect(profiles.getRole('watcher', false)).toBe('member');
+    expect(prefs.accent).toBe('white');
+    expect(prefs.defaultPlayer).toBe('web');
+    expect(prefs.preferredSubs).toBe('always-en');
+    expect(prefs.subtitleSize).toBe('normal');
+    expect(prefs.chatColor).toBe('#e4e4e7');
+    expect(prefs.displayName).toBeUndefined();
+    expect(prefs.syncplayServer).toBe('');
+    expect(prefs.autoPlay).toBe(true);
+    expect(prefs.anilistThresholdPct).toBe(85);
+    expect(prefs.anilistConnected).toBe(false);
+    expect(prefs.anilistUsername).toBeUndefined();
+
+    await call('watcher', 'PATCH', '/api/users/me/profile', {
+      displayName: 'Mika',
+      accent: 'sakura',
+      chatColor: '#AABBCC',
+      anilistThresholdPct: 90,
+    });
+    const valid = profiles.getPrefs('watcher');
+    expect(valid.displayName).toBe('Mika');
+    expect(valid.accent).toBe('sakura');
+    expect(valid.chatColor).toBe('#aabbcc');
+    expect(valid.anilistThresholdPct).toBe(90);
   });
 
   it('syncs the session with Jellyfin when admin is removed outside the app', async () => {
