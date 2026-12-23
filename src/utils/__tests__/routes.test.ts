@@ -147,6 +147,22 @@ describe('parseRoute & formatRoute', () => {
     expect(formatRoute(watchEp.route)).toBe('/watch/jf-series1?s=2&e=5');
   });
 
+  it('canonicalizes trailing slashes', () => {
+    const anime = parseRoute('/anime/');
+    expect(anime.canonical).toBe(false);
+    expect(anime.route).toEqual({
+      kind: 'collection',
+      category: 'anime',
+      query: DEFAULT_COLLECTION_QUERY,
+    });
+    expect(formatRoute(anime.route)).toBe('/anime');
+
+    const title = parseRoute('/title/123/');
+    expect(title.canonical).toBe(false);
+    expect(title.route).toEqual({ kind: 'title', itemId: '123' });
+    expect(formatRoute(title.route)).toBe('/title/123');
+  });
+
   it('routes unknown paths and malformed encoding to the anime page', () => {
     expect(parseRoute('/does-not-exist')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
     expect(parseRoute('/anime/extra')).toEqual({ route: DEFAULT_ROUTE, canonical: false });

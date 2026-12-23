@@ -78,6 +78,16 @@ describe('season utilities', () => {
     expect(atEndOfS2.next).toBeNull();
   });
 
+  it('sorts downloaded episodes by season and number before finding adjacent ones', () => {
+    const unsorted = [mockEpisodes[2], mockEpisodes[0], mockEpisodes[1]];
+    const atStartOfS2 = getAdjacentDownloadedEpisodes(unsorted, 2, 1);
+    expect(atStartOfS2.prev?.title).toBe('S1E2');
+    expect(atStartOfS2.next).toBeNull();
+    const atStartOfS1 = getAdjacentDownloadedEpisodes(unsorted, 1, 1);
+    expect(atStartOfS1.prev).toBeNull();
+    expect(atStartOfS1.next?.title).toBe('S1E2');
+  });
+
   it('keeps Season 0 Specials separate from Season 1', () => {
     const withSpecials: EpisodeItem[] = [
       { season: 0, number: 1, title: 'OVA', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },

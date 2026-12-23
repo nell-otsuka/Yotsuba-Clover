@@ -1,6 +1,7 @@
 import { ArrowUpRight, Calendar } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem, ScheduleEvent } from '../../types';
+import { findScheduleMediaItem } from '../../utils/schedule';
 
 interface ComingSoonCardProps {
   events: ScheduleEvent[];
@@ -33,7 +34,7 @@ export function ComingSoonCard({
       </div>
       <div className="flex flex-col gap-2">
         {events.map((ev) => {
-          const target = allItems.find((m) => m.id === ev.mediaId);
+          const target = findScheduleMediaItem(allItems, ev.mediaId);
           return (
             <button
               key={ev.id}

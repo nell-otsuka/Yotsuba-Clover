@@ -23,7 +23,7 @@ export function deleteSeasonRequest(
   season: number,
   onConfirm: () => void
 ): ConfirmRequest {
-  const episodes = (item.episodes ?? []).filter((e) => (e.season || 1) === season && e.downloaded);
+  const episodes = (item.episodes ?? []).filter((e) => (e.season ?? 1) === season && e.downloaded);
   const sizeGB = episodes.reduce((sum, e) => sum + (e.sizeGB ?? 0), 0);
   const count = episodes.length === 1 ? '1 episode' : `${episodes.length} episodes`;
   return {

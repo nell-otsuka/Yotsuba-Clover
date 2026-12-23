@@ -45,6 +45,12 @@ describe('describeMissingSpace', () => {
 describe('formatUploadDate', () => {
   it('shows the exact date', () => {
     expect(formatUploadDate('2026-12-01T12:00:00.000Z')).toBe('Dec 1, 2026');
+    expect(formatUploadDate('2026-12-01')).toBe('Dec 1, 2026');
+  });
+
+  it('returns an empty string for invalid upload dates', () => {
+    expect(formatUploadDate('invalid')).toBe('');
+    expect(formatUploadDate('')).toBe('');
   });
 });
 

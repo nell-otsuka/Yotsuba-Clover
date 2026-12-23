@@ -7,6 +7,7 @@ import {
   formatReleaseDate,
   formatResumeCta,
   formatTime,
+  localTodayIso,
 } from '../format';
 import { MediaItem } from '../../types';
 
@@ -21,6 +22,18 @@ describe('formatAirDate', () => {
     const movie = { source: 'radarr', airDate: '2026-12-10T00:00:00Z' };
     expect(formatAirDate(movie, 'America/New_York')).toBe('Dec 10');
   });
+
+  it('returns an empty string for invalid air dates', () => {
+    expect(formatAirDate({ source: 'sonarr', airDate: 'not-a-date' }, 'UTC')).toBe('');
+    expect(formatAirDate({ source: 'radarr', airDate: '' }, 'UTC')).toBe('');
+  });
+});
+
+describe('localTodayIso', () => {
+  it('formats the local calendar day with zero padding', () => {
+    expect(localTodayIso(new Date(2026, 0, 5, 23, 59, 0))).toBe('2026-01-05');
+    expect(localTodayIso(new Date(2026, 11, 23, 0, 1, 0))).toBe('2026-12-23');
+  });
 });
 
 describe('format utilities', () => {
@@ -29,6 +42,8 @@ describe('format utilities', () => {
     expect(formatTime(674)).toBe('11:14');
     expect(formatTime(3661)).toBe('1:01:01');
     expect(formatTime(-5)).toBe('00:00');
+    expect(formatTime(Number.NaN)).toBe('00:00');
+    expect(formatTime(Number.POSITIVE_INFINITY)).toBe('00:00');
   });
 
   it('formats single-season and multi-season episode badges', () => {
