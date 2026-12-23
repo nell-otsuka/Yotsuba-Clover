@@ -43,6 +43,24 @@ describe('readMpv', () => {
   it('does not take the end of the video for a pause', () => {
     expect(readMpv(playing, state(100.2, true, { ended: true }), 250).paused).toBeUndefined();
   });
+
+  it('tracks playback speed when checking for viewer seeks', () => {
+    const fast: MpvExpected = { ...playing, speed: 2 };
+    const read = readMpv(fast, state(104, false, { speed: 2 }), 2000);
+    expect(read.soughtTo).toBeUndefined();
+    expect(read.expected.speed).toBe(2);
+
+    const slowed = readMpv(fast, state(102, false, { speed: 1 }), 2000);
+    expect(slowed.soughtTo).toBeUndefined();
+    expect(slowed.expected.speed).toBe(1);
+  });
+
+  it('falls back to expected speed when state omits speed', () => {
+    const fast: MpvExpected = { ...playing, speed: 1.5 };
+    const read = readMpv(fast, state(103), 2000);
+    expect(read.soughtTo).toBeUndefined();
+    expect(read.expected.speed).toBe(1.5);
+  });
 });
 
 describe('resolveMpvStartSec', () => {
@@ -62,11 +80,14 @@ describe('resolveMpvStartSec', () => {
 describe('isLegacyMpvError', () => {
   it('recognizes missing command errors from older desktop binaries', () => {
     expect(isLegacyMpvError('Command mpv_open not found')).toBe(true);
+    expect(isLegacyMpvError('Command "mpv_open" not found')).toBe(true);
     expect(isLegacyMpvError('unknown command: mpv_open')).toBe(true);
   });
 
   it('does not swallow runtime MPV launch failures as legacy errors', () => {
     expect(isLegacyMpvError('Could not connect to MPV')).toBe(false);
     expect(isLegacyMpvError('MPV is not set up')).toBe(false);
+    expect(isLegacyMpvError('sh: mpv: command not found')).toBe(false);
+    expect(isLegacyMpvError('unknown command: seek')).toBe(false);
   });
 });

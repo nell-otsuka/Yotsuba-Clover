@@ -76,8 +76,21 @@ export function useExternalPlayers(
         : 0;
 
     try {
-      const { streamPath } = await playbackApi.getNativeSource(playableId);
-      await launchExternalPlayer({ streamPath, title, startSec });
+      const info = await playbackApi.getInfo(playableId).catch(() => null);
+      const resolvedStartSec =
+        startSecOverride !== undefined
+          ? Math.max(0, Math.floor(startSecOverride))
+          : info && info.resumeSec > 0
+            ? Math.floor(info.resumeSec)
+            : startSec;
+      const { streamPath } = await playbackApi.getNativeSource(playableId, info?.mediaSourceId);
+      await launchExternalPlayer({
+        streamPath,
+        title,
+        startSec: resolvedStartSec,
+        isAnime: item.category === 'anime',
+        subtitlesOff: currentUser.preferredSubs === 'off',
+      });
       notify('Opened in MPV', title, 'success');
     } catch (err) {
       notify('Could not open MPV', errorText(err), 'warning');

@@ -9,6 +9,7 @@ export const SETTLE_MS = 600;
 export interface MpvExpected {
   position: number;
   paused: boolean;
+  speed?: number;
   /** When `position` was true, in milliseconds. */
   at: number;
   /** Until then MPV may still be catching up with our own command. */
@@ -24,13 +25,18 @@ export function readMpv(
   // Nothing moves while loading, and a jump only shows once it is done
   if (state.loading) return { expected: { ...expected, at: now } };
   if (now < expected.settleUntil) return { expected };
-  const next = {
+  const speed =
+    typeof state.speed === 'number' && Number.isFinite(state.speed) && state.speed > 0
+      ? state.speed
+      : (expected.speed ?? 1);
+  const next: MpvExpected = {
     ...expected,
     position: state.position,
     paused: state.paused,
+    speed,
     at: now,
   };
-  const moved = expected.paused ? 0 : (now - expected.at) / 1000;
+  const moved = expected.paused ? 0 : ((now - expected.at) / 1000) * (expected.speed ?? 1);
   return {
     expected: next,
     // Reaching the end pauses MPV by itself
@@ -53,5 +59,7 @@ export function resolveMpvStartSec(
 
 /** True when the desktop binary predates the IPC screen commands (`<= v0.4.0`). */
 export function isLegacyMpvError(message: string): boolean {
-  return /mpv_open.*not found|command.*not found|unknown command/i.test(message);
+  return /\bmpv_open\b.*not found|unknown command[:\s]+['"`]?mpv_open\b|command\s+['"`]?mpv_open['"`]?\s+not found/i.test(
+    message
+  );
 }
