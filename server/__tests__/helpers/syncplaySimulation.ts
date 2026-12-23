@@ -1,4 +1,3 @@
-import { ChatNames } from '../../services/chatNames.js';
 import { PartyBoard } from '../../services/syncplay/partyBoard.js';
 import { PingService } from '../../services/syncplay/pingService.js';
 import { SyncSession } from '../../services/syncplay/syncSession.js';
@@ -322,7 +321,6 @@ export class Simulation {
   readonly clock = new Clock();
   readonly players: SimPlayer[] = [];
   private readonly room = new ServerRoom('Watch Party', this.clock);
-  private readonly names = new ChatNames();
   private readonly board = new PartyBoard();
   private nextReportAt = 0;
   private nextPingAt = 0;
@@ -396,11 +394,19 @@ export class Simulation {
       {
         toServer: (message) => toServerSide(() => serverReceive(message)),
         toBrowser: (message) => player.fromServer(message),
-        joinParty: (member) => this.board.join({ name: this.room.name, server: 's:1' }, member),
+        joinParty: (member) =>
+          this.board.join(
+            { name: this.room.name, server: 's:1' },
+            {
+              ...member,
+              identity: () => ({
+                avatarUrl: `/api/users/avatar/${encodeURIComponent(name)}`,
+                inApp: true,
+              }),
+            },
+          ),
       },
       this.clock.now,
-      this.names,
-      name,
     );
     player.session = session;
     toServerSide(() => serverReceive(session.hello()));

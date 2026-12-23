@@ -129,4 +129,40 @@ describe('SyncClient', () => {
     client.startRoom();
     expect(client.localState()).toEqual({ position: 321, paused: true });
   });
+
+  it('does not apply slowdown right after rewinding with stale pre-rewind diff', () => {
+    const { client, advance } = playingAt100();
+    advance(1);
+    client.updatePlayer(106, false);
+    const commands = client.updateGlobalState(101, false, false, 'other', 0);
+    expect(commands).toEqual([{ kind: 'seek', position: 101 }]);
+    expect(client.getPlayerRate()).toBe(1);
+  });
+
+  it('resets 0.95x slowdown back to 1 on pause and on seek', () => {
+    const pauseCase = playingAt100();
+    pauseCase.advance(1);
+    pauseCase.client.updatePlayer(103, false);
+    expect(pauseCase.client.updateGlobalState(101, false, false, 'other', 0)).toEqual([
+      { kind: 'rate', rate: SYNC_RULES.slowdownRate },
+    ]);
+    expect(pauseCase.client.updateGlobalState(101.9, true, false, 'other', 0)).toEqual([
+      { kind: 'seek', position: 101.9 },
+      { kind: 'rate', rate: 1 },
+      { kind: 'paused', paused: true },
+    ]);
+    expect(pauseCase.client.getPlayerRate()).toBe(1);
+
+    const seekCase = playingAt100();
+    seekCase.advance(1);
+    seekCase.client.updatePlayer(103, false);
+    expect(seekCase.client.updateGlobalState(101, false, false, 'other', 0)).toEqual([
+      { kind: 'rate', rate: SYNC_RULES.slowdownRate },
+    ]);
+    expect(seekCase.client.updateGlobalState(500, false, true, 'other', 0)).toEqual([
+      { kind: 'seek', position: 500 },
+      { kind: 'rate', rate: 1 },
+    ]);
+    expect(seekCase.client.getPlayerRate()).toBe(1);
+  });
 });

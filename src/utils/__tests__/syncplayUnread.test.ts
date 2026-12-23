@@ -50,4 +50,17 @@ describe('syncplayUnread', () => {
     expect(advanceLastSeenMessageId(5, 8)).toBe(8);
     expect(advanceLastSeenMessageId(5, null)).toBe(5);
   });
+
+  it('matches server-assigned usernames and handles monotonic IDs aged out of buffer', () => {
+    const renamedMsgs: SyncMessage[] = [
+      { id: 10, sender: 'Nelly_2', text: 'my renamed message', at: 0 },
+      { id: 11, sender: 'Nelly', text: 'someone else with original name', at: 0 },
+      { id: 12, sender: 'Alice', text: 'newer message', at: 0 },
+    ];
+    expect(getLatestIncomingMessageId(renamedMsgs, 'Nelly_2')).toBe(12);
+    expect(getFirstUnreadIncomingMessageId(renamedMsgs, 'Nelly_2', null)).toBe(11);
+    expect(getFirstUnreadIncomingMessageId(renamedMsgs, 'Nelly_2', 5)).toBe(11);
+    expect(getFirstUnreadIncomingMessageId(renamedMsgs, 'Nelly_2', 11)).toBe(12);
+    expect(getFirstUnreadIncomingMessageId(renamedMsgs, 'Nelly_2', 12)).toBeNull();
+  });
 });
