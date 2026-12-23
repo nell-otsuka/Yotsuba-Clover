@@ -93,6 +93,7 @@ export class BazarrClient {
     arrId: number,
     episodeIds: number[]
   ): Promise<boolean> {
+    if (source === 'sonarr' && episodeIds.length === 0) return false;
     const path = source === 'sonarr' ? 'episodes?seriesid%5B%5D=' : 'movies?radarrid%5B%5D=';
     const { data } = await this.request<{ data: BazarrVideo[] }>(`${path}${arrId}`);
     const videos =

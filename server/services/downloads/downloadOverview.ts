@@ -192,7 +192,10 @@ export class DownloadOverviewReader {
       release: first?.release,
       releaseCount: record.parts.length,
       sizeGB: totalBytes > 0 ? toGB(totalBytes) : undefined,
-      progressPct: isActive && live.length > 0 ? Math.floor((doneBytes / totalBytes) * 100) : undefined,
+      progressPct:
+        isActive && live.length > 0 && totalBytes > 0
+          ? Math.floor((doneBytes / totalBytes) * 100)
+          : undefined,
       ...(isActive ? measure(live) : {}),
       episodes:
         files.length > 0
@@ -225,7 +228,10 @@ export class DownloadOverviewReader {
       const key = `${hash ?? entry.id}-${entry.seasonNumber ?? ''}`;
       groups.set(key, [...(groups.get(key) ?? []), entry]);
     }
-    const downloading = [...groups].map(([key, entries]) => this.describeQueued(source, key, entries));
+    const downloading = [...groups].flatMap(([key, entries]) => {
+      const view = this.describeQueued(source, key, entries);
+      return view ? [view] : [];
+    });
     const searching = await Promise.all(
       commands
         .filter((c) => c.status === 'started' && /^(?:Season|Movies|Episode)Search$/.test(c.name))
@@ -234,17 +240,22 @@ export class DownloadOverviewReader {
     return [...downloading, ...searching.flatMap((view) => view ?? [])];
   }
 
-  private describeQueued(source: ArrSource, key: string, entries: QueueRecord[]): DownloadView {
+  private describeQueued(source: ArrSource, key: string, entries: QueueRecord[]): DownloadView | null {
     const [entry] = entries;
+    const media = entry.series ?? entry.movie;
+    if (!media?.tmdbId || media.tmdbId <= 0) return null;
     const hash = entry.downloadId?.toLowerCase();
     const torrent = this.manager.getTorrents().find((t) => t.hash.toLowerCase() === hash);
     const state = entry.trackedDownloadState ?? '';
     const isBlocked = state === 'importBlocked' || state === 'importFailed' || state === 'failed';
-    const hasData = torrent ? torrent.dlspeed > 0 || torrent.progress > 0 : true;
+    const arrHasData = entries.some(
+      (e) => e.size !== undefined && e.size > 0 && e.sizeleft !== undefined && e.sizeleft < e.size
+    );
+    const hasData = torrent ? torrent.dlspeed > 0 || torrent.progress > 0 : arrHasData;
     const sizeBytes = torrent?.size || entry.size;
     const name = entry.title ?? '';
     return {
-      ...describeMedia(source, entry.series ?? entry.movie),
+      ...describeMedia(source, media),
       id: `${source}-${key}`,
       startedBy: source,
       season: entry.seasonNumber ?? null,
@@ -267,7 +278,7 @@ export class DownloadOverviewReader {
       sizeGB: sizeBytes ? toGB(sizeBytes) : undefined,
       progressPct: torrent
         ? Math.floor(torrent.progress * 100)
-        : entry.size
+        : entry.size && entry.size > 0
           ? Math.floor((1 - (entry.sizeleft ?? 0) / entry.size) * 100)
           : undefined,
       ...(torrent ? measure([{ torrent }]) : {}),
@@ -282,24 +293,26 @@ export class DownloadOverviewReader {
     source: ArrSource,
     { id, body, queued }: CommandRecord
   ): Promise<DownloadView | null> {
+    const fetchOptional = async <T>(path: string): Promise<T | undefined> => {
+      try {
+        return await this.titles.request<T>(source, path);
+      } catch (err) {
+        if (err instanceof Error && /\(404\)/.test(err.message)) return undefined;
+        throw err;
+      }
+    };
     const arrId = source === 'sonarr' ? body?.seriesId : body?.movieIds?.[0];
-    const [episode] = body?.episodeIds?.length
-      ? [
-          await this.titles.request<{ seasonNumber: number; episodeNumber: number; series: ArrMedia }>(
-            source,
-            `episode/${body.episodeIds[0]}`
-          ),
-        ]
-      : [];
+    const episode = body?.episodeIds?.length
+      ? await fetchOptional<{ seasonNumber: number; episodeNumber: number; series?: ArrMedia }>(
+          `episode/${body.episodeIds[0]}`
+        )
+      : undefined;
     const media =
       episode?.series ??
       (arrId
-        ? await this.titles.request<ArrMedia>(
-            source,
-            `${source === 'sonarr' ? 'series' : 'movie'}/${arrId}`
-          )
+        ? await fetchOptional<ArrMedia>(`${source === 'sonarr' ? 'series' : 'movie'}/${arrId}`)
         : undefined);
-    if (!media) return null;
+    if (!media?.tmdbId || media.tmdbId <= 0) return null;
     return {
       ...describeMedia(source, media),
       id: `${source}-search-${id}`,

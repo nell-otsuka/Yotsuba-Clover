@@ -25,21 +25,27 @@ function setup(keys = { jellyfin: 'j', sonarr: 's', radarr: 'r' }) {
 }
 
 describe('ImportWatcher', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
-  it('refreshes once for imports that finished before the start, then only for new ones', async () => {
+  it('seeds baseline on startup without refreshing, then refreshes only for newer imports', async () => {
     const { imports, refreshLibrary, watcher } = setup();
     imports.sonarr = '2026-01-01T10:00:00Z';
     await watcher.check();
     await watcher.check();
-    expect(refreshLibrary).toHaveBeenCalledTimes(1);
+    expect(refreshLibrary).not.toHaveBeenCalled();
 
+    // Radarr was seeded at 0 (empty history), so its first import triggers a refresh
     imports.radarr = '2026-01-01T09:00:00Z';
     await watcher.check();
+    expect(refreshLibrary).toHaveBeenCalledTimes(1);
+
     imports.sonarr = '2026-01-01T10:00:05Z';
     await watcher.check();
     await watcher.check();
-    expect(refreshLibrary).toHaveBeenCalledTimes(3);
+    expect(refreshLibrary).toHaveBeenCalledTimes(2);
   });
 
   it('does nothing without imports, or when older ones are removed from the history', async () => {
@@ -54,22 +60,44 @@ describe('ImportWatcher', () => {
     expect(refreshLibrary).toHaveBeenCalledTimes(1);
   });
 
-  it('tries again when the refresh fails', async () => {
+  it('tries again and logs when the refresh fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { imports, refreshLibrary, watcher } = setup();
     imports.sonarr = '2026-01-01T10:00:00Z';
+    await watcher.check();
+
+    imports.sonarr = '2026-01-01T10:00:05Z';
     refreshLibrary.mockRejectedValueOnce(new Error('down'));
     await watcher.check();
+    expect(warn).toHaveBeenCalled();
     await watcher.check();
     await watcher.check();
     expect(refreshLibrary).toHaveBeenCalledTimes(2);
   });
 
   it('still follows one service when the other is out of reach', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { imports, refreshLibrary, watcher } = setup();
     imports.sonarr = new Error('down');
     imports.radarr = '2026-01-01T10:00:00Z';
     await watcher.check();
+    expect(refreshLibrary).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+
+    imports.radarr = '2026-01-01T10:00:05Z';
+    await watcher.check();
     expect(refreshLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not duplicate a refresh already performed by DownloadManager', async () => {
+    const { imports, refreshLibrary, watcher } = setup();
+    imports.sonarr = '2026-01-01T10:00:00Z';
+    await watcher.check();
+
+    imports.sonarr = '2026-01-01T10:05:00Z';
+    await watcher.acknowledge();
+    await watcher.check();
+    expect(refreshLibrary).not.toHaveBeenCalled();
   });
 
   it('skips services without an API key', async () => {

@@ -96,3 +96,13 @@ describe('BazarrClient.replaceEnglish', () => {
     ).rejects.toThrow('There is no downloaded English subtitle');
   });
 });
+
+describe('BazarrClient.hasEnglishSubtitles', () => {
+  it('returns false for empty Sonarr episodeIds instead of vacuously returning true', async () => {
+    const calls = answer({ episodes: { data: [] } });
+    expect(await new BazarrClient('http://bazarr', keys).hasEnglishSubtitles('sonarr', 10, [])).toBe(
+      false
+    );
+    expect(calls).toHaveLength(0);
+  });
+});

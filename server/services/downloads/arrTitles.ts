@@ -3,7 +3,7 @@ import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
 import { SeerrClient } from '../seerrClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
 import { KnownTitle, normalizeTitle } from './releaseName.js';
-import { findAnimeNames, startedTogether } from './titleNames.js';
+import { AnimeName, findAnimeNames, startedTogether } from './titleNames.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
@@ -187,16 +187,23 @@ export class ArrTitles {
   ): Promise<KnownTitle[]> {
     const original = await this.seerr.getOriginalTitle(target.tmdbId).catch(() => null);
     const general = [...names.filter((n) => n.season === null).map((n) => n.title), original ?? ''];
-    const entries = await findAnimeNames(original || target.title).catch(() => []);
+    const entries = await findAnimeNames(original || target.title).catch(() => [] as AnimeName[]);
     const found: KnownTitle[] = [];
-    for (const { titles, startDate } of entries) {
+    const seasonEntries: AnimeName[] = [];
+    for (const entry of entries) {
+      if (sharesTitle(entry.titles, general)) {
+        general.push(...entry.titles);
+        found.push(...entry.titles.map((title) => ({ title, season: null })));
+      } else {
+        seasonEntries.push(entry);
+      }
+    }
+    for (const { titles, startDate } of seasonEntries) {
       const started = episodes.find(
         (e) => e.episodeNumber === 1 && e.seasonNumber > 0 && startedTogether(e.airDate, startDate)
       );
-      const isGeneral = sharesTitle(titles, general);
-      if (!isGeneral && !started) continue;
-      const season = isGeneral ? null : started!.seasonNumber;
-      found.push(...titles.map((title) => ({ title, season })));
+      if (!started || !sharesTitleFamily(titles, general)) continue;
+      found.push(...titles.map((title) => ({ title, season: started.seasonNumber })));
     }
     return found;
   }
@@ -368,6 +375,18 @@ function samePath(a: string, b?: string): boolean {
 function sharesTitle(a: string[], b: (string | undefined)[]): boolean {
   const known = new Set(b.filter(Boolean).map((t) => normalizeTitle(t!)));
   return a.some((t) => known.has(normalizeTitle(t)));
+}
+
+const MIN_FAMILY_TITLE_LEN = 4;
+
+/** Checks whether a season-level entry shares a recognizable title stem with known series titles. */
+function sharesTitleFamily(a: string[], b: (string | undefined)[]): boolean {
+  const known = b
+    .filter(Boolean)
+    .map((t) => normalizeTitle(t!))
+    .filter((t) => t.length >= MIN_FAMILY_TITLE_LEN);
+  const candidates = a.map(normalizeTitle).filter((t) => t.length >= MIN_FAMILY_TITLE_LEN);
+  return candidates.some((c) => known.some((k) => c.includes(k) || k.includes(c)));
 }
 
 /** A title that also stands for one season is kept for the season only. */

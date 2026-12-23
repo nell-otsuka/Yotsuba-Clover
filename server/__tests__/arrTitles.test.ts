@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
+import { clearAnimeNameCache, findAnimeNames } from '../services/downloads/titleNames.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 
@@ -8,6 +9,7 @@ describe('ArrTitles', () => {
     vi.useRealTimers();
   });
   afterEach(() => {
+    clearAnimeNameCache();
     vi.unstubAllGlobals();
   });
 
@@ -206,5 +208,61 @@ describe('ArrTitles', () => {
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toMatch(/does not know any episodes/);
     expect(deleted.some((u) => u.includes('/api/v3/series/99?deleteFiles=false'))).toBe(true);
+  });
+
+  it('caches AniList lookups and rejects unrelated anime airing within +/-3 days as season aliases', async () => {
+    let anilistCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === 'https://graphql.anilist.co') {
+          anilistCalls++;
+          return Response.json({
+            data: {
+              Page: {
+                media: [
+                  {
+                    title: { romaji: 'Bakemonogatari', english: 'Bakemonogatari', native: '化物語' },
+                    startDate: { year: 2009, month: 7, day: 3 },
+                  },
+                  {
+                    title: { romaji: 'Nisemonogatari', english: 'Nisemonogatari', native: '偽物語' },
+                    startDate: { year: 2012, month: 1, day: 8 },
+                  },
+                  {
+                    title: { romaji: 'Completely Unrelated Show', english: 'Unrelated', native: '別作品' },
+                    startDate: { year: 2012, month: 1, day: 9 },
+                  },
+                ],
+              },
+            },
+          });
+        }
+        if (url.endsWith('/api/v3/series')) {
+          return Response.json([
+            { id: 42, tmdbId: 46195, title: 'Monogatari', year: 2009, seasons: [], alternateTitles: [] },
+          ]);
+        }
+        if (url.includes('episode?seriesId=42')) {
+          return Response.json([
+            { id: 1, seasonNumber: 1, episodeNumber: 1, airDate: '2009-07-03', hasFile: false, episodeFileId: 0 },
+            { id: 2, seasonNumber: 2, episodeNumber: 1, airDate: '2012-01-08', hasFile: false, episodeFileId: 0 },
+          ]);
+        }
+        return Response.json([]);
+      })
+    );
+
+    const titles = makeTitles({
+      getOriginalTitle: vi.fn(async () => '化物語'),
+    });
+    const info = await titles.describe({ tmdbId: 46195, format: 'anime-series', title: 'Monogatari' });
+    const names = info.names.map((n) => n.title);
+    expect(names).toContain('Nisemonogatari');
+    expect(names).not.toContain('Completely Unrelated Show');
+    expect(names).not.toContain('Unrelated');
+
+    await findAnimeNames('化物語');
+    expect(anilistCalls).toBe(1);
   });
 });

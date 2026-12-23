@@ -15,18 +15,34 @@ export class SubtitleFollower {
     episodeIds: number[],
     signal: AbortSignal
   ): Promise<boolean> {
-    const isComplete = () =>
-      this.bazarr.hasEnglishSubtitles(source, arrId, episodeIds).catch(() => false);
+    let lastError: unknown = null;
+    let lastCheckOk = false;
+    const isComplete = async (): Promise<boolean> => {
+      try {
+        const result = await this.bazarr.hasEnglishSubtitles(source, arrId, episodeIds);
+        lastCheckOk = true;
+        return result;
+      } catch (err) {
+        lastCheckOk = false;
+        lastError = err;
+        return false;
+      }
+    };
     if (await isComplete()) return true;
     // Bazarr needs a moment to read new files. Most of them have subtitles inside.
     await sleep(POLL_MS, signal);
     if (await isComplete()) return true;
 
-    await this.bazarr.searchMissing(source, arrId).catch(() => {});
+    await this.bazarr.searchMissing(source, arrId).catch((err) => {
+      lastError ??= err;
+    });
     const deadline = Date.now() + SEARCH_MS;
     while (Date.now() < deadline) {
       await sleep(POLL_MS, signal);
       if (await isComplete()) return true;
+    }
+    if (!lastCheckOk && lastError) {
+      throw lastError;
     }
     return false;
   }

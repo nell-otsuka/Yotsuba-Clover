@@ -3,6 +3,17 @@ import { TorrentSource } from '../qbitClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
 
 const SEARCH_TIMEOUT_MS = 60_000;
+const MAX_REDIRECTS = 5;
+const PROWLARR_LOCAL_PATH = /^\/\d+\/download\b/i;
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function isProwlarrLocalUrl(url: URL, base: URL): boolean {
+  if (url.hostname.toLowerCase() === base.hostname.toLowerCase()) return true;
+  if (PROWLARR_LOCAL_PATH.test(url.pathname) && (url.searchParams.has('apikey') || LOCAL_HOSTS.has(url.hostname))) {
+    return true;
+  }
+  return false;
+}
 
 export interface Indexer {
   id: number;
@@ -50,11 +61,12 @@ export class ProwlarrClient {
       .map(({ id, name }) => ({ id, name }));
   }
 
-  /** Reads the shared seeder floor configured in Prowlarr, if all torrent indexers agree. */
+  /** Reads the minimum seeder floor across enabled torrent indexers in Prowlarr. */
   async getConfiguredMinSeeders(): Promise<number | null> {
     const [all, profiles] = await Promise.all([
       arrRequest<
         {
+          enable?: boolean;
           protocol?: string;
           appProfileId?: number;
           fields?: { name: string; value?: unknown }[];
@@ -69,22 +81,24 @@ export class ProwlarrClient {
         { service: 'Prowlarr', signal: AbortSignal.timeout(10_000) }
       ),
     ]);
-    const torrentIndexers = Array.isArray(all) ? all.filter((i) => i.protocol === 'torrent') : [];
+    const torrentIndexers = Array.isArray(all)
+      ? all.filter((i) => i.enable !== false && i.protocol === 'torrent')
+      : [];
     const profileList = Array.isArray(profiles) ? profiles : [];
-    const values = new Set(
-      torrentIndexers.map((i) => {
+    const values = torrentIndexers
+      .map((i) => {
         const own = i.fields?.find((f) => f.name === 'torrentBaseSettings.appMinimumSeeders')?.value;
         return typeof own === 'number'
           ? own
           : profileList.find((p) => p.id === i.appProfileId)?.minimumSeeders ?? null;
       })
-    );
-    return values.size === 1 ? [...values][0] : null;
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+    return values.length > 0 ? Math.min(...values) : null;
   }
 
   async search(
     query: string,
-    opts: { indexerId: number; movie: boolean; signal?: AbortSignal }
+    opts: { indexerId: number; movie: boolean; anime?: boolean; signal?: AbortSignal }
   ): Promise<IndexerResult[]> {
     const params = new URLSearchParams({
       query,
@@ -92,9 +106,13 @@ export class ProwlarrClient {
       limit: '200',
       indexerIds: String(opts.indexerId),
     });
-    // Movies and anime movies are often filed under series, so ask for both
-    params.append('categories', '5000');
-    if (opts.movie) params.append('categories', '2000');
+    if (opts.movie) {
+      params.append('categories', '2000');
+      // Anime movies are often listed under the Anime category (5070) rather than Movies (2000)
+      if (opts.anime) params.append('categories', '5070');
+    } else {
+      params.append('categories', '5000');
+    }
 
     const records = await arrRequest<SearchRecord[]>(
       `${this.baseUrl}/api/v1/search?${params}`,
@@ -122,24 +140,43 @@ export class ProwlarrClient {
     );
   }
 
-  /** The links lead through Prowlarr, which the torrent client often cannot reach. */
+  /** Follows Prowlarr-local links and HTTP/HTTPS redirects while returning magnet links directly. */
   async fetchTorrent(result: IndexerResult): Promise<TorrentSource> {
     if (result.guid.startsWith('magnet:')) return { magnet: result.guid };
     const link = result.magnetUrl ?? result.downloadUrl;
     if (!link) throw new Error('This release has no download link');
     if (link.startsWith('magnet:')) return { magnet: link };
 
-    const url = new URL(link);
     const base = new URL(this.baseUrl);
-    url.protocol = base.protocol;
-    url.host = base.host;
-    const res = await fetchFrom('Prowlarr', url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30_000),
-    });
-    const location = res.headers.get('location');
-    if (location?.startsWith('magnet:')) return { magnet: location };
-    if (!res.ok) throw new Error(`${result.indexer} did not give the torrent (${res.status})`);
-    return { file: await res.blob() };
+    let url = new URL(link, base);
+    if (isProwlarrLocalUrl(url, base)) {
+      url.protocol = base.protocol;
+      url.host = base.host;
+    }
+
+    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      const res = await fetchFrom('Prowlarr', url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location) throw new Error(`${result.indexer} did not give the torrent (${res.status})`);
+        if (location.startsWith('magnet:')) return { magnet: location };
+        const next = new URL(location, url);
+        if (next.protocol !== 'http:' && next.protocol !== 'https:') {
+          throw new Error(`${result.indexer} redirected to an unsupported URL`);
+        }
+        if (isProwlarrLocalUrl(next, base)) {
+          next.protocol = base.protocol;
+          next.host = base.host;
+        }
+        url = next;
+        continue;
+      }
+      if (!res.ok) throw new Error(`${result.indexer} did not give the torrent (${res.status})`);
+      return { file: await res.blob() };
+    }
+    throw new Error(`${result.indexer} redirected too many times`);
   }
 }
