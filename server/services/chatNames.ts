@@ -8,27 +8,27 @@ export class ChatNames {
 
   constructor(private readonly getColor?: (userId: string) => string | undefined) {}
 
-  private static key(name: string): string {
-    return name.trim().toLowerCase();
+  private static key(name: string, room = ''): string {
+    return `${room}\0${name.trim().toLowerCase()}`;
   }
 
-  claim(name: string, userId: string) {
-    this.byName.set(ChatNames.key(name), userId);
+  claim(name: string, userId: string, room = '') {
+    this.byName.set(ChatNames.key(name, room), userId);
   }
 
   /** Lets a name go, unless another user has claimed it since. */
-  release(name: string, userId: string) {
-    const key = ChatNames.key(name);
+  release(name: string, userId: string, room = '') {
+    const key = ChatNames.key(name, room);
     if (this.byName.get(key) === userId) this.byName.delete(key);
   }
 
-  avatarFor(name: string): string | undefined {
-    const userId = this.byName.get(ChatNames.key(name));
+  avatarFor(name: string, room = ''): string | undefined {
+    const userId = this.byName.get(ChatNames.key(name, room));
     return userId ? `/api/users/avatar/${encodeURIComponent(userId)}` : undefined;
   }
 
-  colorFor(name: string): string | undefined {
-    const userId = this.byName.get(ChatNames.key(name));
+  colorFor(name: string, room = ''): string | undefined {
+    const userId = this.byName.get(ChatNames.key(name, room));
     return userId ? this.getColor?.(userId) : undefined;
   }
 }

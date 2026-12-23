@@ -10,7 +10,7 @@ export class PingService {
   private averageRtt = 0;
   private forwardDelay = 0;
 
-  constructor(private readonly now: () => number) {}
+  constructor(private readonly now: () => number = () => performance.now() / 1000) {}
 
   newTimestamp(): number {
     return this.now();
@@ -18,9 +18,10 @@ export class PingService {
 
   /** `timestamp` is one of ours echoed back; `senderRtt` is the server's own round trip. */
   receiveMessage(timestamp: number | undefined, senderRtt: number) {
-    if (!timestamp) return;
-    this.rtt = this.now() - timestamp;
-    if (this.rtt < 0 || senderRtt < 0) return;
+    if (timestamp === undefined || !Number.isFinite(timestamp) || !Number.isFinite(senderRtt)) return;
+    const sampleRtt = this.now() - timestamp;
+    if (sampleRtt < 0 || senderRtt < 0) return;
+    this.rtt = sampleRtt;
     if (!this.averageRtt) this.averageRtt = this.rtt;
     this.averageRtt =
       this.averageRtt * MOVING_AVERAGE_WEIGHT + this.rtt * (1 - MOVING_AVERAGE_WEIGHT);

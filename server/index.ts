@@ -239,7 +239,9 @@ if (isMain) {
   const { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader } =
     createApp(config);
   const server = http.createServer(app);
-  attachSyncplayBridge(server, sessions, partyBoard, profiles);
+  attachSyncplayBridge(server, sessions, partyBoard, profiles, {
+    configuredServer: config.syncplayServer,
+  });
   void keyLoader.ensureKeys();
   importWatcher.start();
   downloads.resume();

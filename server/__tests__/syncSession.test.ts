@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ChatNames } from '../services/chatNames.js';
-import { PartyBoard } from '../services/syncplay/partyBoard.js';
+import { MemberIdentity, PartyBoard } from '../services/syncplay/partyBoard.js';
 import { SyncSession } from '../services/syncplay/syncSession.js';
 
 type Message = Record<string, unknown>;
 
 /** A session for "me" at 100s, paused, with a hand-moved clock and recorded messages. */
-function setup() {
+function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity } = {}) {
   let time = 1000;
   const toServer: Message[] = [];
   const toBrowser: Message[] = [];
+  const board = options.board ?? new PartyBoard();
   const session = new SyncSession(
     {
       username: 'me',
@@ -23,16 +23,19 @@ function setup() {
     {
       toServer: (m) => toServer.push(m),
       toBrowser: (m) => toBrowser.push(m),
-      joinParty: (member) => new PartyBoard().join({ name: 'Room', server: 's:1' }, member),
+      joinParty: (member) =>
+        board.join(
+          { name: session.settings.room, server: 's:1' },
+          options.identity ? { ...member, identity: options.identity } : member,
+        ),
     },
     () => time,
-    new ChatNames(),
-    'user-1',
   );
   const state = (playstate: Message, extra: Message = {}) =>
     session.handleServerMessage({ State: { playstate, ...extra } });
   return {
     session,
+    board,
     toServer,
     toBrowser,
     state,
@@ -259,8 +262,6 @@ describe('SyncSession', () => {
         joinParty: (member) => new PartyBoard().join({ name: 'Secret Room', server: 's:1' }, member),
       },
       () => 1000,
-      new ChatNames(),
-      'user-1'
     );
     expect((authed.hello().Hello as Message).password).toBe('5ebe2294ecd0e0f08eab7690d2a6ee69');
   });
@@ -327,5 +328,146 @@ describe('SyncSession', () => {
     // Next regular server heartbeat: our reply should report 87, not the stale 0
     s.state({ position: 87, paused: false, doSeek: false, setBy: 'me' });
     expect(s.lastState().playstate).toEqual(expect.objectContaining({ position: 87, paused: false }));
+  });
+
+  it('ignores null or malformed Set.user entries without crashing', () => {
+    const s = joinedWithOther();
+    expect(() =>
+      s.session.handleServerMessage({
+        Set: {
+          user: {
+            alice: null,
+            bob: 'invalid',
+            carol: [],
+            other: { room: null, event: null, file: null },
+          },
+          ready: null,
+          playlistChange: { files: 'not-an-array' },
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it('bounds sharedPlaylists restart protection on join instead of waiting forever', () => {
+    const s = joinedWithOther();
+    s.session.handleServerMessage({ Set: { playlistChange: { user: 'sam', files: [] } } });
+    s.state({ position: 500, paused: false, doSeek: false, setBy: 'other' });
+    s.session.handleServerMessage({
+      Set: { user: { sam: { event: { joined: true, features: { sharedPlaylists: true } } } } },
+    });
+
+    // Within 10s: restart state at 0 is refused
+    s.advance(5);
+    const before = s.commands().length;
+    s.state({ position: 0, paused: true, doSeek: false, setBy: 'sam' });
+    expect(s.commands()).toHaveLength(before);
+
+    // After 10s without playlist update: protection expires and normal sync resumes
+    s.advance(6);
+    s.state(
+      { position: 0, paused: true, doSeek: false, setBy: 'sam' },
+      { ignoringOnTheFly: { client: 1 } },
+    );
+    expect(s.commands().at(-1)).toMatchObject({ paused: true });
+  });
+
+  it('does not join PartyBoard until Hello assigns username and room', () => {
+    const board = new PartyBoard();
+    const s = setup({
+      board,
+      identity: () => ({ avatarUrl: '/api/users/avatar/u1', chatColor: '#f472b6', inApp: true }),
+    });
+    expect(board.list()).toEqual([]);
+
+    s.session.handleServerMessage({ Hello: { username: 'me_2', room: { name: 'AssignedRoom' } } });
+    const parties = board.list();
+    expect(parties).toHaveLength(1);
+    expect(parties[0].name).toBe('AssignedRoom');
+    expect(parties[0].people).toEqual(['me_2']);
+  });
+
+  it('does not seek follower to old episode position on setFile after picked arrives first', () => {
+    const board = new PartyBoard();
+    const s = setup({ board });
+    s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
+    s.session.handleServerMessage({
+      List: { Room: { me: { isReady: true }, other: { isReady: true } } },
+    });
+    s.state({ position: 1400, paused: false, doSeek: false, setBy: 'other' });
+
+    const other = board.join(
+      { name: 'Room', server: 's:1' },
+      {
+        username: () => 'other',
+        status: () => ({ position: 0, paused: false, people: ['me', 'other'] }),
+        onEvent: () => undefined,
+      },
+    );
+    other.pick({ itemId: 'show', season: 1, episode: 2, label: 'Show - E2', chosen: true });
+
+    const before = s.commands().length;
+    s.session.setFile('Show - S01E02', 1440);
+    expect(s.commands().slice(before)).toEqual([]);
+  });
+
+  it('still seeks late joiner to room position on setFile after PartyBoard join reply', () => {
+    const board = new PartyBoard();
+    const other = board.join(
+      { name: 'Room', server: 's:1' },
+      {
+        username: () => 'other',
+        status: () => ({ position: 720, paused: false, people: ['other'] }),
+        onEvent: () => undefined,
+      },
+    );
+    other.pick({ itemId: 'show', season: 1, episode: 4, label: 'Show - E4', chosen: true });
+
+    const s = setup({ board });
+    s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
+    s.session.handleServerMessage({
+      List: { Room: { me: { isReady: true }, other: { isReady: true } } },
+    });
+    s.state({ position: 720, paused: false, doSeek: false, setBy: 'other' });
+    s.session.pick({ itemId: 'show', season: 1, episode: 1, label: 'Show - E1', chosen: false });
+
+    const before = s.commands().length;
+    s.session.setFile('Show - S01E04', 1440);
+    expect(s.commands().slice(before)).toEqual([expect.objectContaining({ seek: 720, paused: false })]);
+  });
+
+  it('clears loadingPeers and resumeExpectedFrom when a stalled peer leaves', () => {
+    const board = new PartyBoard();
+    const s = setup({ board });
+    s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
+    s.session.handleServerMessage({
+      List: { Room: { me: { isReady: true }, other: { isReady: true } } },
+    });
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'other' });
+
+    const other = board.join(
+      { name: 'Room', server: 's:1' },
+      {
+        username: () => 'other',
+        status: () => ({ position: 100, paused: true, people: ['me', 'other'] }),
+        onEvent: () => undefined,
+      },
+    );
+    other.setWaiting(true);
+    s.state({ position: 100, paused: true, doSeek: false, setBy: 'other' });
+
+    // Stalled peer disconnects: PartyBoard fires waiting=false, Syncplay fires left
+    other.leave();
+    s.session.handleServerMessage({
+      Set: { user: { other: { event: { left: true } } } },
+    });
+
+    // Later resume by a third peer must still be announced (resumeExpectedFrom was cleared)
+    s.session.handleServerMessage({
+      Set: { user: { third: { event: { joined: true } } } },
+    });
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'third' });
+    const notices = s.toBrowser.filter((m) => m.type === 'system').map((m) => m.text);
+    expect(notices).toContain('other left');
+    expect(notices).toContain('third resumed');
   });
 });

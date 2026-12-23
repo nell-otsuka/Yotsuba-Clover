@@ -4,6 +4,7 @@ import { ACCENT_PRESETS } from '../../data/accounts';
 import { UserAccount } from '../../types';
 import { buildFaviconDataUrl } from '../../utils/brandIcon';
 import {
+  mergePopoutState,
   SYNCPLAY_POPOUT_CHANNEL,
   SyncplayPopoutMessage,
   SyncplayPopoutState,
@@ -16,15 +17,17 @@ import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
 const EMPTY_STATE: SyncplayPopoutState = {
+  sessionId: '',
   connected: false,
   roomName: '',
   serverAddress: '',
+  currentFileName: '',
   isReady: false,
   peers: [],
   messages: [],
   lastSeenMessageId: null,
   currentUser: null,
-  accent: 'crimson',
+  accent: 'white',
 };
 
 export function SyncplayPopoutView() {
@@ -32,6 +35,8 @@ export function SyncplayPopoutView() {
   const [isVisible, setIsVisible] = useState(() => !document.hidden);
   const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const sessionIdRef = useRef('');
+  sessionIdRef.current = state.sessionId;
   const wasVisibleRef = useRef(false);
 
   useEffect(() => {
@@ -40,7 +45,7 @@ export function SyncplayPopoutView() {
 
   useEffect(() => {
     const preset =
-      ACCENT_PRESETS.find((p) => p.id === (state.accent || 'crimson')) || ACCENT_PRESETS[0];
+      ACCENT_PRESETS.find((p) => p.id === (state.accent || 'white')) || ACCENT_PRESETS[0];
     document.documentElement.style.setProperty('--accent', preset.hex);
     document.documentElement.style.setProperty('--accent-fg', preset.fg);
     const faviconLink = document.querySelector<HTMLLinkElement>(
@@ -67,8 +72,9 @@ export function SyncplayPopoutView() {
     channelRef.current = channel;
 
     channel.onmessage = (evt: MessageEvent<SyncplayPopoutMessage>) => {
-      if (evt.data?.type === 'state') {
-        setState(evt.data.state);
+      if (evt.data?.type === 'state' && evt.data.state) {
+        const incoming = evt.data.state;
+        setState((prev) => mergePopoutState(prev, incoming));
       }
     };
 
@@ -85,9 +91,10 @@ export function SyncplayPopoutView() {
     const active = isVisible && state.connected && Boolean(state.currentUser);
     if (!active) {
       wasVisibleRef.current = false;
+      setUnreadDividerId(null);
       return;
     }
-    const userName = state.currentUser!.displayName;
+    const userName = state.assignedUsername || state.currentUser!.displayName;
     if (!wasVisibleRef.current) {
       wasVisibleRef.current = true;
       const firstUnread = getFirstUnreadIncomingMessageId(
@@ -102,12 +109,29 @@ export function SyncplayPopoutView() {
       channelRef.current?.postMessage({
         type: 'mark-seen',
         messageId: latestId,
+        targetSessionId: state.sessionId || undefined,
       } satisfies SyncplayPopoutMessage);
     }
-  }, [isVisible, state.connected, state.currentUser, state.messages, state.lastSeenMessageId]);
+  }, [
+    isVisible,
+    state.connected,
+    state.currentUser,
+    state.assignedUsername,
+    state.messages,
+    state.lastSeenMessageId,
+    state.sessionId,
+  ]);
 
-  const post = (msg: SyncplayPopoutMessage) => {
-    channelRef.current?.postMessage(msg);
+  const post = (
+    msg:
+      | { type: 'send'; text: string }
+      | { type: 'mark-seen'; messageId: number }
+      | { type: 'set-chat-color'; chatColor: string }
+      | { type: 'toggle-ready' }
+      | { type: 'leave' }
+  ) => {
+    const targetSessionId = sessionIdRef.current || undefined;
+    channelRef.current?.postMessage({ ...msg, targetSessionId } satisfies SyncplayPopoutMessage);
   };
 
   if (!state.connected || !state.currentUser) {
@@ -130,11 +154,12 @@ export function SyncplayPopoutView() {
     <div className="flex h-screen flex-col bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
       <SyncplayRoomHeader
         currentUser={state.currentUser as UserAccount}
+        myUsername={state.assignedUsername}
         roomName={state.roomName}
         serverAddress={state.serverAddress}
         isReady={state.isReady}
         peers={state.peers}
-        currentFileName=""
+        currentFileName={state.currentFileName}
         showPopout={false}
         onToggleReady={() => post({ type: 'toggle-ready' })}
         onLeave={() => post({ type: 'leave' })}
