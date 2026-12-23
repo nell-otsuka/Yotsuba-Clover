@@ -4,8 +4,10 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { ArrSource, isMovieFormat } from '../services/arrRequest.js';
 import { BazarrClient, EpisodeNumber } from '../services/bazarrClient.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
+import { JellyfinClient, JellyfinItemDto, JellyfinMediaStreamDto } from '../services/jellyfinClient.js';
 import {
+  normalizeSubtitleCodec,
+  normalizeSubtitleLanguage,
   subtitleTrackKey,
   subtitleTrackSignature,
   SubtitleVisibilityStore,
@@ -36,6 +38,129 @@ function parseEpisode(seasonRaw: unknown, episodeRaw: unknown): EpisodeNumber | 
     return { season, episode };
   }
   return undefined;
+}
+
+function parseSeasonFilter(raw: unknown): { value: number | null; valid: boolean } {
+  if (raw === undefined || raw === null || raw === '') {
+    return { value: null, valid: true };
+  }
+  const n = Number(raw);
+  if (Number.isInteger(n) && n >= 0) {
+    return { value: n, valid: true };
+  }
+  return { value: null, valid: false };
+}
+
+function streamLabel(stream: JellyfinMediaStreamDto): string {
+  return stream.DisplayTitle || stream.Title || (stream.Language || 'Unknown').toUpperCase();
+}
+
+export interface GroupedSeriesSubtitleTrack {
+  signature: string;
+  label: string;
+  language: string;
+  codec: string;
+  isExternal: boolean;
+  forced: boolean;
+  hi: boolean;
+  episodeCount: number;
+  hiddenCount: number;
+  variantLabels: string[];
+}
+
+export function groupSeriesSubtitleTracks(
+  episodes: JellyfinItemDto[],
+  subtitleVisibility: SubtitleVisibilityStore
+): GroupedSeriesSubtitleTrack[] {
+  interface GroupBucket {
+    signature: string;
+    labelCounts: Map<string, number>;
+    language: string;
+    codec: string;
+    isExternal: boolean;
+    forced: boolean;
+    hi: boolean;
+    episodeIds: Set<string>;
+    hiddenEpisodeIds: Set<string>;
+  }
+
+  const buckets = new Map<string, GroupBucket>();
+
+  for (const ep of episodes) {
+    const streams = ep.MediaSources?.[0]?.MediaStreams || [];
+    for (const s of streams) {
+      if (s.Type !== 'Subtitle') continue;
+      const label = streamLabel(s);
+      const language = normalizeSubtitleLanguage(s.Language || 'und');
+      const codec = normalizeSubtitleCodec(s.Codec || 'srt');
+      const isExternal = Boolean(s.IsExternal);
+      const forced = Boolean(s.IsForced);
+      const hi = Boolean(s.IsHearingImpaired);
+      const signature = subtitleTrackSignature({
+        label,
+        language,
+        codec,
+        isExternal,
+        forced,
+        hi,
+      });
+
+      let bucket = buckets.get(signature);
+      if (!bucket) {
+        bucket = {
+          signature,
+          labelCounts: new Map(),
+          language,
+          codec,
+          isExternal,
+          forced,
+          hi,
+          episodeIds: new Set(),
+          hiddenEpisodeIds: new Set(),
+        };
+        buckets.set(signature, bucket);
+      }
+
+      bucket.labelCounts.set(label, (bucket.labelCounts.get(label) || 0) + 1);
+      bucket.episodeIds.add(ep.Id);
+      if (subtitleVisibility.isHidden(ep.Id, subtitleTrackKey(s))) {
+        bucket.hiddenEpisodeIds.add(ep.Id);
+      }
+    }
+  }
+
+  return Array.from(buckets.values())
+    .map((bucket) => {
+      const sortedByFreq = Array.from(bucket.labelCounts.entries()).sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        if (a[0].length !== b[0].length) return a[0].length - b[0].length;
+        return a[0].localeCompare(b[0]);
+      });
+      const label = sortedByFreq[0]?.[0] || bucket.language.toUpperCase();
+      const variantLabels =
+        bucket.labelCounts.size > 1
+          ? Array.from(bucket.labelCounts.keys()).sort((a, b) => a.localeCompare(b))
+          : [];
+
+      return {
+        signature: bucket.signature,
+        label,
+        language: bucket.language,
+        codec: bucket.codec,
+        isExternal: bucket.isExternal,
+        forced: bucket.forced,
+        hi: bucket.hi,
+        episodeCount: bucket.episodeIds.size,
+        hiddenCount: bucket.hiddenEpisodeIds.size,
+        variantLabels,
+      };
+    })
+    .sort((a, b) => {
+      if (b.episodeCount !== a.episodeCount) return b.episodeCount - a.episodeCount;
+      if (a.language !== b.language) return a.language.localeCompare(b.language);
+      if (a.label !== b.label) return a.label.localeCompare(b.label);
+      return Number(a.isExternal) - Number(b.isExternal);
+    });
 }
 
 async function resolveArrTarget(
@@ -73,7 +198,7 @@ export function createSubtitlesRoutes({
     try {
       const [providers, jfItem, arrTarget] = await Promise.all([
         bazarr.getProviders().catch(() => []),
-        jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinItemId).catch(() => null),
+        jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinItemId),
         resolveArrTarget(titles, tmdbId, format).catch(() => null),
       ]);
 
@@ -97,14 +222,14 @@ export function createSubtitlesRoutes({
           return {
             index: s.Index,
             trackKey,
-            label: s.DisplayTitle || s.Title || (s.Language || 'Unknown').toUpperCase(),
+            label: streamLabel(s),
             language: (matched?.code2 || s.Language || 'und').toLowerCase(),
             codec: (s.Codec || 'srt').toLowerCase(),
             isExternal,
             hidden: subtitleVisibility.isHidden(jellyfinItemId, trackKey),
             forced: Boolean(matched?.forced ?? s.IsForced),
-            hi: Boolean(matched?.hi),
-            path: matched?.path || (isExternal ? s.Path || null : null),
+            hi: Boolean(matched?.hi ?? s.IsHearingImpaired),
+            path: matched?.path || null,
           };
         });
 
@@ -261,32 +386,75 @@ export function createSubtitlesRoutes({
     res.json({ hiddenKeys });
   });
 
-  // Admin: batch enable/disable a matching subtitle track across a season or all episodes of a series
-  router.patch('/visibility/batch', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  // Admin: group subtitle tracks across a season or all episodes of a series by structural signature
+  router.get('/series-state', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
-    const { seriesJellyfinId, season, match, hidden } = (req.body || {}) as {
-      seriesJellyfinId?: string;
-      season?: number;
-      match?: { label?: string; language?: string; codec?: string; isExternal?: boolean };
-      hidden?: boolean;
-    };
-    if (
-      !seriesJellyfinId?.trim() ||
-      !match ||
-      typeof match.label !== 'string' ||
-      typeof match.language !== 'string' ||
-      typeof match.codec !== 'string' ||
-      typeof match.isExternal !== 'boolean' ||
-      typeof hidden !== 'boolean'
-    ) {
-      res.status(400).json({ error: 'seriesJellyfinId, match track details, and hidden boolean are required' });
+    const seriesJellyfinId =
+      typeof req.query.seriesJellyfinId === 'string' ? req.query.seriesJellyfinId.trim() : '';
+    const parsedSeason = parseSeasonFilter(req.query.season);
+    if (!seriesJellyfinId) {
+      res.status(400).json({ error: 'seriesJellyfinId is required' });
+      return;
+    }
+    if (!parsedSeason.valid) {
+      res.status(400).json({ error: 'season must be a non-negative integer' });
       return;
     }
 
-    const seasonNum =
-      season !== undefined && Number.isInteger(Number(season)) && Number(season) > 0
-        ? Number(season)
-        : null;
+    try {
+      const episodes = await jellyfin.getSeriesEpisodes(
+        session.userId,
+        session.jellyfinToken,
+        seriesJellyfinId
+      );
+      const scoped =
+        parsedSeason.value === null
+          ? episodes
+          : episodes.filter((ep) => (ep.ParentIndexNumber ?? 1) === parsedSeason.value);
+      const tracks = groupSeriesSubtitleTracks(scoped, subtitleVisibility);
+      res.json({ totalEpisodes: scoped.length, tracks });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load series subtitle state';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Admin: batch enable/disable a matching subtitle track across a season or all episodes of a series
+  router.patch('/visibility/batch', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    const { seriesJellyfinId, season, signature, match, hidden } = (req.body || {}) as {
+      seriesJellyfinId?: string;
+      season?: number;
+      signature?: string;
+      match?: {
+        label?: string;
+        language?: string;
+        codec?: string;
+        isExternal?: boolean;
+        forced?: boolean;
+        hi?: boolean;
+      };
+      hidden?: boolean;
+    };
+    const hasSignature = typeof signature === 'string' && signature.trim().length > 0;
+    const hasMatch =
+      Boolean(match) &&
+      typeof match!.label === 'string' &&
+      typeof match!.language === 'string' &&
+      typeof match!.codec === 'string' &&
+      typeof match!.isExternal === 'boolean';
+    const parsedSeason = parseSeasonFilter(season);
+
+    if (!seriesJellyfinId?.trim() || (!hasSignature && !hasMatch) || typeof hidden !== 'boolean') {
+      res.status(400).json({
+        error: 'seriesJellyfinId, signature or match track details, and hidden boolean are required',
+      });
+      return;
+    }
+    if (!parsedSeason.valid) {
+      res.status(400).json({ error: 'season must be a non-negative integer' });
+      return;
+    }
 
     try {
       const episodes = await jellyfin.getSeriesEpisodes(
@@ -295,16 +463,20 @@ export function createSubtitlesRoutes({
         seriesJellyfinId.trim()
       );
       const scoped =
-        seasonNum === null
+        parsedSeason.value === null
           ? episodes
-          : episodes.filter((ep) => (ep.ParentIndexNumber || 1) === seasonNum);
+          : episodes.filter((ep) => (ep.ParentIndexNumber ?? 1) === parsedSeason.value);
 
-      const targetSig = subtitleTrackSignature({
-        label: match.label,
-        language: match.language,
-        codec: match.codec,
-        isExternal: match.isExternal,
-      });
+      const targetSig = hasSignature
+        ? signature!.trim()
+        : subtitleTrackSignature({
+            label: match!.label!,
+            language: match!.language!,
+            codec: match!.codec!,
+            isExternal: match!.isExternal!,
+            forced: Boolean(match!.forced),
+            hi: Boolean(match!.hi),
+          });
 
       const updates: { itemId: string; trackKey: string }[] = [];
       let matchedEpisodes = 0;
@@ -314,11 +486,15 @@ export function createSubtitlesRoutes({
         let epMatched = false;
         for (const s of streams) {
           if (s.Type !== 'Subtitle') continue;
-          const label = s.DisplayTitle || s.Title || (s.Language || 'Unknown').toUpperCase();
-          const language = (s.Language || 'und').toLowerCase();
-          const codec = (s.Codec || 'srt').toLowerCase();
-          const isExternal = Boolean(s.IsExternal);
-          if (subtitleTrackSignature({ label, language, codec, isExternal }) === targetSig) {
+          const sig = subtitleTrackSignature({
+            label: streamLabel(s),
+            language: s.Language || 'und',
+            codec: s.Codec || 'srt',
+            isExternal: Boolean(s.IsExternal),
+            forced: Boolean(s.IsForced),
+            hi: Boolean(s.IsHearingImpaired),
+          });
+          if (sig === targetSig) {
             updates.push({ itemId: ep.Id, trackKey: subtitleTrackKey(s) });
             epMatched = true;
           }
