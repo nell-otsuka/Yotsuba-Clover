@@ -49,7 +49,9 @@ describe('PartyBoard', () => {
     const haru = member(board, 'Haru');
     haru.room.pick(episode(1, false));
 
-    expect(haru.events).toEqual([{ kind: 'picked', username: 'Mika', ...episode(4, true) }]);
+    expect(haru.events).toEqual([
+      { kind: 'picked', username: 'Mika', ...episode(4, true), syncToRoom: true },
+    ]);
     expect(mika.events).toEqual([]);
     expect(board.list()[0].playing?.episode).toBe(4);
   });
@@ -86,5 +88,45 @@ describe('PartyBoard', () => {
         .map((party) => party.server)
         .sort(),
     ).toEqual(['other:8999', 'sync.local:8999']);
+  });
+
+  it('scopes chat member identity per room and keeps it across multi-tab disconnect', () => {
+    const board = new PartyBoard();
+    const tab1 = board.join(where, {
+      username: () => 'Mika',
+      status: () => ({ position: 0, paused: true, people: ['Mika'] }),
+      onEvent: () => undefined,
+      identity: () => ({ avatarUrl: '/api/users/avatar/u1', chatColor: '#f472b6', inApp: true }),
+    });
+    const tab2 = board.join(where, {
+      username: () => 'Mika',
+      status: () => ({ position: 0, paused: true, people: ['Mika'] }),
+      onEvent: () => undefined,
+      identity: () => ({ avatarUrl: '/api/users/avatar/u1', chatColor: '#f472b6', inApp: true }),
+    });
+    const otherRoom = board.join(
+      { name: 'Other', server: 'sync.local:8999' },
+      {
+        username: () => 'Haru',
+        status: () => ({ position: 0, paused: true, people: ['Haru'] }),
+        onEvent: () => undefined,
+      },
+    );
+
+    // Cross-room collision: external "Mika" in another room gets no in-app identity
+    expect(otherRoom.identityFor('Mika')).toBeUndefined();
+    expect(tab1.identityFor('mika')).toEqual({
+      avatarUrl: '/api/users/avatar/u1',
+      chatColor: '#f472b6',
+      inApp: true,
+    });
+
+    // Multi-tab disconnect: closing tab 1 keeps tab 2's identity live
+    tab1.leave();
+    expect(tab2.identityFor('Mika')).toEqual({
+      avatarUrl: '/api/users/avatar/u1',
+      chatColor: '#f472b6',
+      inApp: true,
+    });
   });
 });

@@ -1,9 +1,28 @@
 const SOUND_STORAGE_KEY = 'yotsuba_chat_sound';
 const VOLUME_STORAGE_KEY = 'yotsuba_chat_sound_volume';
+const AUDIO_IDLE_CLOSE_MS = 30_000;
 
 export const DEFAULT_CHAT_SOUND_VOLUME = 60;
 
 let audioCtx: AudioContext | null = null;
+let idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearIdleCloseTimer(): void {
+  if (idleCloseTimer !== null) {
+    clearTimeout(idleCloseTimer);
+    idleCloseTimer = null;
+  }
+}
+
+function scheduleIdleClose(ctx: AudioContext): void {
+  clearIdleCloseTimer();
+  idleCloseTimer = setTimeout(() => {
+    idleCloseTimer = null;
+    if (audioCtx !== ctx || ctx.state === 'closed') return;
+    audioCtx = null;
+    void (typeof ctx.close === 'function' ? ctx.close() : ctx.suspend()).catch(() => undefined);
+  }, AUDIO_IDLE_CLOSE_MS);
+}
 
 export function clampChatSoundVolume(value: unknown): number {
   const n = typeof value === 'number' ? Math.round(value) : Number.NaN;
@@ -59,7 +78,9 @@ export function saveChatSoundVolume(
 }
 
 /** Plays a soft two-note notification chime using the Web Audio API. */
-export function playChatNotificationSound(volume = loadChatSoundVolume()): void {
+export async function playChatNotificationSound(
+  volume = loadChatSoundVolume()
+): Promise<void> {
   const pct = clampChatSoundVolume(volume);
   if (pct <= 0) return;
   try {
@@ -70,25 +91,29 @@ export function playChatNotificationSound(volume = loadChatSoundVolume()): void 
     if (!audioCtx || audioCtx.state === 'closed') {
       audioCtx = new AudioContextCtor();
     }
-    if (audioCtx.state === 'suspended') {
-      void audioCtx.resume().catch(() => undefined);
+    const ctx = audioCtx;
+    scheduleIdleClose(ctx);
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
     }
+    if (audioCtx !== ctx || ctx.state === 'closed' || ctx.state === 'suspended') return;
+    scheduleIdleClose(ctx);
     const peakGain = Math.max(0.001, (pct / 100) * 0.22);
-    const now = audioCtx.currentTime;
+    const now = ctx.currentTime;
     const notes = [
       { freq: 659.25, start: 0, duration: 0.09 },
       { freq: 880, start: 0.08, duration: 0.14 },
     ];
     for (const note of notes) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.freq, now + note.start);
       gain.gain.setValueAtTime(0.0001, now + note.start);
       gain.gain.exponentialRampToValueAtTime(peakGain, now + note.start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(ctx.destination);
       osc.start(now + note.start);
       osc.stop(now + note.start + note.duration + 0.02);
     }

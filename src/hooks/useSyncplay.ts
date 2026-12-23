@@ -75,6 +75,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   /** The room joined, or being joined. */
   const [roomName, setRoomName] = useState('');
   const [serverAddress, setServerAddress] = useState('');
+  const [assignedUsername, setAssignedUsername] = useState('');
+  const [currentFileName, setCurrentFileName] = useState('');
   const [isReady, setIsReady] = useState(false);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
@@ -91,10 +93,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   connectedRef.current = connected;
   const userRef = useRef(currentUser);
   userRef.current = currentUser;
+  const assignedUsernameRef = useRef('');
 
   const bindingRef = useRef<SyncplayPlayerBinding | null>(null);
   const lastAnnouncedFileRef = useRef<string>('');
   const lastAnnouncedPickRef = useRef<string>('');
+  /** Latest command/pick received before a player attached. */
+  const pendingCommandRef = useRef<SyncCommand | null>(null);
+  const pendingPickRef = useRef<RoomPick | null>(null);
+  /** Strictly monotonic message ID counter so unread comparisons never collide. */
+  const nextMessageIdRef = useRef(0);
   /** The last command the player followed, so the room can skip reports made before it. */
   const commandSeqRef = useRef(0);
   /** A local seek just sent via sendAction; suppress stale pre-seek reports until <video> catches up. */
@@ -106,7 +114,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const pushSystem = useCallback((text: string) => {
     setMessages((prev) => [
       ...prev.slice(-60),
-      { id: Date.now() + Math.random(), sender: 'System', text, at: Date.now(), system: true },
+      { id: ++nextMessageIdRef.current, sender: 'System', text, at: Date.now(), system: true },
     ]);
   }, []);
 
@@ -125,6 +133,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const disconnect = useCallback(() => {
     clearStall();
     pendingSeekRef.current = null;
+    pendingCommandRef.current = null;
+    pendingPickRef.current = null;
+    assignedUsernameRef.current = '';
     intentionalCloseRef.current = true;
     hadConnectedRef.current = false;
     lastAnnouncedFileRef.current = '';
@@ -145,12 +156,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     setPeers([]);
     setRoomName('');
     setServerAddress('');
+    setAssignedUsername('');
     setLastSeenMessageId(null);
   }, [clearStall]);
 
   // Disconnect on sign-out or unmount
   useEffect(() => {
-    if (!currentUser) disconnect();
+    if (!currentUser) {
+      lastRoomRef.current = null;
+      disconnect();
+    }
   }, [currentUser, disconnect]);
 
   useEffect(() => {
@@ -168,8 +183,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   useEffect(() => {
     if (!connected) return;
     const id = window.setInterval(() => {
-      if (bindingRef.current?.isScrubbing?.()) return;
-      const snap = bindingRef.current?.getPlayer() ?? { position: 0, paused: true };
+      const binding = bindingRef.current;
+      if (!binding || binding.isScrubbing?.()) return;
+      const snap = binding.getPlayer();
       const pending = pendingSeekRef.current;
       if (pending) {
         if (Date.now() < pending.until && Math.abs(snap.position - pending.target) > 2) return;
@@ -186,12 +202,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       bindingRef.current = binding;
 
       if (!binding) {
+        if (stallReportedRef.current) sendWs({ type: 'loaded' });
         clearStall();
         pendingSeekRef.current = null;
         lastAnnouncedFileRef.current = '';
         lastAnnouncedPickRef.current = '';
+        setCurrentFileName('');
         return;
       }
+
+      setCurrentFileName(binding.fileName || '');
 
       if (!connectedRef.current) return;
 
@@ -205,6 +225,18 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       if (lastAnnouncedPickRef.current !== pickKey) {
         lastAnnouncedPickRef.current = pickKey;
         sendWs({ type: 'pick', ...binding.watching, chosen: false });
+      }
+
+      if (pendingPickRef.current) {
+        const pendingPick = pendingPickRef.current;
+        pendingPickRef.current = null;
+        binding.onPicked(pendingPick);
+      }
+
+      if (pendingCommandRef.current) {
+        const pendingCommand = pendingCommandRef.current;
+        pendingCommandRef.current = null;
+        binding.onCommand(pendingCommand);
       }
     },
     [clearStall, sendWs]
@@ -228,7 +260,13 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       setConnecting(true);
 
       ws.onopen = () => {
+        if (wsRef.current !== ws) {
+          ws.close();
+          return;
+        }
         commandSeqRef.current = 0;
+        pendingCommandRef.current = null;
+        pendingPickRef.current = null;
         clearStall();
         const active = bindingRef.current;
         const initialReady = Boolean(user.syncplayAutoReady);
@@ -273,6 +311,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             setConnecting(false);
             setConnected(true);
             setConnectionError(null);
+            const assigned = msg.username || userRef.current?.displayName || '';
+            assignedUsernameRef.current = assigned;
+            setAssignedUsername(assigned);
             const active = bindingRef.current;
             setIsReady(Boolean(userRef.current?.syncplayAutoReady));
             setMessages([]);
@@ -287,14 +328,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             setPeers(msg.peers);
           } else if (msg.type === 'chat' && msg.message) {
             const sender = msg.username || 'Guest';
-            const me = userRef.current?.displayName.trim().toLowerCase() || '';
+            const me = (assignedUsernameRef.current || userRef.current?.displayName || '')
+              .trim()
+              .toLowerCase();
             if (sender.trim().toLowerCase() !== me && loadChatSoundEnabled()) {
-              playChatNotificationSound();
+              void playChatNotificationSound();
             }
             setMessages((prev) => [
               ...prev.slice(-60),
               {
-                id: Date.now() + Math.random(),
+                id: ++nextMessageIdRef.current,
                 sender,
                 text: msg.message!,
                 at: Date.now(),
@@ -307,10 +350,26 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
           } else if (msg.type === 'command' && typeof msg.seq === 'number') {
             commandSeqRef.current = msg.seq;
             if (typeof msg.seek === 'number') pendingSeekRef.current = null;
-            bindingRef.current?.onCommand({ seek: msg.seek, paused: msg.paused, rate: msg.rate });
+            const cmd: SyncCommand = { seek: msg.seek, paused: msg.paused, rate: msg.rate };
+            if (bindingRef.current) {
+              bindingRef.current.onCommand(cmd);
+            } else {
+              pendingCommandRef.current = {
+                ...pendingCommandRef.current,
+                ...(cmd.seek !== undefined ? { seek: cmd.seek } : {}),
+                ...(cmd.paused !== undefined ? { paused: cmd.paused } : {}),
+                ...(cmd.rate !== undefined ? { rate: cmd.rate } : {}),
+              };
+            }
           } else if (msg.type === 'picked') {
             const pick = msg as unknown as RoomPick;
-            if (pick.itemId && pick.label && pick.username) bindingRef.current?.onPicked(pick);
+            if (pick.itemId && pick.label && pick.username) {
+              if (bindingRef.current) {
+                bindingRef.current.onPicked(pick);
+              } else {
+                pendingPickRef.current = pick;
+              }
+            }
           } else if (msg.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
           } else if (msg.type === 'error') {
@@ -409,10 +468,11 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   }, [connected, sendWs]);
 
   const markMessagesSeen = useCallback((upToId?: number | null) => {
+    const me = assignedUsernameRef.current || userRef.current?.displayName || '';
     const candidate =
       upToId !== undefined
         ? upToId
-        : getLatestIncomingMessageId(messagesRef.current, userRef.current?.displayName || '');
+        : getLatestIncomingMessageId(messagesRef.current, me);
     if (candidate === null) return;
     setLastSeenMessageId((prev) => advanceLastSeenMessageId(prev, candidate));
   }, []);
@@ -431,9 +491,10 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     if (lastRoomRef.current) join(lastRoomRef.current);
   }, [join]);
 
+  const effectiveUsername = assignedUsername || currentUser?.displayName || '';
   const hasUnreadMessages =
     connected &&
-    hasUnreadIncomingMessages(messages, currentUser?.displayName || '', lastSeenMessageId);
+    hasUnreadIncomingMessages(messages, effectiveUsername, lastSeenMessageId);
 
   return {
     connected,
@@ -442,6 +503,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     canReconnect: Boolean(lastRoomRef.current) && !connected && !connecting,
     roomName,
     serverAddress,
+    assignedUsername,
+    currentFileName,
     isReady,
     peers,
     messages,

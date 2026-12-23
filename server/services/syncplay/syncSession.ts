@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { ChatNames } from '../chatNames.js';
 import { MemberStatus, PartyMember, PartyRoom, PartyEvent, WatchChoice } from './partyBoard.js';
 import { PingService } from './pingService.js';
 import { PlayerCommand, SyncClient } from './syncClient.js';
@@ -41,6 +40,9 @@ const BROWSER_RTT_WEIGHT = 0.8;
  */
 const RESTART_BELOW_SEC = 5;
 const RESTART_WAIT_SEC = 15;
+const RESTART_JOIN_WAIT_SEC = 10;
+/** How long after another member picks an episode to skip seeking to the old episode position on setFile. */
+const PICK_SWITCH_GRACE_SEC = 15;
 
 /** Turns a Syncplay server Error object into a clear message for the user. */
 function formatServerError(raw: unknown): string {
@@ -80,14 +82,17 @@ type ServerState = {
  * handshake, ping and message age), keeps the room's member list, and turns the room state
  * into commands for the browser player through `SyncClient`. Holds no sockets or timers.
  */
+interface PeerEntry {
+  peer: SyncplayPeer;
+  readyKnown: boolean;
+}
+
 export class SyncSession {
   readonly settings: SessionSettings;
   private readonly sync: SyncClient;
   private readonly ping: PingService;
-  private readonly peers = new Map<string, SyncplayPeer>();
-  private readonly party: PartyRoom;
-  /** Others who said they are not ready. Whoever has not said yet is not counted. */
-  private readonly unready = new Set<string>();
+  private readonly peers = new Map<string, PeerEntry>();
+  private party: PartyRoom | null = null;
   /** Others whose video is loading: the room pauses for them, which is not their doing. */
   private readonly loadingPeers = new Set<string>();
   /** Whoever loaded last resumes the room for everyone, which is not their doing either. */
@@ -95,11 +100,10 @@ export class SyncSession {
   private clientIgnoringOnTheFly = 0;
   private serverIgnoringOnTheFly = 0;
   private browserRtt = 0;
-  private playerRate = 1;
   private commandSeq = 0;
   /** Room states are only followed once we know whether anyone else is in the room. */
   private memberListKnown = false;
-  /** Whether the room was paused in the last room state we followed. */
+  /** Whether the room was paused in the last room state we followed or sent. */
   private roomPaused: boolean | null = null;
   /** Our video is loading while the room waits for it. */
   private waitingForLoad = false;
@@ -108,24 +112,18 @@ export class SyncSession {
   private playlistEmpty = false;
   /** A program that may restart the room joined: we hold our place against it. */
   private restart: { by: string; until: number } | null = null;
+  /** A room pick arrived; skip seeking to the previous episode's timestamp on the next setFile. */
+  private pendingPickUntil: number | null = null;
 
   constructor(
     settings: SessionSettings,
     private readonly links: SessionLinks,
     private readonly now: () => number,
-    private readonly names: ChatNames,
-    private readonly userId: string,
   ) {
     this.settings = { ...settings };
     this.sync = new SyncClient(() => this.settings.username, now);
     this.ping = new PingService(now);
     this.sync.updatePlayer(settings.position, settings.paused);
-    this.names.claim(this.settings.username, this.userId);
-    this.party = links.joinParty({
-      username: () => this.settings.username,
-      status: () => this.status(),
-      onEvent: (event) => this.handlePartyEvent(event),
-    });
   }
 
   hello(): Record<string, unknown> {
@@ -163,22 +161,27 @@ export class SyncSession {
     };
   }
 
-  /** The page left: frees the chat name. */
+  /** The page left: leaves the room and clears local peers. */
   close() {
-    this.names.release(this.settings.username, this.userId);
-    this.party.leave();
+    this.party?.leave();
+    this.party = null;
     this.peers.clear();
+    this.loadingPeers.clear();
   }
 
   // From the Syncplay server
 
   handleServerMessage(message: Record<string, unknown>) {
-    if (message.Hello)
+    if (message.Hello && typeof message.Hello === 'object' && !Array.isArray(message.Hello))
       this.handleHello(message.Hello as { username?: string; room?: { name?: string } });
-    else if (message.List) this.handleList(message.List as Record<string, unknown>);
-    else if (message.Set) this.handleSet(message.Set as Record<string, unknown>);
-    else if (message.Chat) this.handleChat(message.Chat as { username?: string; message?: string });
-    else if (message.State) this.handleState(message.State as ServerState);
+    else if (message.List && typeof message.List === 'object' && !Array.isArray(message.List))
+      this.handleList(message.List as Record<string, unknown>);
+    else if (message.Set && typeof message.Set === 'object' && !Array.isArray(message.Set))
+      this.handleSet(message.Set as Record<string, unknown>);
+    else if (message.Chat && typeof message.Chat === 'object' && !Array.isArray(message.Chat))
+      this.handleChat(message.Chat as { username?: string; message?: string });
+    else if (message.State && typeof message.State === 'object' && !Array.isArray(message.State))
+      this.handleState(message.State as ServerState);
     else if (message.Error) {
       this.links.toBrowser({ type: 'error', message: formatServerError(message.Error) });
     }
@@ -186,12 +189,14 @@ export class SyncSession {
 
   private handleHello(hello: { username?: string; room?: { name?: string } }) {
     // The server may rename someone whose name is taken
-    if (hello.username && hello.username !== this.settings.username) {
-      this.names.release(this.settings.username, this.userId);
-      this.settings.username = hello.username;
-      this.names.claim(this.settings.username, this.userId);
-    }
+    if (hello.username) this.settings.username = hello.username;
     if (hello.room?.name) this.settings.room = hello.room.name;
+    this.party?.leave();
+    this.party = this.links.joinParty({
+      username: () => this.settings.username,
+      status: () => this.status(),
+      onEvent: (event) => this.handlePartyEvent(event),
+    });
     this.links.toBrowser({
       type: 'connected',
       username: this.settings.username,
@@ -207,17 +212,23 @@ export class SyncSession {
   private handleList(list: Record<string, unknown>) {
     const rooms = list as Record<
       string,
-      Record<string, { isReady?: boolean; file?: { name?: string } }>
+      Record<string, { isReady?: boolean; file?: { name?: string } } | null | undefined>
     >;
-    const members = rooms[this.settings.room] || {};
+    const rawMembers = rooms[this.settings.room];
+    const members =
+      rawMembers && typeof rawMembers === 'object' && !Array.isArray(rawMembers) ? rawMembers : {};
     this.peers.clear();
-    this.unready.clear();
     for (const [username, info] of Object.entries(members)) {
-      if (info?.isReady === false) this.unready.add(username);
+      const safeInfo = info && typeof info === 'object' && !Array.isArray(info) ? info : null;
+      const readyKnown = typeof safeInfo?.isReady === 'boolean';
       this.peers.set(username, {
-        username,
-        isReady: Boolean(info?.isReady),
-        fileName: info?.file?.name,
+        peer: {
+          username,
+          isReady: Boolean(safeInfo?.isReady),
+          fileName:
+            safeInfo?.file && typeof safeInfo.file === 'object' ? safeInfo.file.name : undefined,
+        },
+        readyKnown,
       });
     }
     this.emitPeers();
@@ -233,54 +244,74 @@ export class SyncSession {
   }
 
   private handleSet(set: Record<string, unknown>) {
-    const users = set.user as
-      | Record<
-          string,
-          {
-            room?: { name?: string };
-            event?: { joined?: boolean; left?: boolean; features?: { sharedPlaylists?: boolean } };
-            file?: { name?: string };
-          }
-        >
-      | undefined;
-    const ready = set.ready as { username?: string; isReady?: boolean } | undefined;
-    const playlist = set.playlistChange as { user?: string; files?: unknown[] } | undefined;
-    if (playlist?.files) this.handlePlaylist(playlist.files.length === 0);
-    if (users) {
-      for (const [username, details] of Object.entries(users)) {
+    const users = set.user;
+    const ready = set.ready;
+    const playlist = set.playlistChange;
+    if (
+      playlist &&
+      typeof playlist === 'object' &&
+      !Array.isArray(playlist) &&
+      Array.isArray((playlist as { files?: unknown[] }).files)
+    ) {
+      this.handlePlaylist(((playlist as { files: unknown[] }).files).length === 0);
+    }
+    if (users && typeof users === 'object' && !Array.isArray(users)) {
+      for (const [username, rawDetails] of Object.entries(users as Record<string, unknown>)) {
+        if (!rawDetails || typeof rawDetails !== 'object' || Array.isArray(rawDetails)) continue;
+        const details = rawDetails as {
+          room?: { name?: string };
+          event?: { joined?: boolean; left?: boolean; features?: { sharedPlaylists?: boolean } };
+          file?: { name?: string };
+        };
+        const roomName =
+          details.room && typeof details.room === 'object' ? details.room.name : undefined;
+        const event =
+          details.event && typeof details.event === 'object' ? details.event : undefined;
+        const file = details.file && typeof details.file === 'object' ? details.file : undefined;
         // The server also announces people in other rooms
-        const elsewhere =
-          details.room?.name !== undefined && details.room.name !== this.settings.room;
+        const elsewhere = roomName !== undefined && roomName !== this.settings.room;
         if (elsewhere && !this.peers.has(username)) continue;
-        if (details.event?.left || elsewhere) {
+        if (event?.left || elsewhere) {
           this.peers.delete(username);
-          this.unready.delete(username);
           if (this.restart?.by === username) this.restart = null;
           this.handlePeerLeft(username);
         } else {
-          const existing = this.peers.get(username) || { username, isReady: false };
-          if (details.event?.joined) {
+          const existing = this.peers.get(username) || {
+            peer: { username, isReady: false },
+            readyKnown: false,
+          };
+          if (event?.joined) {
             this.links.toBrowser({ type: 'system', text: `${username} joined` });
-            if (this.playlistEmpty && details.event.features?.sharedPlaylists) {
-              this.restart = { by: username, until: Infinity };
+            if (this.playlistEmpty && event.features?.sharedPlaylists) {
+              this.restart = { by: username, until: this.now() + RESTART_JOIN_WAIT_SEC };
             }
           }
           this.peers.set(username, {
-            ...existing,
-            fileName: details.file?.name ?? existing.fileName,
+            peer: {
+              ...existing.peer,
+              fileName: file?.name ?? existing.peer.fileName,
+            },
+            readyKnown: existing.readyKnown,
           });
         }
       }
       this.emitPeers();
     }
-    if (ready?.username) {
-      const existing = this.peers.get(ready.username) || {
-        username: ready.username,
-        isReady: false,
+    if (
+      ready &&
+      typeof ready === 'object' &&
+      !Array.isArray(ready) &&
+      typeof (ready as { username?: unknown }).username === 'string'
+    ) {
+      const readyMsg = ready as { username: string; isReady?: boolean };
+      const existing = this.peers.get(readyMsg.username) || {
+        peer: { username: readyMsg.username, isReady: false },
+        readyKnown: false,
       };
-      this.peers.set(ready.username, { ...existing, isReady: Boolean(ready.isReady) });
-      if (ready.isReady === false) this.unready.add(ready.username);
-      else this.unready.delete(ready.username);
+      this.peers.set(readyMsg.username, {
+        peer: { ...existing.peer, isReady: Boolean(readyMsg.isReady) },
+        readyKnown: true,
+      });
       this.emitPeers();
       this.enforceReady();
     }
@@ -294,14 +325,15 @@ export class SyncSession {
   }
 
   private handleChat(chat: { username?: string; message?: string }) {
-    if (!chat.message) return;
-    const username = chat.username || 'Guest';
+    if (typeof chat.message !== 'string' || !chat.message) return;
+    const username = typeof chat.username === 'string' && chat.username ? chat.username : 'Guest';
+    const identity = this.party?.identityFor(username);
     this.links.toBrowser({
       type: 'chat',
       username,
       message: chat.message,
-      avatarUrl: this.names.avatarFor(username),
-      chatColor: this.names.colorFor(username),
+      avatarUrl: identity?.avatarUrl,
+      chatColor: identity?.chatColor,
     });
   }
 
@@ -330,9 +362,11 @@ export class SyncSession {
       const paused = Boolean(play.paused);
       const position = Number(play.position ?? 0);
       const byOther = Boolean(play.setBy) && play.setBy !== this.settings.username;
-      const pauseFlipped = this.roomPaused !== null && paused !== this.roomPaused;
+      if (play.doSeek && byOther) this.pendingPickUntil = null;
+      const prevRoomPaused = this.roomPaused;
+      const pauseFlipped = prevRoomPaused !== null && paused !== prevRoomPaused;
       if (pauseFlipped && byOther) this.resumeAfterLoad = false;
-      if (byOther && this.roomPaused !== null) {
+      if (byOther && prevRoomPaused !== null) {
         this.announce(play.setBy as string, pauseFlipped, paused, Boolean(play.doSeek), position);
       }
       this.roomPaused = paused;
@@ -368,7 +402,12 @@ export class SyncSession {
   /** The first person the room waits on before it may play, or null when all are ready. */
   private notReady(): string | null {
     if (!this.settings.isReady) return this.settings.username;
-    return [...this.unready].find((name) => name !== this.settings.username) ?? null;
+    for (const entry of this.peers.values()) {
+      if (entry.peer.username !== this.settings.username && entry.readyKnown && !entry.peer.isReady) {
+        return entry.peer.username;
+      }
+    }
+    return null;
   }
 
   private notReadyText(name: string): string {
@@ -384,7 +423,7 @@ export class SyncSession {
     const waitingFor = this.notReady();
     if (waitingFor === null) return;
     const theirOwnDoing =
-      waitingFor !== this.settings.username && this.names.avatarFor(waitingFor) !== undefined;
+      waitingFor !== this.settings.username && this.party?.identityFor(waitingFor)?.inApp === true;
     if (!theirOwnDoing) this.pauseRoom(this.notReadyText(waitingFor));
   }
 
@@ -393,8 +432,8 @@ export class SyncSession {
     const position = this.sync.getPlayerPosition();
     this.links.toBrowser({ type: 'system', text: `${reason}, paused at ${formatClock(position)}` });
     this.resumeAfterLoad = false;
-    this.roomPaused = true;
     this.sync.updatePlayer(position, true);
+    this.roomPaused = true;
     this.sendState(this.sync.localState(), false, undefined, true);
     // Our own video steps to the frame the others are told
     this.sendCommands([
@@ -430,6 +469,8 @@ export class SyncSession {
 
   /** Like Syncplay's "pause when a user leaves": nobody misses a scene by dropping out. */
   private handlePeerLeft(username: string) {
+    this.loadingPeers.delete(username);
+    if (this.resumeExpectedFrom === username) this.resumeExpectedFrom = null;
     if (this.roomPaused !== false || this.sync.getPlayerPaused()) {
       this.links.toBrowser({ type: 'system', text: `${username} left` });
       return;
@@ -439,7 +480,10 @@ export class SyncSession {
 
   private handlePartyEvent(event: PartyEvent) {
     if (event.kind === 'picked') {
-      const { kind: _kind, ...pick } = event;
+      const { kind: _kind, syncToRoom, ...pick } = event;
+      if (pick.chosen && !syncToRoom) {
+        this.pendingPickUntil = this.now() + PICK_SWITCH_GRACE_SEC;
+      }
       this.links.toBrowser({ type: 'picked', ...pick });
       return;
     }
@@ -448,8 +492,10 @@ export class SyncSession {
       this.loadingPeers.add(username);
       this.links.toBrowser({ type: 'system', text: `Waiting for ${username} to load` });
     } else {
-      this.loadingPeers.delete(username);
-      this.resumeExpectedFrom = username;
+      const wasLoading = this.loadingPeers.delete(username);
+      if (wasLoading && this.peers.has(username)) {
+        this.resumeExpectedFrom = username;
+      }
     }
   }
 
@@ -494,25 +540,26 @@ export class SyncSession {
     for (const c of commands) {
       if (c.kind === 'seek') command.seek = c.position;
       else if (c.kind === 'paused') command.paused = c.paused;
-      else {
-        command.rate = c.rate;
-        this.playerRate = c.rate;
-      }
+      else command.rate = c.rate;
     }
     // A playing player moves on while the command travels to it
     const willPlay =
       command.paused === false || (command.paused === undefined && !this.sync.getPlayerPaused());
     if (typeof command.seek === 'number' && willPlay) {
-      command.seek = (command.seek as number) + (this.browserRtt / 2) * this.playerRate;
+      command.seek = (command.seek as number) + (this.browserRtt / 2) * this.sync.getPlayerRate();
     }
     this.links.toBrowser(command);
   }
 
   private emitPeers() {
-    const peers = Array.from(this.peers.values(), (peer) => {
-      const avatarUrl = this.names.avatarFor(peer.username);
-      const chatColor = this.names.colorFor(peer.username);
-      return { ...peer, avatarUrl, chatColor, inApp: Boolean(avatarUrl) };
+    const peers = Array.from(this.peers.values(), ({ peer }) => {
+      const identity = this.party?.identityFor(peer.username);
+      return {
+        ...peer,
+        avatarUrl: identity?.avatarUrl,
+        chatColor: identity?.chatColor,
+        inApp: Boolean(identity?.inApp),
+      };
     });
     this.links.toBrowser({ type: 'peers', peers });
   }
@@ -533,7 +580,8 @@ export class SyncSession {
 
   /** The person played, paused or jumped: the room follows them. */
   playerAction(position: number, paused: boolean, seeked: boolean) {
-    const pauseFlipped = this.roomPaused !== null && paused !== this.roomPaused;
+    const prevRoomPaused = this.roomPaused;
+    const pauseFlipped = prevRoomPaused !== null && paused !== prevRoomPaused;
     this.moveRoom(position, paused, seeked);
     // The chat reads the same for everyone, the person who did it included
     this.announce(this.settings.username, pauseFlipped, paused, seeked, position);
@@ -541,9 +589,9 @@ export class SyncSession {
 
   private moveRoom(position: number, paused: boolean, seeked: boolean) {
     this.resumeAfterLoad = false;
-    this.roomPaused = paused;
     const now = this.reportedNow(position, paused);
     this.sync.updatePlayer(now, paused);
+    this.roomPaused = paused;
     this.sendState(this.sync.localState() ?? { position: now, paused }, seeked, undefined, true);
   }
 
@@ -555,9 +603,9 @@ export class SyncSession {
     if (this.waitingForLoad || !this.hasCompany()) return;
     const playing = !this.sync.getPlayerPaused();
     // Paused for someone else's loading: whoever loads last resumes
-    if (!playing && !this.party.someoneElseWaiting()) return;
+    if (!playing && !this.party?.someoneElseWaiting()) return;
     this.waitingForLoad = true;
-    this.party.setWaiting(true);
+    this.party?.setWaiting(true);
     this.links.toBrowser({ type: 'system', text: `Waiting for ${this.settings.username} to load` });
     if (playing) {
       this.moveRoom(position, true, false);
@@ -570,20 +618,20 @@ export class SyncSession {
   playerLoaded() {
     if (!this.waitingForLoad) return;
     this.waitingForLoad = false;
-    this.party.setWaiting(false);
+    this.party?.setWaiting(false);
     const resume =
-      this.resumeAfterLoad && !this.party.someoneElseWaiting() && this.notReady() === null;
+      this.resumeAfterLoad && !this.party?.someoneElseWaiting() && this.notReady() === null;
     this.resumeAfterLoad = false;
     if (!resume) return;
-    this.roomPaused = false;
     this.sync.updatePlayer(this.sync.getPlayerPosition(), false);
+    this.roomPaused = false;
     this.sendState(this.sync.localState(), false, undefined, true);
     this.sendCommands([{ kind: 'paused', paused: false }]);
   }
 
   /** The person picked another episode or title: the others on this server can follow. */
   pick(choice: WatchChoice) {
-    this.party.pick(choice);
+    this.party?.pick(choice);
   }
 
   setReady(isReady: boolean) {
@@ -597,12 +645,15 @@ export class SyncSession {
     this.settings.fileName = fileName;
     this.settings.durationSec = durationSec;
     this.sendFile();
-    if (fileChanged && this.roomPaused !== null && this.clientIgnoringOnTheFly === 0) {
+    const switchingPick = this.pendingPickUntil !== null && this.now() <= this.pendingPickUntil;
+    this.pendingPickUntil = null;
+    const roomPaused = this.roomPaused;
+    if (fileChanged && !switchingPick && roomPaused !== null && this.clientIgnoringOnTheFly === 0) {
       const position = this.sync.getGlobalPosition();
-      this.sync.updatePlayer(position, this.roomPaused);
+      this.sync.updatePlayer(position, roomPaused);
       this.sendCommands([
         { kind: 'seek', position },
-        { kind: 'paused', paused: this.roomPaused },
+        { kind: 'paused', paused: roomPaused },
       ]);
     }
   }
@@ -629,6 +680,6 @@ export class SyncSession {
 
   /** Where a playing player is now, given that its report took half a round trip to arrive. */
   private reportedNow(position: number, paused: boolean): number {
-    return paused ? position : position + (this.browserRtt / 2) * this.playerRate;
+    return paused ? position : position + (this.browserRtt / 2) * this.sync.getPlayerRate();
   }
 }

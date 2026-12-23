@@ -7,6 +7,7 @@ import { SyncplayPeople } from './SyncplayPeople';
 
 interface SyncplayRoomHeaderProps {
   currentUser: UserAccount;
+  myUsername?: string;
   roomName: string;
   serverAddress?: string;
   isReady: boolean;
@@ -22,6 +23,7 @@ interface SyncplayRoomHeaderProps {
 /** The room, the Ready, Pop out, and Leave buttons, and everyone in it, above the chat. */
 export function SyncplayRoomHeader({
   currentUser,
+  myUsername,
   roomName,
   serverAddress,
   isReady,
@@ -32,9 +34,8 @@ export function SyncplayRoomHeader({
   onLeave,
   trailing,
 }: SyncplayRoomHeaderProps) {
-  const others = peers.filter(
-    (p) => p.username.toLowerCase() !== currentUser.displayName.toLowerCase(),
-  );
+  const effectiveSelf = (myUsername || currentUser.displayName).trim().toLowerCase();
+  const others = peers.filter((p) => p.username.trim().toLowerCase() !== effectiveSelf);
 
   return (
     <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3">
