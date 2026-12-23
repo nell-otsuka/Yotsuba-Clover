@@ -1,8 +1,18 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-17 | Latest change on `main`: PR #327 | Release: `v0.4.0` (server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #327)
+> Updated: 2026-12-23 | Latest change on `main`: PR #343 | Release: `v0.4.0` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #343)
 
-## Latest Highlights (PR #237 - #327)
+## Latest Highlights (PR #237 - #343)
+- **Player Skip, Scrubbing, PiP Subtitles & Syncplay Fixes (PR #331 - #343):**
+  - **Chat Settings Popover (PR #331):** Switched the chat settings trigger to the Settings icon and added a clear border on the popover.
+  - **Opening / Ending Skip Rework (PR #332, #333, #335):** Reworked the skip state machine and overlay UX (`skipSegments.ts`, `WatchView.tsx`), fixed button layering, fade timing, controls wake, seek re-entry, and re-arming auto-skip after Unskip when seeking back before a segment.
+  - **Live Local Scrub with Release-Only Syncplay Commit (PR #338):** Seeking/dragging the scrub bar updates local playback smoothly in real time while suppressing Syncplay reports mid-scrub and committing a single Syncplay seek on release.
+  - **Cross-Browser Picture-in-Picture Subtitles (PR #340, #339):** Added Document Picture-in-Picture toggle (`src/utils/pip.ts`, `VideoViewport.tsx`, `PlayerControls.tsx`, `WatchView.tsx`) so styled subtitles render inside PiP across browsers, with fallback support where Document PiP is unavailable.
+  - **Syncplay Skip Snap-Back Fix (PR #343, #336):** Fixed three root causes that could snap playback back to `0:00` after skipping: `SyncSession.sendState()` now always includes `playstate` on explicit `stateChange` actions even while `clientIgnoringOnTheFly > 0`; `SyncSession.setFile()` only seeks to room `globalPosition` when `fileName` changes and no local action is in flight; and stale 500ms `player` reports are suppressed while a local seek settles (`useSyncplay.ts`, `SyncSession.playerReport()`).
+- **README, Versioning & Release Workflow (PR #334, #341, #342):**
+  - **Branch Cleanup Rule (PR #334):** Added requirement in `AGENTS.md` to delete merged branches on `origin` and locally.
+  - **README Rewrite (PR #341):** Rewrote `README.md` with badges, Alpha status callout, concise setup/configuration tables, and a live crimson-accent screenshot gallery (`docs/images/{hero,detail,discover,system}.png`).
+  - **SemVer 2.0.0 & Pre-Release Workflow (PR #342):** Added Section 6 (`Versioning & Releases`) to `AGENTS.md` defining `0.Y.0-alpha.N` / `0.Y.0-beta.N` / `1.0.0-rc.N` / `1.0.0+` rules and updated `.github/workflows/release.yml` so pre-release tags publish as GitHub Pre-releases with `:alpha`/`:beta` GHCR tags. Existing GitHub Releases `v0.1.0`-`v0.4.0` were updated to `Yotsuba Clover v0.x.0 (Alpha)` (`Pre-release`).
 - **App-wide Syncplay & External Rooms (PR #290, #291, #293, #300, #302, #306, #312, #315, #316, #318):**
   - Syncplay session state lifted to `App.tsx` (`useSyncplay` with `bindPlayer`) so sessions live independently of media. Top-bar `WatchPartiesMenu` is the unified hub (join/start external rooms with MD5 password hashing, live chat, Ready/Leave, reconnect). Player page only shows Syncplay rail/tab while actively in a session.
   - Room name remembers the last joined room in `localStorage` (`yc_syncplay_last_room`). Static green dot removed from `SyncplayRoomHeader`.
@@ -174,8 +184,8 @@
 - **PR #174 (#173):** "A better version needs X GB, Y GB is free." is back, as a line on the Best choice card (`describeMissingSpace`).
 
 ## Desktop Releases
-- Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag. `.github/workflows/release.yml` does the rest.
-- `v0.4.0` was installed from the published files on a throwaway setup: the image through the documented Compose steps and the download in a clean Node.js 22 container both signed in to a fresh Jellyfin, and all checksums matched. The `arm64` image was not started (this host cannot run ARM containers), but its build ran commands inside it.
+- Follow `AGENTS.md` Section 6 (`Versioning & Releases`): set the SemVer version (currently `0.Y.0-alpha.N` pre-releases until beta) in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag. `.github/workflows/release.yml` builds and publishes the pre-release automatically.
+- `v0.4.0` (marked `Alpha` pre-release) was installed from the published files on a throwaway setup: the image through the documented Compose steps and the download in a clean Node.js 22 container both signed in to a fresh Jellyfin, and all checksums matched. The `arm64` image was not started (this host cannot run ARM containers), but its build ran commands inside it.
 
 ## Role System Reference
 - **Admin (`admin`):** sees and does everything. Always follows Jellyfin `Policy.IsAdministrator`.
@@ -187,8 +197,9 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- Publish a desktop release (`v0.5.0`) so MPV can join rooms outside this computer's own build.
-- Not tried yet: two real people in a room, MPV with a custom skin such as uosc, the MPV screen on Linux.
+- All GitHub issues are currently closed (0 open issues).
+- Publish the next Alpha release (`v0.5.0-alpha.1`) when ready so MPV room sync and recent fixes ship in the desktop/Docker/tarball artifacts.
+- Not tried yet: MPV with a custom skin such as uosc, and the MPV screen on Linux.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
