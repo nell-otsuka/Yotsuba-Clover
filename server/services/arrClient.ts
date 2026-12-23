@@ -28,6 +28,9 @@ export function formatCountdownLabel(isoDate: string, nowMs = Date.now()): strin
   return remHours > 0 ? `In ${days}d ${remHours}h` : `In ${days}d`;
 }
 
+const CALENDAR_TIMEOUT_MS = 15_000;
+const SYNC_TIMEOUT_MS = 30_000;
+
 export class ArrClient {
   constructor(
     private readonly urls: {
@@ -43,72 +46,100 @@ export class ArrClient {
     const start = new Date().toISOString().slice(0, 10);
     const end = new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-    const [sonarrCal, radarrCal] = await Promise.all([
-      keys.sonarr
-        ? arrRequest<
-            {
-              id: number;
-              seriesId: number;
-              seasonNumber: number;
-              episodeNumber: number;
-              title?: string;
-              airDateUtc?: string;
-              monitored: boolean;
-              series?: {
-                tmdbId?: number;
-                title: string;
-                path?: string;
-                images?: { coverType: string; remoteUrl?: string }[];
-              };
-            }[]
-          >(
+    type SonarrCalendarEntry = {
+      id: number;
+      seriesId: number;
+      seasonNumber: number;
+      episodeNumber: number;
+      title?: string;
+      airDateUtc?: string;
+      monitored: boolean;
+      series?: {
+        tmdbId?: number;
+        title: string;
+        path?: string;
+        images?: { coverType: string; remoteUrl?: string }[];
+      };
+    };
+    type RadarrCalendarEntry = {
+      id: number;
+      tmdbId?: number;
+      title: string;
+      path?: string;
+      digitalRelease?: string;
+      inCinemas?: string;
+      monitored: boolean;
+      images?: { coverType: string; remoteUrl?: string }[];
+    };
+
+    const queries: Promise<unknown>[] = [];
+    const sonarrIdx = keys.sonarr
+      ? queries.push(
+          arrRequest<SonarrCalendarEntry[]>(
             `${this.urls.sonarr}/api/v3/calendar?start=${start}&end=${end}&includeSeries=true`,
-            keys.sonarr
-          ).catch(() => [])
-        : Promise.resolve([]),
-      keys.radarr
-        ? arrRequest<
-            {
-              id: number;
-              tmdbId: number;
-              title: string;
-              path?: string;
-              digitalRelease?: string;
-              inCinemas?: string;
-              monitored: boolean;
-              images?: { coverType: string; remoteUrl?: string }[];
-            }[]
-          >(`${this.urls.radarr}/api/v3/calendar?start=${start}&end=${end}`, keys.radarr).catch(
-            () => []
+            keys.sonarr,
+            { service: 'Sonarr', timeoutMs: CALENDAR_TIMEOUT_MS }
           )
-        : Promise.resolve([]),
-    ]);
+        ) - 1
+      : -1;
+    const radarrIdx = keys.radarr
+      ? queries.push(
+          arrRequest<RadarrCalendarEntry[]>(
+            `${this.urls.radarr}/api/v3/calendar?start=${start}&end=${end}`,
+            keys.radarr,
+            { service: 'Radarr', timeoutMs: CALENDAR_TIMEOUT_MS }
+          )
+        ) - 1
+      : -1;
+
+    if (queries.length === 0) return [];
+    const settled = await Promise.allSettled(queries);
+    if (settled.every((r) => r.status === 'rejected')) {
+      throw (settled[0] as PromiseRejectedResult).reason;
+    }
+
+    const sonarrResult = sonarrIdx >= 0 ? settled[sonarrIdx] : null;
+    if (sonarrResult?.status === 'rejected') {
+      console.warn('[arrClient] Sonarr calendar failed:', sonarrResult.reason);
+    }
+    const radarrResult = radarrIdx >= 0 ? settled[radarrIdx] : null;
+    if (radarrResult?.status === 'rejected') {
+      console.warn('[arrClient] Radarr calendar failed:', radarrResult.reason);
+    }
+
+    const sonarrCal =
+      sonarrResult?.status === 'fulfilled' ? (sonarrResult.value as SonarrCalendarEntry[]) : [];
+    const radarrCal =
+      radarrResult?.status === 'fulfilled' ? (radarrResult.value as RadarrCalendarEntry[]) : [];
 
     const events: LiveScheduleEventDto[] = [];
 
     for (const ep of sonarrCal) {
-      const airIso = ep.airDateUtc || new Date().toISOString();
+      const tmdbId = ep.series?.tmdbId;
+      if (!tmdbId || tmdbId <= 0 || !ep.airDateUtc) continue;
       const poster =
         ep.series?.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
       const isAnime = (ep.series?.path || '').toLowerCase().includes('anime');
       events.push({
         id: `sonarr-ep-${ep.id}`,
-        mediaId: `tmdb-tv-${ep.series?.tmdbId || ep.seriesId}`,
-        tmdbId: ep.series?.tmdbId || 0,
+        mediaId: `tmdb-tv-${tmdbId}`,
+        tmdbId,
         arrId: ep.id,
         source: 'sonarr',
         title: ep.series?.title || 'Upcoming Series',
         category: isAnime ? 'anime' : 'tv',
         subtitle: `S${ep.seasonNumber} · E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
-        airDate: airIso,
-        countdown: formatCountdownLabel(airIso),
+        airDate: ep.airDateUtc,
+        countdown: formatCountdownLabel(ep.airDateUtc),
         poster,
         monitored: ep.monitored,
       });
     }
 
     for (const mv of radarrCal) {
-      const airIso = mv.digitalRelease || mv.inCinemas || new Date().toISOString();
+      if (!mv.tmdbId || mv.tmdbId <= 0) continue;
+      const airIso = mv.digitalRelease || mv.inCinemas;
+      if (!airIso) continue;
       const poster = mv.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
       const isAnime = (mv.path || '').toLowerCase().includes('anime');
       events.push({
@@ -135,7 +166,9 @@ export class ArrClient {
     if (!prowlarr) throw new Error('Prowlarr API key unavailable');
     await arrRequest(`${this.urls.prowlarr}/api/v1/command`, prowlarr, {
       method: 'POST',
+      service: 'Prowlarr',
       body: { name: 'ApplicationIndexerSync' },
+      timeoutMs: SYNC_TIMEOUT_MS,
     });
   }
 }

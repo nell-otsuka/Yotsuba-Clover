@@ -24,6 +24,18 @@ export interface DownloadPart {
   libraryFileIds: number[];
 }
 
+export interface SavedReleaseRef {
+  id: string;
+  title: string;
+  indexer: string;
+  sizeGB: number;
+  seasons: number[];
+  episodes: number[] | null;
+  confirmed: boolean;
+  infoHash?: string;
+  magnetUrl?: string;
+}
+
 export interface DownloadRecord {
   id: string;
   target: DownloadTarget;
@@ -36,6 +48,8 @@ export interface DownloadRecord {
   changedAt: number;
   /** The release the admin picked. */
   pickedId: string;
+  /** Minimal release metadata saved so retry works after restarts or cache expiration. */
+  pickedRelease?: SavedReleaseRef;
   /** The episodes of the season it holds, null for all of them and for movies. */
   episodes: number[] | null;
   /** One torrent for a whole season, or one for each episode. */

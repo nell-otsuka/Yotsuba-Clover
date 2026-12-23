@@ -55,7 +55,6 @@ export function createRelease(change: Partial<Release> = {}): Release {
     seasons: [1],
     episodes: null,
     confirmed: true,
-    score: 0,
     ...change,
   };
 }

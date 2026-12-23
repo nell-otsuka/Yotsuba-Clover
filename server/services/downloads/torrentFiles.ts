@@ -2,7 +2,7 @@ import { mapLimit } from '../../utils/mapLimit.js';
 import { QbitFileDto } from '../qbitClient.js';
 import { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { formatGB } from './releaseRanking.js';
-import { findKnownTitles } from './releaseName.js';
+import { findKnownTitles, KnownTitle, normalizeTitle, stripKnownTitles } from './releaseName.js';
 import { hasMismatchedSeriesYear, readContents, Release } from './releaseReader.js';
 
 const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
@@ -10,7 +10,9 @@ const SUBTITLE = /\.(?:ass|ssa|srt|sup|sub|idx|vtt)$/i;
 const EXTRA =
   /(?:^|[\s_.([-])(?:sample|nc(?:op|ed)|creditless|menu|trailer|teaser|preview|pv|cm|promo|interview|commentary only)\d*(?=[\s_.)\]v-]|$)|(?:^|\/)(?:extras?|bonus|featurettes?|specials?|sps?|trailers?|samples?|nc|creditless)\//i;
 const MOVIE = /\b(?:movie|film|gekijou-?ban)\b|劇場版/i;
-const FEATURE_MIN_BYTES = 150 * 1024 ** 2;
+const FEATURE_MIN_BYTES = 25 * 1024 ** 2;
+const GENERIC_FEATURE_STEM = /^(?:\d{3,6}|movie|feature|main)$/i;
+const YEAR_TOKEN = /\b(19\d{2}|20\d{2})\b(?!\s*[x×]|p)/g;
 const PARSE_AT_ONCE = 6;
 
 export interface WantedFile {
@@ -44,19 +46,55 @@ export async function matchFiles(
   request: FileRequest,
   titles: ArrTitles
 ): Promise<FileMatch> {
-  const videos = files.filter((f) => VIDEO.test(f.name) && !EXTRA.test(f.name));
+  const videos = files.filter((f) => VIDEO.test(f.name) && !isExtraPath(f.name, request.info.names));
   const matched =
     request.season === null
       ? matchMovie(videos, await parseAll(videos, request.info, titles), request.info)
       : await matchEpisodes(videos, request, titles);
 
-  const stems = matched.files.map((f) => stemOf(f.path));
   const subtitles = files.filter(
     (f) =>
       SUBTITLE.test(f.name) &&
-      (request.season === null ? stems.length > 0 : stems.some((stem) => f.name.includes(stem)))
+      (request.season === null
+        ? matched.files.length > 0
+        : matched.files.some((video) => matchesSubtitle(f.name, video.path)))
   );
   return { ...matched, subtitleIndexes: subtitles.map((f) => f.index) };
+}
+
+function isExtraPath(filePath: string, known: KnownTitle[]): boolean {
+  const parts = filePath.split('/');
+  const cleaned = parts.map((segment, index) => {
+    const isFile = index === parts.length - 1;
+    const text = isFile ? segment.replace(/\.\w{2,4}$/, '') : segment;
+    const stripped = stripKnownTitles(text, known);
+    return isFile ? `${stripped}${segment.slice(text.length)}` : stripped;
+  });
+  return EXTRA.test(cleaned.join('/'));
+}
+
+function matchesSubtitle(subPath: string, videoPath: string): boolean {
+  const videoParts = videoPath.toLowerCase().split('/');
+  videoParts.pop();
+  const videoDir = videoParts.join('/');
+  const stem = stemOf(videoPath).toLowerCase();
+  if (!stem) return false;
+
+  const subParts = subPath.toLowerCase().split('/');
+  const subFile = subParts.pop()!;
+  const subDir = subParts.join('/');
+  const subStem = subFile.replace(/\.\w{2,4}$/, '');
+
+  const sameOrChild = subDir === videoDir || (videoDir ? subDir.startsWith(`${videoDir}/`) : subDir.length > 0);
+  const inSubsRoot = subParts.some((seg) => /^(?:subs?|subtitles?)$/i.test(seg));
+  if (!sameOrChild && !inSubsRoot) return false;
+
+  if (subStem === stem) return true;
+  if (subStem.startsWith(stem)) {
+    const rest = subStem.slice(stem.length);
+    if (/^[._ ([-]/i.test(rest) && !/^-\s*\d/.test(rest)) return true;
+  }
+  return subParts.includes(stem);
 }
 
 async function matchEpisodes(
@@ -79,10 +117,14 @@ async function matchEpisodes(
       episodeIds: inSeason.map((e) => e.id),
       episodes: inSeason.map((e) => e.episodeNumber),
     };
-    // Two versions of an episode: the bigger one is the better one
-    const other = byEpisode.get(file.episodeIds[0]);
-    if (!other || other.sizeBytes < file.sizeBytes) {
-      file.episodeIds.forEach((id) => byEpisode.set(id, file));
+    // Two versions of an episode: keep the higher per-episode size for each episode independently
+    const sizePerEpisode = file.sizeBytes / file.episodeIds.length;
+    for (const id of file.episodeIds) {
+      const other = byEpisode.get(id);
+      const otherSizePerEpisode = other ? other.sizeBytes / other.episodeIds.length : -1;
+      if (!other || otherSizePerEpisode < sizePerEpisode) {
+        byEpisode.set(id, file);
+      }
     }
   }
   return { files: [...new Set(byEpisode.values())], contains: describeSeasons([...found]) };
@@ -161,7 +203,21 @@ function matchMovie(
     const result = parsed.get(v.index);
     return result && readContents(stemOf(v.name), result, info) !== null;
   });
-  const [file] = features.length === 1 ? features : ofThisMovie;
+  let file = ofThisMovie[0];
+  if (!file && features.length === 1) {
+    const [only] = features;
+    const stem = stemOf(only.name);
+    const result = parsed.get(only.index);
+    const years = [...stem.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
+    const wrongYear = years.length > 0 && info.year > 0 && !years.includes(info.year);
+    const known = new Set(info.names.map((n) => normalizeTitle(n.title)));
+    const parsedTitles = result?.parsedMovieInfo?.movieTitles ?? [];
+    const wrongTitle =
+      parsedTitles.length > 0 && !parsedTitles.some((t) => known.has(normalizeTitle(t)));
+    if (!wrongYear && !wrongTitle && GENERIC_FEATURE_STEM.test(stem)) {
+      file = only;
+    }
+  }
   return {
     files: file
       ? [{ index: file.index, path: file.name, sizeBytes: file.size, episodeIds: [], episodes: [] }]
@@ -169,9 +225,11 @@ function matchMovie(
     contains:
       features.length > 1
         ? `${features.length} other movies`
-        : videos.length > 0
-          ? `only a short video of ${formatGB(videos[0].size / 1024 ** 3)}`
-          : 'no video',
+        : features.length === 1
+          ? 'a different movie'
+          : videos.length > 0
+            ? `only a short video of ${formatGB(videos[0].size / 1024 ** 3)}`
+            : 'no video',
   };
 }
 

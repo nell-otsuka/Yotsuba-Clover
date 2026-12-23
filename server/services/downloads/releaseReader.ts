@@ -15,6 +15,7 @@ import {
   ReleaseSource,
   ReleaseSubtitles,
   Resolution,
+  stripKnownTitles,
   withoutAddedSeason,
 } from './releaseName.js';
 
@@ -44,8 +45,6 @@ export interface Release {
   episodes: number[] | null;
   /** False when the name does not really say which season it is. The files decide then. */
   confirmed: boolean;
-  /** Preference of the quality profile in Sonarr or Radarr. */
-  score: number;
 }
 
 interface Contents {
@@ -74,7 +73,6 @@ export function readRelease(
     group: readGroup(result.title),
     ...readLanguage(result.title, result.categories, info),
     ...contents,
-    score: parsed.customFormatScore ?? 0,
   };
 }
 
@@ -118,10 +116,11 @@ export function hasMismatchedSeriesYear(name: string, info: TitleInfo): boolean 
 
 function readMovie(fullName: string, parsed: ParsedRelease, info: TitleInfo): Contents | null {
   const name = withoutAddedSeason(fullName);
-  if (/\bS\d{1,2}(?:E\d+)?\b/i.test(name) || NOT_A_VIDEO.test(name)) return null;
   const known = new Set(info.names.map((n) => normalizeTitle(n.title)));
   const isParsedTitle = parsed.parsedMovieInfo?.movieTitles?.some((t) => known.has(normalizeTitle(t)));
   if (!isParsedTitle && findKnownTitles(name, info.names).length === 0) return null;
+  const remainder = stripKnownTitles(name, info.names);
+  if (/\bS\d{1,2}(?:E\d+)?\b/i.test(remainder) || NOT_A_VIDEO.test(remainder)) return null;
 
   const years = [...name.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
   if (years.length > 0 && !years.includes(info.year)) return null;
@@ -139,7 +138,8 @@ function readEpisodes(name: string, parsed: ParsedRelease, info: TitleInfo): Con
     if (!read || !known) return null;
     titles.push(known);
   }
-  if (NOT_A_VIDEO.test(name) && !/\+/.test(name)) return null;
+  const remainder = stripKnownTitles(name, info.names);
+  if (NOT_A_VIDEO.test(remainder) && !/\+/.test(remainder)) return null;
 
   const named = [...new Set(titles.flatMap((t) => (t.season ? [t.season] : [])))].sort((a, b) => a - b);
   const range = readSeasonRange(name);

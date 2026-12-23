@@ -61,13 +61,14 @@ describe('DownloadManager', () => {
         progress: torrents.get(hash)?.progress ?? 0,
         priority: 1,
       }));
-    const deps = {
+      const deps = {
       store: new DownloadStore(dir),
       titles,
       search: {
         search,
         findRelease: (id: string) => releases.find((r) => r.id === id),
-        findResult: (id: string) => ({ infoHash: id }),
+        findResult: (id: string) =>
+          releases.some((r) => r.id === id) ? { infoHash: id } : undefined,
       },
       inspector: {
         inspect: async (result: { infoHash: string }, opts: unknown) => {
@@ -449,6 +450,122 @@ describe('DownloadManager', () => {
     expect(removeUnused).not.toHaveBeenCalled();
   });
 
+  it('does not double-count uppercase or shared hashes in freeGB', async () => {
+    const store = new DownloadStore(dir);
+    const GB = 1024 ** 3;
+    store.records.set('r1', {
+      id: 'r1',
+      target,
+      season: 1,
+      step: 'waiting',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'h1',
+      episodes: null,
+      parts: [
+        {
+          hash: 'ABCD',
+          release: createRelease({ id: 'h1' }),
+          files: [{ index: 0, path: 'R/1.mkv', sizeBytes: 100 * GB, episodes: [1], episodeIds: [1] }],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.records.set('r2', {
+      id: 'r2',
+      target,
+      season: 2,
+      step: 'waiting',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'h2',
+      episodes: null,
+      parts: [
+        {
+          hash: 'UNSEEN',
+          release: createRelease({ id: 'h2' }),
+          files: [{ index: 0, path: 'R/2.mkv', sizeBytes: 10 * GB, episodes: [1], episodeIds: [2] }],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.records.set('r3', {
+      id: 'r3',
+      target,
+      season: 2,
+      step: 'waiting',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'h2',
+      episodes: null,
+      parts: [
+        {
+          hash: 'unseen',
+          release: createRelease({ id: 'h2' }),
+          files: [{ index: 0, path: 'R/2.mkv', sizeBytes: 10 * GB, episodes: [1], episodeIds: [2] }],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.save();
+
+    torrents.set('abcd', { progress: 0.5, dlspeed: 0, state: 'downloading', wanted: new Set([0]) });
+    manager = createManager();
+    await look();
+    // 500 GB disk - 0 running (amount_left is 0 in stub) - 10 GB unseen (deduped across r2/r3) = 490 GB
+    expect(manager.freeGB()).toBe(490);
+  });
+
+  it('retries a failed download using persisted release metadata when search cache is gone', async () => {
+    const hash = '0123456789abcdef0123456789abcdef01234567';
+    contents[hash] = season1;
+    releases = [];
+    const store = new DownloadStore(dir);
+    store.records.set('r-retry', {
+      id: 'r-retry',
+      target,
+      season: 1,
+      step: 'failed',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: hash,
+      pickedRelease: {
+        id: hash,
+        title: '[Group] Bakemonogatari S01 (BD 1080p)',
+        indexer: 'Nyaa',
+        sizeGB: 1,
+        seasons: [1],
+        episodes: null,
+        confirmed: true,
+        infoHash: hash,
+      },
+      episodes: null,
+      parts: [],
+    });
+    store.save();
+
+    manager = createManager();
+    await manager.retry('r-retry');
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('waiting'), { timeout: 2000, interval: 5 });
+    expect(torrents.has(hash)).toBe(true);
+  });
+
+  it('clears subtitle searching state without pinning ready record as missing on Bazarr outage', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    followSubtitles.mockRejectedValueOnce(new Error('Bazarr does not answer'));
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    await finish('good');
+    await reach('ready');
+    await vi.waitFor(() => expect(record().subtitles).toBeUndefined());
+    expect(record().step).toBe('ready');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   describe('overview', () => {
     const read = () =>
       new DownloadOverviewReader(manager, { request: arrRequest } as unknown as ArrTitles).read();
@@ -518,6 +635,83 @@ describe('DownloadManager', () => {
           episodes: [{ number: 1 }, { number: 2 }],
         },
       ]);
+    });
+
+    it('isolates 404 on EpisodeSearch commands, skips tmdbId 0 placeholders, and defaults missing qBit state to waiting', async () => {
+      arrRequest.mockImplementation(async (source: string, url: string) => {
+        if (source === 'radarr') return url.startsWith('queue') ? { records: [] } : [];
+        if (url.startsWith('queue')) {
+          return {
+            records: [
+              {
+                id: 1,
+                downloadId: 'MISSING-IN-QBIT',
+                seasonNumber: 1,
+                size: 1000,
+                sizeleft: 1000,
+                series: { tmdbId: 5, title: 'Frieren' },
+              },
+              {
+                id: 2,
+                downloadId: 'NO-TMDB',
+                seasonNumber: 1,
+                series: { tmdbId: 0, title: 'Placeholder' },
+              },
+            ],
+          };
+        }
+        if (url === 'command') {
+          return [
+            {
+              id: 77,
+              name: 'EpisodeSearch',
+              status: 'started',
+              body: { episodeIds: [999] },
+            },
+          ];
+        }
+        if (url === 'episode/999') {
+          throw new Error('Sonarr refused the request (404): Episode not found');
+        }
+        return [];
+      });
+
+      const { downloads, unreachable } = await read();
+      expect(unreachable).toEqual([]);
+      expect(downloads).toHaveLength(1);
+      expect(downloads[0]).toMatchObject({
+        tmdbId: 5,
+        step: 'waiting',
+      });
+    });
+
+    it('avoids NaN progressPct when totalBytes is 0', async () => {
+      const store = new DownloadStore(dir);
+      store.records.set('r-zero', {
+        id: 'r-zero',
+        target,
+        season: 1,
+        step: 'downloading',
+        startedAt: Date.now(),
+        changedAt: Date.now(),
+        pickedId: 'zero',
+        episodes: null,
+        parts: [
+          {
+            hash: 'zero',
+            release: createRelease({ id: 'zero' }),
+            files: [],
+            imported: false,
+            libraryFileIds: [],
+          },
+        ],
+      });
+      store.save();
+      torrents.set('zero', { progress: 0.5, dlspeed: 0, state: 'downloading', wanted: new Set() });
+      manager = createManager();
+      await look();
+      const [view] = (await read()).downloads;
+      expect(view.progressPct).toBeUndefined();
     });
   });
 });
