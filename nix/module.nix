@@ -37,7 +37,11 @@ let
 
   installed = config.services // {
     qbit = config.services.qbittorrent or { };
-    seerr = config.services.seerr or config.services.jellyseerr or { };
+    seerr =
+      if config.services.seerr.enable or false then
+        config.services.seerr
+      else
+        config.services.jellyseerr or { };
   };
   found = lib.mapAttrs (name: describe: describe installed.${name}) (
     lib.filterAttrs (name: _: installed.${name}.enable or false) known
@@ -58,7 +62,9 @@ let
       until grep -qis apikey "$1"; do sleep 2; done
       install -D -m 0400 -o "$owner" "$1" "/run/yotsuba-clover/config/$2"
     }
-    ${lib.concatMapStrings (service: "copy ${service.keyFile} ${service.target} &\n") withKey}
+    ${lib.concatMapStrings (
+      service: "copy ${lib.escapeShellArg service.keyFile} ${lib.escapeShellArg service.target} &\n"
+    ) withKey}
     wait
   '';
 in
