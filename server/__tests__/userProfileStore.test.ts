@@ -96,6 +96,35 @@ describe('UserProfileStore', () => {
     expect('syncplayServer' in persisted['user1']).toBe(false);
   });
 
+  it('strips legacy anilistThresholdPct from loaded prefs, hydrated user, and disk on save', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'users.json'),
+      JSON.stringify({
+        'user-1': {
+          anilistAutoSync: true,
+          anilistThresholdPct: 75,
+        },
+      })
+    );
+
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+    const prefs = store.getPrefs('user-1');
+    expect(prefs.anilistAutoSync).toBe(true);
+    expect('anilistThresholdPct' in prefs).toBe(false);
+
+    const hydrated = store.hydrate({ Id: 'user-1', Name: 'Mika', Policy: {} });
+    expect('anilistThresholdPct' in hydrated).toBe(false);
+
+    store.updatePrefs('user-1', { anilistAutoSync: false });
+    const persisted = JSON.parse(fs.readFileSync(path.join(dir, 'users.json'), 'utf8')) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect('anilistThresholdPct' in persisted['user1']).toBe(false);
+    expect(persisted['user1'].anilistAutoSync).toBe(false);
+  });
+
   it('normalizes user ids and only persists explicit overrides', () => {
     const dir = makeTempDir();
     const store = new UserProfileStore(dir, { syncplayServer: 'syncplay.example:8999' });

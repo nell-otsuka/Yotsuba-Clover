@@ -57,10 +57,6 @@ const PREF_VALIDATORS: Record<string, PrefValidator> = {
   syncplayAutoReady: (v) => (typeof v === 'boolean' ? v : undefined),
   chatColor: (v) => (typeof v === 'string' && HEX_COLOR_RE.test(v) ? v.toLowerCase() : undefined),
   anilistAutoSync: (v) => (typeof v === 'boolean' ? v : undefined),
-  anilistThresholdPct: (v) =>
-    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100
-      ? Math.round(v)
-      : undefined,
 };
 
 function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs> {

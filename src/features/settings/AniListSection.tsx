@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
-import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
@@ -170,22 +169,6 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
                 checked={currentUser.anilistAutoSync}
                 onChange={(next) => onUpdateUser(currentUser.id, { anilistAutoSync: next })}
                 ariaLabel="Auto-update AniList"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="text-xs text-zinc-200">Mark watched threshold</span>
-              <SelectMenu
-                ariaLabel="Mark watched threshold"
-                value={String(currentUser.anilistThresholdPct)}
-                options={[
-                  { value: '75', label: '75% watched' },
-                  { value: '85', label: '85% watched' },
-                  { value: '90', label: '90% watched' },
-                ]}
-                onChange={(val) =>
-                  onUpdateUser(currentUser.id, { anilistThresholdPct: Number(val) })
-                }
               />
             </div>
           </div>

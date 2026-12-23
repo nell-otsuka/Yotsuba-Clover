@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { authApi } from '../api/authApi';
 import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
-import { UserAccount, UserRole } from '../types';
+import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 export function useAccounts(notify: NotifyFn) {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [watchThresholds, setWatchThresholds] = useState<WatchThresholds>(DEFAULT_WATCH_THRESHOLDS);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -47,9 +48,10 @@ export function useAccounts(notify: NotifyFn) {
     let active = true;
     (async () => {
       try {
-        const { user } = await authApi.getMe();
+        const { user, watchThresholds: thresholds } = await authApi.getMe();
         if (!active) return;
         setCurrentUser(user);
+        setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
         if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
         }
@@ -65,8 +67,9 @@ export function useAccounts(notify: NotifyFn) {
   }, [refreshAdminUsers]);
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
-    const { user } = await authApi.login(username, password);
+    const { user, watchThresholds: thresholds } = await authApi.login(username, password);
     setCurrentUser(user);
+    setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
     if (canViewAdminPages(user.role)) {
       await refreshAdminUsers();
     } else {
@@ -82,6 +85,7 @@ export function useAccounts(notify: NotifyFn) {
       // ignore
     }
     setCurrentUser(null);
+    setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
     setAccounts([]);
   };
 
@@ -226,6 +230,7 @@ export function useAccounts(notify: NotifyFn) {
   return {
     accounts,
     currentUser,
+    watchThresholds,
     isAdmin,
     canViewAdmin,
     authLoading,
