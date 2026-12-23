@@ -7,8 +7,9 @@ import { ServiceKeyLoader } from './serviceKeyLoader.js';
 const REQUEST_TIMEOUT_MS = 30_000;
 /** Searches usually take a few seconds. Some run for minutes, and nobody should wait that long. */
 const COMMAND_WAIT_MS = 15_000;
-/** One search grabs its torrents within minutes. Older ones belong to an earlier download. */
-const SAME_DOWNLOAD_MS = 30 * 60_000;
+/** One search grabs its torrents within a couple of minutes. Older ones belong to an earlier download. */
+const SAME_DOWNLOAD_MS = 2 * 60_000;
+const QUEUE_PAGE_SIZE = 1000;
 
 export interface RemovalTarget {
   tmdbId: number;
@@ -100,8 +101,18 @@ export class DownloadRemover {
     const torrents = await this.findTorrents(scope, download.torrentHashes);
     await this.removeFromQueue(scope, torrents, { blocklist: false });
     await this.qbit.deleteTorrents([...torrents.active], true);
+    // Re-check for grabs that landed while the torrents were being removed
+    const late = await this.findTorrents(scope, [...torrents.active]);
+    const lateOnly = [...late.active].filter((h) => !torrents.active.has(h));
+    if (late.queue.length > 0) {
+      await this.removeFromQueue(scope, late, { blocklist: false });
+    }
+    if (lateOnly.length > 0) {
+      await this.qbit.deleteTorrents(lateOnly, true);
+    }
+    const allHashes = new Set([...torrents.active, ...late.active]);
     // Read again, because an import may have finished while the torrents were being removed
-    await this.deleteImportedFiles(scope, torrents.active, download.libraryFileIds);
+    await this.deleteImportedFiles(scope, allHashes, download.libraryFileIds);
 
     await this.dropTitleWhenEmpty(scope, target);
     await this.refreshJellyfin();
@@ -130,8 +141,25 @@ export class DownloadRemover {
 
     await this.stopMonitoring(scope);
     const torrents = await this.findTorrents(scope);
-    await this.removeFromQueue(scope, torrents, { blocklist: false });
-    await this.qbit.deleteTorrents([...torrents.all], true);
+    const otherSeasons = (scope.media.seasons ?? [])
+      .filter(
+        (s) =>
+          s.seasonNumber !== seasonNumber &&
+          (s.monitored || (s.statistics?.episodeFileCount ?? 0) > 0)
+      )
+      .map((s) => s.seasonNumber);
+    const otherTorrents =
+      otherSeasons.length > 0
+        ? await this.findTorrents({ ...scope, seasons: otherSeasons })
+        : null;
+    const otherHashes = otherTorrents?.all ?? new Set<string>();
+    const safeQueue = torrents.queue.filter((r) => {
+      const h = hashOf(r);
+      return !h || !otherHashes.has(h);
+    });
+    await this.removeFromQueue(scope, { ...torrents, queue: safeQueue }, { blocklist: false });
+    const safeToDelete = [...torrents.all].filter((h) => !otherHashes.has(h));
+    await this.qbit.deleteTorrents(safeToDelete, true);
 
     const files = await this.listEpisodeFiles(scope);
     await this.deleteEpisodeFiles(files.filter((f) => f.seasonNumber === seasonNumber).map((f) => f.id));
@@ -153,12 +181,10 @@ export class DownloadRemover {
   }
 
   private async findScope(target: RemovalTarget, seasons: number[]): Promise<Scope | null> {
+    if (!target.tmdbId || target.tmdbId <= 0) return null;
     const source: ArrSource = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
     const all = await this.request<ArrTitle[]>(source, source === 'radarr' ? 'movie' : 'series');
-    const title = target.title.toLowerCase();
-    const media =
-      all.find((m) => target.tmdbId > 0 && m.tmdbId === target.tmdbId) ??
-      all.find((m) => (!m.tmdbId || !target.tmdbId) && m.title.toLowerCase() === title);
+    const media = all.find((m) => m.tmdbId === target.tmdbId);
     if (!media) return null;
 
     // Without a season the search is still running, so it is about what was asked for but is not there yet
@@ -168,13 +194,29 @@ export class DownloadRemover {
     return { source, media, seasons: source === 'radarr' ? [] : seasons.length > 0 ? seasons : waiting };
   }
 
+  private async readQueue(source: ArrSource): Promise<QueueRecord[]> {
+    const all: QueueRecord[] = [];
+    for (let page = 1; ; page++) {
+      const res = await this.request<{ records?: QueueRecord[]; totalRecords?: number }>(
+        source,
+        `queue?page=${page}&pageSize=${QUEUE_PAGE_SIZE}`
+      );
+      const records = res.records ?? [];
+      all.push(...records);
+      if (records.length === 0) break;
+      if (res.totalRecords !== undefined && all.length >= res.totalRecords) break;
+      if (res.totalRecords === undefined && records.length < QUEUE_PAGE_SIZE) break;
+    }
+    return all;
+  }
+
   private async findTorrents(scope: Scope, seenHashes: string[] = []): Promise<ScopeTorrents> {
-    const [history, queue, torrents] = await Promise.all([
+    const [history, queueRecords, torrents] = await Promise.all([
       this.readHistory(scope),
-      this.request<{ records?: QueueRecord[] }>(scope.source, 'queue?pageSize=1000'),
+      this.readQueue(scope.source),
       this.qbit.getTorrents(),
     ]);
-    const ownQueue = (queue.records ?? []).filter((r) =>
+    const ownQueue = queueRecords.filter((r) =>
       scope.source === 'radarr'
         ? r.movieId === scope.media.id
         : r.seriesId === scope.media.id && scope.seasons.includes(r.seasonNumber ?? -1)
@@ -188,14 +230,17 @@ export class DownloadRemover {
       ...torrents.filter((t) => t.progress < 1).map((t) => t.hash.toLowerCase()),
       ...ownQueue.map(hashOf),
     ]);
-    const startedAt = Math.max(
-      ...grabs.filter((r) => running.has(hashOf(r))).map((r) => Date.parse(r.date ?? ''))
-    );
-    const active = grabs.filter(
-      (r) =>
-        running.has(hashOf(r)) ||
-        Math.abs(Date.parse(r.date ?? '') - startedAt) <= SAME_DOWNLOAD_MS
-    );
+    const matchingDates = grabs
+      .filter((r) => running.has(hashOf(r)))
+      .map((r) => Date.parse(r.date ?? ''))
+      .filter(Number.isFinite);
+    const startedAt = matchingDates.length > 0 ? Math.max(...matchingDates) : null;
+    const active = grabs.filter((r) => {
+      if (running.has(hashOf(r))) return true;
+      if (startedAt === null) return false;
+      const grabbedAt = Date.parse(r.date ?? '');
+      return Number.isFinite(grabbedAt) && Math.abs(grabbedAt - startedAt) <= SAME_DOWNLOAD_MS;
+    });
     const hashes = (records: { downloadId?: string }[]) =>
       new Set(records.map(hashOf).filter(Boolean));
     return {
@@ -321,6 +366,7 @@ export class DownloadRemover {
   }
 
   private forgetRequest({ tmdbId, format }: RemovalTarget): Promise<void> {
+    if (!tmdbId || tmdbId <= 0) return Promise.resolve();
     return this.seerr.deleteMediaRecordByTmdb(tmdbId, isMovieFormat(format) ? 'movie' : 'tv');
   }
 

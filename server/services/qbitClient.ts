@@ -14,6 +14,7 @@ export interface QbitTorrentDto {
   category: string;
   tags: string;
   save_path: string;
+  content_path?: string;
 }
 
 export interface QbitFileDto {
