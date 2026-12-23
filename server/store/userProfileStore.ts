@@ -7,6 +7,7 @@ import {
   UserProfilePrefs,
   UserRole,
 } from '../types.js';
+import { normalizeUserId } from '../utils/userId.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 /** Enough for any library, and a bound on what one account can store. */
@@ -20,10 +21,23 @@ interface ProfileDefaults {
   syncplayServer: string;
 }
 
+function cleanLegacyPrefs(
+  raw: Partial<UserProfilePrefs> & Record<string, unknown>
+): Partial<UserProfilePrefs> {
+  const cleaned: Partial<UserProfilePrefs> & Record<string, unknown> = { ...raw };
+  delete cleaned.defaultTab;
+  // The setting used to be called autoSkipIntro; keep each user's choice
+  if (typeof cleaned.autoSkipIntro === 'boolean' && cleaned.autoSkipSegments === undefined) {
+    cleaned.autoSkipSegments = cleaned.autoSkipIntro;
+  }
+  delete cleaned.autoSkipIntro;
+  return cleaned as Partial<UserProfilePrefs>;
+}
+
 export class UserProfileStore {
   private readonly filePath: string;
   private readonly defaults: ProfileDefaults;
-  private cache: Record<string, Partial<UserProfilePrefs>> = {};
+  private readonly cache = new Map<string, Partial<UserProfilePrefs>>();
 
   constructor(dataDir: string, defaults: ProfileDefaults) {
     this.filePath = path.join(dataDir, 'users.json');
@@ -33,26 +47,23 @@ export class UserProfileStore {
 
   private load() {
     const saved = readJsonFile(this.filePath);
-    if (saved && typeof saved === 'object') {
-      this.cache = saved as Record<string, Partial<UserProfilePrefs>>;
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    for (const [rawId, prefs] of Object.entries(saved as Record<string, unknown>)) {
+      if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) continue;
+      const key = normalizeUserId(rawId);
+      const prev = this.cache.get(key);
+      this.cache.set(key, { ...prev, ...(prefs as Partial<UserProfilePrefs>) });
     }
   }
 
   private save() {
-    writeJsonFile(this.filePath, this.cache);
+    writeJsonFile(this.filePath, Object.fromEntries(this.cache));
   }
 
   getPrefs(userId: string): UserProfilePrefs {
-    const raw = this.cache[userId] as (Partial<UserProfilePrefs> & Record<string, unknown>) | undefined;
-    const existing = raw ? { ...raw } : undefined;
-    if (existing) {
-      delete existing.defaultTab;
-      // The setting used to be called autoSkipIntro; keep each user's choice
-      if (typeof existing.autoSkipIntro === 'boolean' && existing.autoSkipSegments === undefined) {
-        existing.autoSkipSegments = existing.autoSkipIntro;
-      }
-      delete existing.autoSkipIntro;
-    }
+    const key = normalizeUserId(userId);
+    const raw = this.cache.get(key) as (Partial<UserProfilePrefs> & Record<string, unknown>) | undefined;
+    const existing = raw ? cleanLegacyPrefs(raw) : undefined;
     const base: UserProfilePrefs = {
       accent: 'white',
       detailBackdrop: true,
@@ -85,9 +96,19 @@ export class UserProfileStore {
   }
 
   updatePrefs(userId: string, patch: Partial<UserProfilePrefs>): UserProfilePrefs {
-    this.cache[userId] = { ...this.getPrefs(userId), ...patch };
+    const key = normalizeUserId(userId);
+    const raw = this.cache.get(key) as (Partial<UserProfilePrefs> & Record<string, unknown>) | undefined;
+    const next: Record<string, unknown> = raw ? { ...cleanLegacyPrefs(raw) } : {};
+    for (const [field, value] of Object.entries(patch)) {
+      if (value === undefined) {
+        delete next[field];
+      } else {
+        next[field] = value;
+      }
+    }
+    this.cache.set(key, next as Partial<UserProfilePrefs>);
     this.save();
-    return this.getPrefs(userId);
+    return this.getPrefs(key);
   }
 
   getAniListMatches(userId: string): Record<string, SavedAniListMatch> {
@@ -112,17 +133,18 @@ export class UserProfileStore {
 
   getRole(userId: string, isAdmin: boolean): UserRole {
     if (isAdmin) return 'admin';
-    return this.cache[userId]?.role === 'moderator' ? 'moderator' : 'member';
+    return this.cache.get(normalizeUserId(userId))?.role === 'moderator' ? 'moderator' : 'member';
   }
 
   setRole(userId: string, role: Exclude<UserRole, 'admin'>) {
-    this.cache[userId] = { ...this.cache[userId], role };
+    const key = normalizeUserId(userId);
+    this.cache.set(key, { ...this.cache.get(key), role });
     this.save();
   }
 
   deletePrefs(userId: string) {
-    if (userId in this.cache) {
-      delete this.cache[userId];
+    const key = normalizeUserId(userId);
+    if (this.cache.delete(key)) {
       this.save();
     }
   }

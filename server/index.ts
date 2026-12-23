@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { loadConfig, ServerConfig } from './config.js';
@@ -137,7 +138,8 @@ export function createApp(config: ServerConfig) {
   const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
-    profiles
+    profiles,
+    jellyfin
   );
 
   app.use('/api/health', createHealthRoutes(jellyfin));
@@ -148,6 +150,7 @@ export function createApp(config: ServerConfig) {
       jellyfin,
       sessions,
       profiles,
+      keyLoader,
       requireAuth,
       requireAdmin,
       requireAdminOrMod,
@@ -224,18 +227,20 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions, profiles, partyBoard, importWatcher, downloads };
+  return { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader };
 }
 
-const isMain =
-  (process.argv[1] && path.resolve(process.argv[1]).endsWith('index.ts')) ||
-  (process.argv[1] && path.resolve(process.argv[1]).endsWith('index.js'));
+const isMain = Boolean(
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+);
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions, profiles, partyBoard, importWatcher, downloads } = createApp(config);
+  const { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader } =
+    createApp(config);
   const server = http.createServer(app);
   attachSyncplayBridge(server, sessions, partyBoard, profiles);
+  void keyLoader.ensureKeys();
   importWatcher.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
@@ -244,7 +249,18 @@ if (isMain) {
   });
 
   // Containers run this as the main process, which ignores stop signals unless they are handled
+  let shuttingDown = false;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => process.exit(0));
+    process.once(signal, () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      importWatcher.stop();
+      const forceTimer = setTimeout(() => process.exit(1), 10_000);
+      forceTimer.unref();
+      server.close(() => {
+        clearTimeout(forceTimer);
+        process.exit(0);
+      });
+    });
   }
 }

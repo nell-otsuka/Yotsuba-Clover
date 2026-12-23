@@ -69,8 +69,15 @@ export function createAuthRoutes({ jellyfin, sessions, profiles }: AuthRoutesDep
 
       res.json({ user: profiles.hydrate(auth.User) });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Login failed';
-      res.status(401).json({ error: message });
+      if (err instanceof JellyfinError) {
+        if (err.status === 401 || err.status === 403) {
+          res.status(401).json({ error: 'Invalid username or password' });
+          return;
+        }
+        res.status(502).json({ error: err.message });
+        return;
+      }
+      res.status(503).json({ error: 'Media server is unreachable' });
     }
   });
 

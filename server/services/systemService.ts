@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { readDiskSpace } from '../utils/diskSpace.js';
 import { JellyfinClient } from './jellyfinClient.js';
 import { QbitClient } from './qbitClient.js';
 import { SeerrClient } from './seerrClient.js';
@@ -26,20 +26,36 @@ export interface LiveSystemStatus {
   seasonsMatch: boolean;
 }
 
+interface HttpProbeResult {
+  ok: boolean;
+  authError?: boolean;
+  latencyMs: number;
+}
+
 async function probeHttp(
   url: string,
   headers?: Record<string, string>
-): Promise<{ ok: boolean; latencyMs: number }> {
+): Promise<HttpProbeResult> {
   const start = Date.now();
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch(url, { headers, signal: controller.signal });
-    clearTimeout(timer);
-    return { ok: res.ok, latencyMs: Date.now() - start };
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(3500) });
+    void res.body?.cancel().catch(() => {});
+    const authError = res.status === 401 || res.status === 403;
+    return { ok: res.ok, authError, latencyMs: Date.now() - start };
   } catch {
     return { ok: false, latencyMs: Date.now() - start };
   }
+}
+
+function probeDetail(url: string, probe: HttpProbeResult, okDetail: string): string {
+  if (probe.ok) return okDetail;
+  if (probe.authError) return 'API key rejected (check configuration)';
+  return `Unreachable on ${hostOf(url)}`;
+}
+
+function probeMetric(probe: HttpProbeResult, okMetric: string): string {
+  if (probe.ok) return okMetric;
+  return probe.authError ? 'Auth Error' : 'Offline';
 }
 
 const VPN_METRICS = { healthy: 'WireGuard', warning: 'Offline', unknown: 'Not Checked' };
@@ -78,21 +94,16 @@ export class SystemService {
   ) {}
 
   getDiskSpace(): { freeSpaceGB: number; totalSpaceGB: number } {
-    try {
-      const target = fs.existsSync(this.opts.storagePath)
-        ? this.opts.storagePath
-        : process.cwd();
-      const stats = fs.statfsSync(target);
-      const totalSpaceGB = Math.round((stats.blocks * stats.bsize) / 1024 ** 3);
-      const freeSpaceGB = Number(((stats.bavail * stats.bsize) / 1024 ** 3).toFixed(1));
-      return { freeSpaceGB, totalSpaceGB };
-    } catch {
-      return { freeSpaceGB: 0, totalSpaceGB: 500 };
-    }
+    const space = readDiskSpace(this.opts.storagePath);
+    if (!space) return { freeSpaceGB: 0, totalSpaceGB: 0 };
+    return {
+      freeSpaceGB: Number((space.freeBytes / 1024 ** 3).toFixed(1)),
+      totalSpaceGB: Math.round(space.totalBytes / 1024 ** 3),
+    };
   }
 
   async getStatus(): Promise<LiveSystemStatus> {
-    const keys = this.keyLoader.getKeys();
+    const keys = await this.keyLoader.ensureKeys();
     const disk = this.getDiskSpace();
 
     const [
@@ -117,7 +128,7 @@ export class SystemService {
         probeHttp(`${this.opts.prowlarrUrl}/api/v1/system/status`, { 'X-Api-Key': keys.prowlarr }),
         probeHttp(`${this.opts.bazarrUrl}/api/system/status`, { 'X-API-KEY': keys.bazarr }),
         this.vpn.getStatus(),
-        this.seerr.hasSonarrSeasons().catch(() => true),
+        this.seerr.hasSonarrSeasons().catch(() => false),
       ]);
 
     const dlSpeedLabel = qbitTransfer ? formatBytesPerSec(qbitTransfer.dl_info_speed) : '0 KB/s';
@@ -158,8 +169,8 @@ export class SystemService {
         name: 'Sonarr',
         role: 'Anime & TV Automation',
         status: sonarr.ok ? 'healthy' : 'warning',
-        detail: sonarr.ok ? `API v3 healthy (${sonarr.latencyMs}ms)` : `Unreachable on ${hostOf(this.opts.sonarrUrl)}`,
-        metric: sonarr.ok ? 'TRaSH Profile' : 'Offline',
+        detail: probeDetail(this.opts.sonarrUrl, sonarr, `API v3 healthy (${sonarr.latencyMs}ms)`),
+        metric: probeMetric(sonarr, 'TRaSH Profile'),
         url: this.opts.sonarrUrl,
       },
       {
@@ -167,8 +178,8 @@ export class SystemService {
         name: 'Radarr',
         role: 'Movies & Anime Movies',
         status: radarr.ok ? 'healthy' : 'warning',
-        detail: radarr.ok ? `API v3 healthy (${radarr.latencyMs}ms)` : `Unreachable on ${hostOf(this.opts.radarrUrl)}`,
-        metric: radarr.ok ? '1080p HD' : 'Offline',
+        detail: probeDetail(this.opts.radarrUrl, radarr, `API v3 healthy (${radarr.latencyMs}ms)`),
+        metric: probeMetric(radarr, '1080p HD'),
         url: this.opts.radarrUrl,
       },
       {
@@ -176,10 +187,12 @@ export class SystemService {
         name: 'Prowlarr',
         role: 'Indexer Manager',
         status: prowlarr.ok ? 'healthy' : 'warning',
-        detail: prowlarr.ok
-          ? `Nyaa.si, TPB & YTS synced (${prowlarr.latencyMs}ms)`
-          : `Unreachable on ${hostOf(this.opts.prowlarrUrl)}`,
-        metric: prowlarr.ok ? 'Synced' : 'Offline',
+        detail: probeDetail(
+          this.opts.prowlarrUrl,
+          prowlarr,
+          `Nyaa.si, TPB & YTS synced (${prowlarr.latencyMs}ms)`
+        ),
+        metric: probeMetric(prowlarr, 'Synced'),
         url: this.opts.prowlarrUrl,
       },
       {
@@ -187,8 +200,12 @@ export class SystemService {
         name: 'Bazarr',
         role: 'Auto EN Subtitles',
         status: bazarr.ok ? 'healthy' : 'warning',
-        detail: bazarr.ok ? `Auto EN subtitle monitor (${bazarr.latencyMs}ms)` : `Unreachable on ${hostOf(this.opts.bazarrUrl)}`,
-        metric: bazarr.ok ? 'EN Auto' : 'Offline',
+        detail: probeDetail(
+          this.opts.bazarrUrl,
+          bazarr,
+          `Auto EN subtitle monitor (${bazarr.latencyMs}ms)`
+        ),
+        metric: probeMetric(bazarr, 'EN Auto'),
         url: this.opts.bazarrUrl,
       },
       {
@@ -210,7 +227,7 @@ export class SystemService {
       canSwitchVpn: vpn.canSwitch,
       freeSpaceGB: disk.freeSpaceGB,
       totalSpaceGB: disk.totalSpaceGB,
-      allHealthy: services.every((s) => s.status !== 'warning'),
+      allHealthy: services.every((s) => s.status === 'healthy'),
       seasonsMatch,
     };
   }
