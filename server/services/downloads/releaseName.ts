@@ -119,6 +119,54 @@ function titleParts(name: string): string[] {
     .filter((part) => part.length > 1);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildTitlePattern(title: string): RegExp | null {
+  const rawTokens = title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .split(/[^\p{L}\p{N}'’&]+/u)
+    .filter(Boolean);
+  if (rawTokens.length === 0) return null;
+  const parts = rawTokens.map((tok) => {
+    if (tok === '&' || tok.toLowerCase() === 'and') return '(?:&|and)';
+    return tok
+      .split(/['’]/u)
+      .filter(Boolean)
+      .map(escapeRegExp)
+      .join("['’]?");
+  });
+  const body = parts.join('[\\s._:,!?;"\'’&\\-]+');
+  const first = rawTokens[0];
+  const last = rawTokens[rawTokens.length - 1];
+  const left = /^[\p{Script=Latin}\p{N}]/u.test(first) ? '(?<![\\p{Script=Latin}\\p{N}])' : '';
+  const right = /[\p{Script=Latin}\p{N}]$/u.test(last) ? '(?![\\p{Script=Latin}\\p{N}])' : '';
+  return new RegExp(`${left}${body}${right}`, 'iu');
+}
+
+/** Removes matched known title names from a release or path segment so title words are not misread as extras. */
+export function stripKnownTitles(name: string, known: KnownTitle[]): string {
+  const normalizedName = name.normalize('NFKD').replace(/\p{M}/gu, '');
+  const sorted = known
+    .map((entry) => ({ title: entry.title, key: normalizeTitle(entry.title) }))
+    .filter(({ key }) => key.length > 1)
+    .sort((a, b) => b.key.length - a.key.length);
+  const strippedKeys: string[] = [];
+  let result = normalizedName;
+  for (const { title, key } of sorted) {
+    if (strippedKeys.some((prev) => prev.includes(key))) continue;
+    const pattern = buildTitlePattern(title);
+    if (!pattern) continue;
+    if (pattern.test(result)) {
+      result = result.replace(pattern, ' ');
+      strippedKeys.push(key);
+    }
+  }
+  return result;
+}
+
 export function findKnownTitles(name: string, known: KnownTitle[]): KnownTitle[] {
   const found = matchTitles(name, known);
   if (found.length > 0) return found;

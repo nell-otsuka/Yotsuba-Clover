@@ -120,7 +120,10 @@ export function createApp(config: ServerConfig) {
     storagePath: config.storagePath,
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
-    refreshLibrary: () => jellyfin.refreshLibrary(keyLoader.getKeys().jellyfin),
+    refreshLibrary: async () => {
+      await jellyfin.refreshLibrary(keyLoader.getKeys().jellyfin);
+      await importWatcher.acknowledge();
+    },
     waitForLibrary: async (query, signal) => {
       await jellyfin.waitForImportedMedia(keyLoader.getKeys().jellyfin, query, signal);
     },
