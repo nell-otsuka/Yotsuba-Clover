@@ -266,7 +266,7 @@ export function SystemView({
               <p className="text-xs leading-relaxed text-zinc-400">{svc.detail}</p>
 
               <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px]">
-                <span className="text-zinc-500">Status</span>
+                <span className="text-zinc-500">{svc.metricLabel || 'Status'}</span>
                 <span className="rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
                   {svc.metric}
                 </span>
