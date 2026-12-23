@@ -682,8 +682,8 @@ export class JellyfinClient {
     if (query.season === null) return items.length > 0;
     const inSeason = new Set(
       items
-        .filter((e) => (e.ParentIndexNumber || 1) === query.season)
-        .map((e) => e.IndexNumber || 0)
+        .filter((e) => (e.ParentIndexNumber ?? 1) === query.season)
+        .map((e) => e.IndexNumber ?? 0)
     );
     if (query.episodes.length === 0) return inSeason.size > 0;
     return query.episodes.every((num) => inSeason.has(num));

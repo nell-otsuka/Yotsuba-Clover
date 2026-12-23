@@ -10,6 +10,7 @@ import {
   UserAccount,
   WatchThresholds,
 } from '../types';
+import { isMovieFormat } from '../utils/format';
 import {
   applySavedWatchState,
   applyWatchProgress,
@@ -25,7 +26,10 @@ interface UseLibraryOptions {
   adjustFreeSpace: (deltaGB: number) => void;
   currentUser: UserAccount | null;
   watchThresholds?: WatchThresholds;
-  onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
+  onItemMutated?: (
+    target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
+    patch: Partial<MediaItem>
+  ) => void;
 }
 
 export function mergeRefreshedItem(
@@ -67,14 +71,18 @@ export function useLibrary({
   const watchGuardRef = useRef(new WatchSaveGuard());
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
+    const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
     setItems((prev) =>
       prev.map((m) =>
-        m.id === item.id || (item.tmdbId > 0 && m.tmdbId === item.tmdbId && m.format === item.format)
+        m.id === item.id ||
+        (item.tmdbId > 0 &&
+          m.tmdbId === item.tmdbId &&
+          (isMovieFormat(m.format) ? 'movie' : 'tv') === mediaType)
           ? { ...m, ...patch }
           : m
       )
     );
-    onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId }, patch);
+    onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
   }, []);
 
   const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
@@ -163,14 +171,14 @@ export function useLibrary({
         if (jfDetail && jfDetail.episodes.length > 0) {
           if (tmdbDetail && tmdbDetail.episodes.length > 0) {
             const installedByKey = new Map(
-              jfDetail.episodes.map((ep) => [`${ep.season || 1}:${ep.number}`, ep])
+              jfDetail.episodes.map((ep) => [`${ep.season ?? 1}:${ep.number}`, ep])
             );
             const merged = tmdbDetail.episodes.map(
-              (tmdbEp) => installedByKey.get(`${tmdbEp.season || 1}:${tmdbEp.number}`) || tmdbEp
+              (tmdbEp) => installedByKey.get(`${tmdbEp.season ?? 1}:${tmdbEp.number}`) || tmdbEp
             );
-            const seenKeys = new Set(merged.map((ep) => `${ep.season || 1}:${ep.number}`));
+            const seenKeys = new Set(merged.map((ep) => `${ep.season ?? 1}:${ep.number}`));
             for (const jfEp of jfDetail.episodes) {
-              const key = `${jfEp.season || 1}:${jfEp.number}`;
+              const key = `${jfEp.season ?? 1}:${jfEp.number}`;
               if (!seenKeys.has(key)) merged.push(jfEp);
             }
             mergedEpisodes = merged;
@@ -181,7 +189,7 @@ export function useLibrary({
           mergedEpisodes = tmdbDetail.episodes;
         }
 
-        const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season || 1));
+        const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season ?? 1));
         const seasonsCount =
           seasonSet.size > 0
             ? seasonSet.size
@@ -246,7 +254,7 @@ export function useLibrary({
         if (item.episodes) {
           patchItem(item, {
             episodes: item.episodes.map((ep) =>
-              (ep.season || 1) === seasonNum ? { ...ep, downloaded: false } : ep
+              (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
             ),
           });
         }
@@ -321,6 +329,7 @@ export function useLibrary({
     if (inFlightCatalogRef.current.has(item.id)) return;
     inFlightCatalogRef.current.add(item.id);
     const nextInCatalog = !item.inWatchlist;
+    const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
     try {
       if (nextInCatalog) {
         const { item: saved } = await libraryApi.addToCatalog(item);
@@ -338,7 +347,7 @@ export function useLibrary({
             : [...prev, mergedSaved]
         );
         onItemMutatedRef.current?.(
-          { id: item.id, tmdbId: item.tmdbId },
+          { id: item.id, tmdbId: item.tmdbId, mediaType },
           { inWatchlist: true, libraryStatus: 'saved' }
         );
       } else {
@@ -347,7 +356,7 @@ export function useLibrary({
           prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved'))
         );
         onItemMutatedRef.current?.(
-          { id: item.id, tmdbId: item.tmdbId },
+          { id: item.id, tmdbId: item.tmdbId, mediaType },
           { inWatchlist: false, libraryStatus: 'discover' }
         );
       }

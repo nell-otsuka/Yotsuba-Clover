@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISCOVER_PAGE_SIZE } from '../services/discoverPaginator.js';
-import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
+import {
+  getDiscoverGenres,
+  resolveReleaseStatus,
+  SeerrClient,
+  TMDB_GENRES,
+} from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 
 function makeKeyLoader(): ServiceKeyLoader {
@@ -104,23 +109,22 @@ describe('SeerrClient discover and search pagination', () => {
     expect(seen.size).toBe(120);
   });
 
-  it('packs ragged search pages (with people and posterless titles filtered out) into full pages', async () => {
+  it('packs ragged search pages while filtering people and keeping posterless titles', async () => {
     // 5 upstream pages of 20 raw results, each containing actors and posterless items:
-    // valid counts per upstream page: 17 + 11 + 15 + 14 + 13 = 70 valid titles -> 60 + 10
-    const validCounts = [17, 11, 15, 14, 13];
+    // valid movie counts per upstream page: 17 total movies (14 with poster + 3 without poster) + 3 people
+    // 5 * 17 = 85 movies -> 60 + 25
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const page = Number(new URL(String(input)).searchParams.get('page'));
-      const valid = validCounts[page - 1] ?? 0;
       const baseId = page * 100;
       const results = [
-        ...Array.from({ length: valid }, (_, i) => makeRawResult(baseId + i, 'movie')),
-        ...Array.from({ length: Math.min(3, 20 - valid) }, (_, i) => ({
+        ...Array.from({ length: 14 }, (_, i) => makeRawResult(baseId + i, 'movie')),
+        ...Array.from({ length: 3 }, (_, i) => ({
           id: baseId + 50 + i,
           mediaType: 'person' as const,
           name: `Actor ${i}`,
           posterPath: `/actor-${i}.jpg`,
         })),
-        ...Array.from({ length: Math.max(0, 20 - valid - 3) }, (_, i) => ({
+        ...Array.from({ length: 3 }, (_, i) => ({
           ...makeRawResult(baseId + 80 + i, 'movie'),
           posterPath: null,
         })),
@@ -137,11 +141,12 @@ describe('SeerrClient discover and search pagination', () => {
 
     const p2 = await client.search('rocky', 2);
     expect(p2.page).toBe(2);
-    expect(p2.items).toHaveLength(10);
+    expect(p2.items).toHaveLength(25);
     expect(p2.totalPages).toBe(2);
 
-    const ids = new Set([...p1.items, ...p2.items].map((i) => i.id));
-    expect(ids.size).toBe(70);
+    const all = [...p1.items, ...p2.items];
+    expect(new Set(all.map((i) => i.id)).size).toBe(85);
+    expect(all.filter((i) => i.poster === '')).toHaveLength(15);
   });
 
   it('packs 20-item movie pages to 60 items, caps totalPages, and forwards genre and newest sort', async () => {
@@ -219,7 +224,7 @@ describe('SeerrClient discover and search pagination', () => {
     requestedUrls.length = 0;
     await client.discover('tv', 1, { sort: 'popular', status: 'finished' });
     expect(requestedUrls[0]).toContain('sortBy=popularity.desc');
-    expect(requestedUrls[0]).toContain('status=3');
+    expect(requestedUrls[0]).toContain('status=3%7C4');
     expect(requestedUrls[0]).toContain('firstAirDateLte=');
 
     requestedUrls.length = 0;
@@ -307,5 +312,76 @@ describe('resolveReleaseStatus', () => {
     expect(resolveReleaseStatus('Ended', '2024-04-01', 'tv', '2026-12-15')).toBe('Finished');
     expect(resolveReleaseStatus('Released', '2025-05-01', 'movie', '2026-12-15')).toBe('Released');
     expect(resolveReleaseStatus('Canceled', '2024-01-01', 'tv', '2026-12-15')).toBe('Canceled');
+    expect(resolveReleaseStatus(undefined, '2025-05-01', 'movie', '2026-12-15')).toBe('Released');
+    expect(resolveReleaseStatus(undefined, '2025-05-01', 'tv', '2026-12-15')).toBe('');
+  });
+});
+
+describe('Seerr canonical genre map and detail cache', () => {
+  it('resolves Documentary, War, Western, Kids, and War & Politics and drops movie-only anime filters', () => {
+    expect(TMDB_GENRES[99]).toBe('Documentary');
+    expect(TMDB_GENRES[10752]).toBe('War');
+    expect(TMDB_GENRES[37]).toBe('Western');
+    expect(TMDB_GENRES[10762]).toBe('Kids');
+    expect(TMDB_GENRES[10768]).toBe('War & Politics');
+
+    const animeGenres = getDiscoverGenres('anime');
+    expect(animeGenres).not.toContain('Horror');
+    expect(animeGenres).not.toContain('Music');
+    expect(animeGenres).not.toContain('Romance');
+    expect(animeGenres).not.toContain('Thriller');
+    expect(animeGenres).toContain('Drama');
+    expect(animeGenres).toContain('Sci-Fi');
+  });
+
+  it('does not cache partial TV season failures in detailCache', async () => {
+    let seasonCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/tv/42')) {
+        return jsonResponse({
+          name: 'Show 42',
+          numberOfSeasons: 2,
+          seasons: [{ seasonNumber: 1 }, { seasonNumber: 2 }],
+        });
+      }
+      if (url.endsWith('/season/1')) {
+        seasonCalls += 1;
+        return jsonResponse({ episodes: [{ episodeNumber: 1, seasonNumber: 1, name: 'Ep 1' }] });
+      }
+      if (url.endsWith('/season/2')) {
+        return seasonCalls === 1
+          ? jsonResponse({ error: 'boom' }, 500)
+          : jsonResponse({ episodes: [{ episodeNumber: 1, seasonNumber: 2, name: 'S2 Ep 1' }] });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    const first = await client.getMediaDetail('tv', 42);
+    expect(first?.episodes).toHaveLength(1);
+
+    const second = await client.getMediaDetail('tv', 42);
+    expect(second?.episodes).toHaveLength(2);
+    expect(seasonCalls).toBe(2);
+  });
+
+  it('passes timeout signals and checks delete status in deleteMediaRecordByTmdb', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const signals: (AbortSignal | null | undefined)[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      signals.push(init?.signal);
+      if (String(input).includes('/api/v1/movie/7')) {
+        return jsonResponse({ mediaInfo: { id: 77 } });
+      }
+      return new Response('err', { status: 500 });
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    await client.deleteMediaRecordByTmdb(7, 'movie');
+
+    expect(signals).toHaveLength(2);
+    expect(signals.every(Boolean)).toBe(true);
+    expect(warnSpy).toHaveBeenCalledOnce();
   });
 });

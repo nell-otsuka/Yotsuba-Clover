@@ -1,3 +1,5 @@
+import { KeyedQueue } from '../utils/keyedQueue.js';
+
 export const DISCOVER_PAGE_SIZE = 60;
 export const MAX_UPSTREAM_PAGES = 500;
 
@@ -35,6 +37,7 @@ interface StreamBuffer<T extends { id: string }> {
  */
 export class DiscoverPaginator<T extends { id: string }> {
   private readonly buffers = new Map<string, StreamBuffer<T>>();
+  private readonly queue = new KeyedQueue();
 
   constructor(private readonly pageSize = DISCOVER_PAGE_SIZE) {}
 
@@ -85,7 +88,18 @@ export class DiscoverPaginator<T extends { id: string }> {
     return rawCount > 0;
   }
 
-  async getPage(
+  getPage(
+    cacheKey: string,
+    page: number,
+    fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>,
+    exclude?: (item: T) => boolean
+  ): Promise<PackedPage<T>> {
+    return this.queue.run(cacheKey, () =>
+      this.loadPage(cacheKey, page, fetchUpstream, exclude)
+    );
+  }
+
+  private async loadPage(
     cacheKey: string,
     page: number,
     fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>,
@@ -185,6 +199,7 @@ export class DiscoverPaginator<T extends { id: string }> {
     const seen = new Set<string>();
     let totalUpstream = upstreamTotalPages;
     let batches = 0;
+    let hitEmpty = false;
 
     while (
       collected.length < this.pageSize + 1 &&
@@ -197,7 +212,6 @@ export class DiscoverPaginator<T extends { id: string }> {
       cursor += count;
       batches += 1;
 
-      let hitEmpty = false;
       for (const res of results) {
         totalUpstream = Math.min(totalUpstream, Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1)));
         const rawCount = res.rawCount ?? res.items.length;
@@ -216,8 +230,13 @@ export class DiscoverPaginator<T extends { id: string }> {
     }
 
     const hasMore = collected.length > this.pageSize;
+    const exhausted = hitEmpty || cursor > totalUpstream;
     const estimated = Math.max(1, Math.ceil((avgYield * totalUpstream) / this.pageSize));
-    const totalPages = hasMore ? Math.max(safePage + 1, estimated) : Math.max(1, safePage);
+    const totalPages = exhausted
+      ? hasMore
+        ? safePage + 1
+        : Math.max(1, safePage)
+      : Math.max(safePage + 1, estimated);
 
     return {
       items: collected.slice(0, this.pageSize),
@@ -237,7 +256,16 @@ export class DiscoverPaginator<T extends { id: string }> {
     const upstreamTotal = buffer.upstreamTotalPages ?? 1;
     const yieldPerUpstream = buffer.fetchedPages > 0 ? visibleCount / buffer.fetchedPages : 0;
     const hasMore = visibleCount > requestedPage * this.pageSize;
-    if (yieldPerUpstream <= 0) return Math.max(1, requestedPage);
+    if (yieldPerUpstream <= 0) {
+      // Heavy exclusion filtered out everything fetched so far, but upstream is not exhausted
+      const rawPerUpstream =
+        buffer.fetchedPages > 0 ? buffer.items.length / buffer.fetchedPages : 0;
+      const fallbackEst =
+        rawPerUpstream > 0
+          ? Math.ceil((rawPerUpstream * upstreamTotal) / this.pageSize)
+          : requestedPage + 1;
+      return Math.min(MAX_UPSTREAM_PAGES, Math.max(requestedPage + 1, fallbackEst));
+    }
 
     const estimated = Math.ceil((yieldPerUpstream * upstreamTotal) / this.pageSize);
     const minPages = hasMore ? requestedPage + 1 : requestedPage;

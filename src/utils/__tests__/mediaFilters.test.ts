@@ -81,6 +81,57 @@ describe('media filtering utilities', () => {
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
+
+    const sciFiMovie = createItem({
+      tmdbId: 33,
+      category: 'movies',
+      format: 'movie',
+      title: 'Recent Sci-Fi',
+      year: '2026',
+      releaseDate: '2026-11-20',
+      releaseStatus: 'Released',
+      genres: ['Science Fiction'],
+      rating: 7.9,
+      libraryStatus: 'ready',
+    });
+    const canceledShow = createItem({
+      tmdbId: 34,
+      category: 'tv',
+      format: 'tv',
+      title: 'Canceled Show',
+      year: '2024',
+      releaseDate: '2024-01-10',
+      releaseStatus: 'Canceled',
+      genres: ['Drama'],
+      rating: 7.2,
+      libraryStatus: 'ready',
+    });
+    const oldMovie = createItem({
+      tmdbId: 35,
+      category: 'movies',
+      format: 'movie',
+      title: 'Old Sci-Fi',
+      year: '2015',
+      releaseDate: '2015-05-01',
+      releaseStatus: 'Released',
+      genres: ['Science Fiction'],
+      rating: 8.1,
+      libraryStatus: 'ready',
+    });
+    expect(
+      filterDiscoverInLibrary(
+        [sciFiMovie, oldMovie, upcomingMovie],
+        { tab: 'movies', genre: 'Sci-Fi', status: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        '2026-12-15'
+      )
+    ).toEqual([sciFiMovie]);
+    expect(
+      filterDiscoverInLibrary(
+        [canceledShow, releasedAnime],
+        { tab: 'tv', genre: 'All', status: 'finished', sort: 'newest', dir: 'desc', query: '' },
+        '2026-12-15'
+      )
+    ).toEqual([canceledShow]);
   });
 
   it('filters by Installed and Not Installed', () => {
