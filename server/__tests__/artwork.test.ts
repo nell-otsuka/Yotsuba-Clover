@@ -347,4 +347,100 @@ describe('persistent custom artwork for library titles', () => {
     expect(artwork.get('tv', 211089)).toBeNull();
     expect(artwork.readFile('tv', 211089, 'Primary')).toBeNull();
   });
+
+  it('persists syncedJellyfinId across reloads, clears it on overwrite, and only re-uploads on ID change', async () => {
+    const pngA = Buffer.from('89504e470d0a1a0a0000000d4948445201', 'hex');
+    const pngB = Buffer.from('89504e470d0a1a0a0000000d4948445202', 'hex');
+    artwork.saveBuffer('movie', 4242, 'Primary', pngA, 'image/png');
+    expect(artwork.readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBeUndefined();
+
+    expect(artwork.markSynced('movie', 4242, 'Primary', 'jf-old')).toBe(true);
+    const reloaded = new ArtworkStore(dir);
+    expect(reloaded.readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBe('jf-old');
+
+    // Overwriting artwork clears syncedJellyfinId so next sync uploads the new image
+    reloaded.saveBuffer('movie', 4242, 'Primary', pngB, 'image/png');
+    expect(reloaded.readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBeUndefined();
+    expect(new ArtworkStore(dir).readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBeUndefined();
+
+    const uploadItemImage = vi.fn().mockResolvedValue(undefined);
+    let currentJfId = 'jf-1';
+    const makeApp = (store: ArtworkStore) => {
+      const app = express();
+      app.use(
+        '/api/library',
+        createLibraryRoutes({
+          jellyfin: {
+            getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
+            getResumeItems: async () => [],
+            getLibraryItems: async () => [
+              {
+                Id: currentJfId,
+                Name: 'Test Movie',
+                Type: 'Movie',
+                ProviderIds: { Tmdb: '4242' },
+              },
+            ],
+            getLibraryEpisodes: async () => [],
+            uploadItemImage,
+          } as unknown as JellyfinClient,
+          catalog: new CatalogStore(dir),
+          artwork: store,
+          seerr: {} as SeerrClient,
+          requireAuth: (req, _res, next) => {
+            (req as unknown as { session: object }).session = {
+              userId: 'admin',
+              jellyfinToken: 'tok-admin',
+              isAdmin: true,
+            };
+            next();
+          },
+          requireAdmin: (_req, _res, next) => next(),
+        })
+      );
+      return app;
+    };
+
+    const hitLibrary = async (app: express.Express) => {
+      const srv = app.listen(0, '127.0.0.1');
+      await new Promise<void>((resolve) => srv.once('listening', resolve));
+      try {
+        const port = (srv.address() as AddressInfo).port;
+        const res = await fetch(`http://127.0.0.1:${port}/api/library`);
+        expect(res.status).toBe(200);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      } finally {
+        await new Promise<void>((resolve) => srv.close(() => resolve()));
+      }
+    };
+
+    // First sync uploads once and persists jf-1
+    await hitLibrary(makeApp(new ArtworkStore(dir)));
+    expect(uploadItemImage).toHaveBeenCalledTimes(1);
+    expect(uploadItemImage).toHaveBeenCalledWith(
+      'tok-admin',
+      'jf-1',
+      'Primary',
+      pngB.toString('base64'),
+      'image/png'
+    );
+    expect(new ArtworkStore(dir).readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBe('jf-1');
+
+    // Fresh router instance (simulated restart) does not re-upload for jf-1
+    await hitLibrary(makeApp(new ArtworkStore(dir)));
+    expect(uploadItemImage).toHaveBeenCalledTimes(1);
+
+    // Replacing the movie changes its Jellyfin ID and triggers a single re-upload
+    currentJfId = 'jf-2';
+    await hitLibrary(makeApp(new ArtworkStore(dir)));
+    expect(uploadItemImage).toHaveBeenCalledTimes(2);
+    expect(uploadItemImage).toHaveBeenLastCalledWith(
+      'tok-admin',
+      'jf-2',
+      'Primary',
+      pngB.toString('base64'),
+      'image/png'
+    );
+    expect(new ArtworkStore(dir).readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBe('jf-2');
+  });
 });
