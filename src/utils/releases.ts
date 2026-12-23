@@ -78,10 +78,17 @@ export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
 
 /** "Dec 1, 2026" */
 export function formatUploadDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
+  const raw = iso.trim();
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  const date = dateOnly
+    ? new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])))
+    : new Date(raw);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    ...(dateOnly ? { timeZone: 'UTC' } : {}),
   });
 }
 

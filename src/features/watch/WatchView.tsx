@@ -208,7 +208,7 @@ export function WatchView({
   const currentEpisode = useMemo(
     () =>
       hasEpisodes
-        ? item.episodes?.find((e) => (e.season || 1) === playingSeason && e.number === epNum)
+        ? item.episodes?.find((e) => (e.season ?? 1) === playingSeason && e.number === epNum)
         : undefined,
     [hasEpisodes, item.episodes, playingSeason, epNum]
   );
@@ -663,7 +663,7 @@ export function WatchView({
       if (!range) return;
       skipStateRef.current.suppressed.add(kind);
       if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
-        selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+        selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
       } else {
         handleSeek(skipTargetSec(range, durationSec), automatic);
         if (automatic) setLastSkip({ kind, startSec: range.startSec });
@@ -811,7 +811,7 @@ export function WatchView({
       episodeNumber: currentEpisode?.number,
     });
     if (player.autoNext && nextEpObj) {
-      selectEpisode(nextEpObj.number, nextEpObj.season || 1);
+      selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
     } else {
       player.setIsPlaying(false);
     }
@@ -895,10 +895,10 @@ export function WatchView({
             <EpisodePager
               episodeCode={formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
               onPrevious={
-                prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season || 1) : undefined
+                prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
               }
               onNext={
-                nextEpObj ? () => selectEpisode(nextEpObj.number, nextEpObj.season || 1) : undefined
+                nextEpObj ? () => selectEpisode(nextEpObj.number, nextEpObj.season ?? 1) : undefined
               }
             />
           )}

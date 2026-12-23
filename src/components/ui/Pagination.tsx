@@ -8,9 +8,11 @@ interface PaginationProps {
 }
 
 export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
-  if (totalPages <= 1) return null;
+  const safeTotal = Math.max(1, Math.floor(totalPages));
+  if (safeTotal <= 1) return null;
 
-  const tokens = buildPageTokens(page, totalPages);
+  const currentPage = Math.min(Math.max(1, Math.floor(page)), safeTotal);
+  const tokens = buildPageTokens(currentPage, safeTotal);
 
   return (
     <nav
@@ -19,8 +21,8 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
     >
       <button
         type="button"
-        onClick={() => onPageChange(Math.max(1, page - 1))}
-        disabled={page <= 1}
+        onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+        disabled={currentPage <= 1}
         aria-label="Previous page"
         className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 disabled:pointer-events-none disabled:opacity-35"
       >
@@ -43,10 +45,10 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
               key={token}
               type="button"
               onClick={() => onPageChange(token)}
-              aria-current={token === page ? 'page' : undefined}
+              aria-current={token === currentPage ? 'page' : undefined}
               aria-label={`Page ${token}`}
               className={`flex h-9 min-w-9 items-center justify-center rounded-xl border px-2.5 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
-                token === page
+                token === currentPage
                   ? 'bg-accent text-accent-fg border-transparent'
                   : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
               }`}
@@ -58,13 +60,13 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
       </div>
 
       <span className="flex h-9 items-center px-3 text-xs font-medium tabular-nums text-zinc-300 sm:hidden">
-        Page {page} of {totalPages}
+        Page {currentPage} of {safeTotal}
       </span>
 
       <button
         type="button"
-        onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-        disabled={page >= totalPages}
+        onClick={() => onPageChange(Math.min(safeTotal, currentPage + 1))}
+        disabled={currentPage >= safeTotal}
         aria-label="Next page"
         className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 disabled:pointer-events-none disabled:opacity-35"
       >

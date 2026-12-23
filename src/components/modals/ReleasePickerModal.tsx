@@ -10,7 +10,7 @@ import {
   isSameTitle,
   listSeasonDownloads,
 } from '../../utils/downloads';
-import { isMovieFormat } from '../../utils/format';
+import { isMovieFormat, localTodayIso } from '../../utils/format';
 import {
   describeMissingSpace,
   filterReleases,
@@ -102,7 +102,7 @@ function ReleasePicker({
       ? item.libraryStatus === 'ready'
       : Boolean(group && group.downloadedCount > 0);
   const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season, group) : null;
-  const aired = group ? listAiredEpisodes(group, new Date().toISOString().slice(0, 10)) : null;
+  const aired = group ? listAiredEpisodes(group, localTodayIso()) : null;
   const episodes = aired && aired.length > 0 ? aired : null;
   const episode = episodes
     ? episodes.some((e) => e.number === chosenEpisode)

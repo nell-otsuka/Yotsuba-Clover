@@ -21,8 +21,9 @@ const downloading = createItem({ ...unknown, tmdbId: 4, downloads: [createDownlo
 const all = [saved, installed, unknown, downloading];
 
 describe('media filtering utilities', () => {
-  it('keeps only titles that are in the library or downloading', () => {
-    expect(getLibraryItems(all)).toEqual([saved, installed, downloading]);
+  it('keeps only titles that are in the library or actively downloading', () => {
+    const emptyDownloads = createItem({ ...unknown, tmdbId: 5, downloads: [] });
+    expect(getLibraryItems([...all, emptyDownloads])).toEqual([saved, installed, downloading]);
   });
 
   it('filters Discover titles by library status', () => {
@@ -132,6 +133,14 @@ describe('media filtering utilities', () => {
         '2026-12-15'
       )
     ).toEqual([canceledShow]);
+
+    expect(
+      filterDiscoverInLibrary(
+        [upcomingMovie, releasedAnime, sciFiMovie],
+        { tab: 'all', genre: 'Drama', status: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        '2026-12-15'
+      )
+    ).toEqual([releasedAnime]);
   });
 
   it('filters by Installed and Not Installed', () => {
@@ -229,6 +238,52 @@ describe('media filtering utilities', () => {
       large,
       zeroA,
       zeroB,
+    ]);
+  });
+
+  it('pins items without release or added dates to the bottom in ascending and descending sorts', () => {
+    const older = createItem({
+      tmdbId: 51,
+      title: 'Older',
+      year: '2020',
+      releaseDate: '2020-01-01',
+      addedAt: '2026-01-01T00:00:00Z',
+    });
+    const newer = createItem({
+      tmdbId: 52,
+      title: 'Newer',
+      year: '2025',
+      releaseDate: '2025-01-01',
+      addedAt: '2026-06-01T00:00:00Z',
+    });
+    const undated = createItem({
+      tmdbId: 53,
+      title: 'Undated',
+      year: '',
+      releaseDate: '',
+      addedAt: '',
+    });
+    const sample = [undated, newer, older];
+
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'asc')).toEqual([
+      older,
+      newer,
+      undated,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'desc')).toEqual([
+      newer,
+      older,
+      undated,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'asc')).toEqual([
+      older,
+      newer,
+      undated,
+    ]);
+    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'desc')).toEqual([
+      newer,
+      older,
+      undated,
     ]);
   });
 

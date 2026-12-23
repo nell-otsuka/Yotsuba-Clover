@@ -17,4 +17,16 @@ describe('shouldReloadForMissingView', () => {
     expect(shouldReloadForMissingView(storage, start + 5_000)).toBe(false);
     expect(shouldReloadForMissingView(storage, start + 31_000)).toBe(true);
   });
+
+  it('returns false when storage access throws', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    } as unknown as Storage;
+    expect(shouldReloadForMissingView(broken, 1_700_000_000_000)).toBe(false);
+  });
 });

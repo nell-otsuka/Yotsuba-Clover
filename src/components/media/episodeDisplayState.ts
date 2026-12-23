@@ -1,4 +1,5 @@
 import { EpisodeItem } from '../../types';
+export { localTodayIso } from '../../utils/format';
 
 export type EpisodePlayState = 'playing' | 'in-progress' | 'watched' | 'unwatched';
 
@@ -11,14 +12,6 @@ export interface EpisodeDisplayState {
   state: EpisodePlayState;
   showWatchedCheck: boolean;
   progressPct: number;
-}
-
-/** Local calendar date formatted as YYYY-MM-DD so date-only air dates never shift by UTC offset. */
-export function localTodayIso(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
 }
 
 /**

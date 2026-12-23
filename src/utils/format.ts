@@ -20,6 +20,7 @@ export function formatDurationMinutes(minutes?: number | null): string {
 }
 
 export function formatTime(totalSec: number): string {
+  if (!Number.isFinite(totalSec)) return '00:00';
   const s = Math.max(0, Math.floor(totalSec));
   const hrs = Math.floor(s / 3600);
   const mins = Math.floor((s % 3600) / 60);
@@ -28,6 +29,14 @@ export function formatTime(totalSec: number): string {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/** Local calendar date formatted as YYYY-MM-DD so date-only air dates never shift by UTC offset. */
+export function localTodayIso(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 /**
@@ -53,7 +62,9 @@ export function formatReleaseDate(releaseDate?: string, fallbackYear?: string): 
  * which is stored as midnight UTC and must not move to the day before.
  */
 export function formatAirDate(event: { source: string; airDate: string }, timeZone?: string): string {
-  return new Date(event.airDate).toLocaleDateString('en-US', {
+  const date = new Date(event.airDate);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     timeZone: event.source === 'radarr' ? 'UTC' : timeZone,

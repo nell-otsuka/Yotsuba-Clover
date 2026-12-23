@@ -35,6 +35,26 @@ describe('searchReleases', () => {
     expect(await search()).toEqual([false, false, true]);
   });
 
+  it('skips blank keepalive lines and flushes a final line without trailing newline', async () => {
+    const finalLine = JSON.stringify({ releases: [], sites: [], finished: true });
+    answerWith([line(false), '\n   \n', finalLine]);
+    expect(await search()).toEqual([false, true]);
+  });
+
+  it('cancels the stream reader when an error line arrives', async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"error":"Failed"}\n'));
+      },
+      cancel,
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)));
+    await expect(search()).rejects.toThrow('Failed');
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('fails when the server reports an error', async () => {
     answerWith([line(false), '{"error":"Prowlarr does not answer"}\n']);
     await expect(search()).rejects.toThrow('Prowlarr does not answer');

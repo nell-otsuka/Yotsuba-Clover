@@ -210,7 +210,7 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const segments = cleanPath === '/' ? [] : cleanPath.slice(1).split('/');
-  const fullInput = `${cleanPath}${search}`;
+  const fullInput = `${pathname}${search}`;
 
   const finish = (route: AppRoute): ParsedRoute => ({
     route,
