@@ -6,6 +6,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
+import { isMovieFormat } from '../../utils/format';
 import { attachDownloads } from '../../utils/downloads';
 import {
   defaultDiscoverSortDir,
@@ -85,11 +86,47 @@ export function DiscoverView({
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [inputValue, setInputValue] = useState(searchQuery);
   const gridTopRef = useRef<HTMLDivElement>(null);
+  const lastPushedQueryRef = useRef(searchQuery);
+  const queryRef = useRef(query);
+  const onQueryChangeRef = useRef(onQueryChange);
+  const searchDebounceRef = useRef<number | null>(null);
+  queryRef.current = query;
+  onQueryChangeRef.current = onQueryChange;
 
   const isSearching = searchQuery.trim().length > 0;
   const supportsServerFilters = !isSearching && activeTab !== 'all';
   const isInLibraryMode = libraryFilter === 'in-library';
+
+  // Keep input synced with external route changes (e.g., Back/Forward, tab switch, Reset Filters)
+  useEffect(() => {
+    if (searchQuery !== lastPushedQueryRef.current) {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      lastPushedQueryRef.current = searchQuery;
+      setInputValue(searchQuery);
+    }
+  }, [searchQuery]);
+
+  // Debounce pushing search query to the URL so rapid typing never hits Safari's replaceState limit
+  useEffect(() => {
+    if (inputValue === searchQuery) return;
+    const timer = window.setTimeout(() => {
+      searchDebounceRef.current = null;
+      lastPushedQueryRef.current = inputValue;
+      onQueryChangeRef.current({ ...queryRef.current, q: inputValue, page: 1 });
+    }, 280);
+    searchDebounceRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (searchDebounceRef.current === timer) {
+        searchDebounceRef.current = null;
+      }
+    };
+  }, [inputValue, searchQuery]);
 
   useEffect(() => {
     if (isInLibraryMode) {
@@ -98,43 +135,37 @@ export function DiscoverView({
       return;
     }
     let cancelled = false;
-    const timer = setTimeout(
-      () => {
-        setLoading(true);
-        setLoadFailed(false);
-        discoverApi
-          .browse({
-            tab: activeTab,
-            query: searchQuery,
-            genre: supportsServerFilters ? selectedGenre : undefined,
-            sort: supportsServerFilters ? sortMode : undefined,
-            dir: supportsServerFilters ? sortDir : undefined,
-            status: supportsServerFilters ? statusFilter : undefined,
-            library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
-            page,
-          })
-          .then((res) => {
-            if (cancelled) return;
-            setRemoteItems(res.items);
-            setTotalPages(Math.max(1, res.totalPages));
-            setAvailableGenres(res.genres.length > 0 ? ['All', ...res.genres] : []);
-          })
-          .catch(() => {
-            if (cancelled) return;
-            setRemoteItems([]);
-            setTotalPages(1);
-            setLoadFailed(true);
-          })
-          .finally(() => {
-            if (!cancelled) setLoading(false);
-          });
-      },
-      isSearching ? 320 : 0
-    );
+    setLoading(true);
+    setLoadFailed(false);
+    discoverApi
+      .browse({
+        tab: activeTab,
+        query: searchQuery,
+        genre: supportsServerFilters ? selectedGenre : undefined,
+        sort: supportsServerFilters ? sortMode : undefined,
+        dir: supportsServerFilters ? sortDir : undefined,
+        status: supportsServerFilters ? statusFilter : undefined,
+        library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
+        page,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setRemoteItems(res.items);
+        setTotalPages(Math.max(1, res.totalPages));
+        setAvailableGenres(res.genres.length > 0 ? ['All', ...res.genres] : []);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRemoteItems([]);
+        setTotalPages(1);
+        setLoadFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [
     activeTab,
@@ -147,7 +178,6 @@ export function DiscoverView({
     isInLibraryMode,
     page,
     supportsServerFilters,
-    isSearching,
     retryNonce,
   ]);
 
@@ -156,14 +186,16 @@ export function DiscoverView({
     const libraryByKey = new Map<string, MediaItem>();
     for (const lib of items) {
       if (lib.tmdbId > 0) {
+        const mediaType = isMovieFormat(lib.format) ? 'movie' : 'tv';
         libraryByKey.set(`${lib.category}:${lib.tmdbId}`, lib);
-        libraryByKey.set(`tmdb:${lib.tmdbId}`, lib);
+        libraryByKey.set(`${mediaType}:${lib.tmdbId}`, lib);
       }
     }
     const found = remoteItems.map((disc) => {
+      const mediaType = isMovieFormat(disc.format) ? 'movie' : 'tv';
       const existing =
         libraryByKey.get(`${disc.category}:${disc.tmdbId}`) ||
-        libraryByKey.get(`tmdb:${disc.tmdbId}`);
+        libraryByKey.get(`${mediaType}:${disc.tmdbId}`);
       return existing || disc;
     });
     return attachDownloads(found, downloads);
@@ -204,10 +236,22 @@ export function DiscoverView({
   );
 
   useEffect(() => {
-    if (isInLibraryMode && page > inLibraryPaged.totalPages) {
+    if (isInLibraryMode && items.length > 0 && page > inLibraryPaged.totalPages) {
       onQueryChange({ ...query, page: inLibraryPaged.totalPages });
+    } else if (!isInLibraryMode && !loading && !loadFailed && page > totalPages) {
+      onQueryChange({ ...query, page: totalPages });
     }
-  }, [isInLibraryMode, page, inLibraryPaged.totalPages, query, onQueryChange]);
+  }, [
+    isInLibraryMode,
+    items.length,
+    loading,
+    loadFailed,
+    page,
+    inLibraryPaged.totalPages,
+    totalPages,
+    query,
+    onQueryChange,
+  ]);
 
   const visible = useMemo(
     () => (isInLibraryMode ? inLibraryPaged.items : filterDiscoverItems(merged, libraryFilter)),
@@ -215,12 +259,10 @@ export function DiscoverView({
   );
 
   const effectiveTotalPages = isInLibraryMode ? inLibraryPaged.totalPages : totalPages;
-  const effectivePage = isInLibraryMode ? inLibraryPaged.page : page;
-  const effectiveGenres = isInLibraryMode
-    ? availableGenres.length > 1
-      ? availableGenres
-      : inLibraryGenres
-    : availableGenres;
+  const effectivePage = isInLibraryMode
+    ? inLibraryPaged.page
+    : Math.min(Math.max(1, page), totalPages);
+  const effectiveGenres = isInLibraryMode ? inLibraryGenres : availableGenres;
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage === page) return;
@@ -229,6 +271,15 @@ export function DiscoverView({
       ? Math.max(0, gridTopRef.current.getBoundingClientRect().top + window.scrollY - 80)
       : 0;
     window.scrollTo(0, top);
+  };
+
+  const clearLocalSearch = () => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    setInputValue('');
+    lastPushedQueryRef.current = '';
   };
 
   const trailingControls = (
@@ -265,15 +316,20 @@ export function DiscoverView({
         <input
           type="text"
           autoComplete="off"
-          value={searchQuery}
-          onChange={(e) => onQueryChange({ ...query, q: e.target.value, page: 1 })}
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
           placeholder="Search titles..."
           className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
         />
-        {searchQuery && (
+        {inputValue && (
           <button
             type="button"
-            onClick={() => onQueryChange({ ...query, q: '', page: 1 })}
+            onClick={() => {
+              clearLocalSearch();
+              if (searchQuery !== '') {
+                onQueryChange({ ...query, q: '', page: 1 });
+              }
+            }}
             aria-label="Clear search"
             className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
           >
@@ -291,6 +347,7 @@ export function DiscoverView({
           tabs={DISCOVER_TABS}
           activeTab={activeTab}
           onSelectTab={(nextTab) => {
+            clearLocalSearch();
             const nextSort = nextTab === 'all' ? 'newest' : sortMode;
             onQueryChange({
               ...query,
@@ -392,7 +449,8 @@ export function DiscoverView({
             <div className="mt-4">
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  clearLocalSearch();
                   onQueryChange({
                     ...query,
                     genre: 'All',
@@ -402,8 +460,8 @@ export function DiscoverView({
                     q: '',
                     library: 'all',
                     page: 1,
-                  })
-                }
+                  });
+                }}
                 className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
               >
                 {isSearching ? 'Clear Search' : 'Reset Filters'}

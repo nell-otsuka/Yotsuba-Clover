@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { SortDirection } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
@@ -31,6 +32,7 @@ interface CategoryHomeProps {
   items: MediaItem[];
   allItems: MediaItem[];
   schedule: ScheduleEvent[];
+  loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onDownload: (item: MediaItem) => void;
@@ -49,6 +51,7 @@ export function CategoryHome({
   items,
   allItems,
   schedule,
+  loading = false,
   onOpenItem,
   onWatchItem,
   onDownload,
@@ -171,19 +174,25 @@ export function CategoryHome({
           )}
 
           {isCollectionEmpty ? (
-            <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-              <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
-              {canViewAdmin && (
-                <div className="mt-4">
-                  <button
-                    onClick={onGoToDiscover}
-                    className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
-                  >
-                    Open Discover
-                  </button>
-                </div>
-              )}
-            </div>
+            loading ? (
+              <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-20 text-zinc-400">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : (
+              <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+                <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
+                {canViewAdmin && (
+                  <div className="mt-4">
+                    <button
+                      onClick={onGoToDiscover}
+                      className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
+                    >
+                      Open Discover
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
           ) : paged.items.length > 0 ? (
             <>
               <div

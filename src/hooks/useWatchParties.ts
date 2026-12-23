@@ -10,14 +10,21 @@ export function useWatchParties(enabled: boolean): WatchParty[] {
   const [parties, setParties] = useState<WatchParty[]>([]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setParties([]);
+      return;
+    }
     let stopped = false;
+    let latestReqId = 0;
     const load = () => {
       if (document.hidden) return;
+      const reqId = ++latestReqId;
       watchPartyApi
         .list()
         .then((list) => {
-          if (!stopped) setParties(list.filter((party) => party.playing));
+          if (!stopped && reqId === latestReqId) {
+            setParties(list.filter((party) => party.playing));
+          }
         })
         .catch(() => undefined);
     };

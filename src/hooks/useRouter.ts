@@ -6,6 +6,14 @@ function readHistoryState(): HistoryEntry {
   return readHistoryEntry(window.history.state);
 }
 
+function safeReplaceState(state: HistoryEntry, url: string) {
+  try {
+    window.history.replaceState(state, '', url);
+  } catch {
+    // Ignore history rate-limit or restricted context errors (e.g., Safari SecurityError)
+  }
+}
+
 const currentUrl = () => `${window.location.pathname}${window.location.search}`;
 
 export function useRouter() {
@@ -25,10 +33,9 @@ export function useRouter() {
     }
     const existing = readHistoryState();
     historyIdxRef.current = existing.idx;
-    window.history.replaceState(
+    safeReplaceState(
       existing,
-      '',
-      `${window.location.pathname}${window.location.search}`
+      `${window.location.pathname}${window.location.search}${window.location.hash}`
     );
   }, []);
 
@@ -57,9 +64,8 @@ export function useRouter() {
     }
 
     // Snapshot current page scroll position onto the outgoing history entry before pushing
-    window.history.replaceState(
+    safeReplaceState(
       { ...readHistoryState(), scrollY: window.scrollY } satisfies HistoryEntry,
-      '',
       fromUrl
     );
 
@@ -78,12 +84,11 @@ export function useRouter() {
   const replaceRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
     const shouldScrollTop = Boolean(options?.scrollTop);
-    window.history.replaceState(
+    safeReplaceState(
       {
         ...readHistoryState(),
         scrollY: shouldScrollTop ? 0 : window.scrollY,
       } satisfies HistoryEntry,
-      '',
       targetUrl
     );
     setRoute(next);
@@ -101,7 +106,7 @@ export function useRouter() {
 
   const goBackOr = useCallback(
     (fallback: AppRoute) => {
-      if (historyIdxRef.current > 0) {
+      if (historyIdxRef.current > 0 && window.history.length > 1) {
         window.history.back();
       } else {
         pushRoute(fallback);

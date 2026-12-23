@@ -1,7 +1,7 @@
 import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
-import { isMovieFormat } from './format';
+import { isMovieFormat, localTodayIso } from './format';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title' | 'size';
@@ -101,7 +101,7 @@ function matchesGenreFilter(item: MediaItem, genre: string): boolean {
 export function filterDiscoverInLibrary(
   items: MediaItem[],
   filter: InLibraryDiscoverFilter,
-  todayIso = new Date().toISOString().slice(0, 10)
+  todayIso = localTodayIso()
 ): MediaItem[] {
   const q = filter.query.trim().toLowerCase();
   const isSearching = q.length > 0;
@@ -116,12 +116,12 @@ export function filterDiscoverInLibrary(
   } else {
     if (filter.tab !== 'all') {
       list = list.filter((item) => item.category === filter.tab);
-      list = list.filter(
-        (item) =>
-          matchesGenreFilter(item, filter.genre) &&
-          matchesStatusFilter(item, filter.status, todayIso)
-      );
     }
+    list = list.filter(
+      (item) =>
+        matchesGenreFilter(item, filter.genre) &&
+        matchesStatusFilter(item, filter.status, todayIso)
+    );
   }
 
   const mult = filter.dir === 'asc' ? 1 : -1;
@@ -132,21 +132,18 @@ export function filterDiscoverInLibrary(
     list.sort(
       (a, b) =>
         (a.rating - b.rating) * mult ||
-        releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult ||
+        compareReleaseDates(a, b, mult) ||
         a.title.localeCompare(b.title)
     );
   } else {
-    list.sort(
-      (a, b) =>
-        releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult || a.title.localeCompare(b.title)
-    );
+    list.sort((a, b) => compareReleaseDates(a, b, mult) || a.title.localeCompare(b.title));
   }
 
   return list;
 }
 
 export function getLibraryItems(items: MediaItem[]): MediaItem[] {
-  return items.filter((i) => isInLibrary(i) || Boolean(i.downloads));
+  return items.filter((i) => isInLibrary(i) || Boolean(i.downloads?.length));
 }
 
 export function extractTopGenres(items: MediaItem[]): string[] {
@@ -168,6 +165,24 @@ function releaseSortKey(item: MediaItem): string {
   const raw = (item.releaseDate || '').trim().slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
   return item.year ? `${item.year}-01-01` : '';
+}
+
+function compareReleaseDates(a: MediaItem, b: MediaItem, mult: number): number {
+  const ka = releaseSortKey(a);
+  const kb = releaseSortKey(b);
+  if (!ka && !kb) return 0;
+  if (!ka) return 1;
+  if (!kb) return -1;
+  return ka.localeCompare(kb) * mult;
+}
+
+function compareAddedDates(a: MediaItem, b: MediaItem, mult: number): number {
+  const ta = addedTimestamp(a);
+  const tb = addedTimestamp(b);
+  if (ta === 0 && tb === 0) return 0;
+  if (ta === 0) return 1;
+  if (tb === 0) return -1;
+  return (ta - tb) * mult;
 }
 
 function itemSizeGB(item: MediaItem): number {
@@ -198,9 +213,7 @@ export function filterAndSortLibrary(
   if (sortMode === 'rating') {
     list.sort((a, b) => (a.rating - b.rating) * mult || a.title.localeCompare(b.title));
   } else if (sortMode === 'year') {
-    list.sort(
-      (a, b) => releaseSortKey(a).localeCompare(releaseSortKey(b)) * mult || a.title.localeCompare(b.title)
-    );
+    list.sort((a, b) => compareReleaseDates(a, b, mult) || a.title.localeCompare(b.title));
   } else if (sortMode === 'title') {
     list.sort((a, b) => a.title.localeCompare(b.title) * mult);
   } else if (sortMode === 'size') {
@@ -213,9 +226,7 @@ export function filterAndSortLibrary(
       return (sa - sb) * mult || a.title.localeCompare(b.title);
     });
   } else {
-    list.sort(
-      (a, b) => (addedTimestamp(a) - addedTimestamp(b)) * mult || a.title.localeCompare(b.title)
-    );
+    list.sort((a, b) => compareAddedDates(a, b, mult) || a.title.localeCompare(b.title));
   }
 
   return list;
@@ -227,7 +238,7 @@ export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]):
     .filter((i) => i.backdrop)
     .sort((a, b) => {
       const rank = (i: MediaItem) =>
-        i.libraryStatus === 'ready' ? 3 : i.downloads ? 2 : i.libraryStatus === 'saved' ? 1 : 0;
+        i.libraryStatus === 'ready' ? 3 : i.downloads?.length ? 2 : i.libraryStatus === 'saved' ? 1 : 0;
       const diff = rank(b) - rank(a);
       return diff !== 0 ? diff : b.rating - a.rating;
     })
