@@ -21,16 +21,24 @@ interface UseLibraryOptions {
   onItemMutated?: (target: { id: string; tmdbId: number }, patch: Partial<MediaItem>) => void;
 }
 
-const PLACEHOLDER_STUDIOS = new Set([
-  'Anime',
-  'Feature Film',
-  'TV Series',
-  'Unknown',
-  'Unknown Studio',
-]);
-
-function isPlaceholderStudio(studio?: string): boolean {
-  return !studio || PLACEHOLDER_STUDIOS.has(studio);
+export function mergeRefreshedItem(
+  old: MediaItem,
+  fresh: MediaItem,
+  keepLocalWatch: boolean
+): MediaItem {
+  return {
+    ...fresh,
+    episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
+    seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
+    episodesCount: fresh.episodesCount ?? old.episodesCount,
+    releaseDate: fresh.releaseDate || old.releaseDate,
+    releaseStatus: fresh.releaseStatus || old.releaseStatus,
+    studio: fresh.studio || old.studio,
+    studios: fresh.studios && fresh.studios.length > 0 ? fresh.studios : old.studios,
+    cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
+    // Progress saved after this reload started is newer than what it brought
+    ...(keepLocalWatch ? pickWatchFields(old) : {}),
+  };
 }
 
 export function useLibrary({
@@ -72,32 +80,14 @@ export function useLibrary({
     const reloadStart = guard.reloadStarted();
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
-      // Preserve hydrated episodes/cast/studio/status across background refreshes
+      // Preserve lazy-hydrated episodes/cast and guarded watch state across background refreshes
       setItems((prev) => {
         if (prev.length === 0) return liveItems;
         const prevById = new Map(prev.map((m) => [m.id, m]));
         return liveItems.map((fresh) => {
           const old = prevById.get(fresh.id);
           if (!old || old.libraryStatus !== fresh.libraryStatus) return fresh;
-          return {
-            ...fresh,
-            episodes:
-              fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
-            seasonsCount: old.seasonsCount ?? fresh.seasonsCount,
-            episodesCount: old.episodesCount ?? fresh.episodesCount,
-            releaseDate: fresh.releaseDate || old.releaseDate,
-            releaseStatus:
-              old.releaseStatus && old.releaseStatus !== 'Released'
-                ? old.releaseStatus
-                : fresh.releaseStatus,
-            studio:
-              old.studio && isPlaceholderStudio(fresh.studio) ? old.studio : fresh.studio,
-            studios:
-              fresh.studios && fresh.studios.length > 0 ? fresh.studios : old.studios,
-            cast: fresh.cast.length > 0 ? fresh.cast : old.cast,
-            // Progress saved after this reload started is newer than what it brought
-            ...(guard.keepsLocal(fresh.id, reloadStart) ? pickWatchFields(old) : {}),
-          };
+          return mergeRefreshedItem(old, fresh, guard.keepsLocal(fresh.id, reloadStart));
         });
       });
       return liveItems;
@@ -214,10 +204,7 @@ export function useLibrary({
               : {}),
           releaseDate: tmdbDetail?.releaseDate || item.releaseDate || '',
           releaseStatus: tmdbDetail?.releaseStatus || item.releaseStatus,
-          studio:
-            tmdbDetail?.studio && isPlaceholderStudio(item.studio)
-              ? tmdbDetail.studio
-              : item.studio,
+          studio: tmdbDetail?.studio && !item.studio ? tmdbDetail.studio : item.studio,
           studios:
             tmdbDetail?.studios && tmdbDetail.studios.length > 0
               ? tmdbDetail.studios
