@@ -27,6 +27,8 @@ const BROKEN_STATES = ['error', 'missingFiles'];
 const UNSETTLED_STATE = /^(?:moving|checking|allocating)/i;
 
 export class AlreadyRunningError extends Error {}
+export class DownloadNotFoundError extends Error {}
+export class ReleaseNotFoundError extends Error {}
 
 /** Null stands for every episode of the season. */
 export function sharesEpisodes(a: number[] | null, b: number[] | null): boolean {
@@ -72,6 +74,7 @@ export class DownloadManager {
   private readonly importing = new KeyedQueue();
   private torrents: QbitTorrentDto[] = [];
   private watching = false;
+  private activeInspections = 0;
 
   /** False while qBittorrent does not answer and the numbers are old. */
   isTorrentClientAnswering = true;
@@ -82,8 +85,11 @@ export class DownloadManager {
   resume(): void {
     for (const record of this.list()) {
       if (record.step === 'checking') {
-        if (record.parts.length > 0) this.setStep(record, 'waiting');
-        else this.setStep(record, 'failed', 'The server restarted too early');
+        if (record.parts.length > 0) {
+          this.perform(record, (signal) => this.resumeChecking(record, signal));
+        } else {
+          this.setStep(record, 'failed', 'The server restarted too early');
+        }
       } else if (record.step === 'importing') this.setStep(record, 'downloading');
       else if (record.subtitles === 'searching') this.followSubtitles(record);
     }
@@ -104,7 +110,7 @@ export class DownloadManager {
   }
 
   ownHashes(): Set<string> {
-    return new Set(this.list().flatMap((r) => r.parts.map((p) => p.hash)));
+    return new Set(this.list().flatMap((r) => r.parts.map((p) => p.hash.toLowerCase())));
   }
 
   /** Space that is left once everything that is downloading has finished. */
@@ -146,7 +152,7 @@ export class DownloadManager {
   /** Which episodes of the season a release from a recent search holds, null for all of them. */
   episodesOf(releaseId: string, season: number | null): number[] | null {
     const release = this.deps.search.findRelease(releaseId);
-    if (!release) throw new Error(NOT_LISTED);
+    if (!release) throw new ReleaseNotFoundError(NOT_LISTED);
     return season === null ? null : release.episodes;
   }
 
@@ -200,7 +206,7 @@ export class DownloadManager {
       return;
     }
     await this.dropTorrents(record);
-    Object.assign(record, { startedAt: Date.now(), note: undefined, subtitles: undefined });
+    Object.assign(record, { startedAt: Date.now(), subtitles: undefined });
     this.setStep(record, 'checking');
     this.run(record);
   }
@@ -217,13 +223,14 @@ export class DownloadManager {
       .map((p) => p.hash)
       .filter((hash) => this.filesOfOthers(hash, record).size === 0);
     await this.dropTorrents(record);
+    if (isRunning && parts.length > 0) {
+      await this.deps.remover.cancel(record.target, {
+        seasons: record.season === null ? [] : [record.season],
+        torrentHashes,
+        libraryFileIds,
+      });
+    }
     this.drop(record);
-    if (!isRunning || parts.length === 0) return;
-    await this.deps.remover.cancel(record.target, {
-      seasons: record.season === null ? [] : [record.season],
-      torrentHashes,
-      libraryFileIds,
-    });
   }
 
   /** Hides a result. Nothing is deleted. */
@@ -267,7 +274,7 @@ export class DownloadManager {
 
   private getRecord(id: string): DownloadRecord {
     const record = this.deps.store.records.get(id);
-    if (!record) throw new Error('This download no longer exists');
+    if (!record) throw new DownloadNotFoundError('This download no longer exists');
     return record;
   }
 
@@ -328,6 +335,26 @@ export class DownloadManager {
   }
 
   /** Seasons of one series can be in the same torrent, so they open it one after another. */
+  private async resumeChecking(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    if (record.season === null && !record.arrId) {
+      record.arrId = await this.deps.titles.addMovie(record.target);
+      this.deps.store.save();
+      signal.throwIfAborted();
+    }
+    for (const part of record.parts) {
+      if (!part.imported) {
+        await this.deps.qbit.start(part.hash);
+        signal.throwIfAborted();
+      }
+    }
+    if (record.season !== null && record.arrId) {
+      await this.deps.importer.followUpcoming(record.arrId, record.season);
+      signal.throwIfAborted();
+    }
+    this.setStep(record, 'waiting');
+  }
+
   private take(
     record: DownloadRecord,
     release: RankedRelease,
@@ -337,9 +364,14 @@ export class DownloadManager {
   ): Promise<Inspection> {
     return this.opening.run(String(record.target.tmdbId), async () => {
       signal.throwIfAborted();
-      const inspection = await this.inspect(record, release, info, wanted, signal);
-      if ('part' in inspection) await this.addPart(record, inspection.part, signal);
-      return inspection;
+      this.activeInspections++;
+      try {
+        const inspection = await this.inspect(record, release, info, wanted, signal);
+        if ('part' in inspection) await this.addPart(record, inspection.part, signal);
+        return inspection;
+      } finally {
+        this.activeInspections--;
+      }
     });
   }
 
@@ -444,10 +476,12 @@ export class DownloadManager {
     this.watching = true;
     try {
       this.torrents = await this.deps.qbit.getTorrents();
-      for (const record of this.list()) {
-        if (record.step === 'waiting' || record.step === 'downloading') await this.update(record);
-      }
       this.isTorrentClientAnswering = true;
+      for (const record of this.list()) {
+        if (record.step === 'waiting' || record.step === 'downloading') {
+          await this.update(record).catch(() => {});
+        }
+      }
     } catch {
       this.isTorrentClientAnswering = false;
     }
@@ -469,16 +503,28 @@ export class DownloadManager {
       }
       const before = this.live.get(hash);
       const hasMoved = !before || torrent.dlspeed > 0 || torrent.progress !== before.torrent.progress;
+      let files: QbitFileDto[];
+      try {
+        files = await this.deps.qbit.getFiles(hash);
+      } catch {
+        // Isolate a single torrent's getFiles failure so qBittorrent is not marked offline
+        if (!before) return;
+        files = before.files;
+      }
       this.live.set(hash, {
         torrent,
-        files: await this.deps.qbit.getFiles(hash),
+        files,
         movedAt: hasMoved ? Date.now() : before.movedAt,
       });
     }
     // A cancel may have come in between
     if (this.deps.store.records.get(record.id) !== record || this.tasks.has(record.id)) return;
 
-    const torrents = open.map((p) => this.live.get(p.hash)!.torrent);
+    const torrents = open.flatMap((p) => {
+      const part = this.live.get(p.hash);
+      return part ? [part.torrent] : [];
+    });
+    if (torrents.length !== open.length) return;
     if (torrents.every((t) => t.progress === 1 && !UNSETTLED_STATE.test(t.state))) {
       this.setStep(record, 'importing');
       // Seasons from the same torrent share a folder, so they are moved one after another
@@ -492,14 +538,23 @@ export class DownloadManager {
   }
 
   private async import(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
     const isMovie = isMovieFormat(record.target.format);
     const source = isMovie ? 'radarr' : 'sonarr';
     if (!record.arrId) throw new Error('This title is no longer in the library.');
     for (const part of record.parts) {
+      signal.throwIfAborted();
       if (part.imported) continue;
-      const { torrent } = this.live.get(part.hash)!;
+      const livePart = this.live.get(part.hash);
+      if (!livePart) throw new Error('The torrent state is no longer available. Try again.');
       await this.deps.qbit.stop(part.hash);
-      part.libraryFileIds = await this.deps.importer.import(source, record.arrId, torrent, part.files);
+      part.libraryFileIds = await this.deps.importer.import(
+        source,
+        record.arrId,
+        livePart.torrent,
+        part.files,
+        { replacing: record.replacing, signal }
+      );
       part.imported = true;
       this.deps.store.save();
       await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
@@ -528,6 +583,11 @@ export class DownloadManager {
 
   private followSubtitles(record: DownloadRecord): void {
     if (record.step !== 'ready' || !record.arrId) return;
+    const prior = this.tasks.get(record.id);
+    if (prior) {
+      prior.controller.abort();
+      this.tasks.delete(record.id);
+    }
     const { arrId } = record;
     record.subtitles = 'searching';
     this.deps.store.save();
@@ -538,6 +598,7 @@ export class DownloadManager {
         record.parts.flatMap((p) => p.files.flatMap((f) => f.episodeIds)),
         signal
       );
+      if (signal.aborted) return;
       record.subtitles = found ? 'found' : 'missing';
       record.changedAt = Date.now();
       this.deps.store.save();
@@ -547,11 +608,24 @@ export class DownloadManager {
   private async dropTorrents(record: DownloadRecord): Promise<void> {
     this.tasks.get(record.id)?.controller.abort();
     this.tasks.delete(record.id);
-    const { parts } = record;
-    record.parts = [];
-    for (const { hash, files, imported } of parts) {
-      if (!imported) await this.releaseTorrent(hash, files.map((f) => f.index), record);
+    const toRemove = record.parts.filter((p) => !p.imported);
+    const failed = new Set<DownloadPart>();
+    let firstErr: unknown;
+    for (const part of toRemove) {
+      try {
+        await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
+      } catch (err) {
+        failed.add(part);
+        firstErr ??= err;
+      }
     }
+    if (firstErr !== undefined) {
+      record.parts = record.parts.filter((p) => p.imported || failed.has(p));
+      this.deps.store.save();
+      throw firstErr;
+    }
+    record.parts = [];
+    this.deps.store.save();
   }
 
   private drop(record: DownloadRecord): void {
@@ -590,13 +664,35 @@ export class DownloadManager {
       const shownFor = isSettled ? READY_SHOWN_MS : RESULT_SHOWN_MS;
       if (now - record.changedAt > shownFor) this.drop(record);
     }
+    if (
+      this.isTorrentClientAnswering &&
+      this.activeInspections === 0 &&
+      !this.list().some((r) => r.step === 'checking')
+    ) {
+      const own = this.ownHashes();
+      const orphans = this.torrents
+        .filter((t) => t.category === TORRENT_CATEGORY && !own.has(t.hash.toLowerCase()))
+        .map((t) => t.hash.toLowerCase());
+      if (orphans.length > 0) {
+        await this.deps.qbit.deleteTorrents(orphans, true).catch(() => {});
+      }
+    }
     const { temporarySeries } = this.deps.store;
-    for (const [seriesId, addedAt] of temporarySeries) {
-      const inUse = this.list().some((r) => r.arrId === seriesId && RUNNING_STEPS.includes(r.step));
+    for (const [seriesId, addedAt] of [...temporarySeries]) {
+      const inUse = this.list().some(
+        (r) =>
+          (r.step === 'checking' && !r.arrId) ||
+          (r.arrId === seriesId &&
+            (RUNNING_STEPS.includes(r.step) || this.tasks.has(r.id) || r.step === 'failed'))
+      );
       if (inUse || now - addedAt < TEMPORARY_SERIES_MS) continue;
-      temporarySeries.delete(seriesId);
-      this.deps.store.save();
-      await this.deps.titles.removeUnused(seriesId);
+      try {
+        await this.deps.titles.removeUnused(seriesId);
+        temporarySeries.delete(seriesId);
+        this.deps.store.save();
+      } catch {
+        // Keep in temporarySeries so a later pass can retry removal
+      }
     }
   }
 

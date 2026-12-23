@@ -1,3 +1,4 @@
+import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { sleep } from '../../utils/sleep.js';
 import { ArrSource } from '../arrRequest.js';
 import { QbitClient, QbitTorrentDto } from '../qbitClient.js';
@@ -6,6 +7,7 @@ import { hasAired } from './releaseReader.js';
 import { WantedFile } from './torrentFiles.js';
 
 const COMMAND_POLL_MS = 1000;
+const MANUAL_IMPORT_TIMEOUT_MS = 5 * 60_000;
 /** Copying a whole season to another disk can take a while. */
 const IMPORT_TIMEOUT_MS = 60 * 60_000;
 
@@ -23,8 +25,55 @@ interface DownloadClientRecord {
   fields: { name: string; value?: unknown }[];
 }
 
+function normalizeSlashes(p: string): string {
+  return p.replace(/\\/g, '/');
+}
+
+function trimTrailingSlash(p: string): string {
+  const n = normalizeSlashes(p);
+  if (n === '/' || /^[a-z]:\/$/i.test(n)) return n;
+  return n.replace(/\/+$/, '');
+}
+
+function ensureTrailingSlash(p: string): string {
+  const n = trimTrailingSlash(p);
+  return n.endsWith('/') ? n : `${n}/`;
+}
+
+function parentFolder(filePath: string): string {
+  const norm = trimTrailingSlash(filePath);
+  const idx = norm.lastIndexOf('/');
+  if (idx <= 0) return norm.startsWith('/') ? '/' : norm;
+  if (idx === 2 && /^[a-z]:/i.test(norm)) return `${norm.slice(0, 3)}`;
+  return norm.slice(0, idx);
+}
+
+/** Determines the directory to scan from qBittorrent's content_path (or save_path fallback). */
+function resolveTorrentFolder(torrent: QbitTorrentDto, files: WantedFile[]): string {
+  if (torrent.content_path) {
+    const content = trimTrailingSlash(torrent.content_path);
+    const contentLower = content.toLowerCase();
+    const isSingleFilePath = files.some((f) => {
+      const normalized = normalizeSlashes(f.path);
+      const baseName = normalized.split('/').pop() ?? normalized;
+      return (
+        contentLower.endsWith(`/${normalized.toLowerCase()}`) ||
+        (files.length === 1 && contentLower.endsWith(`/${baseName.toLowerCase()}`))
+      );
+    });
+    return isSingleFilePath ? parentFolder(content) : content;
+  }
+  const saveRoot = trimTrailingSlash(torrent.save_path);
+  const firstPath = normalizeSlashes(files[0].path);
+  const slash = firstPath.indexOf('/');
+  if (slash === -1) return saveRoot;
+  return `${ensureTrailingSlash(saveRoot)}${firstPath.slice(0, slash)}`;
+}
+
 /** Lets Sonarr and Radarr move finished files into the library, each to its exact episode. */
 export class LibraryImporter {
+  private readonly updatingSeries = new KeyedQueue();
+
   constructor(
     private readonly titles: ArrTitles,
     private readonly qbit: QbitClient
@@ -42,7 +91,7 @@ export class LibraryImporter {
     const own = categories[category]?.savePath;
     if (own?.startsWith('/') || /^[a-z]:/i.test(own ?? '')) return own;
     const folder = own || category;
-    return folder ? `${fallback.replace(/[\\/]$/, '')}/${folder}` : fallback;
+    return folder ? `${ensureTrailingSlash(fallback)}${folder}` : fallback;
   }
 
   /** Answers the ids of the new files in the library. */
@@ -50,85 +99,126 @@ export class LibraryImporter {
     source: ArrSource,
     arrId: number,
     torrent: QbitTorrentDto,
-    files: WantedFile[]
+    files: WantedFile[],
+    opts: { replacing?: boolean; signal?: AbortSignal } = {}
   ): Promise<number[]> {
+    opts.signal?.throwIfAborted();
     const name = source === 'sonarr' ? 'Sonarr' : 'Radarr';
-    const root = await this.toArrPath(source, torrent.save_path);
-    const folder = `${root.replace(/[\\/]$/, '')}/${files[0].path.split('/')[0]}`;
+    const rawFolder = resolveTorrentFolder(torrent, files);
+    const folder = await this.toArrPath(source, rawFolder);
     const items = await this.titles.request<ManualImportItem[]>(
       source,
       `manualimport?folder=${encodeURIComponent(folder)}&filterExistingFiles=false`,
-      { signal: AbortSignal.timeout(5 * 60_000) }
+      { signal: opts.signal, timeoutMs: MANUAL_IMPORT_TIMEOUT_MS }
     );
     const pending = files.flatMap((file) => {
-      const item = items.find((i) => i.path.replace(/\\/g, '/').endsWith(`/${file.path}`));
+      const normalized = normalizeSlashes(file.path);
+      const item = items.find((i) => normalizeSlashes(i.path).endsWith(`/${normalized}`));
       return item ? [{ file, item }] : [];
     });
-    const inLibrary = await this.listFileIds(source, arrId, files);
-    if (pending.length < files.length && inLibrary.length === 0) {
+    const inLibrary = await this.listFileIds(source, arrId, files, opts.signal);
+    if (pending.length === 0) {
+      if (opts.replacing) {
+        throw new Error(`${name} cannot find the replacement files in ${folder}`);
+      }
+      if (inLibrary.length === 0) {
+        throw new Error(`${name} cannot find the downloaded files in ${folder}`);
+      }
+      return inLibrary;
+    }
+    if (pending.length < files.length && (inLibrary.length === 0 || opts.replacing)) {
       throw new Error(`${name} cannot find the downloaded files in ${folder}`);
     }
-    if (pending.length === 0) return inLibrary;
 
-    await this.run(source, {
-      name: 'ManualImport',
-      importMode: 'move',
-      files: pending.map(({ file, item }) => ({
-        path: item.path,
-        quality: item.quality,
-        languages: item.languages,
-        releaseGroup: item.releaseGroup,
-        ...(source === 'sonarr'
-          ? { seriesId: arrId, episodeIds: file.episodeIds }
-          : { movieId: arrId }),
-      })),
-    });
-    if (!(await this.wasMoved(source, folder, files))) {
+    const beforeIds = new Set(inLibrary);
+    await this.run(
+      source,
+      {
+        name: 'ManualImport',
+        importMode: 'auto',
+        files: pending.map(({ file, item }) => ({
+          path: item.path,
+          quality: item.quality,
+          languages: item.languages,
+          releaseGroup: item.releaseGroup,
+          ...(source === 'sonarr'
+            ? { seriesId: arrId, episodeIds: file.episodeIds }
+            : { movieId: arrId }),
+        })),
+      },
+      opts.signal
+    );
+    const afterIds = await this.listFileIds(source, arrId, files, opts.signal);
+    const gotNew = afterIds.some((id) => !beforeIds.has(id));
+    if (afterIds.length === 0 || (opts.replacing && !gotNew)) {
       throw new Error(`${name} could not add the files to the library. Its log shows the reason.`);
     }
-    return this.listFileIds(source, arrId, files);
+    return afterIds;
   }
 
   /** Sonarr downloads the episodes of a running season by itself when they air. */
-  async followUpcoming(seriesId: number, season: number): Promise<boolean> {
-    const isUpcoming = (await this.titles.getEpisodes(seriesId)).some(
-      (e) => e.seasonNumber === season && !hasAired(e)
-    );
-    if (!isUpcoming) return false;
+  followUpcoming(seriesId: number, season: number): Promise<boolean> {
+    return this.updatingSeries.run(String(seriesId), async () => {
+      const episodes = await this.titles.getEpisodes(seriesId);
+      const seasonEpisodes = episodes.filter((e) => e.seasonNumber === season);
+      const upcoming = seasonEpisodes.filter((e) => !hasAired(e));
+      if (upcoming.length === 0) return false;
+      const aired = seasonEpisodes.filter((e) => hasAired(e));
 
-    const series = await this.titles.request<{ seasons: { seasonNumber: number }[] }>(
-      'sonarr',
-      `series/${seriesId}`
-    );
-    await this.titles.request('sonarr', `series/${seriesId}`, {
-      method: 'PUT',
-      body: {
-        ...series,
-        monitored: true,
-        seasons: series.seasons.map((s) => (s.seasonNumber === season ? { ...s, monitored: true } : s)),
-      },
-    });
-    // Sonarr now follows the whole season, but what already aired was chosen here
-    const aired = (await this.titles.getEpisodes(seriesId)).filter(
-      (e) => e.seasonNumber === season && hasAired(e)
-    );
-    if (aired.length > 0) {
+      const series = await this.titles.request<{
+        monitored?: boolean;
+        seasons: { seasonNumber: number; monitored?: boolean }[];
+      }>('sonarr', `series/${seriesId}`);
+
+      const needsSeriesUpdate =
+        !series.monitored || !series.seasons.find((s) => s.seasonNumber === season)?.monitored;
+
+      // Unmonitor already-aired episodes first so Sonarr does not grab them during a season update
+      if (aired.length > 0) {
+        await this.titles.request('sonarr', 'episode/monitor', {
+          method: 'PUT',
+          body: { episodeIds: aired.map((e) => e.id), monitored: false },
+        });
+      }
+
+      if (needsSeriesUpdate) {
+        await this.titles.request('sonarr', `series/${seriesId}`, {
+          method: 'PUT',
+          body: {
+            ...series,
+            monitored: true,
+            seasons: series.seasons.map((s) =>
+              s.seasonNumber === season ? { ...s, monitored: true } : s
+            ),
+          },
+        });
+        if (aired.length > 0) {
+          await this.titles.request('sonarr', 'episode/monitor', {
+            method: 'PUT',
+            body: { episodeIds: aired.map((e) => e.id), monitored: false },
+          });
+        }
+      }
+
       await this.titles.request('sonarr', 'episode/monitor', {
         method: 'PUT',
-        body: { episodeIds: aired.map((e) => e.id), monitored: false },
+        body: { episodeIds: upcoming.map((e) => e.id), monitored: true },
       });
-    }
-    return true;
+      return true;
+    });
   }
 
   /** Empty while one of them is missing. */
   private async listFileIds(
     source: ArrSource,
     arrId: number,
-    files: WantedFile[]
+    files: WantedFile[],
+    signal?: AbortSignal
   ): Promise<number[]> {
     if (source === 'radarr') {
-      const found = await this.titles.request<{ id: number }[]>('radarr', `moviefile?movieId=${arrId}`);
+      const found = await this.titles.request<{ id: number }[]>('radarr', `moviefile?movieId=${arrId}`, {
+        signal,
+      });
       return found.map((f) => f.id);
     }
     const wanted = new Set(files.flatMap((f) => f.episodeIds));
@@ -136,29 +226,24 @@ export class LibraryImporter {
     return episodes.every((e) => e.hasFile) ? [...new Set(episodes.map((e) => e.episodeFileId))] : [];
   }
 
-  private async wasMoved(source: ArrSource, folder: string, files: WantedFile[]): Promise<boolean> {
-    const left = await this.titles.request<ManualImportItem[]>(
-      source,
-      `manualimport?folder=${encodeURIComponent(folder)}&filterExistingFiles=false`,
-      { signal: AbortSignal.timeout(5 * 60_000) }
-    );
-    return !files.some((f) => left.some((i) => i.path.replace(/\\/g, '/').endsWith(`/${f.path}`)));
-  }
-
-  private async run(source: ArrSource, body: unknown): Promise<void> {
+  private async run(source: ArrSource, body: unknown, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     const { id } = await this.titles.request<{ id: number }>(source, 'command', {
       method: 'POST',
       body,
+      signal,
     });
     const deadline = Date.now() + IMPORT_TIMEOUT_MS;
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       const { status, message } = await this.titles.request<{ status: string; message?: string }>(
         source,
-        `command/${id}`
+        `command/${id}`,
+        { signal }
       );
       if (status === 'completed') return;
       if (status !== 'queued' && status !== 'started') throw new Error(message || 'The import failed');
-      await sleep(COMMAND_POLL_MS);
+      await sleep(COMMAND_POLL_MS, signal);
     }
     throw new Error('The import takes too long');
   }
@@ -172,10 +257,15 @@ export class LibraryImporter {
         'remotepathmapping'
       ),
     ]);
-    const host = client?.fields.find((f) => f.name === 'host')?.value;
-    const full = `${path.replace(/[\\/]$/, '')}/`;
-    const mapping = mappings.find((m) => m.host === host && full.startsWith(m.remotePath));
-    return mapping ? mapping.localPath + full.slice(mapping.remotePath.length) : path;
+    const host = String(client?.fields.find((f) => f.name === 'host')?.value ?? '').toLowerCase();
+    const full = ensureTrailingSlash(path);
+    const mapping = mappings.find(
+      (m) => m.host.toLowerCase() === host && full.startsWith(ensureTrailingSlash(m.remotePath))
+    );
+    if (!mapping) return trimTrailingSlash(path);
+    const remote = ensureTrailingSlash(mapping.remotePath);
+    const local = ensureTrailingSlash(mapping.localPath);
+    return trimTrailingSlash(local + full.slice(remote.length));
   }
 
   private async findTorrentClient(source: ArrSource): Promise<DownloadClientRecord | undefined> {

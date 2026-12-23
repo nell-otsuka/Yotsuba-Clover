@@ -36,7 +36,6 @@ export interface DownloadView {
   /** More about the step, for example "Finding seeders". */
   detail?: string;
   reason?: string;
-  note?: string;
   isStuck: boolean;
   release?: ReleaseSummary;
   /** More than one when every episode comes from its own torrent. */
@@ -189,7 +188,6 @@ export class DownloadOverviewReader {
           : undefined,
       detail: isActive ? describeTorrents(live.map((l) => l.torrent)) : undefined,
       reason: isStuck ? 'Nobody has shared this release for 30 minutes.' : record.reason,
-      note: record.note,
       isStuck,
       release: first?.release,
       releaseCount: record.parts.length,
