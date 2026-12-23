@@ -87,6 +87,13 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -179,14 +186,15 @@ video[data-pip='true']::cue {
     0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
-/* The desktop app makes the window fullscreen, so everything except the player has to step aside */
+/* Keep the page from scrolling and hide app chrome while the desktop window is fullscreen,
+   leaving global overlays (modals, dialogs, command palette, toasts) visible above the player. */
 body:has(.window-fullscreen) {
   overflow: hidden;
-  visibility: hidden;
 }
 
-.window-fullscreen {
-  visibility: visible;
+body:has(.window-fullscreen) .app-chrome {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 @keyframes yotsuba-toast-in {

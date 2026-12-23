@@ -59,37 +59,50 @@ export function ScheduleView({
         ) : (
           visible.map((ev) => {
             const media = findScheduleMediaItem(allItems, ev.mediaId);
+            const content = (
+              <>
+                <MediaImage
+                  src={ev.poster}
+                  className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
+                />
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+                      {ev.category}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+                      <Clock className="h-3 w-3 text-zinc-400" />
+                      {ev.countdown}
+                    </span>
+                    <span className="text-zinc-500">· {formatAirDate(ev)}</span>
+                  </div>
+                  <h3
+                    className={`mt-1 font-display text-sm font-bold text-white${
+                      media ? ' group-hover:underline' : ''
+                    }`}
+                  >
+                    {ev.title}
+                  </h3>
+                  <p className="text-xs text-zinc-400">{ev.subtitle}</p>
+                </div>
+              </>
+            );
             return (
               <div
                 key={ev.id}
                 className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-4 transition-colors hover:border-white/15 sm:flex-row sm:items-center"
               >
-                <div
-                  role={media ? 'button' : undefined}
-                  onClick={() => media && onOpenItem(media)}
-                  className="flex items-center gap-4"
-                >
-                  <MediaImage
-                    src={ev.poster}
-                    className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
-                  />
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-                        {ev.category}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
-                        <Clock className="h-3 w-3 text-zinc-400" />
-                        {ev.countdown}
-                      </span>
-                      <span className="text-zinc-500">· {formatAirDate(ev)}</span>
-                    </div>
-                    <h3 className="mt-1 font-display text-sm font-bold text-white hover:underline">
-                      {ev.title}
-                    </h3>
-                    <p className="text-xs text-zinc-400">{ev.subtitle}</p>
-                  </div>
-                </div>
+                {media ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenItem(media)}
+                    className="group flex items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-4">{content}</div>
+                )}
               </div>
             );
           })

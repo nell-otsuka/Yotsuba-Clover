@@ -10,7 +10,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed right-5 top-20 z-50 flex w-full max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed right-5 top-20 z-[80] flex w-full max-w-sm flex-col gap-2">
       {toasts.map((t) => (
         <div
           key={t.id}

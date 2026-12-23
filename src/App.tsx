@@ -805,6 +805,7 @@ export default function App() {
               />
             ) : route.kind === 'collection' ? (
               <CategoryHome
+                key={route.category}
                 category={route.category}
                 query={route.query}
                 onQueryChange={(query) =>
