@@ -157,7 +157,7 @@
 }
 
 /* Native browser cues are hidden on the main page (custom HTML overlay renders them) so
-   track.mode can stay 'showing' for browser Picture-in-Picture (Firefox, Safari). */
+   track.mode can stay 'showing' for standard browser Picture-in-Picture. */
 video:not([data-pip='true'])::cue {
   background: transparent;
   color: transparent;
