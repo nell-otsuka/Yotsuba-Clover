@@ -19,6 +19,7 @@ import {
   formatReleaseDate,
   formatResumeCta,
 } from '../../utils/format';
+import { isUnreleasedTitle } from '../../utils/mediaFilters';
 
 interface HeroCarouselProps {
   slides: MediaItem[];
@@ -66,6 +67,7 @@ function HeroSlideCard({
 }: HeroSlideCardProps) {
   const download = summarizeDownloads(slide.downloads);
   const isMultiSeason = (slide.seasonsCount || 1) > 1;
+  const isUnreleased = isUnreleasedTitle(slide);
 
   return (
     <div
@@ -140,7 +142,7 @@ function HeroSlideCard({
                 ? download.label
                 : `Downloading ${download.label}`}
             </button>
-          ) : isAdmin ? (
+          ) : isAdmin && !isUnreleased ? (
             <>
               <button
                 onClick={() => onDownload(slide)}

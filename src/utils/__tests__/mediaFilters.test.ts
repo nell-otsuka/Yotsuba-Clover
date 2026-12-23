@@ -9,6 +9,7 @@ import {
   getHeroSlides,
   getLibraryItems,
   getRelatedMedia,
+  isUnreleasedTitle,
 } from '../mediaFilters';
 import { ScheduleEvent } from '../../types';
 import { createDownload, createItem } from './fixtures';
@@ -236,5 +237,15 @@ describe('media filtering utilities', () => {
     ];
     expect(getComingSoon(events, 'anime').map((e) => e.id)).toEqual(['e1']);
     expect(getComingSoon(events, 'tv')).toEqual([]);
+  });
+
+  it('identifies unreleased Upcoming titles only when not installed', () => {
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'discover' }))).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'saved' }))).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'upcoming', libraryStatus: 'discover' }))).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'ready' }))).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Releasing', libraryStatus: 'discover' }))).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Released', libraryStatus: 'saved' }))).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Finished', libraryStatus: 'saved' }))).toBe(false);
   });
 });

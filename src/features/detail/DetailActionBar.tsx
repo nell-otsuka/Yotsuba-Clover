@@ -15,6 +15,7 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatResumeCta, isMovieFormat } from '../../utils/format';
+import { isUnreleasedTitle } from '../../utils/mediaFilters';
 
 interface DetailActionBarProps {
   item: MediaItem;
@@ -173,24 +174,36 @@ export function DetailActionBar({
   const download = summarizeDownloads(item.downloads);
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
+  const isUnreleased = isUnreleasedTitle(item);
+
   return (
     <div className="relative z-20 flex flex-wrap items-center gap-2.5">
-      <button
-        onClick={() => onOpenReleases(item)}
-        className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
-      >
-        <Download className="h-4 w-4" />
-        Pick Release
-      </button>
+      {!isUnreleased && (
+        <button
+          onClick={() => onOpenReleases(item)}
+          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
+        >
+          <Download className="h-4 w-4" />
+          Pick Release
+        </button>
+      )}
       <button
         onClick={() => onToggleInCatalog(item)}
-        className={`inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-xs font-medium backdrop-blur-md transition-colors ${
-          item.inWatchlist
-            ? 'border-white/25 bg-white/15 text-white'
-            : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'
-        }`}
+        className={
+          isUnreleased
+            ? item.inWatchlist
+              ? 'inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/15 px-5 text-sm font-semibold text-white shadow-lg backdrop-blur-md transition-colors hover:bg-white/20'
+              : 'bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors'
+            : `inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-xs font-medium backdrop-blur-md transition-colors ${
+                item.inWatchlist
+                  ? 'border-white/25 bg-white/15 text-white'
+                  : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'
+              }`
+        }
       >
-        <Bookmark className={`h-3.5 w-3.5 ${item.inWatchlist ? 'fill-current' : ''}`} />
+        <Bookmark
+          className={`${isUnreleased ? 'h-4 w-4' : 'h-3.5 w-3.5'} ${item.inWatchlist ? 'fill-current' : ''}`}
+        />
         {item.inWatchlist ? 'In Library' : 'Add to Library'}
       </button>
       {onOpenArtwork && item.inWatchlist && item.tmdbId > 0 && (
