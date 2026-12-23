@@ -49,8 +49,11 @@ export class ReleaseSearch {
     const remembered = this.finished.get(key);
     if (remembered && !opts.fresh) return remembered.search;
 
-    const [indexers, info] = await Promise.all([this.prowlarr.getIndexers(), this.titles.describe(target)]);
-    if (info.added && info.arrId) this.onSeriesAdded(info.arrId);
+    const describePromise = this.titles.describe(target).then((described) => {
+      if (described.added && described.arrId) this.onSeriesAdded(described.arrId);
+      return described;
+    });
+    const [indexers, info] = await Promise.all([this.prowlarr.getIndexers(), describePromise]);
     if (indexers.length === 0) throw new Error('No sites are set up in Prowlarr');
 
     const found = new Map<string, FoundRelease>();
@@ -75,6 +78,7 @@ export class ReleaseSearch {
             const results = await this.prowlarr.search(query, {
               indexerId: indexer.id,
               movie: info.source === 'radarr',
+              anime: info.anime,
               signal: opts.signal,
             });
             const fresh = results.filter((r) => !seen.has(r.guid) && seen.add(r.guid));
@@ -93,7 +97,7 @@ export class ReleaseSearch {
         );
         opts.signal?.throwIfAborted();
         const failed =
-          outcomes.every((o) => o.status === 'rejected') ||
+          (outcomes.length > 0 && outcomes.every((o) => o.status === 'rejected')) ||
           (await this.prowlarr.hasFailedSince(indexer.id, since).catch(() => false));
         sites[i].state = failed ? 'failed' : 'done';
         update();
@@ -126,12 +130,20 @@ export function buildQueries(info: TitleInfo, season: number | null): string[] {
   const clean = (title: string) =>
     title.replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const isLatin = (title: string) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(title);
-  const general = info.searchNames.filter(isLatin).map(clean).slice(0, 3);
-  if (season === null) return unique([...general, `${general[0]} ${info.year}`]);
+  let general = info.searchNames.filter(isLatin).map(clean).filter(Boolean).slice(0, 3);
+  if (general.length === 0) {
+    const fallback = info.searchNames.map(clean).find(Boolean);
+    if (fallback) general = [fallback];
+  }
+  if (season === null) {
+    const withYear = general.length > 0 && info.year > 0 ? [`${general[0]} ${info.year}`] : [];
+    return unique([...general, ...withYear]);
+  }
 
   const own = info.names
     .filter((n) => n.season === season && isLatin(n.title))
     .map((n) => clean(n.title))
+    .filter(Boolean)
     .slice(0, 2);
   const numbered = general.slice(0, 2).map((t) => `${t} S${String(season).padStart(2, '0')}`);
   return unique([...general.slice(0, 2), ...own, ...numbered]);

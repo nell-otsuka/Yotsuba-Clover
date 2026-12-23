@@ -29,7 +29,7 @@ describe('rankReleases', () => {
   });
 
   it('prefers English subtitles, but takes a release without them when nothing else exists', () => {
-    const other = { id: 'other', subtitles: 'other', seeders: 500, score: 100 } as const;
+    const other = { id: 'other', subtitles: 'other', seeders: 500 } as const;
     expect(rank([other, { id: 'english' }]).choiceIds[0]).toBe('english');
     const alone = rank([other]);
     expect(alone.choiceIds[0]).toBe('other');
@@ -50,12 +50,12 @@ describe('rankReleases', () => {
     expect(releases.map((r) => r.id)).toEqual(['web', 'bluray', 'episode']);
   });
 
-  it('picks the most seeded release that fits on disk regardless of hidden custom format scores', () => {
+  it('picks the most seeded release that fits on disk', () => {
     const { releases, choiceIds } = rank(
       [
         { id: 'remux', sizeGB: 71, seeders: 64 },
         { id: 'reward', sizeGB: 29, seeders: 29 },
-        { id: 'psa', sizeGB: 5.7, seeders: 898, score: -9990 },
+        { id: 'psa', sizeGB: 5.7, seeders: 898 },
       ],
       { freeGB: 49, originalEnglish: true }
     );
@@ -63,13 +63,16 @@ describe('rankReleases', () => {
     expect(choiceIds).toEqual(['psa', 'reward']);
   });
 
-  it('breaks seeder ties with Blu-ray over web, then smaller size', () => {
+  it('breaks seeder ties with Blu-ray over web, TV, DVD, then unknown source', () => {
     const { releases } = rank([
+      { id: 'unknown', source: null, seeders: 50, sizeGB: 10 },
+      { id: 'dvd', source: 'DVD', seeders: 50, sizeGB: 10 },
+      { id: 'tv', source: 'TV', seeders: 50, sizeGB: 10 },
       { id: 'web', source: 'Web', seeders: 50, sizeGB: 10 },
       { id: 'bigBluray', source: 'Blu-ray', seeders: 50, sizeGB: 20 },
       { id: 'smallBluray', source: 'Blu-ray', seeders: 50, sizeGB: 10 },
     ]);
-    expect(releases.map((r) => r.id)).toEqual(['smallBluray', 'bigBluray', 'web']);
+    expect(releases.map((r) => r.id)).toEqual(['smallBluray', 'bigBluray', 'web', 'tv', 'dvd', 'unknown']);
   });
 
   it('counts only the chosen season of a collection', () => {
