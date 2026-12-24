@@ -78,6 +78,7 @@ describe('playbackApi helpers', () => {
       resumeSec: 0,
       directUrl: '/direct',
       hlsBaseUrl: '/hls',
+      qualities: [],
       audioTracks: [
         { index: 1, language: 'jpn', codec: 'opus', label: 'JP Opus', isDefault: true },
         { index: 2, language: 'eng', codec: 'aac', label: 'EN AAC', isDefault: false },
