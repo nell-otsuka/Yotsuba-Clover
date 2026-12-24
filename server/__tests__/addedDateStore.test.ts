@@ -92,7 +92,6 @@ describe('AddedDateStore', () => {
 
     const jellyfin = {
       getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
-      getResumeItems: async () => [],
       getLibraryItems: async () => [
         {
           Id: 'jf-new-id',
@@ -154,7 +153,6 @@ describe('AddedDateStore', () => {
 
     const jellyfin = {
       getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
-      getResumeItems: async () => [],
       getLibraryItems: async () => [
         {
           Id: 'jf-new-id',
@@ -249,7 +247,6 @@ describe('AddedDateStore', () => {
       createLibraryRoutes({
         jellyfin: {
           getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
-          getResumeItems: async () => [],
           getLibraryItems: async () => [
             {
               Id: currentId,

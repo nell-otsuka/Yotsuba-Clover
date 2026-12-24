@@ -21,10 +21,10 @@ import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } from '../../types';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
-import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
+import { formatEpisodeCode, formatSeason, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import {
-  getAdjacentDownloadedEpisodes,
+  getAdjacentEpisodes,
   groupEpisodesBySeason,
   SeasonGroup,
   pickDefaultSeason,
@@ -218,6 +218,7 @@ export function WatchView({
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
+  const [endedId, setEndedId] = useState<string | null>(null);
 
   // The last loaded video keeps playing while the next episode loads, so it remembers its episode
   const [loaded, setLoaded] = useState<{
@@ -740,8 +741,13 @@ export function WatchView({
     },
   });
 
-  const { prev: prevEpObj, next: nextEpObj } = useMemo(
-    () => getAdjacentDownloadedEpisodes(item.episodes, playingSeason, epNum),
+  const {
+    prev: prevEpObj,
+    next: nextEpObj,
+    missing: missingEp,
+    afterMissing: continueEp,
+  } = useMemo(
+    () => getAdjacentEpisodes(item.episodes, playingSeason, epNum),
     [item.episodes, playingSeason, epNum]
   );
 
@@ -759,6 +765,12 @@ export function WatchView({
   skipRangesRef.current = skipRanges;
 
   const activeSegment = chosenInfo ? segmentAt(skipRanges, player.currentTime) : null;
+  // Stays true until something else is played or the viewer goes back
+  const hasEnded =
+    endedId !== null &&
+    endedId === playableJellyfinId &&
+    !player.isPlaying &&
+    player.currentTime >= durationSec - 5;
   const inIntro = activeSegment === 'intro';
   const inOutro = activeSegment === 'outro';
 
@@ -983,6 +995,14 @@ export function WatchView({
     (!touch && (!player.isPlaying || controlsHovered || segmentWake));
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
+    if (continueEp && hasEnded) {
+      const season = continueEp.season ?? 1;
+      return {
+        kind: 'continue',
+        label: `Watch ${formatEpisodeCode(continueEp.number, season, isMultiSeason)}`,
+        onClick: () => selectEpisode(continueEp.number, season),
+      };
+    }
     if (inIntro && introEnd !== undefined) {
       return {
         kind: 'intro',
@@ -1012,6 +1032,10 @@ export function WatchView({
     outroEnd,
     outroEndsVideo,
     nextEpObj,
+    continueEp,
+    hasEnded,
+    isMultiSeason,
+    selectEpisode,
     lastSkip,
     skipSegment,
     unskip,
@@ -1044,8 +1068,14 @@ export function WatchView({
     });
     if (player.autoNext && nextEpObj) {
       selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
-    } else {
-      player.setIsPlaying(false);
+      return;
+    }
+    player.setIsPlaying(false);
+    setEndedId(playableJellyfinId ?? null);
+    if (player.autoNext && missingEp) {
+      const season = missingEp.season ?? 1;
+      const what = season === playingSeason ? `Episode ${missingEp.number}` : formatSeason(season);
+      onNotify(`${what} Is Not Installed`, item.title, 'neutral');
     }
   };
 

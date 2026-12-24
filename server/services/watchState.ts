@@ -121,45 +121,75 @@ export function watchStateOf(
   };
 }
 
-/**
- * Looking something up in a watched episode must not move the resume point back to it. A rewatch
- * only counts once the whole series was watched.
- */
-export function canResumeSeriesAt(episode: JellyfinItemDto, unwatchedCount: number): boolean {
-  return !episode.UserData?.Played || unwatchedCount === 0;
+/** Specials are watched on the side, so they never decide where a series goes on. */
+function isRegularEpisode(episode: JellyfinItemDto): boolean {
+  return (
+    episode.LocationType !== 'Virtual' &&
+    (episode.ParentIndexNumber ?? 1) > 0 &&
+    episode.IndexNumber !== undefined
+  );
 }
 
-/** A series resumes at its most recently played episode that is still in progress. */
+function follows(next: JellyfinItemDto, previous: JellyfinItemDto): boolean {
+  const seasons = (next.ParentIndexNumber ?? 1) - (previous.ParentIndexNumber ?? 1);
+  const isNextNumber = next.IndexNumber! <= (previous.IndexNumberEnd ?? previous.IndexNumber!) + 1;
+  // Some series keep counting through their seasons
+  return seasons === 0 ? isNextNumber : seasons === 1 && (next.IndexNumber! <= 1 || isNextNumber);
+}
+
+/** The first unwatched episode after the one finished last, unless something is missing between. */
+function findNextUp(
+  episodes: JellyfinItemDto[]
+): { finished: JellyfinItemDto; next: JellyfinItemDto } | undefined {
+  const ordered = episodes
+    .filter(isRegularEpisode)
+    .sort(
+      (a, b) =>
+        (a.ParentIndexNumber ?? 1) - (b.ParentIndexNumber ?? 1) || a.IndexNumber! - b.IndexNumber!
+    );
+  let last = -1;
+  ordered.forEach((ep, i) => {
+    if (!ep.UserData?.Played) return;
+    if (last < 0 || lastPlayedTime(ep) >= lastPlayedTime(ordered[last])) last = i;
+  });
+  if (last < 0) return undefined;
+  for (let i = last + 1; i < ordered.length; i += 1) {
+    if (!follows(ordered[i], ordered[i - 1])) return undefined;
+    if (!ordered[i].UserData?.Played) return { finished: ordered[last], next: ordered[i] };
+  }
+  return undefined;
+}
+
+/**
+ * Where a series goes on: at the episode in progress, or at the one after the last finished episode
+ * when that was more recent. Without `resumeMinutes`, the episode starts from the beginning.
+ */
 export function seriesWatchState(
   episodes: JellyfinItemDto[],
   thresholds?: WatchThresholds,
   seriesItem?: JellyfinItemDto
 ): WatchState {
-  const resumeEp = latestInProgress(episodes, thresholds);
-  const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
-  if (resumeEp && canResumeSeriesAt(resumeEp, unwatchedCount)) {
-    return watchStateOf(resumeEp, true, thresholds);
+  const started = latestInProgress(episodes, thresholds);
+  const allWatched = !episodes.some((ep) => isRegularEpisode(ep) && !ep.UserData?.Played);
+  // Looking something up in a watched episode is only a rewatch once the whole series was watched
+  const resumeEp = started && (!started.UserData?.Played || allWatched) ? started : undefined;
+  const nextUp = findNextUp(episodes);
+
+  if (nextUp && (!resumeEp || lastPlayedTime(nextUp.finished) > lastPlayedTime(resumeEp))) {
+    const { finished, next } = nextUp;
+    const lastPlayedAt = finished.UserData?.LastPlayedDate;
+    if (isInProgress(next, thresholds)) {
+      return { ...watchStateOf(next, true, thresholds), lastPlayedAt };
+    }
+    return {
+      resumeSeason: next.ParentIndexNumber ?? 1,
+      resumeEpisode: next.IndexNumber,
+      lastPlayedAt,
+    };
   }
+  if (resumeEp) return watchStateOf(resumeEp, true, thresholds);
   const lastPlayedAt = latestPlayedDate(episodes, seriesItem?.UserData?.LastPlayedDate);
   return lastPlayedAt ? { lastPlayedAt } : {};
-}
-
-/** The most recently played in-progress episode of each series, by series id. */
-export function latestEpisodeBySeries(
-  items: JellyfinItemDto[],
-  thresholds?: WatchThresholds
-): Map<string, JellyfinItemDto> {
-  const bySeries = new Map<string, JellyfinItemDto[]>();
-  for (const item of items) {
-    if (!item.SeriesId) continue;
-    bySeries.set(item.SeriesId, [...(bySeries.get(item.SeriesId) || []), item]);
-  }
-  const latest = new Map<string, JellyfinItemDto>();
-  for (const [seriesId, episodes] of bySeries) {
-    const episode = latestInProgress(episodes, thresholds);
-    if (episode) latest.set(seriesId, episode);
-  }
-  return latest;
 }
 
 export interface SavedWatchState extends WatchState {
