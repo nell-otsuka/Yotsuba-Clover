@@ -351,6 +351,19 @@ export const startServer = ({ dist, video, port = 0 }) =>
               episodes: /movie/.test(it.format) ? [] : eps(+m[2] - 9000),
             });
           }
+          if (/artwork-search/.test(p))
+            return j(r, {
+              images: Array.from({ length: 12 }, (_, k) => ({
+                url: `/art/${k + 70}/p`,
+                thumbnailUrl: `/art/${k + 70}/p`,
+                provider: k % 3 ? 'AniList' : 'TheMovieDb',
+                width: 0,
+                height: 0,
+                rating: 0,
+                caption: `Found Title ${k + 1} · 20${k + 10}`,
+              })),
+              providers: ['TheMovieDb', 'AniList'],
+            });
           if (/remote-images/.test(p))
             return j(r, {
               images: Array.from({ length: 12 }, (_, k) => ({
