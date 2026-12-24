@@ -50,7 +50,7 @@ export function TopBar({
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
-    <header className="app-chrome sticky top-0 z-[38] flex h-16 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#08080b]/85 px-4 sm:gap-4 sm:px-6 backdrop-blur-xl">
+    <header className="app-chrome sticky top-0 z-[45] flex h-16 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#08080b]/85 px-4 sm:gap-4 sm:px-6 backdrop-blur-xl">
       <div className="sm:min-w-[120px]">
         <span className="font-display text-base font-bold tracking-tight text-white">
           {TAB_TITLES[activeTab]}
@@ -76,8 +76,10 @@ export function TopBar({
           </kbd>
         </button>
         <button
+          type="button"
           onClick={onShuffle}
           title="Pick something random"
+          aria-label="Surprise me"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
         >
           <Shuffle className="h-4 w-4" />
