@@ -19,6 +19,8 @@ export interface DownloadPart {
   hash: string;
   release: RankedRelease;
   files: WantedFile[];
+  /** Subtitle file indexes selected alongside the video files in this part. */
+  subtitleIndexes?: number[];
   imported: boolean;
   /** Files in the library, as Sonarr or Radarr numbers them. */
   libraryFileIds: number[];
