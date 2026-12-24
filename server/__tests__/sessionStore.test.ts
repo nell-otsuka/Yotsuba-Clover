@@ -135,7 +135,7 @@ describe('SessionStore', () => {
     const profiles = new UserProfileStore(dir, { syncplayServer: '' });
     const created = store.create({
       userId: 'single-user',
-      username: 'Nelly',
+      username: 'Mika',
       isAdmin: false,
       jellyfinToken: 'tok-1',
     });
@@ -144,7 +144,7 @@ describe('SessionStore', () => {
     const jellyfin = {
       getUser: vi.fn(async () => ({
         Id: 'single-user',
-        Name: 'Nelly',
+        Name: 'Mika',
         Policy: { IsAdministrator: true },
       })),
     } as unknown as JellyfinClient;

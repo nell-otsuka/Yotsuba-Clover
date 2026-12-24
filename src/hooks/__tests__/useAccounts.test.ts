@@ -9,8 +9,8 @@ import {
 function makeUser(overrides: Partial<UserAccount> = {}): UserAccount {
   return {
     id: 'u1',
-    username: 'nelly',
-    displayName: 'Nelly',
+    username: 'mika',
+    displayName: 'Mika',
     role: 'admin',
     avatarUrl: '/old-avatar.png',
     accent: 'white',

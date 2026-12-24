@@ -1,7 +1,7 @@
 import { WatchParty } from '../types';
 import { formatTime } from './format';
 
-/** The room someone starts: "Nelly's room". */
+/** The room someone starts: "Mika's room". */
 export function ownRoomName(displayName: string): string {
   return `${displayName}'s room`;
 }
