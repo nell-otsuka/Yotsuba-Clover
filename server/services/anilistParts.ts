@@ -1,0 +1,37 @@
+import { SavedAniListMatch } from '../types.js';
+import { AniListMedia } from './anilistMatcher.js';
+
+/**
+ * One season in the library can be several entries on AniList, one after the other. The first is
+ * saved as `<title>:<season>`, the ones after it as `<title>:<season>@<first episode>`.
+ */
+export interface SavedPart {
+  key: string;
+  startsAt: number;
+  match: SavedAniListMatch;
+}
+
+export function partKey(key: string, startsAt: number): string {
+  return `${key}@${startsAt}`;
+}
+
+/** The saved entry that covers an episode. */
+export function findSavedPart(
+  matches: Record<string, SavedAniListMatch>,
+  key: string,
+  legacyKey: string | undefined,
+  episode: number
+): SavedPart | undefined {
+  const firstKey = matches[key] || !legacyKey ? key : legacyKey;
+  const parts = Object.entries(matches)
+    .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))
+    .map(([k, match]) => ({ key: k, startsAt: match.startsAt ?? 1, match }))
+    .sort((a, b) => a.startsAt - b.startsAt);
+  // An episode before the first part, like episode 0, still belongs to it
+  return parts.filter((p) => p.startsAt <= episode).at(-1) ?? parts[0];
+}
+
+/** The library episode an entry begins with. Some seasons keep counting after the one before. */
+export function firstEpisodeOf(media: AniListMedia, seasonStartsAt: number): number {
+  return media.episodes && media.episodes < seasonStartsAt ? seasonStartsAt : 1;
+}

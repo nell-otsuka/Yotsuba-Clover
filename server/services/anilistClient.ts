@@ -151,6 +151,27 @@ export class AniListClient {
     return { media: toMedia(data.Media), entry: data.Media.mediaListEntry };
   }
 
+  /** The entry that continues a series, when AniList knows it. */
+  async getSequel(token: string, mediaId: number): Promise<AniListEntryState | null> {
+    const data = await this.gql<{
+      Media: {
+        relations: { edges: { relationType: string; node: { id: number; format: string } }[] };
+      } | null;
+    }>(
+      token,
+      `query ($mediaId: Int) {
+        Media(id: $mediaId, type: ANIME) {
+          relations { edges { relationType(version: 2) node { id format } } }
+        }
+      }`,
+      { mediaId },
+    );
+    const sequel = data.Media?.relations.edges.find(
+      (e) => e.relationType === 'SEQUEL' && ['TV', 'TV_SHORT', 'ONA'].includes(e.node.format),
+    );
+    return sequel ? this.getEntryState(token, sequel.node.id) : null;
+  }
+
   /**
    * Saves a watched episode to the user's entry for a title already matched to it. The entry is
    * read first and only moved forward; nothing is written if it cannot be read.

@@ -19,6 +19,8 @@ export type AniListMatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'igno
 
 export interface AniListMatchResponse {
   state: AniListMatchState;
+  /** Where a choice for this episode is saved: one season can be several entries on AniList. */
+  partKey: string;
   media?: AniListMedia;
   entry?: { status: AniListStatus; progress: number } | null;
   /** What saving the current episode would change, or null when nothing would. */
@@ -33,10 +35,13 @@ export interface AniListMatchQuery {
   legacyKey?: string;
   title: string;
   originalTitle?: string;
+  /** Year of this season, not of the whole series. */
   year?: number;
   isMovie: boolean;
   season: number;
   episode: number;
+  /** The number the season starts at. */
+  firstEpisode?: number;
 }
 
 export interface AniListScrobbleResponse {
@@ -78,10 +83,10 @@ export const anilistApi = {
     }),
 
   /** Saves the user's choice for a title. `null` means do not sync it. */
-  setMatch: (query: AniListMatchQuery, mediaId: number | null) =>
+  setMatch: (query: AniListMatchQuery, mediaId: number | null, partKey?: string) =>
     apiFetch<{ ok: boolean }>('/api/anilist/match', {
       method: 'PUT',
-      body: JSON.stringify({ ...query, mediaId }),
+      body: JSON.stringify({ ...query, mediaId, partKey }),
     }),
 
   search: (q: string) =>

@@ -494,6 +494,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
           if (p === '/api/anilist/match')
             return j(r, {
               state: 'auto',
+              partKey: 'tmdb-tv-9000:1',
               media: {
                 id: 1,
                 format: 'TV',

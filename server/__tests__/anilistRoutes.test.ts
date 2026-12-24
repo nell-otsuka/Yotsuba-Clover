@@ -33,6 +33,10 @@ describe('AniList routes', () => {
   let profiles: UserProfileStore;
   const anilist = {
     searchAnime: vi.fn(async (): Promise<AniListMedia[]> => [madoka]),
+    getSequel: vi.fn(async () => ({
+      media: { ...spinoff, year: 2011, episodes: 12 },
+      entry: null,
+    })),
     getEntryState: vi.fn(async (_t: string, id: number) => ({
       media: id === madoka.id ? madoka : spinoff,
       entry: { status: 'COMPLETED' as const, progress: 12 },
@@ -130,7 +134,10 @@ describe('AniList routes', () => {
 
   it('stops syncing a title the user chose not to sync', async () => {
     await post('/api/anilist/match', { ...query, mediaId: null }, 'PUT');
-    expect((await post('/api/anilist/match', query)).body).toEqual({ state: 'ignored' });
+    expect((await post('/api/anilist/match', query)).body).toEqual({
+      state: 'ignored',
+      partKey: 'jf-1:1',
+    });
     await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 3 });
     expect(anilist.saveWatched).not.toHaveBeenCalled();
     expect(anilist.searchAnime).not.toHaveBeenCalled();
@@ -153,6 +160,37 @@ describe('AniList routes', () => {
     expect((await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 1.5 })).status).toBe(400);
   });
 
+  it('goes on in the next entry when a season is split on AniList', async () => {
+    await post('/api/anilist/match', query);
+    const late = { ...query, episode: 14 };
+
+    // Nothing is written until the second entry is confirmed
+    const res = await post('/api/anilist/match', late);
+    expect(res.body).toMatchObject({
+      state: 'unsure',
+      partKey: 'jf-1:1@13',
+      media: { id: 1 },
+      plan: { progress: 2 },
+    });
+    await post('/api/anilist/match', { ...late, mediaId: 1, partKey: 'jf-1:1@13' }, 'PUT');
+    await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 14 });
+    expect(anilist.saveWatched).toHaveBeenLastCalledWith('tok', 1, { episode: 2, isMovie: false });
+    await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 12 });
+    expect(anilist.saveWatched).toHaveBeenLastCalledWith('tok', 9756, {
+      episode: 12,
+      isMovie: false,
+    });
+  });
+
+  it('counts from the first episode of a season that keeps the numbers of the one before', async () => {
+    await post('/api/anilist/match', { ...query, episode: 14, firstEpisode: 13 });
+    await post('/api/anilist/scrobble', { key: 'jf-1:1', episodeNumber: 14 });
+    expect(anilist.saveWatched).toHaveBeenLastCalledWith('tok', 9756, {
+      episode: 2,
+      isMovie: false,
+    });
+  });
+
   it('falls back to plain-title search when "<title> season N" returns no matches', async () => {
     const s2: AniListMedia = {
       id: 2222,
@@ -167,7 +205,7 @@ describe('AniList routes', () => {
       entry: { status: 'COMPLETED' as const, progress: 12 },
     });
 
-    const res = await post('/api/anilist/match', { ...query, season: 2 });
+    const res = await post('/api/anilist/match', { ...query, year: 2024, season: 2 });
     expect(anilist.searchAnime).toHaveBeenNthCalledWith(1, 'tok', 'Puella Magi Madoka Magica season 2');
     expect(anilist.searchAnime).toHaveBeenNthCalledWith(2, 'tok', 'Puella Magi Madoka Magica');
     expect(res.body).toMatchObject({ state: 'unsure', media: { id: 2222 } });
