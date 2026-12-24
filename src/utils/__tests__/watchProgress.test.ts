@@ -72,9 +72,19 @@ describe('applyWatchProgress', () => {
     });
   });
 
-  it('clears movie resumeMinutes once finished', () => {
+  it('clears movie resumeMinutes once finished while preserving lastPlayedAt', () => {
     expect(
       applyWatchProgress(baseMovie, { positionSec: 110 * 60, durationSec: 117 * 60 })
+    ).toEqual({
+      resumeMinutes: undefined,
+      resumeSeason: undefined,
+      resumeEpisode: undefined,
+      lastPlayedAt: expect.any(String),
+    });
+
+    // Below min resume threshold does not stamp lastPlayedAt
+    expect(
+      applyWatchProgress(baseMovie, { positionSec: 10, durationSec: 117 * 60 })
     ).toEqual({
       resumeMinutes: undefined,
       resumeSeason: undefined,
@@ -95,7 +105,7 @@ describe('applyWatchProgress', () => {
     expect(patch.episodes?.[1]).toMatchObject({ watched: false, progressPct: 50 });
   });
 
-  it('marks finished episode watched and clears resume offer', () => {
+  it('marks finished episode watched, clears resume offer, and keeps lastPlayedAt', () => {
     const patch = applyWatchProgress(baseSeries, {
       positionSec: 23 * 60,
       durationSec: 24 * 60,
@@ -105,6 +115,7 @@ describe('applyWatchProgress', () => {
     expect(patch.resumeMinutes).toBeUndefined();
     expect(patch.resumeSeason).toBeUndefined();
     expect(patch.resumeEpisode).toBeUndefined();
+    expect(patch.lastPlayedAt).toEqual(expect.any(String));
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
   });
 

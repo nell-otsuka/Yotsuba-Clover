@@ -120,6 +120,49 @@ describe('CatalogStore', () => {
     expect(store.list()[0].format).toBe('anime-series');
   });
 
+  it('tracks keptAt on upsert and removes only matching mediaType in removeByTmdb', () => {
+    const dir = makeTmpDir();
+    const store = new CatalogStore(dir);
+
+    const first = store.upsert({
+      id: 'tmdb-movie-321',
+      tmdbId: 321,
+      category: 'movies',
+      format: 'movie',
+      title: 'Movie',
+      year: '2024',
+      rating: 7.5,
+      poster: '',
+      backdrop: '',
+      overview: '',
+      genres: [],
+      runtimeMin: 95,
+      releaseStatus: 'Released',
+      studio: '',
+    });
+    store.upsert({
+      id: 'tmdb-tv-321',
+      tmdbId: 321,
+      category: 'tv',
+      format: 'tv',
+      title: 'Series',
+      year: '2024',
+      rating: 8.1,
+      poster: '',
+      backdrop: '',
+      overview: '',
+      genres: [],
+      runtimeMin: 45,
+      releaseStatus: 'Finished',
+      studio: '',
+    });
+    expect(first.keptAt).toBeTruthy();
+
+    expect(store.removeByTmdb(321, 'movie')).toBe(true);
+    expect(store.list().map((e) => e.id)).toEqual(['tmdb-tv-321']);
+    expect(store.removeByTmdb(0, 'tv')).toBe(false);
+  });
+
   it('always syncs year from releaseDate in updateMetadata', () => {
     const dir = makeTmpDir();
     const store = new CatalogStore(dir);
