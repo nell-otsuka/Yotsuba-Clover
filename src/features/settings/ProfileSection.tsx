@@ -23,6 +23,7 @@ export function ProfileSection({
   onChangePassword,
 }: ProfileSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cancelingRef = useRef(false);
   const [nameDraft, setNameDraft] = useState(currentUser.displayName);
 
   useEffect(() => {
@@ -30,6 +31,10 @@ export function ProfileSection({
   }, [currentUser.id, currentUser.displayName]);
 
   const commitDisplayName = () => {
+    if (cancelingRef.current) {
+      cancelingRef.current = false;
+      return;
+    }
     const trimmed = nameDraft.trim();
     const resolved = trimmed || currentUser.username;
     setNameDraft(resolved);
@@ -91,6 +96,8 @@ export function ProfileSection({
             <input
               type="text"
               autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={commitDisplayName}
@@ -98,6 +105,7 @@ export function ProfileSection({
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  cancelingRef.current = true;
                   setNameDraft(currentUser.displayName);
                   e.currentTarget.blur();
                 }
