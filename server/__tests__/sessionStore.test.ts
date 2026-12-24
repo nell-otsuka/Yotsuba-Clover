@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Request, Response } from 'express';
+import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
+import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SESSION_TTL_MS, SessionStore } from '../store/sessionStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
 
 const tempDirs: string[] = [];
 
@@ -120,5 +124,44 @@ describe('SessionStore', () => {
     expect(store.get(s1.sessionId)).toBeNull();
     expect(store.get(s2.sessionId)).toBeNull();
     expect(store.get(other.sessionId)).not.toBeNull();
+  });
+
+  it('persists revalidated admin role changes to disk for single-session users', async () => {
+    vi.useFakeTimers();
+    const start = new Date('2026-04-01T00:00:00Z');
+    vi.setSystemTime(start);
+    const dir = makeTempDir();
+    const store = new SessionStore(dir);
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    const created = store.create({
+      userId: 'single-user',
+      username: 'Nelly',
+      isAdmin: false,
+      jellyfinToken: 'tok-1',
+    });
+
+    vi.advanceTimersByTime(65_000);
+    const jellyfin = {
+      getUser: vi.fn(async () => ({
+        Id: 'single-user',
+        Name: 'Nelly',
+        Policy: { IsAdministrator: true },
+      })),
+    } as unknown as JellyfinClient;
+
+    const { requireAdmin } = createAuthMiddleware(store, profiles, jellyfin);
+    const req = { cookies: { [SESSION_COOKIE]: created.sessionId } } as unknown as Request;
+    const res = {
+      clearCookie: vi.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    } as unknown as Response;
+    const next = vi.fn();
+
+    await requireAdmin(req, res, next);
+    expect(next).toHaveBeenCalledTimes(1);
+
+    const reloaded = new SessionStore(dir);
+    expect(reloaded.get(created.sessionId)?.isAdmin).toBe(true);
   });
 });
