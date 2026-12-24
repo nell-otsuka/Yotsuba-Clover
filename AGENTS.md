@@ -40,6 +40,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 ## 3. Non-Negotiable Engineering & UI Rules
 - **Strict Separation of Concerns (SoC):** Views render UI only; keep network/business logic in `src/api/`, `src/hooks/`, `src/utils/`, and `server/services/`. No god components, god hooks, or dead code.
 - **Single Canonical Path (No Code Divergence):** When upgrading, fixing, or replacing a behavior, migrate every entry point and call site to the single canonical implementation and remove obsolete parallel paths. Never leave one screen calling an old path while another uses the new one.
+- **No Codebase or Test Bloat:** Keep diffs minimal and proportional to the task. Never introduce extra wrapper layers, duplicate abstractions, speculative hooks, or defensive ceremony that solve no real problem; prefer deleting code over adding code. Do not write static-markup class-string assertions (e.g. `renderToStaticMarkup` checks grepping Tailwind class names) as a substitute for testing real behavior.
 - **100% Open-Source Portability:** Never commit personal paths, local machine names, API keys, client IDs, `.env`, `server/data/`, or `CLAUDE.local.md`. All host configuration belongs in `.env` (documented in `.env.example`).
 - **UI & Aesthetic Discipline:**
   - Obsidian glass palette (`#08080b`, `.glass-panel`, `.glass-pill`, per-user `--accent` / `--accent-fg`).
@@ -49,6 +50,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Autofill hygiene:** Non-login inputs use `autoComplete="off"` or `"new-password"` + `data-lpignore="true"` + `data-1p-ignore="true"`.
   - **Browser vs Desktop:** Hide desktop-only features (local `.exe` paths, external MPV/Syncplay launch) outside `isTauriRuntime()`.
   - **No noisy toasts:** Only show toasts for meaningful state changes or errors (never on trivial actions like shuffle).
+  - **Polish without regressions:** UI and accessibility polish must stay minimal and never degrade normal mouse or touch interactions. On hover-triggered panels or overlays (such as the sidebar or poster action overlays), never use `:focus-within` (which locks elements open after a mouse click); use `:focus-visible` / `has-[:focus-visible]` so keyboard focus works while mouse clicks collapse cleanly.
   - **Test screenshots:** Set the test account to the crimson accent before taking screenshots of the app.
 
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
@@ -77,6 +79,13 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
 5. **Delete stale branches:** A branch is stale as soon as it is merged into `main`. Always delete merged branches both on `origin` (`--delete-branch` on merge, or `git push origin --delete <branch>`) and locally (`git branch -D <branch>` after pulling `main`), and run `git fetch --prune origin` so no merged branches linger.
 6. Keep `docs/HANDOFF.md` updated at the end of a work session.
+
+### End-to-End & Throwaway Stack Verification
+Unit tests (Vitest) cover pure logic, parsers, state machines, and mocked API routes, while CI's NixOS VMs (`nix/test.nix`, `nix/desktop-test.nix`) cover service boot, key discovery, and sign-in. Neither proves real browser interaction or media-stack timing.
+- **Test real behavior, not just mocks:** Any change touching interactive CSS/focus/hover/modal/fullscreen behavior, playback, subtitles, downloads, or real Jellyfin/*arr integration must be verified end-to-end against real running services and a real browser before shipping, not assumed working from Vitest mocks or static HTML assertions.
+- **Use a throwaway Linux container/VM stack when testing stateful media flows:** Spin up an isolated Linux container stack (fresh Jellyfin and the relevant *arr/Bazarr/Seerr/qBittorrent containers on a dedicated throwaway network and data dir) so tests never mutate or pollute the user's live library.
+- **Silent placeholder media only:** When generating placeholder videos with `ffmpeg` for throwaway playback/subtitle/import tests, always use silent audio (`anullsrc`, never audible tones like `sine=`) and keep browser test playback muted (`video.muted = true`), closing or muting test tabs immediately after checks.
+- **Cleanup:** Tear down throwaway containers, networks, and temporary media/data directories after verification so no leftover containers or disk usage remain.
 
 ## 6. Versioning & Releases
 
