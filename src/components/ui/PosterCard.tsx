@@ -62,7 +62,7 @@ export function PosterCard({
         )}
 
         {/* Center Hover Action */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
           {isReady && onQuickPlay ? (
             <button
               type="button"

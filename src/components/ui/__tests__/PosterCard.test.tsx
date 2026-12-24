@@ -60,7 +60,8 @@ describe('PosterCard upcoming title actions', () => {
     });
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-label="Open Frieren"');
-    expect(html).toContain('group-focus-within:opacity-100');
+    expect(html).toContain('group-has-[:focus-visible]:opacity-100');
+    expect(html).not.toContain('group-focus-within:opacity-100');
     expect(html).toContain('focus-visible:ring-2');
     expect(html).toContain('transition-[border-color,box-shadow]');
     expect(html).not.toContain('transition-all');

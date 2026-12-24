@@ -316,9 +316,11 @@ export function VideoViewport({
     };
 
     track.addEventListener('cuechange', onCueChange);
+    trackEl.addEventListener('load', onCueChange);
     onCueChange();
     return () => {
       track.removeEventListener('cuechange', onCueChange);
+      trackEl.removeEventListener('load', onCueChange);
       setCueTexts([]);
     };
   }, [selectedSubtitle]);
