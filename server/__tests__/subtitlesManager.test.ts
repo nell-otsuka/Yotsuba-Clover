@@ -260,6 +260,83 @@ describe('SubtitleVisibilityStore', () => {
       variantLabels: [],
     });
   });
+
+  it('normalizes regional language segments so pt-BR/por-br, en-US/eng-us, and zh-CN/zho-cn match identically', () => {
+    expect(cleanSubtitleTitle('Signs - pt-BR - ASS', 'por-br')).toBe('signs');
+    expect(cleanSubtitleTitle('Signs - pt_BR - ASS', 'por-br')).toBe('signs');
+    expect(cleanSubtitleTitle('Signs - por-br - ASS', 'pt-BR')).toBe('signs');
+    expect(cleanSubtitleTitle('pt-BR - ASS', 'por-br')).toBe('');
+    expect(cleanSubtitleTitle('Honorifics - en-US - Default - ASS', 'eng-us')).toBe('honorifics');
+    expect(cleanSubtitleTitle('zh-CN - SubRip', 'zho-cn')).toBe('');
+    expect(cleanSubtitleTitle('chi-cn - SRT', 'zh-CN')).toBe('');
+    expect(cleanSubtitleTitle('Signs - pt-BR - ASS', 'pt')).toBe('signs - pt-br');
+
+    const ptShort = subtitleTrackSignature({
+      label: 'pt-BR - ASS',
+      language: 'pt-BR',
+      codec: 'ass',
+      isExternal: false,
+    });
+    const ptLong = subtitleTrackSignature({
+      label: 'pt-BR - ASS',
+      language: 'por-br',
+      codec: 'ass',
+      isExternal: false,
+    });
+    expect(ptShort).toBe(ptLong);
+  });
+
+  it('disambiguates colliding same-episode signatures by ordinal index', () => {
+    const store = new SubtitleVisibilityStore(dir);
+    store.setHidden('ep-1', 'emb:3', true);
+
+    const episodes: JellyfinItemDto[] = [
+      {
+        Id: 'ep-1',
+        Name: 'Ep 1',
+        Type: 'Episode',
+        ParentIndexNumber: 1,
+        MediaSources: [
+          {
+            Id: 's1',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 2, Language: 'eng', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 3, Language: 'eng', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 4, Language: 'eng', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+            ],
+          },
+        ],
+      },
+      {
+        Id: 'ep-2',
+        Name: 'Ep 2',
+        Type: 'Episode',
+        ParentIndexNumber: 1,
+        MediaSources: [
+          {
+            Id: 's2',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 5, Language: 'en', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 6, Language: 'en', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const grouped = groupSeriesSubtitleTracks(episodes, store);
+    const base = subtitleTrackSignature({
+      label: 'English - ASS',
+      language: 'eng',
+      codec: 'ass',
+      isExternal: false,
+    });
+    expect(grouped.map((t) => ({ sig: t.signature, eps: t.episodeCount, hidden: t.hiddenCount }))).toEqual([
+      { sig: base, eps: 2, hidden: 0 },
+      { sig: `${base}#2`, eps: 2, hidden: 1 },
+      { sig: `${base}#3`, eps: 1, hidden: 0 },
+    ]);
+  });
 });
 
 describe('subtitles manager routes', () => {
@@ -270,6 +347,8 @@ describe('subtitles manager routes', () => {
   let memberCookie: string;
   let jellyfin: JellyfinClient;
   let subtitleVisibility: SubtitleVisibilityStore;
+  const getVideoSubtitles = vi.fn();
+  const searchManualSubtitles = vi.fn();
   const downloadManualSubtitle = vi.fn().mockResolvedValue(undefined);
   const deleteExternalSubtitle = vi.fn().mockResolvedValue(undefined);
   const refreshItem = vi.fn().mockResolvedValue(undefined);
@@ -299,13 +378,13 @@ describe('subtitles manager routes', () => {
         { name: 'opensubtitlescom', status: 'DownloadLimitExceeded', retry: 'in 5 hours', healthy: false },
         { name: 'animetosho', status: 'Good', retry: '', healthy: true },
       ]),
-      getVideoSubtitles: vi.fn().mockResolvedValue({
+      getVideoSubtitles: getVideoSubtitles.mockResolvedValue({
         episodeId: 55,
         subtitles: [
           { code2: 'en', name: 'English', forced: false, hi: false, path: '/data/media/ep.en.srt', embedded: false },
         ],
       }),
-      searchManualSubtitles: vi.fn().mockResolvedValue([
+      searchManualSubtitles: searchManualSubtitles.mockResolvedValue([
         {
           id: 'sub-1',
           provider: 'animetosho',
@@ -425,6 +504,8 @@ describe('subtitles manager routes', () => {
   afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(dir, { recursive: true, force: true });
+    getVideoSubtitles.mockClear();
+    searchManualSubtitles.mockClear();
     downloadManualSubtitle.mockClear();
     deleteExternalSubtitle.mockClear();
     refreshItem.mockClear();
@@ -713,5 +794,253 @@ describe('subtitles manager routes', () => {
     expect(await s0BatchRes.json()).toEqual({ matchedEpisodes: 1, totalEpisodes: 1 });
     expect(subtitleVisibility.isHidden('ep-0', 'emb:2')).toBe(true);
     expect(subtitleVisibility.isHidden('ep-1', 'emb:2')).toBe(false);
+  });
+
+  it('round-trips regional language tracks (pt-BR, en-US, zh-CN) between series-state and batch toggle', async () => {
+    getSeriesEpisodes.mockResolvedValue([
+      {
+        Id: 'ep-1',
+        ParentIndexNumber: 1,
+        IndexNumber: 1,
+        MediaSources: [
+          {
+            Id: 's1',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 2, Language: 'pt-BR', Codec: 'ass', DisplayTitle: 'pt-BR - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 3, Language: 'en-US', Codec: 'ass', DisplayTitle: 'Honorifics - en-US - Default - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 4, Language: 'zh-CN', Codec: 'subrip', DisplayTitle: 'zh-CN - SubRip', IsExternal: false },
+            ],
+          },
+        ],
+      },
+      {
+        Id: 'ep-2',
+        ParentIndexNumber: 1,
+        IndexNumber: 2,
+        MediaSources: [
+          {
+            Id: 's2',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 5, Language: 'por-br', Codec: 'ass', DisplayTitle: 'por-br - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 6, Language: 'eng-us', Codec: 'ass', DisplayTitle: 'Honorifics - eng-us - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 7, Language: 'zho-cn', Codec: 'srt', DisplayTitle: 'zho-cn - SRT', IsExternal: false },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const stateRes = await fetch(
+      `${base}/api/subtitles/series-state?seriesJellyfinId=series-reg&season=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    expect(stateRes.status).toBe(200);
+    const state = (await stateRes.json()) as {
+      totalEpisodes: number;
+      tracks: { signature: string; language: string; episodeCount: number; hiddenCount: number }[];
+    };
+    expect(state.totalEpisodes).toBe(2);
+    expect(state.tracks).toHaveLength(3);
+    for (const track of state.tracks) {
+      expect(track.episodeCount).toBe(2);
+      const batchRes = await fetch(`${base}/api/subtitles/visibility/batch`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+        },
+        body: JSON.stringify({
+          seriesJellyfinId: 'series-reg',
+          season: 1,
+          signature: track.signature,
+          hidden: true,
+        }),
+      });
+      expect(batchRes.status).toBe(200);
+      expect(await batchRes.json()).toEqual({ matchedEpisodes: 2, totalEpisodes: 2 });
+    }
+
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:2')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-2', 'emb:5')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:3')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-2', 'emb:6')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:4')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-2', 'emb:7')).toBe(true);
+  });
+
+  it('toggles colliding untitled EN ASS tracks independently by ordinal signature', async () => {
+    getSeriesEpisodes.mockResolvedValue([
+      {
+        Id: 'ep-1',
+        ParentIndexNumber: 1,
+        IndexNumber: 1,
+        MediaSources: [
+          {
+            Id: 's1',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 2, Language: 'eng', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 3, Language: 'eng', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+            ],
+          },
+        ],
+      },
+      {
+        Id: 'ep-2',
+        ParentIndexNumber: 1,
+        IndexNumber: 2,
+        MediaSources: [
+          {
+            Id: 's2',
+            MediaStreams: [
+              { Type: 'Subtitle', Index: 4, Language: 'en', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+              { Type: 'Subtitle', Index: 5, Language: 'en', Codec: 'ass', DisplayTitle: 'English - ASS', IsExternal: false },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const stateRes = await fetch(
+      `${base}/api/subtitles/series-state?seriesJellyfinId=series-dup&season=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    const state = (await stateRes.json()) as {
+      tracks: { signature: string; episodeCount: number; hiddenCount: number }[];
+    };
+    expect(state.tracks).toHaveLength(2);
+    const [firstTrack, secondTrack] = state.tracks;
+    expect(secondTrack.signature).toBe(`${firstTrack.signature}#2`);
+
+    const hideSecondRes = await fetch(`${base}/api/subtitles/visibility/batch`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+      },
+      body: JSON.stringify({
+        seriesJellyfinId: 'series-dup',
+        season: 1,
+        signature: secondTrack.signature,
+        hidden: true,
+      }),
+    });
+    expect(hideSecondRes.status).toBe(200);
+    expect(await hideSecondRes.json()).toEqual({ matchedEpisodes: 2, totalEpisodes: 2 });
+
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:2')).toBe(false);
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:3')).toBe(true);
+    expect(subtitleVisibility.isHidden('ep-2', 'emb:4')).toBe(false);
+    expect(subtitleVisibility.isHidden('ep-2', 'emb:5')).toBe(true);
+
+    const afterStateRes = await fetch(
+      `${base}/api/subtitles/series-state?seriesJellyfinId=series-dup&season=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    const afterState = (await afterStateRes.json()) as {
+      tracks: { signature: string; hiddenCount: number }[];
+    };
+    expect(afterState.tracks.map((t) => t.hiddenCount)).toEqual([0, 2]);
+  });
+
+  it('clears hidden visibility entry when deleting an external subtitle', async () => {
+    subtitleVisibility.setHidden('ep-1', 'ext:ep.en.srt', true);
+    subtitleVisibility.setHidden('ep-1', 'emb:2', true);
+
+    const delRes = await fetch(`${base}/api/subtitles`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+      },
+      body: JSON.stringify({
+        tmdbId: 1920,
+        format: 'tv',
+        jellyfinItemId: 'ep-1',
+        season: 1,
+        episode: 1,
+        language: 'en',
+        forced: false,
+        hi: false,
+        path: 'C:\\data\\media\\Ep.EN.SRT',
+      }),
+    });
+    expect(delRes.status).toBe(200);
+    expect(subtitleVisibility.isHidden('ep-1', 'ext:ep.en.srt')).toBe(false);
+    expect(subtitleVisibility.isHidden('ep-1', 'emb:2')).toBe(true);
+  });
+
+  it('supports Season 0 across state, search, download, and delete while ignoring blank season params', async () => {
+    const stateRes = await fetch(
+      `${base}/api/subtitles/state?tmdbId=1920&format=tv&jellyfinItemId=ep-0&season=0&episode=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    expect(stateRes.status).toBe(200);
+    expect(getVideoSubtitles).toHaveBeenCalledWith('sonarr', 10, { season: 0, episode: 1 });
+
+    const blankRes = await fetch(
+      `${base}/api/subtitles/state?tmdbId=1920&format=tv&jellyfinItemId=ep-m&season=&episode=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    expect(blankRes.status).toBe(200);
+    expect(getVideoSubtitles).toHaveBeenLastCalledWith('sonarr', 10, undefined);
+
+    const searchRes = await fetch(
+      `${base}/api/subtitles/search?tmdbId=1920&format=tv&jellyfinItemId=ep-0&season=0&episode=1`,
+      { headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` } }
+    );
+    expect(searchRes.status).toBe(200);
+    expect(searchManualSubtitles).toHaveBeenCalledWith('sonarr', 10, { season: 0, episode: 1 });
+
+    const dlRes = await fetch(`${base}/api/subtitles/download`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+      },
+      body: JSON.stringify({
+        tmdbId: 1920,
+        format: 'tv',
+        jellyfinItemId: 'ep-0',
+        season: 0,
+        episode: 1,
+        provider: 'animetosho',
+        subtitle: 'abc123',
+        hi: false,
+        forced: false,
+      }),
+    });
+    expect(dlRes.status).toBe(200);
+    expect(downloadManualSubtitle).toHaveBeenCalledWith(
+      'sonarr',
+      10,
+      { season: 0, episode: 1 },
+      expect.objectContaining({ provider: 'animetosho', subtitle: 'abc123' })
+    );
+
+    const delRes = await fetch(`${base}/api/subtitles`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${SESSION_COOKIE}=${adminCookie}`,
+      },
+      body: JSON.stringify({
+        tmdbId: 1920,
+        format: 'tv',
+        jellyfinItemId: 'ep-0',
+        season: 0,
+        episode: 1,
+        language: 'en',
+        forced: false,
+        hi: false,
+        path: '/data/media/s00e01.en.srt',
+      }),
+    });
+    expect(delRes.status).toBe(200);
+    expect(deleteExternalSubtitle).toHaveBeenCalledWith(
+      'sonarr',
+      10,
+      { season: 0, episode: 1 },
+      expect.objectContaining({ path: '/data/media/s00e01.en.srt' })
+    );
   });
 });
