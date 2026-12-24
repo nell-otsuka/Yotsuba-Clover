@@ -178,6 +178,42 @@ describe('saving the playback position', () => {
     expect(fetchedItemIds).toEqual(['series-1', 's1-e2']);
   });
 
+  it('adds trackKey cache-buster to vttUrl and sends Cache-Control: no-store on subtitle proxy', async () => {
+    saved = {
+      Id: 'movie-sub',
+      Name: 'Movie',
+      Type: 'Movie',
+      MediaSources: [
+        {
+          Id: 'movie-sub',
+          MediaStreams: [
+            {
+              Type: 'Subtitle',
+              Index: 0,
+              Language: 'eng',
+              Codec: 'subrip',
+              IsExternal: true,
+              Path: '/data/media/dune.en.hi.srt',
+            },
+          ],
+        },
+      ],
+    } as JellyfinItemDto;
+
+    const infoRes = await fetch(`${base}/api/playback/movie-sub/info`, {
+      headers: { Cookie: cookie },
+    });
+    expect(infoRes.status).toBe(200);
+    const info = (await infoRes.json()) as { subtitleTracks: { vttUrl: string }[] };
+    expect(info.subtitleTracks[0]?.vttUrl).toContain('?k=ext%3Adune.en.hi.srt');
+
+    const proxyRes = await fetch(`${base}${info.subtitleTracks[0].vttUrl}`, {
+      headers: { Cookie: cookie },
+    });
+    expect(proxyRes.status).toBe(200);
+    expect(proxyRes.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('uses keyLoader jellyfin key for watch threshold lookup and ensures keys on cold cache', async () => {
     keyLoaderMock = {
       getKeys: () => ({ jellyfin: 'cached-jf-key' }),

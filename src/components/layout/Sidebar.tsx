@@ -50,7 +50,7 @@ export function Sidebar({
   const settingsActive = activeTab === 'settings';
 
   return (
-    <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 focus-within:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out">
+    <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 has-[:focus-visible]:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out">
       <nav aria-label="Main navigation" className="flex flex-1 flex-col justify-between">
         <div className="flex flex-col gap-2 px-2.5 pt-4">
           <button
@@ -61,7 +61,7 @@ export function Sidebar({
             <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
               <BrandIcon className="text-accent h-[22px] w-[22px]" />
             </div>
-            <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+            <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
               Yotsuba Clover
             </span>
           </button>
@@ -89,7 +89,7 @@ export function Sidebar({
                       strokeWidth={active ? 2.2 : 1.75}
                     />
                   </div>
-                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
                     {t.label}
                   </span>
                 </button>
@@ -140,7 +140,7 @@ export function Sidebar({
                       )}
                     </div>
                   </div>
-                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
                     {t.label}
                   </span>
                 </button>
@@ -167,7 +167,7 @@ export function Sidebar({
                 strokeWidth={settingsActive ? 2.2 : 1.75}
               />
             </div>
-            <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+            <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
               Settings
             </span>
           </button>

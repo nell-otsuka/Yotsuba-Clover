@@ -474,9 +474,10 @@ function SubtitlesManager({
         hi: candidate.hi,
         forced: candidate.forced,
       });
-      // Give Jellyfin a brief moment to index the new external subtitle file
-      await new Promise((r) => window.setTimeout(r, 1200));
       await loadState();
+      if (canBatchScope && scope !== 'episode') {
+        await loadSeriesState();
+      }
       onChanged?.(targetQuery.jellyfinItemId);
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');

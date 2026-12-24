@@ -103,9 +103,20 @@ export function shouldAcceptMediaEvent(
 export function resolveRefreshedSubtitleIndex(
   prevSubIdx: number | null,
   subtitleTracks: PlaybackSubtitleTrack[],
-  preferredSubs: 'always-en' | 'off'
+  preferredSubs: 'always-en' | 'off',
+  prevTrackKey?: string,
+  prevHadVisibleTracks?: boolean
 ): number | null {
-  if (prevSubIdx === null) return null;
+  if (prevSubIdx === null) {
+    if (prevHadVisibleTracks === false && preferredSubs !== 'off') {
+      return pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
+    }
+    return null;
+  }
+  if (prevTrackKey) {
+    const byKey = subtitleTracks.find((t) => t.trackKey === prevTrackKey && !t.hidden);
+    return byKey ? byKey.index : pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
+  }
   const stillVisible = subtitleTracks.some((t) => t.index === prevSubIdx && !t.hidden);
   return stillVisible ? prevSubIdx : pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
 }
@@ -303,6 +314,8 @@ export function WatchView({
 
   const playableJellyfinIdRef = useRef<string | null>(playableJellyfinId);
   playableJellyfinIdRef.current = playableJellyfinId;
+  const loadedRef = useRef<{ id: string; info: PlaybackInfo } | null>(null);
+  loadedRef.current = loaded;
   const loadedIdRef = useRef<string | null>(loaded?.id ?? null);
   loadedIdRef.current = loaded?.id ?? null;
   const prevStreamLoadRef = useRef<{
@@ -362,12 +375,24 @@ export function WatchView({
         setLoaded({ id: playableJellyfinId, info });
         setStreamError(null);
         if (isSubtitleRefresh) {
+          const prevInfo =
+            loadedRef.current?.id === playableJellyfinId ? loadedRef.current.info : null;
+          const prevTracks = prevInfo?.subtitleTracks ?? [];
+          const prevHadVisibleTracks = prevTracks.some((t) => !t.hidden);
           setLiveDurationSec((prevDur) =>
             prevDur === null && info.durationSec > 0 ? info.durationSec : prevDur
           );
-          setSelectedSubIdx((prevSub) =>
-            resolveRefreshedSubtitleIndex(prevSub, info.subtitleTracks, currentUser.preferredSubs)
-          );
+          setSelectedSubIdx((prevSub) => {
+            const prevTrackKey =
+              prevSub !== null ? prevTracks.find((t) => t.index === prevSub)?.trackKey : undefined;
+            return resolveRefreshedSubtitleIndex(
+              prevSub,
+              info.subtitleTracks,
+              currentUser.preferredSubs,
+              prevTrackKey,
+              prevHadVisibleTracks
+            );
+          });
           return;
         }
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);

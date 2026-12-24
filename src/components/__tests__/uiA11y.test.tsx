@@ -68,8 +68,10 @@ describe('Layout accessibility and layering', () => {
     );
     expect(html).toContain('<nav aria-label="Main navigation"');
     expect(html.match(/aria-current="page"/g)?.length).toBe(1);
-    expect(html).toContain('focus-within:w-52');
-    expect(html).toContain('group-focus-within:opacity-100');
+    expect(html).toContain('has-[:focus-visible]:w-52');
+    expect(html).not.toContain('focus-within:w-52');
+    expect(html).toContain('group-has-[:focus-visible]:opacity-100');
+    expect(html).not.toContain('group-focus-within:opacity-100');
     expect(html).toContain('transition-[width]');
     expect(html).not.toContain('transition-all');
   });

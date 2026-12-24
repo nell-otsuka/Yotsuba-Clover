@@ -650,7 +650,7 @@ export class JellyfinClient {
   /** Refreshes a single Jellyfin item so newly downloaded or deleted external subtitles appear right away. */
   async refreshItem(token: string, itemId: string): Promise<void> {
     const params = new URLSearchParams({
-      MetadataRefreshMode: 'Default',
+      MetadataRefreshMode: 'FullRefresh',
       ImageRefreshMode: 'Default',
       ReplaceAllMetadata: 'false',
       ReplaceAllImages: 'false',
