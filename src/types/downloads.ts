@@ -1,13 +1,10 @@
 import { MediaFormat } from './media';
 
 export type DownloadStep =
-  | 'searching'
-  | 'checking'
-  | 'waiting'
-  | 'downloading'
-  | 'importing'
-  | 'ready'
-  | 'failed';
+  'searching' | 'checking' | 'waiting' | 'downloading' | 'importing' | 'ready' | 'failed';
+
+/** Null for movies, "all" for one release with every season of a series. */
+export type SeasonChoice = number | 'all' | null;
 
 export interface DownloadEpisode {
   number: number;
@@ -24,13 +21,20 @@ export interface Download {
   poster: string;
   /** Null for movies. */
   season: number | null;
+  /** Other seasons that are checked together with this one. */
+  alsoSeasons?: number[];
   step: DownloadStep;
   /** Only while there is no progress to show yet. */
   elapsedSeconds?: number;
   detail?: string;
   reason?: string;
   isStuck: boolean;
-  release?: { title: string; resolution: number | null; source: string | null; group: string | null };
+  release?: {
+    title: string;
+    resolution: number | null;
+    source: string | null;
+    group: string | null;
+  };
   releaseCount: number;
   sizeGB?: number;
   progressPct?: number;
@@ -76,7 +80,7 @@ export interface Release {
   title: string;
   indexer: string;
   sizeGB: number;
-  /** Less than the whole size when only one season of it is downloaded. */
+  /** Less than the whole size when only one season of it is downloaded, and estimated then. */
   needsGB: number;
   seeders: number;
   /** When the site got it, null when the site does not say. */

@@ -1,5 +1,5 @@
 import { ArrEpisode } from './arrTitles.js';
-import { Release } from './releaseReader.js';
+import { listAiredSeasons, Release, SeasonChoice } from './releaseReader.js';
 
 /** Space that has to stay free after a download. */
 export const DISK_RESERVE_GB = 2;
@@ -19,8 +19,7 @@ export type ReleaseProblem =
 const BLOCKING: ReleaseProblem[] = ['quality', 'dubbed', 'burnedIn', 'fewSeeders', 'tooBig'];
 
 export interface RankingContext {
-  /** Null for movies. */
-  season: number | null;
+  season: SeasonChoice;
   episodes: ArrEpisode[];
   originalEnglish: boolean;
   /** Null when the disk cannot be read. */
@@ -78,17 +77,18 @@ function describe(release: Release, context: RankingContext): RankedRelease {
   }
   if (release.seeders < context.minSeeders) problems.push('fewSeeders');
   if (context.freeGB !== null && needsGB + DISK_RESERVE_GB > context.freeGB) problems.push('tooBig');
-  if (release.seasons.length > 1) problems.push('moreThanSeason');
+  if (context.season !== 'all' && release.seasons.length > 1) problems.push('moreThanSeason');
   if (!release.confirmed) problems.push('unconfirmed');
   return { ...release, needsGB, problems };
 }
 
-/** Only the files of the chosen season are downloaded. */
+/** Only the files of the chosen seasons are downloaded. */
 function shareOfSeason({ sizeGB, seasons }: Release, { season, episodes }: RankingContext): number {
   if (season === null || seasons.length < 2) return sizeGB;
   const count = (wanted: number[]) => episodes.filter((e) => wanted.includes(e.seasonNumber)).length;
   const total = count(seasons);
-  return total > 0 ? Number(((sizeGB * count([season])) / total).toFixed(2)) : sizeGB;
+  const chosen = season === 'all' ? listAiredSeasons(episodes) : [season];
+  return total > 0 ? Number(((sizeGB * count(chosen)) / total).toFixed(2)) : sizeGB;
 }
 
 /** Inside the hard rules, the most seeded release wins. Source and size only break ties. */

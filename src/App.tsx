@@ -626,7 +626,7 @@ export default function App() {
     return null;
   };
 
-  const openReleases = async (item: MediaItem, season?: number) => {
+  const openReleases = async (item: MediaItem, season?: number | 'all') => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
     if (full) setReleaseRequest({ item: full, season });
   };
@@ -637,7 +637,7 @@ export default function App() {
   const downloadActions = isAdmin
     ? {
         onRetry: downloads.retry,
-        onPickRelease: (d: Download) => void openReleases(findItem(d), d.season ?? undefined),
+        onPickRelease: (d: Download) => void openReleases(findItem(d), d.alsoSeasons ? 'all' : (d.season ?? undefined)),
         onSearchSubtitles: downloads.searchSubtitles,
         onCancel: downloads.cancel,
         onDismiss: downloads.dismiss,

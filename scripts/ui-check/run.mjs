@@ -68,6 +68,7 @@ const HOVERS = {
 /** Opened with taps, by the name of each button. */
 const DIALOGS = {
   releases: ['/title/jf-6', '^Pick Release|^Releases'],
+  'releases-all': ['/title/jf-6', '^Pick Release|^Releases', '^Season$', '^All Seasons$'],
   'releases-movie': ['/title/jf-15', '^Pick Release'],
   'title-menu': ['/title/jf-0', '^More actions$'],
   'title-menu-saved': ['/title/jf-13', '^More actions$'],

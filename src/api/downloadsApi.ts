@@ -1,4 +1,4 @@
-import { DownloadOverview, MediaItem, RecentImport, ReleaseSearchState } from '../types';
+import { DownloadOverview, MediaItem, RecentImport, ReleaseSearchState, SeasonChoice } from '../types';
 import { ApiError, apiFetch, readError } from './client';
 
 type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster'>;
@@ -29,7 +29,7 @@ export const downloadsApi = {
   /** Answers come in piece by piece, one line for each update. */
   searchReleases: async (
     item: Target,
-    season: number | null,
+    season: SeasonChoice,
     { fresh, signal, onUpdate }: SearchOptions
   ): Promise<void> => {
     const params = new URLSearchParams({
@@ -84,7 +84,7 @@ export const downloadsApi = {
   /** Fails with status 409 when this is downloading already, unless it may be replaced. */
   start: (
     item: Target,
-    season: number | null,
+    season: SeasonChoice,
     options: { releaseId: string; replace?: boolean; replacing?: boolean }
   ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
 
