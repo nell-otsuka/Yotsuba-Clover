@@ -235,4 +235,28 @@ describe('UserProfileStore', () => {
     expect(prefs.chatSoundVolume).toBe(0);
     expect(prefs.lastSyncplayRoom).toBeUndefined();
   });
+
+  it('tracks hydrated avatarUrl in memory and clears it when removed or deleted', () => {
+    const dir = makeTempDir();
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+    const dashedId = '0F8FAD5B-D9CB-469F-A165-70867728950E';
+    const compactId = dashedId.replace(/-/g, '').toLowerCase();
+
+    expect(store.getAvatarUrl(dashedId)).toBeUndefined();
+
+    store.hydrate({ Id: dashedId, Name: 'Nelly', Policy: {} });
+    expect(store.getAvatarUrl(compactId)).toBeUndefined();
+
+    store.hydrate({ Id: dashedId, Name: 'Nelly', PrimaryImageTag: 'tag123', Policy: {} });
+    expect(store.getAvatarUrl(compactId)).toBe(
+      `/api/users/avatar/${encodeURIComponent(dashedId)}?tag=tag123`
+    );
+
+    store.hydrate({ Id: dashedId, Name: 'Nelly', Policy: {} });
+    expect(store.getAvatarUrl(compactId)).toBeUndefined();
+
+    store.hydrate({ Id: dashedId, Name: 'Nelly', PrimaryImageTag: 'tag456', Policy: {} });
+    store.deletePrefs(compactId);
+    expect(store.getAvatarUrl(dashedId)).toBeUndefined();
+  });
 });

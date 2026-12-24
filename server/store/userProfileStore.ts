@@ -82,6 +82,7 @@ export class UserProfileStore {
   private readonly filePath: string;
   private readonly defaults: ProfileDefaults;
   private readonly cache = new Map<string, Partial<UserProfilePrefs>>();
+  private readonly avatarUrls = new Map<string, string | undefined>();
 
   constructor(dataDir: string, defaults: ProfileDefaults) {
     this.filePath = path.join(dataDir, 'users.json');
@@ -192,8 +193,13 @@ export class UserProfileStore {
     this.save();
   }
 
+  getAvatarUrl(userId: string): string | undefined {
+    return this.avatarUrls.get(normalizeUserId(userId));
+  }
+
   deletePrefs(userId: string) {
     const key = normalizeUserId(userId);
+    this.avatarUrls.delete(key);
     if (this.cache.delete(key)) {
       this.save();
     }
@@ -205,6 +211,7 @@ export class UserProfileStore {
     const avatarUrl = jfUser.PrimaryImageTag
       ? `/api/users/avatar/${encodeURIComponent(jfUser.Id)}?tag=${encodeURIComponent(jfUser.PrimaryImageTag)}`
       : undefined;
+    this.avatarUrls.set(normalizeUserId(jfUser.Id), avatarUrl);
 
     return {
       id: jfUser.Id,
