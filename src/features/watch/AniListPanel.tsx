@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, ListChecks, Loader2, Search } from 'lucide-react';
 import { AniListMedia } from '../../api/anilistApi';
 import { MediaImage } from '../../components/ui/MediaImage';
@@ -241,23 +241,32 @@ function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearch
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const submit = async (e: FormEvent) => {
+  const run = useCallback(
+    async (query: string) => {
+      if (!query.trim()) return;
+      setLoading(true);
+      setFailed(false);
+      try {
+        setResults(await onSearch(query.trim()));
+      } catch {
+        setFailed(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onSearch]
+  );
+
+  useEffect(() => void run(initialQuery), [run, initialQuery]);
+
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!q.trim()) return;
-    setLoading(true);
-    setFailed(false);
-    try {
-      setResults(await onSearch(q.trim()));
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
+    void run(q);
   };
 
   return (
     <div>
-      <form onSubmit={(e) => void submit(e)} className="flex items-center gap-1.5">
+      <form onSubmit={submit} className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={onBack}
