@@ -23,8 +23,7 @@ export function SeasonEpisodesPanel({
   onWatchEpisode,
   onDeleteSeason,
 }: SeasonEpisodesPanelProps) {
-  const currentGroup =
-    seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
+  const currentGroup = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
 
   if (!currentGroup) return null;
 
@@ -44,10 +43,7 @@ export function SeasonEpisodesPanel({
       item={item}
       seasonGroups={seasonGroups}
       activeSeason={currentGroup.seasonNum}
-      density="comfortable"
-      showResumeBadge={true}
-      showSeasonCounts={true}
-      showSingleSeasonHeading={true}
+      layout="cards"
       onSelectSeason={onSelectSeason}
       isEpisodeInteractive={(ep) => ep.downloaded}
       onSelectEpisode={(ep, seasonNum) => {
@@ -58,10 +54,11 @@ export function SeasonEpisodesPanel({
           <button
             type="button"
             onClick={() => onDeleteSeason(item, currentGroup.seasonNum)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-xs font-medium text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+            title={`Delete Season ${currentGroup.seasonNum}`}
+            aria-label={`Delete Season ${currentGroup.seasonNum}`}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 pointer-coarse:h-10 pointer-coarse:w-10"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Delete Season {currentGroup.seasonNum}
           </button>
         ) : undefined
       }

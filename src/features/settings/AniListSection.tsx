@@ -122,7 +122,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <div>
-        <h2 className="font-display text-base font-bold text-white">AniList Integration</h2>
+        <h2 className="font-display text-base font-bold text-white">AniList</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
           Automatically updates your AniList progress whenever you watch an anime episode or movie.
         </p>
@@ -135,7 +135,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
           className="flex flex-col gap-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-zinc-300">Access Token</span>
+            <span className="font-medium text-zinc-400">Access Token</span>
             <button
               type="button"
               onClick={openAniListPopup}
@@ -159,7 +159,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="Paste your AniList access token..."
-              className="h-10 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
+              className="h-10 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
             />
             <button
               type="submit"
@@ -170,9 +170,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
               Connect AniList
             </button>
           </div>
-          <p className="text-[11px] text-zinc-500">
-            Saved on your server.
-          </p>
+          <p className="text-[11px] text-zinc-500">Saved on your server.</p>
         </form>
       ) : (
         <>
@@ -185,19 +183,19 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
             <button
               disabled={busy}
               onClick={() => void handleDisconnect()}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
+              className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
             >
               Disconnect
             </button>
           </div>
 
           <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-xs text-zinc-200">Auto-update AniList episode progress</span>
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="text-xs text-zinc-200">Update Progress Automatically</span>
               <ToggleSwitch
                 checked={currentUser.anilistAutoSync}
                 onChange={(next) => onUpdateUser(currentUser.id, { anilistAutoSync: next })}
-                ariaLabel="Auto-update AniList"
+                ariaLabel="Update Progress Automatically"
               />
             </div>
           </div>

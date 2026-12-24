@@ -69,18 +69,14 @@ export function Sidebar({
   const renderBadge = (id: NavTab) => (
     <>
       {id === 'downloads' && activeDownloadsCount > 0 && (
-        <span className="bg-accent text-accent-fg absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
+        <span className="bg-accent text-accent-fg absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
           {activeDownloadsCount}
         </span>
       )}
       {id === 'system' && (
         <span
           className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
-            allHealthy === null
-              ? 'bg-zinc-500'
-              : allHealthy
-                ? 'bg-emerald-400'
-                : 'bg-amber-400'
+            allHealthy === null ? 'bg-zinc-500' : allHealthy ? 'bg-emerald-400' : 'bg-amber-400'
           }`}
         />
       )}
@@ -90,7 +86,10 @@ export function Sidebar({
   return (
     <>
       <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 hidden w-[68px] flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out has-[:focus-visible]:w-52 [@media(hover:hover)]:hover:w-52 sm:flex">
-        <nav aria-label="Main navigation" className="flex flex-1 flex-col justify-between overflow-y-auto">
+        <nav
+          aria-label="Main navigation"
+          className="flex flex-1 flex-col justify-between overflow-y-auto"
+        >
           <div className="flex flex-col gap-2 px-2.5 pt-4">
             <button
               type="button"
@@ -232,7 +231,10 @@ export function Sidebar({
               </button>
             </div>
 
-            <nav aria-label="Mobile navigation" className="flex flex-1 flex-col justify-between overflow-y-auto p-3">
+            <nav
+              aria-label="Mobile navigation"
+              className="flex flex-1 flex-col justify-between overflow-y-auto p-3"
+            >
               <div className="flex flex-col gap-1">
                 {PRIMARY_TABS.map((t) => {
                   const Icon = t.icon;

@@ -55,7 +55,7 @@ export function ActionMenu({ ariaLabel, actions, size = 'sm' }: ActionMenuProps)
                 setOpen(false);
                 onSelect();
               }}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs transition-colors pointer-coarse:py-3 pointer-coarse:text-sm ${
                 isDangerous ? 'text-red-300 hover:bg-red-500/15' : 'text-zinc-200 hover:bg-white/10'
               }`}
             >

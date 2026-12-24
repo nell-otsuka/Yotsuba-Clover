@@ -242,7 +242,7 @@ export function useLibrary({
         return null;
       }
       notify(
-        'Could not load library',
+        'Could Not Load Library',
         err instanceof Error ? err.message : 'Could not reach the server',
         'warning'
       );
@@ -339,7 +339,10 @@ export function useLibrary({
 
         const counts = countDisplaySeasonsAndEpisodes(mergedEpisodes);
         const seasonsCount =
-          counts?.seasonsCount ?? tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
+          counts?.seasonsCount ??
+          tmdbDetail?.seasonsCount ??
+          jfDetail?.seasonsCount ??
+          item.seasonsCount;
 
         // Progress saved after this load started is newer than what it brought
         const current = itemsRef.current.find((m) => m.id === item.id) || item;
@@ -350,7 +353,10 @@ export function useLibrary({
           episodes: mergedEpisodes,
           seasonsCount,
           episodesCount:
-            counts?.episodesCount ?? tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
+            counts?.episodesCount ??
+            tmdbDetail?.episodesCount ??
+            jfDetail?.episodesCount ??
+            item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
           ...(keepsLocal
             ? pickWatchFields(current)
@@ -371,7 +377,7 @@ export function useLibrary({
               : item.studios,
           runtimeMin: item.jellyfinId
             ? item.runtimeMin || tmdbDetail?.runtimeMin || 0
-            : tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0),
+            : (tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0)),
           cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
           year: item.year || tmdbDetail?.year || '',
           rating: item.rating || tmdbDetail?.rating || 0,
@@ -407,7 +413,11 @@ export function useLibrary({
         scheduleTimer(() => void refreshLibrary(), 2500);
       })
       .catch((err) => {
-        notify('Could Not Delete Season', err instanceof Error ? err.message : 'Server error', 'warning');
+        notify(
+          'Could Not Delete Season',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
       });
   };
 
@@ -429,7 +439,11 @@ export function useLibrary({
         }, 7000);
       })
       .catch((err) => {
-        notify('Could Not Delete Files', err instanceof Error ? err.message : 'Server error', 'warning');
+        notify(
+          'Could Not Delete Files',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
       });
   };
 
@@ -460,23 +474,14 @@ export function useLibrary({
         );
       } else {
         await libraryApi.removeFromCatalog(item.id);
-        setItems((prev) =>
-          prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved'))
-        );
+        setItems((prev) => prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved')));
         const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);
-        onItemMutatedRef.current?.(
-          { id: item.id, tmdbId: item.tmdbId, mediaType },
-          patch
-        );
+        onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
         if (clearedArtwork) {
           void loadItemDetail({ ...item, ...patch });
         }
       }
-      notify(
-        nextInCatalog ? 'Added to Library' : 'Removed from Library',
-        item.title,
-        'success'
-      );
+      notify(nextInCatalog ? 'Added to Library' : 'Removed from Library', item.title, 'success');
     } catch (err) {
       notify(
         'Could Not Update Library',

@@ -2,11 +2,7 @@ import { useRef, useState } from 'react';
 import { Check, Settings } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import {
-  CHAT_COLOR_PRESETS,
-  chatColorForeground,
-  normalizeChatColor,
-} from '../../utils/chatColor';
+import { CHAT_COLOR_PRESETS, chatColorForeground, normalizeChatColor } from '../../utils/chatColor';
 import { PopoverPanel } from './PopoverPanel';
 
 interface ChatColorSwatchesProps {
@@ -18,7 +14,9 @@ interface ChatColorSwatchesProps {
 export function ChatColorSwatches({ value, onChange, compact = false }: ChatColorSwatchesProps) {
   const active = normalizeChatColor(value);
   return (
-    <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2'}`}>
+    <div
+      className={`grid grid-cols-7 justify-items-center ${compact ? 'gap-1.5' : 'gap-x-2 gap-y-3 py-1 sm:grid-cols-[repeat(14,minmax(0,1fr))]'}`}
+    >
       {CHAT_COLOR_PRESETS.map((preset) => {
         const selected = active === preset.hex;
         const fg = chatColorForeground(preset.hex);
@@ -32,7 +30,7 @@ export function ChatColorSwatches({ value, onChange, compact = false }: ChatColo
             aria-pressed={selected}
             style={{ backgroundColor: preset.hex, color: fg }}
             className={`flex items-center justify-center rounded-full border transition-transform hover:scale-110 ${
-              compact ? 'h-5 w-5' : 'h-6 w-6'
+              compact ? 'h-5 w-5' : 'h-7 w-7 sm:h-6 sm:w-6'
             } ${
               selected
                 ? 'border-transparent ring-2 ring-white ring-offset-2 ring-offset-[#111117]'

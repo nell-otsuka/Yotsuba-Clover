@@ -237,7 +237,9 @@ function ArtworkPicker({
               type="button"
               onClick={() => setTab('Backdrop')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                tab === 'Backdrop' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+                tab === 'Backdrop'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               Background
@@ -248,7 +250,7 @@ function ArtworkPicker({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -277,7 +279,7 @@ function ArtworkPicker({
       </header>
 
       <div className="flex flex-col gap-2.5 border-b border-white/[0.06] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
-        <div className="grid grid-cols-2 gap-2 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="grid auto-cols-fr grid-flow-col gap-2 text-xs empty:hidden sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           {providers.length > 1 && (
             <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <span className="hidden text-zinc-500 sm:inline">Provider</span>
@@ -287,7 +289,7 @@ function ArtworkPicker({
                 fullWidth
                 value={selectedProvider}
                 options={[
-                  { value: 'All', label: 'All providers' },
+                  { value: 'All', label: 'All Providers' },
                   ...providers.map((p) => ({ value: p, label: p })),
                 ]}
                 onChange={setSelectedProvider}
@@ -304,7 +306,7 @@ function ArtworkPicker({
                 fullWidth
                 value={selectedLanguage}
                 options={[
-                  { value: 'all', label: 'All languages' },
+                  { value: 'all', label: 'All Languages' },
                   ...languages.map((code) => ({ value: code, label: labelForLanguage(code) })),
                 ]}
                 onChange={setSelectedLanguage}
@@ -337,7 +339,7 @@ function ArtworkPicker({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5 pointer-fine:sm:pr-3.5">
         {error && (
           <p
             role="alert"
@@ -393,7 +395,7 @@ function ArtworkPicker({
                   <MediaImage
                     src={img.thumbnailUrl}
                     className={tab === 'Primary' ? 'aspect-[2/3] w-full' : 'aspect-video w-full'}
-                    imgClassName="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    imgClassName="h-full w-full object-cover transition-[scale,opacity] duration-500 ease-out group-hover:scale-[1.04]"
                   />
 
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2 pt-6">

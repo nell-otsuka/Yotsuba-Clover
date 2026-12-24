@@ -120,8 +120,7 @@ export class ArrClient {
     for (const ep of sonarrCal) {
       const tmdbId = ep.series?.tmdbId;
       if (!tmdbId || tmdbId <= 0 || !ep.airDateUtc) continue;
-      const poster =
-        ep.series?.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
+      const poster = ep.series?.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
       const isAnime = (ep.series?.path || '').toLowerCase().includes('anime');
       events.push({
         id: `sonarr-ep-${ep.id}`,
@@ -131,7 +130,7 @@ export class ArrClient {
         source: 'sonarr',
         title: ep.series?.title || 'Upcoming Series',
         category: isAnime ? 'anime' : 'tv',
-        subtitle: `S${ep.seasonNumber} · E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
+        subtitle: `S${ep.seasonNumber}·E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
         airDate: ep.airDateUtc,
         countdown: formatCountdownLabel(ep.airDateUtc),
         poster,

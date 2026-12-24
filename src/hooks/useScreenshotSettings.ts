@@ -27,7 +27,7 @@ export function useScreenshotSettings(notify: NotifyFn) {
         setSettings(await change());
       } catch (err) {
         notify(
-          'Could not change screenshot settings',
+          'Could Not Change Screenshot Settings',
           err instanceof Error ? err.message : String(err),
           'warning'
         );

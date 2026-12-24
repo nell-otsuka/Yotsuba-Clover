@@ -124,35 +124,22 @@ export function CategoryHome({
   );
   const isCollectionEmpty = libraryItems.length === 0;
 
-  const handlePrevHero = useCallback(() => {
-    setHeroState((prev) => {
-      const current = prev.category === category ? prev.index : 0;
-      return {
-        category,
-        index: (current - 1 + heroSlides.length) % Math.max(1, heroSlides.length),
-      };
-    });
-  }, [category, heroSlides.length]);
-
-  const handleNextHero = useCallback(() => {
-    setHeroState((prev) => {
-      const current = prev.category === category ? prev.index : 0;
-      return {
-        category,
-        index: (current + 1) % Math.max(1, heroSlides.length),
-      };
-    });
-  }, [category, heroSlides.length]);
+  const handleSelectHero = useCallback(
+    (index: number) => setHeroState({ category, index }),
+    [category]
+  );
 
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
+      {isCollectionEmpty && loading && (
+        <div className="-mx-3.5 -mt-4 h-[452px] animate-pulse bg-white/[0.03] sm:-mx-7 sm:-mt-6 sm:h-[456px] lg:h-[clamp(440px,calc(68vh-64px),656px)]" />
+      )}
       <HeroCarousel
         slides={heroSlides}
         activeIndex={heroIndex}
         bannerRotationSec={bannerRotationSec}
         isAdmin={isAdmin}
-        onPrev={handlePrevHero}
-        onNext={handleNextHero}
+        onSelect={handleSelectHero}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
         onOpenReleases={onOpenReleases}

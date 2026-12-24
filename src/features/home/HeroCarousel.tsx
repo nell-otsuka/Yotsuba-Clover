@@ -1,13 +1,6 @@
-import { AnimationEvent, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Download,
-  Info,
-  Play,
-  Star,
-} from 'lucide-react';
+import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ChevronLeft, ChevronRight, Clock, Download, Info, Play, Star } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
@@ -22,8 +15,10 @@ import {
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import {
   isKeyboardFocusTarget,
-  nextSlideTransition,
-  SlideTransition,
+  placeSlides,
+  settleSwipe,
+  SlideDirection,
+  SlideMove,
 } from './heroCarouselState';
 
 interface HeroCarouselProps {
@@ -31,8 +26,7 @@ interface HeroCarouselProps {
   activeIndex: number;
   bannerRotationSec: number;
   isAdmin: boolean;
-  onPrev: () => void;
-  onNext: () => void;
+  onSelect: (index: number) => void;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
@@ -41,9 +35,8 @@ interface HeroCarouselProps {
 interface HeroSlideCardProps {
   slide: MediaItem;
   isAdmin: boolean;
-  interactive: boolean;
-  className: string;
-  onAnimationEnd?: (e: AnimationEvent<HTMLDivElement>) => void;
+  /** 0 is on screen, -1 waits on the left, 1 on the right. */
+  side: -1 | 0 | 1;
   onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpen: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
@@ -52,9 +45,7 @@ interface HeroSlideCardProps {
 function HeroSlideCard({
   slide,
   isAdmin,
-  interactive,
-  className,
-  onAnimationEnd,
+  side,
   onWatch,
   onOpen,
   onOpenReleases,
@@ -62,13 +53,14 @@ function HeroSlideCard({
   const download = summarizeDownloads(slide.downloads);
   const isMultiSeason = (slide.seasonsCount || 1) > 1;
   const isUnreleased = isUnreleasedTitle(slide);
+  const interactive = side === 0;
 
   return (
     <div
       aria-hidden={!interactive}
       inert={!interactive || undefined}
-      onAnimationEnd={onAnimationEnd}
-      className={`absolute inset-0 flex flex-col justify-end ${className}`}
+      style={{ left: `${side * 100}%` }}
+      className="absolute inset-y-0 flex w-full flex-col justify-end"
     >
       <MediaImage
         src={slide.backdrop}
@@ -77,19 +69,22 @@ function HeroSlideCard({
         imgClassName="h-full w-full object-cover object-[center_25%]"
       />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/60 via-25% to-transparent to-70% max-sm:hidden" />
-      {/* Keeps the header readable, and hides the picture edge on very wide screens */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#08080b]/80 to-transparent" />
+      {/* Hides the picture edge on very wide screens */}
       <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-80 bg-gradient-to-l from-[#08080b] to-transparent min-[1690px]:block" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/20 to-transparent max-sm:via-[#08080b]/60" />
 
-      <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-1 pt-6 sm:px-7 sm:pb-6 sm:pr-44 lg:max-w-3xl lg:pb-10 lg:pr-8">
-        <div className="mb-3 flex items-start gap-2.5 text-xs leading-5 text-zinc-300">
+      <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-10 pt-6 sm:px-7 sm:pb-6 sm:pr-64 lg:max-w-3xl lg:pb-10 lg:pr-8">
+        <div className="mb-3 flex flex-col items-start gap-2 text-xs sm:flex-row sm:gap-2.5 leading-5 text-zinc-300">
           <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-2 text-[10px] font-bold leading-[18px] tracking-wider text-white">
             {formatHeroBadge(slide.format)}
           </span>
           <MetaLine>
             {formatReleaseDate(slide.releaseDate, slide.year)}
-            {(slide.episodesCount ?? 0) > 0 && <span>{slide.episodesCount} Episodes</span>}
+            {(slide.episodesCount ?? 0) > 0 && (
+              <span>
+                {slide.episodesCount} {slide.episodesCount === 1 ? 'Episode' : 'Episodes'}
+              </span>
+            )}
             {slide.runtimeMin > 0 && (
               <span className="inline-flex items-center gap-1 text-zinc-200">
                 <Clock className="h-3 w-3 text-zinc-400" />
@@ -105,7 +100,7 @@ function HeroSlideCard({
           </MetaLine>
         </div>
 
-        <h1 className="line-clamp-2 font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
+        <h1 className="line-clamp-2 pb-[0.12em] font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
           {slide.title}
         </h1>
 
@@ -159,102 +154,179 @@ function HeroSlideCard({
   );
 }
 
-/** How far a finger moves sideways to change the slide. */
-const SWIPE_PX = 40;
+const SLIDE_MS = 420;
+/** Finger movement before a touch counts as a swipe or a scroll. */
+const SWIPE_START_PX = 6;
+/** A finger that rested this long before lifting was not flicking. */
+const FLICK_REST_MS = 80;
+
+interface Swipe {
+  x: number;
+  y: number;
+  /** Where the slides were when the finger landed. */
+  base: number;
+  offset: number;
+  axis: 'x' | 'y' | null;
+  speed: number;
+  lastX: number;
+  lastTime: number;
+}
 
 export function HeroCarousel({
   slides,
   activeIndex,
   bannerRotationSec,
   isAdmin,
-  onPrev,
-  onNext,
+  onSelect,
   onWatch,
   onOpen,
   onOpenReleases,
 }: HeroCarouselProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const swipeRef = useRef({ x: 0, y: 0 });
-  const [navDir, setNavDir] = useState<1 | -1>(1);
+  const [touching, setTouching] = useState(false);
+  const [move, setMove] = useState<SlideMove | null>(null);
+  /** The side the finger pulls in, which matters when there are only two slides. */
+  const [pullDir, setPullDir] = useState<SlideDirection>(1);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<Swipe | null>(null);
 
   const count = slides.length;
-  const safeIndex = count > 0 ? activeIndex % count : 0;
-  const slideKey = slides.map((s) => s.id).join(',');
-  const activeId = slides[safeIndex]?.id ?? '';
+  const index = count > 0 ? activeIndex % count : 0;
+  const neighbour = useCallback(
+    (dir: SlideDirection) => (index + dir + count) % Math.max(1, count),
+    [index, count]
+  );
 
-  const [transition, setTransition] = useState<SlideTransition>({
-    slideKey,
-    activeId,
-    current: safeIndex,
-    previous: null,
-    dir: 1,
-    seq: 0,
-  });
+  // The track is moved directly: a render for every finger movement would stutter
+  const placeTrack = (x: number | string, animated: boolean) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.getBoundingClientRect();
+    track.style.transition = animated
+      ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+      : 'none';
+    track.style.transform = `translate3d(${typeof x === 'number' ? `${x}px` : x}, 0, 0)`;
+  };
 
-  const nextTransition = nextSlideTransition(transition, {
-    slideKey,
-    safeIndex,
-    activeId,
-    dir: navDir,
-  });
-  if (nextTransition !== transition) {
-    setTransition(nextTransition);
-  }
+  useLayoutEffect(() => {
+    if (!move) {
+      placeTrack(0, false);
+      return;
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    placeTrack(`${-100 * move.dir}%`, !still);
+    const timer = window.setTimeout(
+      () => {
+        setMove(null);
+        onSelect(move.target);
+      },
+      still ? 0 : SLIDE_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [move, index, onSelect]);
 
-  const handlePrev = useCallback(() => {
-    setNavDir(-1);
-    onPrev();
-  }, [onPrev]);
+  /** Holds the slides where they are, even halfway through a change. */
+  const catchTrack = (): number => {
+    const track = trackRef.current;
+    if (!track) return 0;
+    let x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
+    if (move) {
+      x += move.dir * track.clientWidth;
+      flushSync(() => {
+        setMove(null);
+        onSelect(move.target);
+      });
+    }
+    placeTrack(x, false);
+    return x;
+  };
 
-  const handleNext = useCallback(() => {
-    setNavDir(1);
-    onNext();
-  }, [onNext]);
+  const goTo = (target: number, dir: SlideDirection) => {
+    if (count < 2) return;
+    catchTrack();
+    setMove({ target, dir });
+  };
+
+  const handleTouchStart = (e: TouchEvent) => {
+    if (count < 2 || e.touches.length > 1) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    const base = catchTrack();
+    swipeRef.current = {
+      x,
+      y,
+      base,
+      offset: base,
+      axis: null,
+      speed: 0,
+      lastX: x,
+      lastTime: e.timeStamp,
+    };
+    setTouching(true);
+  };
+
+  const handleTouchMove = (e: TouchEvent) => {
+    const swipe = swipeRef.current;
+    const track = trackRef.current;
+    if (!swipe || !track) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    const dx = x - swipe.x;
+    const dy = y - swipe.y;
+    if (!swipe.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_START_PX) return;
+      swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (swipe.axis === 'y') return;
+
+    const elapsed = Math.max(1, e.timeStamp - swipe.lastTime);
+    swipe.speed = 0.4 * swipe.speed + 0.6 * ((x - swipe.lastX) / elapsed);
+    swipe.lastX = x;
+    swipe.lastTime = e.timeStamp;
+    swipe.offset = Math.max(-track.clientWidth, Math.min(track.clientWidth, swipe.base + dx));
+    if (swipe.offset !== 0) setPullDir(swipe.offset < 0 ? 1 : -1);
+    placeTrack(swipe.offset, false);
+  };
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    const swipe = swipeRef.current;
+    if (!swipe) return;
+    swipeRef.current = null;
+    setTouching(false);
+    const speed = e.timeStamp - swipe.lastTime > FLICK_REST_MS ? 0 : swipe.speed;
+    const dir =
+      e.type === 'touchend' && swipe.axis === 'x'
+        ? settleSwipe(swipe.offset, speed, trackRef.current?.clientWidth ?? 0)
+        : 0;
+    if (dir) setMove({ target: neighbour(dir), dir });
+    else if (swipe.offset !== 0) placeTrack(0, true);
+  };
+
+  const advance = useCallback(
+    () => setMove((current) => current ?? { target: neighbour(1), dir: 1 }),
+    [neighbour]
+  );
 
   useBannerRotation({
     slideCount: count,
-    activeIndex: safeIndex,
+    activeIndex: index,
     intervalSec: bannerRotationSec,
-    paused: hovered || focused,
-    onAdvance: handleNext,
+    paused: hovered || focused || touching,
+    onAdvance: advance,
   });
-
-  // Preload both adjacent backdrops ahead of manual or automatic navigation
-  useEffect(() => {
-    if (count <= 1) return;
-    const candidates = [slides[(safeIndex + 1) % count], slides[(safeIndex - 1 + count) % count]];
-    for (const slide of candidates) {
-      if (!slide?.backdrop) continue;
-      const img = new Image();
-      img.src = slide.backdrop;
-    }
-  }, [slides, safeIndex, count]);
 
   if (count === 0) return null;
 
-  const activeSlide = slides[transition.current] ?? slides[safeIndex];
-  const previousSlide =
-    transition.previous !== null && transition.previous !== transition.current
-      ? slides[transition.previous]
-      : null;
-
-  const inClass = previousSlide
-    ? transition.dir === 1
-      ? 'hero-slide-in-next'
-      : 'hero-slide-in-prev'
-    : '';
-  const outClass = previousSlide
-    ? transition.dir === 1
-      ? 'hero-slide-out-next'
-      : 'hero-slide-out-prev'
-    : '';
-  const activeSeq = transition.seq;
+  const shownIndex = move?.target ?? index;
+  const placed = placeSlides(index, count, move ?? { target: neighbour(pullDir), dir: pullDir })
+    .filter((p) => slides[p.index])
+    // A fixed order keeps the pictures in place in the page, so none of them loads again
+    .sort((a, b) => a.index - b.index);
 
   return (
     <section
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      aria-label="Showcase"
+      onPointerEnter={(e) => setHovered(e.pointerType === 'mouse')}
+      onPointerLeave={() => setHovered(false)}
       onFocus={(e) => {
         if (isKeyboardFocusTarget(e.target)) {
           setFocused(true);
@@ -265,67 +337,60 @@ export function HeroCarousel({
           setFocused(false);
         }
       }}
-      onTouchStart={(e) => {
-        swipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      }}
-      onTouchEnd={(e) => {
-        const dx = e.changedTouches[0].clientX - swipeRef.current.x;
-        const dy = e.changedTouches[0].clientY - swipeRef.current.y;
-        if (count < 2 || Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
-        if (dx < 0) handleNext();
-        else handlePrev();
-      }}
-      className="relative -mx-3.5 -mt-[72px] overflow-hidden bg-[#08080b] sm:-mx-7 sm:-mt-[88px]"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className="relative -mx-3.5 -mt-4 touch-pan-y overflow-hidden bg-[#08080b] sm:-mx-7 sm:-mt-6"
     >
-      <div className="relative h-[486px] w-full overflow-hidden sm:h-[520px] lg:h-[clamp(500px,68vh,720px)]">
-        {previousSlide && (
-          <HeroSlideCard
-            key={`out-${activeSeq}-${previousSlide.id}`}
-            slide={previousSlide}
-            isAdmin={isAdmin}
-            interactive={false}
-            className={`z-0 ${outClass}`}
-            onWatch={onWatch}
-            onOpen={onOpen}
-            onOpenReleases={onOpenReleases}
-          />
-        )}
-
-        <HeroSlideCard
-          key={`in-${activeSlide.id}`}
-          slide={activeSlide}
-          isAdmin={isAdmin}
-          interactive
-          className={`z-10 ${inClass}`}
-          onAnimationEnd={(e) => {
-            if (e.target !== e.currentTarget) return;
-            setTransition((t) => (t.seq === activeSeq ? { ...t, previous: null } : t));
-          }}
-          onWatch={onWatch}
-          onOpen={onOpen}
-          onOpenReleases={onOpenReleases}
-        />
+      <div className="relative h-[452px] w-full overflow-hidden sm:h-[456px] lg:h-[clamp(440px,calc(68vh-64px),656px)]">
+        <div ref={trackRef} className="absolute inset-0 will-change-transform">
+          {placed.map(({ index: i, side }) => (
+            <HeroSlideCard
+              key={slides[i].id}
+              slide={slides[i]}
+              isAdmin={isAdmin}
+              side={side}
+              onWatch={onWatch}
+              onOpen={onOpen}
+              onOpenReleases={onOpenReleases}
+            />
+          ))}
+        </div>
 
         {count > 1 && (
-          <div className="absolute right-3.5 top-[72px] z-20 sm:top-auto flex items-center gap-1.5 sm:bottom-7 sm:right-8">
+          <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-center sm:inset-x-auto sm:bottom-6 sm:right-7 sm:gap-1 lg:bottom-10">
             <button
               type="button"
-              onClick={handlePrev}
+              onClick={() => goTo((shownIndex - 1 + count) % count, -1)}
               aria-label="Previous showcase"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-black/60 text-zinc-300 backdrop-blur-md transition-colors hover:border-white/25 hover:bg-white/15 hover:text-white"
+              className="hidden h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white sm:flex"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-5 w-5" />
             </button>
-            <span className="flex h-8 min-w-[48px] items-center justify-center rounded-lg border border-white/10 bg-black/60 px-2 font-mono text-[11px] text-zinc-300 tabular-nums backdrop-blur-md">
-              {safeIndex + 1} / {count}
-            </span>
+            {slides.map((slide, i) => (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => i !== shownIndex && goTo(i, i > shownIndex ? 1 : -1)}
+                aria-label={`Show ${slide.title}`}
+                aria-current={i === shownIndex}
+                className="group flex h-10 items-center px-1"
+              >
+                <span
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
+                    i === shownIndex ? 'bg-accent w-6' : 'w-1.5 bg-white/30 group-hover:bg-white/60'
+                  }`}
+                />
+              </button>
+            ))}
             <button
               type="button"
-              onClick={handleNext}
+              onClick={() => goTo((shownIndex + 1) % count, 1)}
               aria-label="Next showcase"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-black/60 text-zinc-300 backdrop-blur-md transition-colors hover:border-white/25 hover:bg-white/15 hover:text-white"
+              className="hidden h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white sm:flex"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-5 w-5" />
             </button>
           </div>
         )}

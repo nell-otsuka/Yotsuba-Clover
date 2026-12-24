@@ -9,24 +9,24 @@ describe('summarizeServices', () => {
   it('reports every service as healthy only when all of them are', () => {
     expect(summarizeServices(services('healthy', 'healthy'))).toEqual({
       tone: 'healthy',
-      label: 'All 2 Containers Healthy',
+      label: 'All 2 Healthy',
     });
   });
 
   it('warns with the healthy count when a service has a problem', () => {
     expect(summarizeServices(services('healthy', 'warning', 'healthy'))).toEqual({
       tone: 'warning',
-      label: '2 / 3 Containers Healthy',
+      label: '2 / 3 Healthy',
     });
-    expect(summarizeServices(services('warning')).label).toBe('0 / 1 Containers Healthy');
+    expect(summarizeServices(services('warning')).label).toBe('0 / 1 Healthy');
   });
 
   it('leaves out services that could not be checked', () => {
     expect(summarizeServices(services('healthy', 'unknown'))).toEqual({
       tone: 'healthy',
-      label: 'All 1 Containers Healthy',
+      label: 'All 1 Healthy',
     });
-    expect(summarizeServices(services('warning', 'unknown')).label).toBe('0 / 1 Containers Healthy');
+    expect(summarizeServices(services('warning', 'unknown')).label).toBe('0 / 1 Healthy');
     expect(summarizeServices(services('unknown')).tone).toBe('checking');
   });
 

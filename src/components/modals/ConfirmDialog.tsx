@@ -42,7 +42,7 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       <p id="confirm-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
         {shown.message}
       </p>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
         <button
           ref={cancelRef}
           onClick={onClose}
