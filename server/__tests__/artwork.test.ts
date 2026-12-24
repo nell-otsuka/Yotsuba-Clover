@@ -1,7 +1,9 @@
 import dns from 'node:dns';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
-import { AddressInfo } from 'node:net';
+import https from 'node:https';
+import net, { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
@@ -10,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import {
   createLibraryRoutes,
+  createSafeImageLookup,
   fetchImageBuffer,
   isBlockedRemoteImageIp,
 } from '../routes/libraryRoutes.js';
@@ -582,86 +585,434 @@ describe('remote artwork SSRF protection', () => {
     }
   });
 
-  it('rejects hostnames that resolve to private/loopback IPs including mixed DNS results', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValueOnce([
-      { address: '93.184.216.34', family: 4 },
-      { address: '127.0.0.1', family: 4 },
-    ]);
+  const mockHttpsHop = (
+    responses: Array<{
+      statusCode: number;
+      headers: Record<string, string>;
+      chunks?: Buffer[];
+    }>
+  ) => {
+    const calls: https.RequestOptions[] = [];
+    let idx = 0;
+    const spy = vi.spyOn(https, 'request').mockImplementation((...args: unknown[]) => {
+      const opts = args[0] as https.RequestOptions;
+      const cb = args[1] as (res: http.IncomingMessage) => void;
+      calls.push(opts);
+      const spec = responses[idx++];
+      const req = Object.assign(new EventEmitter(), {
+        end: () => {
+          const lookup = opts.lookup as net.LookupFunction;
+          lookup(String(opts.hostname), { all: true, verbatim: true }, (err) => {
+            if (err) {
+              queueMicrotask(() => req.emit('error', err));
+              return;
+            }
+            const res = Object.assign(new EventEmitter(), {
+              statusCode: spec.statusCode,
+              headers: spec.headers,
+              complete: true,
+              destroy: vi.fn(),
+            }) as unknown as http.IncomingMessage;
+            queueMicrotask(() => {
+              cb(res);
+              if (spec.chunks) {
+                setImmediate(() => {
+                  for (const chunk of spec.chunks!) {
+                    res.emit('data', chunk);
+                  }
+                  res.emit('end');
+                });
+              }
+            });
+          });
+        },
+        destroy: vi.fn(),
+      }) as unknown as http.ClientRequest;
+      return req;
+    });
+    return { spy, calls };
+  };
 
-    await expect(fetchImageBuffer('https://evil.example/poster.png')).rejects.toThrow(/not allowed/i);
-    expect(dns.promises.lookup).toHaveBeenCalledWith('evil.example', { all: true, verbatim: true });
-    expect(fetchSpy).not.toHaveBeenCalled();
+  it('rejects hostnames that resolve to private/loopback IPs including mixed DNS results', async () => {
+    const lookup = createSafeImageLookup((_host, _opts, cb) => {
+      cb(null, [
+        { address: '93.184.216.34', family: 4 },
+        { address: '127.0.0.1', family: 4 },
+      ]);
+    });
+
+    const err = await new Promise<Error | null>((resolve) => {
+      lookup('evil.example', { all: true }, (lookupErr) => resolve(lookupErr));
+    });
+    expect(err?.message).toMatch(/not allowed/i);
+
+    const singleErr = await new Promise<Error | null>((resolve) => {
+      lookup('evil.example', { all: false }, (lookupErr) => resolve(lookupErr));
+    });
+    expect(singleErr?.message).toMatch(/not allowed/i);
+
+    const localhostErr = await new Promise<Error | null>((resolve) => {
+      lookup('localhost', { all: false }, (lookupErr) => resolve(lookupErr));
+    });
+    expect(localhostErr?.message).toMatch(/not allowed/i);
   });
 
-  it('uses manual redirects and rejects a redirect hop to a private IP', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
-      { address: '93.184.216.34', family: 4 },
+  it('blocks DNS rebinding at socket connect time before connecting to a local HTTP server', async () => {
+    let hits = 0;
+    const localServer = http.createServer((_req, res) => {
+      hits += 1;
+      res.writeHead(200, { 'content-type': 'image/png' });
+      res.end(Buffer.from('secret'));
+    });
+    await new Promise<void>((resolve) => localServer.listen(0, '127.0.0.1', resolve));
+    const port = (localServer.address() as AddressInfo).port;
+
+    vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (
+        err: NodeJS.ErrnoException | null,
+        addresses: dns.LookupAddress[]
+      ) => void;
+      cb(null, [{ address: '127.0.0.1', family: 4 }]);
+    });
+
+    try {
+      await expect(fetchImageBuffer(`http://rebind.example:${port}/secret.png`)).rejects.toThrow(
+        /not allowed/i
+      );
+      expect(hits).toBe(0);
+    } finally {
+      localServer.closeAllConnections();
+      await new Promise<void>((resolve) => localServer.close(() => resolve()));
+    }
+  });
+
+  it('rejects redirect hops to a private IP without connecting', async () => {
+    vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (
+        err: NodeJS.ErrnoException | null,
+        addresses: dns.LookupAddress[]
+      ) => void;
+      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+    });
+    const { spy, calls } = mockHttpsHop([
+      { statusCode: 302, headers: { location: 'http://192.168.1.10/admin.png' } },
     ]);
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(null, {
-        status: 302,
-        headers: { location: 'http://192.168.1.10/admin.png' },
-      })
-    );
 
     await expect(fetchImageBuffer('https://cdn.example/poster.png')).rejects.toThrow(/not allowed/i);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls[0][1]?.redirect).toBe('manual');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(calls[0].servername).toBe('cdn.example');
+    expect((calls[0].headers as Record<string, string>).Host).toBe('cdn.example');
   });
 
   it('rejects redirects to non-HTTP schemes and chains exceeding 3 hops', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
-      { address: '93.184.216.34', family: 4 },
+    vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (
+        err: NodeJS.ErrnoException | null,
+        addresses: dns.LookupAddress[]
+      ) => void;
+      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+    });
+    const first = mockHttpsHop([
+      { statusCode: 302, headers: { location: 'file:///etc/passwd' } },
     ]);
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } })
-      );
 
     await expect(fetchImageBuffer('https://cdn.example/a.png')).rejects.toThrow(/HTTP or HTTPS/i);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(first.spy).toHaveBeenCalledTimes(1);
 
-    fetchSpy.mockReset();
-    for (let i = 1; i <= 4; i++) {
-      fetchSpy.mockResolvedValueOnce(
-        new Response(null, {
-          status: 302,
-          headers: { location: `https://cdn.example/hop-${i}.png` },
-        })
-      );
-    }
+    first.spy.mockRestore();
+    const loop = mockHttpsHop([
+      { statusCode: 302, headers: { location: 'https://cdn.example/hop-1.png' } },
+      { statusCode: 302, headers: { location: 'https://cdn.example/hop-2.png' } },
+      { statusCode: 302, headers: { location: 'https://cdn.example/hop-3.png' } },
+      { statusCode: 302, headers: { location: 'https://cdn.example/hop-4.png' } },
+    ]);
 
     await expect(fetchImageBuffer('https://cdn.example/start.png')).rejects.toThrow(
       /Too many redirects/i
     );
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(loop.spy).toHaveBeenCalledTimes(4);
   });
 
-  it('follows up to 3 valid redirects to a public IP and returns the image buffer', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
-      { address: '93.184.216.34', family: 4 },
-    ]);
+  it('follows up to 3 valid redirects with Host/SNI preserved and enforces max byte limits', async () => {
+    vi.spyOn(dns, 'lookup').mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (
+        err: NodeJS.ErrnoException | null,
+        addresses: dns.LookupAddress[]
+      ) => void;
+      cb(null, [{ address: '93.184.216.34', family: 4 }]);
+    });
     const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(null, { status: 301, headers: { location: '/hop-1.png' } })
-      )
-      .mockResolvedValueOnce(
-        new Response(null, { status: 302, headers: { location: 'https://cdn.example/hop-2.png' } })
-      )
-      .mockResolvedValueOnce(
-        new Response(null, { status: 307, headers: { location: 'https://cdn.example/final.png' } })
-      )
-      .mockResolvedValueOnce(
-        new Response(pngBytes, { status: 200, headers: { 'content-type': 'image/png' } })
-      );
+    const ok = mockHttpsHop([
+      { statusCode: 301, headers: { location: '/hop-1.png' } },
+      { statusCode: 302, headers: { location: 'https://cdn2.example/hop-2.png' } },
+      { statusCode: 307, headers: { location: 'https://cdn2.example/final.png' } },
+      { statusCode: 200, headers: { 'content-type': 'image/png' }, chunks: [pngBytes] },
+    ]);
 
     const result = await fetchImageBuffer('https://cdn.example/start.png');
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(ok.spy).toHaveBeenCalledTimes(4);
+    expect(ok.calls[3].servername).toBe('cdn2.example');
+    expect((ok.calls[3].headers as Record<string, string>).Host).toBe('cdn2.example');
     expect(result.contentType).toBe('image/png');
     expect(result.buffer.equals(pngBytes)).toBe(true);
+
+    ok.spy.mockRestore();
+    mockHttpsHop([
+      {
+        statusCode: 200,
+        headers: { 'content-type': 'image/png' },
+        chunks: [Buffer.alloc(6 * 1024 * 1024), Buffer.alloc(5 * 1024 * 1024)],
+      },
+    ]);
+    await expect(fetchImageBuffer('https://cdn.example/huge.png')).rejects.toThrow(
+      /maximum allowed size/i
+    );
+  });
+});
+
+describe('library routes grace window, metadata backfill, Season 0 counts, watchThresholds, and JellyfinError handling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('omits recently kept catalog entries inside the grace window and preserves valid runtimeMin', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-lib-race-'));
+    try {
+      const catalog = new CatalogStore(dir);
+      const recent = catalog.upsert({
+        id: 'tmdb-movie-10',
+        tmdbId: 10,
+        category: 'movies',
+        format: 'movie',
+        title: 'Recently Deleted',
+        year: '2025',
+        rating: 8,
+        poster: '',
+        backdrop: '',
+        overview: '',
+        genres: [],
+        runtimeMin: 120,
+        releaseStatus: 'Released',
+        studio: '',
+      });
+      const old = catalog.upsert({
+        id: 'tmdb-movie-20',
+        tmdbId: 20,
+        category: 'movies',
+        format: 'movie',
+        title: 'Old Duplicate',
+        year: '2024',
+        rating: 7,
+        poster: '',
+        backdrop: '',
+        overview: '',
+        genres: [],
+        runtimeMin: 100,
+        releaseStatus: 'Released',
+        studio: '',
+      });
+      const staleCatalog = catalog.upsert({
+        id: 'tmdb-movie-30',
+        tmdbId: 30,
+        category: 'movies',
+        format: 'movie',
+        title: 'Runtime Protected',
+        year: '2024',
+        rating: 7.5,
+        poster: '',
+        backdrop: '',
+        overview: '',
+        genres: [],
+        runtimeMin: 112,
+        releaseStatus: 'Released',
+        studio: '',
+      });
+      const expiredIso = new Date(Date.now() - 10 * 60_000).toISOString();
+      fs.writeFileSync(
+        path.join(dir, 'catalog.json'),
+        JSON.stringify([
+          recent,
+          { ...old, addedAt: expiredIso, keptAt: expiredIso },
+          { ...staleCatalog, addedAt: expiredIso, keptAt: expiredIso },
+        ]),
+        'utf8'
+      );
+      const reloadedCatalog = new CatalogStore(dir);
+
+      const app = express();
+      app.use(
+        '/api/library',
+        createLibraryRoutes({
+          jellyfin: {
+            getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
+            getResumeItems: async () => [],
+            getLibraryItems: async () => [
+              { Id: '10', Name: 'Recently Deleted', Type: 'Movie', ProviderIds: { Tmdb: '10' } },
+              { Id: '20', Name: 'Old Duplicate', Type: 'Movie', ProviderIds: { Tmdb: '20' } },
+            ],
+            getLibraryEpisodes: async () => [],
+          } as unknown as JellyfinClient,
+          catalog: reloadedCatalog,
+          seerr: {
+            getMediaDetail: async () => ({ runtimeMin: 0, releaseStatus: 'Released' }),
+          } as unknown as SeerrClient,
+          requireAuth: (req, _res, next) => {
+            (req as unknown as { session: object }).session = {
+              userId: 'u1',
+              jellyfinToken: 'tok',
+              isAdmin: true,
+            };
+            next();
+          },
+          requireAdmin: (_req, _res, next) => next(),
+        })
+      );
+
+      const srv = app.listen(0, '127.0.0.1');
+      await new Promise<void>((resolve) => srv.once('listening', resolve));
+      try {
+        const port = (srv.address() as AddressInfo).port;
+        const res = await fetch(`http://127.0.0.1:${port}/api/library`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { items: Array<{ id: string; runtimeMin: number }> };
+        expect(body.items.map((i) => i.id)).toEqual(['jf-10', 'jf-20', 'tmdb-movie-30']);
+        expect(body.items.find((i) => i.id === 'tmdb-movie-30')?.runtimeMin).toBe(112);
+
+        // Recent overlapping entry stays on disk; expired overlapping entry is pruned
+        expect(reloadedCatalog.list().map((e) => e.id).sort()).toEqual([
+          'tmdb-movie-10',
+          'tmdb-movie-30',
+        ]);
+        expect(reloadedCatalog.list().find((e) => e.id === 'tmdb-movie-30')?.runtimeMin).toBe(112);
+      } finally {
+        await new Promise<void>((resolve) => srv.close(() => resolve()));
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('excludes Season 0 from counts, enforces watchThresholds on detail, and revokes stale 401 sessions', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-detail-'));
+    try {
+      const sessions = new SessionStore(dir);
+      const sess = sessions.create({
+        userId: 'u1',
+        username: 'user',
+        isAdmin: false,
+        jellyfinToken: 'stale-tok',
+      });
+      const MIN = 600_000_000;
+      let mode: 'series' | 'movie-finished' | 'unauthorized' | 'forbidden' | 'missing' = 'series';
+      const { JellyfinError } = await import('../services/jellyfinClient.js');
+
+      const app = express();
+      app.use(
+        '/api/library',
+        createLibraryRoutes({
+          jellyfin: {
+            getPlaybackThresholds: async () => ({
+              minResumePct: 5,
+              maxResumePct: 90,
+              minResumeDurationSeconds: 300,
+            }),
+            getUserViews: async () => {
+              if (mode === 'unauthorized') throw new JellyfinError('Unauthorized', 401);
+              return [];
+            },
+            getResumeItems: async () => [],
+            getItem: async () => {
+              if (mode === 'forbidden') throw new JellyfinError('Forbidden', 403);
+              if (mode === 'missing') throw new JellyfinError('Not found', 404);
+              if (mode === 'movie-finished') {
+                return {
+                  Id: 'm-1',
+                  Name: 'Movie',
+                  Type: 'Movie',
+                  RunTimeTicks: 100 * MIN,
+                  UserData: {
+                    PlaybackPositionTicks: 92 * MIN,
+                    LastPlayedDate: '2026-12-10T10:00:00Z',
+                  },
+                };
+              }
+              return { Id: 's-1', Name: 'Show', Type: 'Series' };
+            },
+            getSeriesEpisodes: async () => [
+              { Id: 'sp1', ParentIndexNumber: 0, IndexNumber: 1, RunTimeTicks: 24 * MIN },
+              {
+                Id: 'ep1',
+                ParentIndexNumber: 1,
+                IndexNumber: 1,
+                RunTimeTicks: 24 * MIN,
+                UserData: {
+                  PlaybackPositionTicks: 23 * MIN,
+                  LastPlayedDate: '2026-12-11T10:00:00Z',
+                },
+              },
+              { Id: 'ep2', ParentIndexNumber: 1, IndexNumber: 2, RunTimeTicks: 24 * MIN },
+            ],
+          } as unknown as JellyfinClient,
+          catalog: new CatalogStore(dir),
+          sessions,
+          keyLoader: { getKeys: () => ({ jellyfin: 'api-key' }) } as unknown as {
+            getKeys: () => { jellyfin: string };
+          } as never,
+          seerr: {} as SeerrClient,
+          requireAuth: (req, _res, next) => {
+            (req as unknown as { session: object }).session = sess;
+            next();
+          },
+          requireAdmin: (_req, _res, next) => next(),
+        })
+      );
+
+      const srv = app.listen(0, '127.0.0.1');
+      await new Promise<void>((resolve) => srv.once('listening', resolve));
+      try {
+        const port = (srv.address() as AddressInfo).port;
+        const base = `http://127.0.0.1:${port}/api/library`;
+
+        const seriesRes = await fetch(`${base}/s-1/detail`);
+        expect(seriesRes.status).toBe(200);
+        const seriesBody = (await seriesRes.json()) as {
+          seasonsCount: number;
+          episodesCount: number;
+          episodes: Array<{ jellyfinEpisodeId: string; progressPct?: number }>;
+          resumeEpisode?: number;
+          lastPlayedAt?: string;
+        };
+        expect(seriesBody.seasonsCount).toBe(1);
+        expect(seriesBody.episodesCount).toBe(2);
+        expect(seriesBody.episodes).toHaveLength(3);
+        expect(seriesBody.episodes.find((e) => e.jellyfinEpisodeId === 'ep1')?.progressPct).toBeUndefined();
+        expect(seriesBody.resumeEpisode).toBeUndefined();
+        expect(seriesBody.lastPlayedAt).toBe('2026-12-11T10:00:00Z');
+
+        mode = 'movie-finished';
+        const movieRes = await fetch(`${base}/m-1/detail`);
+        expect(movieRes.status).toBe(200);
+        expect(await movieRes.json()).toMatchObject({
+          lastPlayedAt: '2026-12-10T10:00:00Z',
+        });
+
+        mode = 'forbidden';
+        expect((await fetch(`${base}/s-1/detail`)).status).toBe(403);
+        expect(sessions.get(sess.sessionId)).toBeTruthy();
+
+        mode = 'missing';
+        expect((await fetch(`${base}/s-1/detail`)).status).toBe(404);
+        expect(sessions.get(sess.sessionId)).toBeTruthy();
+
+        mode = 'unauthorized';
+        const unauthRes = await fetch(base);
+        expect(unauthRes.status).toBe(401);
+        expect(sessions.get(sess.sessionId)).toBeNull();
+      } finally {
+        await new Promise<void>((resolve) => srv.close(() => resolve()));
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

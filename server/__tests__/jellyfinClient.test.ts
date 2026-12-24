@@ -271,4 +271,115 @@ describe('JellyfinClient hardening', () => {
       await client.getMediaItemIds('key', { tmdbId: 77, mediaType: 'tv', season: 1 })
     ).toEqual([]);
   });
+
+  it('reads movie added info and snapshot and avoids short-circuiting hasImportedMedia on replaced movie ID', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-old',
+              ProviderIds: { Tmdb: '55' },
+              DateCreated: '2024-02-02T00:00:00Z',
+              MediaSources: [{ Id: 's1', Path: '/movies/old.mkv', Size: 100 }],
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-old',
+              ProviderIds: { Tmdb: '55' },
+              DateCreated: '2024-02-02T00:00:00Z',
+              MediaSources: [{ Id: 's1', Path: '/movies/old.mkv', Size: 100 }],
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-old',
+              ProviderIds: { Tmdb: '55' },
+              MediaSources: [{ Id: 's1', Path: '/movies/old.mkv', Size: 100 }],
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-old',
+              ProviderIds: { Tmdb: '55' },
+              MediaSources: [{ Id: 's1', Path: '/movies/new.mkv', Size: 100 }],
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-old',
+              ProviderIds: { Tmdb: '55' },
+              MediaSources: [{ Id: 's1', Path: '/movies/old.mkv', Size: 200 }],
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          Items: [
+            {
+              Id: 'jf-new',
+              ProviderIds: { Tmdb: '55' },
+            },
+          ],
+        })
+      );
+
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    expect(await client.getMovieAddedInfo('key', 55)).toEqual({
+      jellyfinId: 'jf-old',
+      dateCreated: '2024-02-02T00:00:00Z',
+    });
+    expect(await client.getMovieMediaSnapshot('key', 55)).toEqual({
+      jellyfinId: 'jf-old',
+      dateCreated: '2024-02-02T00:00:00Z',
+      path: '/movies/old.mkv',
+      size: 100,
+    });
+
+    const query = {
+      tmdbId: 55,
+      mediaType: 'movie' as const,
+      season: null,
+      episodes: [],
+      excludeJellyfinId: 'jf-old',
+      previousMediaPath: '/movies/old.mkv',
+      previousMediaSize: 100,
+    };
+    expect(await client.hasImportedMedia('key', query)).toBe(false);
+    expect(await client.hasImportedMedia('key', query)).toBe(true);
+    expect(await client.hasImportedMedia('key', query)).toBe(true);
+    expect(await client.hasImportedMedia('key', query)).toBe(true);
+  });
+
+  it('throws JellyfinError with HTTP status on getUserViews, getLibraryItems, getItem, and getSeriesEpisodes', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('unauth', { status: 401 }))
+      .mockResolvedValueOnce(new Response('forbidden', { status: 403 }))
+      .mockResolvedValueOnce(new Response('missing', { status: 404 }))
+      .mockResolvedValueOnce(new Response('unauth', { status: 401 }));
+
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    await expect(client.getUserViews('u1', 'tok')).rejects.toMatchObject({ status: 401 });
+    await expect(client.getLibraryItems('u1', 'tok', 'v1')).rejects.toMatchObject({ status: 403 });
+    await expect(client.getItem('u1', 'tok', 'item-1')).rejects.toMatchObject({ status: 404 });
+    await expect(client.getSeriesEpisodes('u1', 'tok', 's-1')).rejects.toBeInstanceOf(JellyfinError);
+  });
 });
