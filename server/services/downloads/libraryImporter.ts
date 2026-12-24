@@ -116,21 +116,25 @@ export class LibraryImporter {
       const item = items.find((i) => normalizeSlashes(i.path).endsWith(`/${normalized}`));
       return item ? [{ file, item }] : [];
     });
-    const inLibrary = await this.listFileIds(source, arrId, files, opts.signal);
+    const existingBefore = await this.listExistingFileIds(source, arrId, files, opts.signal);
+    const completeBefore =
+      pending.length < files.length && !opts.replacing
+        ? await this.listCompleteFileIds(source, arrId, files, opts.signal)
+        : [];
     if (pending.length === 0) {
       if (opts.replacing) {
         throw new Error(`${name} cannot find the replacement files in ${folder}`);
       }
-      if (inLibrary.length === 0) {
+      if (completeBefore.length === 0) {
         throw new Error(`${name} cannot find the downloaded files in ${folder}`);
       }
-      return inLibrary;
+      return completeBefore;
     }
-    if (pending.length < files.length && (inLibrary.length === 0 || opts.replacing)) {
+    if (pending.length < files.length && (completeBefore.length === 0 || opts.replacing)) {
       throw new Error(`${name} cannot find the downloaded files in ${folder}`);
     }
 
-    const beforeIds = new Set(inLibrary);
+    const beforeIds = new Set(existingBefore);
     await this.run(
       source,
       {
@@ -148,9 +152,9 @@ export class LibraryImporter {
       },
       opts.signal
     );
-    const afterIds = await this.listFileIds(source, arrId, files, opts.signal);
-    const gotNew = afterIds.some((id) => !beforeIds.has(id));
-    if (afterIds.length === 0 || (opts.replacing && !gotNew)) {
+    const afterIds = await this.listCompleteFileIds(source, arrId, files, opts.signal);
+    const allNew = afterIds.every((id) => !beforeIds.has(id));
+    if (afterIds.length === 0 || (opts.replacing && !allNew)) {
       throw new Error(`${name} could not add the files to the library. Its log shows the reason.`);
     }
     return afterIds;
@@ -208,8 +212,8 @@ export class LibraryImporter {
     });
   }
 
-  /** Empty while one of them is missing. */
-  private async listFileIds(
+  /** Returns all currently present file IDs among wanted episodes, even when some lack files. */
+  private async listExistingFileIds(
     source: ArrSource,
     arrId: number,
     files: WantedFile[],
@@ -223,7 +227,26 @@ export class LibraryImporter {
     }
     const wanted = new Set(files.flatMap((f) => f.episodeIds));
     const episodes = (await this.titles.getEpisodes(arrId)).filter((e) => wanted.has(e.id));
-    return episodes.every((e) => e.hasFile) ? [...new Set(episodes.map((e) => e.episodeFileId))] : [];
+    return [
+      ...new Set(episodes.filter((e) => e.hasFile && e.episodeFileId > 0).map((e) => e.episodeFileId)),
+    ];
+  }
+
+  /** Empty while one of them is missing. */
+  private async listCompleteFileIds(
+    source: ArrSource,
+    arrId: number,
+    files: WantedFile[],
+    signal?: AbortSignal
+  ): Promise<number[]> {
+    if (source === 'radarr') {
+      return this.listExistingFileIds(source, arrId, files, signal);
+    }
+    const wanted = new Set(files.flatMap((f) => f.episodeIds));
+    const episodes = (await this.titles.getEpisodes(arrId)).filter((e) => wanted.has(e.id));
+    return episodes.length > 0 && episodes.every((e) => e.hasFile && e.episodeFileId > 0)
+      ? [...new Set(episodes.map((e) => e.episodeFileId))]
+      : [];
   }
 
   private async run(source: ArrSource, body: unknown, signal?: AbortSignal): Promise<void> {

@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ParsedRelease, TitleInfo } from '../services/downloads/arrTitles.js';
-import { readResolution, readSource, withoutAddedSeason } from '../services/downloads/releaseName.js';
+import {
+  readResolution,
+  readSeasonRange,
+  readSource,
+  withoutAddedSeason,
+} from '../services/downloads/releaseName.js';
 import { hasMismatchedSeriesYear, readRelease, Release } from '../services/downloads/releaseReader.js';
 import { createEpisodes, createInfo } from './helpers/downloads.js';
 
@@ -235,5 +240,150 @@ describe('release names', () => {
         vampire
       )
     ).not.toBeNull();
+  });
+
+  it('hardens readSeasonRange against specs, non-contiguous lists, and out-of-range seasons', () => {
+    expect(readSeasonRange('Show S01, 10-bit 1080p')).toEqual([]);
+    expect(readSeasonRange('Show S01 + 5.1 1080p')).toEqual([]);
+    expect(readSeasonRange('Show S01 + 2.0 1080p')).toEqual([]);
+    expect(readSeasonRange('Show S01, 10 bit 1080p')).toEqual([]);
+    expect(readSeasonRange('Show Seasons 1 & 3 1080p')).toEqual([1, 3]);
+    expect(readSeasonRange('Show Seasons 1 and 3 1080p')).toEqual([1, 3]);
+    expect(readSeasonRange('Show Seasons 1, 3 & 5 1080p')).toEqual([1, 3, 5]);
+    expect(readSeasonRange('Show S01-S04 1080p')).toEqual([1, 2, 3, 4]);
+    expect(readSeasonRange('Show S01-04.Complete.1080p')).toEqual([1, 2, 3, 4]);
+    expect(readSeasonRange('Show S01-12.Complete.1080p')).toHaveLength(12);
+
+    const twoSeasonInfo = createInfo({
+      arrId: 1,
+      title: 'Example Show',
+      names: [{ title: 'Example Show', season: null }],
+      episodes: createEpisodes([24, 12]),
+    });
+
+    const s01Bit = readRelease(
+      { title: 'Example Show S01, 10-bit 1080p', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({
+        series: 'own',
+        episodes: Array.from({ length: 24 }, (_, i) => [1, i + 1]),
+        fullSeason: true,
+        seriesTitle: 'Example Show',
+      }),
+      twoSeasonInfo
+    );
+    expect(s01Bit?.seasons).toEqual([1]);
+
+    const s01Audio = readRelease(
+      { title: 'Example Show S01 + 5.1 1080p', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({
+        series: 'own',
+        episodes: Array.from({ length: 24 }, (_, i) => [1, i + 1]),
+        fullSeason: true,
+        seriesTitle: 'Example Show',
+      }),
+      twoSeasonInfo
+    );
+    expect(s01Audio?.seasons).toEqual([1]);
+
+    const s01To12Exceeds = readRelease(
+      { title: 'Example Show S01-12.Complete.1080p', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({
+        series: 'own',
+        episodes: [[1, 12]],
+        seriesTitle: 'Example Show',
+      }),
+      twoSeasonInfo
+    );
+    expect(s01To12Exceeds).toMatchObject({ seasons: [1], episodes: [12] });
+
+    const s01To12WithRange = readRelease(
+      { title: 'Example Show S01-12 (01-12) 1080p', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({
+        series: 'own',
+        episodes: Array.from({ length: 24 }, (_, i) => [1, i + 1]),
+        fullSeason: true,
+        seriesTitle: 'Example Show',
+      }),
+      twoSeasonInfo
+    );
+    expect(s01To12WithRange).toMatchObject({
+      seasons: [1],
+      episodes: Array.from({ length: 12 }, (_, i) => i + 1),
+    });
+
+    const threeSeasonInfo = createInfo({
+      arrId: 1,
+      title: 'Example Show',
+      names: [{ title: 'Example Show', season: null }],
+      episodes: createEpisodes([12, 12, 12]),
+    });
+    const oneAndThree = readRelease(
+      { title: 'Example Show Seasons 1 & 3 1080p', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({ series: 'own', seriesTitle: 'Example Show' }),
+      threeSeasonInfo
+    );
+    expect(oneAndThree).toMatchObject({ seasons: [1, 3], episodes: null, confirmed: true });
+  });
+
+  it('applies episode-range parsing to partial Season 2+ fullSeason matches', () => {
+    const info = createInfo({
+      arrId: 1,
+      title: 'Example Show',
+      names: [{ title: 'Example Show', season: null }],
+      episodes: createEpisodes([24, 24]),
+    });
+    const partialS2 = readRelease(
+      { title: '[Group] Example Show S02 (01-12) (1080p)', guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [5000] },
+      createParsed({
+        series: 'own',
+        episodes: Array.from({ length: 24 }, (_, i) => [2, i + 1]),
+        fullSeason: true,
+        seriesTitle: 'Example Show',
+      }),
+      info
+    );
+    expect(partialS2).toMatchObject({
+      seasons: [2],
+      episodes: Array.from({ length: 12 }, (_, i) => i + 1),
+      confirmed: true,
+    });
+  });
+
+  it.each([
+    ['Blade Runner 2049', 2017, 'Blade.Runner.2049.1080p.BluRay.x264-GRP', 'Blade.Runner.2049.2017.1080p.BluRay', 'Blade.Runner.2049.2025.1080p.BluRay'],
+    ['1917', 2019, '1917.1080p.BluRay.x264-GRP', '1917.2019.1080p.BluRay', '1917.2024.1080p.BluRay'],
+    ['2001: A Space Odyssey', 1968, '2001.A.Space.Odyssey.1080p.BluRay', '2001.A.Space.Odyssey.1968.1080p.BluRay', '2001.A.Space.Odyssey.2020.1080p.BluRay'],
+    ['Wonder Woman 1984', 2020, 'Wonder.Woman.1984.1080p.WEB-DL', 'Wonder.Woman.1984.2020.1080p.WEB-DL', 'Wonder.Woman.1984.2024.1080p.WEB-DL'],
+  ])('matches year-titled movie %s without duplicating its release year', (title, year, noYearName, withYearName, wrongYearName) => {
+    const movieInfo = createInfo({
+      source: 'radarr',
+      title,
+      year,
+      anime: false,
+      originalEnglish: true,
+      names: [{ title, season: null }],
+      episodes: [],
+    });
+
+    const withoutYear = readRelease(
+      { title: noYearName, guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+      createParsed({}),
+      movieInfo
+    );
+    expect(withoutYear).toMatchObject({ seasons: [], episodes: null, confirmed: false });
+
+    const withYear = readRelease(
+      { title: withYearName, guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+      createParsed({ movieTitles: [title] }),
+      movieInfo
+    );
+    expect(withYear).toMatchObject({ seasons: [], episodes: null, confirmed: true });
+
+    const wrongYear = readRelease(
+      { title: wrongYearName, guid: 'g', indexer: 'i', size: 1, seeders: 1, categories: [2000] },
+      createParsed({ movieTitles: [title] }),
+      movieInfo
+    );
+    expect(wrongYear).toBeNull();
   });
 });
