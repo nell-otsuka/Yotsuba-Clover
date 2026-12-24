@@ -59,7 +59,7 @@ export function AniListPanel({
     >
       <div
         className={`overflow-hidden rounded-b-xl border border-t-0 border-white/15 bg-[#111117]/95 shadow-2xl backdrop-blur-md transition-[width] duration-200 ${
-          open ? 'w-72' : 'w-20'
+          open ? 'w-72 max-w-full' : 'w-20'
         }`}
       >
         <button
@@ -67,7 +67,7 @@ export function AniListPanel({
           onClick={() => setHovered((v) => !v)}
           aria-label="AniList"
           aria-expanded={open}
-          className="flex h-3 w-full items-center justify-center"
+          className="flex h-6 w-full items-center justify-center sm:h-3"
         >
           <span
             className={`h-0.5 w-8 rounded-full ${needsUser ? 'bg-amber-300' : 'bg-white/40'}`}

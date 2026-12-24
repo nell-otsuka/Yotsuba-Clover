@@ -113,6 +113,7 @@ export default function App() {
 
   const [openedExternalItem, setOpenedExternalItem] = useState<MediaItem | null>(null);
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
   const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
   const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequest | null>(null);
@@ -503,6 +504,7 @@ export default function App() {
 
   useEffect(() => {
     if (route.kind !== 'watch') setWatchInMpv(false);
+    setMobileNavOpen(false);
   }, [route.kind]);
 
   // Global keyboard shortcuts (Ctrl+K, Escape)
@@ -720,9 +722,11 @@ export default function App() {
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
         allHealthy={system.allHealthy}
         currentUser={currentUser}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
       />
 
-      <div className="relative z-10 flex min-h-screen flex-col pl-[68px]">
+      <div className="relative z-10 flex min-h-screen flex-col pl-0 sm:pl-[68px]">
         <TopBar
           activeTab={activeTab}
           currentUser={currentUser}
@@ -736,6 +740,8 @@ export default function App() {
           onJoinExternalRoom={joinExternalRoom}
           onSaveLastRoom={(lastSyncplayRoom) => void updateMyProfile({ lastSyncplayRoom })}
           onChangeChatColor={(chatColor) => void updateMyProfile({ chatColor })}
+          mobileNavOpen={mobileNavOpen}
+          onOpenMobileNav={() => setMobileNavOpen(true)}
           onSignOut={() => {
             clearReloadTimers();
             sync.leave();
@@ -745,7 +751,7 @@ export default function App() {
           }}
         />
 
-        <main className="mx-auto w-full max-w-[1620px] flex-1 px-5 pt-6 sm:px-7">
+        <main className="mx-auto w-full max-w-[1620px] flex-1 px-3.5 pt-4 sm:px-7 sm:pt-6">
           <ViewBoundary viewKey={route.kind === 'collection' ? route.category : route.kind}>
             {waitingForRouteItem ? (
               <div className="flex min-h-[50vh] items-center justify-center text-zinc-400">

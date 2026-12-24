@@ -1,4 +1,4 @@
-import { Search, Shuffle } from 'lucide-react';
+import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
@@ -19,6 +19,8 @@ interface TopBarProps {
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
   onSaveLastRoom?: (roomName: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
+  mobileNavOpen?: boolean;
+  onOpenMobileNav?: () => void;
 }
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -46,22 +48,35 @@ export function TopBar({
   onJoinExternalRoom,
   onSaveLastRoom,
   onChangeChatColor,
+  mobileNavOpen = false,
+  onOpenMobileNav,
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
-    <header className="app-chrome sticky top-0 z-[45] flex h-16 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#08080b]/85 px-4 sm:gap-4 sm:px-6 backdrop-blur-xl">
-      <div className="sm:min-w-[120px]">
-        <span className="font-display text-base font-bold tracking-tight text-white">
+    <header className="app-chrome sticky top-0 z-[45] flex h-16 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/85 px-3 backdrop-blur-xl sm:gap-4 sm:px-6">
+      <div className="flex min-w-0 shrink-0 items-center gap-2 sm:min-w-[100px] lg:min-w-[120px]">
+        {onOpenMobileNav && (
+          <button
+            type="button"
+            onClick={onOpenMobileNav}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileNavOpen}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white sm:hidden"
+          >
+            <Menu className="h-[18px] w-[18px]" />
+          </button>
+        )}
+        <span className="truncate font-display text-base font-bold tracking-tight text-white">
           {TAB_TITLES[activeTab]}
         </span>
       </div>
 
-      <div className="flex flex-1 max-w-xl items-center gap-2">
+      <div className="flex min-w-0 flex-1 max-w-xl items-center gap-1.5 sm:gap-2">
         <button
           onClick={onOpenSearch}
           aria-label="Search"
-          className="flex h-10 min-w-0 flex-1 items-center justify-center sm:justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200"
+          className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] px-2.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <Search className="h-4 w-4 shrink-0 text-zinc-500" />
@@ -71,7 +86,7 @@ export function TopBar({
                 : 'Search Anime, Movies, or TV...'}
             </span>
           </span>
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400">
+          <kbd className="hidden shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400 lg:inline-flex">
             Ctrl K
           </kbd>
         </button>

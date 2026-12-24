@@ -14,9 +14,10 @@ export interface MenuAction {
 interface ActionMenuProps {
   ariaLabel: string;
   actions: MenuAction[];
+  size?: 'sm' | 'md';
 }
 
-export function ActionMenu({ ariaLabel, actions }: ActionMenuProps) {
+export function ActionMenu({ ariaLabel, actions, size = 'sm' }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -27,20 +28,22 @@ export function ActionMenu({ ariaLabel, actions }: ActionMenuProps) {
   if (actions.length === 0) return null;
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="glass-pill flex h-9 w-9 items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white"
+        className={`glass-pill flex items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white ${
+          size === 'md' ? 'h-11 w-11' : 'h-9 w-9'
+        }`}
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
       <PopoverPanel
         open={open}
-        className="absolute right-0 top-full z-40 mt-1.5 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+        className="absolute right-0 top-full z-40 mt-1.5 w-52 max-w-[calc(100vw-1.5rem)] origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
       >
         <div role="menu">
           {actions.map(({ label, icon: Icon, onSelect, isDangerous }) => (

@@ -54,7 +54,7 @@ export function WatchSideRail({
   const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
 
   return (
-    <aside className="glass-panel relative z-10 flex h-[540px] flex-col overflow-hidden rounded-2xl xl:h-[620px]">
+    <aside className="glass-panel relative z-10 flex h-[420px] max-h-[65dvh] flex-col overflow-hidden rounded-2xl lg:h-[540px] lg:max-h-none xl:h-[620px]">
       {hasEpisodes && hasSyncplay ? (
         <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
           <button

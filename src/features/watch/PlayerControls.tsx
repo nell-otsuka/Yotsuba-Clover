@@ -206,7 +206,7 @@ export function PlayerControls({
         onDoubleClick={(e) => e.stopPropagation()}
         onMouseEnter={() => onControlsHoverChange?.(true)}
         onMouseLeave={() => onControlsHoverChange?.(false)}
-        className={`flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-200 ${
+        className={`flex flex-col gap-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-2.5 pb-2.5 pt-8 transition-opacity duration-200 sm:gap-2 sm:px-4 sm:pb-3.5 sm:pt-10 ${
           visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -264,15 +264,15 @@ export function PlayerControls({
         />
       </div>
 
-      <div className="z-30 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+      <div className="z-30 flex items-center justify-between gap-1 sm:gap-2">
+        <div className="flex min-w-0 items-center gap-0.5 sm:gap-2.5">
           <button
             type="button"
             onClick={onTogglePlay}
             title={isPlaying ? 'Pause (Space)' : playLock || 'Play (Space)'}
             aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
             aria-disabled={!isPlaying && Boolean(playLock)}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
               !isPlaying && playLock
                 ? 'cursor-not-allowed text-zinc-400'
                 : 'text-white hover:bg-white/15'
@@ -292,7 +292,7 @@ export function PlayerControls({
             onClick={() => onSkipDelta(-10)}
             title="Back 10s (←)"
             aria-label="Back 10 seconds"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
           >
             <RotateCcw className="h-4 w-4" />
           </button>
@@ -302,7 +302,7 @@ export function PlayerControls({
             onClick={() => onSkipDelta(10)}
             title="Forward 10s (→)"
             aria-label="Forward 10 seconds"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
           >
             <RotateCw className="h-4 w-4" />
           </button>
@@ -310,7 +310,7 @@ export function PlayerControls({
           {!inMpv && (
             <div
               ref={volumeWrapRef}
-              className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
+              className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/10 sm:px-1.5"
             >
               <button
                 type="button"
@@ -328,28 +328,28 @@ export function PlayerControls({
               <SliderBar
                 ariaLabel="Volume"
                 size="sm"
-                className="w-18 sm:w-22"
+                className="hidden w-18 sm:block sm:w-22"
                 valuePct={muted ? 0 : volume}
                 onChangePct={(pct) => onChangeVolume(pct)}
               />
             </div>
           )}
 
-          <span className="ml-1 font-mono text-xs text-zinc-300">
+          <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 sm:ml-1 sm:text-xs">
             <span className="text-white">{formatTime(currentTime)}</span>
-            <span className="mx-1 text-zinc-500">/</span>
+            <span className="mx-0.5 text-zinc-500 sm:mx-1">/</span>
             {formatTime(safeDuration)}
           </span>
         </div>
 
-        <div ref={menusRef} className="flex items-center gap-1">
+        <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           {!inMpv && (
             <button
               type="button"
               onClick={onScreenshot}
               title="Screenshot"
               aria-label="Screenshot"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
             >
               <Camera className="h-4 w-4" />
             </button>
@@ -422,7 +422,7 @@ export function PlayerControls({
               onClick={onToggleTheater}
               title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
               aria-label={theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
-              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white md:flex"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white lg:flex"
             >
               {theaterMode ? (
                 <PanelRightOpen className="h-4 w-4" />
