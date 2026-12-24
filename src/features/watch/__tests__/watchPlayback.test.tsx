@@ -81,10 +81,37 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
     ];
 
     expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en')).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en', undefined, true)).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en', undefined, false)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'off', undefined, false)).toBeNull();
     expect(resolveRefreshedSubtitleIndex(2, tracks, 'always-en')).toBe(2);
     expect(resolveRefreshedSubtitleIndex(3, tracks, 'always-en')).toBe(2);
     expect(resolveRefreshedSubtitleIndex(9, tracks, 'always-en')).toBe(2);
     expect(resolveRefreshedSubtitleIndex(3, tracks, 'off')).toBeNull();
+
+    const shifted: PlaybackSubtitleTrack[] = [
+      {
+        index: 0,
+        trackKey: 'ext:new.en.hi.srt',
+        language: 'eng',
+        codec: 'subrip',
+        label: 'English HI',
+        isDefault: false,
+        vttUrl: '/sub/0.vtt?k=ext%3Anew.en.hi.srt',
+      },
+      {
+        index: 1,
+        trackKey: 'ext:old.en.srt',
+        language: 'eng',
+        codec: 'subrip',
+        label: 'English',
+        isDefault: false,
+        vttUrl: '/sub/1.vtt?k=ext%3Aold.en.srt',
+      },
+    ];
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 'always-en', 'ext:old.en.srt')).toBe(1);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 'always-en', 'ext:deleted.srt')).toBe(0);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 'off', 'ext:deleted.srt')).toBeNull();
   });
 
   it('preserves Season 0 and Season 2+-only fallbacks with nullish coalescing', () => {
