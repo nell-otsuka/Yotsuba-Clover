@@ -2,6 +2,7 @@ import { ArrowUpRight, Calendar } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem, ScheduleEvent } from '../../types';
+import { formatCountdown } from '../../utils/format';
 import { findScheduleMediaItem } from '../../utils/schedule';
 
 interface ComingSoonCardProps {
@@ -51,7 +52,7 @@ export function ComingSoonCard({
                 <div className="truncate text-[11px] text-zinc-500">{ev.subtitle}</div>
                 <div className="mt-0.5 flex items-center gap-1 text-[10px] text-zinc-400">
                   <Calendar className="h-2.5 w-2.5" />
-                  {ev.countdown}
+                  {formatCountdown(ev)}
                 </div>
               </div>
             </button>

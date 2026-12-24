@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArrClient, formatCountdownLabel } from '../services/arrClient.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArrClient } from '../services/arrClient.js';
+import { pickUpcoming } from '../utils/upcoming.js';
 import { isSeerrItemAnime } from '../services/seerrClient.js';
 import { extractXmlApiKey, extractYamlApiKey, ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 
@@ -21,11 +22,16 @@ describe('homeserver arr helpers', () => {
     );
   });
 
-  it('formats upcoming countdown labels accurately', () => {
-    const now = Date.UTC(2026, 5, 1, 12, 0, 0);
-    expect(formatCountdownLabel(new Date(now + 5 * 3_600_000).toISOString(), now)).toBe('In 5h');
-    expect(formatCountdownLabel(new Date(now + 52 * 3_600_000).toISOString(), now)).toBe('In 2d 4h');
-    expect(formatCountdownLabel(new Date(now - 1000).toISOString(), now)).toBe('Aired');
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24') }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('keeps the next three weeks and otherwise only the next release', () => {
+    const now = Date.parse('2026-12-24T12:00:00Z');
+    const dates = (...list: string[]) =>
+      pickUpcoming(list.map((airDate) => ({ airDate })), now).map((r) => r.airDate);
+    expect(dates('2027-01-01', '2026-12-28', '2027-04-02')).toEqual(['2026-12-28', '2027-01-01']);
+    expect(dates('2027-04-09', '2027-04-02')).toEqual(['2027-04-02']);
+    expect(dates()).toEqual([]);
   });
 
   it('rejects getCalendar when all configured services fail and returns partial data when one fails', async () => {
@@ -40,7 +46,7 @@ describe('homeserver arr helpers', () => {
       'fetch',
       vi.fn(async () => new Response('down', { status: 503 }))
     );
-    await expect(client.getCalendar(7)).rejects.toThrow();
+    await expect(client.getCalendar()).rejects.toThrow();
 
     vi.stubGlobal(
       'fetch',
@@ -61,6 +67,21 @@ describe('homeserver arr helpers', () => {
             monitored: true,
           },
           {
+            id: 4,
+            tmdbId: 502,
+            title: 'Installed Movie',
+            digitalRelease: '2026-12-30T00:00:00Z',
+            hasFile: true,
+            monitored: true,
+          },
+          {
+            id: 5,
+            tmdbId: 503,
+            title: 'Already Released Movie',
+            digitalRelease: '2026-11-30T00:00:00Z',
+            monitored: true,
+          },
+          {
             id: 3,
             tmdbId: 0,
             title: 'Missing TMDB',
@@ -71,7 +92,7 @@ describe('homeserver arr helpers', () => {
       })
     );
 
-    const events = await client.getCalendar(7);
+    const events = await client.getCalendar();
     expect(warn).toHaveBeenCalled();
     expect(events.map((e) => e.tmdbId)).toEqual([500]);
   });
@@ -117,7 +138,7 @@ describe('homeserver arr helpers', () => {
       )
     );
 
-    const events = await client.getCalendar(7);
+    const events = await client.getCalendar();
     expect(events).toHaveLength(1);
     expect(events[0].mediaId).toBe('tmdb-tv-777');
   });
@@ -176,7 +197,7 @@ describe('homeserver arr helpers', () => {
       })
     );
 
-    const events = await client.getCalendar(7);
+    const events = await client.getCalendar();
     expect(keys.ensureKeys).toHaveBeenCalledTimes(1);
     expect(events.map((e) => e.id)).toEqual([
       'sonarr-ep-11',

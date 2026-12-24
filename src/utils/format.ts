@@ -57,34 +57,62 @@ export function formatReleaseDate(releaseDate?: string, fallbackYear?: string): 
   });
 }
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+type AirDateEvent = { source: string; airDate: string };
+
+/** Only Sonarr knows the clock time. Everything else has a day, the same one everywhere. */
+function isDayOnly(event: AirDateEvent): boolean {
+  return event.source === 'radarr' || event.source === 'library';
+}
+
+export function formatCountdown(event: AirDateEvent, now = new Date()): string {
+  const airMs = Date.parse(event.airDate);
+  if (Number.isNaN(airMs)) return 'Soon';
+  if (isDayOnly(event)) {
+    const days = Math.round((airMs - Date.parse(localTodayIso(now))) / DAY_MS);
+    if (days <= 0) return 'Today';
+    return days === 1 ? 'Tomorrow' : formatDaysAhead(days);
+  }
+  const hours = Math.round((airMs - now.getTime()) / HOUR_MS);
+  if (airMs <= now.getTime()) return 'Aired';
+  if (hours < 24) return `In ${Math.max(1, hours)}h`;
+  const days = Math.floor(hours / 24);
+  if (days >= 7) return formatDaysAhead(days);
+  return hours % 24 > 0 ? `In ${days}d ${hours % 24}h` : `In ${days}d`;
+}
+
+function formatDaysAhead(days: number): string {
+  return days < 60 ? `In ${days} days` : `In ${Math.round(days / 30.4)} months`;
+}
+
 /**
  * Episodes air at a moment, so they use the viewer's time zone. Movies only have a release day,
  * which is stored as midnight UTC and must not move to the day before.
  */
-export function formatAirDate(
-  event: { source: string; airDate: string },
-  timeZone?: string
-): string {
+export function formatAirDate(event: AirDateEvent, timeZone?: string): string {
   const date = new Date(event.airDate);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
-    timeZone: event.source === 'radarr' ? 'UTC' : timeZone,
+    year: 'numeric',
+    timeZone: isDayOnly(event) ? 'UTC' : timeZone,
   });
 }
 
 /** The clock time an episode airs. Movies only have a day. */
-export function formatAirTime(event: { source: string; airDate: string }): string {
+export function formatAirTime(event: AirDateEvent): string {
   const date = new Date(event.airDate);
-  if (Number.isNaN(date.getTime()) || event.source === 'radarr') return '';
+  if (Number.isNaN(date.getTime()) || isDayOnly(event)) return '';
   return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-export function getAirDay(event: { source: string; airDate: string }, now = new Date()) {
+export function getAirDay(event: AirDateEvent, now = new Date()) {
   const date = new Date(event.airDate);
   if (Number.isNaN(date.getTime())) return null;
-  const timeZone = event.source === 'radarr' ? 'UTC' : undefined;
+  const timeZone = isDayOnly(event) ? 'UTC' : undefined;
   const part = (options: Intl.DateTimeFormatOptions) =>
     date.toLocaleDateString('en-US', { ...options, timeZone });
   return {
@@ -132,7 +160,9 @@ export function hasSeveralSeasons(item: MediaItem): boolean {
 }
 
 /** The size of the whole series in a few words: seasons, or episodes when there is only one. */
-export function formatSeriesLength(item: Pick<MediaItem, 'seasonsCount' | 'episodesCount'>): string {
+export function formatSeriesLength(
+  item: Pick<MediaItem, 'seasonsCount' | 'episodesCount'>
+): string {
   const { seasonsCount = 0, episodesCount = 0 } = item;
   if (seasonsCount > 1) return `${seasonsCount} Seasons`;
   if (episodesCount > 0) return episodesCount === 1 ? '1 Episode' : `${episodesCount} Episodes`;

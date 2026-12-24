@@ -1,4 +1,5 @@
 import { CategoryTab } from '../types.js';
+import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { arrRequest } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 
@@ -12,22 +13,11 @@ export interface LiveScheduleEventDto {
   category: CategoryTab;
   subtitle: string;
   airDate: string;
-  countdown: string;
   poster: string;
   monitored: boolean;
 }
 
-export function formatCountdownLabel(isoDate: string, nowMs = Date.now()): string {
-  const diffMs = new Date(isoDate).getTime() - nowMs;
-  if (Number.isNaN(diffMs)) return 'Soon';
-  if (diffMs <= 0) return 'Aired';
-  const totalHours = Math.round(diffMs / 3_600_000);
-  if (totalHours < 24) return `In ${Math.max(1, totalHours)}h`;
-  const days = Math.floor(totalHours / 24);
-  const remHours = totalHours % 24;
-  return remHours > 0 ? `In ${days}d ${remHours}h` : `In ${days}d`;
-}
-
+const CALENDAR_DAYS = 365;
 const CALENDAR_TIMEOUT_MS = 15_000;
 const SYNC_TIMEOUT_MS = 30_000;
 
@@ -41,13 +31,14 @@ export class ArrClient {
     private readonly keyLoader: ServiceKeyLoader
   ) {}
 
-  async getCalendar(days = 21): Promise<LiveScheduleEventDto[]> {
+  /** The next three weeks, and the next release of every title that has none in them. */
+  async getCalendar(): Promise<LiveScheduleEventDto[]> {
     let keys = this.keyLoader.getKeys();
     if ((!keys.sonarr || !keys.radarr) && typeof this.keyLoader.ensureKeys === 'function') {
       keys = await this.keyLoader.ensureKeys();
     }
     const start = new Date().toISOString().slice(0, 10);
-    const end = new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const end = new Date(Date.now() + CALENDAR_DAYS * 86_400_000).toISOString().slice(0, 10);
 
     type SonarrCalendarEntry = {
       id: number;
@@ -71,6 +62,7 @@ export class ArrClient {
       path?: string;
       digitalRelease?: string;
       inCinemas?: string;
+      hasFile?: boolean;
       monitored: boolean;
       images?: { coverType: string; remoteUrl?: string }[];
     };
@@ -132,17 +124,16 @@ export class ArrClient {
         source: 'sonarr',
         title: ep.series?.title || 'Upcoming Series',
         category: isAnime ? 'anime' : 'tv',
-        subtitle: `S${ep.seasonNumber}·E${ep.episodeNumber} - ${ep.title || 'New Episode'}`,
+        subtitle: describeEpisode(ep.seasonNumber, ep.episodeNumber, ep.title),
         airDate: ep.airDateUtc,
-        countdown: formatCountdownLabel(ep.airDateUtc),
         poster,
         monitored: ep.monitored,
       });
     }
 
     for (const mv of radarrCal) {
-      if (!mv.tmdbId || mv.tmdbId <= 0) continue;
-      const airIso = mv.digitalRelease || mv.inCinemas;
+      if (!mv.tmdbId || mv.tmdbId <= 0 || mv.hasFile) continue;
+      const airIso = [mv.digitalRelease, mv.inCinemas].find((date) => date && date >= start);
       if (!airIso) continue;
       const poster = mv.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
       const isAnime = (mv.path || '').toLowerCase().includes('anime');
@@ -154,26 +145,20 @@ export class ArrClient {
         source: 'radarr',
         title: mv.title,
         category: isAnime ? 'anime' : 'movies',
-        subtitle: mv.digitalRelease ? 'Digital Release' : 'Theatrical Release',
+        subtitle: airIso === mv.digitalRelease ? 'Digital Release' : 'Theatrical Release',
         airDate: airIso,
-        countdown: formatCountdownLabel(airIso),
         poster,
         monitored: mv.monitored,
       });
     }
 
-    events.sort((a, b) => {
-      const ta = Date.parse(a.airDate);
-      const tb = Date.parse(b.airDate);
-      const aValid = Number.isFinite(ta);
-      const bValid = Number.isFinite(tb);
-      if (aValid && bValid) return ta - tb;
-      if (aValid) return -1;
-      if (bValid) return 1;
-      return a.airDate.localeCompare(b.airDate);
-    });
-
-    return events;
+    const byTitle = new Map<string, LiveScheduleEventDto[]>();
+    for (const event of events) {
+      byTitle.set(event.mediaId, [...(byTitle.get(event.mediaId) ?? []), event]);
+    }
+    return [...byTitle.values()]
+      .flatMap((own) => pickUpcoming(own))
+      .sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
   }
 
   async syncProwlarrIndexers(): Promise<void> {
