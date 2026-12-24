@@ -51,8 +51,8 @@ export function MediaFilterBar<T extends string, S extends string>({
   const showSortDir = Boolean(sortDir && onSelectSortDir);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+    <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:items-center">
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -60,7 +60,7 @@ export function MediaFilterBar<T extends string, S extends string>({
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
                 active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
@@ -80,12 +80,14 @@ export function MediaFilterBar<T extends string, S extends string>({
       </div>
 
       {(showGenres || showSort || trailing) && (
-        <div className="flex flex-wrap items-center gap-3 text-xs">
+        <div className="grid w-full grid-cols-2 items-center gap-2 text-xs sm:flex sm:w-auto sm:flex-wrap sm:gap-3">
           {showGenres && genres && onSelectGenre && (
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-500">Genre</span>
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <span className="hidden text-zinc-500 sm:inline">Genre</span>
               <SelectMenu
                 ariaLabel="Filter by genre"
+                fullWidth
+                align="left"
                 value={selectedGenre}
                 options={genres.map((g) => ({ value: g, label: g }))}
                 onChange={onSelectGenre}
@@ -94,10 +96,11 @@ export function MediaFilterBar<T extends string, S extends string>({
           )}
 
           {showSort && sortOptions && sortValue && onSelectSort && (
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-500">Sort</span>
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <span className="hidden text-zinc-500 sm:inline">Sort</span>
               <SelectMenu<S>
                 ariaLabel={sortAriaLabel}
+                fullWidth
                 value={sortValue}
                 options={sortOptions}
                 onChange={onSelectSort}

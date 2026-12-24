@@ -15,6 +15,7 @@ interface SelectMenuProps<T extends string> {
   options: SelectOption<T>[];
   onChange: (value: T) => void;
   align?: 'left' | 'right';
+  fullWidth?: boolean;
   triggerSuffix?: ReactNode;
   footer?: ReactNode;
 }
@@ -25,6 +26,7 @@ export function SelectMenu<T extends string>({
   options,
   onChange,
   align = 'right',
+  fullWidth = false,
   triggerSuffix,
   footer,
 }: SelectMenuProps<T>) {
@@ -122,7 +124,7 @@ export function SelectMenu<T extends string>({
   };
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className={`relative ${fullWidth ? 'w-full min-w-0 sm:w-auto' : ''}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -132,20 +134,24 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className="flex h-8 items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
+        className={`flex h-8 items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
+          fullWidth ? 'w-full justify-between sm:w-auto' : ''
+        }`}
       >
-        <span>{active?.label ?? value}</span>
-        {triggerSuffix}
-        <ChevronDown
-          className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
+        <span className="truncate">{active?.label ?? value}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {triggerSuffix}
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
+        </span>
       </button>
 
       <PopoverPanel
         open={open}
-        className={`absolute top-full z-40 mt-1.5 max-h-72 min-w-[168px] overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
+        className={`absolute top-full z-40 mt-1.5 max-h-72 min-w-[168px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
           align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'
         }`}
       >

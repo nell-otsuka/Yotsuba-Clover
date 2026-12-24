@@ -111,7 +111,7 @@ export function DetailActionBar({
           </button>
         )}
 
-        <ActionMenu ariaLabel="More actions" actions={readyActions} />
+        <ActionMenu ariaLabel="More actions" actions={readyActions} size="md" />
       </div>
     );
   }
@@ -171,7 +171,7 @@ export function DetailActionBar({
         />
         {item.inWatchlist ? 'In Library' : 'Add to Library'}
       </button>
-      <ActionMenu ariaLabel="More actions" actions={savedActions} />
+      <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
   );
 }

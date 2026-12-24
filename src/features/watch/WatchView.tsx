@@ -1095,10 +1095,10 @@ export function WatchView({
     <div className="relative flex flex-col gap-5 pb-16">
       {/* Top Strip (z-[35] floats above z-[25] cinema grid) */}
       <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             onClick={onBackToDetail}
-            className="glass-pill inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
+            className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Details
@@ -1151,7 +1151,7 @@ export function WatchView({
       <div
         className={`relative z-[25] grid grid-cols-1 gap-5 ${
           hasRightRail
-            ? 'md:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
+            ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
             : ''
         }`}
       >
@@ -1162,11 +1162,11 @@ export function WatchView({
             className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
               player.isFullscreen
                 ? isTauriRuntime()
-                  ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen rounded-none border-0'
-                  : 'relative h-screen rounded-none border-0'
+                  ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen flex-col rounded-none border-0 md:flex-row'
+                  : 'relative h-screen flex-col rounded-none border-0 md:flex-row'
                 : effectiveTheaterMode
-                  ? 'relative h-[calc(100vh-164px)] min-h-[380px] rounded-2xl md:col-span-2'
-                  : 'relative aspect-video max-h-[calc(100vh-180px)] rounded-2xl'
+                  ? 'relative aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]'
+                  : 'relative aspect-video max-h-[calc(100dvh-180px)] rounded-2xl'
             }`}
           >
             <div
@@ -1453,7 +1453,7 @@ export function WatchView({
               <aside
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-[#0c0c12] select-text sm:w-[340px]"
+                className="flex h-72 w-full shrink-0 flex-col border-t border-white/10 bg-[#0c0c12] select-text md:h-full md:w-80 md:border-l md:border-t-0 lg:w-[340px]"
               >
                 <SyncplayRoomHeader
                   currentUser={currentUser}

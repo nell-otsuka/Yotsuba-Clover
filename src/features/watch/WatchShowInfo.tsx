@@ -12,12 +12,12 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
   const overview = item.overview.trim();
 
   return (
-    <div className="glass-panel relative z-10 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-start sm:gap-5 sm:p-5">
+    <div className="glass-panel relative z-10 flex flex-row items-start gap-3.5 rounded-2xl p-3.5 sm:gap-5 sm:p-5">
       <button
         type="button"
         onClick={onOpenDetails}
         aria-label={`Open ${item.title}`}
-        className="w-20 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
+        className="w-16 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
       >
         <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </button>

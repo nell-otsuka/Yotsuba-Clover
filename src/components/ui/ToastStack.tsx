@@ -15,7 +15,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none fixed right-5 top-20 z-[80] flex w-full max-w-sm flex-col gap-2"
+      className="pointer-events-none fixed inset-x-3 top-[72px] z-[80] flex flex-col gap-2 sm:inset-x-auto sm:right-5 sm:top-20 sm:w-full sm:max-w-sm"
     >
       {toasts.map((t) => (
         <div

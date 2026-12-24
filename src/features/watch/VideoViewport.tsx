@@ -662,7 +662,7 @@ export function VideoViewport({
             fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight),
             bottom: Math.max(
               picture.viewportHeight * 0.04,
-              controlsVisible ? CONTROLS_CLEARANCE_PX : 0
+              controlsVisible ? Math.min(CONTROLS_CLEARANCE_PX, Math.max(52, picture.viewportHeight * 0.24)) : 0
             ),
           }}
         >

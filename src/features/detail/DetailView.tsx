@@ -160,7 +160,11 @@ export function DetailView({
           <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
             More Like This
           </h2>
-          <ScrollRow label="More like this" className="gap-4">
+          <ScrollRow
+            label="More like this"
+            className="gap-4"
+            arrowOffsetClass="top-[114px] sm:top-[126px]"
+          >
             {relatedItems.map((rel) => (
               <div key={rel.id} className="w-[152px] shrink-0 sm:w-[168px]">
                 <PosterCard
