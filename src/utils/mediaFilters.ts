@@ -22,14 +22,20 @@ export function isInLibrary(item: MediaItem): boolean {
   return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
 }
 
-/** True when a title is marked Upcoming and is not already installed. */
+/** True when a title is not yet released and not already installed. */
 export function isUnreleasedTitle(
-  item: Pick<MediaItem, 'releaseStatus' | 'libraryStatus'>
+  item: Pick<MediaItem, 'releaseStatus' | 'libraryStatus' | 'releaseDate'>,
+  todayIso = localTodayIso()
 ): boolean {
-  return (
-    item.libraryStatus !== 'ready' &&
-    (item.releaseStatus || '').trim().toLowerCase() === 'upcoming'
-  );
+  if (item.libraryStatus === 'ready') return false;
+  const raw = (item.releaseStatus || '').trim();
+  const date = (item.releaseDate || '').trim().slice(0, 10);
+  const hasIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  if (hasIsoDate) {
+    if (date > todayIso) return true;
+    if (raw.toLowerCase() === 'upcoming') return false;
+  }
+  return /upcoming|planned|production|rumored|unreleased/i.test(raw);
 }
 
 export function filterDiscoverItems(

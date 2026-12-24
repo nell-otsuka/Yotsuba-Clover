@@ -162,6 +162,8 @@ export function SystemView({
   const canToggleShowAll = filteredItems.length > DEFAULT_VISIBLE_ITEMS;
   const hasDiskMetrics = totalSpaceGB > 0;
   const hasActiveFilter = categoryFilter !== 'all' || searchQuery.trim().length > 0;
+  const mediaReadout =
+    breakdown.mediaBytes > 0 ? formatStorageBytes(breakdown.mediaBytes) : '0.0 GB';
 
   return (
     <div className="flex flex-col gap-5 pb-14">
@@ -288,7 +290,7 @@ export function SystemView({
                 {readyItems.length === 1 ? 'title' : 'titles'}
               </span>
               <span className="text-zinc-400">
-                <span className="font-mono text-zinc-200">{breakdown.mediaGB.toFixed(1)} GB</span>{' '}
+                <span className="font-mono text-zinc-200">{mediaReadout}</span>{' '}
                 media
               </span>
               <span className={`font-mono ${storageStyles.readout}`}>

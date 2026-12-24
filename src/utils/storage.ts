@@ -131,6 +131,7 @@ export interface CategoryStorageBreakdown {
   usedGB: number;
   usedPct: number;
   mediaGB: number;
+  rawMediaGB: number;
   mediaBytes: number;
   mediaPct: number;
   otherGB: number;
@@ -226,6 +227,7 @@ export function computeCategoryStorageBreakdown(
     usedGB: base.usedGB,
     usedPct: base.usedPct,
     mediaGB: base.mediaGB,
+    rawMediaGB,
     mediaBytes,
     mediaPct: base.mediaPct,
     otherGB: base.otherGB,

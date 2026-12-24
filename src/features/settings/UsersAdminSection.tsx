@@ -128,6 +128,7 @@ export function UsersAdminSection({
                             setResetPw('');
                           }}
                           title="Reset password"
+                          aria-label={`Reset password for ${acc.displayName}`}
                           className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                             isResetting
                               ? 'border-white/25 bg-white/15 text-white'
@@ -140,6 +141,7 @@ export function UsersAdminSection({
                           type="button"
                           onClick={() => onDeleteUser(acc.id)}
                           title="Delete Jellyfin user"
+                          aria-label={`Delete ${acc.displayName}`}
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -224,6 +226,8 @@ export function UsersAdminSection({
             type="text"
             name="new-watcher-display-name"
             autoComplete="off"
+            data-lpignore="true"
+            data-1p-ignore="true"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Display name"
