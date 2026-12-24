@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -18,6 +18,7 @@ import {
   SubtitleProviderStatus,
   subtitlesApi,
 } from '../../api/subtitlesApi';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
@@ -94,6 +95,94 @@ function formatProviderWarning(p: SubtitleProviderStatus): string {
           ? 'Unavailable'
           : p.status;
   return p.retry ? `${reason} (${p.retry})` : reason;
+}
+
+function ProviderWarningBadge({ provider }: { provider: SubtitleProviderStatus }) {
+  const warning = formatProviderWarning(provider);
+  const tooltipId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
+  const [placement, setPlacement] = useState<'left' | 'right'>('left');
+  const [shiftX, setShiftX] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEscapeKey(focused && !dismissed, () => setDismissed(true));
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    const tooltip = tooltipRef.current;
+    if (!trigger || !tooltip) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    const tooltipWidth = tooltip.getBoundingClientRect().width;
+    const boundary = trigger.closest('[role="dialog"]') ?? trigger.parentElement?.parentElement;
+    const boundRect = boundary
+      ? boundary.getBoundingClientRect()
+      : { left: 0, right: window.innerWidth };
+    const margin = 12;
+
+    if (triggerRect.left + tooltipWidth <= boundRect.right - margin) {
+      setPlacement('left');
+      setShiftX(null);
+    } else if (triggerRect.right - tooltipWidth >= boundRect.left + margin) {
+      setPlacement('right');
+      setShiftX(null);
+    } else {
+      const clampedLeft = Math.max(
+        boundRect.left + margin,
+        boundRect.right - margin - tooltipWidth
+      );
+      setPlacement('left');
+      setShiftX(Math.round(clampedLeft - triggerRect.left));
+    }
+  }, []);
+
+  const showTooltip = () => {
+    setDismissed(false);
+    updatePosition();
+  };
+
+  return (
+    <span className="inline-flex items-center gap-1.5 text-amber-300">
+      <span className="group relative inline-flex items-center">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={`${provider.name} warning`}
+          aria-describedby={tooltipId}
+          onMouseEnter={showTooltip}
+          onMouseLeave={() => setDismissed(false)}
+          onFocus={() => {
+            setFocused(true);
+            showTooltip();
+          }}
+          onBlur={() => {
+            setFocused(false);
+            setDismissed(false);
+          }}
+          className="inline-flex items-center rounded p-0.5 text-amber-400 transition-colors hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+        >
+          <AlertTriangle className="h-3 w-3" />
+        </button>
+        <span
+          ref={tooltipRef}
+          id={tooltipId}
+          role="tooltip"
+          style={shiftX !== null ? { left: `${shiftX}px` } : undefined}
+          className={`pointer-events-none absolute top-full z-40 mt-1.5 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal rounded-lg border border-white/15 bg-[#111117] px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-xl transition-opacity duration-150 sm:whitespace-nowrap ${
+            shiftX === null ? (placement === 'right' ? 'right-0' : 'left-0') : ''
+          } ${
+            dismissed
+              ? 'opacity-0'
+              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+          }`}
+        >
+          {warning}
+        </span>
+      </span>
+      <span>{provider.name}</span>
+    </span>
+  );
 }
 
 export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalProps) {
@@ -181,12 +270,45 @@ function SubtitlesManager({
   const stateReqIdRef = useRef(0);
   const searchReqIdRef = useRef(0);
   const seriesReqIdRef = useRef(0);
+  const tabRefs = useRef<Partial<Record<SubtitleScope, HTMLButtonElement | null>>>({});
 
   const totalDownloadedEpisodes = useMemo(
     () => seasons.reduce((sum, s) => sum + s.downloadedCount, 0),
     [seasons]
   );
   const canBatchScope = !isMovie && Boolean(item.jellyfinId) && totalDownloadedEpisodes > 1;
+  const scopeTabs = useMemo(() => {
+    const tabs: { id: SubtitleScope; label: string }[] = [
+      { id: 'episode', label: 'This episode' },
+    ];
+    if (season !== undefined) {
+      tabs.push({ id: 'season', label: `Season ${season}` });
+    }
+    if (seasons.length > 1) {
+      tabs.push({ id: 'all', label: 'All seasons' });
+    }
+    return tabs;
+  }, [season, seasons.length]);
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (scopeTabs.length < 2) return;
+    const currentIndex = scopeTabs.findIndex((t) => t.id === scope);
+    let nextIndex = -1;
+    if (e.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % scopeTabs.length;
+    } else if (e.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + scopeTabs.length) % scopeTabs.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = scopeTabs.length - 1;
+    }
+    if (nextIndex === -1) return;
+    e.preventDefault();
+    const nextTab = scopeTabs[nextIndex];
+    setScope(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
 
   const targetQuery = useMemo(
     () =>
@@ -433,51 +555,32 @@ function SubtitlesManager({
           <div
             role="tablist"
             aria-label="Subtitle management scope"
-            className="mt-3 inline-flex items-center gap-0.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-0.5"
+            onKeyDown={handleTabKeyDown}
+            className="mt-3 inline-flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'episode'}
-              onClick={() => setScope('episode')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                scope === 'episode'
-                  ? 'bg-white/[0.12] text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              This episode
-            </button>
-            {season !== undefined && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scope === 'season'}
-                onClick={() => setScope('season')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  scope === 'season'
-                    ? 'bg-white/[0.12] text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Season {season}
-              </button>
-            )}
-            {seasons.length > 1 && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scope === 'all'}
-                onClick={() => setScope('all')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  scope === 'all'
-                    ? 'bg-white/[0.12] text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                All seasons
-              </button>
-            )}
+            {scopeTabs.map((tab) => {
+              const active = scope === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  id={`subtitles-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls="subtitles-scope-panel"
+                  tabIndex={active ? 0 : -1}
+                  onClick={() => setScope(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         )}
       </header>
@@ -493,18 +596,7 @@ function SubtitlesManager({
                     <span>{p.name}</span>
                   </span>
                 ) : (
-                  <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
-                    <span className="group relative inline-flex items-center">
-                      <AlertTriangle className="h-3 w-3 text-amber-400" />
-                      <span
-                        role="tooltip"
-                        className="pointer-events-none absolute left-0 top-full z-40 mt-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-[#111117] px-2.5 py-1 text-[11px] font-medium text-amber-200 opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100"
-                      >
-                        {formatProviderWarning(p)}
-                      </span>
-                    </span>
-                    <span>{p.name}</span>
-                  </span>
+                  <ProviderWarningBadge key={p.name} provider={p} />
                 )
               )
             ) : (
@@ -524,9 +616,17 @@ function SubtitlesManager({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+      <div
+        id="subtitles-scope-panel"
+        role={canBatchScope ? 'tabpanel' : undefined}
+        aria-labelledby={canBatchScope ? `subtitles-tab-${scope}` : undefined}
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 [scrollbar-gutter:stable]"
+      >
         {error && (
-          <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          >
             {error}
           </p>
         )}
@@ -623,7 +723,10 @@ function SubtitlesManager({
               </div>
 
               {searchError && (
-                <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                >
                   {searchError}
                 </p>
               )}
