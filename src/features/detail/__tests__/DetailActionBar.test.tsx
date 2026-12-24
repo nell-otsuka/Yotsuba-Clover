@@ -67,6 +67,34 @@ describe('DetailActionBar Pick Release label', () => {
     expect(html).not.toContain('Pick Release');
     expect(html).toContain('Add to Library');
     expect(html).toContain('bg-accent text-accent-fg');
+    expect(html).toContain('rounded-xl border ');
+    expect(html).toContain('border-transparent');
+  });
+
+  it('uses canonical ActionMenu for overflow actions on ready and saved titles', () => {
+    const readyHtml = renderBar({ format: 'tv', libraryStatus: 'ready', jellyfinId: 'jf-1' });
+    expect(readyHtml).toContain('aria-label="More actions"');
+    expect(readyHtml).toContain('aria-haspopup="menu"');
+    expect(readyHtml).toContain('h-9 w-9');
+
+    const savedHtml = renderToStaticMarkup(
+      <DetailActionBar
+        item={createItem({ libraryStatus: 'saved', inWatchlist: true, tmdbId: 42 })}
+        isMultiSeason={false}
+        hasPlayableMedia={false}
+        isAdmin={true}
+        hasExternalPlayers={false}
+        onWatchNow={noop}
+        onPlayMpv={noop}
+        onOpenReleases={noop}
+        onOpenArtwork={noop}
+        onDeleteTitle={noop}
+        onFetchSubtitles={noop}
+        onToggleInCatalog={noop}
+      />
+    );
+    expect(savedHtml).toContain('aria-label="More actions"');
+    expect(savedHtml).toContain('h-9 w-9');
   });
 
   it('hides Pick Release and promotes In Library on saved Upcoming titles', () => {

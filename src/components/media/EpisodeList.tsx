@@ -147,6 +147,8 @@ export function EpisodeList({
               <input
                 type="text"
                 autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 aria-label={filterLabel}
                 value={epQuery}
                 onChange={(e) => setEpQuery(e.target.value)}
@@ -231,6 +233,8 @@ export function EpisodeList({
                 <input
                   type="text"
                   autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
                   aria-label={filterLabel}
                   value={epQuery}
                   onChange={(e) => setEpQuery(e.target.value)}

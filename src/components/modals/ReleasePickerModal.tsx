@@ -7,6 +7,7 @@ import { Download, MediaItem, Release } from '../../types';
 import {
   formatGB,
   isEpisodeDownloading,
+  isReplacingRelease,
   isSameTitle,
   listSeasonDownloads,
 } from '../../utils/downloads';
@@ -78,11 +79,13 @@ function ReleasePicker({
   onClose,
   onPick,
 }: PickerProps & { request: ReleasePickerRequest }) {
-  const seasons = groupEpisodesBySeason(item.episodes);
+  const seasons = groupEpisodesBySeason(item.episodes).filter((s) => s.seasonNum > 0);
+  const validRequestedSeason =
+    requestedSeason !== undefined && requestedSeason > 0 ? requestedSeason : undefined;
   const [season, setSeason] = useState<number | null>(() =>
     isMovieFormat(item.format)
       ? null
-      : (requestedSeason ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1)
+      : (validRequestedSeason ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1)
   );
   const [chosenEpisode, setChosenEpisode] = useState<number | null>(null);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -97,11 +100,6 @@ function ReleasePicker({
 
   // A season that is still airing is picked one aired episode at a time
   const group = seasons.find((s) => s.seasonNum === season);
-  const isReplacingTarget =
-    season === null
-      ? item.libraryStatus === 'ready'
-      : Boolean(group && group.downloadedCount > 0);
-  const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season, group) : null;
   const aired = group ? listAiredEpisodes(group, localTodayIso()) : null;
   const episodes = aired && aired.length > 0 ? aired : null;
   const episode = episodes
@@ -109,6 +107,11 @@ function ReleasePicker({
       ? chosenEpisode
       : (pickStartEpisode(episodes, (n) => isEpisodeDownloading(running, n)) ?? null)
     : null;
+  const isReplacingTarget =
+    season === null
+      ? item.libraryStatus === 'ready'
+      : isReplacingRelease(item, season, episode !== null ? [episode] : null);
+  const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season, group) : null;
   const shown = episode === null ? releases : releases.filter((r) => holdsEpisode(r, episode));
   const hasWholeSeason = shown.some((r) => r.episodes === null);
   const effectiveContent = contentOverridden
@@ -118,6 +121,7 @@ function ReleasePicker({
       : 'all';
   const effectiveFilters = { ...filters, content: effectiveContent };
   const bestId = search.choiceIds.find((id) => shown.some((r) => r.id === id));
+  const bestRelease = shown.find((r) => r.id === bestId);
   // Sorting waits for the end of the search, so that no row moves under the pointer
   const rows = filterReleases(shown, effectiveFilters, isSearching);
   const pick = (release: Release) => onPick(item, season, release);
@@ -175,9 +179,10 @@ function ReleasePicker({
           />
         )}
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -203,12 +208,12 @@ function ReleasePicker({
 
         {!error && (isSearching || shown.length > 0) && (
           <RecommendedRelease
-            release={shown.find((r) => r.id === bestId)}
+            release={bestRelease}
             isSearching={isSearching}
             season={season}
             needsSubtitles={needsSubtitles}
             isDownloading={runningIds.includes(bestId ?? '')}
-            isReplacing={isReplacingTarget}
+            isReplacing={bestRelease ? isReplacingRelease(item, season, bestRelease.episodes) : false}
             note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
             onPick={pick}
           />
@@ -242,7 +247,7 @@ function ReleasePicker({
                   season={season}
                   needsSubtitles={needsSubtitles}
                   isDownloading={runningIds.includes(release.id)}
-                  isReplacing={isReplacingTarget}
+                  isReplacing={isReplacingRelease(item, season, release.episodes)}
                   onPick={pick}
                 />
               </li>

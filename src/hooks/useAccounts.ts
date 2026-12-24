@@ -6,12 +6,59 @@ import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
+export function mergeConfirmedProfileFields(
+  base: UserAccount,
+  serverUser: UserAccount,
+  patch: Partial<UserAccount>
+): UserAccount {
+  const next: UserAccount = { ...base };
+  const mutable = next as unknown as Record<string, unknown>;
+  const serverRecord = serverUser as unknown as Record<string, unknown>;
+  for (const key of Object.keys(patch)) {
+    if (key in serverRecord) {
+      mutable[key] = serverRecord[key];
+    }
+  }
+  return next;
+}
+
+export function composePendingProfile(
+  confirmed: UserAccount,
+  pendingPatches: Iterable<Partial<UserAccount>>
+): UserAccount {
+  let next = confirmed;
+  for (const patch of pendingPatches) {
+    next = { ...next, ...patch };
+  }
+  return next;
+}
+
+export function canApplyAvatarUpdate(
+  sessionSeq: number,
+  currentSessionSeq: number,
+  avatarSeq: number,
+  currentAvatarSeq: number,
+  userId: string,
+  currentUserId: string | null | undefined
+): boolean {
+  return (
+    sessionSeq === currentSessionSeq &&
+    avatarSeq === currentAvatarSeq &&
+    Boolean(currentUserId) &&
+    currentUserId === userId
+  );
+}
+
 export function useAccounts(notify: NotifyFn) {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [watchThresholds, setWatchThresholds] = useState<WatchThresholds>(DEFAULT_WATCH_THRESHOLDS);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
+  const sessionSeqRef = useRef(0);
   const profileSeqRef = useRef(0);
+  const avatarSeqRef = useRef(0);
+  const pendingProfilePatchesRef = useRef<Map<number, Partial<UserAccount>>>(new Map());
+  const profileQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastConfirmedUserRef = useRef<UserAccount | null>(null);
   const currentUserRef = useRef<UserAccount | null>(null);
   currentUserRef.current = currentUser;
@@ -50,11 +97,13 @@ export function useAccounts(notify: NotifyFn) {
   // Bootstrap real Jellyfin session on mount
   useEffect(() => {
     let active = true;
+    const initialSessionSeq = sessionSeqRef.current;
     (async () => {
       try {
         const { user, watchThresholds: thresholds } = await authApi.getMe();
-        if (!active) return;
+        if (!active || sessionSeqRef.current !== initialSessionSeq) return;
         lastConfirmedUserRef.current = user;
+        currentUserRef.current = user;
         setCurrentUser(user);
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
         if (canViewAdminPages(user?.role)) {
@@ -73,8 +122,12 @@ export function useAccounts(notify: NotifyFn) {
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
     const { user, watchThresholds: thresholds } = await authApi.login(username, password);
+    sessionSeqRef.current += 1;
     profileSeqRef.current += 1;
+    avatarSeqRef.current += 1;
+    pendingProfilePatchesRef.current.clear();
     lastConfirmedUserRef.current = user;
+    currentUserRef.current = user;
     setCurrentUser(user);
     setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
     if (canViewAdminPages(user.role)) {
@@ -91,52 +144,127 @@ export function useAccounts(notify: NotifyFn) {
     } catch {
       // ignore
     }
+    sessionSeqRef.current += 1;
     profileSeqRef.current += 1;
+    avatarSeqRef.current += 1;
+    pendingProfilePatchesRef.current.clear();
     lastConfirmedUserRef.current = null;
+    currentUserRef.current = null;
     setCurrentUser(null);
     setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
     setAccounts([]);
   };
 
+  const applyAccountSnapshot = (nextUser: UserAccount) => {
+    currentUserRef.current = nextUser;
+    setCurrentUser(nextUser);
+    if (canViewAdminPages(nextUser.role)) {
+      setAccounts((prev) => prev.map((a) => (a.id === nextUser.id ? nextUser : a)));
+    }
+  };
+
   const updateMyProfile = async (patch: Partial<UserAccount>) => {
     const activeUser = currentUserRef.current;
     if (!activeUser) return;
+    const sessionSeq = sessionSeqRef.current;
+    const userId = activeUser.id;
     const seq = ++profileSeqRef.current;
-    const rollbackUser = lastConfirmedUserRef.current ?? activeUser;
+    if (!lastConfirmedUserRef.current || lastConfirmedUserRef.current.id !== userId) {
+      lastConfirmedUserRef.current = activeUser;
+    }
+    pendingProfilePatchesRef.current.set(seq, patch);
     // Optimistic update for snappy sliders/accent clicks
-    setCurrentUser((prev) => (prev ? { ...prev, ...patch } : prev));
-    try {
-      const { user } = await authApi.updateMyProfile(patch);
-      if (seq !== profileSeqRef.current) return;
-      lastConfirmedUserRef.current = user;
-      setCurrentUser(user);
-      if (canViewAdminPages(user.role)) {
-        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
+    applyAccountSnapshot(
+      composePendingProfile(lastConfirmedUserRef.current, pendingProfilePatchesRef.current.values())
+    );
+
+    const run = async () => {
+      if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) {
+        pendingProfilePatchesRef.current.delete(seq);
+        return;
       }
-    } catch (err) {
-      if (seq === profileSeqRef.current) {
-        setCurrentUser(rollbackUser);
-        if (canViewAdminPages(rollbackUser.role)) {
-          setAccounts((prev) => prev.map((a) => (a.id === rollbackUser.id ? rollbackUser : a)));
+      try {
+        const { user } = await authApi.updateMyProfile(patch);
+        pendingProfilePatchesRef.current.delete(seq);
+        if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
+        const base =
+          lastConfirmedUserRef.current && lastConfirmedUserRef.current.id === userId
+            ? lastConfirmedUserRef.current
+            : currentUserRef.current ?? user;
+        const confirmed = mergeConfirmedProfileFields(base, user, patch);
+        lastConfirmedUserRef.current = confirmed;
+        applyAccountSnapshot(
+          composePendingProfile(confirmed, pendingProfilePatchesRef.current.values())
+        );
+      } catch (err) {
+        pendingProfilePatchesRef.current.delete(seq);
+        if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
+        const base =
+          lastConfirmedUserRef.current && lastConfirmedUserRef.current.id === userId
+            ? lastConfirmedUserRef.current
+            : currentUserRef.current;
+        if (base) {
+          applyAccountSnapshot(
+            composePendingProfile(base, pendingProfilePatchesRef.current.values())
+          );
         }
+        notify(
+          'Failed to save preference',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
       }
-      notify(
-        'Failed to save preference',
-        err instanceof Error ? err.message : 'Server error',
-        'warning'
-      );
+    };
+
+    const nextQueued = profileQueueRef.current.then(run, run);
+    profileQueueRef.current = nextQueued;
+    await nextQueued;
+  };
+
+  const applyAvatarResult = (
+    userId: string,
+    sessionSeq: number,
+    avatarSeq: number,
+    avatarUrl: string | undefined
+  ) => {
+    if (
+      !canApplyAvatarUpdate(
+        sessionSeq,
+        sessionSeqRef.current,
+        avatarSeq,
+        avatarSeqRef.current,
+        userId,
+        currentUserRef.current?.id
+      )
+    ) {
+      return;
+    }
+    if (lastConfirmedUserRef.current?.id === userId) {
+      lastConfirmedUserRef.current = { ...lastConfirmedUserRef.current, avatarUrl };
+    }
+    setCurrentUser((prev) => {
+      if (!prev || prev.id !== userId) return prev;
+      const next = { ...prev, avatarUrl };
+      currentUserRef.current = next;
+      return next;
+    });
+    if (canViewAdminPages(currentUserRef.current?.role)) {
+      setAccounts((prev) => prev.map((a) => (a.id === userId ? { ...a, avatarUrl } : a)));
     }
   };
 
   const uploadAvatar = async (dataUrl: string) => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    const sessionSeq = sessionSeqRef.current;
+    const userId = activeUser.id;
+    const avatarSeq = ++avatarSeqRef.current;
+    profileSeqRef.current += 1;
     try {
       const { user } = await authApi.uploadMyAvatar(dataUrl);
-      lastConfirmedUserRef.current = user;
-      setCurrentUser(user);
-      if (canViewAdminPages(user.role)) {
-        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
-      }
+      applyAvatarResult(userId, sessionSeq, avatarSeq, user.avatarUrl);
     } catch (err) {
+      if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
         'Avatar Upload Failed',
         err instanceof Error ? err.message : 'Check image format',
@@ -146,14 +274,17 @@ export function useAccounts(notify: NotifyFn) {
   };
 
   const removeAvatar = async () => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    const sessionSeq = sessionSeqRef.current;
+    const userId = activeUser.id;
+    const avatarSeq = ++avatarSeqRef.current;
+    profileSeqRef.current += 1;
     try {
       const { user } = await authApi.deleteMyAvatar();
-      lastConfirmedUserRef.current = user;
-      setCurrentUser(user);
-      if (canViewAdminPages(user.role)) {
-        setAccounts((prev) => prev.map((a) => (a.id === user.id ? user : a)));
-      }
+      applyAvatarResult(userId, sessionSeq, avatarSeq, user.avatarUrl);
     } catch (err) {
+      if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
         'Failed to remove avatar',
         err instanceof Error ? err.message : 'Server error',

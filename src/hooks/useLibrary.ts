@@ -52,6 +52,79 @@ export function mergeRefreshedItem(
   };
 }
 
+const CUSTOM_ARTWORK_PATH = '/api/library/custom-artwork/';
+
+export function buildDeletedTitlePatch(
+  item: MediaItem,
+  response: { poster?: string; backdrop?: string; artworkBytes?: number }
+): Partial<MediaItem> {
+  return {
+    poster: response.poster || item.poster,
+    backdrop: response.backdrop || item.backdrop,
+    jellyfinId: undefined,
+    resumeMinutes: undefined,
+    resumeSeason: undefined,
+    resumeEpisode: undefined,
+    lastPlayedAt: undefined,
+    libraryStatus: 'saved',
+    inWatchlist: true,
+    sizeGB: 0,
+    artworkBytes: response.artworkBytes ?? item.artworkBytes,
+    episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
+  };
+}
+
+export function buildRemovedCatalogPatch(item: MediaItem): {
+  patch: Partial<MediaItem>;
+  clearedArtwork: boolean;
+} {
+  const clearPoster = (item.poster || '').includes(CUSTOM_ARTWORK_PATH);
+  const clearBackdrop = (item.backdrop || '').includes(CUSTOM_ARTWORK_PATH);
+  return {
+    patch: {
+      inWatchlist: false,
+      libraryStatus: 'discover',
+      artworkBytes: 0,
+      ...(clearPoster ? { poster: '' } : {}),
+      ...(clearBackdrop ? { backdrop: '' } : {}),
+    },
+    clearedArtwork: clearPoster || clearBackdrop,
+  };
+}
+
+export function createSessionRequestTracker() {
+  let sessionSeq = 0;
+  let requestSeq = 0;
+  return {
+    getSession() {
+      return sessionSeq;
+    },
+    bumpSession() {
+      sessionSeq += 1;
+      requestSeq += 1;
+    },
+    start() {
+      const s = sessionSeq;
+      const r = ++requestSeq;
+      return () => s === sessionSeq && r === requestSeq;
+    },
+  };
+}
+
+export function createPerTitleSeqTracker() {
+  const seqByTitle = new Map<string, number>();
+  return {
+    start(id: string) {
+      const seq = (seqByTitle.get(id) ?? 0) + 1;
+      seqByTitle.set(id, seq);
+      return () => seqByTitle.get(id) === seq;
+    },
+    clear() {
+      seqByTitle.clear();
+    },
+  };
+}
+
 export function useLibrary({
   notify,
   onRefreshSystem,
@@ -59,6 +132,7 @@ export function useLibrary({
   watchThresholds = DEFAULT_WATCH_THRESHOLDS,
   onItemMutated,
 }: UseLibraryOptions) {
+  const userId = currentUser?.id ?? null;
   const isAdmin = currentUser?.role === 'admin';
   const [items, setItems] = useState<MediaItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
@@ -72,6 +146,9 @@ export function useLibrary({
   itemsRef.current = items;
   const watchGuardRef = useRef(new WatchSaveGuard());
   const detailSeqRef = useRef<Map<string, number>>(new Map());
+  const saveProgressSeqRef = useRef(createPerTitleSeqTracker());
+  const libraryReqRef = useRef(createSessionRequestTracker());
+  const scheduleReqRef = useRef(createSessionRequestTracker());
   const sessionSeqRef = useRef(0);
   const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
@@ -98,12 +175,13 @@ export function useLibrary({
   }, [clearPendingTimers]);
 
   useEffect(() => {
-    if (!currentUser) {
-      sessionSeqRef.current += 1;
-      detailSeqRef.current.clear();
-      clearPendingTimers();
-    }
-  }, [currentUser, clearPendingTimers]);
+    sessionSeqRef.current += 1;
+    libraryReqRef.current.bumpSession();
+    scheduleReqRef.current.bumpSession();
+    detailSeqRef.current.clear();
+    saveProgressSeqRef.current.clear();
+    clearPendingTimers();
+  }, [userId, clearPendingTimers]);
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
     const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
@@ -121,16 +199,20 @@ export function useLibrary({
   }, []);
 
   const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
-    if (!currentUser) {
+    if (!userId) {
       setItems([]);
       setSchedule([]);
       setLibraryLoaded(false);
       return null;
     }
+    const isCurrent = libraryReqRef.current.start();
     const guard = watchGuardRef.current;
     const reloadStart = guard.reloadStarted();
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
+      if (!isCurrent()) {
+        return null;
+      }
       // Preserve lazy-hydrated episodes/cast and guarded watch state across background refreshes
       setItems((prev) => {
         if (prev.length === 0) return liveItems;
@@ -143,6 +225,9 @@ export function useLibrary({
       });
       return liveItems;
     } catch (err) {
+      if (!isCurrent()) {
+        return null;
+      }
       notify(
         'Could not load library',
         err instanceof Error ? err.message : 'Could not reach the server',
@@ -150,19 +235,28 @@ export function useLibrary({
       );
       return null;
     } finally {
-      setLibraryLoaded(true);
+      if (isCurrent()) {
+        setLibraryLoaded(true);
+      }
     }
-  }, [currentUser, notify]);
+  }, [userId, notify]);
 
   const refreshSchedule = useCallback(async () => {
-    if (!currentUser) return;
+    if (!userId) {
+      setSchedule([]);
+      return;
+    }
+    const isCurrent = scheduleReqRef.current.start();
     try {
       const { events } = await scheduleApi.getCalendar(21);
+      if (!isCurrent()) {
+        return;
+      }
       setSchedule(events);
     } catch {
       // Non-fatal
     }
-  }, [currentUser]);
+  }, [userId]);
 
   useEffect(() => {
     void refreshLibrary();
@@ -312,16 +406,8 @@ export function useLibrary({
     if (!isAdmin) return;
     void downloadsApi
       .deleteFiles(item)
-      .then(({ poster = '', backdrop = '', artworkBytes }) => {
-        patchItem(item, {
-          poster,
-          backdrop,
-          libraryStatus: 'saved',
-          inWatchlist: true,
-          sizeGB: 0,
-          artworkBytes: artworkBytes ?? item.artworkBytes,
-          episodes: item.episodes?.map((ep) => ({ ...ep, downloaded: false })),
-        });
+      .then((response) => {
+        patchItem(item, buildDeletedTitlePatch(item, response));
         notify('Files Deleted', `${item.title} stays in your library`, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => {
@@ -368,10 +454,14 @@ export function useLibrary({
         setItems((prev) =>
           prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved'))
         );
+        const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);
         onItemMutatedRef.current?.(
           { id: item.id, tmdbId: item.tmdbId, mediaType },
-          { inWatchlist: false, libraryStatus: 'discover' }
+          patch
         );
+        if (clearedArtwork) {
+          void loadItemDetail({ ...item, ...patch });
+        }
       }
       notify(
         nextInCatalog ? 'Added to Library' : 'Removed from Library',
@@ -405,11 +495,13 @@ export function useLibrary({
         await playbackApi.reportProgress(report);
         return;
       }
+      const sessionSeq = sessionSeqRef.current;
+      const isLatestSave = saveProgressSeqRef.current.start(item.id);
       const guard = watchGuardRef.current;
       guard.saveStarted(item.id);
       try {
         const { saved } = await playbackApi.reportProgress(report);
-        if (saved) {
+        if (saved && sessionSeqRef.current === sessionSeq && isLatestSave()) {
           const current = itemsRef.current.find((m) => m.id === saved.id) || item;
           patchItem(current, applySavedWatchState(current, saved));
         }
