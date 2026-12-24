@@ -79,7 +79,7 @@ export class ArrClient {
     const sonarrIdx = keys.sonarr
       ? queries.push(
           arrRequest<SonarrCalendarEntry[]>(
-            `${this.urls.sonarr}/api/v3/calendar?start=${start}&end=${end}&includeSeries=true`,
+            `${this.urls.sonarr}/api/v3/calendar?start=${start}&end=${end}&includeSeries=true&unmonitored=true`,
             keys.sonarr,
             { service: 'Sonarr', timeoutMs: CALENDAR_TIMEOUT_MS }
           )
@@ -120,6 +120,8 @@ export class ArrClient {
     for (const ep of sonarrCal) {
       const tmdbId = ep.series?.tmdbId;
       if (!tmdbId || tmdbId <= 0 || !ep.airDateUtc) continue;
+      // Specials nobody asked for are only noise
+      if (!ep.monitored && ep.seasonNumber === 0) continue;
       const poster = ep.series?.images?.find((i) => i.coverType === 'poster')?.remoteUrl || '';
       const isAnime = (ep.series?.path || '').toLowerCase().includes('anime');
       events.push({

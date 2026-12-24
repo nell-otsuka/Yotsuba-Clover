@@ -82,6 +82,7 @@ const items = T.map(([title, category, format], i) => {
     addedAt: iso(-i),
     ratingVotes: 739,
     installedEpisodes: movie ? undefined : 24,
+    newSeason: i === 0 || i === 22 ? 3 : undefined,
     rating: +(8.9 - (i % 8) * 0.3).toFixed(1),
     poster: `/art/${i}/p`,
     backdrop: `/art/${i}/b`,

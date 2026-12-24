@@ -36,7 +36,7 @@ import {
   CatalogStore,
   tmdbMediaKey,
 } from '../store/catalogStore.js';
-import { TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
+import { findNewSeason, TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -505,7 +505,7 @@ function withFacts<T extends { runtimeMin: number; year: string }>(
   facts: TitleFacts | undefined
 ): T & Partial<TitleFacts> {
   if (!facts) return item;
-  const { refreshedAt: _, ...known } = facts;
+  const { refreshedAt: _, latestSeason: __, ...known } = facts;
   const shown = Object.fromEntries(Object.entries(known).filter(([, value]) => value !== undefined));
   return {
     ...item,
@@ -714,6 +714,7 @@ export function createLibraryRoutes({
 
       const installedItems = [];
       const installedTmdbKeys = new Set<string>();
+      const seasonsByItem = new Map<string, Set<number>>();
 
       for (const view of views) {
         const mapped = classifyView(view);
@@ -737,7 +738,11 @@ export function createLibraryRoutes({
             episodesBySeries,
             watchThresholds
           );
-          if (jfItem.Type === 'Series') item.sizeGB = toGB(sumBytes(episodesBySeries.get(jfItem.Id) || []));
+          if (jfItem.Type === 'Series') {
+            const own = episodesBySeries.get(jfItem.Id) || [];
+            item.sizeGB = toGB(sumBytes(own));
+            seasonsByItem.set(item.id, new Set(own.map((ep) => ep.ParentIndexNumber ?? 1)));
+          }
           if (addedDates && item.tmdbId > 0) {
             const mediaType: AddedDateMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
             const preservedEntry = addedDates.getEntry(mediaType, item.tmdbId);
@@ -806,7 +811,13 @@ export function createLibraryRoutes({
       await facts?.refresh(listed.map(refOf), FACTS_WAIT_MS);
 
       res.json({
-        items: listed.map((item) => withFacts(item, facts?.get(refOf(item)))),
+        items: listed.map((item) => {
+          const known = facts?.get(refOf(item));
+          return {
+            ...withFacts(item, known),
+            newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
+          };
+        }),
       });
     } catch (err) {
       sendJellyfinError(req, res, err, 'Could not load library');
