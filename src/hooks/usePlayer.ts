@@ -1,4 +1,6 @@
 import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { lockLandscape, onPhoneTurned } from '../utils/phoneOrientation';
+import { isTouchDevice } from './useTouchDevice';
 import { MediaItem, UserAccount } from '../types';
 import {
   clampVolume,
@@ -165,11 +167,35 @@ export function usePlayer({
       return;
     }
     if (!document.fullscreenElement) {
-      playerRef.current?.requestFullscreen?.().catch(() => {});
+      const player = playerRef.current;
+      if (player?.requestFullscreen) {
+        player
+          .requestFullscreen()
+          .then(() => (isTouchDevice() ? lockLandscape() : undefined))
+          .catch(() => {});
+      } else {
+        // iPhones only show the video itself in fullscreen
+        player
+          ?.querySelector<HTMLVideoElement & { webkitEnterFullscreen?: () => void }>('video')
+          ?.webkitEnterFullscreen?.();
+      }
     } else {
       document.exitFullscreen?.().catch(() => {});
     }
   }, [playerRef]);
+
+  // Turning a phone on its side opens fullscreen, turning it back leaves
+  useEffect(
+    () =>
+      onPhoneTurned((landscape) => {
+        if (!landscape && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (landscape && !document.fullscreenElement && isPlayingRef.current) {
+          playerRef.current?.requestFullscreen?.().catch(() => {});
+        }
+      }),
+    [playerRef]
+  );
 
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
@@ -371,6 +397,11 @@ export function usePlayer({
     onUpdateProfileRef.current?.({ autoNext: !prefValuesRef.current.autoNext });
   }, []);
 
+  /** Double speed while held, not in a watch party where the room sets the speed. */
+  const setBoosted = useCallback((boosted: boolean) => {
+    setIsBoosted(boosted && !speedLockedRef.current);
+  }, []);
+
   return {
     isPlaying,
     setIsPlaying,
@@ -384,6 +415,7 @@ export function usePlayer({
     setSpeedIdx: setSpeedIdxSafe,
     playbackRate,
     isBoosted,
+    setBoosted,
     theaterMode,
     setTheaterMode,
     isFullscreen,
