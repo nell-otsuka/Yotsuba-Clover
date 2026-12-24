@@ -19,6 +19,54 @@ interface SubtitlesRoutesDeps {
   jellyfin: JellyfinClient;
   subtitleVisibility: SubtitleVisibilityStore;
   requireAdmin: RequestHandler;
+  pollIntervalMs?: number;
+  downloadWaitMs?: number;
+  deleteWaitMs?: number;
+}
+
+const DEFAULT_POLL_INTERVAL_MS = 500;
+const DEFAULT_DOWNLOAD_WAIT_MS = 12_000;
+const DEFAULT_DELETE_WAIT_MS = 8_000;
+
+function externalSubtitleKeys(item: JellyfinItemDto | null | undefined): Set<string> {
+  const keys = new Set<string>();
+  const streams = item?.MediaSources?.[0]?.MediaStreams || [];
+  for (const s of streams) {
+    if (s.Type === 'Subtitle' && s.IsExternal) {
+      keys.add(subtitleTrackKey(s));
+    }
+  }
+  return keys;
+}
+
+async function waitForSubtitleTrackChange(
+  jellyfin: JellyfinClient,
+  userId: string,
+  token: string,
+  itemId: string,
+  matches: (externalKeys: Set<string>) => boolean,
+  opts: { pollIntervalMs: number; maxWaitMs: number }
+): Promise<boolean> {
+  const startedAt = Date.now();
+  const reRefreshAt = startedAt + Math.floor(opts.maxWaitMs / 2);
+  let refreshedAgain = false;
+
+  while (Date.now() - startedAt < opts.maxWaitMs) {
+    try {
+      const current = await jellyfin.getItem(userId, token, itemId);
+      if (matches(externalSubtitleKeys(current))) return true;
+    } catch {
+      // Keep polling briefly while Jellyfin refreshes the item
+    }
+    if (!refreshedAgain && Date.now() >= reRefreshAt) {
+      refreshedAgain = true;
+      await jellyfin.refreshItem(token, itemId);
+    }
+    const remaining = opts.maxWaitMs - (Date.now() - startedAt);
+    if (remaining <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(opts.pollIntervalMs, remaining)));
+  }
+  return false;
 }
 
 type MediaFormat = 'anime-series' | 'anime-movie' | 'movie' | 'tv';
@@ -211,6 +259,9 @@ export function createSubtitlesRoutes({
   jellyfin,
   subtitleVisibility,
   requireAdmin,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  downloadWaitMs = DEFAULT_DOWNLOAD_WAIT_MS,
+  deleteWaitMs = DEFAULT_DELETE_WAIT_MS,
 }: SubtitlesRoutesDeps): Router {
   const router = Router();
 
@@ -332,14 +383,32 @@ export function createSubtitlesRoutes({
         res.status(404).json({ error: 'This title is not indexed in Sonarr or Radarr yet' });
         return;
       }
+      const itemId = typeof body.jellyfinItemId === 'string' ? body.jellyfinItemId.trim() : '';
+      const beforeKeys = itemId
+        ? await jellyfin
+            .getItem(session.userId, session.jellyfinToken, itemId)
+            .then(externalSubtitleKeys)
+            .catch(() => null)
+        : null;
       await bazarr.downloadManualSubtitle(arrTarget.source, arrTarget.arrId, episode, {
         provider: body.provider.trim(),
         subtitle: body.subtitle.trim(),
         hi: Boolean(body.hi),
         forced: Boolean(body.forced),
       });
-      if (body.jellyfinItemId) {
-        await jellyfin.refreshItem(session.jellyfinToken, body.jellyfinItemId);
+      if (itemId) {
+        await jellyfin.refreshItem(session.jellyfinToken, itemId);
+        if (beforeKeys !== null) {
+          await waitForSubtitleTrackChange(
+            jellyfin,
+            session.userId,
+            session.jellyfinToken,
+            itemId,
+            (keys) =>
+              keys.size > beforeKeys.size || Array.from(keys).some((key) => !beforeKeys.has(key)),
+            { pollIntervalMs, maxWaitMs: downloadWaitMs }
+          );
+        }
       }
       res.json({ ok: true });
     } catch (err) {
@@ -396,6 +465,17 @@ export function createSubtitlesRoutes({
           subtitleVisibility.setHidden(itemId, `ext:${fileBase}`, false);
         }
         await jellyfin.refreshItem(session.jellyfinToken, itemId);
+        if (fileBase) {
+          const targetKey = `ext:${fileBase}`;
+          await waitForSubtitleTrackChange(
+            jellyfin,
+            session.userId,
+            session.jellyfinToken,
+            itemId,
+            (keys) => !keys.has(targetKey),
+            { pollIntervalMs, maxWaitMs: deleteWaitMs }
+          );
+        }
       }
       res.json({ ok: true });
     } catch (err) {
