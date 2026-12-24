@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createPlaybackRoutes, pickFirstPlayableEpisode } from '../routes/playbackRoutes.js';
 import { JellyfinClient, JellyfinItemDto, WatchThresholds } from '../services/jellyfinClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -24,6 +25,8 @@ describe('saving the playback position', () => {
   let seriesEpisodes: JellyfinItemDto[];
   let thresholds: WatchThresholds;
   let fetchedItemIds: string[];
+  let thresholdTokens: string[];
+  let keyLoaderMock: { getKeys: () => { jellyfin: string }; ensureKeys: () => Promise<{ jellyfin: string }> } | undefined;
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-progress-'));
@@ -32,6 +35,8 @@ describe('saving the playback position', () => {
     jellyfinStatus = 204;
     seriesEpisodes = [];
     fetchedItemIds = [];
+    thresholdTokens = [];
+    keyLoaderMock = undefined;
     thresholds = {
       minResumePct: 5,
       maxResumePct: 90,
@@ -60,8 +65,16 @@ describe('saving the playback position', () => {
         return seriesEpisodes.find((e) => e.Id === itemId) ?? saved;
       },
       getSeriesEpisodes: async () => seriesEpisodes,
-      getPlaybackThresholds: async () => thresholds,
+      getPlaybackThresholds: async (token: string) => {
+        thresholdTokens.push(token);
+        return thresholds;
+      },
     } as unknown as JellyfinClient;
+
+    const proxyKeyLoader = {
+      getKeys: () => keyLoaderMock?.getKeys() ?? { jellyfin: '' },
+      ensureKeys: () => keyLoaderMock?.ensureKeys() ?? Promise.resolve({ jellyfin: '' }),
+    } as unknown as ServiceKeyLoader;
 
     const app = express();
     app.use(cookieParser());
@@ -71,6 +84,7 @@ describe('saving the playback position', () => {
       createPlaybackRoutes({
         jellyfin,
         sessions,
+        keyLoader: proxyKeyLoader,
         requireAuth: createAuthMiddleware(sessions, profiles).requireAuth,
       }),
     );
@@ -162,6 +176,82 @@ describe('saving the playback position', () => {
     const info = (await res.json()) as { itemId: string; title: string };
     expect(info.itemId).toBe('s1-e2');
     expect(fetchedItemIds).toEqual(['series-1', 's1-e2']);
+  });
+
+  it('uses keyLoader jellyfin key for watch threshold lookup and ensures keys on cold cache', async () => {
+    keyLoaderMock = {
+      getKeys: () => ({ jellyfin: 'cached-jf-key' }),
+      ensureKeys: async () => ({ jellyfin: 'ensured-jf-key' }),
+    };
+    const res1 = await save({ itemId: 'movie', positionSec: 1800, stopped: true });
+    expect(res1.status).toBe(200);
+    expect(thresholdTokens).toEqual(['cached-jf-key']);
+
+    let ensured = false;
+    keyLoaderMock = {
+      getKeys: () => ({ jellyfin: '' }),
+      ensureKeys: async () => {
+        ensured = true;
+        return { jellyfin: 'ensured-jf-key' };
+      },
+    };
+    const res2 = await save({ itemId: 'movie', positionSec: 1800, stopped: true });
+    expect(res2.status).toBe(200);
+    expect(ensured).toBe(true);
+    expect(thresholdTokens).toEqual(['cached-jf-key', 'ensured-jf-key']);
+  });
+
+  it('falls back to session token when keyLoader is absent or returns empty key', async () => {
+    keyLoaderMock = {
+      getKeys: () => ({ jellyfin: '' }),
+      ensureKeys: async () => ({ jellyfin: '' }),
+    };
+    const res1 = await save({ itemId: 'movie', positionSec: 1800, stopped: true });
+    expect(res1.status).toBe(200);
+    expect(thresholdTokens).toEqual(['t']);
+
+    const sessions2 = new SessionStore(dir);
+    const profiles2 = new UserProfileStore(dir, { syncplayServer: '' });
+    const cookie2 = `${SESSION_COOKIE}=${
+      sessions2.create({ userId: 'u', username: 'u', isAdmin: false, jellyfinToken: 'session-tok' })
+        .sessionId
+    }`;
+    const tokens2: string[] = [];
+    const upstream2 = http.createServer((_req, res) => {
+      res.writeHead(204).end();
+    });
+    await new Promise<void>((resolve) => upstream2.listen(0, '127.0.0.1', resolve));
+    const upstreamUrl2 = `http://127.0.0.1:${(upstream2.address() as AddressInfo).port}`;
+    const appNoKeyLoader = express();
+    appNoKeyLoader.use(cookieParser());
+    appNoKeyLoader.use(express.json());
+    appNoKeyLoader.use(
+      '/api/playback',
+      createPlaybackRoutes({
+        jellyfin: {
+          getBaseUrl: () => upstreamUrl2,
+          authHeader: () => 'MediaBrowser Token="session-tok"',
+          getItem: async () => saved,
+          getPlaybackThresholds: async (tok: string) => {
+            tokens2.push(tok);
+            return thresholds;
+          },
+        } as unknown as JellyfinClient,
+        sessions: sessions2,
+        requireAuth: createAuthMiddleware(sessions2, profiles2).requireAuth,
+      })
+    );
+    const srv2 = http.createServer(appNoKeyLoader);
+    await new Promise<void>((resolve) => srv2.listen(0, '127.0.0.1', resolve));
+    servers.push(upstream2, srv2);
+    const base2 = `http://127.0.0.1:${(srv2.address() as AddressInfo).port}`;
+    const res2 = await fetch(`${base2}/api/playback/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ itemId: 'movie', positionSec: 1800, stopped: true }),
+    });
+    expect(res2.status).toBe(200);
+    expect(tokens2).toEqual(['session-tok']);
   });
 });
 

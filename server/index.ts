@@ -182,7 +182,10 @@ export function createApp(config: ServerConfig) {
       requireAdmin,
     })
   );
-  app.use('/api/playback', createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, requireAuth }));
+  app.use(
+    '/api/playback',
+    createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, keyLoader, requireAuth })
+  );
   app.use(
     '/api/subtitles',
     createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, requireAdmin })
