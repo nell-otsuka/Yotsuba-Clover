@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { QbitClient } from '../services/qbitClient.js';
-import { SeerrClient } from '../services/seerrClient.js';
+import { SeerrClient, SeerrError } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
@@ -396,5 +396,37 @@ describe('SystemService', () => {
     );
 
     expect(service.getDiskSpace()).toEqual({ freeSpaceGB: 0, totalSpaceGB: 0 });
+  });
+
+  it('reports Seerr warning / Auth Error when hasSonarrSeasons rejects with 401 or 403', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+
+    for (const authStatus of [401, 403]) {
+      const service = new SystemService(
+        DEFAULT_OPTS,
+        { ping: async () => true, getBaseUrl: () => 'http://jf' } as unknown as JellyfinClient,
+        {
+          ping: async () => ({ ok: true, version: '2.1.0' }),
+          hasSonarrSeasons: async () => {
+            throw new SeerrError(`Seerr error (${authStatus})`, authStatus);
+          },
+        } as unknown as SeerrClient,
+        { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
+        { ensureKeys: async () => DEFAULT_KEYS } as unknown as ServiceKeyLoader,
+        {
+          getStatus: async () => ({ status: 'healthy', label: 'JP', detail: 'JP', canSwitch: false }),
+        } as unknown as VpnService
+      );
+
+      const status = await service.getStatus();
+      expect(status.allHealthy).toBe(false);
+      expect(status.seasonsMatch).toBe(false);
+      expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
+        status: 'warning',
+        detail: 'API key rejected (check configuration)',
+        metricLabel: 'Status',
+        metric: 'Auth Error',
+      });
+    }
   });
 });

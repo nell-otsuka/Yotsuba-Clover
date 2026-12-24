@@ -96,9 +96,7 @@ export class ServiceKeyLoader {
       );
       return stdout;
     } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const timedOut = code === 'ETIMEDOUT' || Boolean((err as { killed?: boolean }).killed);
-      if (timedOut || isDockerUnreachable(err)) this.dockerReachable = false;
+      if (isDockerUnreachable(err)) this.dockerReachable = false;
       return '';
     }
   }
@@ -148,6 +146,7 @@ export class ServiceKeyLoader {
 
   private async refreshWithDocker(base: ServiceApiKeys): Promise<ServiceApiKeys> {
     this.dockerReachable = true;
+    const prev = this.cache;
     const next: ServiceApiKeys = { ...base };
 
     if (!next.seerr || !next.jellyfin) {
@@ -175,6 +174,12 @@ export class ServiceKeyLoader {
       next.bazarr = extractYamlApiKey(
         await this.readDocker('bazarr', '/config/config/config.yaml')
       );
+    }
+
+    if (prev) {
+      for (const k of Object.keys(next) as (keyof ServiceApiKeys)[]) {
+        if (!next[k] && prev[k]) next[k] = prev[k];
+      }
     }
 
     this.cache = next;
