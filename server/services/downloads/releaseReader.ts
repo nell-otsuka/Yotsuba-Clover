@@ -122,7 +122,7 @@ function readMovie(fullName: string, parsed: ParsedRelease, info: TitleInfo): Co
   const remainder = stripKnownTitles(name, info.names);
   if (/\bS\d{1,2}(?:E\d+)?\b/i.test(remainder) || NOT_A_VIDEO.test(remainder)) return null;
 
-  const years = [...name.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
+  const years = [...remainder.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
   if (years.length > 0 && !years.includes(info.year)) return null;
   return { seasons: [], episodes: null, confirmed: years.length > 0 };
 }
@@ -142,7 +142,15 @@ function readEpisodes(name: string, parsed: ParsedRelease, info: TitleInfo): Con
   if (NOT_A_VIDEO.test(remainder) && !/\+/.test(remainder)) return null;
 
   const named = [...new Set(titles.flatMap((t) => (t.season ? [t.season] : [])))].sort((a, b) => a - b);
-  const range = readSeasonRange(name);
+  const realSeasons = new Set(info.episodes.filter((e) => e.seasonNumber > 0).map((e) => e.seasonNumber));
+  const rawRange = readSeasonRange(name);
+  const maxSeason = realSeasons.size > 0 ? Math.max(...realSeasons) : Infinity;
+  const range =
+    realSeasons.size === 0
+      ? rawRange
+      : rawRange.every((s) => s <= maxSeason)
+        ? rawRange.filter((s) => realSeasons.has(s))
+        : [];
   if (range.length > 1) return { seasons: range, episodes: null, confirmed: true };
   if (named.length > 1) return { seasons: named, episodes: null, confirmed: true };
 
@@ -173,8 +181,11 @@ function readEpisodes(name: string, parsed: ParsedRelease, info: TitleInfo): Con
   const absolute = isWholeFirstSeason ? readAbsoluteRange(name, info.episodes) : null;
   if (absolute) return contentsOf(absolute, info.episodes, true);
   if (matched.length > 0) {
-    // "S01.(1-5)" is a part of the season, but Sonarr answers with all of it
-    const range = isWholeFirstSeason ? readEpisodeRange(name) : null;
+    // "S01.(1-5)" or "S02 (01-12)" is a part of the season, but Sonarr answers with all of it
+    const isFullSeasonTag =
+      isWholeFirstSeason ||
+      (Boolean(parsed.parsedEpisodeInfo?.fullSeason) && /\bS\d{1,2}\b(?!\s*E\d)/i.test(name));
+    const range = isFullSeasonTag ? readEpisodeRange(name) : null;
     const inRange = matched.filter(
       (e) => !range || (e.episodeNumber >= range[0] && e.episodeNumber <= range[1])
     );

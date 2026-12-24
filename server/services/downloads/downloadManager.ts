@@ -79,6 +79,7 @@ export class DownloadManager {
   private readonly live = new Map<string, LivePart>();
   private readonly opening = new KeyedQueue();
   private readonly importing = new KeyedQueue();
+  private readonly cancellingIds = new Set<string>();
   private torrents: QbitTorrentDto[] = [];
   private watching = false;
   private activeInspections = 0;
@@ -86,7 +87,9 @@ export class DownloadManager {
   /** False while qBittorrent does not answer and the numbers are old. */
   isTorrentClientAnswering = true;
 
-  constructor(private readonly deps: DownloadManagerDeps) {}
+  constructor(private readonly deps: DownloadManagerDeps) {
+    this.deps.remover.setActiveDownloadChecker?.((target) => this.hasOtherDownloads(target));
+  }
 
   /** Continues what was running before a restart. */
   resume(): void {
@@ -185,6 +188,17 @@ export class DownloadManager {
     );
   }
 
+  /** Whether another active, checking, or failed download record references the same title. */
+  hasOtherDownloads(target: Pick<DownloadTarget, 'tmdbId' | 'format'>, excludeId?: string): boolean {
+    return this.list().some(
+      (r) =>
+        r.id !== excludeId &&
+        !this.cancellingIds.has(r.id) &&
+        isSameTitle(r.target, target) &&
+        (RUNNING_STEPS.includes(r.step) || r.step === 'failed')
+    );
+  }
+
   /** Downloads the release the admin picked in Pick Release. Other episodes of the season keep going. */
   async start(
     target: DownloadTarget,
@@ -225,7 +239,12 @@ export class DownloadManager {
     if (record.step === 'importing') throw new Error('It is being added to the library right now');
     const isDownloaded =
       record.parts.length > 0 &&
-      record.parts.every((p) => p.imported || this.live.get(p.hash)?.torrent.progress === 1);
+      record.parts.every(
+        (p) =>
+          p.imported ||
+          (this.live.get(p.hash)?.torrent.progress ??
+            this.torrents.find((t) => t.hash.toLowerCase() === p.hash.toLowerCase())?.progress) === 1
+      );
     if (record.step === 'failed' && isDownloaded) {
       // Only the last step went wrong, so there is nothing to download again
       this.setStep(record, 'downloading');
@@ -250,11 +269,16 @@ export class DownloadManager {
       .filter((hash) => this.filesOfOthers(hash, record).size === 0);
     await this.dropTorrents(record);
     if (isRunning && parts.length > 0) {
-      await this.deps.remover.cancel(record.target, {
-        seasons: record.season === null ? [] : [record.season],
-        torrentHashes,
-        libraryFileIds,
-      });
+      this.cancellingIds.add(record.id);
+      try {
+        await this.deps.remover.cancel(record.target, {
+          seasons: record.season === null ? [] : [record.season],
+          torrentHashes,
+          libraryFileIds,
+        });
+      } finally {
+        this.cancellingIds.delete(record.id);
+      }
     }
     this.drop(record);
   }
@@ -276,6 +300,7 @@ export class DownloadManager {
     for (const record of this.list()) {
       if (!isSameTitle(record.target, target)) continue;
       if (season !== undefined && !this.isSameSeason(record, target, season, episodes)) continue;
+      if (record.step === 'importing') await this.tasks.get(record.id)?.done;
       await this.dropTorrents(record);
       this.drop(record);
     }
@@ -378,7 +403,9 @@ export class DownloadManager {
     );
     const taken = await this.take(record, release, info, wanted, signal, fallbackResult);
     if ('refusal' in taken) throw new Error(taken.refusal);
+    signal.throwIfAborted();
     await this.followUpcoming(record, info);
+    signal.throwIfAborted();
     this.setStep(record, 'waiting');
   }
 
@@ -431,7 +458,20 @@ export class DownloadManager {
       this.activeInspections++;
       try {
         const inspection = await this.inspect(record, release, info, wanted, signal, fallbackResult);
-        if ('part' in inspection) await this.addPart(record, inspection.part, signal);
+        if ('part' in inspection) {
+          try {
+            await this.addPart(record, inspection.part, signal);
+          } catch (err) {
+            if (signal.aborted) {
+              await this.releaseTorrent(
+                inspection.part.hash,
+                inspection.part.files.map((f) => f.index),
+                record
+              ).catch(() => {});
+            }
+            throw err;
+          }
+        }
         return inspection;
       } finally {
         this.activeInspections--;
@@ -465,6 +505,7 @@ export class DownloadManager {
     }
 
     const { hash, files } = opened;
+    let indexesToRelease: number[] = [];
     try {
       const match = await matchFiles(
         files,
@@ -485,7 +526,9 @@ export class DownloadManager {
         .map((f) => f.index)
         .filter((index) => !chosen.includes(index) && !others.has(index));
       await this.deps.qbit.setWanted(hash, unwanted, false);
+      indexesToRelease = chosen;
       await this.deps.qbit.setWanted(hash, chosen, true);
+      signal.throwIfAborted();
       return {
         part: {
           hash,
@@ -496,7 +539,7 @@ export class DownloadManager {
         },
       };
     } catch (err) {
-      await this.releaseTorrent(hash, [], record).catch(() => {});
+      await this.releaseTorrent(hash, indexesToRelease, record).catch(() => {});
       throw err;
     }
   }
@@ -521,6 +564,7 @@ export class DownloadManager {
     part: DownloadPart,
     signal: AbortSignal
   ): Promise<void> {
+    signal.throwIfAborted();
     // Kept right away, so that a cancel from here on also finds the torrent
     record.parts.push(part);
     this.deps.store.save();
@@ -528,6 +572,7 @@ export class DownloadManager {
       record.arrId ??= await this.deps.titles.addMovie(record.target);
       signal.throwIfAborted();
     }
+    signal.throwIfAborted();
     await this.deps.qbit.start(part.hash);
   }
 
@@ -774,7 +819,10 @@ export class DownloadManager {
   }
 }
 
-function isSameTitle(a: DownloadTarget, b: DownloadTarget): boolean {
+function isSameTitle(
+  a: Pick<DownloadTarget, 'tmdbId' | 'format'>,
+  b: Pick<DownloadTarget, 'tmdbId' | 'format'>
+): boolean {
   return a.tmdbId === b.tmdbId && isMovieFormat(a.format) === isMovieFormat(b.format);
 }
 
