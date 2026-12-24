@@ -345,13 +345,22 @@ describe('media filtering utilities', () => {
     expect(getComingSoon(events, 'tv')).toEqual([]);
   });
 
-  it('identifies unreleased Upcoming titles only when not installed', () => {
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'discover' }))).toBe(true);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'saved' }))).toBe(true);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'upcoming', libraryStatus: 'discover' }))).toBe(true);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'ready' }))).toBe(false);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Releasing', libraryStatus: 'discover' }))).toBe(false);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Released', libraryStatus: 'saved' }))).toBe(false);
-    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Finished', libraryStatus: 'saved' }))).toBe(false);
+  it('identifies unreleased titles and unlocks cached Upcoming items on release day', () => {
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'discover' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'saved' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'upcoming', libraryStatus: 'discover' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'ready', releaseDate: '2027-06-01' }), '2026-12-20')).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'discover', releaseDate: '2026-12-21' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'discover', releaseDate: '2026-12-20' }), '2026-12-20')).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Upcoming', libraryStatus: 'saved', releaseDate: '2026-12-19' }), '2026-12-20')).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Planned', libraryStatus: 'discover' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'In Production', libraryStatus: 'saved' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Rumored', libraryStatus: 'discover' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Unreleased', libraryStatus: 'discover' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'In Production', libraryStatus: 'discover', releaseDate: '2026-01-01' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Released', libraryStatus: 'discover', releaseDate: '2027-01-01' }), '2026-12-20')).toBe(true);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Releasing', libraryStatus: 'discover' }), '2026-12-20')).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Released', libraryStatus: 'saved' }), '2026-12-20')).toBe(false);
+    expect(isUnreleasedTitle(createItem({ releaseStatus: 'Finished', libraryStatus: 'saved' }), '2026-12-20')).toBe(false);
   });
 });

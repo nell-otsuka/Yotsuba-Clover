@@ -187,16 +187,12 @@ export function DiscoverView({
     for (const lib of items) {
       if (lib.tmdbId > 0) {
         const mediaType = isMovieFormat(lib.format) ? 'movie' : 'tv';
-        libraryByKey.set(`${lib.category}:${lib.tmdbId}`, lib);
         libraryByKey.set(`${mediaType}:${lib.tmdbId}`, lib);
       }
     }
     const found = remoteItems.map((disc) => {
       const mediaType = isMovieFormat(disc.format) ? 'movie' : 'tv';
-      const existing =
-        libraryByKey.get(`${disc.category}:${disc.tmdbId}`) ||
-        libraryByKey.get(`${mediaType}:${disc.tmdbId}`);
-      return existing || disc;
+      return libraryByKey.get(`${mediaType}:${disc.tmdbId}`) || disc;
     });
     return attachDownloads(found, downloads);
   }, [remoteItems, items, downloads]);
@@ -315,7 +311,10 @@ export function DiscoverView({
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
           type="text"
+          aria-label="Search discover"
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder="Search titles..."
