@@ -163,7 +163,7 @@ export function SyncplayChat({
             if (e.key !== 'Escape') e.stopPropagation();
           }}
           placeholder={placeholder}
-          className="h-8 flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
         />
         <button
           type="submit"

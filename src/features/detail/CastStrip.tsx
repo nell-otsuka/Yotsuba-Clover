@@ -15,7 +15,7 @@ export function CastStrip({ cast }: CastStripProps) {
       <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
         Cast &amp; Voice Actors
       </h2>
-      <ScrollRow label="Cast and voice actors" className="gap-4">
+      <ScrollRow label="Cast and voice actors" className="gap-4" arrowOffsetClass="top-10">
         {visibleCast.map((member) => (
           <div
             key={`${member.name}-${member.character}`}

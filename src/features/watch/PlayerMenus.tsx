@@ -92,7 +92,7 @@ export function PlayerMenus({
           <PopoverPanel
             open={openMenu === 'sub'}
             direction="up"
-            className="absolute bottom-14 right-4 z-50 flex max-h-[min(18rem,calc(100%-3.5rem))] w-60 origin-bottom-right flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            className="absolute bottom-14 right-2 z-50 flex max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-60 max-w-[calc(100vw-1.5rem)] origin-bottom-right flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl sm:right-4"
           >
             {subSettingsOpen ? (
               <SubtitleSettings
@@ -173,7 +173,7 @@ export function PlayerMenus({
           <PopoverPanel
             open={openMenu === 'audio'}
             direction="up"
-            className="absolute bottom-14 right-4 z-50 max-h-[min(18rem,calc(100%-3.5rem))] w-56 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            className="absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-56 max-w-[calc(100vw-1.5rem)] origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl sm:right-4"
           >
             <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Audio Track
@@ -216,7 +216,7 @@ export function PlayerMenus({
         <PopoverPanel
           open={openMenu === 'settings'}
           direction="up"
-          className="absolute bottom-14 right-4 z-50 max-h-[min(18rem,calc(100%-3.5rem))] w-64 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
+          className="absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-64 max-w-[calc(100vw-1.5rem)] origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-2 shadow-2xl sm:right-4"
         >
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
             Playback

@@ -7,7 +7,10 @@ import {
   Calendar,
   Activity,
   Settings,
+  X,
 } from 'lucide-react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useScrollLock } from '../../hooks/useScrollLock';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -18,6 +21,8 @@ interface SidebarProps {
   activeDownloadsCount: number;
   allHealthy: boolean | null;
   currentUser: UserAccount;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 const PRIMARY_TABS: { id: NavTab; label: string; icon: typeof Sparkles }[] = [
@@ -44,135 +49,265 @@ export function Sidebar({
   activeDownloadsCount,
   allHealthy,
   currentUser,
+  mobileOpen = false,
+  onCloseMobile,
 }: SidebarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const visibleUtilityTabs = UTILITY_TABS.filter((t) => !t.adminOnly || canViewAdmin);
   const settingsActive = activeTab === 'settings';
 
+  useEscapeKey(mobileOpen, () => onCloseMobile?.());
+  useScrollLock(mobileOpen);
+
+  const handleSelect = (tab: NavTab) => {
+    onSelect(tab);
+    onCloseMobile?.();
+  };
+
+  const renderBadge = (id: NavTab) => (
+    <>
+      {id === 'downloads' && activeDownloadsCount > 0 && (
+        <span className="bg-accent text-accent-fg absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
+          {activeDownloadsCount}
+        </span>
+      )}
+      {id === 'system' && (
+        <span
+          className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
+            allHealthy === null
+              ? 'bg-zinc-500'
+              : allHealthy
+                ? 'bg-emerald-400'
+                : 'bg-amber-400'
+          }`}
+        />
+      )}
+    </>
+  );
+
   return (
-    <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 flex w-[68px] hover:w-52 has-[:focus-visible]:w-52 flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out">
-      <nav aria-label="Main navigation" className="flex flex-1 flex-col justify-between">
-        <div className="flex flex-col gap-2 px-2.5 pt-4">
-          <button
-            type="button"
-            onClick={() => onSelect('anime')}
-            className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
-          >
-            <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-              <BrandIcon className="text-accent h-[22px] w-[22px]" />
-            </div>
-            <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
-              Yotsuba Clover
-            </span>
-          </button>
+    <>
+      <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 hidden w-[68px] flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out has-[:focus-visible]:w-52 [@media(hover:hover)]:hover:w-52 sm:flex">
+        <nav aria-label="Main navigation" className="flex flex-1 flex-col justify-between overflow-y-auto">
+          <div className="flex flex-col gap-2 px-2.5 pt-4">
+            <button
+              type="button"
+              onClick={() => onSelect('anime')}
+              className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
+            >
+              <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+                <BrandIcon className="text-accent h-[22px] w-[22px]" />
+              </div>
+              <span className="whitespace-nowrap pr-3 font-display text-sm font-bold tracking-tight text-white opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                Yotsuba Clover
+              </span>
+            </button>
 
-          <div className="flex flex-col gap-1">
-            {PRIMARY_TABS.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onSelect(t.id)}
-                  title={t.label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
-                    active
-                      ? 'bg-white/[0.1] text-white'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-                  }`}
-                >
-                  <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-                    <Icon
-                      className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
-                      strokeWidth={active ? 2.2 : 1.75}
-                    />
-                  </div>
-                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
-                    {t.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="my-2 h-px bg-white/[0.07]" />
-
-          <div className="flex flex-col gap-1">
-            {visibleUtilityTabs.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onSelect(t.id)}
-                  title={t.label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
-                    active
-                      ? 'bg-white/[0.1] text-white'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-                  }`}
-                >
-                  <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-                    <div className="relative">
+            <div className="flex flex-col gap-1">
+              {PRIMARY_TABS.map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onSelect(t.id)}
+                    title={t.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
+                      active
+                        ? 'bg-white/[0.1] text-white'
+                        : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                    }`}
+                  >
+                    <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
                       <Icon
                         className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
                         strokeWidth={active ? 2.2 : 1.75}
                       />
-                      {t.id === 'downloads' && activeDownloadsCount > 0 && (
-                        <span className="bg-accent text-accent-fg absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
-                          {activeDownloadsCount}
-                        </span>
-                      )}
-                      {t.id === 'system' && (
-                        <span
-                          className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
-                            allHealthy === null
-                              ? 'bg-zinc-500'
-                              : allHealthy
-                                ? 'bg-emerald-400'
-                                : 'bg-amber-400'
-                          }`}
-                        />
-                      )}
                     </div>
-                  </div>
-                  <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
-                    {t.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="border-t border-white/[0.07] p-2.5">
-          <button
-            type="button"
-            onClick={() => onSelect('settings')}
-            title="Settings"
-            aria-current={settingsActive ? 'page' : undefined}
-            className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
-              settingsActive
-                ? 'bg-white/[0.1] text-white'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-            }`}
-          >
-            <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-              <Settings
-                className={`h-[18px] w-[18px] ${settingsActive ? 'text-accent' : ''}`}
-                strokeWidth={settingsActive ? 2.2 : 1.75}
-              />
+                    <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                      {t.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
-              Settings
-            </span>
-          </button>
+
+            <div className="my-2 h-px bg-white/[0.07]" />
+
+            <div className="flex flex-col gap-1">
+              {visibleUtilityTabs.map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onSelect(t.id)}
+                    title={t.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
+                      active
+                        ? 'bg-white/[0.1] text-white'
+                        : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                    }`}
+                  >
+                    <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+                      <div className="relative">
+                        <Icon
+                          className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
+                          strokeWidth={active ? 2.2 : 1.75}
+                        />
+                        {renderBadge(t.id)}
+                      </div>
+                    </div>
+                    <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                      {t.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-white/[0.07] p-2.5">
+            <button
+              type="button"
+              onClick={() => onSelect('settings')}
+              title="Settings"
+              aria-current={settingsActive ? 'page' : undefined}
+              className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
+                settingsActive
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+              }`}
+            >
+              <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
+                <Settings
+                  className={`h-[18px] w-[18px] ${settingsActive ? 'text-accent' : ''}`}
+                  strokeWidth={settingsActive ? 2.2 : 1.75}
+                />
+              </div>
+              <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                Settings
+              </span>
+            </button>
+          </div>
+        </nav>
+      </aside>
+
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-[55] sm:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div
+            className="absolute inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={onCloseMobile}
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl">
+            <div className="flex h-16 items-center justify-between border-b border-white/[0.07] px-4">
+              <button
+                type="button"
+                onClick={() => handleSelect('anime')}
+                className="flex items-center gap-2.5 text-left"
+              >
+                <BrandIcon className="text-accent h-[22px] w-[22px]" />
+                <span className="font-display text-sm font-bold tracking-tight text-white">
+                  Yotsuba Clover
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <nav aria-label="Mobile navigation" className="flex flex-1 flex-col justify-between overflow-y-auto p-3">
+              <div className="flex flex-col gap-1">
+                {PRIMARY_TABS.map((t) => {
+                  const Icon = t.icon;
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleSelect(t.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors ${
+                        active
+                          ? 'bg-white/[0.1] text-white'
+                          : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-accent' : ''}`}
+                        strokeWidth={active ? 2.2 : 1.75}
+                      />
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+
+                <div className="my-2 h-px bg-white/[0.07]" />
+
+                {visibleUtilityTabs.map((t) => {
+                  const Icon = t.icon;
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleSelect(t.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors ${
+                        active
+                          ? 'bg-white/[0.1] text-white'
+                          : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                      }`}
+                    >
+                      <div className="relative shrink-0">
+                        <Icon
+                          className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
+                          strokeWidth={active ? 2.2 : 1.75}
+                        />
+                        {renderBadge(t.id)}
+                      </div>
+                      <span className="flex-1">{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 border-t border-white/[0.07] pt-3">
+                <button
+                  type="button"
+                  onClick={() => handleSelect('settings')}
+                  aria-current={settingsActive ? 'page' : undefined}
+                  className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors ${
+                    settingsActive
+                      ? 'bg-white/[0.1] text-white'
+                      : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                  }`}
+                >
+                  <Settings
+                    className={`h-[18px] w-[18px] shrink-0 ${settingsActive ? 'text-accent' : ''}`}
+                    strokeWidth={settingsActive ? 2.2 : 1.75}
+                  />
+                  <span>Settings</span>
+                </button>
+              </div>
+            </nav>
+          </aside>
         </div>
-      </nav>
-    </aside>
+      )}
+    </>
   );
 }

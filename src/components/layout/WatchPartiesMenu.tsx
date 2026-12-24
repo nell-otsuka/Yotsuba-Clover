@@ -126,8 +126,8 @@ export function WatchPartiesMenu({
 
       <PopoverPanel
         open={open}
-        className={`absolute right-0 top-full z-50 mt-2 max-w-[calc(100vw-84px)] origin-top-right overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
-          sync.connected ? 'w-80' : 'w-72 p-3'
+        className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
+          sync.connected ? 'sm:w-80' : 'p-3 sm:w-72'
         }`}
       >
         {sync.connected ? (

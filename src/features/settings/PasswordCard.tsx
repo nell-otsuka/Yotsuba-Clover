@@ -48,7 +48,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} autoComplete="off" className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-zinc-400">Current Password</span>
             <input

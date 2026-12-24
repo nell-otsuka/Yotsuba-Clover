@@ -15,10 +15,11 @@ export function ReleaseFilterBar({
   onChange,
 }: ReleaseFilterBarProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
       <SelectMenu
         ariaLabel="Quality"
         align="left"
+        fullWidth
         value={filters.quality}
         options={[
           { value: 'all', label: 'Any quality' },
@@ -32,6 +33,7 @@ export function ReleaseFilterBar({
         <SelectMenu
           ariaLabel="Subtitles"
           align="left"
+          fullWidth
           value={filters.subtitles}
           options={[
             { value: 'all', label: 'Any subtitles' },
@@ -44,6 +46,7 @@ export function ReleaseFilterBar({
         <SelectMenu
           ariaLabel="Content"
           align="left"
+          fullWidth
           value={filters.content}
           options={[
             { value: 'all', label: 'Any content' },
@@ -53,9 +56,10 @@ export function ReleaseFilterBar({
           onChange={(content) => onChange({ ...filters, content })}
         />
       )}
-      <div className="sm:ml-auto">
+      <div className="min-w-0 sm:ml-auto">
         <SelectMenu
           ariaLabel="Sort"
+          fullWidth
           value={filters.sort}
           options={[
             { value: 'seeders', label: 'Most seeders' },
