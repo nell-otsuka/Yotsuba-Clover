@@ -31,9 +31,13 @@ export function ChatColorSwatches({ value, onChange, compact = false }: ChatColo
             aria-label={`Chat color: ${preset.label}`}
             aria-pressed={selected}
             style={{ backgroundColor: preset.hex, color: fg }}
-            className={`flex items-center justify-center rounded-full transition-transform hover:scale-110 ${
+            className={`flex items-center justify-center rounded-full border transition-transform hover:scale-110 ${
               compact ? 'h-5 w-5' : 'h-6 w-6'
-            } ${selected ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111117]' : 'border border-white/15'}`}
+            } ${
+              selected
+                ? 'border-transparent ring-2 ring-white ring-offset-2 ring-offset-[#111117]'
+                : 'border-white/15'
+            }`}
           >
             {selected && <Check className={compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} strokeWidth={3} />}
           </button>
@@ -72,6 +76,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
 
       <PopoverPanel
         open={open}
+        direction="up"
         className="absolute bottom-full left-0 z-50 mb-[18px] w-48 origin-bottom-left rounded-xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
       >
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">

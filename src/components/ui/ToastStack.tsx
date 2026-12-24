@@ -1,4 +1,6 @@
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { ToastNotice } from '../../types';
 
 interface ToastStackProps {
@@ -7,13 +9,18 @@ interface ToastStackProps {
 }
 
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
-  if (toasts.length === 0) return null;
+  const portalContainer = useFullscreenContainer();
 
-  return (
-    <div className="pointer-events-none fixed right-5 top-20 z-[80] flex w-full max-w-sm flex-col gap-2">
+  const content = (
+    <div
+      aria-live="polite"
+      aria-atomic="false"
+      className="pointer-events-none fixed right-5 top-20 z-[80] flex w-full max-w-sm flex-col gap-2"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
+          role={t.tone === 'warning' ? 'alert' : 'status'}
           className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-white/15 bg-[#111117] px-4 py-3 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.9)] ${
             t.exiting ? 'toast-exit' : 'toast-enter'
           }`}
@@ -30,6 +37,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
             {t.detail && <div className="mt-0.5 text-[11px] text-zinc-400">{t.detail}</div>}
           </div>
           <button
+            type="button"
             onClick={() => onDismiss(t.id)}
             className="text-zinc-500 transition-colors hover:text-zinc-200"
             aria-label="Dismiss notification"
@@ -40,4 +48,6 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
       ))}
     </div>
   );
+
+  return portalContainer ? createPortal(content, portalContainer) : content;
 }

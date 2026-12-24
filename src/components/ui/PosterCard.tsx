@@ -32,8 +32,14 @@ export function PosterCard({
   const formatTag = isMovie ? 'MOVIE' : item.format === 'anime-series' ? 'TV' : 'SERIES';
 
   return (
-    <div role="button" onClick={() => onOpen(item)} className="group relative flex flex-col">
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-all duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)]">
+    <div className="group relative flex flex-col">
+      <button
+        type="button"
+        onClick={() => onOpen(item)}
+        aria-label={`Open ${item.title}`}
+        className="absolute inset-0 z-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+      />
+      <div className="pointer-events-none relative z-10 aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-[border-color,box-shadow] duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)]">
         <MediaImage
           src={item.poster}
           loading="lazy"
@@ -56,7 +62,7 @@ export function PosterCard({
         )}
 
         {/* Center Hover Action */}
-        <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
           {isReady && onQuickPlay ? (
             <button
               type="button"
@@ -66,7 +72,7 @@ export function PosterCard({
               }}
               aria-label="Watch Now"
               title="Watch Now"
-              className="bg-accent text-accent-fg flex h-12 w-12 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110"
+              className="pointer-events-auto bg-accent text-accent-fg flex h-12 w-12 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
             >
               <Play className="ml-0.5 h-5 w-5 fill-current" />
             </button>
@@ -79,9 +85,9 @@ export function PosterCard({
                     e.stopPropagation();
                     onDownload(item);
                   }}
-                  aria-label="Download"
-                  title="Download"
-                  className="bg-accent text-accent-fg flex h-11 w-11 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110"
+                  aria-label="Pick Release"
+                  title="Pick Release"
+                  className="pointer-events-auto bg-accent text-accent-fg flex h-11 w-11 items-center justify-center rounded-full shadow-xl transition-transform duration-200 hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
                 >
                   <Download className="h-[18px] w-[18px]" />
                 </button>
@@ -95,7 +101,7 @@ export function PosterCard({
                   }}
                   aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
                   title={item.inWatchlist ? 'In Library' : 'Add to Library'}
-                  className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-[transform,colors] duration-200 hover:scale-110 ${
+                  className={`pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-[transform,background-color,border-color] duration-200 hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black ${
                     item.inWatchlist
                       ? 'border-white/35 bg-white/20 text-white hover:bg-white/30'
                       : 'border-white/20 bg-black/70 text-zinc-100 hover:border-white/35 hover:bg-black/85'
@@ -127,7 +133,7 @@ export function PosterCard({
       </div>
 
       {/* Metadata footer */}
-      <div className="mt-2.5 flex flex-col gap-1 px-0.5">
+      <div className="pointer-events-none relative z-10 mt-2.5 flex flex-col gap-1 px-0.5">
         <h3 className="truncate text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
           {item.title}
         </h3>

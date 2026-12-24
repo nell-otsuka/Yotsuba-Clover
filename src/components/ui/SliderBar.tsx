@@ -78,11 +78,16 @@ export function SliderBar({
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={handleKeyDown}
       onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.stopPropagation();
         draggingRef.current = true;
         const pct = computePct(e.clientX);
         lastDragPctRef.current = pct;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture errors when pointer is no longer active
+        }
         onChangePct(pct);
       }}
       onPointerMove={(e) => {
@@ -103,7 +108,7 @@ export function SliderBar({
       onPointerCancel={() => commitDrag()}
       onLostPointerCapture={() => commitDrag()}
       onPointerLeave={() => setHoverPct(null)}
-      className={`group/slider relative flex h-5 items-center select-none ${className}`}
+      className={`group/slider relative flex h-5 touch-none items-center select-none ${className}`}
     >
       {hoverPct !== null && renderTooltip ? (
         <div
@@ -124,7 +129,7 @@ export function SliderBar({
         )
       )}
 
-      <div className="relative h-1 w-full rounded-full bg-white/25 transition-all group-hover/slider:h-1.5">
+      <div className="relative h-1 w-full rounded-full bg-white/25 transition-[height,background-color] group-hover/slider:h-1.5">
         {bufferedPct !== undefined && (
           <div
             className="absolute inset-y-0 left-0 rounded-full bg-white/30"
