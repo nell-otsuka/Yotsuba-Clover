@@ -48,11 +48,14 @@ export function chatColorForeground(hex: string): '#09090b' | '#ffffff' {
 export function resolveChatColor(
   sender: string,
   storedColor?: string | null,
-  currentUser?: { displayName: string; chatColor?: string } | null
+  currentUser?: { displayName: string; chatColor?: string } | null,
+  assignedUsername?: string | null
 ): string {
+  const effectiveUsername = assignedUsername?.trim() || currentUser?.displayName.trim() || '';
   if (
     currentUser &&
-    sender.trim().toLowerCase() === currentUser.displayName.trim().toLowerCase()
+    effectiveUsername &&
+    sender.trim().toLowerCase() === effectiveUsername.toLowerCase()
   ) {
     return normalizeChatColor(currentUser.chatColor);
   }

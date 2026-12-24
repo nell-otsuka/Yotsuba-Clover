@@ -51,10 +51,13 @@ export function WatchPartiesMenu({
 
   const {
     connected: syncConnected,
+    assignedUsername: syncAssignedUsername,
     messages: syncMessages,
     lastSeenMessageId: syncLastSeenMessageId,
     markMessagesSeen,
   } = sync;
+
+  const effectiveUsername = syncAssignedUsername?.trim() || currentUser.displayName;
 
   useEffect(() => {
     const viewingChat = open && syncConnected;
@@ -67,13 +70,20 @@ export function WatchPartiesMenu({
       setUnreadDividerId(
         getFirstUnreadIncomingMessageId(
           syncMessages,
-          currentUser.displayName,
+          effectiveUsername,
           syncLastSeenMessageId
         )
       );
     }
     markMessagesSeen();
-  }, [open, syncConnected, syncMessages, syncLastSeenMessageId, markMessagesSeen, currentUser.displayName]);
+  }, [
+    open,
+    syncConnected,
+    syncMessages,
+    syncLastSeenMessageId,
+    markMessagesSeen,
+    effectiveUsername,
+  ]);
 
   const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
@@ -116,7 +126,7 @@ export function WatchPartiesMenu({
 
       <PopoverPanel
         open={open}
-        className={`absolute right-0 top-full z-50 mt-2 origin-top-right overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
+        className={`absolute right-0 top-full z-50 mt-2 max-w-[calc(100vw-84px)] origin-top-right overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl ${
           sync.connected ? 'w-80' : 'w-72 p-3'
         }`}
       >
@@ -142,6 +152,7 @@ export function WatchPartiesMenu({
               <SyncplayChat
                 messages={sync.messages}
                 currentUser={currentUser}
+                assignedUsername={sync.assignedUsername}
                 unreadDividerMessageId={unreadDividerId}
                 onSendMessage={(text) => {
                   setUnreadDividerId(null);
