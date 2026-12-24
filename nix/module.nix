@@ -146,11 +146,13 @@ in
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
 
-      environment = lib.mapAttrs (_: toString) cfg.settings // {
-        PORT = toString cfg.port;
-        YOTSUBA_DATA_DIR = "/var/lib/yotsuba-clover";
-        HOMESERVER_ROOT = "/run/yotsuba-clover";
-      };
+      environment =
+        lib.optionalAttrs cfg.autoDiscover { HOMESERVER_ROOT = "/run/yotsuba-clover"; }
+        // lib.mapAttrs (_: toString) cfg.settings
+        // {
+          PORT = toString cfg.port;
+          YOTSUBA_DATA_DIR = "/var/lib/yotsuba-clover";
+        };
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;

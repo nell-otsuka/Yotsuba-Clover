@@ -141,7 +141,7 @@ pub(crate) fn mpv_args(
     if is_anime {
         args.push("--alang=jpn,ja,jp,en,eng".into());
     }
-    if start_sec > 5 {
+    if start_sec > 0 {
         args.push(format!("--start={start_sec}"));
     }
     args.push("--".into());
@@ -284,7 +284,8 @@ mod tests {
         assert!(args.contains(&"--alang=jpn,ja,jp,en,eng".to_string()));
         assert!(args.contains(&"--start=90".to_string()));
         assert_eq!(args[args.len() - 2..], ["--".to_string(), url.to_string()]);
-        assert!(!mpv_args(url.as_str(), "x", 3, false, false)
+        assert!(mpv_args(url.as_str(), "x", 3, false, false).contains(&"--start=3".to_string()));
+        assert!(!mpv_args(url.as_str(), "x", 0, false, false)
             .iter()
             .any(|a| a.starts_with("--start")));
     }
