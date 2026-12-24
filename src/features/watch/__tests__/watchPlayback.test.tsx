@@ -8,6 +8,8 @@ import { PlayerControls } from '../PlayerControls';
 import { shouldFlushProgress, VideoViewport } from '../VideoViewport';
 import {
   computeWatchedPct,
+  pickDefaultSeason,
+  resolveInitialEpisode,
   resolveInitialSeason,
   resolveRefreshedSubtitleIndex,
   shouldAcceptMediaEvent,
@@ -136,6 +138,36 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
       })
     ).toBe(0);
     expect(resolveInitialSeason({})).toBe(1);
+  });
+
+  it('prefers regular seasons over Season 0 specials and resolves first downloaded episode', () => {
+    const groups = [
+      {
+        seasonNum: 0,
+        year: '2020',
+        episodes: [{ number: 1, season: 0, title: 'OVA', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false }],
+        total: 1,
+        downloadedCount: 1,
+        allReady: true,
+        partial: false,
+      },
+      {
+        seasonNum: 1,
+        year: '2020',
+        episodes: [
+          { number: 1, season: 1, title: 'Ep 1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: false, watched: false },
+          { number: 2, season: 1, title: 'Ep 2', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
+        ],
+        total: 2,
+        downloadedCount: 1,
+        allReady: false,
+        partial: true,
+      },
+    ];
+    expect(pickDefaultSeason(groups)).toBe(1);
+    expect(resolveInitialEpisode(groups, 1, {})).toBe(2);
+    expect(resolveInitialEpisode(groups, 1, { resumeEpisode: 1 })).toBe(1);
+    expect(resolveInitialEpisode([], 1, {})).toBe(0);
   });
 });
 
