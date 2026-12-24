@@ -855,6 +855,7 @@ export function createLibraryRoutes({
             ? `/api/library/image/${encodeURIComponent(ep.Id)}/Primary?w=600&tag=${encodeURIComponent(ep.ImageTags.Primary)}`
             : '',
           downloaded: true,
+          unnumbered: ep.IndexNumber === undefined ? true : undefined,
           watched: Boolean(ep.UserData?.Played),
           progressPct: progressPercent(ep, watchThresholds),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,

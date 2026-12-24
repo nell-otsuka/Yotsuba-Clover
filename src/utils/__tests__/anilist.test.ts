@@ -5,6 +5,7 @@ import { aniListDetails, aniListEntryLabel, aniListPlanLabel } from '../anilist'
 const media = { id: 1, format: 'TV', episodes: 12, year: 2011, title: { english: 'Madoka' } };
 const match = (rest: Partial<AniListMatchResponse>): AniListMatchResponse => ({
   state: 'auto',
+  partKey: 'tmdb-tv-1:1',
   media,
   ...rest,
 });
