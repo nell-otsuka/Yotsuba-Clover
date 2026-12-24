@@ -63,6 +63,8 @@ export interface MediaItem {
   seasonsCount?: number;
   /** Episode files in the library. */
   installedEpisodes?: number;
+  /** A season that just started and is not installed, although the one before is. */
+  newSeason?: number;
   releaseStatus: string;
   studio: string;
   studios?: string[];

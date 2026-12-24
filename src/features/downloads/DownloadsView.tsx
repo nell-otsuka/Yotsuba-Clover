@@ -7,9 +7,11 @@ import {
   formatGB,
   formatSpeed,
   isOpen,
+  listNewSeasons,
   listRecentAdditions,
   needsAttention,
 } from '../../utils/downloads';
+import { NewSeasons } from './NewSeasons';
 import { RecentAdditions } from './RecentAdditions';
 
 interface DownloadsViewProps {
@@ -28,6 +30,8 @@ interface DownloadsViewProps {
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onSwitchVpn?: () => void;
+  /** Missing for people who can only look. */
+  onOpenReleases?: (item: MediaItem, season: number) => void;
 }
 
 export function DownloadsView({
@@ -45,10 +49,12 @@ export function DownloadsView({
   onOpenItem,
   onWatchItem,
   onSwitchVpn,
+  onOpenReleases,
 }: DownloadsViewProps) {
   const open = downloads.filter(isOpen);
   const problems = open.filter(needsAttention);
   const running = open.filter((d) => !needsAttention(d));
+  const newSeasons = onOpenReleases ? listNewSeasons(items) : [];
   const additions = listRecentAdditions(recent, items);
   const list = (shown: Download[]) =>
     shown.map((download) => (
@@ -118,6 +124,12 @@ export function DownloadsView({
           </div>
         )}
       </Section>
+
+      {onOpenReleases && newSeasons.length > 0 && (
+        <Section title="New Seasons">
+          <NewSeasons items={newSeasons} onOpenItem={onOpenItem} onOpenReleases={onOpenReleases} />
+        </Section>
+      )}
 
       {additions.length > 0 && (
         <Section title="Recently Added">

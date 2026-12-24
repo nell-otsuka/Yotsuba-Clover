@@ -13,12 +13,22 @@ import {
   formatSpeed,
   isOpen,
   isReplacingRelease,
+  listNewSeasons,
   listRecentAdditions,
   listSeasonDownloads,
   needsAttention,
   summarizeDownloads,
 } from '../downloads';
 import { createDownload, createItem } from './fixtures';
+
+describe('new seasons', () => {
+  it('lists a season until it is downloading', () => {
+    const show = createItem({ format: 'tv', libraryStatus: 'ready', newSeason: 2 });
+    const downloads = [createDownload({ step: 'downloading', season: 2 })];
+    expect(listNewSeasons([show, { ...show, newSeason: undefined }])).toEqual([show]);
+    expect(listNewSeasons([{ ...show, downloads }])).toEqual([]);
+  });
+});
 
 describe('replace release status', () => {
   it('uses explicit replacing labels across steps and summary', () => {

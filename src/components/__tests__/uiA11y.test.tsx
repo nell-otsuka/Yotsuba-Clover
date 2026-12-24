@@ -62,6 +62,7 @@ describe('Layout accessibility and layering', () => {
       <Sidebar
         activeTab="movies"
         onSelect={noop}
+        hasNewSeasons={false}
         activeDownloadsCount={0}
         allHealthy={true}
         currentUser={baseUser}
