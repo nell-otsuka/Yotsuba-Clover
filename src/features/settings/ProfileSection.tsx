@@ -135,29 +135,37 @@ export function ProfileSection({
         </div>
 
         <div className="flex flex-col gap-2.5">
-          <span className="text-xs font-medium text-zinc-300">Accent Color</span>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span className="text-zinc-300">Accent Color</span>
+            <span className="text-zinc-400 lg:hidden">
+              {ACCENT_PRESETS.find((preset) => preset.id === currentUser.accent)?.name}
+            </span>
+          </div>
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
             {ACCENT_PRESETS.map((preset) => {
               const selected = currentUser.accent === preset.id;
               return (
                 <button
                   key={preset.id}
+                  aria-label={preset.name}
+                  aria-pressed={selected}
+                  title={preset.name}
                   onClick={() => onUpdateProfile({ accent: preset.id as AccentId })}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`flex h-11 flex-col items-center justify-center gap-1.5 rounded-xl border text-[11px] font-medium transition-colors lg:h-16 ${
                     selected
                       ? 'border-white/30 bg-white/[0.1] text-white'
                       : 'border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/20 hover:bg-white/[0.06]'
                   }`}
                 >
                   <span
-                    className="flex h-4 w-4 items-center justify-center rounded-full"
+                    className="flex h-5 w-5 items-center justify-center rounded-full"
                     style={{ backgroundColor: preset.hex }}
                   >
                     {selected && (
-                      <Check className="h-2.5 w-2.5" style={{ color: preset.fg }} strokeWidth={3} />
+                      <Check className="h-3 w-3" style={{ color: preset.fg }} strokeWidth={3} />
                     )}
                   </span>
-                  {preset.name}
+                  <span className="hidden lg:inline">{preset.name}</span>
                 </button>
               );
             })}

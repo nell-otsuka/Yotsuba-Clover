@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { ChevronLeft, Languages, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
+import { AudioLines, ChevronLeft, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
 import { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
@@ -14,7 +14,6 @@ export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | null;
 export interface TrackOption {
   id: string;
   label: string;
-  shortLabel?: string;
 }
 
 interface PlayerMenusProps {
@@ -100,8 +99,21 @@ export function PlayerMenus({
           </button>
           <MenuPanel
             open={openMenu === 'sub'}
-            title="Subtitles"
+            title={subSettingsOpen ? 'Subtitle Settings' : 'Subtitles'}
             onClose={() => onToggleMenu(null)}
+            onBack={subSettingsOpen ? () => setSubSettingsOpen(false) : undefined}
+            action={
+              !subSettingsOpen && (
+                <button
+                  type="button"
+                  onClick={() => setSubSettingsOpen(true)}
+                  aria-label="Subtitle settings"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:text-white"
+                >
+                  <Settings className="h-5 w-5" />
+                </button>
+              )
+            }
             className="flex w-60 flex-col overflow-hidden p-1.5"
           >
             {subSettingsOpen ? (
@@ -114,8 +126,8 @@ export function PlayerMenus({
               />
             ) : (
               <>
-                <div className="flex shrink-0 items-center justify-between pb-1 pl-2.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:invisible">
+                <div className="flex shrink-0 items-center justify-between pb-1 pl-2.5 pointer-coarse:hidden">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                     Subtitles
                   </span>
                   <button
@@ -123,7 +135,7 @@ export function PlayerMenus({
                     onClick={() => setSubSettingsOpen(true)}
                     aria-label="Subtitle settings"
                     title="Subtitle settings"
-                    className="flex h-6 w-6 items-center justify-center rounded-md pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
                   >
                     <Settings className="h-3.5 w-3.5" />
                   </button>
@@ -175,10 +187,9 @@ export function PlayerMenus({
             onClick={() => onToggleMenu(openMenu === 'audio' ? null : 'audio')}
             title="Audio Track"
             aria-label={`Audio Track: ${activeAudio?.label || 'Default'}`}
-            className="flex h-8 items-center gap-1 rounded-lg px-2 pointer-coarse:h-11 pointer-coarse:px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
-            <Languages className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
-            <span className="hidden md:inline">{activeAudio?.shortLabel || 'AUD'}</span>
+            <AudioLines className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
           </button>
           <MenuPanel
             open={openMenu === 'audio'}
@@ -314,15 +325,18 @@ interface MenuPanelProps {
   title: string;
   onClose: () => void;
   className: string;
+  /** Sheets only: the popover has its own row for these. */
+  onBack?: () => void;
+  action?: ReactNode;
   children: ReactNode;
 }
 
 /** A small popover above the controls, or a sheet on phones and tablets. */
-function MenuPanel({ open, title, onClose, className, children }: MenuPanelProps) {
+function MenuPanel({ open, title, onClose, className, onBack, action, children }: MenuPanelProps) {
   const touch = useTouchDevice();
   if (touch) {
     return (
-      <PlayerSheet open={open} title={title} onClose={onClose}>
+      <PlayerSheet open={open} title={title} onClose={onClose} onBack={onBack} action={action}>
         {children}
       </PlayerSheet>
     );
@@ -355,12 +369,12 @@ function SubtitleSettings({
 }: SubtitleSettingsProps) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex items-center gap-1 pb-1">
+      <div className="flex items-center gap-1 pb-1 pointer-coarse:hidden">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to subtitles"
-          className="flex h-6 w-6 items-center justify-center rounded-md pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>

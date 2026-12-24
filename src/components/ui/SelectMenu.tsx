@@ -32,7 +32,10 @@ export function SelectMenu<T extends string>({
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
-    Math.max(0, options.findIndex((o) => o.value === value))
+    Math.max(
+      0,
+      options.findIndex((o) => o.value === value)
+    )
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,7 +69,8 @@ export function SelectMenu<T extends string>({
   useClickOutside([rootRef], open, () => closeMenu(false));
   useEscapeKey(open, () => closeMenu(true));
 
-  const safeActiveIndex = options.length > 0 ? Math.max(0, Math.min(activeIndex, options.length - 1)) : -1;
+  const safeActiveIndex =
+    options.length > 0 ? Math.max(0, Math.min(activeIndex, options.length - 1)) : -1;
 
   useEffect(() => {
     if (open && !wasOpenRef.current && safeActiveIndex >= 0) {
@@ -134,11 +138,19 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex h-8 items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
+        className={`flex h-8 items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
           fullWidth ? 'w-full justify-between sm:w-auto' : ''
         }`}
       >
-        <span className="truncate">{active?.label ?? value}</span>
+        <span className="grid min-w-0 text-left">
+          <span className="truncate">{active?.label ?? value}</span>
+          {/* The widest option sets the width, so the button and its list are always the same size */}
+          {options.map((opt) => (
+            <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-3">
+              {opt.label}
+            </span>
+          ))}
+        </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {triggerSuffix}
           <ChevronDown
@@ -151,16 +163,11 @@ export function SelectMenu<T extends string>({
 
       <PopoverPanel
         open={open}
-        className={`absolute top-full z-40 mt-1.5 max-h-72 min-w-[168px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
-          align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'
+        className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
+          align === 'right' ? 'origin-top-right' : 'origin-top-left'
         }`}
       >
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          onKeyDown={handleListboxKeyDown}
-        >
+        <div id={listboxId} role="listbox" aria-label={ariaLabel} onKeyDown={handleListboxKeyDown}>
           {options.map((opt, index) => {
             const selected = opt.value === value;
             const focused = index === safeActiveIndex;
@@ -179,7 +186,7 @@ export function SelectMenu<T extends string>({
                   onChange(opt.value);
                   closeMenu(true);
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none pointer-coarse:py-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
                   selected
                     ? 'bg-accent text-accent-fg'
                     : focused
@@ -187,7 +194,7 @@ export function SelectMenu<T extends string>({
                       : 'text-zinc-200 hover:bg-white/10'
                 }`}
               >
-                <span className="truncate">{opt.label}</span>
+                <span className="min-w-0 wrap-anywhere">{opt.label}</span>
                 {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
               </button>
             );

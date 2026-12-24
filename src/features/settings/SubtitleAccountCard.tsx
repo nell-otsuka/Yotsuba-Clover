@@ -34,7 +34,7 @@ export function SubtitleAccountCard() {
 
   return (
     <section className="glass-panel flex flex-col gap-4 rounded-2xl p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-base font-bold text-white">Subtitles</h2>
           <p className="mt-0.5 text-xs text-zinc-400">
@@ -43,7 +43,7 @@ export function SubtitleAccountCard() {
         </div>
         {status && (
           <span
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${status.className}`}
+            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${status.className}`}
           >
             {status.label}
           </span>

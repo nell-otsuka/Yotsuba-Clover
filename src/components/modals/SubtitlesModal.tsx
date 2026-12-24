@@ -65,11 +65,7 @@ function TriStateToggle({
       disabled={disabled}
       onClick={onClick}
       className={`h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors disabled:opacity-50 ${
-        state === 'on'
-          ? 'bg-accent'
-          : state === 'mixed'
-            ? 'bg-accent/45'
-            : 'bg-white/15'
+        state === 'on' ? 'bg-accent' : state === 'mixed' ? 'bg-accent/45' : 'bg-white/15'
       }`}
     >
       <div
@@ -202,12 +198,7 @@ export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalPr
       ariaLabelledBy="subtitles-modal-title"
       panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
-      <SubtitlesManager
-        key={managerKey}
-        request={shown}
-        onClose={onClose}
-        onChanged={onChanged}
-      />
+      <SubtitlesManager key={managerKey} request={shown} onClose={onClose} onChanged={onChanged} />
     </ModalShell>
   );
 }
@@ -228,7 +219,7 @@ function SubtitlesManager({
   );
 
   const [season, setSeason] = useState<number | undefined>(() =>
-    isMovie ? undefined : initialSeason ?? seasons[0]?.seasonNum ?? 1
+    isMovie ? undefined : (initialSeason ?? seasons[0]?.seasonNum ?? 1)
   );
   const downloadedEpisodes = useMemo(() => {
     if (isMovie || season === undefined) return [];
@@ -237,7 +228,7 @@ function SubtitlesManager({
   }, [isMovie, seasons, season]);
 
   const [episode, setEpisode] = useState<number | undefined>(() =>
-    isMovie ? undefined : initialEpisode ?? downloadedEpisodes[0]?.number ?? 1
+    isMovie ? undefined : (initialEpisode ?? downloadedEpisodes[0]?.number ?? 1)
   );
 
   useEffect(() => {
@@ -248,7 +239,8 @@ function SubtitlesManager({
   }, [isMovie, downloadedEpisodes, episode]);
 
   const jellyfinItemId = useMemo(
-    () => resolvePlayableJellyfinId(item, isMovie ? undefined : episode, isMovie ? undefined : season),
+    () =>
+      resolvePlayableJellyfinId(item, isMovie ? undefined : episode, isMovie ? undefined : season),
     [item, isMovie, episode, season]
   );
 
@@ -284,9 +276,7 @@ function SubtitlesManager({
   const canBatchScopeRef = useRef(canBatchScope);
   canBatchScopeRef.current = canBatchScope;
   const scopeTabs = useMemo(() => {
-    const tabs: { id: SubtitleScope; label: string }[] = [
-      { id: 'episode', label: 'This episode' },
-    ];
+    const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: 'This episode' }];
     if (season !== undefined) {
       tabs.push({ id: 'season', label: `Season ${season}` });
     }
@@ -459,7 +449,9 @@ function SubtitlesManager({
       await Promise.all(refreshes);
       if (targetId) onChanged?.(targetId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes');
+      setError(
+        err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes'
+      );
     } finally {
       setTogglingSignature(null);
     }
@@ -526,10 +518,43 @@ function SubtitlesManager({
 
   const filteredResults = useMemo(
     () =>
-      languageFilter === 'all'
-        ? results
-        : results.filter((r) => r.language === languageFilter),
+      languageFilter === 'all' ? results : results.filter((r) => r.language === languageFilter),
     [results, languageFilter]
+  );
+
+  const showSeasonPicker =
+    !isMovie && seasons.length > 1 && season !== undefined && scope !== 'all';
+  const showEpisodePicker =
+    !isMovie && downloadedEpisodes.length > 0 && episode !== undefined && scope === 'episode';
+  const showPickers = showSeasonPicker || showEpisodePicker;
+  const pickers = (
+    <>
+      {showSeasonPicker && (
+        <SelectMenu
+          fullWidth
+          ariaLabel="Season"
+          value={String(season)}
+          options={seasons.map((s) => ({
+            value: String(s.seasonNum),
+            label: `Season ${s.seasonNum}`,
+          }))}
+          onChange={(value) => setSeason(Number(value))}
+        />
+      )}
+
+      {showEpisodePicker && (
+        <SelectMenu
+          fullWidth
+          ariaLabel="Episode"
+          value={String(episode)}
+          options={downloadedEpisodes.map((ep) => ({
+            value: String(ep.number),
+            label: `Ep ${ep.number}`,
+          }))}
+          onChange={(value) => setEpisode(Number(value))}
+        />
+      )}
+    </>
   );
 
   return (
@@ -550,28 +575,8 @@ function SubtitlesManager({
             <p className="text-xs text-zinc-400">Manage subtitles</p>
           </div>
 
-          {!isMovie && seasons.length > 1 && season !== undefined && scope !== 'all' && (
-            <SelectMenu
-              ariaLabel="Season"
-              value={String(season)}
-              options={seasons.map((s) => ({
-                value: String(s.seasonNum),
-                label: `Season ${s.seasonNum}`,
-              }))}
-              onChange={(value) => setSeason(Number(value))}
-            />
-          )}
-
-          {!isMovie && downloadedEpisodes.length > 0 && episode !== undefined && scope === 'episode' && (
-            <SelectMenu
-              ariaLabel="Episode"
-              value={String(episode)}
-              options={downloadedEpisodes.map((ep) => ({
-                value: String(ep.number),
-                label: `Ep ${ep.number}`,
-              }))}
-              onChange={(value) => setEpisode(Number(value))}
-            />
+          {showPickers && (
+            <div className="hidden shrink-0 items-center gap-3 sm:flex">{pickers}</div>
           )}
 
           <button
@@ -583,6 +588,10 @@ function SubtitlesManager({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {showPickers && (
+          <div className="mt-3 grid auto-cols-fr grid-flow-col gap-2 sm:hidden">{pickers}</div>
+        )}
 
         {canBatchScope && (
           <div
@@ -619,8 +628,8 @@ function SubtitlesManager({
       </header>
 
       {scope === 'episode' && (
-        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 text-xs text-zinc-400">
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
             {providers.length > 0 ? (
               providers.map((p) =>
                 p.healthy ? (
@@ -791,7 +800,9 @@ function SubtitlesManager({
                             <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
                               {cand.score}%
                             </span>
-                            <span className="font-medium uppercase text-zinc-200">{cand.language}</span>
+                            <span className="font-medium uppercase text-zinc-200">
+                              {cand.language}
+                            </span>
                             <span className="text-zinc-400">{cand.provider}</span>
                             {cand.hi && (
                               <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -804,7 +815,9 @@ function SubtitlesManager({
                               </span>
                             )}
                             {cand.uploader && (
-                              <span className="truncate text-[11px] text-zinc-500">{cand.uploader}</span>
+                              <span className="truncate text-[11px] text-zinc-500">
+                                {cand.uploader}
+                              </span>
                             )}
                           </div>
                           <p
@@ -860,7 +873,8 @@ function SubtitlesManager({
             ) : (
               <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
                 {seriesState.tracks.map((track) => {
-                  const allHidden = track.episodeCount > 0 && track.hiddenCount === track.episodeCount;
+                  const allHidden =
+                    track.episodeCount > 0 && track.hiddenCount === track.episodeCount;
                   const allVisible = track.hiddenCount === 0;
                   const toggleState: 'on' | 'mixed' | 'off' = allVisible
                     ? 'on'

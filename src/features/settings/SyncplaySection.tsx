@@ -9,10 +9,7 @@ import { UserAccount } from '../../types';
 import { MAX_POPUP_LIMIT, MIN_POPUP_LIMIT } from '../../utils/chat';
 import { normalizeChatColor } from '../../utils/chatColor';
 import { ChatPopupModes, normalizeChatPopupModes } from '../../utils/chatPopupSetting';
-import {
-  clampChatSoundVolume,
-  playChatNotificationSound,
-} from '../../utils/chatSound';
+import { clampChatSoundVolume, playChatNotificationSound } from '../../utils/chatSound';
 
 interface SyncplaySectionProps {
   currentUser: UserAccount;
@@ -168,12 +165,12 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               />
             </div>
             {chatSound && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-3">
+              <div className="flex items-center gap-3 border-t border-white/[0.06] pt-3">
                 <span className="text-xs text-zinc-400">Volume</span>
                 <SliderBar
                   ariaLabel="Notification sound volume"
                   size="sm"
-                  className="min-w-[120px] flex-1"
+                  className="min-w-0 flex-1"
                   valuePct={volumeDraft}
                   onChangePct={(pct) => setVolumeDraft(clampChatSoundVolume(Math.round(pct)))}
                   onCommitPct={(pct) => updateChatSoundVolume(Math.round(pct))}
@@ -184,10 +181,12 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                 <button
                   type="button"
                   onClick={() => playChatNotificationSound(volumeDraft)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                  aria-label="Test sound"
+                  title="Test sound"
+                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 max-sm:h-10 max-sm:w-10 max-sm:px-0 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 >
                   <Volume2 className="h-3.5 w-3.5 text-zinc-400" />
-                  Test sound
+                  <span className="hidden sm:inline">Test sound</span>
                 </button>
               </div>
             )}
@@ -199,7 +198,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             </div>
             <div className="flex flex-col divide-y divide-white/[0.06]">
               {OVERLAY_MODE_ROWS.map((row) => (
-                <div key={row.key} className="flex items-center justify-between py-2.5 first:pt-1 last:pb-0.5">
+                <div key={row.key} className="flex h-12 items-center justify-between">
                   <span className="text-xs text-zinc-300">{row.label}</span>
                   <ToggleSwitch
                     checked={popupModes[row.key]}
@@ -208,7 +207,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   />
                 </div>
               ))}
-              <div className="flex items-center justify-between py-2.5 last:pb-0.5">
+              <div className="flex h-12 items-center justify-between">
                 <span className="text-xs text-zinc-300">Max messages shown at once</span>
                 <SelectMenu
                   ariaLabel="Max messages shown at once"

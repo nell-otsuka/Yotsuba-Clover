@@ -18,11 +18,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
       <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
         Continue Watching
       </h2>
-      <ScrollRow
-        label="Continue watching"
-        className="-mx-3.5 gap-3 px-3.5 sm:mx-0 sm:gap-4 sm:px-0"
-        arrowOffsetClass="top-[84px]"
-      >
+      <ScrollRow label="Continue watching" className="gap-3 sm:gap-4" arrowOffsetClass="top-[84px]">
         {items.map((item) => {
           const pct = Math.min(
             95,

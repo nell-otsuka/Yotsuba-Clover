@@ -81,13 +81,13 @@ export function DetailActionBar({
         {hasPlayableMedia ? (
           <button
             onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
-            className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold max-sm:w-full max-sm:justify-center shadow-lg transition-colors"
+            className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-4 shadow-lg transition-colors"
           >
-            <Play className="h-4 w-4 fill-current" />
-            {formatResumeCta(item, isMultiSeason)}
+            <Play className="h-4 w-4 shrink-0 fill-current" />
+            <span className="truncate">{formatResumeCta(item, isMultiSeason)}</span>
           </button>
         ) : (
-          <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 text-sm font-medium text-zinc-200">
+          <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center text-sm font-medium text-zinc-200">
             <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
             {isReplacing
               ? 'Replacing release...'
@@ -100,14 +100,15 @@ export function DetailActionBar({
         {isAdmin && (
           <button
             onClick={() => onOpenReleases(item)}
-            className="glass-pill inline-flex h-11 items-center gap-2 max-sm:flex-1 max-sm:justify-center rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+            aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
+            className="glass-pill inline-flex h-11 shrink-0 items-center gap-2 max-sm:w-11 max-sm:justify-center max-sm:px-0 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
           >
             {isReplacing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+              <Loader2 className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4 animate-spin text-zinc-400" />
             ) : (
-              <Download className="h-3.5 w-3.5 text-zinc-400" />
+              <Download className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4 text-zinc-400" />
             )}
-            {isReplacing ? 'Replacing...' : 'Pick Release'}
+            <span className="max-sm:hidden">{isReplacing ? 'Replacing...' : 'Pick Release'}</span>
           </button>
         )}
 
@@ -144,7 +145,7 @@ export function DetailActionBar({
       {!isUnreleased && (
         <button
           onClick={() => onOpenReleases(item)}
-          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold max-sm:w-full max-sm:justify-center shadow-lg transition-colors"
+          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center shadow-lg transition-colors"
         >
           <Download className="h-4 w-4" />
           Pick Release
@@ -152,6 +153,7 @@ export function DetailActionBar({
       )}
       <button
         onClick={() => onToggleInCatalog(item)}
+        aria-label={item.inWatchlist ? 'In Library' : 'Add to Library'}
         className={
           isUnreleased
             ? `inline-flex h-11 items-center gap-2 rounded-xl border px-5 transition-colors ${
@@ -159,7 +161,7 @@ export function DetailActionBar({
                   ? 'border-white/25 bg-white/15 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:bg-white/20'
                   : 'bg-accent text-accent-fg border-transparent text-sm font-semibold shadow-lg'
               }`
-            : `inline-flex h-11 items-center gap-2 rounded-xl border max-sm:flex-1 max-sm:justify-center px-4 text-xs font-medium backdrop-blur-md transition-colors ${
+            : `inline-flex h-11 items-center shrink-0 gap-2 rounded-xl border max-sm:w-11 max-sm:justify-center max-sm:px-0 px-4 text-xs font-medium backdrop-blur-md transition-colors ${
                 item.inWatchlist
                   ? 'border-white/25 bg-white/15 text-white'
                   : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'
@@ -167,9 +169,11 @@ export function DetailActionBar({
         }
       >
         <Bookmark
-          className={`${isUnreleased ? 'h-4 w-4' : 'h-3.5 w-3.5'} ${item.inWatchlist ? 'fill-current' : ''}`}
+          className={`${isUnreleased ? 'h-4 w-4' : 'h-3.5 w-3.5 max-sm:h-4 max-sm:w-4'} ${item.inWatchlist ? 'fill-current' : ''}`}
         />
-        {item.inWatchlist ? 'In Library' : 'Add to Library'}
+        <span className={isUnreleased ? '' : 'max-sm:hidden'}>
+          {item.inWatchlist ? 'In Library' : 'Add to Library'}
+        </span>
       </button>
       <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>

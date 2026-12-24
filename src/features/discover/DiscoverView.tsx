@@ -48,14 +48,14 @@ const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
 ];
 
 const DISCOVER_STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'Any status' },
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'releasing', label: 'Releasing' },
   { value: 'finished', label: 'Finished' },
 ];
 
 const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'All titles' },
   { value: 'not-in-library', label: 'Not in library' },
   { value: 'in-library', label: 'In library' },
 ];
@@ -286,9 +286,11 @@ export function DiscoverView({
     <>
       {supportsServerFilters && (
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500">Status</span>
+          <span className="hidden text-zinc-500 2xl:inline">Status</span>
           <SelectMenu<DiscoverStatusFilter>
             ariaLabel="Filter by release status"
+            fullWidth
+            align="left"
             value={statusFilter}
             options={DISCOVER_STATUS_OPTIONS}
             onChange={(status) =>
@@ -302,16 +304,19 @@ export function DiscoverView({
           />
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <span className="text-zinc-500">Library</span>
+      <div
+        className={`flex items-center gap-2 ${supportsServerFilters ? '' : 'max-sm:col-span-2'}`}
+      >
+        <span className="hidden text-zinc-500 2xl:inline">Library</span>
         <SelectMenu<DiscoverLibraryFilter>
           ariaLabel="Filter by library status"
+          fullWidth
           value={libraryFilter}
           options={DISCOVER_LIBRARY_OPTIONS}
           onChange={(library) => onQueryChange({ ...query, library, page: 1 })}
         />
       </div>
-      <div className="relative w-full sm:w-56">
+      <div className="relative w-full max-sm:order-first max-sm:col-span-2 sm:min-w-24 sm:flex-1 xl:w-56 xl:flex-none">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
           type="text"
@@ -322,7 +327,7 @@ export function DiscoverView({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder="Search titles..."
-          className="h-9 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
+          className="h-8 w-full rounded-xl border border-white/10 bg-white/[0.04] pointer-coarse:h-10 pl-9 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
         />
         {inputValue && (
           <button
@@ -369,7 +374,12 @@ export function DiscoverView({
           sortOptions={supportsServerFilters ? DISCOVER_SORT_OPTIONS : undefined}
           sortValue={sortMode}
           onSelectSort={(sort) =>
-            onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, statusFilter), page: 1 })
+            onQueryChange({
+              ...query,
+              sort,
+              dir: defaultDiscoverSortDir(sort, statusFilter),
+              page: 1,
+            })
           }
           sortDir={supportsServerFilters ? sortDir : undefined}
           onSelectSortDir={(dir) => onQueryChange({ ...query, dir, page: 1 })}

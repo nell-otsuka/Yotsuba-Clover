@@ -21,11 +21,11 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
   }, []);
 
   return (
-    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {additions.map(({ item, title, season, episodes, addedAt }) => (
         <li
           key={`${title}-${season}-${addedAt}`}
-          className="glass-panel flex items-center gap-3 rounded-2xl p-3"
+          className="glass-panel flex items-center gap-3 rounded-2xl p-3 last:odd:col-span-full"
         >
           <button
             onClick={() => item && onOpenItem(item)}
@@ -38,11 +38,9 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             />
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-white">{title}</span>
-              {season !== null && (
-                <span className="mt-0.5 block truncate text-xs text-zinc-400">
-                  Season {season} · {formatEpisodes(episodes)}
-                </span>
-              )}
+              <span className="mt-0.5 block truncate text-xs text-zinc-400">
+                {season === null ? 'Movie' : `Season ${season} · ${formatEpisodes(episodes)}`}
+              </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500">
                 {formatAgo(addedAt, now)}
               </span>

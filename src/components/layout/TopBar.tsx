@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
@@ -54,21 +53,8 @@ export function TopBar({
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
-  // Clear at the top so the artwork runs under it, solid once the page moves beneath
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const update = () => setScrolled(window.scrollY > 8);
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  }, []);
-
   return (
-    <header
-      className={`app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b px-1.5 transition-colors duration-300 sm:h-16 sm:gap-4 sm:px-6 ${
-        scrolled ? 'border-white/[0.06] bg-[#08080b]/85 backdrop-blur-xl' : 'border-transparent'
-      }`}
-    >
+    <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/85 px-1.5 backdrop-blur-xl sm:h-16 sm:gap-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-0.5 sm:min-w-[100px] sm:shrink-0 sm:gap-2 lg:min-w-[120px]">
         {onOpenMobileNav && (
           <button

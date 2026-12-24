@@ -167,20 +167,24 @@ export function SystemView({
 
   return (
     <div className="flex flex-col gap-5 pb-14">
-      <section className="flex flex-wrap items-center justify-between gap-3">
+      <section
+        className={`grid gap-2 sm:flex sm:flex-wrap sm:items-center ${isAdmin ? 'grid-cols-2' : ''}`}
+      >
         <div
-          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${HEALTH_BADGE_STYLES[health.tone]}`}
+          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold max-sm:h-11 max-sm:justify-center max-sm:rounded-xl sm:mr-auto ${
+            isAdmin && !canSwitchVpn ? 'max-sm:col-span-2' : ''
+          } ${HEALTH_BADGE_STYLES[health.tone]}`}
         >
-          <HealthIcon className="h-3.5 w-3.5" />
+          <HealthIcon className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" />
           {health.label}
         </div>
 
         {isAdmin && (
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center">
+          <>
             {canSwitchVpn && (
               <button
                 onClick={onSwitchVpn}
-                className="bg-accent text-accent-fg col-span-2 inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors sm:col-span-1 sm:shrink-0"
+                className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors max-sm:h-11 sm:shrink-0"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 Switch VPN Node
@@ -188,26 +192,28 @@ export function SystemView({
             )}
             <button
               onClick={onScanJellyfin}
-              className="glass-pill inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors sm:shrink-0 sm:gap-2 sm:px-4"
+              className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
             >
               <FolderSync className="h-4 w-4 shrink-0 text-zinc-400" />
               <span className="truncate">Jellyfin Scan</span>
             </button>
             <button
               onClick={onSyncProwlarr}
-              className="glass-pill inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors sm:shrink-0 sm:gap-2 sm:px-4"
+              className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
             >
               <RefreshCw className="h-4 w-4 shrink-0 text-zinc-400" />
               <span className="truncate">Sync Indexers</span>
             </button>
-          </div>
+          </>
         )}
       </section>
 
       {!seasonsMatch && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-500/[0.07] px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-sm font-bold text-white">Seasons Do Not Match Sonarr</h2>
+            <h2 className="font-display text-sm font-bold text-white">
+              Seasons Do Not Match Sonarr
+            </h2>
             <p className="mt-1 text-xs leading-relaxed text-zinc-300">
               Seerr counts the seasons of some shows differently, so the wrong season could be
               downloaded.
@@ -229,10 +235,7 @@ export function SystemView({
           const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
           const href = isAdmin ? resolveServiceHref(svc.url, hostname) : null;
           return (
-            <div
-              key={svc.id}
-              className="glass-panel flex flex-col justify-between gap-2 rounded-2xl px-3.5 py-3"
-            >
+            <div key={svc.id} className="glass-panel flex flex-col gap-2 rounded-2xl px-3.5 py-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   {href ? (
@@ -240,13 +243,13 @@ export function SystemView({
                       href={href}
                       target="_blank"
                       rel="noreferrer"
-                      className="group inline-flex items-center gap-1.5 font-display text-sm font-bold text-white transition-colors hover:text-accent"
+                      className="group flex h-5 items-center gap-1.5 font-display text-sm font-bold text-white transition-colors hover:text-accent"
                     >
                       <span className="truncate">{svc.name}</span>
                       <ExternalLink className="h-3 w-3 shrink-0 text-zinc-500 transition-colors group-hover:text-accent" />
                     </a>
                   ) : (
-                    <h3 className="truncate font-display text-sm font-bold text-white">
+                    <h3 className="h-5 truncate font-display text-sm font-bold leading-5 text-white">
                       {svc.name}
                     </h3>
                   )}
@@ -261,11 +264,14 @@ export function SystemView({
                 )}
               </div>
 
-              <p className="line-clamp-2 text-[11px] leading-snug text-zinc-400" title={svc.detail}>
+              <p
+                className="line-clamp-2 min-h-8 text-[11px] leading-4 text-zinc-400"
+                title={svc.detail}
+              >
                 {svc.detail}
               </p>
 
-              <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
+              <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
                 <span className="truncate text-zinc-500">{svc.metricLabel || 'Status'}</span>
                 <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200 tabular-nums">
                   {svc.metric}
@@ -284,14 +290,13 @@ export function SystemView({
               <h2 className="font-display text-sm font-bold text-white">Host Media Storage</h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-sm:w-full max-sm:justify-between max-sm:gap-x-2 max-sm:text-[11px]">
               <span className="text-zinc-400">
                 <span className="text-zinc-200">{readyItems.length}</span>{' '}
                 {readyItems.length === 1 ? 'title' : 'titles'}
               </span>
               <span className="text-zinc-400">
-                <span className="text-zinc-200">{mediaReadout}</span>{' '}
-                media
+                <span className="text-zinc-200">{mediaReadout}</span> media
               </span>
               <span className={storageStyles.readout}>
                 {hasDiskMetrics
@@ -333,7 +338,7 @@ export function SystemView({
                 )}
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-400">
+              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:grid-cols-3 xl:flex xl:items-center text-zinc-400">
                 {STORAGE_CATEGORIES.map((cat) => {
                   const slice = breakdown.categories[cat];
                   const meta = CATEGORY_META[cat];
@@ -355,7 +360,7 @@ export function SystemView({
                   <span className="h-2 w-2 rounded-full bg-white/15 ring-1 ring-white/10" />
                   <span>Free: {breakdown.freeGB.toFixed(1)} GB</span>
                 </span>
-                <span className="text-zinc-500 tabular-nums sm:ml-auto">
+                <span className="text-zinc-500 tabular-nums xl:ml-auto">
                   {breakdown.usedPct}% used
                 </span>
               </div>
@@ -393,19 +398,19 @@ export function SystemView({
               })}
             </div>
 
-            <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-none sm:justify-end">
-              <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
+            <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:min-w-[20rem] sm:flex-1 sm:justify-end">
+              <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search installed titles..."
+                  placeholder="Search titles..."
                   aria-label="Search installed titles"
                   autoComplete="off"
                   data-lpignore="true"
                   data-1p-ignore="true"
-                  className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-8 pr-7 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
+                  className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-8 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
                 />
                 {searchQuery && (
                   <button
@@ -424,6 +429,7 @@ export function SystemView({
                 value={sortMode}
                 options={SORT_OPTIONS}
                 onChange={setSortMode}
+                fullWidth
               />
             </div>
           </div>
@@ -477,7 +483,7 @@ export function SystemView({
                         >
                           {item.title}
                         </button>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-400">
+                        <div className="mt-0.5 flex items-center gap-x-1 whitespace-nowrap text-[11px] sm:gap-x-1.5 text-zinc-400">
                           <span
                             className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${catMeta.dot}`}
                           />

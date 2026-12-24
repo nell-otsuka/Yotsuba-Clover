@@ -170,9 +170,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
               Connect AniList
             </button>
           </div>
-          <p className="text-[11px] text-zinc-500">
-            Saved on your server.
-          </p>
+          <p className="text-[11px] text-zinc-500">Saved on your server.</p>
         </form>
       ) : (
         <>
@@ -192,7 +190,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
           </div>
 
           <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-            <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
               <span className="text-xs text-zinc-200">Auto-update AniList episode progress</span>
               <ToggleSwitch
                 checked={currentUser.anilistAutoSync}

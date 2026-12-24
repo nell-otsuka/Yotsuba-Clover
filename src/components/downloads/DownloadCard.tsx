@@ -35,7 +35,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const showEpisodeDetails = hasEpisodeProgressDetails(download);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part = [
-    season !== null && `Season ${season}`,
+    season === null ? 'Movie' : `Season ${season}`,
     episodes.length > 0 && formatEpisodes(episodes.map((e) => e.number)),
   ]
     .filter(Boolean)
@@ -88,31 +88,33 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
               </button>
             )}
             {part && <div className="truncate text-xs text-zinc-400">{part}</div>}
-            {release && (
-              <p
-                title={release.title}
-                className="mt-0.5 truncate font-mono text-[11px] text-zinc-400"
-              >
-                {release.title}
-                {releaseCount > 1 && ` + ${releaseCount - 1} more`}
-              </p>
-            )}
             <div
               role="status"
-              className={`mt-1 flex items-center gap-2 text-sm font-semibold ${
+              className={`mt-0.5 flex items-center gap-2 text-sm font-semibold ${
                 isProblem ? 'text-amber-200' : 'text-white'
               }`}
             >
               {isProblem ? (
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
               ) : (
-                running && <span className="bg-accent h-2 w-2 shrink-0 animate-pulse rounded-full" />
+                running && (
+                  <span className="bg-accent h-2 w-2 shrink-0 animate-pulse rounded-full" />
+                )
               )}
               <span className="tabular-nums">
                 {describeStep(download)}
                 {progressPct !== undefined && ` · ${progressPct}%`}
               </span>
             </div>
+            {release && (
+              <p
+                title={release.title}
+                className="mt-1 truncate font-mono text-[11px] text-zinc-400"
+              >
+                {release.title}
+                {releaseCount > 1 && ` + ${releaseCount - 1} more`}
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -143,9 +145,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
         {mainButton('mt-3 inline-flex w-full sm:hidden')}
 
-        {numbers && (
-          <div className="mt-2 text-[11px] tabular-nums text-zinc-400">{numbers}</div>
-        )}
+        {numbers && <div className="mt-2 text-[11px] tabular-nums text-zinc-400">{numbers}</div>}
 
         {showEpisodeDetails && (
           <div className="mt-3 border-t border-white/[0.07] pt-2.5">
@@ -158,7 +158,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
                 aria-expanded={episodesOpen}
                 aria-controls={episodeListId}
                 onClick={() => setEpisodesOpen((open) => !open)}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/5 hover:text-white"
+                className="-mr-2 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/5 hover:text-white"
               >
                 {episodesOpen ? 'Hide details' : 'Show details'}
                 {episodesOpen ? (

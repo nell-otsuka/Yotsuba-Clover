@@ -93,18 +93,17 @@ export function DetailView({
             </h1>
 
             {item.genres.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-wrap gap-1 sm:gap-1.5">
                 {item.genres.map((g) => (
                   <span
                     key={g}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300"
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] sm:px-2.5 font-medium text-zinc-300"
                   >
                     {g}
                   </span>
                 ))}
               </div>
             )}
-
           </div>
 
           {item.overview.trim() && (
@@ -118,8 +117,7 @@ export function DetailView({
             isMultiSeason={seasonGroups.length > 1}
             hasPlayableMedia={
               item.libraryStatus === 'ready' &&
-              (isMovieFormat(item.format) ||
-                seasonGroups.some((g) => g.downloadedCount > 0))
+              (isMovieFormat(item.format) || seasonGroups.some((g) => g.downloadedCount > 0))
             }
             isAdmin={isAdmin}
             hasExternalPlayers={hasExternalPlayers}
@@ -134,7 +132,10 @@ export function DetailView({
           />
 
           {downloads.length > 0 && (
-            <section aria-label="Downloads" className="relative z-10 col-span-2 flex flex-col gap-3">
+            <section
+              aria-label="Downloads"
+              className="relative z-10 col-span-2 flex flex-col gap-3"
+            >
               {downloads.map((download) => (
                 <DownloadCard key={download.id} download={download} actions={downloadActions} />
               ))}
@@ -142,16 +143,16 @@ export function DetailView({
           )}
 
           <div className="col-span-2 min-w-0 empty:hidden">
-          <SeasonEpisodesPanel
-            key={item.id}
-            item={item}
-            seasonGroups={seasonGroups}
-            activeSeason={activeSeason}
-            isAdmin={isAdmin}
-            onSelectSeason={setChosenSeason}
-            onWatchEpisode={onWatchNow}
-            onDeleteSeason={onDeleteSeason}
-          />
+            <SeasonEpisodesPanel
+              key={item.id}
+              item={item}
+              seasonGroups={seasonGroups}
+              activeSeason={activeSeason}
+              isAdmin={isAdmin}
+              onSelectSeason={setChosenSeason}
+              onWatchEpisode={onWatchNow}
+              onDeleteSeason={onDeleteSeason}
+            />
           </div>
         </div>
       </section>

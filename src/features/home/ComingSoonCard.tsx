@@ -33,11 +33,7 @@ export function ComingSoonCard({
           <ArrowUpRight className="h-3 w-3" />
         </button>
       </div>
-      <ScrollRow
-        label="Coming soon"
-        className="-mx-3.5 gap-3 px-3.5 sm:mx-0 sm:px-0"
-        arrowOffsetClass="top-9"
-      >
+      <ScrollRow label="Coming soon" className="gap-3" arrowOffsetClass="top-9">
         {events.map((ev) => {
           const target = findScheduleMediaItem(allItems, ev.mediaId);
           return (

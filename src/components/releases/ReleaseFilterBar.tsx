@@ -14,8 +14,11 @@ export function ReleaseFilterBar({
   needsSubtitles,
   onChange,
 }: ReleaseFilterBarProps) {
+  const count = 2 + Number(needsSubtitles) + Number(isSeries);
   return (
-    <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+    <div
+      className={`grid items-center gap-2 sm:flex sm:flex-wrap ${count === 3 ? 'grid-cols-[repeat(3,auto)] max-sm:gap-1.5 max-sm:tracking-tight max-sm:[&_button]:gap-1 max-sm:[&_button]:px-1.5 max-sm:[&_button]:text-[11px]' : 'grid-cols-2'}`}
+    >
       <SelectMenu
         ariaLabel="Quality"
         align="left"

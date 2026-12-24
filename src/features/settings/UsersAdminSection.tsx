@@ -89,13 +89,9 @@ export function UsersAdminSection({
               key={acc.id}
               className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <UserAvatar
-                    name={acc.displayName}
-                    avatarUrl={acc.avatarUrl}
-                    size="md"
-                  />
+              <div className="flex items-center justify-between gap-3 max-sm:flex-wrap">
+                <div className="flex min-w-0 items-center gap-3">
+                  <UserAvatar name={acc.displayName} avatarUrl={acc.avatarUrl} size="md" />
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white">{acc.displayName}</span>
@@ -103,15 +99,14 @@ export function UsersAdminSection({
                         {formatRoleLabel(acc.role)}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-500">
-                      @{formatUsername(acc.username)}
-                    </div>
+                    <div className="text-[11px] text-zinc-500">@{formatUsername(acc.username)}</div>
                   </div>
                 </div>
 
                 {isAdmin && acc.id !== currentUserId && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 max-sm:w-full">
                     <SelectMenu<UserRole>
+                      fullWidth
                       ariaLabel={`Role for ${acc.displayName}`}
                       value={acc.role}
                       options={ROLE_OPTIONS}
@@ -129,7 +124,7 @@ export function UsersAdminSection({
                           }}
                           title="Reset password"
                           aria-label={`Reset password for ${acc.displayName}`}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          className={`flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-lg border transition-colors ${
                             isResetting
                               ? 'border-white/25 bg-white/15 text-white'
                               : 'border-white/10 text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
@@ -142,7 +137,7 @@ export function UsersAdminSection({
                           onClick={() => onDeleteUser(acc.id)}
                           title="Delete Jellyfin user"
                           aria-label={`Delete ${acc.displayName}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
+                          className="flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -238,7 +233,11 @@ export function UsersAdminSection({
             disabled={addingUser || !username.trim()}
             className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
-            {addingUser ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {addingUser ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
             Add Watcher
           </button>
         </form>

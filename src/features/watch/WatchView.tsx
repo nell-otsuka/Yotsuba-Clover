@@ -246,7 +246,7 @@ export function WatchView({
   } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
   const touch = useTouchDevice();
-  const [videoLoading, setVideoLoading] = useState(false);
+  const [spinnerShown, setSpinnerShown] = useState(false);
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
@@ -1082,7 +1082,6 @@ export function WatchView({
     return playbackInfo.audioTracks.map((t) => ({
       id: String(t.index),
       label: t.label,
-      shortLabel: (t.language || 'AUD').slice(0, 2).toUpperCase(),
     }));
   }, [playbackInfo]);
 
@@ -1344,10 +1343,8 @@ export function WatchView({
                     setBufferedPct(pct);
                   }}
                   onPlayingStateChange={player.setIsPlaying}
-                  onLoadingChange={(loading) => {
-                    setVideoLoading(loading);
-                    sync.reportLoading(loading);
-                  }}
+                  onLoadingChange={sync.reportLoading}
+                  onSpinnerChange={setSpinnerShown}
                   onEnded={(eventItemId) => {
                     if (
                       !shouldAcceptMediaEvent(
@@ -1385,7 +1382,7 @@ export function WatchView({
                     ? {
                         title: item.title,
                         subtitle: currentEpisode?.title,
-                        loading: loadingStream || videoLoading,
+                        loading: spinnerShown,
                         failed: Boolean(streamError) && !loadingStream,
                         scrubbing: isScrubbing,
                         onPreviousEpisode: prevEpObj

@@ -237,7 +237,9 @@ function ArtworkPicker({
               type="button"
               onClick={() => setTab('Backdrop')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                tab === 'Backdrop' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+                tab === 'Backdrop'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               Background
@@ -277,7 +279,7 @@ function ArtworkPicker({
       </header>
 
       <div className="flex flex-col gap-2.5 border-b border-white/[0.06] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
-        <div className="grid grid-cols-2 gap-2 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="grid auto-cols-fr grid-flow-col gap-2 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           {providers.length > 1 && (
             <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <span className="hidden text-zinc-500 sm:inline">Provider</span>

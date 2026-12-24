@@ -60,8 +60,7 @@ export function EpisodeList({
 
   const isCompact = density === 'compact';
   const isMultiSeason = seasonGroups.length > 1;
-  const currentGroup =
-    seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
+  const currentGroup = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
 
   const filteredEpisodes = useMemo(() => {
     const eps = currentGroup?.episodes || [];
@@ -176,18 +175,20 @@ export function EpisodeList({
       ) : (
         <div className="flex flex-col gap-2.5 border-b border-white/[0.07] pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto max-sm:w-full">
               {hasSeasonTabs ? (
                 seasonGroups.map((g) => {
                   const active = g.seasonNum === currentGroup.seasonNum;
-                  const status = summarizeDownloads(listSeasonDownloads(item.downloads, g.seasonNum));
+                  const status = summarizeDownloads(
+                    listSeasonDownloads(item.downloads, g.seasonNum)
+                  );
                   return (
                     <button
                       key={g.seasonNum}
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSelectSeason(g.seasonNum)}
-                      className={`flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                      className={`flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors max-sm:grow max-sm:justify-center ${
                         active
                           ? 'bg-accent text-accent-fg border-transparent shadow-sm'
                           : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
@@ -227,9 +228,9 @@ export function EpisodeList({
               ) : null}
             </div>
 
-            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="flex w-full items-center gap-2 max-sm:[&>*]:flex-1 sm:w-auto sm:grow sm:justify-end">
               {headerActions}
-              <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
@@ -266,7 +267,7 @@ export function EpisodeList({
         className={
           isCompact
             ? 'min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5'
-            : 'flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1'
+            : 'max-h-[420px] space-y-1.5 overflow-y-auto pointer-fine:pr-1'
         }
       >
         {filteredEpisodes.map((ep) => {
@@ -311,23 +312,29 @@ export function EpisodeList({
               </span>
             );
           }
-          if (isInProgress) {
-            metaParts.push(
-              <span
-                key="status"
-                title={`${Math.round(display.progressPct)}% watched`}
-                className="font-semibold text-accent"
-              >
-                In Progress
-              </span>
-            );
-          } else if (isWatched) {
-            metaParts.push(
-              <span key="status" className="font-medium text-emerald-400/85">
-                Watched
-              </span>
-            );
-          }
+          const pill = 'rounded border px-1.5 text-[10px] font-semibold tabular-nums';
+          const status = isPlaying ? (
+            <span className={`bg-accent text-accent-fg border-transparent ${pill}`}>Playing</span>
+          ) : isResume ? (
+            <span className={`bg-accent text-accent-fg border-transparent ${pill}`}>Resume</span>
+          ) : !ep.downloaded && dlProgressPct !== undefined ? (
+            <span className={`border-white/15 bg-white/[0.06] text-zinc-200 ${pill}`}>
+              {dlProgressPct}%
+            </span>
+          ) : isUpcoming && !ep.downloaded ? (
+            <span className={`border-white/15 bg-white/[0.06] text-zinc-300 ${pill}`}>
+              Upcoming
+            </span>
+          ) : isInProgress ? (
+            <span
+              title={`${Math.round(display.progressPct)}% watched`}
+              className="font-semibold text-accent"
+            >
+              In Progress
+            </span>
+          ) : isWatched ? (
+            <span className="font-medium text-emerald-400/85">Watched</span>
+          ) : null;
 
           const rowTone = isPlaying
             ? 'border-accent bg-white/[0.10]'
@@ -347,7 +354,9 @@ export function EpisodeList({
               aria-current={isPlaying ? 'true' : undefined}
               onClick={() => onSelectEpisode(ep, epSeason)}
               className={`group flex w-full items-center border text-left transition-colors disabled:cursor-default ${
-                isCompact ? 'gap-2.5 rounded-xl p-2' : 'gap-2.5 rounded-xl p-2 sm:gap-3.5 sm:p-2.5'
+                isCompact
+                  ? 'gap-2.5 rounded-xl p-2'
+                  : 'min-h-[76px] gap-2.5 rounded-xl p-2 sm:min-h-0 sm:gap-3.5 sm:p-2.5'
               } ${rowTone}`}
             >
               <div
@@ -396,52 +405,28 @@ export function EpisodeList({
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className={`flex items-center ${isCompact ? 'gap-1.5' : 'gap-2'}`}>
-                  <span
-                    className={`min-w-0 font-medium ${
-                      isCompact ? 'truncate text-xs' : 'line-clamp-2 text-[13px] leading-snug sm:line-clamp-1 sm:truncate sm:text-sm'
-                    } ${
-                      isPlaying
-                        ? 'text-white'
-                        : isWatched
-                          ? 'text-zinc-400 group-hover:text-white'
-                          : 'text-zinc-100 group-hover:text-white'
-                    }`}
-                  >
-                    {ep.title}
-                  </span>
-                  {isPlaying && (
-                    <span className="bg-accent text-accent-fg shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase">
-                      Playing
-                    </span>
-                  )}
-                  {isResume && (
-                    <span className="bg-accent text-accent-fg shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase">
-                      Resume
-                    </span>
-                  )}
-                  {!ep.downloaded && dlProgressPct !== undefined && (
-                    <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-200">
-                      {dlProgressPct}%
-                    </span>
-                  )}
-                  {isUpcoming && !ep.downloaded && (
-                    <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-zinc-300">
-                      Upcoming
-                    </span>
-                  )}
-                </div>
-
-                {metaParts.length > 0 && (
-                  <MetaLine
-                    tight
-                    className={`text-zinc-500 ${
-                      isCompact ? 'mt-0.5 text-[10px]' : 'mt-1 text-[11px]'
-                    }`}
-                  >
+                <span
+                  className={`block font-medium ${
+                    isCompact
+                      ? 'truncate text-xs'
+                      : 'line-clamp-2 text-[13px] leading-snug sm:line-clamp-1 sm:text-sm'
+                  } ${
+                    isPlaying
+                      ? 'text-white'
+                      : isWatched
+                        ? 'text-zinc-400 group-hover:text-white'
+                        : 'text-zinc-100 group-hover:text-white'
+                  }`}
+                >
+                  {ep.title}
+                </span>
+                {/* One line in every row, with the status always at its end. Details that do not fit are left out. */}
+                <div className="mt-1 flex h-4 items-center justify-between gap-2 overflow-hidden text-[11px] leading-4">
+                  <MetaLine tight className="h-4 text-zinc-500">
                     {metaParts}
                   </MetaLine>
-                )}
+                  {status && <span className="flex shrink-0 items-center">{status}</span>}
+                </div>
               </div>
 
               {!isCompact && ep.downloaded && !isPlaying && (

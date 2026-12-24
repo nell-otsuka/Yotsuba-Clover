@@ -23,7 +23,7 @@ export function PlaybackSection({
         <h2 className="font-display text-base font-bold text-white">Playback &amp; Subtitles</h2>
 
         <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-          <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="text-xs text-zinc-200">Show subtitles by default</span>
             <ToggleSwitch
               checked={currentUser.preferredSubs !== 'off'}
@@ -33,7 +33,7 @@ export function PlaybackSection({
               ariaLabel="Show subtitles by default"
             />
           </div>
-          <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="text-xs text-zinc-200">Subtitle size</span>
             <SelectMenu
               ariaLabel="Subtitle size"
@@ -42,11 +42,13 @@ export function PlaybackSection({
               onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
             />
           </div>
-          <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="text-xs text-zinc-200">Keep honorifics in subtitles</span>
             <ToggleSwitch
               checked={currentUser.subtitleHonorifics}
-              onChange={(subtitleHonorifics) => onUpdateUser(currentUser.id, { subtitleHonorifics })}
+              onChange={(subtitleHonorifics) =>
+                onUpdateUser(currentUser.id, { subtitleHonorifics })
+              }
               ariaLabel="Keep honorifics in subtitles"
             />
           </div>
@@ -57,7 +59,7 @@ export function PlaybackSection({
               { key: 'autoNext', label: 'Auto-advance to next episode' },
             ] as const
           ).map((toggle) => (
-            <div key={toggle.key} className="flex items-center justify-between px-4 py-3">
+            <div key={toggle.key} className="flex h-14 items-center justify-between gap-3 px-4">
               <span className="text-xs text-zinc-200">{toggle.label}</span>
               <ToggleSwitch
                 checked={currentUser[toggle.key]}
@@ -66,7 +68,7 @@ export function PlaybackSection({
               />
             </div>
           ))}
-          <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="text-xs text-zinc-200">Skip openings and endings</span>
             <ToggleSwitch
               checked={currentUser.autoSkipSegments}

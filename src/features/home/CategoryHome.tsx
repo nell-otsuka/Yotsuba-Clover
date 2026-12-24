@@ -124,25 +124,10 @@ export function CategoryHome({
   );
   const isCollectionEmpty = libraryItems.length === 0;
 
-  const handlePrevHero = useCallback(() => {
-    setHeroState((prev) => {
-      const current = prev.category === category ? prev.index : 0;
-      return {
-        category,
-        index: (current - 1 + heroSlides.length) % Math.max(1, heroSlides.length),
-      };
-    });
-  }, [category, heroSlides.length]);
-
-  const handleNextHero = useCallback(() => {
-    setHeroState((prev) => {
-      const current = prev.category === category ? prev.index : 0;
-      return {
-        category,
-        index: (current + 1) % Math.max(1, heroSlides.length),
-      };
-    });
-  }, [category, heroSlides.length]);
+  const handleSelectHero = useCallback(
+    (index: number) => setHeroState({ category, index }),
+    [category]
+  );
 
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
@@ -151,8 +136,7 @@ export function CategoryHome({
         activeIndex={heroIndex}
         bannerRotationSec={bannerRotationSec}
         isAdmin={isAdmin}
-        onPrev={handlePrevHero}
-        onNext={handleNextHero}
+        onSelect={handleSelectHero}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
         onOpenReleases={onOpenReleases}

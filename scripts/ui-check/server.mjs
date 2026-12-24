@@ -1,0 +1,563 @@
+// Stand-in server for looking at the app: made-up titles, generated artwork, one silent video.
+// It serves a build of the app and never talks to the real services.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+
+const now = Date.now(),
+  day = 864e5,
+  iso = (d) => new Date(now + d * day).toISOString();
+const T = [
+  ['Lanterns of the Quiet Sea', 'anime', 'anime-series'],
+  ['Paper Moon Courier', 'anime', 'anime-series'],
+  ["The Clockmaker's Orchard", 'anime', 'anime-series'],
+  ['Saltwind Academy', 'anime', 'anime-series'],
+  ['Ember & Ivy', 'anime', 'anime-series'],
+  ['Snowbound Cartographers', 'anime', 'anime-series'],
+  ['Hollow Crown Alchemist', 'anime', 'anime-series'],
+  ['Glass Petal Requiem', 'anime', 'anime-movie'],
+  ['A Tram to Nowhere in Particular', 'anime', 'anime-movie'],
+  ['Kitefall', 'anime', 'anime-series'],
+  ['Third Star Bakery', 'anime', 'anime-series'],
+  ['Midnight Cicadas', 'anime', 'anime-series'],
+  ['Rust Garden', 'anime', 'anime-series'],
+  ['Blue Hour Detectives', 'anime', 'anime-series'],
+  ['Northline', 'movies', 'movie'],
+  ['The Last Ferry Home', 'movies', 'movie'],
+  ['Copper Sky', 'movies', 'movie'],
+  ['Harbour of Small Fires', 'movies', 'movie'],
+  ['Undertow', 'movies', 'movie'],
+  ['Eleven Winters', 'movies', 'movie'],
+  ['The Archivist', 'movies', 'movie'],
+  ['Static Bloom', 'movies', 'movie'],
+  ['Tidewater County', 'tv', 'tv'],
+  ['Signal & Noise', 'tv', 'tv'],
+  ['The Long Shift', 'tv', 'tv'],
+  ['Ashgrove', 'tv', 'tv'],
+  ['Parallel Lines', 'tv', 'tv'],
+  ['Winter Precinct', 'tv', 'tv'],
+];
+const G = {
+  anime: ['Fantasy', 'Drama', 'Adventure', 'Mystery', 'Slice of Life'],
+  movies: ['Thriller', 'Drama', 'Sci-Fi', 'Crime'],
+  tv: ['Crime', 'Drama', 'Mystery'],
+};
+const eps = (i) =>
+  [1, 2].flatMap((s) =>
+    Array.from({ length: 12 }, (_, k) => ({
+      jellyfinEpisodeId: `e${i}-${s}-${k + 1}`,
+      season: s,
+      number: k + 1,
+      title: [
+        'A Light on the Water',
+        'The Letter That Came Late',
+        'What the Gulls Know',
+        'Salt and Paper',
+        'An Unmarked Door',
+        'The Second Bell',
+      ][k % 6],
+      overview:
+        'The harbour goes quiet as the festival lamps drift out, and someone who should not be there waves from the far pier.',
+      durationMin: 24,
+      airDate: iso(-400 + s * 90 + k * 7).slice(0, 10),
+      still: `/art/${i * 7 + k}/w`,
+      downloaded: s === 1 || k < 8,
+      watched: s === 1 && k < 4,
+      progressPct: s === 1 && k === 4 ? 46 : undefined,
+      sizeGB: 1.2,
+      subtitles: 'English',
+    }))
+  );
+const items = T.map(([title, category, format], i) => {
+  const movie = /movie/.test(format);
+  return {
+    id: 'jf-' + i,
+    jellyfinId: 'j' + i,
+    tmdbId: 9000 + i,
+    category,
+    format,
+    title,
+    originalTitle: title,
+    year: String(2025 - (i % 9)),
+    releaseDate: iso(-200 - i * 90).slice(0, 10),
+    addedAt: iso(-i),
+    rating: +(8.9 - (i % 8) * 0.3).toFixed(1),
+    poster: `/art/${i}/p`,
+    backdrop: `/art/${i}/b`,
+    overview:
+      'When the lamps along the breakwater begin lighting themselves, a retired mapmaker and her reluctant apprentice follow them out past the last buoy, toward an island nobody has charted and everybody seems to remember.',
+    genres: G[category].slice(i % 2, (i % 2) + 3),
+    runtimeMin: movie ? 118 : 24,
+    episodesCount: movie ? undefined : 24,
+    seasonsCount: movie ? undefined : 2,
+    releaseStatus: movie ? 'Released' : i % 3 ? 'Finished' : 'Releasing',
+    studio: 'Studio Harbour',
+    studios: ['Studio Harbour'],
+    libraryStatus: i % 7 === 6 ? 'saved' : 'ready',
+    inWatchlist: false,
+    sizeGB: movie ? 14.2 : 28.8,
+    audioLabel: 'Japanese',
+    subtitleLabel: 'English',
+    ...(i % 5 === 0
+      ? {
+          resumeMinutes: movie ? 42 : 11,
+          resumeSeason: movie ? undefined : 1,
+          resumeEpisode: movie ? undefined : 5,
+          lastPlayedAt: iso(-i / 3),
+        }
+      : {}),
+    cast: [
+      'Mio Hanabusa',
+      'Ren Aizawa',
+      'Tomas Berg',
+      'Ines Calder',
+      'Hugo Lind',
+      'Saya Mori',
+      'Per Olsen',
+    ].map((n, k) => ({
+      name: n,
+      character: ['Hana', 'Captain Rook', 'The Keeper', 'Ivy', 'Mr. Lind', 'Sora', 'Doctor'][k],
+      profile: `/art/${40 + k + i}/p`,
+    })),
+  };
+});
+const user = (id, username, role, extra = {}) => ({
+  id,
+  username,
+  displayName: username,
+  role,
+  accent: 'crimson',
+  detailBackdrop: true,
+  defaultPlayer: 'web',
+  preferredSubs: 'always-en',
+  subtitleSize: 'normal',
+  subtitleHonorifics: true,
+  autoPlay: true,
+  autoSkipSegments: true,
+  autoNext: true,
+  seekThumbnails: true,
+  syncplayEnabled: true,
+  syncplayServer: 'syncplay.pl:8999',
+  syncplayAutoReady: true,
+  chatPopupModes: { fullscreen: true, cinema: true, normal: false, maxMessages: 3 },
+  chatSound: true,
+  chatSoundVolume: 50,
+  anilistConnected: true,
+  anilistUsername: 'mika',
+  anilistAutoSync: true,
+  ...extra,
+});
+const me = user('u1', 'Mika', 'admin');
+const users = [me, user('u2', 'Haru', 'moderator'), user('u3', 'Nadia', 'member')];
+const dl = (i, step, x = {}) => ({
+  id: 'd' + i + step,
+  startedBy: 'app',
+  tmdbId: 9000 + i,
+  format: T[i][2],
+  title: T[i][0],
+  poster: `/art/${i}/p`,
+  season: /movie/.test(T[i][2]) ? null : 1,
+  step,
+  isStuck: false,
+  release: {
+    title: `[Harbour] ${T[i][0]} S01 1080p BluRay`,
+    resolution: 1080,
+    source: 'BluRay',
+    group: 'Harbour',
+  },
+  releaseCount: 14,
+  episodes: [],
+  torrentHashes: ['x' + i],
+  ...x,
+});
+const downloads = [
+  dl(6, 'downloading', {
+    sizeGB: 18.4,
+    progressPct: 63,
+    speedMBs: 21.4,
+    etaSeconds: 412,
+    seeders: 88,
+    episodes: Array.from({ length: 12 }, (_, k) => ({
+      number: k + 1,
+      progressPct: Math.max(0, 100 - k * 9),
+    })),
+  }),
+  dl(20, 'downloading', {
+    sizeGB: 12.1,
+    progressPct: 18,
+    speedMBs: 6.2,
+    etaSeconds: 1620,
+    seeders: 23,
+  }),
+  dl(13, 'importing', { sizeGB: 9.8, progressPct: 100 }),
+  dl(27, 'failed', {
+    reason: 'No release has enough seeders',
+    releaseCount: 0,
+    release: undefined,
+  }),
+];
+const sched = Array.from({ length: 14 }, (_, k) => ({
+  id: 's' + k,
+  mediaId: 'jf-' + (k % 14),
+  title: T[k % 14][0],
+  category: T[k % 14][1],
+  subtitle: `S02E0${1 + (k % 8)} · The Second Bell`,
+  source: 'Sonarr',
+  airDate: iso(k * 0.7 + 0.2),
+  countdown: k < 2 ? 'Today' : `In ${Math.round(k * 0.7) + 1} days`,
+  poster: `/art/${k % 14}/p`,
+  monitored: true,
+}));
+const svc = [
+  ['jellyfin', 'Jellyfin', 'Media server', 'Streams', '2'],
+  ['sonarr', 'Sonarr', 'Series', 'Queue', '1'],
+  ['radarr', 'Radarr', 'Movies', 'Queue', '1'],
+  ['prowlarr', 'Prowlarr', 'Indexers', 'Indexers', '6'],
+  ['bazarr', 'Bazarr', 'Subtitles', 'Missing', '0'],
+  ['qbittorrent', 'qBittorrent', 'Downloads', 'Speed', '27.6 MB/s'],
+  ['seerr', 'Seerr', 'Discovery', 'Requests', '3'],
+  ['gluetun', 'Gluetun', 'VPN', 'Exit', 'Zurich'],
+].map(([id, name, role, metricLabel, metric]) => ({
+  id,
+  name,
+  role,
+  status: id === 'bazarr' ? 'warning' : 'healthy',
+  detail: id === 'bazarr' ? 'One provider is resting' : 'Connected',
+  metricLabel,
+  metric,
+}));
+const rel = Array.from({ length: 9 }, (_, k) => ({
+  id: 'r' + k,
+  title: `[${['Harbour', 'Tidal', 'Quill'][k % 3]}] ${T[6][0]} S01 ${k % 2 ? '1080p WEB-DL' : '1080p BluRay'} x265 10bit`,
+  indexer: ['Nyaa', 'AnimeTosho', 'TorrentLeech'][k % 3],
+  sizeGB: 18.4 - k,
+  needsGB: 18.4 - k,
+  seeders: 120 - k * 13,
+  uploadedAt: iso(-40 - k * 9),
+  resolution: k > 6 ? 720 : 1080,
+  source: k % 2 ? 'WEB-DL' : 'BluRay',
+  group: 'Harbour',
+  audio: k % 4 === 3 ? 'dual' : 'original',
+  subtitles: k === 5 ? 'unknown' : 'english',
+  seasons: [1],
+  episodes: null,
+  problems: k === 5 ? ['unknownSubtitles'] : k > 6 ? ['quality'] : [],
+}));
+const parties = [
+  {
+    name: "Haru's room",
+    server: 'syncplay.pl:8999',
+    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea · S1 E5' },
+    people: ['Haru', 'Nadia'],
+    position: 300,
+    paused: false,
+  },
+];
+const P = [
+  ['#1b2a49', '#e07a5f'],
+  ['#2d1b3d', '#f2a65a'],
+  ['#0f3b3a', '#e9c46a'],
+  ['#3a1524', '#f28482'],
+  ['#14213d', '#84a59d'],
+  ['#2b2d42', '#ef8354'],
+  ['#1d3557', '#a8dadc'],
+  ['#3d2645', '#f0a6ca'],
+  ['#22333b', '#eae0d5'],
+  ['#432818', '#ffe6a7'],
+];
+const art = (n, k) => {
+  const [a, b] = P[n % 10],
+    [w, h] = k === 'p' ? [400, 600] : [1280, 720];
+  const s = (q) => (((Math.sin((n + 1) * q * 12.9898) * 43758.5453) % 1) + 1) % 1;
+  const hz = h * (0.55 + s(3) * 0.15);
+  let m = '';
+  for (let l = 0; l < 3; l++) {
+    let d = `M0 ${h}`;
+    for (let x = 0; x <= w; x += w / 8) d += `L${x} ${hz + l * h * 0.1 - s(x + l + 2) * h * 0.13}`;
+    m += `<path d="${d}L${w} ${h}Z" fill="${a}" opacity="${0.45 + l * 0.25}"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><circle cx="${w * (0.25 + s(1) * 0.5)}" cy="${h * (0.2 + s(2) * 0.2)}" r="${h * 0.09}" fill="${b}"/>${m}</svg>`;
+};
+const j = (r, o) => {
+  r.writeHead(200, { 'content-type': 'application/json' });
+  r.end(JSON.stringify(o));
+};
+export const startServer = ({ dist, video, port = 0 }) =>
+  new Promise((done) => {
+    const server = http
+      .createServer((q, r) => {
+        const u = new URL(q.url, 'http://x'),
+          p = u.pathname;
+        let m;
+        if ((m = p.match(/^\/art\/(\d+)\/(\w)/))) {
+          r.writeHead(200, { 'content-type': 'image/svg+xml' });
+          return r.end(art(+m[1], m[2]));
+        }
+        if (p.startsWith('/api/')) {
+          const guest = /guest=1/.test(q.headers.cookie || '');
+          if (p === '/api/auth/me') return j(r, { user: guest ? null : me });
+          if (p === '/api/users/me/profile') {
+            return j(r, { user: me });
+          }
+          if (p === '/api/users') return j(r, { users });
+          if (p === '/api/library') return j(r, { items });
+          if ((m = p.match(/^\/api\/library\/j(\d+)\/detail/))) {
+            const i = +m[1],
+              mv = /movie/.test(T[i][2]);
+            return j(r, {
+              episodes: mv ? [] : eps(i),
+              seasonsCount: mv ? undefined : 2,
+              episodesCount: mv ? undefined : 24,
+              sizeGB: 28.8,
+              ...(items[i].resumeMinutes
+                ? {
+                    resumeMinutes: items[i].resumeMinutes,
+                    resumeSeason: items[i].resumeSeason,
+                    resumeEpisode: items[i].resumeEpisode,
+                  }
+                : {}),
+            });
+          }
+          if ((m = p.match(/^\/api\/library\/tmdb\/(\w+)\/(\d+)$/))) {
+            const it = items[+m[2] - 9000] || items[0];
+            return j(r, {
+              ...it,
+              mediaType: m[1],
+              episodes: /movie/.test(it.format) ? [] : eps(+m[2] - 9000),
+            });
+          }
+          if (/remote-images/.test(p))
+            return j(r, {
+              images: Array.from({ length: 12 }, (_, k) => ({
+                url: `/art/${k + 50}/p`,
+                thumbnailUrl: `/art/${k + 50}/p`,
+                provider: 'TheMovieDb',
+                width: 2000,
+                height: 3000,
+                language: 'en',
+                rating: 7,
+              })),
+              providers: ['TheMovieDb'],
+            });
+          if (p === '/api/discover')
+            return j(r, {
+              items: items.map((x, k) => ({
+                ...x,
+                id: 'tmdb-' + k,
+                jellyfinId: undefined,
+                tmdbId: 7000 + k,
+                poster: `/art/${k + 30}/p`,
+                backdrop: `/art/${k + 30}/b`,
+                title: T[(k * 5) % 28][0],
+                libraryStatus: 'discover',
+                resumeMinutes: undefined,
+              })),
+              page: 1,
+              totalPages: 9,
+              genres: ['Action', 'Drama', 'Fantasy', 'Mystery', 'Comedy'],
+            });
+          if (p === '/api/schedule') return j(r, { events: sched });
+          if (p === '/api/downloads')
+            return j(r, { downloads, speedMBs: 27.6, freeGB: 412, unreachable: [] });
+          if (p === '/api/downloads/recent')
+            return j(r, {
+              items: [0, 1, 2, 14, 22].map((i, k) => ({
+                tmdbId: 9000 + i,
+                format: T[i][2],
+                title: T[i][0],
+                season: /movie/.test(T[i][2]) ? null : 1,
+                episodes: /movie/.test(T[i][2]) ? [] : [1, 2, 3],
+                addedAt: iso(-k * 0.6),
+              })),
+            });
+          if (p === '/api/downloads/releases') {
+            r.writeHead(200, { 'content-type': 'application/x-ndjson' });
+            return r.end(
+              JSON.stringify({
+                releases: rel,
+                choiceIds: ['r0', 'r1'],
+                needSpaceIds: [],
+                needsSubtitles: true,
+                sites: [
+                  { name: 'Nyaa', state: 'done' },
+                  { name: 'AnimeTosho', state: 'done' },
+                  { name: 'TorrentLeech', state: 'failed' },
+                ],
+                finished: true,
+              }) + '\n'
+            );
+          }
+          if (p === '/api/system/status')
+            return j(r, {
+              services: svc,
+              vpnNode: 'Zurich',
+              canSwitchVpn: true,
+              freeSpaceGB: 412,
+              totalSpaceGB: 3600,
+              allHealthy: false,
+              seasonsMatch: true,
+            });
+          if (p === '/api/settings/general') return j(r, { bannerRotationSec: 0 });
+          if (p === '/api/settings/subtitles')
+            return j(r, { username: 'mika', status: 'on', checksLogin: true });
+          if (p === '/api/anilist/config')
+            return j(r, { clientId: '1', authorizeUrl: 'https://anilist.co/' });
+          if (/^\/api\/playback\/[^/]+$/.test(p) || /^\/api\/playback\/[^/]+\/info$/.test(p))
+            return j(r, {
+              itemId: p.split('/')[3],
+              mediaSourceId: 'm',
+              title: 'x',
+              videoCodec: 'h264',
+              container: 'mp4',
+              durationSec: 90,
+              resumeSec: 12,
+              directUrl: '/v.mp4',
+              hlsBaseUrl: '/none.m3u8',
+              qualities: [
+                { id: 'original', label: 'Original', detail: '8 Mbps' },
+                { id: '720', label: '720p', detail: '4 Mbps' },
+                { id: '480', label: '480p', detail: '1.5 Mbps' },
+              ],
+              audioTracks: [
+                { index: 1, language: 'jpn', codec: 'aac', label: 'Japanese', isDefault: true },
+                { index: 2, language: 'eng', codec: 'aac', label: 'English', isDefault: false },
+              ],
+              subtitleTracks: [
+                {
+                  index: 3,
+                  language: 'eng',
+                  codec: 'ass',
+                  label: 'English',
+                  isDefault: true,
+                  vttUrl: '/s.vtt',
+                },
+              ],
+              intro: null,
+              outro: null,
+              trickplay: null,
+            });
+          if (p === '/api/anilist/match')
+            return j(r, {
+              state: 'auto',
+              media: {
+                id: 1,
+                format: 'TV',
+                episodes: 24,
+                year: 2024,
+                title: { english: 'Lanterns of the Quiet Sea' },
+                cover: '/art/0/p',
+              },
+              entry: null,
+              plan: { progress: 5, status: 'CURRENT' },
+            });
+          if (p === '/api/anilist/search')
+            return j(r, {
+              results: Array.from({ length: 8 }, (_, k) => ({
+                id: k + 1,
+                format: 'TV',
+                episodes: 12,
+                year: 2020 + (k % 5),
+                title: { english: T[k][0] },
+                cover: `/art/${k}/p`,
+              })),
+            });
+          if (p === '/api/watch-parties') return j(r, { parties });
+          const prov = [
+            { name: 'OpenSubtitles.com', status: 'Good', retry: '', healthy: true },
+            { name: 'Jimaku', status: 'Good', retry: '', healthy: true },
+          ];
+          if (p === '/api/subtitles/state')
+            return j(r, {
+              providers: prov,
+              tracks: [
+                {
+                  index: 2,
+                  trackKey: 'a',
+                  label: 'English',
+                  language: 'eng',
+                  codec: 'ass',
+                  isExternal: false,
+                  hidden: false,
+                  forced: false,
+                  hi: false,
+                  path: null,
+                },
+                {
+                  index: 3,
+                  trackKey: 'b',
+                  label: 'English (Signs)',
+                  language: 'eng',
+                  codec: 'ass',
+                  isExternal: false,
+                  hidden: true,
+                  forced: true,
+                  hi: false,
+                  path: null,
+                },
+              ],
+            });
+          if (p === '/api/subtitles/series-state')
+            return j(r, {
+              totalEpisodes: 20,
+              tracks: [
+                {
+                  signature: 'a',
+                  label: 'English',
+                  language: 'eng',
+                  codec: 'ass',
+                  isExternal: false,
+                  forced: false,
+                  hi: false,
+                  episodeCount: 20,
+                  hiddenCount: 0,
+                  variantLabels: ['English'],
+                },
+              ],
+            });
+          if (p === '/api/subtitles/search') return j(r, { providers: prov, results: [] });
+          r.writeHead(404, { 'content-type': 'application/json' });
+          return r.end('{"error":"Not here"}');
+        }
+        if (p === '/s.vtt') {
+          r.writeHead(200, { 'content-type': 'text/vtt' });
+          return r.end('WEBVTT\n\n00:00.000 --> 01:20.000\nThe lamps are lit again tonight.\n');
+        }
+        if (p === '/v.mp4') {
+          const z = fs.statSync(video).size,
+            g = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '');
+          if (/stall=1/.test(q.headers.cookie || '')) return;
+          const a = g ? +g[1] : 0,
+            b = g && g[2] ? +g[2] : z - 1;
+          r.writeHead(g ? 206 : 200, {
+            'content-type': 'video/mp4',
+            'accept-ranges': 'bytes',
+            'content-length': b - a + 1,
+            ...(g ? { 'content-range': `bytes ${a}-${b}/${z}` } : {}),
+          });
+          return fs.createReadStream(video, { start: a, end: b }).pipe(r);
+        }
+        let f = path.join(dist, p);
+        if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(dist, 'index.html');
+        r.writeHead(200, {
+          'content-type':
+            {
+              '.js': 'text/javascript',
+              '.css': 'text/css',
+              '.html': 'text/html',
+              '.svg': 'image/svg+xml',
+              '.woff2': 'font/woff2',
+              '.png': 'image/png',
+            }[path.extname(f)] || 'application/octet-stream',
+        });
+        fs.createReadStream(f).pipe(r);
+      })
+      .listen(port, '127.0.0.1', () =>
+        done({
+          url: `http://127.0.0.1:${server.address().port}`,
+          close: () => {
+            server.closeAllConnections();
+            server.close();
+          },
+        })
+      );
+  });

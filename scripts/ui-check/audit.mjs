@@ -1,0 +1,11 @@
+// Runs in the page. Finds what reads as unbalanced: rows that leave an empty part, list rows of
+// different heights, cut-off text, and anything wider than the screen.
+export const AUDIT = `(()=>{const out=[];const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.position!=='absolute'&&s.position!=='fixed'&&+s.opacity>0};
+const nm=e=>(e.getAttribute('aria-label')||e.innerText||e.className||'').toString().replace(/\\s+/g,' ').slice(0,38);
+for(const c of document.querySelectorAll('body *')){const s=getComputedStyle(c);if(!/grid|flex/.test(s.display)||!vis(c)||c.closest('[inert],[aria-hidden=true]'))continue;const k=[...c.children].filter(vis);if(k.length<2)continue;const b=c.getBoundingClientRect();
+const rows=[];for(const e of k){const r=e.getBoundingClientRect();const w=rows.find(w=>Math.abs(w.mid-(r.top+r.bottom)/2)<Math.max(6,Math.min(r.height,w.h)/2));if(w){w.n++;w.l=Math.min(w.l,r.left);w.r=Math.max(w.r,r.right)}else rows.push({mid:(r.top+r.bottom)/2,h:r.height,n:1,l:r.left,r:r.right,e})}
+const inter=k.filter(e=>e.matches('button,a,input,[role=button]')||e.querySelector('button,input')).length;
+if(rows.length>1&&(s.display.includes('grid')||s.flexWrap==='wrap')&&rows.some(w=>w.n>1)){const wd=rows.map(w=>w.r-w.l),mx=Math.max(...wd);if(Math.min(...wd)<mx*.8||new Set(rows.map(w=>w.n)).size>1)out.push('ROWS '+rows.map(w=>w.n).join('/')+(inter?' *':'')+' ['+nm(c)+'] '+c.className.toString().slice(0,50))}
+if(rows.length>2&&rows.every(w=>w.n===1)){const g=new Map;for(const e of k){const t=e.tagName+e.children.length;(g.get(t)||g.set(t,[]).get(t)).push(Math.round(e.getBoundingClientRect().height))}for(const[t,h]of g)if(h.length>2&&Math.max(...h)-Math.min(...h)>3&&new Set(h).size<h.length)out.push('HEIGHTS '+[...new Set(h)].join('/')+' ['+nm(c)+']')}}
+const over=[...document.querySelectorAll('button,h1,h2,h3')].filter(e=>vis(e)&&e.scrollWidth>e.clientWidth+2&&!/truncate|line-clamp|overflow/.test(e.className)).map(nm).slice(0,3);if(over.length)out.push('CUT '+over.join(' | '));
+if(document.documentElement.scrollWidth>innerWidth)out.push('WIDER THAN THE SCREEN by '+(document.documentElement.scrollWidth-innerWidth));return[...new Set(out)]})()`;

@@ -16,7 +16,9 @@ function FailedSiteTooltip({ name, tooltipId }: { name: string; tooltipId: strin
     const dialogRect = el.closest('[role="dialog"]')?.getBoundingClientRect();
     const boundaryLeft = dialogRect?.left ?? 0;
     const boundaryRight = dialogRect?.right ?? window.innerWidth;
-    setAlign(rect.left + 120 > boundaryRight && rect.right - 120 >= boundaryLeft ? 'right' : 'left');
+    setAlign(
+      rect.left + 120 > boundaryRight && rect.right - 120 >= boundaryLeft ? 'right' : 'left'
+    );
   };
 
   return (
@@ -48,7 +50,7 @@ export function SearchSites({ sites, isSearching }: SearchSitesProps) {
   const baseId = useId();
 
   return (
-    <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 text-xs text-zinc-400">
+    <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs sm:pt-1 text-zinc-400">
       {sites.length === 0 && isSearching && (
         <li className="inline-flex items-center gap-1.5">
           <Loader2 className="h-3 w-3 animate-spin" />

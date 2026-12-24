@@ -90,7 +90,10 @@ function ReleasePicker({
   const [chosenEpisode, setChosenEpisode] = useState<number | null>(null);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [contentOverridden, setContentOverridden] = useState(false);
-  const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(item, season);
+  const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(
+    item,
+    season
+  );
 
   const running = listSeasonDownloads(
     downloads.filter((d) => isSameTitle(d, item)),
@@ -183,16 +186,27 @@ function ReleasePicker({
           </div>
           <button
             type="button"
+            onClick={search.searchAgain}
+            disabled={isSearching}
+            aria-label="Search Again"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:text-white sm:hidden"
+          >
+            <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {(seasons.length > 1 || (episodes && episode !== null)) && (
-          <div className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && episodes && episode !== null ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <div
+            className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && episodes && episode !== null ? 'grid-cols-2' : 'grid-cols-1'}`}
+          >
             {seasons.length > 1 && (
               <SelectMenu
                 ariaLabel="Season"
@@ -229,94 +243,100 @@ function ReleasePicker({
         )}
       </header>
 
-      <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-        <div className="flex min-h-8 items-start justify-between gap-3">
-          <SearchSites sites={search.sites} isSearching={isSearching} />
-          {isSearching ? (
-            <span className="shrink-0 text-xs tabular-nums text-zinc-400">
-              {search.elapsedSeconds} s
-            </span>
-          ) : (
-            <button
-              onClick={search.searchAgain}
-              className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200"
-            >
-              <RefreshCw className="h-3 w-3" />
-              Search Again
-            </button>
+      {/* On phones everything below the title scrolls as one page, so the list gets the whole screen */}
+      <div className="flex min-h-0 flex-1 flex-col cramped:block cramped:overflow-y-auto cramped:overscroll-contain">
+        <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 max-sm:border-b-0 max-sm:pb-0 sm:px-5">
+          <div className="flex items-start sm:min-h-8 justify-between gap-3">
+            <SearchSites sites={search.sites} isSearching={isSearching} />
+            {isSearching ? (
+              <span className="shrink-0 text-xs tabular-nums text-zinc-400">
+                {search.elapsedSeconds} s
+              </span>
+            ) : (
+              <button
+                onClick={search.searchAgain}
+                className="glass-pill hidden h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 sm:inline-flex text-xs font-medium text-zinc-200"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Search Again
+              </button>
+            )}
+          </div>
+
+          {!error && (isSearching || shown.length > 0) && (
+            <RecommendedRelease
+              release={bestRelease}
+              isSearching={isSearching}
+              season={season}
+              needsSubtitles={needsSubtitles}
+              isDownloading={runningIds.includes(bestId ?? '')}
+              isReplacing={
+                bestRelease ? isReplacingRelease(item, season, bestRelease.episodes) : false
+              }
+              note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
+              onPick={pick}
+            />
           )}
+
+          <ReleaseFilterBar
+            filters={effectiveFilters}
+            isSeries={season !== null}
+            needsSubtitles={needsSubtitles}
+            onChange={(next) => {
+              if (next.content !== effectiveContent) setContentOverridden(true);
+              setFilters(next);
+            }}
+          />
         </div>
 
-        {!error && (isSearching || shown.length > 0) && (
-          <RecommendedRelease
-            release={bestRelease}
-            isSearching={isSearching}
-            season={season}
-            needsSubtitles={needsSubtitles}
-            isDownloading={runningIds.includes(bestId ?? '')}
-            isReplacing={bestRelease ? isReplacingRelease(item, season, bestRelease.episodes) : false}
-            note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
-            onPick={pick}
-          />
-        )}
-
-        <ReleaseFilterBar
-          filters={effectiveFilters}
-          isSeries={season !== null}
-          needsSubtitles={needsSubtitles}
-          onChange={(next) => {
-            if (next.content !== effectiveContent) setContentOverridden(true);
-            setFilters(next);
-          }}
-        />
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 sm:px-5">
-        <p role="status" className="sr-only">
-          {isSearching ? 'Searching' : `${shown.length} releases found`}
-        </p>
-        {error ? (
-          <p role="alert" className="py-10 text-center text-sm text-amber-200">
-            {error}
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 cramped:overflow-visible sm:px-5">
+          <p role="status" className="sr-only">
+            {isSearching ? 'Searching' : `${shown.length} releases found`}
           </p>
-        ) : rows.length > 0 ? (
-          <ul className="flex flex-col gap-2" aria-label="Releases">
-            {rows.map((release) => (
-              <li key={release.id}>
-                <ReleaseRow
-                  release={release}
-                  season={season}
-                  needsSubtitles={needsSubtitles}
-                  isDownloading={runningIds.includes(release.id)}
-                  isReplacing={isReplacingRelease(item, season, release.episodes)}
-                  onPick={pick}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : isSearching ? null : shown.length > 0 ? (
-          <div className="flex flex-col items-center gap-3 py-10">
-            <p className="text-sm text-zinc-300">No release matches these filters</p>
-            <button
-              onClick={() => {
-                setContentOverridden(true);
-                setFilters(NO_FILTERS);
-              }}
-              className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
-            >
-              Show All
-            </button>
-          </div>
-        ) : (
-          <p className="py-10 text-center text-sm text-zinc-300">
-            No release found for{' '}
-            {season === null
-              ? 'this movie'
-              : episode === null
-                ? `Season ${season}`
-                : `Episode ${episode}`}
-          </p>
-        )}
+          {error ? (
+            <p role="alert" className="py-10 text-center text-sm text-amber-200">
+              {error}
+            </p>
+          ) : rows.length > 0 ? (
+            <ul className="flex flex-col gap-2" aria-label="Releases">
+              {rows.map((release) => (
+                // On phones the best choice is right above, so it is not repeated
+                <li key={release.id} className={release.id === bestId ? 'max-sm:hidden' : ''}>
+                  <ReleaseRow
+                    release={release}
+                    season={season}
+                    needsSubtitles={needsSubtitles}
+                    isDownloading={runningIds.includes(release.id)}
+                    isReplacing={isReplacingRelease(item, season, release.episodes)}
+                    onPick={pick}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : isSearching ? null : shown.length > 0 ? (
+            <div className="flex flex-col items-center gap-3 py-10">
+              <p className="text-sm text-zinc-300">No release matches these filters</p>
+              <button
+                onClick={() => {
+                  setContentOverridden(true);
+                  setFilters(NO_FILTERS);
+                }}
+                className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
+              >
+                Show All
+              </button>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-sm text-zinc-300">
+              No release found for{' '}
+              {season === null
+                ? 'this movie'
+                : episode === null
+                  ? `Season ${season}`
+                  : `Episode ${episode}`}
+            </p>
+          )}
+        </div>
       </div>
     </>
   );

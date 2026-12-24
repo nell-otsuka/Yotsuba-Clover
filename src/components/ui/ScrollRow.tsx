@@ -78,7 +78,7 @@ export function ScrollRow({
         onScroll={updateScrollState}
         onKeyDown={handleKeyDown}
         style={fadeStyle}
-        className={`scroll-row-fade no-scrollbar flex items-start overflow-x-auto pb-2 outline-none focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:rounded-xl ${isDragging ? 'cursor-grabbing select-none' : ''} ${className}`}
+        className={`scroll-row-fade no-scrollbar -mx-3.5 px-3.5 pointer-coarse:sm:-mx-7 pointer-coarse:sm:px-7 pointer-fine:sm:mx-0 pointer-fine:sm:px-0 flex items-start overflow-x-auto pb-2 outline-none focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:rounded-xl ${isDragging ? 'cursor-grabbing select-none' : ''} ${className}`}
       >
         {children}
       </div>

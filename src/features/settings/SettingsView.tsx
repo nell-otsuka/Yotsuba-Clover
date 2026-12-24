@@ -90,7 +90,7 @@ export function SettingsView({
     <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
       <aside
         ref={tabsRef}
-        className="no-scrollbar relative flex flex-row items-center gap-1.5 overflow-x-auto pb-1 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0"
+        className="no-scrollbar relative -mx-3.5 flex flex-row items-center gap-1.5 overflow-x-auto px-3.5 pb-1 sm:-mx-7 sm:px-7 md:mx-0 md:px-0 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0"
       >
         <div className="hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
           Preferences
@@ -127,7 +127,7 @@ export function SettingsView({
               return (
                 <button
                   key={item.id}
-              aria-current={active ? 'page' : undefined}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectSection(item.id)}
                   className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
                     active

@@ -37,7 +37,9 @@ export function ReleaseRow({
 }: ReleaseRowProps) {
   const actionLabel = getReleaseActionLabel(isDownloading, isReplacing);
   const actionVerb = isReplacing ? 'Replace' : 'Download';
-  const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
+  const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(
+    Boolean
+  );
   const origin = [
     release.group,
     release.indexer,
@@ -101,7 +103,7 @@ export function ReleaseRow({
           onClick={() => onPick(release)}
           disabled={isDownloading || release.problems.includes('tooBig')}
           aria-label={`${actionVerb} ${release.title}`}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
+          className={`inline-flex h-9 w-9 max-sm:h-11 max-sm:w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
             isBest
               ? 'bg-accent text-accent-fg border-transparent'
               : 'border-white/15 bg-white/[0.06] text-white enabled:hover:bg-white/15'
@@ -115,8 +117,8 @@ export function ReleaseRow({
           <span className="hidden sm:inline">{actionLabel}</span>
         </button>
       </div>
-      <div className="mt-2 wrap-anywhere border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
-        {release.title}
+      <div className="mt-2 border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
+        <p className="wrap-anywhere max-sm:line-clamp-2">{release.title}</p>
       </div>
     </div>
   );

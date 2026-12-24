@@ -99,7 +99,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                     <span className="text-xs font-medium text-zinc-500">No date</span>
                   )}
                 </h2>
-                <div className="grid min-w-0 flex-1 gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid min-w-0 flex-1 gap-2.5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
                   {dayEvents.map((ev) => {
                     const time = formatAirTime(ev);
                     const media = findScheduleMediaItem(allItems, ev.mediaId);
@@ -110,7 +110,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                           className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
                             <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
                               {ev.category}
                             </span>
