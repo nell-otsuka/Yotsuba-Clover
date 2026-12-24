@@ -5,10 +5,17 @@ import {
   MediaFormat,
   MediaItem,
   RecentImport,
+  SeasonChoice,
 } from '../types';
 import { formatDurationMinutes, isMovieFormat } from './format';
 
-const RUNNING_STEPS: DownloadStep[] = ['searching', 'checking', 'waiting', 'downloading', 'importing'];
+const RUNNING_STEPS: DownloadStep[] = [
+  'searching',
+  'checking',
+  'waiting',
+  'downloading',
+  'importing',
+];
 /** Jellyfin needs a moment before it knows a new file. */
 const SCAN_MS = 10 * 60_000;
 
@@ -55,7 +62,9 @@ export interface DownloadSummary {
 }
 
 export function isSameTitle(a: TitleRef, b: TitleRef): boolean {
-  return a.tmdbId > 0 && a.tmdbId === b.tmdbId && isMovieFormat(a.format) === isMovieFormat(b.format);
+  return (
+    a.tmdbId > 0 && a.tmdbId === b.tmdbId && isMovieFormat(a.format) === isMovieFormat(b.format)
+  );
 }
 
 export function isRunning(download: Download): boolean {
@@ -82,7 +91,8 @@ export function getProgress({ step, progressPct }: Download): number | undefined
 
 export function describeStep(download: Download): string {
   if (download.isStuck) return 'Stuck';
-  if (download.step === 'ready' && download.subtitles === 'missing') return 'No English subtitles yet';
+  if (download.step === 'ready' && download.subtitles === 'missing')
+    return 'No English subtitles yet';
   if (download.step === 'ready' && download.subtitles === 'searching') {
     return download.replacing
       ? 'Release replaced, looking for English subtitles'
@@ -93,14 +103,22 @@ export function describeStep(download: Download): string {
   return (isActive && download.detail) || labels[download.step];
 }
 
+/** Specials belong to no season. */
+export function isInSeason(
+  { season: own = 1 }: { season?: number },
+  season: SeasonChoice
+): boolean {
+  return season === 'all' ? own > 0 : own === season;
+}
+
 export function isReplacingRelease(
   item: MediaItem,
-  season: number | null,
+  season: SeasonChoice,
   episodes?: number[] | null
 ): boolean {
   if (item.libraryStatus !== 'ready') return false;
   if (season === null) return true;
-  const seasonEpisodes = item.episodes?.filter((ep) => (ep.season ?? 1) === season) ?? [];
+  const seasonEpisodes = item.episodes?.filter((ep) => isInSeason(ep, season)) ?? [];
   if (episodes && episodes.length > 0) {
     const targeted = new Set(episodes);
     return seasonEpisodes.some((ep) => targeted.has(ep.number) && ep.downloaded);
@@ -119,14 +137,20 @@ export function attachDownloads(items: MediaItem[], downloads: Download[]): Medi
 /** The running downloads of one season. Several episodes can download side by side. */
 export function listSeasonDownloads(
   downloads: Download[] | undefined,
-  season: number | null
+  season: SeasonChoice
 ): Download[] {
-  return downloads?.filter((d) => d.season === season && isRunning(d)) ?? [];
+  const holds = (d: Download) =>
+    season === 'all' ||
+    d.season === season ||
+    (season !== null && Boolean(d.alsoSeasons?.includes(season)));
+  return downloads?.filter((d) => holds(d) && isRunning(d)) ?? [];
 }
 
 /** A download whose episodes are not known yet may hold any of them. */
 export function isEpisodeDownloading(running: Download[], episode: number): boolean {
-  return running.some((d) => d.episodes.length === 0 || d.episodes.some((e) => e.number === episode));
+  return running.some(
+    (d) => d.episodes.length === 0 || d.episodes.some((e) => e.number === episode)
+  );
 }
 
 /** One short status for a title, also when several seasons are downloading. */
@@ -208,6 +232,11 @@ export function formatNumbers(numbers: number[]): string {
     else ranges.push([n, n]);
   }
   return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(', ');
+}
+
+/** "Season 1" or "Seasons 1-5" */
+export function formatSeasons(seasons: number[]): string {
+  return `${seasons.length === 1 ? 'Season' : 'Seasons'} ${formatNumbers(seasons)}`;
 }
 
 export function formatEpisodes(numbers: number[]): string {

@@ -134,9 +134,10 @@ export async function device(kind, base, out) {
       });
       fs.writeFileSync(`${out}/${kind}-${n}.png`, Buffer.from(m.result.data, 'base64'));
     },
+    /** Looks in the open dialog first, since the page behind it cannot be used. */
     tap: async (l) => {
       const b = await js(
-        `(()=>{const e=[...document.querySelectorAll('button,a,[role=button]')].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
+        `(()=>{const find=root=>[...root?.querySelectorAll('button,a,[role=button]')??[]].filter(b=>b.getClientRects().length).find(b=>new RegExp(${JSON.stringify(l)}).test(b.getAttribute('aria-label')||b.textContent.trim()));const e=find([...document.querySelectorAll('[aria-modal=true]')].at(-1))??find(document);if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`
       );
       if (!b) return (errors.push('Not found: ' + l), null);
       if (mobile) {

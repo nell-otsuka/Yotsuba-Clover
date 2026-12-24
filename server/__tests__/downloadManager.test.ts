@@ -376,6 +376,56 @@ describe('DownloadManager', () => {
     expect(record(2).step).toBe('waiting');
   });
 
+  it('downloads every season of one release and gives each its own download', async () => {
+    releases = [createRelease({ id: 'big', seasons: [1, 2] })];
+    info.episodes.filter((e) => e.seasonNumber === 2).forEach((e) => (e.hasFile = true));
+    await manager.start(target, 'all', 'big');
+    expect(manager.list()).toHaveLength(1);
+    await expect(manager.start(target, 2, 'big')).rejects.toThrow(AlreadyRunningError);
+
+    await reach('waiting');
+    await reach('waiting', 2);
+    expect(inspect).toHaveBeenCalledTimes(1);
+    expect([...torrents.get('big')!.wanted].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(manager.list().map((r) => [r.season, r.replacing, r.alsoSeasons])).toEqual(
+      expect.arrayContaining([
+        [1, false, undefined],
+        [2, true, undefined],
+      ])
+    );
+
+    await finish('big');
+    await reach('ready');
+    await reach('ready', 2);
+    expect(importFiles).toHaveBeenCalledTimes(2);
+    expect(torrents.size).toBe(0);
+  });
+
+  it('downloads nothing when a season is missing from the files', async () => {
+    releases = [createRelease({ id: 'big', seasons: [1, 2] })];
+    contents = { big: season1 };
+    await manager.start(target, 'all', 'big');
+    await reach('failed');
+    expect(record().reason).toBe('This release contains Season 1, not Season 2');
+    expect(manager.list()).toHaveLength(1);
+    expect(startImpl).not.toHaveBeenCalled();
+    expect(torrents.size).toBe(0);
+
+    contents = { big: [...season1, ...season2] };
+    await manager.retry(record().id);
+    await reach('waiting');
+    await reach('waiting', 2);
+  });
+
+  it('stops every season with a cancel before the files are checked', async () => {
+    releases = [createRelease({ id: 'big', seasons: [1, 2] })];
+    await manager.start(target, 'all', 'big');
+    await manager.cancel(record().id);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(manager.list()).toEqual([]);
+    expect(torrents.size).toBe(0);
+  });
+
   it('removes what was just added when a cancel comes during the import', async () => {
     let finishImport = (_ids: number[]) => {};
     importFiles.mockReturnValue(new Promise<number[]>((resolve) => (finishImport = resolve)));
@@ -802,21 +852,20 @@ describe('DownloadManager', () => {
       libraryFileIds: [],
     };
     const internal = manager as unknown as {
-      inspect: () => Promise<{ part: typeof part }>;
+      inspect: () => Promise<{ parts: (typeof part)[] }>;
       take: (
         r: typeof rec,
         rel: typeof part.release,
         i: typeof info,
-        w: Set<number>,
         s: AbortSignal
       ) => Promise<unknown>;
     };
     internal.inspect = async () => {
       controller.abort(new DOMException('cancelled', 'AbortError'));
-      return { part };
+      return { parts: [part] };
     };
 
-    await expect(internal.take(rec, part.release, info, new Set([1001]), controller.signal)).rejects.toThrow();
+    await expect(internal.take(rec, part.release, info, controller.signal)).rejects.toThrow();
     expect(rec.parts).toEqual([]);
     expect(startImpl).not.toHaveBeenCalled();
     expect(torrents.size).toBe(0);

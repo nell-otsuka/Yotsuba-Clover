@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { ProwlarrClient } from '../services/downloads/prowlarrClient.js';
 import { buildQueries, ReleaseSearch } from '../services/downloads/releaseSearch.js';
-import { createInfo } from './helpers/downloads.js';
+import { holdsSeason, Release } from '../services/downloads/releaseReader.js';
+import { createEpisodes, createInfo, createRelease } from './helpers/downloads.js';
 
 describe('ReleaseSearch', () => {
   it('registers onSeriesAdded even when prowlarr.getIndexers rejects', async () => {
@@ -36,6 +37,27 @@ describe('ReleaseSearch', () => {
     const searcher = new ReleaseSearch(prowlarr, titles, vi.fn());
     const result = await searcher.search({ tmdbId: 123, format: 'tv', title: '   ' }, 1);
     expect(result.sites).toEqual([{ name: 'Nyaa', state: 'done' }]);
+  });
+});
+
+describe('holdsSeason', () => {
+  const info = createInfo({ episodes: createEpisodes([3, 2, 4]) });
+  const holdsAll = (change: Partial<Release>) => holdsSeason(createRelease(change), 'all', info);
+
+  it('only takes a release for all seasons when its name lists every one', () => {
+    expect(holdsAll({ seasons: [1, 2, 3] })).toBe(true);
+    expect(holdsAll({ seasons: [1, 2] })).toBe(false);
+    expect(holdsAll({ seasons: [1] })).toBe(false);
+    expect(holdsAll({ seasons: [1, 2, 3], confirmed: false })).toBe(false);
+    expect(holdsAll({ seasons: [1, 2, 3], episodes: [1] })).toBe(false);
+  });
+
+  it('does not wait for a season that has not aired', () => {
+    const upcoming = createEpisodes([3, 2, 4]).map((e) =>
+      e.seasonNumber === 3 ? { ...e, airDateUtc: '2999-01-01T00:00:00Z' } : e
+    );
+    const release = createRelease({ seasons: [1, 2] });
+    expect(holdsSeason(release, 'all', { ...info, episodes: upcoming })).toBe(true);
   });
 });
 

@@ -6,11 +6,11 @@ import {
   describeQuality,
   filterReleases,
   formatInstalledBadge,
+  formatNeededSize,
   formatUploadDate,
   getInstalledSizeGB,
   getReleaseActionLabel,
   holdsEpisode,
-  keepOrder,
   listProblems,
   NO_FILTERS,
 } from '../releases';
@@ -63,9 +63,8 @@ describe('holdsEpisode', () => {
 });
 
 describe('filterReleases', () => {
-  it('sorts by most seeders by default, by smallest size when selected, and preserves order while searching', () => {
+  it('sorts by most seeders by default, and by smallest size when selected', () => {
     expect(ids(filterReleases(releases, NO_FILTERS))).toEqual(['episode', 'season', 'foreign']);
-    expect(filterReleases(releases, NO_FILTERS, true)).toEqual(releases);
     expect(ids(filterReleases(releases, { ...NO_FILTERS, sort: 'size' }))).toEqual([
       'episode',
       'season',
@@ -87,9 +86,12 @@ describe('filterReleases', () => {
   });
 });
 
-describe('keepOrder', () => {
-  it('adds new releases at the end and drops those that are gone', () => {
-    expect(ids(keepOrder(['foreign', 'gone', 'season'], releases))).toEqual(['foreign', 'season', 'episode']);
+describe('formatNeededSize', () => {
+  it('marks the size of one season in a bigger pack as an estimate', () => {
+    const pack = createRelease({ seasons: [1, 2, 3], sizeGB: 90, needsGB: 30 });
+    expect(formatNeededSize(pack, 1)).toBe('~30 GB');
+    expect(formatNeededSize({ ...pack, needsGB: 90 }, 'all')).toBe('90 GB');
+    expect(formatNeededSize(createRelease({ seasons: [1], needsGB: 30 }), 1)).toBe('30 GB');
   });
 });
 
@@ -126,8 +128,9 @@ describe('installed target and release action labels', () => {
     expect(getInstalledSizeGB(savedMovie, null)).toBeNull();
     expect(getInstalledSizeGB(movieNoSize, null)).toBeNull();
 
-    const series = createItem({ format: 'tv', libraryStatus: 'ready' });
-    const seasonGroup = {
+    const series = createItem({
+      format: 'tv',
+      libraryStatus: 'ready',
       episodes: [
         {
           number: 1,
@@ -165,15 +168,23 @@ describe('installed target and release action labels', () => {
           watched: false,
           sizeGB: 2.0,
         },
+        {
+          number: 1,
+          season: 2,
+          title: 'Ep 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: false,
+          sizeGB: 1,
+        },
       ],
-    };
-    expect(getInstalledSizeGB(series, 1, seasonGroup)).toBeCloseTo(2.7);
-    expect(getInstalledSizeGB(series, 2, undefined)).toBeNull();
-    expect(
-      getInstalledSizeGB(series, 1, {
-        episodes: [{ ...seasonGroup.episodes[2], downloaded: false }],
-      })
-    ).toBeNull();
+    });
+    expect(getInstalledSizeGB(series, 1)).toBeCloseTo(2.7);
+    expect(getInstalledSizeGB(series, 'all')).toBeCloseTo(3.7);
+    expect(getInstalledSizeGB(series, 3)).toBeNull();
   });
 
   it('formats installed badge with size when available', () => {

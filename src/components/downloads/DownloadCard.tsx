@@ -6,6 +6,7 @@ import {
   describeStep,
   formatEpisodeProgressSummary,
   formatEpisodes,
+  formatSeasons,
   getProgress,
   hasEpisodeProgressDetails,
   isRunning,
@@ -35,7 +36,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const showEpisodeDetails = hasEpisodeProgressDetails(download);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part = [
-    season === null ? 'Movie' : `Season ${season}`,
+    season === null ? 'Movie' : formatSeasons([season, ...(download.alsoSeasons ?? [])]),
     episodes.length > 0 && formatEpisodes(episodes.map((e) => e.number)),
   ]
     .filter(Boolean)
