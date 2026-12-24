@@ -992,4 +992,60 @@ describe('DownloadManager', () => {
       expect(view.progressPct).toBeUndefined();
     });
   });
+
+  it('preserves another season external subtitle files in shared multi-season torrents', async () => {
+    const store = new DownloadStore(dir);
+    store.records.set('s1', {
+      id: 's1',
+      target,
+      season: 1,
+      arrId: 1,
+      step: 'downloading',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'pack',
+      episodes: [1],
+      parts: [
+        {
+          hash: 'pack',
+          release: createRelease({ id: 'pack', seasons: [1, 2] }),
+          files: [{ index: 0, path: 'S01E01.mkv', sizeBytes: 300 * MB, episodeIds: [1], episodes: [1] }],
+          subtitleIndexes: [1],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.records.set('s2', {
+      id: 's2',
+      target,
+      season: 2,
+      arrId: 1,
+      step: 'downloading',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'pack',
+      episodes: [1],
+      parts: [
+        {
+          hash: 'pack',
+          release: createRelease({ id: 'pack', seasons: [1, 2] }),
+          files: [{ index: 2, path: 'S02E01.mkv', sizeBytes: 300 * MB, episodeIds: [2], episodes: [1] }],
+          subtitleIndexes: [3],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.save();
+
+    contents.pack = ['S01E01.mkv', 'S01E01.en.srt', 'S02E01.mkv', 'S02E01.en.srt'];
+    torrents.set('pack', { progress: 0.5, dlspeed: 0, state: 'downloading', wanted: new Set([0, 1, 2, 3]) });
+    manager = createManager();
+    await manager.cancel('s1');
+
+    // Only season 1 video (0) and subtitle (1) should be deselected; season 2 video (2) and subtitle (3) stay wanted
+    expect(torrents.get('pack')?.wanted).toEqual(new Set([2, 3]));
+    expect(deleteTorrentsImpl).not.toHaveBeenCalled();
+  });
 });
