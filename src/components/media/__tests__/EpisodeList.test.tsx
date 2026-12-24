@@ -57,7 +57,7 @@ describe('getEpisodeDisplayState', () => {
     });
   });
 
-  it('counts a rewatch as playing or in progress, not as watched', () => {
+  it('keeps a watched episode watched while it is seen again', () => {
     const playingRewatch = getEpisodeDisplayState(
       createEpisode({ season: 1, number: 4, watched: true, progressPct: 35 }),
       { playingSeason: 1, playingEpisode: 4 }
@@ -71,7 +71,7 @@ describe('getEpisodeDisplayState', () => {
       createEpisode({ season: 1, number: 4, watched: true, progressPct: 45 })
     );
     expect(pausedRewatch).toEqual({
-      state: 'in-progress',
+      state: 'watched',
       progressPct: 45,
     });
   });
@@ -168,10 +168,10 @@ describe('EpisodeList rendering', () => {
     expect(html).toContain('Episodes');
     expect(html).toContain('4/5');
     expect(html).toContain('Pilot');
-    // Only the finished episode has a tick, a rewatch shows the time left like any other
-    expect(html.match(/aria-label="Watched"/g)).toHaveLength(1);
+    // An episode seen again keeps its tick next to its progress
+    expect(html.match(/aria-label="Watched"/g)).toHaveLength(2);
     expect(html).toContain('Rewatch Ep');
-    expect(html).toContain('13m left');
+    expect(html).not.toContain('13m left');
     expect(html).toContain('19m left');
     expect(html).toContain('style="width:45%"');
     expect(html).toContain('style="width:20%"');
@@ -182,7 +182,7 @@ describe('EpisodeList rendering', () => {
     expect(html).not.toMatch(/>0</);
   });
 
-  it('renders rows with the playing episode, the time left and the air date', () => {
+  it('renders rows with the live progress of the playing episode and the air date', () => {
     const html = renderToStaticMarkup(
       <EpisodeList
         item={createItem({ resumeSeason: 1, resumeEpisode: 2 })}
@@ -191,6 +191,7 @@ describe('EpisodeList rendering', () => {
         layout="rows"
         playingSeason={1}
         playingEpisode={3}
+        playingPct={64}
         todayIso="2026-12-23"
         onSelectSeason={noop}
         onSelectEpisode={noop}
@@ -200,8 +201,8 @@ describe('EpisodeList rendering', () => {
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-current="true"');
     expect(html).toContain('Now Playing');
-    expect(html).toContain('13m left');
     expect(html).toContain('style="width:45%"');
+    expect(html).toContain('style="width:64%"');
     expect(html).toContain('Airs Dec 30, 2026');
     expect(html).toContain('data-lpignore="true"');
     expect(html).toContain('data-1p-ignore="true"');

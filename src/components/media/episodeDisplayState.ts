@@ -15,8 +15,8 @@ export interface EpisodeDisplayState {
 
 /**
  * Pure 4-state episode display model driven strictly by Jellyfin playback state:
- * playing -> in-progress (progressPct > 0) -> watched -> unwatched.
- * A rewatch counts as 'in-progress' until it is finished again.
+ * playing -> watched -> in-progress (progressPct > 0) -> unwatched.
+ * A watched episode stays watched while it is seen again, and only gains a progress bar.
  */
 export function getEpisodeDisplayState(
   ep: Pick<EpisodeItem, 'season' | 'number' | 'watched' | 'progressPct'>,
@@ -37,16 +37,16 @@ export function getEpisodeDisplayState(
       progressPct,
     };
   }
+  if (ep.watched) {
+    return {
+      state: 'watched',
+      progressPct,
+    };
+  }
   if (progressPct > 0) {
     return {
       state: 'in-progress',
       progressPct,
-    };
-  }
-  if (ep.watched) {
-    return {
-      state: 'watched',
-      progressPct: 0,
     };
   }
   return {

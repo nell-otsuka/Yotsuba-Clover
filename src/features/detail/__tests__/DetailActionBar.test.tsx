@@ -93,7 +93,8 @@ describe('DetailActionBar Pick Release label', () => {
         onToggleInCatalog={noop}
       />
     );
-    expect(savedHtml).toContain('aria-label="Change Artwork"');
+    expect(savedHtml).toContain('aria-label="More actions"');
+    expect(savedHtml).not.toContain('Change Artwork');
   });
 
   it('hides Pick Release and promotes In Library on saved Upcoming titles', () => {
