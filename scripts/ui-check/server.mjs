@@ -61,7 +61,7 @@ const eps = (i) =>
       durationMin: 24,
       airDate: iso(-400 + s * 90 + k * 7).slice(0, 10),
       still: `/art/${i * 7 + k}/w`,
-      downloaded: s === 1 || k < 8,
+      downloaded: s === 1 || k < 8 || (i === 5 && k > 9),
       watched: s === 1 && k < 4,
       progressPct: s === 1 && k === 4 ? 46 : s === 1 && k === 3 ? 65 : undefined,
       sizeGB: 1.2,
@@ -101,9 +101,10 @@ const items = T.map(([title, category, format], i) => {
     subtitleLabel: 'English',
     ...(i % 5 === 0
       ? {
-          resumeMinutes: movie ? 42 : 11,
+          // The sixth title goes on with its next episode
+          resumeMinutes: movie ? 42 : i === 5 ? undefined : 11,
           resumeRuntimeMin: movie ? 118 : 24,
-          resumeSeason: movie ? undefined : 1,
+          resumeSeason: movie ? undefined : i === 5 ? 2 : 1,
           resumeEpisode: movie ? undefined : 5,
           lastPlayedAt: iso(-i / 3),
         }
@@ -337,7 +338,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               seasonsCount: mv ? undefined : 2,
               episodesCount: mv ? undefined : 24,
               sizeGB: 28.8,
-              ...(items[i].resumeMinutes
+              ...(items[i].lastPlayedAt
                 ? {
                     resumeMinutes: items[i].resumeMinutes,
                     resumeRuntimeMin: items[i].resumeRuntimeMin,
@@ -393,6 +394,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 title: T[(k * 5) % 28][0],
                 libraryStatus: 'discover',
                 resumeMinutes: undefined,
+                resumeEpisode: undefined,
               })),
               page: 1,
               totalPages: 9,

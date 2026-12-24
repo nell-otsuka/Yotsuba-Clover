@@ -68,7 +68,6 @@ describe('cast fields stay identical for TMDB and Jellyfin', () => {
         },
       ],
       getLibraryEpisodes: async () => [],
-      getResumeItems: async () => [],
     } as unknown as JellyfinClient;
 
     const app = express();
