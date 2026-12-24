@@ -8,13 +8,13 @@ import { PlayerControls } from '../PlayerControls';
 import { shouldFlushProgress, VideoViewport } from '../VideoViewport';
 import {
   computeWatchedPct,
-  pickDefaultSeason,
   resolveInitialEpisode,
   resolveInitialSeason,
   resolveRefreshedSubtitleIndex,
   shouldAcceptMediaEvent,
   versionedSubtitleTrack,
 } from '../WatchView';
+import { pickDefaultSeason } from '../../../utils/seasons';
 
 describe('WatchView episode-switch and subtitle refresh guards', () => {
   it('rejects stale events while switching episodes or when eventItemId mismatches', () => {
@@ -199,6 +199,12 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
     ];
     expect(pickDefaultSeason(groups)).toBe(1);
     expect(resolveInitialEpisode(groups, 1, {})).toBe(2);
+    const firstSeen = groups[1].episodes.map((ep) => ({
+      ...ep,
+      downloaded: true,
+      watched: ep.number === 1,
+    }));
+    expect(resolveInitialEpisode([{ ...groups[1], episodes: firstSeen }], 1, {})).toBe(2);
     expect(resolveInitialEpisode(groups, 1, { resumeEpisode: 1 })).toBe(1);
     expect(resolveInitialEpisode([], 1, {})).toBe(0);
   });

@@ -129,7 +129,10 @@ export function DetailActionBar({
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   const isUnreleased = isUnreleasedTitle(item);
-  const canChangeArtwork = Boolean(onOpenArtwork && item.inWatchlist && item.tmdbId > 0);
+  const savedActions: MenuAction[] =
+    onOpenArtwork && item.inWatchlist && item.tmdbId > 0
+      ? [{ label: 'Change Artwork', icon: ImageIcon, onSelect: () => onOpenArtwork(item) }]
+      : [];
 
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
@@ -166,17 +169,7 @@ export function DetailActionBar({
           {item.inWatchlist ? 'In Library' : 'Add to Library'}
         </span>
       </button>
-      {canChangeArtwork && (
-        <button
-          type="button"
-          onClick={() => onOpenArtwork?.(item)}
-          aria-label="Change Artwork"
-          className="glass-pill inline-flex h-11 shrink-0 items-center gap-2 max-sm:w-11 max-sm:justify-center max-sm:px-0 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
-        >
-          <ImageIcon className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4 text-zinc-400" />
-          <span className="max-sm:hidden">Change Artwork</span>
-        </button>
-      )}
+      <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
   );
 }

@@ -19,6 +19,7 @@ interface WatchSideRailProps {
   browsingSeason: number;
   playingSeason: number;
   playingEpisode: number;
+  playingPct?: number;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number) => void;
@@ -42,6 +43,7 @@ export function WatchSideRail({
   browsingSeason,
   playingSeason,
   playingEpisode,
+  playingPct,
   onSelectBrowsingSeason,
   onSelectEpisode,
   onOpenReleases,
@@ -96,6 +98,7 @@ export function WatchSideRail({
           browsingSeason={browsingSeason}
           playingSeason={playingSeason}
           playingEpisode={playingEpisode}
+          playingPct={playingPct}
           isAdmin={isAdmin}
           onSelectBrowsingSeason={onSelectBrowsingSeason}
           onSelectEpisode={onSelectEpisode}
