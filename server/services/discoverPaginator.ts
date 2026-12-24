@@ -13,6 +13,8 @@ export interface UpstreamPage<T extends { id: string }> {
   totalPages: number;
   /** Raw upstream entry count before client-side filtering (0 means upstream is exhausted). */
   rawCount?: number;
+  /** True when one of multiple upstream streams failed; prevents shrinking totalPages or marking exhausted. */
+  partial?: boolean;
 }
 
 export interface PackedPage<T> {
@@ -71,10 +73,14 @@ export class DiscoverPaginator<T extends { id: string }> {
 
   private appendPage(buffer: StreamBuffer<T>, res: UpstreamPage<T>): boolean {
     const clampedTotal = Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1));
-    buffer.upstreamTotalPages =
-      buffer.upstreamTotalPages === null
-        ? clampedTotal
-        : Math.min(buffer.upstreamTotalPages, clampedTotal);
+    if (!res.partial) {
+      buffer.upstreamTotalPages =
+        buffer.upstreamTotalPages === null
+          ? clampedTotal
+          : Math.min(buffer.upstreamTotalPages, clampedTotal);
+    } else if (buffer.upstreamTotalPages === null) {
+      buffer.upstreamTotalPages = clampedTotal;
+    }
     buffer.fetchedPages += 1;
 
     for (const item of res.items) {
@@ -84,6 +90,7 @@ export class DiscoverPaginator<T extends { id: string }> {
       }
     }
 
+    if (res.partial) return true;
     const rawCount = res.rawCount ?? res.items.length;
     return rawCount > 0;
   }
@@ -114,7 +121,7 @@ export class DiscoverPaginator<T extends { id: string }> {
       const first = await fetchUpstream(1);
       const hadRaw = this.appendPage(buffer, first);
       buffer.nextUpstreamPage = 2;
-      if (!hadRaw || buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1)) {
+      if (!hadRaw || (!first.partial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
         buffer.exhausted = true;
       }
     }
@@ -168,7 +175,8 @@ export class DiscoverPaginator<T extends { id: string }> {
         }
       }
 
-      if (hitEmpty || buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1)) {
+      const anyPartial = results.some((r) => r.partial);
+      if (hitEmpty || (!anyPartial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
         buffer.exhausted = true;
       }
 

@@ -121,4 +121,90 @@ describe('homeserver arr helpers', () => {
     expect(events).toHaveLength(1);
     expect(events[0].mediaId).toBe('tmdb-tv-777');
   });
+
+  it('sorts combined Sonarr and Radarr calendar events chronologically by airDate ascending', async () => {
+    const keys = {
+      getKeys: () => ({ sonarr: '', radarr: '', prowlarr: '' }),
+      ensureKeys: vi.fn(async () => ({ sonarr: 'sk', radarr: 'rk', prowlarr: 'pk' })),
+    } as unknown as ServiceKeyLoader;
+    const client = new ArrClient(
+      { sonarr: 'http://sonarr', radarr: 'http://radarr', prowlarr: 'http://prowlarr' },
+      keys
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('http://sonarr')) {
+          return Response.json([
+            {
+              id: 10,
+              seriesId: 1,
+              seasonNumber: 1,
+              episodeNumber: 5,
+              airDateUtc: '2026-12-30T15:00:00Z',
+              monitored: true,
+              series: { tmdbId: 100, title: 'Later Show' },
+            },
+            {
+              id: 11,
+              seriesId: 2,
+              seasonNumber: 1,
+              episodeNumber: 1,
+              airDateUtc: '2026-12-28T10:00:00Z',
+              monitored: true,
+              series: { tmdbId: 101, title: 'Earliest Show' },
+            },
+          ]);
+        }
+        return Response.json([
+          {
+            id: 20,
+            tmdbId: 200,
+            title: 'Middle Movie',
+            digitalRelease: '2026-12-29T12:00:00Z',
+            monitored: true,
+          },
+          {
+            id: 21,
+            tmdbId: 201,
+            title: 'Tz Earlier Movie',
+            digitalRelease: '2026-12-29T14:00:00+05:00',
+            monitored: true,
+          },
+        ]);
+      })
+    );
+
+    const events = await client.getCalendar(7);
+    expect(keys.ensureKeys).toHaveBeenCalledTimes(1);
+    expect(events.map((e) => e.id)).toEqual([
+      'sonarr-ep-11',
+      'radarr-mv-21',
+      'radarr-mv-20',
+      'sonarr-ep-10',
+    ]);
+  });
+
+  it('awaits keyLoader.ensureKeys() in syncProwlarrIndexers when cached key is missing', async () => {
+    const keys = {
+      getKeys: () => ({ sonarr: '', radarr: '', prowlarr: '' }),
+      ensureKeys: vi.fn(async () => ({ sonarr: '', radarr: '', prowlarr: 'pk-loaded' })),
+    } as unknown as ServiceKeyLoader;
+    const fetchMock = vi.fn(async () => Response.json({}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new ArrClient(
+      { sonarr: 'http://sonarr', radarr: 'http://radarr', prowlarr: 'http://prowlarr' },
+      keys
+    );
+    await client.syncProwlarrIndexers();
+    expect(keys.ensureKeys).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://prowlarr/api/v1/command',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Api-Key': 'pk-loaded' }),
+      })
+    );
+  });
 });

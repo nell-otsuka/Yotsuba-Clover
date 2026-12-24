@@ -39,17 +39,24 @@ export function readJsonFile(filePath: string): unknown {
 }
 
 /** Writes to a temporary file first, so a crash never leaves a half-written file behind. */
-export function writeJsonFile(filePath: string, data: unknown): void {
+export function writeFileAtomic(
+  filePath: string,
+  data: string | Buffer,
+  options?: { encoding?: BufferEncoding; mode?: number }
+): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tempPath = `${filePath}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
-  const content = JSON.stringify(data, null, 2);
-  // The files hold sign-in tokens, so only the server account may read them
-  fs.writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o600, flush: true });
+  const writeOpts: fs.WriteFileOptions = {
+    ...(options?.encoding ? { encoding: options.encoding } : {}),
+    ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+    flush: true,
+  };
+  fs.writeFileSync(tempPath, data, writeOpts);
   try {
     renameWithRetry(tempPath, filePath);
   } catch {
     // Windows refuses the swap while another program, such as a virus scanner, has the file open
-    fs.writeFileSync(filePath, content, { encoding: 'utf8', mode: 0o600, flush: true });
+    fs.writeFileSync(filePath, data, writeOpts);
   } finally {
     try {
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
@@ -57,4 +64,11 @@ export function writeJsonFile(filePath: string, data: unknown): void {
       // Ignore cleanup errors for temporary file
     }
   }
+}
+
+/** Writes JSON to a temporary file first, so a crash never leaves a half-written file behind. */
+export function writeJsonFile(filePath: string, data: unknown): void {
+  const content = JSON.stringify(data, null, 2);
+  // The files hold sign-in tokens, so only the server account may read them
+  writeFileAtomic(filePath, content, { encoding: 'utf8', mode: 0o600 });
 }

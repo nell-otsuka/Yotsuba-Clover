@@ -1,6 +1,6 @@
 import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
+import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
+import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -140,11 +140,21 @@ export function createUserRoutes({
   router.patch('/me/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
+      const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       const patch = pickSafePrefs((req.body || {}) as Record<string, unknown>);
       profiles.updatePrefs(session.userId, patch);
-      const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       res.json({ user: profiles.hydrate(jfUser) });
     } catch (err) {
+      if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
+        try {
+          sessions.revoke(session.sessionId);
+        } catch {
+          // Ensure auth rejection still sends even if session storage write fails
+        }
+        res.clearCookie(SESSION_COOKIE, { path: '/' });
+        res.status(401).json({ error: 'Not authenticated' });
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Failed to update profile';
       res.status(500).json({ error: message });
     }
@@ -222,7 +232,10 @@ export function createUserRoutes({
         try {
           list = await jellyfin.listUsers(session.jellyfinToken);
         } catch {
-          const serverKey = keyLoader?.getKeys().jellyfin;
+          let serverKey = keyLoader?.getKeys().jellyfin;
+          if (!serverKey && typeof keyLoader?.ensureKeys === 'function') {
+            serverKey = (await keyLoader.ensureKeys()).jellyfin;
+          }
           if (!serverKey) {
             throw new Error('Server Jellyfin API key is not configured');
           }

@@ -1,7 +1,7 @@
 import { readDiskSpace } from '../utils/diskSpace.js';
 import { JellyfinClient } from './jellyfinClient.js';
 import { QbitClient } from './qbitClient.js';
-import { SeerrClient } from './seerrClient.js';
+import { SeerrClient, SeerrError } from './seerrClient.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { VpnService } from './vpnService.js';
 
@@ -256,6 +256,7 @@ export class SystemService {
     const keys = await this.keyLoader.ensureKeys();
     const disk = this.getDiskSpace();
     const jfBaseUrl = this.jellyfin.getBaseUrl();
+    let seerrAuthError = false;
 
     const [
       jfPing,
@@ -325,11 +326,25 @@ export class SystemService {
           )
         : Promise.resolve(null),
       this.vpn.getStatus(),
-      this.seerr.hasSonarrSeasons().catch(() => false),
+      this.seerr.hasSonarrSeasons().catch(async (err: unknown) => {
+        const status =
+          err instanceof SeerrError ? err.status : (err as { status?: unknown } | null)?.status;
+        if (status === 401 || status === 403) {
+          const initialized = await this.seerr.isInitialized?.();
+          if (initialized === false) return true;
+          seerrAuthError = true;
+        }
+        return false;
+      }),
     ]);
 
     const jfOk = jfPing.value;
     const seerrPing = seerrPingTimed.value;
+    const seerrProbe: HttpProbeResult = {
+      ok: seerrPing.ok && !seerrAuthError,
+      authError: seerrPing.ok && seerrAuthError,
+      latencyMs: seerrPingTimed.latencyMs,
+    };
     const dlSpeedLabel = qbitTransfer ? formatBytesPerSec(qbitTransfer.dl_info_speed) : '0 KB/s';
 
     const qbitDetailParts = [qbitPing.version || 'WebUI'];
@@ -448,12 +463,13 @@ export class SystemService {
         id: 'seerr',
         name: 'Seerr',
         role: 'TMDB Discover & Requests',
-        status: seerrPing.ok ? 'healthy' : 'warning',
-        detail: seerrPing.ok
-          ? `v${seerrPing.version || 'latest'} · Live TMDB metadata`
-          : `Unreachable on ${hostOf(this.opts.seerrUrl)}`,
-        metricLabel: seerrPing.ok ? 'Response' : 'Status',
-        metric: seerrPing.ok ? `${seerrPingTimed.latencyMs}ms` : 'Offline',
+        status: seerrProbe.ok ? 'healthy' : 'warning',
+        detail: probeDetail(
+          this.opts.seerrUrl,
+          seerrProbe,
+          `v${seerrPing.version || 'latest'} · Live TMDB metadata`
+        ),
+        ...probeFooter(seerrProbe, 'Response', `${seerrPingTimed.latencyMs}ms`),
         url: this.opts.seerrUrl,
       },
     ];

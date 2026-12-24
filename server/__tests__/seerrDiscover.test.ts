@@ -4,6 +4,7 @@ import {
   getDiscoverGenres,
   resolveReleaseStatus,
   SeerrClient,
+  SeerrError,
   TMDB_GENRES,
 } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -383,5 +384,86 @@ describe('Seerr canonical genre map and detail cache', () => {
     expect(signals).toHaveLength(2);
     expect(signals.every(Boolean)).toBe(true);
     expect(warnSpy).toHaveBeenCalledOnce();
+  });
+
+  it('throws on partial anime stream failures instead of truncating pagination', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/discover/tv')) {
+        return jsonResponse({
+          page: 1,
+          totalPages: 5,
+          results: [makeRawResult(1, 'tv', true)],
+        });
+      }
+      return new Response('Movie stream down', { status: 500 });
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr error (500)');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/discover/movies')) {
+        return jsonResponse({
+          page: 1,
+          totalPages: 3,
+          results: [makeRawResult(2, 'movie', true)],
+        });
+      }
+      return new Response('TV stream down', { status: 503 });
+    });
+
+    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr error (503)');
+  });
+
+  it('preserves sNum fallback for episodes missing seasonNumber and only returns null on 404', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/tv/77')) {
+        return jsonResponse({
+          name: 'Multi Season Show',
+          numberOfSeasons: 3,
+          seasons: [{ seasonNumber: 2 }, { seasonNumber: 3 }],
+        });
+      }
+      if (url.endsWith('/season/2')) {
+        return jsonResponse({ episodes: [{ episodeNumber: 1, name: 'S2E1' }] });
+      }
+      if (url.endsWith('/season/3')) {
+        return jsonResponse({ episodes: [{ episodeNumber: 1, name: 'S3E1' }] });
+      }
+      if (url.endsWith('/api/v1/tv/404')) return new Response('Not found', { status: 404 });
+      if (url.endsWith('/api/v1/tv/401')) return new Response('Unauthorized', { status: 401 });
+      if (url.endsWith('/api/v1/tv/403')) return new Response('Forbidden', { status: 403 });
+      if (url.endsWith('/api/v1/tv/500')) return new Response('Server error', { status: 500 });
+      return jsonResponse({}, 404);
+    });
+
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    const detail = await client.getMediaDetail('tv', 77);
+    expect(detail?.episodes.map((e) => e.season)).toEqual([2, 3]);
+
+    expect(await client.getMediaDetail('tv', 404)).toBeNull();
+    await expect(client.getMediaDetail('tv', 401)).rejects.toBeInstanceOf(SeerrError);
+    await expect(client.getMediaDetail('tv', 403)).rejects.toBeInstanceOf(SeerrError);
+    await expect(client.getMediaDetail('tv', 500)).rejects.toBeInstanceOf(SeerrError);
+  });
+
+  it('awaits keyLoader.ensureKeys() when cached seerr key is empty', async () => {
+    const keyLoader = {
+      getKeys: vi.fn(() => ({ seerr: '' })),
+      ensureKeys: vi.fn(async () => ({ seerr: 'resolved-seerr-key' })),
+    } as unknown as ServiceKeyLoader;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ tv: 'tvdb', anime: 'tvdb' }));
+
+    const client = new SeerrClient('http://seerr.test', keyLoader);
+    expect(await client.hasSonarrSeasons()).toBe(true);
+    expect(keyLoader.ensureKeys).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[1]?.headers).toMatchObject({
+      'X-Api-Key': 'resolved-seerr-key',
+    });
   });
 });
