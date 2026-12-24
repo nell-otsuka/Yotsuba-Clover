@@ -37,13 +37,13 @@ export function AniListPanel({
   thresholdPct,
   controlsVisible,
 }: AniListPanelProps) {
-  const { match, loading, error, busy } = sync;
+  const { match, loading, error, disconnected, busy } = sync;
   const [hovered, setHovered] = useState(false);
   const [searching, setSearching] = useState(false);
   const open = hovered || searching;
   const needsUser = match?.state === 'unsure' || match?.state === 'none';
 
-  if (!match && !loading && !error) return null;
+  if (!match && !loading && !error && !disconnected) return null;
 
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
@@ -89,10 +89,10 @@ export function AniListPanel({
                   }}
                   onBack={() => setSearching(false)}
                 />
-              ) : error ? (
+              ) : error || disconnected ? (
                 <p className="text-zinc-300">
-                  {error.toLowerCase().includes('expired')
-                    ? error
+                  {disconnected || (error && /expired|revoked|not connected/i.test(error))
+                    ? error || 'AniList disconnected. Reconnect in Settings.'
                     : 'AniList did not answer. Nothing is synced for now.'}
                 </p>
               ) : match?.state === 'ignored' ? (

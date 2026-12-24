@@ -197,14 +197,19 @@ export function PlayerControls({
 
   return (
     <div
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onMouseEnter={() => onControlsHoverChange?.(true)}
-      onMouseLeave={() => onControlsHoverChange?.(false)}
-      className={`absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-200 ${
-        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+      className={`pointer-events-none absolute inset-0 flex flex-col justify-end ${
+        openMenu ? 'z-40' : 'z-20'
       }`}
     >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onMouseEnter={() => onControlsHoverChange?.(true)}
+        onMouseLeave={() => onControlsHoverChange?.(false)}
+        className={`flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-200 ${
+          visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
       {displayedSkip && (
         <div
           className={`absolute bottom-24 right-5 z-10 transition-opacity duration-200 ${
@@ -259,11 +264,13 @@ export function PlayerControls({
         />
       </div>
 
-      <div className="relative z-30 flex items-center justify-between gap-2">
+      <div className="z-30 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <button
+            type="button"
             onClick={onTogglePlay}
             title={isPlaying ? 'Pause (Space)' : playLock || 'Play (Space)'}
+            aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
             aria-disabled={!isPlaying && Boolean(playLock)}
             className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
               !isPlaying && playLock
@@ -281,16 +288,20 @@ export function PlayerControls({
           </button>
 
           <button
+            type="button"
             onClick={() => onSkipDelta(-10)}
             title="Back 10s (←)"
+            aria-label="Back 10 seconds"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
             <RotateCcw className="h-4 w-4" />
           </button>
 
           <button
+            type="button"
             onClick={() => onSkipDelta(10)}
             title="Forward 10s (→)"
+            aria-label="Forward 10 seconds"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
             <RotateCw className="h-4 w-4" />
@@ -302,8 +313,10 @@ export function PlayerControls({
               className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10"
             >
               <button
+                type="button"
                 onClick={onToggleMute}
                 title="Mute / Unmute (M)"
+                aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
                 className="text-zinc-200 hover:text-white"
               >
                 {muted || volume === 0 ? (
@@ -329,7 +342,7 @@ export function PlayerControls({
           </span>
         </div>
 
-        <div ref={menusRef} className="relative flex items-center gap-1">
+        <div ref={menusRef} className="flex items-center gap-1">
           {!inMpv && (
             <button
               type="button"
@@ -405,8 +418,10 @@ export function PlayerControls({
 
           {canToggleTheater && !isFullscreen && (
             <button
+              type="button"
               onClick={onToggleTheater}
               title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
+              aria-label={theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
               className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white md:flex"
             >
               {theaterMode ? (
@@ -419,14 +434,17 @@ export function PlayerControls({
 
           {!inMpv && (
             <button
+              type="button"
               onClick={onToggleFullscreen}
-              title="Fullscreen (F)"
+              title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
             >
               {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

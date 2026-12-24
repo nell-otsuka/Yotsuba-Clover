@@ -6,7 +6,7 @@ import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
 import { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
 
-export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | 'external' | null;
+export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | null;
 
 export interface TrackOption {
   id: string;
@@ -76,8 +76,9 @@ export function PlayerMenus({
     <>
       {/* Subtitles (hidden when media has no subtitle tracks) */}
       {showSubMenu && (
-        <div className="relative">
+        <div>
           <button
+            type="button"
             onClick={() => {
               setSubSettingsOpen(false);
               onToggleMenu(openMenu === 'sub' ? null : 'sub');
@@ -91,7 +92,7 @@ export function PlayerMenus({
           <PopoverPanel
             open={openMenu === 'sub'}
             direction="up"
-            className="absolute bottom-10 right-0 z-50 flex max-h-72 w-60 origin-bottom-right flex-col rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            className="absolute bottom-14 right-4 z-50 flex max-h-[min(18rem,calc(100%-3.5rem))] w-60 origin-bottom-right flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
           >
             {subSettingsOpen ? (
               <SubtitleSettings
@@ -158,10 +159,12 @@ export function PlayerMenus({
 
       {/* Audio (hidden when media has only 1 audio track) */}
       {showAudioMenu && (
-        <div className="relative">
+        <div>
           <button
+            type="button"
             onClick={() => onToggleMenu(openMenu === 'audio' ? null : 'audio')}
             title="Audio Track"
+            aria-label={`Audio Track: ${activeAudio?.label || 'Default'}`}
             className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
             <Languages className="h-4 w-4" />
@@ -170,7 +173,7 @@ export function PlayerMenus({
           <PopoverPanel
             open={openMenu === 'audio'}
             direction="up"
-            className="absolute bottom-10 right-0 z-50 max-h-64 w-56 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+            className="absolute bottom-14 right-4 z-50 max-h-[min(18rem,calc(100%-3.5rem))] w-56 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
           >
             <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Audio Track
@@ -196,10 +199,12 @@ export function PlayerMenus({
       )}
 
       {/* Playback Settings */}
-      <div className="relative">
+      <div>
         <button
+          type="button"
           onClick={() => onToggleMenu(openMenu === 'settings' ? null : 'settings')}
           title="Playback Settings"
+          aria-label="Playback Settings"
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
             openMenu === 'settings'
               ? 'bg-white/20 text-white'
@@ -211,7 +216,7 @@ export function PlayerMenus({
         <PopoverPanel
           open={openMenu === 'settings'}
           direction="up"
-          className="absolute bottom-10 right-0 z-50 w-64 origin-bottom-right rounded-xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
+          className="absolute bottom-14 right-4 z-50 max-h-[min(18rem,calc(100%-3.5rem))] w-64 origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
         >
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
             Playback
@@ -288,7 +293,7 @@ function SubtitleSettings({
   onBack,
 }: SubtitleSettingsProps) {
   return (
-    <>
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="flex items-center gap-1 pb-1">
         <button
           type="button"
@@ -327,6 +332,6 @@ function SubtitleSettings({
           ariaLabel="Honorifics"
         />
       </div>
-    </>
+    </div>
   );
 }

@@ -88,6 +88,7 @@ export function SyncplayRoomHeader({
 
       <SyncplayPeople
         currentUser={currentUser}
+        assignedUsername={myUsername}
         isReady={isReady}
         others={others}
         currentFileName={currentFileName}

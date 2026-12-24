@@ -4,7 +4,12 @@ import { pipeline } from 'node:stream/promises';
 import { Request, RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinMediaSegmentDto, pickSkipSegments } from '../services/chapterSegments.js';
-import { JellyfinClient, JellyfinMediaSourceDto } from '../services/jellyfinClient.js';
+import {
+  DEFAULT_WATCH_THRESHOLDS,
+  JellyfinClient,
+  JellyfinItemDto,
+  JellyfinMediaSourceDto,
+} from '../services/jellyfinClient.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
@@ -210,6 +215,16 @@ function formatSubtitleLabel(s: {
   };
 }
 
+/** Picks the first playable episode for a Series ID, preferring Season > 0 over Season 0 specials. */
+export function pickFirstPlayableEpisode(eps: JellyfinItemDto[]): JellyfinItemDto | undefined {
+  return (
+    eps.find((e) => (e.ParentIndexNumber ?? 1) > 0 && !e.UserData?.Played) ||
+    eps.find((e) => (e.ParentIndexNumber ?? 1) > 0) ||
+    eps.find((e) => !e.UserData?.Played) ||
+    eps[0]
+  );
+}
+
 export function createPlaybackRoutes({
   jellyfin,
   sessions,
@@ -234,7 +249,7 @@ export function createPlaybackRoutes({
       // If called with a Series ID before episodes finished hydrating, resolve its first playable episode
       if (jfItem.Type === 'Series') {
         const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, itemId);
-        const firstEp = eps.find((e) => !e.UserData?.Played) || eps[0];
+        const firstEp = pickFirstPlayableEpisode(eps);
         if (firstEp) {
           jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, firstEp.Id);
         }
@@ -652,12 +667,19 @@ export function createPlaybackRoutes({
         res.json({ ok: true });
         return;
       }
+      const thresholds =
+        typeof jellyfin.getPlaybackThresholds === 'function'
+          ? await jellyfin
+              .getPlaybackThresholds(session.jellyfinToken)
+              .catch(() => DEFAULT_WATCH_THRESHOLDS)
+          : DEFAULT_WATCH_THRESHOLDS;
       // Jellyfin has stored a stop by the time it answers, so this reads the saved state
       const saved = await readSavedWatchState(
         jellyfin,
         session.userId,
         session.jellyfinToken,
-        itemId
+        itemId,
+        thresholds
       ).catch(() => undefined);
       res.json({ ok: true, saved });
     } catch {
