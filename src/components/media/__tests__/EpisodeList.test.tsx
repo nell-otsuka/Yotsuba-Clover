@@ -80,9 +80,7 @@ describe('getEpisodeDisplayState', () => {
   });
 
   it('returns in-progress when progressPct is positive and not playing', () => {
-    expect(
-      getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 62 }))
-    ).toEqual({
+    expect(getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 62 }))).toEqual({
       state: 'in-progress',
       showWatchedCheck: false,
       progressPct: 62,
@@ -90,16 +88,12 @@ describe('getEpisodeDisplayState', () => {
   });
 
   it('returns watched when watched is true and progressPct is zero or missing', () => {
-    expect(
-      getEpisodeDisplayState(createEpisode({ watched: true, progressPct: 0 }))
-    ).toEqual({
+    expect(getEpisodeDisplayState(createEpisode({ watched: true, progressPct: 0 }))).toEqual({
       state: 'watched',
       showWatchedCheck: true,
       progressPct: 0,
     });
-    expect(
-      getEpisodeDisplayState(createEpisode({ watched: true }))
-    ).toEqual({
+    expect(getEpisodeDisplayState(createEpisode({ watched: true }))).toEqual({
       state: 'watched',
       showWatchedCheck: true,
       progressPct: 0,
@@ -107,9 +101,7 @@ describe('getEpisodeDisplayState', () => {
   });
 
   it('returns unwatched by default and handles Season 0 without falling back to Season 1', () => {
-    expect(
-      getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 0 }))
-    ).toEqual({
+    expect(getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 0 }))).toEqual({
       state: 'unwatched',
       showWatchedCheck: false,
       progressPct: 0,
@@ -133,7 +125,9 @@ describe('getEpisodeDisplayState', () => {
   it('clamps out-of-range progress percentages safely', () => {
     expect(getEpisodeDisplayState(createEpisode({ progressPct: 140 })).progressPct).toBe(100);
     expect(getEpisodeDisplayState(createEpisode({ progressPct: -10 })).state).toBe('unwatched');
-    expect(getEpisodeDisplayState(createEpisode({ progressPct: Number.NaN })).state).toBe('unwatched');
+    expect(getEpisodeDisplayState(createEpisode({ progressPct: Number.NaN })).state).toBe(
+      'unwatched'
+    );
   });
 });
 
@@ -152,7 +146,7 @@ describe('EpisodeList rendering', () => {
     }),
   ];
 
-  it('renders comfortable density with Resume badge, progress bar, rewatch checkmark, upcoming badge, and accessible buttons', () => {
+  it('renders cards with the Resume status, progress bar, rewatch checkmark, upcoming badge, and accessible buttons', () => {
     const html = renderToStaticMarkup(
       <EpisodeList
         item={createItem({
@@ -169,8 +163,7 @@ describe('EpisodeList rendering', () => {
         })}
         seasonGroups={[createGroup(sampleEpisodes, 1)]}
         activeSeason={1}
-        density="comfortable"
-        showResumeBadge={true}
+        layout="cards"
         todayIso="2026-12-23"
         onSelectSeason={noop}
         onSelectEpisode={noop}
@@ -198,16 +191,15 @@ describe('EpisodeList rendering', () => {
     expect(html).not.toMatch(/>0</);
   });
 
-  it('renders compact density with Playing accent badge and no Resume badge', () => {
+  it('renders rows with the Playing status and no Resume status', () => {
     const html = renderToStaticMarkup(
       <EpisodeList
         item={createItem({ resumeSeason: 1, resumeEpisode: 2 })}
         seasonGroups={[createGroup(sampleEpisodes, 1)]}
         activeSeason={1}
-        density="compact"
+        layout="rows"
         playingSeason={1}
         playingEpisode={3}
-        showResumeBadge={false}
         todayIso="2026-12-23"
         onSelectSeason={noop}
         onSelectEpisode={noop}
@@ -216,7 +208,6 @@ describe('EpisodeList rendering', () => {
 
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-current="true"');
-    expect(html).toContain('border-accent');
     expect(html).toContain('Playing');
     expect(html).toContain('In Progress');
     expect(html).toContain('Watched');
@@ -243,7 +234,7 @@ describe('EpisodeList rendering', () => {
         item={createItem()}
         seasonGroups={[specials, season1]}
         activeSeason={0}
-        density="comfortable"
+        layout="cards"
         onSelectSeason={noop}
         onSelectEpisode={noop}
       />
@@ -252,14 +243,13 @@ describe('EpisodeList rendering', () => {
     expect(detailHtml).toContain('Season 0');
     expect(detailHtml).toContain('S0·E1');
     expect(detailHtml).toContain('OVA Special');
-    expect(detailHtml).toContain('aria-pressed="true"');
 
     const watchHtml = renderToStaticMarkup(
       <EpisodeList
         item={createItem()}
         seasonGroups={[specials, season1]}
         activeSeason={0}
-        density="compact"
+        layout="rows"
         playingSeason={0}
         playingEpisode={1}
         onSelectSeason={noop}
@@ -267,7 +257,7 @@ describe('EpisodeList rendering', () => {
       />
     );
 
-    expect(watchHtml).toContain('S0');
+    expect(watchHtml).toContain('Season 0');
     expect(watchHtml).toContain('S0·E1');
     expect(watchHtml).toContain('aria-current="true"');
     expect(watchHtml).toContain('Playing');

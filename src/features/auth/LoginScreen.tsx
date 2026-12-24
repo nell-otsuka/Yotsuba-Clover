@@ -51,7 +51,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Jellyfin username"
-            className="h-10 rounded-xl border border-white/10 bg-black/50 px-3.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+            className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <input
             type="password"
@@ -59,7 +59,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Password"
-            className="h-10 rounded-xl border border-white/10 bg-black/50 px-3.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+            className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           {error && <p className="text-xs text-red-300">{error}</p>}
           <button
@@ -85,7 +85,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             className="inline-flex items-center justify-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-200"
           >
             <Server className="h-3.5 w-3.5" />
-            Change server address
+            Change Server Address
           </button>
         )}
       </div>

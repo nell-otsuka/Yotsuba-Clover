@@ -403,7 +403,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             setConnecting(false);
             setConnected(false);
             setConnectionError(errMsg);
-            notify('Could not join room', errMsg, 'warning');
+            notify('Could Not Join Room', errMsg, 'warning');
           } else if (msg.type === 'disconnected') {
             setConnected(false);
             setConnecting(false);
@@ -424,7 +424,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         setConnected(false);
         if (!intentionalCloseRef.current) {
           setConnectionError('Could not connect to the room.');
-          notify('Syncplay disconnected', 'Could not connect to the room.', 'warning');
+          notify('Syncplay Disconnected', 'Could not connect to the room.', 'warning');
         }
       };
 
@@ -495,9 +495,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const markMessagesSeen = useCallback((upToId?: number | null) => {
     const me = assignedUsernameRef.current || userRef.current?.displayName || '';
     const candidate =
-      upToId !== undefined
-        ? upToId
-        : getLatestIncomingMessageId(messagesRef.current, me);
+      upToId !== undefined ? upToId : getLatestIncomingMessageId(messagesRef.current, me);
     if (candidate === null) return;
     setLastSeenMessageId((prev) => advanceLastSeenMessageId(prev, candidate));
   }, []);
@@ -518,8 +516,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
 
   const effectiveUsername = assignedUsername || currentUser?.displayName || '';
   const hasUnreadMessages =
-    connected &&
-    hasUnreadIncomingMessages(messages, effectiveUsername, lastSeenMessageId);
+    connected && hasUnreadIncomingMessages(messages, effectiveUsername, lastSeenMessageId);
 
   return {
     connected,

@@ -146,7 +146,19 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
       {
         seasonNum: 0,
         year: '2020',
-        episodes: [{ number: 1, season: 0, title: 'OVA', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false }],
+        episodes: [
+          {
+            number: 1,
+            season: 0,
+            title: 'OVA',
+            overview: '',
+            durationMin: 24,
+            airDate: '',
+            still: '',
+            downloaded: true,
+            watched: false,
+          },
+        ],
         total: 1,
         downloadedCount: 1,
         allReady: true,
@@ -156,8 +168,28 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
         seasonNum: 1,
         year: '2020',
         episodes: [
-          { number: 1, season: 1, title: 'Ep 1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: false, watched: false },
-          { number: 2, season: 1, title: 'Ep 2', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
+          {
+            number: 1,
+            season: 1,
+            title: 'Ep 1',
+            overview: '',
+            durationMin: 24,
+            airDate: '',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+          {
+            number: 2,
+            season: 1,
+            title: 'Ep 2',
+            overview: '',
+            durationMin: 24,
+            airDate: '',
+            still: '',
+            downloaded: true,
+            watched: false,
+          },
         ],
         total: 2,
         downloadedCount: 1,
@@ -275,8 +307,8 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
           { id: '1', label: 'English' },
         ]}
         audioOptions={[
-          { id: '1', label: 'Japanese', shortLabel: 'JA' },
-          { id: '2', label: 'English', shortLabel: 'EN' },
+          { id: '1', label: 'Japanese' },
+          { id: '2', label: 'English' },
         ]}
         subTrack="1"
         audioTrack="1"

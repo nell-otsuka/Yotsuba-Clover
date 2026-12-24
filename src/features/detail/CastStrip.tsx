@@ -15,7 +15,7 @@ export function CastStrip({ cast }: CastStripProps) {
       <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
         Cast &amp; Voice Actors
       </h2>
-      <ScrollRow label="Cast and voice actors" className="gap-4" arrowOffsetClass="top-10">
+      <ScrollRow label="Cast and voice actors" className="gap-4" arrowOffsetClass="top-12">
         {visibleCast.map((member) => (
           <div
             key={`${member.name}-${member.character}`}
@@ -24,7 +24,7 @@ export function CastStrip({ cast }: CastStripProps) {
             <MediaImage
               src={member.profile}
               loading="lazy"
-              className="h-20 w-20 rounded-full border border-white/15"
+              className="h-24 w-24 rounded-full border border-white/15"
               fallback={
                 <span className="flex h-full w-full items-center justify-center text-lg font-bold text-zinc-600">
                   {member.name[0]}

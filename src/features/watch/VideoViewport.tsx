@@ -80,6 +80,8 @@ interface VideoViewportProps {
   onPlayingStateChange: (playing: boolean) => void;
   /** The video got stuck loading, or can play again. */
   onLoadingChange?: (loading: boolean) => void;
+  /** The loading spinner takes the place of the Play button. */
+  onSpinnerChange?: (shown: boolean) => void;
   onEnded: (itemId?: string) => void;
   /** Saves the position in Jellyfin. */
   saveProgress: (report: ProgressReport) => Promise<void>;
@@ -113,6 +115,7 @@ export function VideoViewport({
   onBufferedChange,
   onPlayingStateChange,
   onLoadingChange,
+  onSpinnerChange,
   onEnded,
   saveProgress,
   videoElementRef,
@@ -145,6 +148,10 @@ export function VideoViewport({
   const pendingSeekRef = useRef<number | null>(null);
   const initialSeekSecRef = useRef<number | null>(seekRequest?.sec ?? null);
   const [buffering, setBuffering] = useState(false);
+  // A paused video on a phone can stay unloaded until Play is pressed, so Play must be there
+  const showSpinner =
+    loadingStream || (Boolean(playbackInfo) && buffering && (isPlaying || !touch));
+  useEffect(() => onSpinnerChange?.(showSpinner), [showSpinner, onSpinnerChange]);
   const [forceHls, setForceHls] = useState(false);
   const [disableHevcHls, setDisableHevcHls] = useState(false);
   const [cueTexts, setCueTexts] = useState<string[]>([]);
@@ -528,7 +535,7 @@ export function VideoViewport({
             className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
           >
             <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
-              <AlertCircle className="h-7 w-7 text-rose-400" />
+              <AlertCircle className="h-7 w-7 text-amber-400" />
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-semibold text-white">Unable to load video</p>
                 <p className="text-xs text-zinc-300">{streamError}</p>
@@ -540,7 +547,7 @@ export function VideoViewport({
                   className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Retry
+                  Try Again
                 </button>
               )}
             </div>
@@ -554,9 +561,7 @@ export function VideoViewport({
             className="absolute inset-0 flex items-center justify-center"
           >
             {loadingStream ? (
-              <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
-                <Loader2 className="h-6 w-6 animate-spin" />
-              </div>
+              <LoadingSpinner touch={touch} />
             ) : !isPlaying && !touch ? (
               <BigPlayIcon playLock={playLock} />
             ) : null}
@@ -705,11 +710,9 @@ export function VideoViewport({
         </div>
       )}
 
-      {(buffering || loadingStream) && (
+      {showSpinner && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
-            <Loader2 className="h-6 w-6 animate-spin" />
-          </div>
+          <LoadingSpinner touch={touch} />
         </div>
       )}
 
@@ -740,6 +743,16 @@ function BigPlayIcon({ playLock }: { playLock: string | null }) {
   return (
     <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
       <Play className="ml-1 h-7 w-7 fill-current" />
+    </div>
+  );
+}
+
+function LoadingSpinner({ touch }: { touch: boolean }) {
+  return touch ? (
+    <Loader2 className="h-10 w-10 animate-spin text-white" strokeWidth={1.75} />
+  ) : (
+    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
+      <Loader2 className="h-6 w-6 animate-spin" />
     </div>
   );
 }

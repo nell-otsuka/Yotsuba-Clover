@@ -315,6 +315,30 @@ export function PlayerControls({
       )}
     </button>
   );
+  const screenshotButton = !inMpv && (
+    <button
+      type="button"
+      onClick={onScreenshot}
+      title="Screenshot"
+      aria-label="Screenshot"
+      className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white pointer-coarse:h-11 pointer-coarse:w-11 sm:flex"
+    >
+      <Camera className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
+    </button>
+  );
+  const pipButton = canPip && onTogglePip && (
+    <button
+      type="button"
+      onClick={onTogglePip}
+      title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+      aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors pointer-coarse:h-11 pointer-coarse:w-11 ${
+        touch ? 'max-sm:hidden' : ''
+      } ${inPip ? 'bg-white/20 text-white' : 'text-zinc-200 hover:bg-white/15 hover:text-white'}`}
+    >
+      <PictureInPicture2 className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
+    </button>
+  );
   const time = (
     <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 pointer-coarse:text-sm sm:ml-1 sm:text-xs">
       <span className="text-white">{formatTime(currentTime)}</span>
@@ -347,8 +371,10 @@ export function PlayerControls({
                 <VolumeX className="h-6 w-6" />
               </button>
             )}
+            {screenshotButton}
             {menus}
             {chatButton}
+            {pipButton}
           </>
         }
         time={time}
@@ -449,7 +475,7 @@ export function PlayerControls({
                 <SliderBar
                   ariaLabel="Volume"
                   size="sm"
-                  className="hidden w-18 sm:block sm:w-22"
+                  className="w-22 max-sm:hidden"
                   valuePct={muted ? 0 : volume}
                   onChangePct={(pct) => onChangeVolume(pct)}
                 />
@@ -460,37 +486,13 @@ export function PlayerControls({
           </div>
 
           <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-            {!inMpv && (
-              <button
-                type="button"
-                onClick={onScreenshot}
-                title="Screenshot"
-                aria-label="Screenshot"
-                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
-              >
-                <Camera className="h-4 w-4" />
-              </button>
-            )}
+            {screenshotButton}
 
             {menus}
 
             {chatButton}
 
-            {canPip && onTogglePip && (
-              <button
-                type="button"
-                onClick={onTogglePip}
-                title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-                aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                  inPip
-                    ? 'bg-white/20 text-white'
-                    : 'text-zinc-200 hover:bg-white/15 hover:text-white'
-                }`}
-              >
-                <PictureInPicture2 className="h-4 w-4" />
-              </button>
-            )}
+            {pipButton}
 
             {canToggleTheater && !isFullscreen && (
               <button

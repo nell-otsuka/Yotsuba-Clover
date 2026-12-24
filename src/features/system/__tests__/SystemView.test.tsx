@@ -108,7 +108,7 @@ describe('SystemView', () => {
     expect(html).toContain('Delete');
     expect(html).toContain('Anime Series · 1 season');
     expect(html).toContain('TV Series · 2 seasons');
-    expect(html).toContain('Feature Film');
+    expect(html).toContain('Movie');
     expect(html).toContain('Never watched');
   });
 
@@ -125,7 +125,7 @@ describe('SystemView', () => {
     expect(html).toContain('Show 1');
     expect(html).toContain('Show 6');
     expect(html).not.toContain('Show 7');
-    expect(html).toContain('Show all (8 titles)');
+    expect(html).toContain('Show All (8 titles)');
   });
 
   it('handles unavailable disk metrics gracefully while keeping storage manager rows and raw media total', () => {

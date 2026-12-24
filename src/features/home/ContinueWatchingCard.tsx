@@ -1,5 +1,4 @@
-import { Play } from 'lucide-react';
-import { MediaImage } from '../../components/ui/MediaImage';
+import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
@@ -18,11 +17,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
       <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
         Continue Watching
       </h2>
-      <ScrollRow
-        label="Continue watching"
-        className="-mx-3.5 gap-3 px-3.5 sm:mx-0 sm:gap-4 sm:px-0"
-        arrowOffsetClass="top-[84px]"
-      >
+      <ScrollRow label="Continue watching" className="gap-3 sm:gap-4" arrowOffsetClass="top-[84px]">
         {items.map((item) => {
           const pct = Math.min(
             95,
@@ -44,25 +39,23 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 aria-label={`Open ${item.title}`}
                 className="absolute inset-0 z-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               />
-              <div className="pointer-events-none relative z-10 aspect-video overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 transition-[border-color,box-shadow] duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)]">
-                <MediaImage
-                  src={episode?.still || item.backdrop || item.poster}
-                  imgClassName="h-full w-full object-cover transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
-                <button
-                  type="button"
-                  onClick={() => onResume(item, item.resumeEpisode, item.resumeSeason)}
-                  title="Resume"
-                  aria-label={`Resume ${item.title}`}
-                  className="pointer-events-auto absolute bottom-3.5 left-3 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:border-transparent hover:bg-accent hover:text-accent-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                >
-                  <Play className="ml-0.5 h-4 w-4 fill-current" />
-                </button>
-                <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-                  <div className="bg-accent h-full" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
+              <CardCover
+                src={episode?.still || item.backdrop || item.poster}
+                className="aspect-video"
+                progressPct={pct}
+                actionsOnTouch
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => onResume(item, item.resumeEpisode, item.resumeSeason)}
+                    title="Resume"
+                    aria-label={`Resume ${item.title}`}
+                    className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
+                  >
+                    <PlayIcon />
+                  </button>
+                }
+              />
               <div className="pointer-events-none relative z-10 mt-2.5 px-0.5">
                 <div className="truncate text-[13px] font-medium text-zinc-100 group-hover:text-white">
                   {item.title}

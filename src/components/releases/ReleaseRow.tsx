@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, HardDrive, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Download, HardDrive, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -37,7 +37,9 @@ export function ReleaseRow({
 }: ReleaseRowProps) {
   const actionLabel = getReleaseActionLabel(isDownloading, isReplacing);
   const actionVerb = isReplacing ? 'Replace' : 'Download';
-  const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(Boolean);
+  const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(
+    Boolean
+  );
   const origin = [
     release.group,
     release.indexer,
@@ -45,6 +47,9 @@ export function ReleaseRow({
   ]
     .filter(Boolean)
     .join(' · ');
+
+  const problems = listProblems(release);
+  const hasNotes = release.seasons.length > 1 || Boolean(note) || problems.length > 0;
 
   return (
     <div
@@ -57,7 +62,7 @@ export function ReleaseRow({
       {isBest && (
         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-white">
           <Sparkles className="h-3 w-3" />
-          Best choice
+          Best Choice
         </div>
       )}
       <div className="flex items-center gap-3">
@@ -70,7 +75,9 @@ export function ReleaseRow({
             <span className="min-w-0 truncate text-zinc-500">{origin}</span>
           </div>
           <div className="mt-1.5 text-xs text-zinc-300">{facts.join(' · ')}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <div
+            className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] ${hasNotes ? '' : 'sm:hidden'}`}
+          >
             <span className="tabular-nums text-zinc-400 sm:hidden">
               {formatGB(release.needsGB)} · {release.seeders} seeders
             </span>
@@ -83,7 +90,7 @@ export function ReleaseRow({
                 {note}
               </span>
             )}
-            {listProblems(release).map((problem) => (
+            {problems.map((problem) => (
               <span key={problem} className="inline-flex items-center gap-1 text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
                 {problem}
@@ -101,22 +108,22 @@ export function ReleaseRow({
           onClick={() => onPick(release)}
           disabled={isDownloading || release.problems.includes('tooBig')}
           aria-label={`${actionVerb} ${release.title}`}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
+          className={`inline-flex h-9 w-9 max-sm:h-11 max-sm:w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-40 sm:w-32 ${
             isBest
               ? 'bg-accent text-accent-fg border-transparent'
               : 'border-white/15 bg-white/[0.06] text-white enabled:hover:bg-white/15'
           }`}
         >
           {isReplacing ? (
-            <RefreshCw className="h-3.5 w-3.5" />
+            <ArrowLeftRight className="h-3.5 w-3.5" />
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}
           <span className="hidden sm:inline">{actionLabel}</span>
         </button>
       </div>
-      <div className="mt-2 wrap-anywhere border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
-        {release.title}
+      <div className="mt-2 border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
+        <p className="wrap-anywhere max-sm:line-clamp-2">{release.title}</p>
       </div>
     </div>
   );

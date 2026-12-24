@@ -78,7 +78,7 @@ export function SyncplayRoomHeader({
             onClick={onLeave}
             title="Leave room"
             aria-label="Leave room"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 sm:h-7 sm:w-7"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 sm:h-7 sm:w-7"
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>

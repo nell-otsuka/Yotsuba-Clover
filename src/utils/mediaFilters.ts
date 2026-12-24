@@ -22,6 +22,16 @@ export function isInLibrary(item: MediaItem): boolean {
   return item.libraryStatus === 'ready' || item.libraryStatus === 'saved' || item.inWatchlist;
 }
 
+/** Discover results, each replaced by the library's own entry when there is one. */
+export function withLibraryTitles(found: MediaItem[], library: MediaItem[]): MediaItem[] {
+  const keyOf = (item: MediaItem) =>
+    `${isMovieFormat(item.format) ? 'movie' : 'tv'}:${item.tmdbId}`;
+  const libraryByKey = new Map(
+    library.filter((item) => item.tmdbId > 0).map((item) => [keyOf(item), item])
+  );
+  return found.map((item) => libraryByKey.get(keyOf(item)) ?? item);
+}
+
 /** True when a title is not yet released and not already installed. */
 export function isUnreleasedTitle(
   item: Pick<MediaItem, 'releaseStatus' | 'libraryStatus' | 'releaseDate'>,
@@ -67,7 +77,11 @@ function normalizeGenreToken(value: string): string {
   return lower === 'science fiction' ? 'sci-fi' : lower;
 }
 
-function matchesStatusFilter(item: MediaItem, status: DiscoverStatusFilter, todayIso: string): boolean {
+function matchesStatusFilter(
+  item: MediaItem,
+  status: DiscoverStatusFilter,
+  todayIso: string
+): boolean {
   if (status === 'all') return true;
   const raw = (item.releaseStatus || '').toLowerCase();
   const date = (item.releaseDate || '').trim().slice(0, 10);
@@ -125,8 +139,7 @@ export function filterDiscoverInLibrary(
     }
     list = list.filter(
       (item) =>
-        matchesGenreFilter(item, filter.genre) &&
-        matchesStatusFilter(item, filter.status, todayIso)
+        matchesGenreFilter(item, filter.genre) && matchesStatusFilter(item, filter.status, todayIso)
     );
   }
 
@@ -244,7 +257,13 @@ export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]):
     .filter((i) => i.backdrop)
     .sort((a, b) => {
       const rank = (i: MediaItem) =>
-        i.libraryStatus === 'ready' ? 3 : i.downloads?.length ? 2 : i.libraryStatus === 'saved' ? 1 : 0;
+        i.libraryStatus === 'ready'
+          ? 3
+          : i.downloads?.length
+            ? 2
+            : i.libraryStatus === 'saved'
+              ? 1
+              : 0;
       const diff = rank(b) - rank(a);
       return diff !== 0 ? diff : b.rating - a.rating;
     })

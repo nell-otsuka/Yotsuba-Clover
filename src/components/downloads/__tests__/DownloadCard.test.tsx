@@ -40,7 +40,7 @@ describe('DownloadCard episode details', () => {
         })}
       />
     );
-    expect(html).not.toContain('Show details');
+    expect(html).not.toContain('Show Details');
     expect(html).not.toContain('Hide details');
     expect(html).not.toContain('aria-expanded');
     expect(html).not.toContain('EP 1');
@@ -61,7 +61,7 @@ describe('DownloadCard episode details', () => {
       />
     );
     expect(html).toContain('4 episodes · 1 complete');
-    expect(html).toContain('Show details');
+    expect(html).toContain('Show Details');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toMatch(/aria-controls="[^"]+"/);
     expect(html).not.toContain('Hide details');
@@ -82,6 +82,6 @@ describe('DownloadCard episode details', () => {
     );
     expect(html).toContain('2 episodes');
     expect(html).not.toContain('complete');
-    expect(html).toContain('Show details');
+    expect(html).toContain('Show Details');
   });
 });

@@ -42,12 +42,14 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <div>
         <h2 className="font-display text-base font-bold text-white">Password</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">
-          Update your account password.
-        </p>
+        <p className="mt-0.5 text-xs text-zinc-400">Update your account password.</p>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} autoComplete="off" className="flex flex-col gap-3">
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        autoComplete="off"
+        className="flex flex-col gap-3"
+      >
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-zinc-400">Current Password</span>
@@ -101,7 +103,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
           <button
             type="submit"
             disabled={saving || !newPassword || !confirmPassword}
-            className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-45"
+            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 max-sm:w-full text-xs font-semibold transition-colors disabled:opacity-45"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

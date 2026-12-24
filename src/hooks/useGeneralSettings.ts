@@ -39,7 +39,7 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
         return true;
       } catch (err) {
         notify(
-          'Could not save setting',
+          'Could Not Save Setting',
           err instanceof Error ? err.message : 'Server error',
           'warning'
         );

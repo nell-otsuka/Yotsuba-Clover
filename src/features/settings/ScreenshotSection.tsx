@@ -13,16 +13,16 @@ export function ScreenshotSection({ onNotify }: { onNotify: NotifyFn }) {
 
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
         <div className="flex items-center justify-between px-4 py-3">
-          <span className="text-xs text-zinc-200">Save screenshots to a folder</span>
+          <span className="text-xs text-zinc-200">Save to a Folder</span>
           <ToggleSwitch
             checked={settings.saveToFolder}
             onChange={setSaving}
-            ariaLabel="Save screenshots to a folder"
+            ariaLabel="Save to a Folder"
           />
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
-            <div className="text-xs text-zinc-200">Screenshot folder</div>
+            <div className="text-xs text-zinc-200">Folder</div>
             <div className="truncate font-mono text-[11px] text-zinc-500" title={settings.folder}>
               {settings.folder}
             </div>
@@ -30,9 +30,9 @@ export function ScreenshotSection({ onNotify }: { onNotify: NotifyFn }) {
           <button
             type="button"
             onClick={chooseFolder}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.08] hover:text-white"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
+            <FolderOpen className="h-3.5 w-3.5 text-zinc-400" />
             Choose
           </button>
         </div>

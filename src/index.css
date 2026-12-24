@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Phones held either way: too narrow, or too low, to keep a fixed top part above a list */
+@custom-variant cramped {
+  @media (max-width: 639px), (max-height: 599px) {
+    @slot;
+  }
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -72,19 +84,22 @@
   }
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+/* Touch screens keep their own scrollbars, which float and take no space from the content */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
 }
 
 @supports not selector(::-webkit-scrollbar) {
@@ -113,19 +128,33 @@
   inherits: false;
   initial-value: 0px;
 }
-.scroll-row-fade {
-  --fade-mask: linear-gradient(
-    to right,
-    transparent 0,
-    black var(--fade-left),
-    black calc(100% - var(--fade-right)),
-    transparent 100%
-  );
-  mask-image: var(--fade-mask);
-  -webkit-mask-image: var(--fade-mask);
-  transition:
-    --fade-left 300ms ease,
-    --fade-right 300ms ease;
+/* Phones and tablets have none: there the row runs over the screen edge */
+@media (min-width: 640px) and (pointer: fine) {
+  .scroll-row-fade {
+    --fade-mask: linear-gradient(
+      to right,
+      transparent 0,
+      black var(--fade-left),
+      black calc(100% - var(--fade-right)),
+      transparent 100%
+    );
+    mask-image: var(--fade-mask);
+    -webkit-mask-image: var(--fade-mask);
+    transition:
+      --fade-left 300ms ease,
+      --fade-right 300ms ease;
+  }
+}
+
+/* Buttons on a card wait for the mouse or the keyboard, except on touch screens */
+@media (hover: hover) {
+  .card-actions {
+    display: flex;
+    opacity: 0;
+  }
+  .group:is(:hover, :focus-visible, :has(:focus-visible)) .card-actions {
+    opacity: 1;
+  }
 }
 
 .glass-panel {
@@ -140,6 +169,10 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    color 150ms,
+    background-color 150ms,
+    border-color 150ms;
 }
 
 .glass-pill:hover {
@@ -346,64 +379,6 @@ body:has(.window-fullscreen) .app-chrome {
   pointer-events: none;
 }
 
-@keyframes yotsuba-hero-in-next {
-  from {
-    transform: translate3d(100%, 0, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes yotsuba-hero-out-next {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-100%, 0, 0);
-  }
-}
-
-@keyframes yotsuba-hero-in-prev {
-  from {
-    transform: translate3d(-100%, 0, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes yotsuba-hero-out-prev {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(100%, 0, 0);
-  }
-}
-
-.hero-slide-in-next {
-  animation: yotsuba-hero-in-next 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform;
-}
-
-.hero-slide-out-next {
-  animation: yotsuba-hero-out-next 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.hero-slide-in-prev {
-  animation: yotsuba-hero-in-prev 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform;
-}
-
-.hero-slide-out-prev {
-  animation: yotsuba-hero-out-prev 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  pointer-events: none;
-  will-change: transform;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toast-enter,
   .toast-exit,
@@ -415,10 +390,6 @@ body:has(.window-fullscreen) .app-chrome {
   .popover-down-exit,
   .popover-up-enter,
   .popover-up-exit,
-  .hero-slide-in-next,
-  .hero-slide-out-next,
-  .hero-slide-in-prev,
-  .hero-slide-out-prev,
   .player-sheet-panel,
   .nav-drawer-panel,
   .view-enter {
@@ -432,7 +403,7 @@ body:has(.window-fullscreen) .app-chrome {
 }
 @media (orientation: landscape) {
   .player-sheet {
-    --sheet-from: translateX(100%);
+    --sheet-from: translateX(calc(100% + 1rem));
   }
 }
 .player-sheet-panel {
@@ -445,7 +416,7 @@ body:has(.window-fullscreen) .app-chrome {
   transform: var(--sheet-from);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
-.player-sheet.is-closing @keyframes yotsuba-sheet-in {
+@keyframes yotsuba-sheet-in {
   from {
     transform: var(--sheet-from);
   }

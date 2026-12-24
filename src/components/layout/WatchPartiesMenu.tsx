@@ -68,11 +68,7 @@ export function WatchPartiesMenu({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setUnreadDividerId(
-        getFirstUnreadIncomingMessageId(
-          syncMessages,
-          effectiveUsername,
-          syncLastSeenMessageId
-        )
+        getFirstUnreadIncomingMessageId(syncMessages, effectiveUsername, syncLastSeenMessageId)
       );
     }
     markMessagesSeen();
@@ -212,9 +208,9 @@ export function WatchPartiesMenu({
           </div>
         ) : (
           <>
-            <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">Watch parties</div>
+            <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">Watch Parties</div>
             {sync.connectionError && (
-              <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                 {sync.connectionError}
               </p>
             )}
@@ -234,7 +230,7 @@ export function WatchPartiesMenu({
                 className="flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
                 <LogIn className="h-3.5 w-3.5 text-zinc-400" />
-                Join or start room
+                Join or Start Room
               </button>
             </div>
           </>

@@ -69,9 +69,7 @@ const DiscoverView = lazyView(() =>
 const DownloadsView = lazyView(() =>
   import('./features/downloads/DownloadsView').then((m) => m.DownloadsView)
 );
-const SystemView = lazyView(() =>
-  import('./features/system/SystemView').then((m) => m.SystemView)
-);
+const SystemView = lazyView(() => import('./features/system/SystemView').then((m) => m.SystemView));
 
 const PRELOAD_DELAY_MS = 1500;
 const LIBRARY_RELOAD_MS = [3_000, 15_000, 35_000];
@@ -310,9 +308,7 @@ export default function App() {
           const opened = openedItemRef.current;
           if (!opened) return;
           const freshMatch =
-            freshItems?.find(
-              (m) => m.id === opened.id || isSameTitle(m, opened)
-            ) || opened;
+            freshItems?.find((m) => m.id === opened.id || isSameTitle(m, opened)) || opened;
           void library.loadItemDetail(freshMatch);
         });
       }, delay);
@@ -488,10 +484,10 @@ export default function App() {
     route.kind === 'collection'
       ? library.libraryLoaded
       : route.kind === 'title'
-      ? Boolean(selectedItem)
-      : route.kind === 'watch'
-      ? Boolean(watchingItem)
-      : true;
+        ? Boolean(selectedItem)
+        : route.kind === 'watch'
+          ? Boolean(watchingItem)
+          : true;
   useEffect(() => {
     if (!currentUser || !readyForScroll) return;
     const savedY = consumePendingScroll();
@@ -585,10 +581,10 @@ export default function App() {
     hydratedDetailRef.current = detailHydrationKey(item.id, item);
     void library.loadItemDetail(item);
     const isMovie = isMovieFormat(item.format);
-    const episode = isMovie ? undefined : epNumber ?? item.resumeEpisode;
+    const episode = isMovie ? undefined : (epNumber ?? item.resumeEpisode);
     const season = isMovie
       ? undefined
-      : seasonNumber ?? item.resumeSeason ?? (episode !== undefined ? 1 : undefined);
+      : (seasonNumber ?? item.resumeSeason ?? (episode !== undefined ? 1 : undefined));
     pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 
@@ -657,13 +653,9 @@ export default function App() {
     );
 
   const handleShuffle = () => {
-    const visible = canViewAdmin
-      ? items
-      : items.filter((i) => i.libraryStatus !== 'discover');
+    const visible = canViewAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover');
     const pool =
-      route.kind === 'collection'
-        ? visible.filter((i) => i.category === route.category)
-        : visible;
+      route.kind === 'collection' ? visible.filter((i) => i.category === route.category) : visible;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       openItem(pick);
@@ -677,8 +669,8 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-400">
-        <Loader2 className="h-6 w-6 animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-500">
+        <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
       </div>
     );
   }
@@ -702,7 +694,7 @@ export default function App() {
       {detailBackdropUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[620px] overflow-hidden lg:h-[78vh] select-none"
+          className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[620px] overflow-hidden lg:h-[78vh] select-none"
         >
           <MediaImage
             key={detailBackdropUrl}
@@ -754,8 +746,8 @@ export default function App() {
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-3.5 pt-4 sm:px-7 sm:pt-6">
           <ViewBoundary viewKey={route.kind === 'collection' ? route.category : route.kind}>
             {waitingForRouteItem ? (
-              <div className="flex min-h-[50vh] items-center justify-center text-zinc-400">
-                <Loader2 className="h-6 w-6 animate-spin" />
+              <div className="flex min-h-[60vh] items-center justify-center text-zinc-500">
+                <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
               </div>
             ) : route.kind === 'watch' && watchingItem ? (
               <WatchView
@@ -863,11 +855,7 @@ export default function App() {
                 onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
               />
             ) : route.kind === 'schedule' ? (
-              <ScheduleView
-                events={library.schedule}
-                allItems={items}
-                onOpenItem={openItem}
-              />
+              <ScheduleView events={library.schedule} allItems={items} onOpenItem={openItem} />
             ) : route.kind === 'system' && canViewAdmin ? (
               <SystemView
                 isAdmin={isAdmin}
