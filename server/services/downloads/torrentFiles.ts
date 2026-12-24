@@ -44,7 +44,7 @@ export interface FileRequest {
 export async function matchFiles(
   files: QbitFileDto[],
   request: FileRequest,
-  titles: ArrTitles
+  titles: Pick<ArrTitles, 'parse'>
 ): Promise<FileMatch> {
   const videos = files.filter((f) => VIDEO.test(f.name) && !isExtraPath(f.name, request.info.names));
   const matched =
@@ -100,7 +100,7 @@ function matchesSubtitle(subPath: string, videoPath: string): boolean {
 async function matchEpisodes(
   videos: QbitFileDto[],
   { info, season, episodeIds, release }: FileRequest,
-  titles: ArrTitles
+  titles: Pick<ArrTitles, 'parse'>
 ): Promise<Omit<FileMatch, 'subtitleIndexes'>> {
   const parsed = await parseAll(videos, info, titles);
   const byEpisode = new Map<number, WantedFile>();
@@ -237,7 +237,7 @@ function matchMovie(
 async function parseAll(
   videos: QbitFileDto[],
   info: TitleInfo,
-  titles: ArrTitles
+  titles: Pick<ArrTitles, 'parse'>
 ): Promise<Map<number, ParsedRelease>> {
   const parsed = new Map<number, ParsedRelease>();
   await mapLimit(videos, PARSE_AT_ONCE, async (video) => {

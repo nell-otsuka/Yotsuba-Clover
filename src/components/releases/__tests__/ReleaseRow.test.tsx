@@ -70,7 +70,6 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
     const html = renderToStaticMarkup(
       <RecommendedRelease
         release={sampleRelease}
-        isSearching={false}
         season={1}
         needsSubtitles={true}
         isDownloading={false}

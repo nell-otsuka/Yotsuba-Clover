@@ -43,6 +43,8 @@ export interface DownloadRecord {
   target: DownloadTarget;
   /** Null for movies. */
   season: number | null;
+  /** Seasons that come from the same release. Each gets its own download once the files are checked. */
+  alsoSeasons?: number[];
   /** Id in Sonarr or Radarr. */
   arrId?: number;
   step: DownloadStep;

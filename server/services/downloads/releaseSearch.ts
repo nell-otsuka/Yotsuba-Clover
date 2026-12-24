@@ -2,7 +2,7 @@ import { mapLimit } from '../../utils/mapLimit.js';
 import { withoutAddedSeason } from './releaseName.js';
 import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
 import { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
-import { readRelease, Release } from './releaseReader.js';
+import { holdsSeason, listAiredSeasons, readRelease, Release, SeasonChoice } from './releaseReader.js';
 
 const REMEMBER_MS = 5 * 60_000;
 const PARSE_AT_ONCE = 8;
@@ -41,7 +41,7 @@ export class ReleaseSearch {
 
   async search(
     target: DownloadTarget,
-    season: number | null,
+    season: SeasonChoice,
     opts: { signal?: AbortSignal; fresh?: boolean; onUpdate?: (state: SearchState, info: TitleInfo) => void } = {}
   ): Promise<FinishedSearch> {
     const key = `${target.format}:${target.tmdbId}:${season}`;
@@ -86,7 +86,7 @@ export class ReleaseSearch {
             await mapLimit(fresh, PARSE_AT_ONCE, async (result) => {
               const name = info.source === 'radarr' ? withoutAddedSeason(result.title) : result.title;
               const release = readRelease(result, await this.titles.parse(info.source, name), info);
-              if (!release || (season !== null && !release.seasons.includes(season))) return;
+              if (!release || !holdsSeason(release, season, info)) return;
               const known = found.get(release.id);
               if (known && known.release.seeders >= release.seeders) return;
               found.set(release.id, { release, result });
@@ -126,7 +126,7 @@ export class ReleaseSearch {
   }
 }
 
-export function buildQueries(info: TitleInfo, season: number | null): string[] {
+export function buildQueries(info: TitleInfo, season: SeasonChoice): string[] {
   const clean = (title: string) =>
     title.replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const isLatin = (title: string) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(title);
@@ -140,14 +140,22 @@ export function buildQueries(info: TitleInfo, season: number | null): string[] {
     return unique([...general, ...withYear]);
   }
 
+  if (season === 'all') {
+    const last = Math.max(...listAiredSeasons(info.episodes), 1);
+    const [main] = general;
+    return main ? unique([...general.slice(0, 2), `${main} S01-S${pad(last)}`, `${main} Complete`]) : [];
+  }
+
   const own = info.names
     .filter((n) => n.season === season && isLatin(n.title))
     .map((n) => clean(n.title))
     .filter(Boolean)
     .slice(0, 2);
-  const numbered = general.slice(0, 2).map((t) => `${t} S${String(season).padStart(2, '0')}`);
+  const numbered = general.slice(0, 2).map((t) => `${t} S${pad(season)}`);
   return unique([...general.slice(0, 2), ...own, ...numbered]);
 }
+
+const pad = (season: number) => String(season).padStart(2, '0');
 
 function unique(queries: string[]): string[] {
   const seen = new Set<string>();
