@@ -12,10 +12,11 @@ import { isMovieFormat, UnreachableError } from '../arrRequest.js';
 import { DownloadRemover } from '../downloadRemover.js';
 import { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
 import { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
-import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
+import { ArrTitles, DownloadTarget, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { LibraryImporter } from './libraryImporter.js';
 import { DISK_RESERVE_GB, formatGB, RankedRelease, Ranking, rankReleases } from './releaseRanking.js';
 import { IndexerResult } from './prowlarrClient.js';
+import { SeasonChoice } from './releaseReader.js';
 import { ReleaseSearch, SearchState } from './releaseSearch.js';
 import { SubtitleFollower } from './subtitleFollower.js';
 import { matchFiles } from './torrentFiles.js';
@@ -53,7 +54,8 @@ export interface LivePart {
 /** What the Pick Release window shows. */
 type RankedSearch = SearchState & Ranking & { needsSubtitles: boolean };
 
-type Inspection = { part: DownloadPart } | { refusal: string };
+/** One part for each season of the download. */
+type Inspection = { parts: DownloadPart[] } | { refusal: string };
 
 interface DownloadManagerDeps {
   store: DownloadStore;
@@ -166,7 +168,7 @@ export class DownloadManager {
 
   async searchReleases(
     target: DownloadTarget,
-    season: number | null,
+    season: SeasonChoice,
     opts: { signal: AbortSignal; fresh: boolean; onUpdate: (state: RankedSearch) => void }
   ): Promise<RankedSearch> {
     const minSeeders = await this.deps.getMinSeeders();
@@ -184,14 +186,14 @@ export class DownloadManager {
   }
 
   /** Which episodes of the season a release from a recent search holds, null for all of them. */
-  episodesOf(releaseId: string, season: number | null): number[] | null {
+  episodesOf(releaseId: string, season: SeasonChoice): number[] | null {
     const release = this.deps.search.findRelease(releaseId);
     if (!release) throw new ReleaseNotFoundError(NOT_LISTED);
     return season === null ? null : release.episodes;
   }
 
   /** Whether some of these episodes are downloading already. */
-  isRunning(target: DownloadTarget, season: number | null, episodes: number[] | null): boolean {
+  isRunning(target: DownloadTarget, season: SeasonChoice, episodes: number[] | null): boolean {
     return this.list().some(
       (r) => this.isSameSeason(r, target, season, episodes) && RUNNING_STEPS.includes(r.step)
     );
@@ -224,7 +226,7 @@ export class DownloadManager {
   /** Downloads the release the admin picked in Pick Release. Other episodes of the season keep going. */
   async start(
     target: DownloadTarget,
-    season: number | null,
+    season: SeasonChoice,
     pickedId: string,
     options?: { replacing?: boolean }
   ): Promise<void> {
@@ -236,11 +238,13 @@ export class DownloadManager {
     const picked = this.deps.search.findRelease(pickedId);
     const result = this.deps.search.findResult?.(pickedId);
     const pickedRelease = picked ? toSavedReleaseRef(picked, result) : undefined;
+    const [firstSeason, ...alsoSeasons] = season === 'all' ? (picked?.seasons ?? []) : [season];
     const now = Date.now();
     const record: DownloadRecord = {
       id: randomUUID(),
       target,
-      season,
+      season: firstSeason,
+      ...(alsoSeasons.length > 0 ? { alsoSeasons: alsoSeasons.map(Number) } : {}),
       step: 'checking',
       startedAt: now,
       changedAt: now,
@@ -316,7 +320,7 @@ export class DownloadManager {
   /** Ends everything that belongs to a title, a season or some of its episodes. */
   async forget(
     target: DownloadTarget,
-    season?: number | null,
+    season?: SeasonChoice,
     episodes: number[] | null = null
   ): Promise<void> {
     for (const record of this.list()) {
@@ -331,12 +335,16 @@ export class DownloadManager {
   private isSameSeason(
     record: DownloadRecord,
     target: DownloadTarget,
-    season: number | null,
+    season: SeasonChoice,
     episodes: number[] | null
   ): boolean {
+    const isCovered =
+      season === 'all' ||
+      record.season === season ||
+      (season !== null && Boolean(record.alsoSeasons?.includes(season)));
     return (
       isSameTitle(record.target, target) &&
-      record.season === season &&
+      isCovered &&
       sharesEpisodes(record.episodes, episodes)
     );
   }
@@ -374,7 +382,8 @@ export class DownloadManager {
     releaseId: string,
     signal: AbortSignal
   ): Promise<void> {
-    const { target, season } = record;
+    const { target } = record;
+    const season = record.alsoSeasons ? 'all' : record.season;
     const minSeeders = await this.deps.getMinSeeders();
     // The window has just searched, so this answers from memory when still cached
     let { info, ...state } = await this.deps.search.search(target, season, { signal });
@@ -420,10 +429,7 @@ export class DownloadManager {
 
     record.arrId = info.arrId;
     record.needsSubtitles = !info.originalEnglish;
-    const wanted = new Set(
-      info.episodes.filter((e) => e.seasonNumber === season).map((e) => e.id)
-    );
-    const taken = await this.take(record, release, info, wanted, signal, fallbackResult);
+    const taken = await this.take(record, release, info, signal, fallbackResult);
     if ('refusal' in taken) throw new Error(taken.refusal);
     signal.throwIfAborted();
     await this.followUpcoming(record, info);
@@ -434,7 +440,7 @@ export class DownloadManager {
   private rank(
     state: Pick<SearchState, 'releases'>,
     info: TitleInfo,
-    season: number | null,
+    season: SeasonChoice,
     minSeeders: number
   ): Ranking {
     return rankReleases(state.releases, {
@@ -471,7 +477,6 @@ export class DownloadManager {
     record: DownloadRecord,
     release: RankedRelease,
     info: TitleInfo,
-    wanted: Set<number>,
     signal: AbortSignal,
     fallbackResult?: IndexerResult
   ): Promise<Inspection> {
@@ -479,17 +484,16 @@ export class DownloadManager {
       signal.throwIfAborted();
       this.activeInspections++;
       try {
-        const inspection = await this.inspect(record, release, info, wanted, signal, fallbackResult);
-        if ('part' in inspection) {
+        const inspection = await this.inspect(record, release, info, signal, fallbackResult);
+        if ('parts' in inspection) {
+          const [own, ...others] = inspection.parts;
           try {
-            await this.addPart(record, inspection.part, signal);
+            signal.throwIfAborted();
+            if (record.alsoSeasons) this.splitSeasons(record, others, info);
+            await this.addPart(record, own, signal);
           } catch (err) {
             if (signal.aborted) {
-              await this.releaseTorrent(
-                inspection.part.hash,
-                this.partIndexes(inspection.part),
-                record
-              ).catch(() => {});
+              await this.releaseTorrent(own.hash, this.partIndexes(own), record).catch(() => {});
             }
             throw err;
           }
@@ -501,12 +505,31 @@ export class DownloadManager {
     });
   }
 
+  /** Every season goes its own way from here, although they all come from one torrent. */
+  private splitSeasons(record: DownloadRecord, parts: DownloadPart[], info: TitleInfo): void {
+    const isInstalled = (season: number | null) =>
+      info.episodes.some((e) => e.seasonNumber === season && e.hasFile);
+    const { alsoSeasons = [], ...shared } = record;
+    delete record.alsoSeasons;
+    record.replacing = isInstalled(record.season);
+    alsoSeasons.forEach((season, i) => {
+      const other: DownloadRecord = {
+        ...shared,
+        id: randomUUID(),
+        season,
+        parts: [parts[i]],
+        replacing: isInstalled(season),
+      };
+      this.deps.store.records.set(other.id, other);
+      this.perform(other, (signal) => this.resumeChecking(other, signal));
+    });
+  }
+
   /** Opens a torrent and keeps it only when the right files are inside and fit on the disk. */
   private async inspect(
     record: DownloadRecord,
     release: RankedRelease,
     info: TitleInfo,
-    wanted: Set<number>,
     signal: AbortSignal,
     fallbackResult?: IndexerResult
   ): Promise<Inspection> {
@@ -529,20 +552,31 @@ export class DownloadManager {
     const { hash, files } = opened;
     let indexesToRelease: number[] = [];
     try {
-      const match = await matchFiles(
-        files,
-        { info, season: record.season, episodeIds: wanted, release },
-        this.deps.titles
-      );
-      signal.throwIfAborted();
+      const parsed = new Map<string, Promise<ParsedRelease>>();
+      const titles: Pick<ArrTitles, 'parse'> = {
+        parse: (source, name) => {
+          const known = parsed.get(name) ?? this.deps.titles.parse(source, name);
+          parsed.set(name, known);
+          return known;
+        },
+      };
+      const matches = [];
+      for (const season of [record.season, ...(record.alsoSeasons ?? [])]) {
+        const episodeIds = new Set(
+          info.episodes.filter((e) => e.seasonNumber === season).map((e) => e.id)
+        );
+        const request = { info, season, episodeIds, release };
+        matches.push({ season, ...(await matchFiles(files, request, titles)) });
+        signal.throwIfAborted();
+      }
 
-      const needsGB = bytesOf(match.files) / GB;
-      const refusal = this.refuse(record, match.files.length > 0, match.contains, needsGB);
+      const needsGB = bytesOf(matches.flatMap((m) => m.files)) / GB;
+      const refusal = this.refuse(matches, needsGB);
       if (refusal) {
         await this.releaseTorrent(hash, [], record);
         return { refusal };
       }
-      const chosen = [...match.files.map((f) => f.index), ...match.subtitleIndexes];
+      const chosen = matches.flatMap((m) => [...m.files.map((f) => f.index), ...m.subtitleIndexes]);
       const others = this.filesOfOthers(hash, record);
       const unwanted = files
         .map((f) => f.index)
@@ -552,14 +586,14 @@ export class DownloadManager {
       await this.deps.qbit.setWanted(hash, chosen, true);
       signal.throwIfAborted();
       return {
-        part: {
+        parts: matches.map((match) => ({
           hash,
-          release: { ...release, needsGB: Number(needsGB.toFixed(2)) },
+          release: { ...release, needsGB: Number((bytesOf(match.files) / GB).toFixed(2)) },
           files: match.files,
           subtitleIndexes: match.subtitleIndexes,
           imported: false,
           libraryFileIds: [],
-        },
+        })),
       };
     } catch (err) {
       await this.releaseTorrent(hash, indexesToRelease, record).catch(() => {});
@@ -568,12 +602,12 @@ export class DownloadManager {
   }
 
   private refuse(
-    { season }: DownloadRecord,
-    hasFiles: boolean,
-    contains: string,
+    matches: { season: number | null; files: unknown[]; contains: string }[],
     needsGB: number
   ): string | null {
-    if (!hasFiles) {
+    const missing = matches.find((m) => m.files.length === 0);
+    if (missing) {
+      const { season, contains } = missing;
       return `This release contains ${contains}, not ${season === null ? 'this movie' : `Season ${season}`}`;
     }
     const freeGB = this.freeGB();

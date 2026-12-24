@@ -11,6 +11,7 @@ import {
   sharesEpisodes,
 } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
+import { SeasonChoice } from '../services/downloads/releaseReader.js';
 import { KeptTitle, keepTitle } from '../services/keptTitle.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { AddedDateStore } from '../store/addedDateStore.js';
@@ -60,9 +61,10 @@ function readTarget(values: Record<string, unknown>): DownloadTarget {
 }
 
 /** Null for movies, undefined when a series comes without a valid positive integer season. */
-function readSeason(target: DownloadTarget, value: unknown): number | null | undefined {
+function readSeason(target: DownloadTarget, value: unknown): SeasonChoice | undefined {
   if (isMovieFormat(target.format)) return null;
   if (value == null || value === '') return undefined;
+  if (value === 'all') return value;
   const season = Number(value);
   return Number.isInteger(season) && season > 0 ? season : undefined;
 }
@@ -150,7 +152,7 @@ export function createDownloadsRoutes({
   /** Sends the results so far, one line of JSON for each update. */
   router.get('/releases', requireAdminOrMod, async (req, res) => {
     let target: DownloadTarget;
-    let season: number | null | undefined;
+    let season: SeasonChoice | undefined;
     try {
       target = readTarget(req.query);
       season = readSeason(target, req.query.season);
@@ -203,7 +205,7 @@ export function createDownloadsRoutes({
           d.startedBy !== 'app' &&
           d.tmdbId === target.tmdbId &&
           isMovieFormat(d.format) === isMovieFormat(target.format) &&
-          d.season === season &&
+          (d.season === season || (season === 'all' && d.season !== null)) &&
           !['ready', 'failed'].includes(d.step) &&
           sharesEpisodes(listEpisodes(d), episodes)
       );

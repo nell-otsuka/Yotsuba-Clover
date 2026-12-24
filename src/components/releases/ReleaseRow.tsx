@@ -1,18 +1,20 @@
 import { AlertTriangle, ArrowLeftRight, Download, HardDrive, Sparkles } from 'lucide-react';
-import { Release } from '../../types';
+import { Release, SeasonChoice } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
   describeContent,
   describeLanguage,
   describeQuality,
+  formatNeededSize,
   formatUploadDate,
   getReleaseActionLabel,
+  isPartOfPack,
   listProblems,
 } from '../../utils/releases';
 
 interface ReleaseRowProps {
   release: Release;
-  season: number | null;
+  season: SeasonChoice;
   needsSubtitles: boolean;
   isDownloading: boolean;
   /** True when picking a release replaces an already-installed movie or season. */
@@ -49,7 +51,8 @@ export function ReleaseRow({
     .join(' · ');
 
   const problems = listProblems(release);
-  const hasNotes = release.seasons.length > 1 || Boolean(note) || problems.length > 0;
+  const isPart = isPartOfPack(release, season);
+  const hasNotes = isPart || Boolean(note) || problems.length > 0;
 
   return (
     <div
@@ -79,10 +82,12 @@ export function ReleaseRow({
             className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] ${hasNotes ? '' : 'sm:hidden'}`}
           >
             <span className="tabular-nums text-zinc-400 sm:hidden">
-              {formatGB(release.needsGB)} · {release.seeders} seeders
+              {formatNeededSize(release, season)} · {release.seeders} seeders
             </span>
-            {release.seasons.length > 1 && (
-              <span className="text-zinc-400">Downloads only Season {season}</span>
+            {isPart && (
+              <span className="text-zinc-400">
+                Only Season {season} of the {formatGB(release.sizeGB)} pack
+              </span>
             )}
             {note && (
               <span className="inline-flex items-center gap-1 text-amber-300">
@@ -100,7 +105,7 @@ export function ReleaseRow({
         </div>
 
         <div className="hidden w-20 shrink-0 text-right text-xs tabular-nums sm:block">
-          <div className="font-semibold text-zinc-100">{formatGB(release.needsGB)}</div>
+          <div className="font-semibold text-zinc-100">{formatNeededSize(release, season)}</div>
           <div className="mt-0.5 text-[11px] text-zinc-400">{release.seeders} seeders</div>
         </div>
 

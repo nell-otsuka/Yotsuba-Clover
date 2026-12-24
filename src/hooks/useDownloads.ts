@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
-import { Download, DownloadOverview, MediaItem, RecentImport, UserAccount } from '../types';
-import { describeStep, isRunning } from '../utils/downloads';
+import {
+  Download,
+  DownloadOverview,
+  MediaItem,
+  RecentImport,
+  SeasonChoice,
+  UserAccount,
+} from '../types';
+import { describeStep, formatSeasons, isRunning } from '../utils/downloads';
 import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
@@ -19,8 +26,8 @@ interface UseDownloadsOptions {
   onAlreadyRunning: (replace: () => void) => void;
 }
 
-const nameOf = ({ title, season }: Pick<Download, 'title' | 'season'>) =>
-  season === null ? title : `${title} · Season ${season}`;
+const nameOf = ({ title, season, alsoSeasons = [] }: Download) =>
+  season === null ? title : `${title} · ${formatSeasons([season, ...alsoSeasons])}`;
 
 /** Detects unexpected disappeared downloads before clearing suppressed IDs. */
 export function hasUnannouncedGone(
@@ -150,7 +157,7 @@ export function useDownloads({
   /** Downloads the release picked in Pick Release. */
   const start = async (
     item: MediaItem,
-    season: number | null,
+    season: SeasonChoice,
     options: { releaseId: string; replace?: boolean; replacing?: boolean }
   ): Promise<void> => {
     try {
@@ -161,7 +168,11 @@ export function useDownloads({
         onAlreadyRunning(() => void start(item, season, { ...options, replace: true }));
         return;
       }
-      notify('Could Not Start Download', err instanceof Error ? err.message : 'Server error', 'warning');
+      notify(
+        'Could Not Start Download',
+        err instanceof Error ? err.message : 'Server error',
+        'warning'
+      );
     }
   };
 

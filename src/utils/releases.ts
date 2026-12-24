@@ -1,6 +1,5 @@
-import { MediaItem, Release, ReleaseProblem } from '../types';
-import { formatEpisodes, formatGB, formatNumbers } from './downloads';
-import { SeasonGroup } from './seasons';
+import { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
+import { formatEpisodes, formatGB, formatSeasons, isInSeason } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
 export type SubtitleFilter = 'all' | 'english';
@@ -30,23 +29,17 @@ const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
   unconfirmed: 'Season not certain',
 };
 
-export function filterReleases(
-  releases: Release[],
-  filters: ReleaseFilters,
-  preserveOrder = false
-): Release[] {
+export function filterReleases(releases: Release[], filters: ReleaseFilters): Release[] {
   const shown = releases.filter(
     (r) =>
       (filters.quality === 'all' || r.resolution === Number(filters.quality)) &&
       (filters.subtitles === 'all' || r.subtitles === 'english') &&
       (filters.content === 'all' || (r.episodes === null) === (filters.content === 'whole'))
   );
-  if (preserveOrder) return shown;
   if (filters.sort === 'size') return shown.sort((a, b) => a.needsGB - b.needsGB);
   return shown.sort((a, b) => b.seeders - a.seeders || a.needsGB - b.needsGB);
 }
 
-/** Keeps rows where they are while more are coming in, so that nothing moves under the pointer. */
 export function holdsEpisode({ episodes }: Release, episode: number): boolean {
   return episodes === null || episodes.includes(episode);
 }
@@ -67,13 +60,14 @@ export function describeMissingSpace(
   return `A better version needs ${formatGB(releases[better].needsGB)}, ${formatGB(freeGB)} is free.`;
 }
 
-export function keepOrder(shownIds: string[], releases: Release[]): Release[] {
-  const byId = new Map(releases.map((r) => [r.id, r]));
-  const known = new Set(shownIds);
-  return [
-    ...shownIds.flatMap((id) => byId.get(id) ?? []),
-    ...releases.filter((r) => !known.has(r.id)),
-  ];
+/** True when only a part of the release is downloaded, so its size is an estimate. */
+export function isPartOfPack({ seasons }: Release, season: SeasonChoice): boolean {
+  return season !== 'all' && seasons.length > 1;
+}
+
+/** "~37 GB" for one season of a bigger pack */
+export function formatNeededSize(release: Release, season: SeasonChoice): string {
+  return `${isPartOfPack(release, season) ? '~' : ''}${formatGB(release.needsGB)}`;
 }
 
 /** "Dec 1, 2026" */
@@ -100,7 +94,7 @@ export function describeQuality({ resolution }: Release): string {
 /** Answers an empty text for movies. */
 export function describeContent({ seasons, episodes }: Release): string {
   if (seasons.length === 0) return '';
-  if (seasons.length > 1) return `Seasons ${formatNumbers(seasons)}`;
+  if (seasons.length > 1) return formatSeasons(seasons);
   return episodes ? formatEpisodes(episodes) : 'Whole season';
 }
 
@@ -118,16 +112,12 @@ export function listProblems(release: Release): string[] {
   return release.problems.flatMap((p) => PROBLEM_LABELS[p] ?? []);
 }
 
-export function getInstalledSizeGB(
-  item: MediaItem,
-  season: number | null,
-  seasonGroup?: Pick<SeasonGroup, 'episodes'>
-): number | null {
+export function getInstalledSizeGB(item: MediaItem, season: SeasonChoice): number | null {
   if (season === null) {
     return item.libraryStatus === 'ready' && item.sizeGB && item.sizeGB > 0 ? item.sizeGB : null;
   }
-  if (!seasonGroup) return null;
-  const sum = seasonGroup.episodes.reduce(
+  const episodes = item.episodes?.filter((ep) => isInSeason(ep, season)) ?? [];
+  const sum = episodes.reduce(
     (total, ep) => (ep.downloaded && ep.sizeGB && ep.sizeGB > 0 ? total + ep.sizeGB : total),
     0
   );

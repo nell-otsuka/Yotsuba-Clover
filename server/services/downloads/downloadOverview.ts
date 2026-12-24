@@ -30,6 +30,8 @@ export interface DownloadView {
   title: string;
   poster: string;
   season: number | null;
+  /** Other seasons that are checked together with this one. */
+  alsoSeasons?: number[];
   step: DownloadStep;
   /** Only while there is no progress to show yet. */
   elapsedSeconds?: number;
@@ -181,6 +183,7 @@ export class DownloadOverviewReader {
       title: record.target.title,
       poster: record.target.poster ?? '',
       season: record.season,
+      alsoSeasons: record.alsoSeasons,
       step: record.step,
       elapsedSeconds:
         record.step === 'searching' || record.step === 'checking'

@@ -25,6 +25,9 @@ const NOT_A_VIDEO =
 /** "S01 - Some Name": the season was added by Prowlarr and the name can be a film. */
 const NAMED_PART = /\bS01\s+-\s+\p{L}{3,}/iu;
 
+/** Null for movies, "all" for one release with every season of a series. */
+export type SeasonChoice = number | 'all' | null;
+
 export interface Release {
   id: string;
   title: string;
@@ -294,6 +297,24 @@ function contentsOf(
     isDeepStrictEqual(numbers, aired.sort((a, b) => a - b)) ||
     (aired.length > 0 && aired.every((n) => numbers.includes(n)));
   return { seasons, episodes: isWhole && numbers.length > 1 ? null : numbers, confirmed };
+}
+
+/** The seasons that a release has to hold to count as all of them. Specials do not count. */
+export function listAiredSeasons(episodes: ArrEpisode[]): number[] {
+  const aired = episodes.filter((e) => e.seasonNumber > 0 && hasAired(e));
+  return [...new Set(aired.map((e) => e.seasonNumber))].sort((a, b) => a - b);
+}
+
+/** For "all", the name has to list every season. "Complete Series" often leaves some out. */
+export function holdsSeason(release: Release, season: SeasonChoice, info: TitleInfo): boolean {
+  if (season === null) return true;
+  if (season !== 'all') return release.seasons.includes(season);
+  return (
+    release.confirmed &&
+    release.episodes === null &&
+    release.seasons.length > 1 &&
+    listAiredSeasons(info.episodes).every((s) => release.seasons.includes(s))
+  );
 }
 
 export function hasAired(episode: ArrEpisode): boolean {

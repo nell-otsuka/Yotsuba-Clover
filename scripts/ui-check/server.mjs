@@ -247,6 +247,25 @@ const rel = Array.from({ length: 9 }, (_, k) => ({
   episodes: null,
   problems: k === 5 ? ['unknownSubtitles'] : k > 6 ? ['quality'] : [],
 }));
+// Packs with both seasons, one of them bigger than the free space
+const packs = [
+  [0, 41.2, 164],
+  [1, 96.5, 58],
+].map(([k, sizeGB, seeders]) => ({
+  ...rel[k],
+  id: 'pack' + k,
+  title: `[Harbour] ${T[6][0]} S01-S02 ${k ? '1080p WEB-DL' : '1080p BluRay'} x265 10bit`,
+  sizeGB,
+  seeders,
+  seasons: [1, 2],
+}));
+/** Like the real search: "all" only lists packs, one season also lists what is in them. */
+const findReleases = (season) =>
+  season === 'all'
+    ? packs.map((r, k) => ({ ...r, needsGB: r.sizeGB, problems: k ? ['tooBig'] : [] }))
+    : season
+      ? [...packs.map((r) => ({ ...r, needsGB: r.sizeGB / 2 })), ...rel]
+      : rel.map((r) => ({ ...r, seasons: [] }));
 const parties = [
   {
     name: "Haru's room",
@@ -378,20 +397,31 @@ export const startServer = ({ dist, video, port = 0 }) =>
             });
           if (p === '/api/downloads/releases') {
             r.writeHead(200, { 'content-type': 'application/x-ndjson' });
-            return r.end(
+            const found = findReleases(new URL(q.url, 'http://x').searchParams.get('season'));
+            const line = (states, releases) =>
               JSON.stringify({
-                releases: rel,
-                choiceIds: ['r0', 'r1'],
+                releases,
+                choiceIds: releases.slice(0, 2).map((x) => x.id),
                 needSpaceIds: [],
                 needsSubtitles: true,
-                sites: [
-                  { name: 'Nyaa', state: 'done' },
-                  { name: 'AnimeTosho', state: 'done' },
-                  { name: 'TorrentLeech', state: 'failed' },
-                ],
-                finished: true,
-              }) + '\n'
-            );
+                sites: ['Nyaa', 'AnimeTosho', 'TorrentLeech'].map((name, k) => ({
+                  name,
+                  state: states[k],
+                })),
+                finished: !states.includes('searching'),
+              }) + '\n';
+            // slow=1 answers one site at a time, slow=2 never gets to the last one
+            const slow = /slow=(\d)/.exec(q.headers.cookie || '')?.[1];
+            if (slow) {
+              r.write(line(['searching', 'searching', 'searching'], []));
+              await new Promise((done) => setTimeout(done, 700));
+              r.write(line(['done', 'searching', 'searching'], found.slice(-3)));
+              await new Promise((done) => setTimeout(done, 700));
+              r.write(line(['done', 'done', 'searching'], found.slice(-6)));
+              if (slow === '2') return;
+              await new Promise((done) => setTimeout(done, 700));
+            }
+            return r.end(line(['done', 'done', 'failed'], found));
           }
           if (p === '/api/system/status')
             return j(r, {

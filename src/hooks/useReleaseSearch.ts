@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { downloadsApi } from '../api/downloadsApi';
-import { MediaItem, ReleaseSearchState } from '../types';
-import { keepOrder } from '../utils/releases';
+import { MediaItem, ReleaseSearchState, SeasonChoice } from '../types';
+
+/** After this time, the results so far can be shown without waiting for the slow sites. */
+const PATIENCE_SECONDS = 8;
 
 const EMPTY: ReleaseSearchState = {
   releases: [],
@@ -12,9 +14,13 @@ const EMPTY: ReleaseSearchState = {
   finished: false,
 };
 
-/** Searches as long as it is shown. Another season starts over. */
-export function useReleaseSearch(item: MediaItem, season: number | null) {
-  const [state, setState] = useState(EMPTY);
+/** Searches as long as it is shown. Another season starts over. Results come all at once, so nothing moves. */
+export function useReleaseSearch(item: MediaItem, season: SeasonChoice) {
+  // Most likely answer until the server knows the language, so that the filters stay in place
+  const [state, setState] = useState(() => ({
+    ...EMPTY,
+    needsSubtitles: item.format.startsWith('anime'),
+  }));
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [searchSeq, setSearchSeq] = useState(0);
@@ -28,7 +34,7 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
-      setState(EMPTY);
+      setState((shown) => ({ ...EMPTY, needsSubtitles: shown.needsSubtitles }));
       setError(null);
       setElapsedSeconds(0);
       setSearchSeq((n) => n + 1);
@@ -37,12 +43,7 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
           fresh,
           signal: controller.signal,
           onUpdate: (update) => {
-            if (controller.signal.aborted) return;
-            setState((shown) =>
-              update.finished
-                ? update
-                : { ...update, releases: keepOrder(shown.releases.map((r) => r.id), update.releases) }
-            );
+            if (!controller.signal.aborted) setState(update);
           },
         })
         .catch((err: unknown) => {
@@ -64,11 +65,22 @@ export function useReleaseSearch(item: MediaItem, season: number | null) {
     return () => clearInterval(timer);
   }, [isSearching, searchSeq]);
 
+  const showResultsNow = () => {
+    running.current?.abort();
+    setState((shown) => ({
+      ...shown,
+      sites: shown.sites.map((s) => (s.state === 'searching' ? { ...s, state: 'failed' } : s)),
+      finished: true,
+    }));
+  };
+
   return {
     ...state,
     error,
     isSearching,
     elapsedSeconds,
+    canShowNow: isSearching && elapsedSeconds >= PATIENCE_SECONDS && state.releases.length > 0,
+    showResultsNow,
     searchAgain: () => search(true),
   };
 }
