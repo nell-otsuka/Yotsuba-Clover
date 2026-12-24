@@ -21,6 +21,7 @@ import {
   NO_FILTERS,
 } from '../../utils/releases';
 import {
+  describeInstalled,
   findNextSeason,
   groupEpisodesBySeason,
   listAiredEpisodes,
@@ -133,7 +134,7 @@ function ReleasePicker({
     { value: 'all', label: 'All Seasons' },
     ...seasons.map((s) => ({
       value: String(s.seasonNum),
-      label: s.downloadedCount > 0 ? `Season ${s.seasonNum} · Installed` : `Season ${s.seasonNum}`,
+      label: `Season ${s.seasonNum}${describeInstalled(s)}`,
     })),
   ];
   const changeSeason = (value: string) => {

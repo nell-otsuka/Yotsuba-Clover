@@ -230,7 +230,7 @@ describe('EpisodeList rendering', () => {
       />
     );
 
-    expect(detailHtml).toContain('Season 0');
+    expect(detailHtml).toContain('Specials');
     expect(detailHtml).toContain('S0·E1');
     expect(detailHtml).toContain('OVA Special');
 
@@ -247,7 +247,7 @@ describe('EpisodeList rendering', () => {
       />
     );
 
-    expect(watchHtml).toContain('Season 0');
+    expect(watchHtml).toContain('Specials');
     expect(watchHtml).toContain('S0·E1');
     expect(watchHtml).toContain('aria-current="true"');
     expect(watchHtml).toContain('Playing');

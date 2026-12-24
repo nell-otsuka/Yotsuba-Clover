@@ -82,14 +82,7 @@ export function DetailView({
 
         <div className="contents md:flex md:flex-col md:gap-5">
           <div className="self-center md:self-auto">
-            <MediaMetaBar
-              year={item.year}
-              releaseDate={item.releaseDate}
-              rating={item.rating}
-              runtimeMin={item.runtimeMin}
-              seasonsCount={item.seasonsCount}
-              episodesCount={item.episodesCount}
-            />
+            <MediaMetaBar item={item} />
 
             <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
               {item.title}

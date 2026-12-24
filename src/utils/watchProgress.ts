@@ -5,6 +5,7 @@ import {
   SavedWatchState,
   WatchThresholds,
 } from '../types';
+import { isMovieFormat } from './format';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -48,6 +49,7 @@ export function applyWatchProgress(
     }
     return {
       resumeMinutes: Math.max(1, Math.round(safePos / 60)),
+      resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
       resumeSeason: undefined,
       resumeEpisode: undefined,
       lastPlayedAt: nowIso,
@@ -56,8 +58,7 @@ export function applyWatchProgress(
 
   const targetSeason = seasonNumber ?? 1;
   const targetEp = episodeNumber ?? 1;
-  const isTarget = (ep: EpisodeItem) =>
-    (ep.season ?? 1) === targetSeason && ep.number === targetEp;
+  const isTarget = (ep: EpisodeItem) => (ep.season ?? 1) === targetSeason && ep.number === targetEp;
   const updatedEpisodes = item.episodes?.map((ep) => {
     if (!isTarget(ep)) return ep;
     if (finished) {
@@ -94,16 +95,26 @@ export function applyWatchProgress(
   return {
     ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),
     resumeMinutes: Math.max(1, Math.round(safePos / 60)),
+    resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
     resumeSeason: targetSeason,
     resumeEpisode: targetEp,
     lastPlayedAt: nowIso,
   };
 }
 
+/** How far the resume point is, in percent. 0 when that is not known. */
+export function resumePercent(item: MediaItem): number {
+  // The usual length of a series says nothing about this one episode
+  const length = item.resumeRuntimeMin ?? (isMovieFormat(item.format) ? item.runtimeMin : 0);
+  if (!item.resumeMinutes || !length) return 0;
+  return Math.min(95, Math.max(2, Math.round((item.resumeMinutes / length) * 100)));
+}
+
 /** The resume point a title shows. */
 export function pickWatchFields(item: MediaItem): Partial<MediaItem> {
   return {
     resumeMinutes: item.resumeMinutes,
+    resumeRuntimeMin: item.resumeRuntimeMin,
     resumeSeason: item.resumeSeason,
     resumeEpisode: item.resumeEpisode,
     lastPlayedAt: item.lastPlayedAt,
@@ -128,6 +139,7 @@ export function applySavedWatchState(item: MediaItem, saved: SavedWatchState): P
   const byId = new Map((saved.episodes || []).map((ep) => [ep.jellyfinEpisodeId, ep]));
   return {
     resumeMinutes: saved.resumeMinutes,
+    resumeRuntimeMin: saved.resumeRuntimeMin,
     resumeSeason: saved.resumeSeason,
     resumeEpisode: saved.resumeEpisode,
     lastPlayedAt: saved.lastPlayedAt,

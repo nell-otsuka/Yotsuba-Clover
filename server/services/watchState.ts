@@ -6,6 +6,8 @@ const TICKS_PER_MINUTE = 600_000_000;
 /** Where a movie or series resumes. Includes lastPlayedAt even after completion. */
 export interface WatchState {
   resumeMinutes?: number;
+  /** Length of what is resumed: the movie or that one episode. */
+  resumeRuntimeMin?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
   /** When the title or resume point was last played (ISO time), for ordering and history. */
@@ -109,6 +111,9 @@ export function watchStateOf(
   }
   return {
     resumeMinutes: Math.max(1, Math.round(positionTicks(item) / TICKS_PER_MINUTE)),
+    ...(item.RunTimeTicks
+      ? { resumeRuntimeMin: Math.max(1, Math.round(item.RunTimeTicks / TICKS_PER_MINUTE)) }
+      : {}),
     ...(isEpisode
       ? { resumeSeason: item.ParentIndexNumber ?? 1, resumeEpisode: item.IndexNumber ?? 1 }
       : {}),

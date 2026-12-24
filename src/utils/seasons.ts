@@ -1,4 +1,5 @@
 import { EpisodeItem } from '../types';
+import { localTodayIso } from './format';
 
 export interface SeasonGroup {
   seasonNum: number;
@@ -6,11 +7,34 @@ export interface SeasonGroup {
   episodes: EpisodeItem[];
   total: number;
   downloadedCount: number;
+  /** Something is installed, and no episode that has aired is missing. */
   allReady: boolean;
   partial: boolean;
 }
 
-export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
+/** Not installed although it is out. Without a date, it counts as out. */
+function isMissing(episode: EpisodeItem, today: string): boolean {
+  return !episode.downloaded && !(episode.airDate.slice(0, 10) > today);
+}
+
+/** How many seasons are out, without specials, and how many of those have something installed. */
+export function countSeasons(groups: SeasonGroup[], today = localTodayIso()) {
+  const out = groups.filter(
+    (g) => g.seasonNum > 0 && (g.downloadedCount > 0 || g.episodes.some((e) => isMissing(e, today)))
+  );
+  return { out: out.length, installed: out.filter((g) => g.downloadedCount > 0).length };
+}
+
+/** What a season menu says after the name of a season: nothing, how much, or that it is complete. */
+export function describeInstalled(group: SeasonGroup): string {
+  if (group.downloadedCount === 0) return '';
+  return group.allReady ? ' · Installed' : ` · ${group.downloadedCount}/${group.total}`;
+}
+
+export function groupEpisodesBySeason(
+  episodes?: EpisodeItem[],
+  today = localTodayIso()
+): SeasonGroup[] {
   if (!episodes || episodes.length === 0) return [];
   const map = new Map<number, EpisodeItem[]>();
 
@@ -26,11 +50,15 @@ export function groupEpisodesBySeason(episodes?: EpisodeItem[]): SeasonGroup[] {
       const downloadedCount = eps.filter((e) => e.downloaded).length;
       return {
         seasonNum,
-        year: eps.map((e) => e.airDate.slice(0, 4)).filter(Boolean).sort()[0] ?? '',
+        year:
+          eps
+            .map((e) => e.airDate.slice(0, 4))
+            .filter(Boolean)
+            .sort()[0] ?? '',
         episodes: eps,
         total: eps.length,
         downloadedCount,
-        allReady: downloadedCount === eps.length && eps.length > 0,
+        allReady: downloadedCount > 0 && !eps.some((e) => isMissing(e, today)),
         partial: downloadedCount > 0 && downloadedCount < eps.length,
       };
     });
@@ -57,7 +85,10 @@ export function pickStartEpisode(
 
 /** The first season with missing episodes that is not chosen already. */
 export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): number | undefined {
-  return groups.find((g) => !g.allReady && !taken.includes(g.seasonNum))?.seasonNum;
+  const today = localTodayIso();
+  const open = groups.filter((g) => !g.allReady && !taken.includes(g.seasonNum));
+  // An announced season has nothing to pick yet
+  return (open.find((g) => g.episodes.some((e) => isMissing(e, today))) ?? open[0])?.seasonNum;
 }
 
 export function getAdjacentDownloadedEpisodes(
@@ -68,9 +99,7 @@ export function getAdjacentDownloadedEpisodes(
   const ordered = (episodes || [])
     .filter((e) => e.downloaded)
     .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
-  const idx = ordered.findIndex(
-    (e) => (e.season ?? 1) === season && e.number === epNumber
-  );
+  const idx = ordered.findIndex((e) => (e.season ?? 1) === season && e.number === epNumber);
   if (idx < 0) return { prev: null, next: null };
   return {
     prev: idx > 0 ? ordered[idx - 1] : null,

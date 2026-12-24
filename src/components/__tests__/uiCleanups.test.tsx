@@ -55,7 +55,9 @@ describe('UI cleanups', () => {
   });
 
   it('MediaMetaBar omits 0.0 ratings and zero episode counts', () => {
-    const html = renderToStaticMarkup(<MediaMetaBar year="2025" rating={0} episodesCount={0} />);
+    const html = renderToStaticMarkup(
+      <MediaMetaBar item={createItem({ year: '2025', rating: 0, episodesCount: 0 })} />
+    );
     expect(html).toContain('2025');
     expect(html).not.toContain('0.0');
     expect(html).not.toContain('Episodes');

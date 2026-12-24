@@ -36,9 +36,9 @@ import {
   CatalogMediaEntry,
   catalogMediaType,
   CatalogStore,
-  isCatalogMetadataStale,
   tmdbMediaKey,
 } from '../store/catalogStore.js';
+import { TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -47,6 +47,7 @@ interface LibraryRoutesDeps {
   catalog: CatalogStore;
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
+  facts?: TitleFactsStore;
   sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
@@ -60,6 +61,8 @@ function withProviders(images: ArtworkOption[]) {
   return { images, providers: [...new Set(images.map((image) => image.provider))] };
 }
 
+/** How long the library waits for new facts before it shows what it has. */
+const FACTS_WAIT_MS = 1500;
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_REDIRECTS = 3;
@@ -491,8 +494,7 @@ export function mapJellyfinItem(
     overview: item.Overview || '',
     genres: item.Genres || [],
     runtimeMin,
-    episodesCount: item.Type === 'Series' ? item.RecursiveItemCount || undefined : undefined,
-    seasonsCount: item.Type === 'Series' ? item.ChildCount || 1 : undefined,
+    installedEpisodes: item.Type === 'Series' ? item.RecursiveItemCount : undefined,
     releaseStatus: resolveReleaseStatus(item.Status, releaseDate, mediaType),
     studio: studios[0] || '',
     studios: studios.length > 0 ? studios : undefined,
@@ -501,6 +503,23 @@ export function mapJellyfinItem(
     sizeGB,
     ...watchState,
     cast,
+  };
+}
+
+/** Puts the facts of the whole title on a list item, so every view shows the same ones. */
+function withFacts<T extends { runtimeMin: number; year: string }>(
+  item: T,
+  facts: TitleFacts | undefined
+): T & Partial<TitleFacts> {
+  if (!facts) return item;
+  const { refreshedAt: _, ...known } = facts;
+  const shown = Object.fromEntries(Object.entries(known).filter(([, value]) => value !== undefined));
+  return {
+    ...item,
+    ...shown,
+    // The installed files know their own length best
+    runtimeMin: item.runtimeMin || facts.runtimeMin || 0,
+    year: facts.releaseDate?.slice(0, 4) || item.year,
   };
 }
 
@@ -524,6 +543,7 @@ export function createLibraryRoutes({
   catalog,
   artwork,
   addedDates,
+  facts,
   sessions,
   seerr,
   keyLoader,
@@ -790,47 +810,15 @@ export function createLibraryRoutes({
         rawCatalog.push(entry);
       }
 
-      // Backfill real TMDB runtime, release date, status, and studio using TTL refresh
-      const refreshedAt = new Date(nowMs).toISOString();
-      await Promise.all(
-        rawCatalog
-          .filter((entry) => isCatalogMetadataStale(entry, nowMs))
-          .map(async (entry) => {
-            const mediaType = catalogMediaType(entry.format);
-            try {
-              const detail = await seerr.getMediaDetail(mediaType, entry.tmdbId);
-              if (detail) {
-                const realRuntime =
-                  detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : undefined;
-                catalog.updateMetadata(entry.tmdbId, mediaType, {
-                  runtimeMin: realRuntime,
-                  releaseDate: detail.releaseDate,
-                  releaseStatus: detail.releaseStatus,
-                  studio: detail.studio,
-                  studios: detail.studios,
-                  metadataRefreshedAt: refreshedAt,
-                });
-                if (realRuntime !== undefined) entry.runtimeMin = realRuntime;
-                entry.metadataRefreshedAt = refreshedAt;
-                if (detail.releaseDate) {
-                  entry.releaseDate = detail.releaseDate;
-                  const nextYear = detail.releaseDate.slice(0, 4);
-                  if (nextYear) entry.year = nextYear;
-                }
-                if (detail.releaseStatus) entry.releaseStatus = detail.releaseStatus;
-                if (detail.studio) entry.studio = detail.studio;
-                if (detail.studios) entry.studios = detail.studios;
-              }
-            } catch {
-              // Seerr unavailable; keep existing entry until next refresh
-            }
-          })
-      );
-
-      const catalogOnly = rawCatalog.map((entry) => mapCatalogEntry(entry, artwork));
+      const refOf = (item: { format: CatalogMediaEntry['format']; tmdbId: number }) => ({
+        mediaType: catalogMediaType(item.format),
+        tmdbId: item.tmdbId,
+      });
+      const listed = [...installedItems, ...rawCatalog.map((entry) => mapCatalogEntry(entry, artwork))];
+      await facts?.refresh(listed.map(refOf), FACTS_WAIT_MS);
 
       res.json({
-        items: [...installedItems, ...catalogOnly],
+        items: listed.map((item) => withFacts(item, facts?.get(refOf(item)))),
       });
     } catch (err) {
       sendJellyfinError(req, res, err, 'Could not load library');
@@ -885,12 +873,8 @@ export function createLibraryRoutes({
         };
       });
 
-      const regularEpisodes = episodes.filter((e) => e.season > 0);
-      const regularSeasonSet = new Set(regularEpisodes.map((e) => e.season));
       res.json({
         episodes,
-        seasonsCount: regularSeasonSet.size,
-        episodesCount: regularEpisodes.length,
         sizeGB: toGB(totalBytes),
         ...seriesWatchState(eps, watchThresholds, jfItem),
       });
@@ -1086,14 +1070,7 @@ export function createLibraryRoutes({
         res.status(404).json({ error: 'TMDB metadata not found' });
         return;
       }
-      catalog.updateMetadata(tmdbId, mediaType, {
-        runtimeMin: detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : undefined,
-        releaseDate: detail.releaseDate,
-        releaseStatus: detail.releaseStatus,
-        studio: detail.studio,
-        studios: detail.studios,
-        metadataRefreshedAt: new Date().toISOString(),
-      });
+      facts?.remember(detail);
       res.json(detail);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';

@@ -1,7 +1,8 @@
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
-import { formatDurationMinutes, formatEpisodeCode } from '../../utils/format';
+import { formatDurationMinutes, formatEpisodeCode, hasSeveralSeasons } from '../../utils/format';
+import { resumePercent } from '../../utils/watchProgress';
 
 interface ContinueWatchingCardProps {
   items: MediaItem[];
@@ -19,16 +20,13 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
       </h2>
       <ScrollRow label="Continue watching" className="gap-3 sm:gap-4" arrowOffsetClass="top-[84px]">
         {items.map((item) => {
-          const pct = Math.min(
-            95,
-            Math.round(((item.resumeMinutes || 0) / Math.max(1, item.runtimeMin)) * 100)
-          );
+          const length = item.resumeRuntimeMin;
           const season = item.resumeSeason ?? 1;
           const episode = item.episodes?.find(
             (ep) => ep.number === item.resumeEpisode && (ep.season ?? 1) === season
           );
           const epPrefix = item.resumeEpisode
-            ? `${formatEpisodeCode(item.resumeEpisode, season, (item.seasonsCount || 1) > 1)} · `
+            ? `${formatEpisodeCode(item.resumeEpisode, season, hasSeveralSeasons(item))} · `
             : '';
 
           return (
@@ -42,7 +40,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
               <CardCover
                 src={episode?.still || item.backdrop || item.poster}
                 className="aspect-video"
-                progressPct={pct}
+                progressPct={resumePercent(item)}
                 actions={
                   <button
                     type="button"
@@ -62,7 +60,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 <div className="mt-0.5 text-[11px] text-zinc-500">
                   {epPrefix}
                   {formatDurationMinutes(item.resumeMinutes)}
-                  {item.runtimeMin > 0 ? ` / ${formatDurationMinutes(item.runtimeMin)}` : ''}
+                  {length ? ` / ${formatDurationMinutes(length)}` : ''}
                 </div>
               </div>
             </div>
