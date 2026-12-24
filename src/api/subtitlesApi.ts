@@ -65,7 +65,7 @@ function buildParams(q: SubtitleTargetQuery): string {
     format: q.format,
     jellyfinItemId: q.jellyfinItemId,
   });
-  if (q.season && q.episode) {
+  if (q.season !== undefined && q.episode !== undefined) {
     params.set('season', String(q.season));
     params.set('episode', String(q.episode));
   }

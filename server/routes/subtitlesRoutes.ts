@@ -32,9 +32,19 @@ function parseFormat(raw: unknown): MediaFormat | null {
 }
 
 function parseEpisode(seasonRaw: unknown, episodeRaw: unknown): EpisodeNumber | undefined {
+  if (
+    seasonRaw === undefined ||
+    seasonRaw === null ||
+    (typeof seasonRaw === 'string' && seasonRaw.trim() === '') ||
+    episodeRaw === undefined ||
+    episodeRaw === null ||
+    (typeof episodeRaw === 'string' && episodeRaw.trim() === '')
+  ) {
+    return undefined;
+  }
   const season = Number(seasonRaw);
   const episode = Number(episodeRaw);
-  if (Number.isInteger(season) && season > 0 && Number.isInteger(episode) && episode > 0) {
+  if (Number.isInteger(season) && season >= 0 && Number.isInteger(episode) && episode > 0) {
     return { season, episode };
   }
   return undefined;
@@ -53,6 +63,34 @@ function parseSeasonFilter(raw: unknown): { value: number | null; valid: boolean
 
 function streamLabel(stream: JellyfinMediaStreamDto): string {
   return stream.DisplayTitle || stream.Title || (stream.Language || 'Unknown').toUpperCase();
+}
+
+function streamSignature(stream: JellyfinMediaStreamDto): string {
+  return subtitleTrackSignature({
+    label: streamLabel(stream),
+    language: stream.Language || 'und',
+    codec: stream.Codec || 'srt',
+    isExternal: Boolean(stream.IsExternal),
+    forced: Boolean(stream.IsForced),
+    hi: Boolean(stream.IsHearingImpaired),
+  });
+}
+
+function episodeSubtitleSignatures(
+  ep: JellyfinItemDto
+): { stream: JellyfinMediaStreamDto; signature: string }[] {
+  const streams = ep.MediaSources?.[0]?.MediaStreams || [];
+  const counts = new Map<string, number>();
+  const out: { stream: JellyfinMediaStreamDto; signature: string }[] = [];
+  for (const stream of streams) {
+    if (stream.Type !== 'Subtitle') continue;
+    const base = streamSignature(stream);
+    const occurrence = (counts.get(base) || 0) + 1;
+    counts.set(base, occurrence);
+    const signature = occurrence === 1 ? base : `${base}#${occurrence}`;
+    out.push({ stream, signature });
+  }
+  return out;
 }
 
 export interface GroupedSeriesSubtitleTrack {
@@ -87,23 +125,13 @@ export function groupSeriesSubtitleTracks(
   const buckets = new Map<string, GroupBucket>();
 
   for (const ep of episodes) {
-    const streams = ep.MediaSources?.[0]?.MediaStreams || [];
-    for (const s of streams) {
-      if (s.Type !== 'Subtitle') continue;
+    for (const { stream: s, signature } of episodeSubtitleSignatures(ep)) {
       const label = streamLabel(s);
       const language = normalizeSubtitleLanguage(s.Language || 'und');
       const codec = normalizeSubtitleCodec(s.Codec || 'srt');
       const isExternal = Boolean(s.IsExternal);
       const forced = Boolean(s.IsForced);
       const hi = Boolean(s.IsHearingImpaired);
-      const signature = subtitleTrackSignature({
-        label,
-        language,
-        codec,
-        isExternal,
-        forced,
-        hi,
-      });
 
       let bucket = buckets.get(signature);
       if (!bucket) {
@@ -159,7 +187,10 @@ export function groupSeriesSubtitleTracks(
       if (b.episodeCount !== a.episodeCount) return b.episodeCount - a.episodeCount;
       if (a.language !== b.language) return a.language.localeCompare(b.language);
       if (a.label !== b.label) return a.label.localeCompare(b.label);
-      return Number(a.isExternal) - Number(b.isExternal);
+      if (Number(a.isExternal) !== Number(b.isExternal)) {
+        return Number(a.isExternal) - Number(b.isExternal);
+      }
+      return a.signature.localeCompare(b.signature);
     });
 }
 
@@ -351,14 +382,20 @@ export function createSubtitlesRoutes({
         res.status(404).json({ error: 'This title is not indexed in Sonarr or Radarr yet' });
         return;
       }
+      const deletedPath = body.path.trim();
       await bazarr.deleteExternalSubtitle(arrTarget.source, arrTarget.arrId, episode, {
         language: body.language.trim(),
         forced: Boolean(body.forced),
         hi: Boolean(body.hi),
-        path: body.path.trim(),
+        path: deletedPath,
       });
-      if (body.jellyfinItemId) {
-        await jellyfin.refreshItem(session.jellyfinToken, body.jellyfinItemId);
+      const itemId = typeof body.jellyfinItemId === 'string' ? body.jellyfinItemId.trim() : '';
+      if (itemId) {
+        const fileBase = path.basename(deletedPath.replace(/\\/g, '/')).toLowerCase();
+        if (fileBase) {
+          subtitleVisibility.setHidden(itemId, `ext:${fileBase}`, false);
+        }
+        await jellyfin.refreshItem(session.jellyfinToken, itemId);
       }
       res.json({ ok: true });
     } catch (err) {
@@ -482,18 +519,8 @@ export function createSubtitlesRoutes({
       let matchedEpisodes = 0;
 
       for (const ep of scoped) {
-        const streams = ep.MediaSources?.[0]?.MediaStreams || [];
         let epMatched = false;
-        for (const s of streams) {
-          if (s.Type !== 'Subtitle') continue;
-          const sig = subtitleTrackSignature({
-            label: streamLabel(s),
-            language: s.Language || 'und',
-            codec: s.Codec || 'srt',
-            isExternal: Boolean(s.IsExternal),
-            forced: Boolean(s.IsForced),
-            hi: Boolean(s.IsHearingImpaired),
-          });
+        for (const { stream: s, signature: sig } of episodeSubtitleSignatures(ep)) {
           if (sig === targetSig) {
             updates.push({ itemId: ep.Id, trackKey: subtitleTrackKey(s) });
             epMatched = true;

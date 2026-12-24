@@ -315,7 +315,7 @@ function isLanguageSegment(segment: string, rawLang: string, normLang: string): 
   if (LANGUAGE_NAME_TOKENS.has(folded)) return true;
   const normalizedToken = folded.replace(/_/g, '-');
   if (rawLang && normalizedToken === rawLang) return true;
-  if (normLang && normalizedToken === normLang) return true;
+  if (normLang && normalizeSubtitleLanguage(normalizedToken) === normLang) return true;
   return false;
 }
 
