@@ -18,7 +18,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { PlaybackTrickplay } from '../../api/playbackApi';
+import { PlaybackQuality, PlaybackTrickplay } from '../../api/playbackApi';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
@@ -50,6 +50,9 @@ interface PlayerControlsProps {
   audioOptions?: TrackOption[];
   subTrack: string;
   audioTrack: string;
+  qualities?: PlaybackQuality[];
+  quality: string;
+  onSelectQuality: (id: string) => void;
   speedIdx: number;
   speedLocked?: boolean;
   autoPlay: boolean;
@@ -113,6 +116,9 @@ export function PlayerControls({
   audioOptions,
   subTrack,
   audioTrack,
+  qualities,
+  quality,
+  onSelectQuality,
   speedIdx,
   speedLocked = false,
   autoPlay,
@@ -368,6 +374,9 @@ export function PlayerControls({
             onToggleHonorifics={onToggleHonorifics}
             audioTrack={audioTrack}
             onSelectAudio={onSelectAudio}
+            qualities={qualities}
+            quality={quality}
+            onSelectQuality={onSelectQuality}
             speedIdx={speedIdx}
             speedLocked={speedLocked}
             onSelectSpeedIdx={onSelectSpeedIdx}

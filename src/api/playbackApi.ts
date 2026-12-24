@@ -1,4 +1,5 @@
 import { MediaItem, SavedWatchState } from '../types';
+import { ORIGINAL_QUALITY } from '../utils/videoQuality';
 import { apiFetch } from './client';
 
 export interface PlaybackAudioTrack {
@@ -22,6 +23,12 @@ export interface PlaybackSubtitleTrack {
   vttUrl: string;
 }
 
+export interface PlaybackQuality {
+  id: string;
+  label: string;
+  detail?: string;
+}
+
 export interface PlaybackTrickplay {
   width: number;
   height: number;
@@ -43,6 +50,7 @@ export interface PlaybackInfo {
   resumeSec: number;
   directUrl: string;
   hlsBaseUrl: string;
+  qualities: PlaybackQuality[];
   audioTracks: PlaybackAudioTrack[];
   subtitleTracks: PlaybackSubtitleTrack[];
   intro: { startSec: number; endSec: number } | null;
@@ -54,10 +62,14 @@ const DIRECT_VIDEO_CODECS = new Set(['h264', 'avc', 'hevc', 'h265', 'vp9', 'av1'
 const DIRECT_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'flac', 'vorbis']);
 
 export function browserSupportsHevc(bitDepth = 8): boolean {
-  if (typeof window === 'undefined' || typeof MediaSource === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
+  // iPhones only have the managed kind
+  const source =
+    (window as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ?? window.MediaSource;
+  if (!source) return false;
   const codec = bitDepth > 8 ? 'video/mp4; codecs="hvc1.2.4.L120.B0"' : 'video/mp4; codecs="hvc1.1.6.L93.B0"';
   try {
-    return MediaSource.isTypeSupported(codec);
+    return source.isTypeSupported(codec);
   } catch {
     return false;
   }
@@ -149,12 +161,14 @@ export function resolvePlayableJellyfinId(
 export function buildHlsUrlWithAudio(
   hlsBaseUrl: string,
   audioIndex?: number,
-  allowHevc = false
+  allowHevc = false,
+  quality = ORIGINAL_QUALITY
 ): string {
   const [base, query = ''] = hlsBaseUrl.split('?');
   const params = new URLSearchParams(query);
   if (audioIndex !== undefined) params.set('audioStreamIndex', String(audioIndex));
   params.set('allowHevc', allowHevc ? '1' : '0');
+  params.set('quality', quality);
   return `${base}?${params.toString()}`;
 }
 
