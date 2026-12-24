@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-24 | Latest change on `main`: `AGENTS.md` verification and anti-bloat rules (after Issue #418) | Release: `v0.5.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through Issue #418)
+> Updated: 2026-12-24 | Latest change on `main`: Issue #421 (after `AGENTS.md` rules PR #420) | Release: `v0.5.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through Issue #421)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Standard Browser PiP & Subtitles Menu Polish (PR #346, #348):** Replaced the Document PiP popup with native browser Picture-in-Picture and moved `Off` to the top of the Subtitles menu with a pinned header and footer.
@@ -24,6 +24,7 @@
   - **Playback Threshold Key Loader (PR #415):** Passed `keyLoader` from `server/index.ts` into `createPlaybackRoutes` so `POST /api/playback/progress` (`stopped: true`) uses Jellyfin's API key (calling `ensureKeys()` on cold cache) for `getPlaybackThresholds` before falling back to `session.jellyfinToken`.
   - **Subtitle Refresh/Cache & Sidebar Collapse Fix (Issue #418):** Raised `BazarrClient.downloadManualSubtitle` timeout to 240s for long `subsync` runs, switched `JellyfinClient.refreshItem` to `MetadataRefreshMode: FullRefresh` (keeping artwork/metadata intact), waited for Jellyfin external track changes on download/delete in `subtitlesRoutes`, removed the hardcoded 1.2s wait in `SubtitlesModal`, added `?k=<trackKey>` cache-busting and `Cache-Control: no-store` on subtitle proxies, bound `<track>` `load` events in `VideoViewport`, updated `WatchView.resolveRefreshedSubtitleIndex` to match `trackKey` and auto-select newly downloaded tracks when none existed, and switched `Sidebar`/`PosterCard` focus expansion to `has-[:focus-visible]` so mouse clicks collapse cleanly.
   - **Verification & Anti-Bloat Rules (`AGENTS.md`):** Added explicit rules covering minimal diffs and banning static-markup class-string test assertions, requiring UI/accessibility polish not to regress mouse/touch interactions (use `:focus-visible` / `has-[:focus-visible]` instead of `:focus-within` on hover-triggered panels), and documenting end-to-end verification against an isolated throwaway Linux container/VM stack with silent `ffmpeg` (`anullsrc`) placeholder media and muted browser playback plus cleanup.
+  - **Syncplay Missing Avatar 404 Fix (Issue #421):** Tracked each user's last hydrated Jellyfin `avatarUrl` in memory inside `UserProfileStore` and wired `getAvatarUrl` into `SyncplayConnection` (`syncplayBridge.ts`) so peers without a Jellyfin avatar no longer trigger HTTP 404 requests.
 
 ## Earlier Highlights (PR #237 - #343)
 - **Player Skip, Scrubbing, PiP Subtitles & Syncplay Fixes (PR #331 - #343):**
