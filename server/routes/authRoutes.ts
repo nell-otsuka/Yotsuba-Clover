@@ -4,6 +4,7 @@ import {
   DEFAULT_WATCH_THRESHOLDS,
   JellyfinClient,
   JellyfinError,
+  resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
@@ -23,8 +24,6 @@ export function createAuthRoutes({
   keyLoader,
 }: AuthRoutesDeps): Router {
   const router = Router();
-  const readWatchThresholds = () =>
-    jellyfin.getPlaybackThresholds(keyLoader?.getKeys().jellyfin ?? '');
 
   router.get('/me', async (req: AuthenticatedRequest, res) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
@@ -37,7 +36,7 @@ export function createAuthRoutes({
     try {
       const [jfUser, watchThresholds] = await Promise.all([
         jellyfin.getUser(session.userId, session.jellyfinToken),
-        readWatchThresholds(),
+        resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
       sessions.updateUserAdminFlag(session.userId, Boolean(jfUser.Policy?.IsAdministrator));
       res.json({ user: profiles.hydrate(jfUser), watchThresholds });
@@ -84,7 +83,7 @@ export function createAuthRoutes({
         maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
       });
 
-      const watchThresholds = await readWatchThresholds();
+      const watchThresholds = await resolveWatchThresholds(jellyfin, keyLoader, auth.AccessToken);
       res.json({ user: profiles.hydrate(auth.User), watchThresholds });
     } catch (err) {
       if (err instanceof JellyfinError) {
