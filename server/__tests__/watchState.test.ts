@@ -136,6 +136,7 @@ describe('watch state', () => {
     });
     expect(seriesWatchState([rewatch])).toEqual({
       resumeMinutes: 12,
+      resumeRuntimeMin: 24,
       resumeSeason: 1,
       resumeEpisode: 1,
       lastPlayedAt: '2026-12-02T10:00:00Z',
@@ -193,6 +194,7 @@ describe('watch state', () => {
     expect(saved).toEqual({
       id: 'jf-show',
       resumeMinutes: 6,
+      resumeRuntimeMin: 24,
       resumeSeason: 1,
       resumeEpisode: 2,
       lastPlayedAt: '2026-12-04T00:00:00Z',
@@ -211,6 +213,7 @@ describe('watch state', () => {
     };
     expect(watchStateOf(special, true)).toEqual({
       resumeMinutes: 5,
+      resumeRuntimeMin: 24,
       resumeSeason: 0,
       resumeEpisode: 0,
       lastPlayedAt: undefined,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { playbackApi, resolvePlayableJellyfinId } from '../api/playbackApi';
 import { MediaItem, UserAccount } from '../types';
-import { formatEpisodeCode } from '../utils/format';
+import { formatEpisodeCode, hasSeveralSeasons } from '../utils/format';
 import {
   chooseExternalPlayer,
   ExternalPlayers,
@@ -62,7 +62,7 @@ export function useExternalPlayers(
 
     const season = seasonNumber ?? 1;
     const episodeTag = epNumber
-      ? ` · ${formatEpisodeCode(epNumber, season, (item.seasonsCount || 1) > 1)}`
+      ? ` · ${formatEpisodeCode(epNumber, season, hasSeveralSeasons(item) || season !== 1)}`
       : '';
     const title = `${item.title}${episodeTag}`;
     const isResumePoint =

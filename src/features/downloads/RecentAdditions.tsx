@@ -3,6 +3,7 @@ import { CARD_BUTTON_CLASS, PlayIcon } from '../../components/ui/CardCover';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
+import { formatSeason } from '../../utils/format';
 
 const REFRESH_NOW_MS = 30_000;
 
@@ -39,7 +40,7 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-white">{title}</span>
               <span className="mt-0.5 block truncate text-xs text-zinc-400">
-                {season === null ? 'Movie' : `Season ${season} · ${formatEpisodes(episodes)}`}
+                {season === null ? 'Movie' : `${formatSeason(season)} · ${formatEpisodes(episodes)}`}
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500">
                 {formatAgo(addedAt, now)}

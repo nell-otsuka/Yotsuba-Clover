@@ -75,7 +75,7 @@ const PRELOAD_DELAY_MS = 1500;
 const LIBRARY_RELOAD_MS = [3_000, 15_000, 35_000];
 
 function detailHydrationKey(routeItemId: string, item: MediaItem): string {
-  return `${routeItemId}:${item.id}:${item.libraryStatus}:${item.episodesCount ?? 0}`;
+  return `${routeItemId}:${item.id}:${item.libraryStatus}:${item.installedEpisodes ?? 0}`;
 }
 
 export default function App() {
@@ -439,6 +439,7 @@ export default function App() {
           year: detail.year,
           releaseDate: detail.releaseDate,
           rating: detail.rating,
+          ratingVotes: detail.ratingVotes,
           poster: detail.poster,
           backdrop: detail.backdrop || detail.poster,
           overview: detail.overview || '',

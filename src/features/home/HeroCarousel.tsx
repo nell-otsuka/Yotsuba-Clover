@@ -1,8 +1,9 @@
 import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, ChevronRight, Clock, Download, Info, Play, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Download, Info, Play } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MetaLine } from '../../components/ui/MetaLine';
+import { RatingLabel } from '../../components/ui/RatingLabel';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
@@ -11,6 +12,9 @@ import {
   formatHeroBadge,
   formatReleaseDate,
   formatResumeCta,
+  formatSeriesLength,
+  hasSeveralSeasons,
+  isMovieFormat,
 } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import {
@@ -51,7 +55,7 @@ function HeroSlideCard({
   onOpenReleases,
 }: HeroSlideCardProps) {
   const download = summarizeDownloads(slide.downloads);
-  const isMultiSeason = (slide.seasonsCount || 1) > 1;
+  const isMultiSeason = hasSeveralSeasons(slide);
   const isUnreleased = isUnreleasedTitle(slide);
   const interactive = side === 0;
 
@@ -80,22 +84,20 @@ function HeroSlideCard({
           </span>
           <MetaLine>
             {formatReleaseDate(slide.releaseDate, slide.year)}
-            {(slide.episodesCount ?? 0) > 0 && (
-              <span>
-                {slide.episodesCount} {slide.episodesCount === 1 ? 'Episode' : 'Episodes'}
-              </span>
-            )}
-            {slide.runtimeMin > 0 && (
+            {formatSeriesLength(slide)}
+            {isMovieFormat(slide.format) && slide.runtimeMin > 0 && (
               <span className="inline-flex items-center gap-1 text-zinc-200">
                 <Clock className="h-3 w-3 text-zinc-400" />
                 {formatDurationMinutes(slide.runtimeMin)}
               </span>
             )}
             {slide.rating > 0 && (
-              <span className="inline-flex items-center gap-1 font-semibold text-white">
-                <Star className="h-3 w-3 fill-white text-white" />
-                {slide.rating.toFixed(1)}
-              </span>
+              <RatingLabel
+                rating={slide.rating}
+                votes={slide.ratingVotes}
+                showSource
+                className="font-semibold text-white"
+              />
             )}
           </MetaLine>
         </div>

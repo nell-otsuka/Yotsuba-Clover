@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EpisodeItem } from '../../types';
 import {
+  countSeasons,
+  describeInstalled,
   findNextSeason,
   getAdjacentDownloadedEpisodes,
   groupEpisodesBySeason,
@@ -96,5 +98,39 @@ describe('season utilities', () => {
     const groups = groupEpisodesBySeason(withSpecials);
     expect(groups.map((g) => g.seasonNum)).toEqual([0, 1]);
     expect(getAdjacentDownloadedEpisodes(withSpecials, 0, 1).next?.title).toBe('S1E1');
+  });
+});
+
+describe('what is installed of a series', () => {
+  const ep = (season: number, number: number, airDate: string, downloaded: boolean) => ({
+    season,
+    number,
+    airDate,
+    downloaded,
+    title: '',
+    overview: '',
+    durationMin: 24,
+    still: '',
+    watched: false,
+  });
+  const today = '2026-06-10';
+  const groups = groupEpisodesBySeason(
+    [
+      ep(0, 1, '2024-01-01', true),
+      ep(1, 1, '2025-01-01', true),
+      ep(1, 2, '2025-01-08', false),
+      ep(2, 1, '2026-06-01', true),
+      ep(2, 2, '2026-07-01', false),
+      ep(3, 1, '2027-01-01', false),
+    ],
+    today
+  );
+
+  it('says Installed only when no aired episode is missing', () => {
+    expect(groups.map(describeInstalled)).toEqual([' · Installed', ' · 1/2', ' · Installed', '']);
+  });
+
+  it('leaves out specials and announced seasons', () => {
+    expect(countSeasons(groups, today)).toEqual({ out: 2, installed: 2 });
   });
 });

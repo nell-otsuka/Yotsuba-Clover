@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { ArrClient } from '../services/arrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import type { TitleFactsStore } from '../store/titleFactsStore.js';
 import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
 
@@ -12,6 +13,7 @@ interface SystemRoutesDeps {
   jellyfin: JellyfinClient;
   arr: ArrClient;
   seerr: SeerrClient;
+  facts?: TitleFactsStore;
   requireAdmin: RequestHandler;
   requireAdminOrMod: RequestHandler;
 }
@@ -22,6 +24,7 @@ export function createSystemRoutes({
   jellyfin,
   arr,
   seerr,
+  facts,
   requireAdmin,
   requireAdminOrMod,
 }: SystemRoutesDeps): Router {
@@ -74,6 +77,7 @@ export function createSystemRoutes({
   router.post('/seerr/seasons', requireAdmin, async (_req, res) => {
     try {
       await seerr.useSonarrSeasons();
+      facts?.clear();
       res.json({ ok: true });
     } catch (err) {
       res

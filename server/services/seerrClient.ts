@@ -208,6 +208,7 @@ interface SeerrResultDto {
   releaseDate?: string;
   firstAirDate?: string;
   voteAverage?: number;
+  voteCount?: number;
   posterPath?: string | null;
   backdropPath?: string | null;
   overview?: string;
@@ -240,6 +241,7 @@ export interface TmdbDetailDto {
   year: string;
   releaseDate: string;
   rating: number;
+  ratingVotes: number;
   overview: string;
   poster: string;
   backdrop: string;
@@ -252,6 +254,36 @@ export interface TmdbDetailDto {
   episodesCount?: number;
   cast: CastMemberDto[];
   episodes: TmdbDetailEpisodeDto[];
+  /** Set when some seasons could not be loaded, so nothing may be counted from them. */
+  incomplete?: true;
+}
+
+/** With fewer votes, one person can make a title the best or the worst of all. */
+const MIN_RATING_VOTES = 10;
+
+export function readRating(raw: { voteAverage?: number; voteCount?: number }) {
+  const ratingVotes = raw.voteCount ?? 0;
+  const rating = ratingVotes < MIN_RATING_VOTES ? 0 : (raw.voteAverage ?? 0);
+  return { rating: Number(rating.toFixed(1)), ratingVotes };
+}
+
+/** Counts whole seasons that have started. Before the first one starts, all of them count. */
+export function countReleased(
+  episodes: Pick<TmdbDetailEpisodeDto, 'season' | 'airDate'>[],
+  today = new Date().toISOString().slice(0, 10)
+): { seasonsCount?: number; episodesCount?: number } {
+  const started = new Set(
+    episodes.filter((e) => e.airDate && e.airDate <= today).map((e) => e.season)
+  );
+  const counted = started.size > 0 ? episodes.filter((e) => started.has(e.season)) : episodes;
+  if (counted.length === 0) return {};
+  return { seasonsCount: new Set(counted.map((e) => e.season)).size, episodesCount: counted.length };
+}
+
+/** The length of a usual episode, so a long first one does not stand for all of them. */
+export function usualRuntime(episodes: { durationMin: number }[]): number | undefined {
+  const known = episodes.map((e) => e.durationMin).filter((min) => min > 0);
+  return known.sort((a, b) => a - b)[Math.floor(known.length / 2)];
 }
 
 function normalizeTmdbImage(
@@ -306,6 +338,7 @@ export interface DiscoverMediaDto {
   year: string;
   releaseDate: string;
   rating: number;
+  ratingVotes: number;
   poster: string;
   backdrop: string;
   overview: string;
@@ -369,7 +402,7 @@ function mapSeerrItem(
     originalTitle: raw.originalTitle || raw.originalName,
     year,
     releaseDate,
-    rating: Number((raw.voteAverage || 0).toFixed(1)),
+    ...readRating(raw),
     poster,
     backdrop,
     overview: raw.overview || '',
@@ -660,14 +693,13 @@ export class SeerrClient {
       firstAirDate?: string;
       releaseDate?: string;
       voteAverage?: number;
+      voteCount?: number;
       overview?: string;
       posterPath?: string | null;
       backdropPath?: string | null;
       genres?: { id?: number; name: string }[];
       runtime?: number;
       episodeRunTime?: number[];
-      numberOfSeasons?: number;
-      numberOfEpisodes?: number;
       productionCompanies?: { name?: string }[];
       networks?: { name?: string }[];
       credits?: {
@@ -704,7 +736,6 @@ export class SeerrClient {
         : raw.episodeRunTime?.find((n) => n > 0) || undefined;
 
     const episodes: TmdbDetailEpisodeDto[] = [];
-    let seasonsCount = mediaType === 'tv' ? raw.numberOfSeasons || 1 : undefined;
     let hasSeasonFailure = false;
 
     if (mediaType === 'tv') {
@@ -714,7 +745,6 @@ export class SeerrClient {
         .sort((a, b) => a - b);
 
       if (seasonNums.length > 0) {
-        seasonsCount = Math.max(seasonsCount || 1, seasonNums.length);
         const seasonPayloads = await Promise.all(
           seasonNums.map(async (sNum) => {
             try {
@@ -765,7 +795,7 @@ export class SeerrClient {
     }
 
     if (!defaultRuntime && episodes.length > 0) {
-      defaultRuntime = episodes.find((ep) => ep.durationMin > 0)?.durationMin;
+      defaultRuntime = usualRuntime(episodes);
     }
 
     const genreIds = (raw.genres ?? [])
@@ -800,7 +830,7 @@ export class SeerrClient {
       format,
       year: releaseDate.slice(0, 4),
       releaseDate,
-      rating: Number((raw.voteAverage ?? 0).toFixed(1)),
+      ...readRating(raw),
       overview: raw.overview ?? '',
       poster: normalizeTmdbImage(raw.posterPath, 'w500'),
       backdrop: normalizeTmdbImage(raw.backdropPath, 'w1280'),
@@ -809,13 +839,7 @@ export class SeerrClient {
       studio,
       studios: studios.length > 0 ? studios : undefined,
       runtimeMin: defaultRuntime,
-      seasonsCount,
-      episodesCount:
-        mediaType === 'tv'
-          ? episodes.length > 0
-            ? episodes.length
-            : raw.numberOfEpisodes || undefined
-          : undefined,
+      ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(episodes)),
       cast,
       episodes,
     };

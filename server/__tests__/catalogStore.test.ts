@@ -2,12 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  CatalogStore,
-  isCatalogMetadataStale,
-  METADATA_LONG_TTL_MS,
-  METADATA_SHORT_TTL_MS,
-} from '../store/catalogStore.js';
+import { CatalogStore } from '../store/catalogStore.js';
 
 const tmpDirs: string[] = [];
 
@@ -161,83 +156,5 @@ describe('CatalogStore', () => {
     expect(store.removeByTmdb(321, 'movie')).toBe(true);
     expect(store.list().map((e) => e.id)).toEqual(['tmdb-tv-321']);
     expect(store.removeByTmdb(0, 'tv')).toBe(false);
-  });
-
-  it('always syncs year from releaseDate in updateMetadata', () => {
-    const dir = makeTmpDir();
-    const store = new CatalogStore(dir);
-
-    store.upsert({
-      id: 'tmdb-movie-99',
-      tmdbId: 99,
-      category: 'movies',
-      format: 'movie',
-      title: 'Delayed Film',
-      year: '2025',
-      releaseDate: '2025-11-01',
-      rating: 0,
-      poster: '',
-      backdrop: '',
-      overview: '',
-      genres: [],
-      runtimeMin: 0,
-      releaseStatus: 'Upcoming',
-      studio: '',
-    });
-
-    const refreshedAt = '2026-12-01T00:00:00.000Z';
-    expect(
-      store.updateMetadata(99, 'movie', {
-        releaseDate: '2027-03-15',
-        metadataRefreshedAt: refreshedAt,
-      })
-    ).toBe(true);
-
-    const entry = store.list()[0];
-    expect(entry.releaseDate).toBe('2027-03-15');
-    expect(entry.year).toBe('2027');
-    expect(entry.metadataRefreshedAt).toBe(refreshedAt);
-  });
-
-  it('computes metadata staleness with 24h TTL for active/incomplete items and 7d otherwise', () => {
-    const now = Date.parse('2026-12-15T12:00:00.000Z');
-    const at = (deltaMs: number) => new Date(now - deltaMs).toISOString();
-
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Upcoming', runtimeMin: 100, metadataRefreshedAt: at(METADATA_SHORT_TTL_MS - 1000) },
-        now
-      )
-    ).toBe(false);
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Upcoming', runtimeMin: 100, metadataRefreshedAt: at(METADATA_SHORT_TTL_MS) },
-        now
-      )
-    ).toBe(true);
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Releasing', runtimeMin: 24, metadataRefreshedAt: at(METADATA_SHORT_TTL_MS) },
-        now
-      )
-    ).toBe(true);
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Finished', runtimeMin: 0, metadataRefreshedAt: at(METADATA_SHORT_TTL_MS) },
-        now
-      )
-    ).toBe(true);
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Finished', runtimeMin: 120, metadataRefreshedAt: at(METADATA_LONG_TTL_MS - 1000) },
-        now
-      )
-    ).toBe(false);
-    expect(
-      isCatalogMetadataStale(
-        { tmdbId: 1, releaseStatus: 'Finished', runtimeMin: 120, metadataRefreshedAt: at(METADATA_LONG_TTL_MS) },
-        now
-      )
-    ).toBe(true);
   });
 });

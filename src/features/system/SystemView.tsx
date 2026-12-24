@@ -20,7 +20,6 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { CategoryTab, MediaItem, ServiceHealth } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
-import { groupEpisodesBySeason } from '../../utils/seasons';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
 import {
@@ -77,11 +76,9 @@ function formatInstalledMeta(item: MediaItem): string {
   const base = formatReadableType(item.format);
   if (isMovieFormat(item.format)) return base;
 
-  const groups = groupEpisodesBySeason(item.episodes);
-  const installedSeasons = groups.filter((g) => g.downloadedCount > 0).length;
-  const seasonCount = installedSeasons || item.seasonsCount || 0;
-  if (seasonCount <= 0) return base;
-  return `${base} · ${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}`;
+  const count = item.installedEpisodes ?? 0;
+  if (count <= 0) return base;
+  return `${base} · ${count === 1 ? '1 Episode' : `${count} Episodes`}`;
 }
 
 interface SystemViewProps {
