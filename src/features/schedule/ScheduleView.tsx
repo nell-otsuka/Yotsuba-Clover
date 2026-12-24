@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
-import { formatAirDate, formatAirTime, getAirDay } from '../../utils/format';
+import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
 import { findScheduleMediaItem } from '../../utils/schedule';
 
 interface ScheduleViewProps {
@@ -66,11 +66,9 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
       <div className="flex flex-col gap-6">
         {visible.length === 0 ? (
           <div className="glass-panel rounded-2xl px-6 py-16 text-center">
-            <p className="text-sm font-medium text-zinc-200">
-              No upcoming releases in the next 3 weeks
-            </p>
+            <p className="text-sm font-medium text-zinc-200">Nothing Coming Up</p>
             <p className="mt-1 text-xs text-zinc-500">
-              Upcoming episodes and movies in your library appear here automatically.
+              Nothing in your library has a release date yet.
             </p>
           </div>
         ) : (
@@ -116,7 +114,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                             </span>
                             <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
                               <Clock className="h-3 w-3 text-zinc-400" />
-                              {ev.countdown}
+                              {formatCountdown(ev)}
                             </span>
                             {time && <span className="text-zinc-500">· {time}</span>}
                           </div>

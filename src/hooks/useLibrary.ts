@@ -11,7 +11,7 @@ import {
   WatchThresholds,
 } from '../types';
 import { isMovieFormat } from '../utils/format';
-import { findScheduleMediaItem } from '../utils/schedule';
+import { mergeSchedule } from '../utils/schedule';
 import {
   applySavedWatchState,
   applyWatchProgress,
@@ -249,7 +249,7 @@ export function useLibrary({
     }
     const isCurrent = scheduleReqRef.current.start();
     try {
-      const { events } = await scheduleApi.getCalendar(21);
+      const { events } = await scheduleApi.getCalendar();
       if (!isCurrent()) {
         return;
       }
@@ -504,12 +504,7 @@ export function useLibrary({
     [patchItem]
   );
 
-  // A series that is only known to Sonarr is not in the library
-  const librarySchedule = useMemo(
-    () =>
-      schedule.filter((event) => event.monitored || findScheduleMediaItem(items, event.mediaId)),
-    [schedule, items]
-  );
+  const librarySchedule = useMemo(() => mergeSchedule(schedule, items), [schedule, items]);
 
   return {
     items,

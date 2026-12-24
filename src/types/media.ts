@@ -65,6 +65,8 @@ export interface MediaItem {
   installedEpisodes?: number;
   /** A season that just started and is not installed, although the one before is. */
   newSeason?: number;
+  /** What comes out next, also for titles that were never downloaded. */
+  upcoming?: { label: string; airDate: string }[];
   releaseStatus: string;
   studio: string;
   studios?: string[];
@@ -96,7 +98,6 @@ export interface ScheduleEvent {
   subtitle: string;
   source: string;
   airDate: string;
-  countdown: string;
   poster: string;
   monitored: boolean;
 }
