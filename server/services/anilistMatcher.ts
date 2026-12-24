@@ -20,6 +20,7 @@ export interface AniListMedia {
 export interface MatchQuery {
   title: string;
   originalTitle?: string;
+  /** Year of this season, not of the whole series. */
   year?: number;
   isMovie: boolean;
   season: number;
@@ -52,13 +53,25 @@ function rightKind(media: AniListMedia, isMovie: boolean): boolean {
   return isMovie ? media.format === 'MOVIE' : SERIES_FORMATS.has(media.format || '');
 }
 
+const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+
+/** Whether a name says which season it is, like `Title 2nd Season` or `Title II`. */
+function namesSeason(name: string, season: number): boolean {
+  const roman = ROMAN[season] ? `|${ROMAN[season]}` : '';
+  return new RegExp(
+    `\\b(season ${season}|${season}(st|nd|rd|th) season)\\b| (${season}${roman})$`
+  ).test(name);
+}
+
 function score(media: AniListMedia, query: MatchQuery, wanted: string[]): number {
   const known = names(media);
   let points = 0;
-  if (wanted.some((w) => known.includes(w))) points += 4;
+  // The plain name belongs to the first season
+  if (query.season === 1 && wanted.some((w) => known.includes(w))) points += 4;
   else if (wanted.some((w) => known.some((k) => k.startsWith(w) || w.startsWith(k)))) points += 1;
   if (rightKind(media, query.isMovie)) points += 2;
   if (query.year && media.year === query.year) points += 2;
+  if (query.season > 1 && known.some((k) => namesSeason(k, query.season))) points += 3;
   return points;
 }
 
@@ -67,9 +80,16 @@ export function pickAniListMatch(query: MatchQuery, results: AniListMedia[]): Ma
     .filter((t): t is string => Boolean(t?.trim()))
     .map(normalizeTitle)
     .filter(Boolean);
-  if (results.length === 0 || wanted.length === 0) return { media: null, sure: false };
+  // Specials are spread over many small entries, so there is nothing to suggest for them
+  const possible = results.filter(
+    // A later season cannot have started before its own year
+    (m) => query.season === 1 || !query.year || !m.year || m.year >= query.year
+  );
+  if (query.season === 0 || possible.length === 0 || wanted.length === 0) {
+    return { media: null, sure: false };
+  }
 
-  const ranked = results
+  const ranked = possible
     .map((media, order) => ({ media, points: score(media, query, wanted), order }))
     .sort((a, b) => b.points - a.points || a.order - b.order);
   const best = ranked[0].media;

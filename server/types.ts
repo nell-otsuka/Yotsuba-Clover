@@ -37,6 +37,8 @@ export interface SavedAniListMatch {
   year?: number | null;
   /** False when the app picked it as a sure match, true when the user chose it. */
   confirmed: boolean;
+  /** The library episode this entry begins with, when that is not the first. */
+  startsAt?: number;
 }
 
 export type UserRole = 'admin' | 'moderator' | 'member';

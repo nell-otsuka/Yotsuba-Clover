@@ -60,6 +60,21 @@ describe('pickAniListMatch', () => {
     expect(pickAniListMatch({ ...series, season: 2 }, [madokaTv]).sure).toBe(false);
   });
 
+  it('suggests the entry of the season itself, never the one of the first season', () => {
+    const first = { ...madokaTv, title: { english: 'Harbour Lights' }, synonyms: [], year: 2024 };
+    const second = { ...first, id: 2, year: 2025, title: { english: 'Harbour Lights Season 2' } };
+    const sideStory = { ...first, id: 3, year: 2025, title: { english: 'Harbour Lights: Tides' } };
+    const query = { title: 'Harbour Lights', year: 2025, isMovie: false, season: 2 };
+    expect(pickAniListMatch(query, [first, sideStory, second])).toEqual({
+      media: second,
+      sure: false,
+    });
+    expect(pickAniListMatch(query, [first]).media).toBeNull();
+    // Both seasons in one year
+    const sameYear = { ...second, year: 2024, title: { english: 'Harbour Lights II' } };
+    expect(pickAniListMatch({ ...query, year: 2024 }, [first, sameYear]).media).toEqual(sameYear);
+  });
+
   it('is unsure when only part of the name matches', () => {
     expect(
       pickAniListMatch({ title: 'Madoka', year: 2011, isMovie: false, season: 1 }, [madokaTv]).sure,
@@ -97,7 +112,7 @@ describe('pickAniListMatch', () => {
   });
 
   it('never auto-matches Season 0 Specials to Season 1 TV', () => {
-    expect(pickAniListMatch({ ...series, season: 0 }, [madokaTv]).sure).toBe(false);
+    expect(pickAniListMatch({ ...series, season: 0 }, [madokaTv]).media).toBeNull();
   });
 
   it('rejects punctuation-only titles that normalize to empty strings', () => {

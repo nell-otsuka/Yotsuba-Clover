@@ -710,22 +710,28 @@ export function WatchView({
   const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
   const anilistSeason = isAnimeMovie ? 1 : playingSeason;
+  const anilistGroup = seasonGroups.find((g) => g.seasonNum === anilistSeason);
   const anilistLegacyKey = `${item.id}:${anilistSeason}`;
   const anilistKey =
     item.tmdbId > 0
       ? `tmdb-${isAnimeMovie ? 'movie' : 'tv'}-${item.tmdbId}:${anilistSeason}`
       : anilistLegacyKey;
   const anilist = useAniListSync({
-    enabled: item.category === 'anime' && currentUser.anilistConnected,
+    // An episode without a number could be any of them
+    enabled:
+      item.category === 'anime' &&
+      currentUser.anilistConnected &&
+      (isAnimeMovie || Boolean(currentEpisode && !currentEpisode.unnumbered)),
     query: {
       key: anilistKey,
       legacyKey: anilistKey !== anilistLegacyKey ? anilistLegacyKey : undefined,
       title: item.title,
       originalTitle: item.originalTitle,
-      year: Number(item.year) || undefined,
+      year: Number(anilistGroup?.year || (anilistSeason === 1 ? item.year : '')) || undefined,
       isMovie: isAnimeMovie,
       season: anilistSeason,
       episode: isAnimeMovie ? 1 : (currentEpisode?.number ?? 1),
+      firstEpisode: anilistGroup?.episodes[0]?.number,
     },
     autoSync: currentUser.anilistAutoSync,
     thresholdPct: anilistThresholdPct,
