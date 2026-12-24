@@ -1,0 +1,275 @@
+import { createRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { PlaybackSubtitleTrack } from '../../../api/playbackApi';
+import { useAniListSync } from '../../../hooks/useAniListSync';
+import { AniListPanel } from '../AniListPanel';
+import { PlayerControls } from '../PlayerControls';
+import { shouldFlushProgress, VideoViewport } from '../VideoViewport';
+import {
+  computeWatchedPct,
+  resolveInitialSeason,
+  resolveRefreshedSubtitleIndex,
+  shouldAcceptMediaEvent,
+} from '../WatchView';
+
+describe('WatchView episode-switch and subtitle refresh guards', () => {
+  it('rejects stale events while switching episodes or when eventItemId mismatches', () => {
+    expect(shouldAcceptMediaEvent('ep-2', 'ep-1', 'ep-1')).toBe(false);
+    expect(shouldAcceptMediaEvent('ep-2', 'ep-1', 'ep-2')).toBe(false);
+    expect(shouldAcceptMediaEvent('ep-2', 'ep-2', 'ep-1')).toBe(false);
+    expect(shouldAcceptMediaEvent('ep-2', null, 'ep-2')).toBe(false);
+    expect(shouldAcceptMediaEvent(null, 'ep-1', 'ep-1')).toBe(false);
+    expect(shouldAcceptMediaEvent('ep-2', 'ep-2', 'ep-2')).toBe(true);
+    expect(shouldAcceptMediaEvent('ep-2', 'ep-2')).toBe(true);
+  });
+
+  it('gates watchedPct on chosenInfo and actual playback progress', () => {
+    expect(
+      computeWatchedPct({
+        hasChosenInfo: false,
+        progressDirty: true,
+        currentTime: 1300,
+        durationSec: 1400,
+      })
+    ).toBe(0);
+    expect(
+      computeWatchedPct({
+        hasChosenInfo: true,
+        progressDirty: false,
+        currentTime: 1300,
+        durationSec: 1400,
+      })
+    ).toBe(0);
+    expect(
+      computeWatchedPct({
+        hasChosenInfo: true,
+        progressDirty: true,
+        currentTime: 1260,
+        durationSec: 1400,
+      })
+    ).toBe(90);
+    expect(
+      computeWatchedPct({
+        hasChosenInfo: true,
+        progressDirty: true,
+        currentTime: 40,
+        durationSec: 60,
+      })
+    ).toBe(0);
+  });
+
+  it('keeps the selected subtitle on refresh unless hidden or removed, and preserves Off', () => {
+    const tracks: PlaybackSubtitleTrack[] = [
+      {
+        index: 2,
+        language: 'eng',
+        codec: 'ass',
+        label: 'English',
+        isDefault: true,
+        vttUrl: '/sub/2.vtt',
+      },
+      {
+        index: 3,
+        language: 'eng',
+        codec: 'srt',
+        label: 'English Alt',
+        isDefault: false,
+        hidden: true,
+        vttUrl: '/sub/3.vtt',
+      },
+    ];
+
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en')).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(2, tracks, 'always-en')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(3, tracks, 'always-en')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(9, tracks, 'always-en')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(3, tracks, 'off')).toBeNull();
+  });
+
+  it('preserves Season 0 and Season 2+-only fallbacks with nullish coalescing', () => {
+    expect(
+      resolveInitialSeason({ initialSeason: 0, resumeSeason: 2, firstDownloadedSeason: 1 })
+    ).toBe(0);
+    expect(
+      resolveInitialSeason({ initialSeason: undefined, resumeSeason: 0, firstDownloadedSeason: 1 })
+    ).toBe(0);
+    expect(
+      resolveInitialSeason({
+        initialSeason: undefined,
+        resumeSeason: undefined,
+        firstDownloadedSeason: 2,
+      })
+    ).toBe(2);
+    expect(
+      resolveInitialSeason({
+        initialSeason: undefined,
+        resumeSeason: undefined,
+        firstDownloadedSeason: 0,
+      })
+    ).toBe(0);
+    expect(resolveInitialSeason({})).toBe(1);
+  });
+});
+
+describe('VideoViewport progress flush rules and transitions', () => {
+  it('flushes <= 1s after playback started or explicit seek, and skips duplicates after stop', () => {
+    expect(
+      shouldFlushProgress({
+        positionSec: 0,
+        playbackStarted: false,
+        explicitSeek: false,
+        stoppedReported: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldFlushProgress({
+        positionSec: 0.4,
+        playbackStarted: true,
+        explicitSeek: false,
+        stoppedReported: false,
+      })
+    ).toBe(true);
+    expect(
+      shouldFlushProgress({
+        positionSec: 0,
+        playbackStarted: false,
+        explicitSeek: true,
+        stoppedReported: false,
+      })
+    ).toBe(true);
+    expect(
+      shouldFlushProgress({
+        positionSec: 1200,
+        playbackStarted: true,
+        explicitSeek: true,
+        stoppedReported: true,
+      })
+    ).toBe(false);
+  });
+
+  it('uses targeted opacity/filter transitions instead of transition-all', () => {
+    const html = renderToStaticMarkup(
+      <VideoViewport
+        playbackInfo={null}
+        loadingStream={false}
+        fallbackImage="/backdrop.jpg"
+        isPlaying={false}
+        controlsVisible={true}
+        volume={80}
+        muted={false}
+        playbackRate={1}
+        theaterMode={false}
+        isFullscreen={false}
+        selectedSubtitle={null}
+        subtitleSize="normal"
+        keepHonorifics={true}
+        seekRequest={null}
+        onTogglePlay={() => {}}
+        playLock={null}
+        onToggleFullscreen={() => {}}
+        onTimeUpdate={() => {}}
+        onDurationChange={() => {}}
+        onBufferedChange={() => {}}
+        onPlayingStateChange={() => {}}
+        onEnded={() => {}}
+        saveProgress={async () => {}}
+      />
+    );
+
+    expect(html).toContain('transition-[opacity,filter]');
+    expect(html).not.toContain('transition-all');
+  });
+});
+
+describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
+  it('renders accessible labels on icon buttons and clamps popover height', () => {
+    const html = renderToStaticMarkup(
+      <PlayerControls
+        menusRef={createRef()}
+        visible={true}
+        isPlaying={false}
+        currentTime={120}
+        durationSec={1400}
+        volume={80}
+        muted={false}
+        subOptions={[
+          { id: 'off', label: 'Off' },
+          { id: '1', label: 'English' },
+        ]}
+        audioOptions={[
+          { id: '1', label: 'Japanese', shortLabel: 'JA' },
+          { id: '2', label: 'English', shortLabel: 'EN' },
+        ]}
+        subTrack="1"
+        audioTrack="1"
+        speedIdx={1}
+        autoPlay={true}
+        autoSkipSegments={true}
+        autoNext={true}
+        theaterMode={false}
+        isFullscreen={false}
+        openMenu="settings"
+        onToggleMenu={() => {}}
+        onTogglePlay={() => {}}
+        playLock={null}
+        onSeekSec={() => {}}
+        onSkipDelta={() => {}}
+        onToggleMute={() => {}}
+        onChangeVolume={() => {}}
+        onSelectSub={() => {}}
+        subtitleSize="normal"
+        onSelectSubtitleSize={() => {}}
+        keepHonorifics={true}
+        onToggleHonorifics={() => {}}
+        onSelectAudio={() => {}}
+        onSelectSpeedIdx={() => {}}
+        onToggleAutoPlay={() => {}}
+        onToggleAutoSkipSegments={() => {}}
+        onToggleAutoNext={() => {}}
+        onToggleTheater={() => {}}
+        onToggleFullscreen={() => {}}
+        onScreenshot={() => {}}
+      />
+    );
+
+    expect(html).toContain('aria-label="Play"');
+    expect(html).toContain('aria-label="Back 10 seconds"');
+    expect(html).toContain('aria-label="Forward 10 seconds"');
+    expect(html).toContain('aria-label="Mute"');
+    expect(html).toContain('aria-label="Theater Mode"');
+    expect(html).toContain('aria-label="Fullscreen"');
+    expect(html).toContain('aria-label="Audio Track: Japanese"');
+    expect(html).toContain('aria-label="Playback Settings"');
+    expect(html).toContain('max-h-[min(18rem,calc(100%-3.5rem))]');
+  });
+
+  it('shows disconnected guidance in AniListPanel when token expires', () => {
+    const mockSync = {
+      match: null,
+      loading: false,
+      error: 'AniList token expired or revoked. Please reconnect.',
+      disconnected: true,
+      busy: false,
+      synced: false,
+      canSync: false,
+      thresholdReached: false,
+      syncNow: () => {},
+      choose: () => {},
+      forget: () => {},
+      search: async () => [],
+    } satisfies ReturnType<typeof useAniListSync>;
+
+    const html = renderToStaticMarkup(
+      <AniListPanel
+        sync={mockSync}
+        isMovie={false}
+        autoSync={true}
+        thresholdPct={90}
+        controlsVisible={true}
+      />
+    );
+
+    expect(html).toContain('AniList token expired or revoked. Please reconnect.');
+  });
+});

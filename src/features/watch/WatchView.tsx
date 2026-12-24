@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ExternalLink,
   FastForward,
-  MoreHorizontal,
   X,
 } from 'lucide-react';
 import {
@@ -11,10 +10,11 @@ import {
   pickPreferredSubtitleIndex,
   playbackApi,
   PlaybackInfo,
+  PlaybackSubtitleTrack,
   ProgressReport,
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
-import { PopoverPanel } from '../../components/ui/PopoverPanel';
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -88,6 +88,48 @@ interface WatchViewProps {
   sync: SyncplayController;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function shouldAcceptMediaEvent(
+  playableJellyfinId: string | null | undefined,
+  loadedId: string | null | undefined,
+  eventItemId?: string
+): boolean {
+  if (!playableJellyfinId || !loadedId || loadedId !== playableJellyfinId) return false;
+  if (eventItemId !== undefined && eventItemId !== playableJellyfinId) return false;
+  return true;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function resolveRefreshedSubtitleIndex(
+  prevSubIdx: number | null,
+  subtitleTracks: PlaybackSubtitleTrack[],
+  preferredSubs: 'always-en' | 'off'
+): number | null {
+  if (prevSubIdx === null) return null;
+  const stillVisible = subtitleTracks.some((t) => t.index === prevSubIdx && !t.hidden);
+  return stillVisible ? prevSubIdx : pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function computeWatchedPct(opts: {
+  hasChosenInfo: boolean;
+  progressDirty: boolean;
+  currentTime: number;
+  durationSec: number;
+}): number {
+  if (!opts.hasChosenInfo || !opts.progressDirty || opts.durationSec <= 60) return 0;
+  return (opts.currentTime / opts.durationSec) * 100;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function resolveInitialSeason(opts: {
+  initialSeason?: number;
+  resumeSeason?: number;
+  firstDownloadedSeason?: number;
+}): number {
+  return opts.initialSeason ?? opts.resumeSeason ?? opts.firstDownloadedSeason ?? 1;
+}
+
 export function WatchView({
   item,
   currentUser,
@@ -116,11 +158,20 @@ export function WatchView({
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
   const hasRightRail = hasEpisodes || hasSyncplayRail;
 
-  const [playingSeason, setPlayingSeason] = useState(
-    initialSeason || item.resumeSeason || seasonGroups[0]?.seasonNum || 1
+  const firstDownloadedSeason =
+    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ?? seasonGroups[0]?.seasonNum;
+
+  const [playingSeason, setPlayingSeason] = useState(() =>
+    resolveInitialSeason({
+      initialSeason,
+      resumeSeason: item.resumeSeason,
+      firstDownloadedSeason,
+    })
   );
   const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
-  const [epNum, setEpNum] = useState(initialEpisode || item.resumeEpisode || (hasEpisodes ? 1 : 0));
+  const [epNum, setEpNum] = useState(
+    () => initialEpisode ?? item.resumeEpisode ?? (hasEpisodes ? 1 : 0)
+  );
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
@@ -152,14 +203,16 @@ export function WatchView({
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
+  const userChoseWebRef = useRef(false);
+  const prevStartInMpvRef = useRef(startInMpv);
   const [inPip, setInPip] = useState(false);
   const pipToggleRef = useRef<(() => void) | null>(null);
   const mpvPositionRef = useRef<(() => number) | null>(null);
+  const seekNonceRef = useRef(0);
   const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
   const wasChatVisibleRef = useRef(false);
 
   const playerRef = useRef<HTMLDivElement>(null);
-  const externalMenuRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef);
   const hideControlsTimerRef = useRef<number | null>(null);
@@ -183,27 +236,57 @@ export function WatchView({
   const onWatchProgressRef = useRef(onWatchProgress);
   onWatchProgressRef.current = onWatchProgress;
 
-  useClickOutside([externalMenuRef, playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
-  useEscapeKey(Boolean(openMenu), () => setOpenMenu(null));
+  useClickOutside([playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
 
   /** In a watch party the room's chat stays open when the episode changes. */
   const inPartyRef = useRef(false);
+  const resumeDefaultsRef = useRef({
+    resumeSeason: item.resumeSeason,
+    resumeEpisode: item.resumeEpisode,
+    firstDownloadedSeason,
+    hasEpisodes,
+  });
+  resumeDefaultsRef.current = {
+    resumeSeason: item.resumeSeason,
+    resumeEpisode: item.resumeEpisode,
+    firstDownloadedSeason,
+    hasEpisodes,
+  };
+  const lastNavKeyRef = useRef(`${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`);
+  const lastItemIdRef = useRef(item.id);
 
   useEffect(() => {
-    const nextSeason = initialSeason || item.resumeSeason || 1;
-    const nextEp = initialEpisode || item.resumeEpisode || (item.episodes?.length ? 1 : 0);
+    const navKey = `${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`;
+    if (navKey === lastNavKeyRef.current) return;
+    lastNavKeyRef.current = navKey;
+    const itemChanged = lastItemIdRef.current !== item.id;
+    lastItemIdRef.current = item.id;
+    if (itemChanged) {
+      userChoseWebRef.current = false;
+    }
+    const defaults = resumeDefaultsRef.current;
+    const nextSeason = resolveInitialSeason({
+      initialSeason,
+      resumeSeason: defaults.resumeSeason,
+      firstDownloadedSeason: defaults.firstDownloadedSeason,
+    });
+    const nextEp =
+      initialEpisode ?? defaults.resumeEpisode ?? (defaults.hasEpisodes ? 1 : 0);
     setPlayingSeason(nextSeason);
     setBrowsingSeason(nextSeason);
     setEpNum(nextEp);
-    if (!inPartyRef.current) setRailTab(item.episodes?.length ? 'episodes' : 'syncplay');
-  }, [
-    item.id,
-    item.resumeSeason,
-    item.resumeEpisode,
-    item.episodes?.length,
-    initialSeason,
-    initialEpisode,
-  ]);
+    if (itemChanged && !inPartyRef.current) {
+      setRailTab(defaults.hasEpisodes ? 'episodes' : 'syncplay');
+    }
+  }, [item.id, initialSeason, initialEpisode]);
+
+  useEffect(() => {
+    const wasStartInMpv = prevStartInMpvRef.current;
+    prevStartInMpvRef.current = startInMpv;
+    if (!wasStartInMpv && startInMpv && !userChoseWebRef.current) {
+      setInMpv(true);
+    }
+  }, [startInMpv]);
 
   const currentEpisode = useMemo(
     () =>
@@ -218,17 +301,46 @@ export function WatchView({
     [item, hasEpisodes, epNum, playingSeason]
   );
 
+  const playableJellyfinIdRef = useRef<string | null>(playableJellyfinId);
+  playableJellyfinIdRef.current = playableJellyfinId;
+  const loadedIdRef = useRef<string | null>(loaded?.id ?? null);
+  loadedIdRef.current = loaded?.id ?? null;
+  const prevStreamLoadRef = useRef<{
+    itemId: string | null;
+    subtitlesVersion: number;
+    retryNonce: number;
+  }>({ itemId: null, subtitlesVersion, retryNonce: streamRetryNonce });
+
   // Load real Jellyfin stream metadata + audio/subtitle tracks
   useEffect(() => {
-    skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
-    resumeClearedRef.current = false;
-    prevActiveSegmentRef.current = null;
-    setLastSkip(null);
-    // A seek in the last episode must not be replayed onto this one, and saved there
-    setSeekRequest(null);
-    setLiveDurationSec(null);
-    setBufferedPct(0);
-    setStreamError(null);
+    const prev = prevStreamLoadRef.current;
+    const isSubtitleRefresh =
+      Boolean(playableJellyfinId) &&
+      prev.itemId === playableJellyfinId &&
+      prev.retryNonce === streamRetryNonce &&
+      prev.subtitlesVersion !== subtitlesVersion &&
+      loadedIdRef.current === playableJellyfinId;
+    const itemChanged = prev.itemId !== playableJellyfinId;
+    prevStreamLoadRef.current = {
+      itemId: playableJellyfinId,
+      subtitlesVersion,
+      retryNonce: streamRetryNonce,
+    };
+
+    if (!isSubtitleRefresh) {
+      if (itemChanged) {
+        progressDirtyRef.current = false;
+      }
+      skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
+      resumeClearedRef.current = false;
+      prevActiveSegmentRef.current = null;
+      setLastSkip(null);
+      // A seek in the last episode must not be replayed onto this one, and saved there
+      setSeekRequest(null);
+      setLiveDurationSec(null);
+      setBufferedPct(0);
+      setStreamError(null);
+    }
 
     if (!playableJellyfinId) {
       setLoaded(null);
@@ -242,13 +354,22 @@ export function WatchView({
     }
 
     let cancelled = false;
-    setLoadingStream(true);
+    if (!isSubtitleRefresh) setLoadingStream(true);
     playbackApi
       .getInfo(playableJellyfinId)
       .then((info) => {
         if (cancelled) return;
         setLoaded({ id: playableJellyfinId, info });
         setStreamError(null);
+        if (isSubtitleRefresh) {
+          setLiveDurationSec((prevDur) =>
+            prevDur === null && info.durationSec > 0 ? info.durationSec : prevDur
+          );
+          setSelectedSubIdx((prevSub) =>
+            resolveRefreshedSubtitleIndex(prevSub, info.subtitleTracks, currentUser.preferredSubs)
+          );
+          return;
+        }
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
         setSelectedAudioIdx(pickPreferredAudioIndex(info.audioTracks, item.category === 'anime'));
         setSelectedSubIdx(
@@ -256,7 +377,7 @@ export function WatchView({
         );
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !isSubtitleRefresh) {
           setLoaded(null);
           setStreamError(
             err instanceof Error && err.message
@@ -266,7 +387,7 @@ export function WatchView({
         }
       })
       .finally(() => {
-        if (!cancelled) setLoadingStream(false);
+        if (!cancelled && !isSubtitleRefresh) setLoadingStream(false);
       });
 
     return () => {
@@ -286,7 +407,9 @@ export function WatchView({
     liveDurationSec ?? (currentEpisode?.durationMin || item.runtimeMin || 0) * 60;
   const startSec = chosenInfo
     ? chosenInfo.resumeSec
-    : item.resumeMinutes && (!hasEpisodes || epNum === item.resumeEpisode)
+    : item.resumeMinutes &&
+        (!hasEpisodes ||
+          (epNum === item.resumeEpisode && (item.resumeSeason ?? 1) === playingSeason))
       ? Math.max(
           0,
           durationSec > 0
@@ -297,18 +420,18 @@ export function WatchView({
 
   const triggerSeek = useCallback((sec: number, save = true) => {
     progressDirtyRef.current = true;
-    setSeekRequest((prev) => ({ sec, nonce: (prev?.nonce || 0) + 1, save }));
+    seekNonceRef.current += 1;
+    setSeekRequest({ sec, nonce: seekNonceRef.current, save });
   }, []);
 
   const inWatchParty = currentUser.syncplayEnabled && sync.connected;
+  const effectiveUsername = sync.assignedUsername || currentUser.displayName;
   /** The watch party slows us down when we are ahead of the room. */
   const [syncRate, setSyncRate] = useState(1);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const togglePlayRef = useRef<() => void>(() => {});
   const seekRef = useRef<(sec: number) => void>(() => {});
   const followPickRef = useRef<(pick: RoomPick) => void>(() => {});
-  const fsChatOpenRef = useRef(fsChatOpen);
-  fsChatOpenRef.current = fsChatOpen;
 
   const player = usePlayer({
     item,
@@ -321,13 +444,11 @@ export function WatchView({
     // Arrow keys seek like the 10 second buttons, so a watch party follows them
     onKeyboardSeek: (sec) => seekRef.current(sec),
     onKeyboardTogglePlay: () => togglePlayRef.current(),
-    onBeforeEscape: () => {
-      if (!fsChatOpenRef.current) return false;
-      setFsChatOpen(false);
-      return true;
-    },
     onUpdateProfile,
   });
+
+  useEscapeKey(fsChatOpen, () => setFsChatOpen(false));
+  useEscapeKey(Boolean(openMenu), () => setOpenMenu(null));
 
   latestProgressRef.current = {
     item,
@@ -441,7 +562,8 @@ export function WatchView({
   );
   const chatPopups = useChatPopups(
     sync.messages,
-    sync.connected &&
+    currentUser.syncplayEnabled &&
+      sync.connected &&
       shouldShowChatPopups(popupModes, {
         isFullscreen: player.isFullscreen,
         isCinema: effectiveTheaterMode,
@@ -451,7 +573,7 @@ export function WatchView({
 
   const mpvPopups = useChatPopups(
     sync.messages,
-    inMpv && sync.connected && popupModes.fullscreen,
+    inMpv && currentUser.syncplayEnabled && sync.connected && popupModes.fullscreen,
     popupModes.maxMessages
   );
 
@@ -472,7 +594,7 @@ export function WatchView({
       setUnreadDividerId(
         getFirstUnreadIncomingMessageId(
           syncMessages,
-          currentUser.displayName,
+          effectiveUsername,
           syncLastSeenMessageId
         )
       );
@@ -483,13 +605,18 @@ export function WatchView({
     syncMessages,
     syncLastSeenMessageId,
     markMessagesSeen,
-    currentUser.displayName,
+    effectiveUsername,
   ]);
 
   const hasUnreadChat =
     currentUser.syncplayEnabled && sync.connected && !isChatVisible && sync.hasUnreadMessages;
 
-  const watchedPct = durationSec > 60 ? (player.currentTime / durationSec) * 100 : 0;
+  const watchedPct = computeWatchedPct({
+    hasChosenInfo: chosenInfo !== null,
+    progressDirty: progressDirtyRef.current,
+    currentTime: player.currentTime,
+    durationSec,
+  });
   const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
   const anilistSeason = isAnimeMovie ? 1 : playingSeason;
@@ -514,6 +641,14 @@ export function WatchView({
     thresholdPct: anilistThresholdPct,
     watchedPct,
     onNotify,
+    onDisconnected: () => {
+      onUpdateProfile({ anilistConnected: false, anilistUsername: undefined });
+      onNotify(
+        'AniList Disconnected',
+        'Your AniList session expired or was revoked. Reconnect in Settings.',
+        'warning'
+      );
+    },
   });
 
   const { prev: prevEpObj, next: nextEpObj } = useMemo(
@@ -736,7 +871,7 @@ export function WatchView({
 
   const playLock = playLockReason(
     sync.connected,
-    currentUser.displayName,
+    effectiveUsername,
     sync.isReady,
     sync.peers
   );
@@ -787,6 +922,7 @@ export function WatchView({
   }, [inIntro, introEnd, inOutro, outroEnd, outroEndsVideo, nextEpObj, lastSkip, skipSegment, unskip]);
 
   const leaveMpv = () => {
+    userChoseWebRef.current = true;
     const pos = currentPosition();
     if (progressDirtyRef.current) {
       onWatchProgressRef.current(item, {
@@ -904,32 +1040,20 @@ export function WatchView({
           )}
 
           {hasExternalPlayers && !inMpv && (
-            <div ref={externalMenuRef} className="relative">
-              <button
-                onClick={() => setOpenMenu(openMenu === 'external' ? null : 'external')}
-                aria-label="More actions"
-                className="glass-pill inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-
-              <PopoverPanel
-                open={openMenu === 'external'}
-                className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-              >
-                <button
-                  onClick={() => {
-                    setOpenMenu(null);
+            <ActionMenu
+              ariaLabel="More actions"
+              actions={[
+                {
+                  label: 'Open in MPV',
+                  icon: ExternalLink,
+                  onSelect: () => {
                     if (!onRequireMpv()) return;
+                    userChoseWebRef.current = false;
                     setInMpv(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                  Open in MPV
-                </button>
-              </PopoverPanel>
-            </div>
+                  },
+                },
+              ]}
+            />
           )}
         </div>
       </div>
@@ -989,6 +1113,9 @@ export function WatchView({
                   positionRef={mpvPositionRef}
                   saveProgress={(report) => onSaveProgress(item, report)}
                   onTime={(sec) => {
+                    if (!shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)) {
+                      return;
+                    }
                     progressDirtyRef.current = true;
                     player.setCurrentTime(sec);
                   }}
@@ -1003,7 +1130,12 @@ export function WatchView({
                     sync.sendAction(position, !player.isPlaying, true);
                   }}
                   onLoading={sync.reportLoading}
-                  onEnded={handleEnded}
+                  onEnded={() => {
+                    if (!shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)) {
+                      return;
+                    }
+                    handleEnded();
+                  }}
                   onClosed={leaveMpv}
                   onWatchHere={leaveMpv}
                   onFailed={(message) => {
@@ -1048,15 +1180,57 @@ export function WatchView({
                   onTogglePlay={handleTogglePlay}
                   playLock={playLock}
                   onToggleFullscreen={player.toggleFullscreen}
-                  onTimeUpdate={(sec) => {
+                  onTimeUpdate={(sec, eventItemId) => {
+                    if (
+                      !shouldAcceptMediaEvent(
+                        playableJellyfinIdRef.current,
+                        loadedIdRef.current,
+                        eventItemId
+                      )
+                    ) {
+                      return;
+                    }
                     progressDirtyRef.current = true;
                     player.setCurrentTime(sec);
                   }}
-                  onDurationChange={setLiveDurationSec}
-                  onBufferedChange={setBufferedPct}
+                  onDurationChange={(sec, eventItemId) => {
+                    if (
+                      !shouldAcceptMediaEvent(
+                        playableJellyfinIdRef.current,
+                        loadedIdRef.current,
+                        eventItemId
+                      )
+                    ) {
+                      return;
+                    }
+                    setLiveDurationSec(sec);
+                  }}
+                  onBufferedChange={(pct, eventItemId) => {
+                    if (
+                      !shouldAcceptMediaEvent(
+                        playableJellyfinIdRef.current,
+                        loadedIdRef.current,
+                        eventItemId
+                      )
+                    ) {
+                      return;
+                    }
+                    setBufferedPct(pct);
+                  }}
                   onPlayingStateChange={player.setIsPlaying}
                   onLoadingChange={sync.reportLoading}
-                  onEnded={handleEnded}
+                  onEnded={(eventItemId) => {
+                    if (
+                      !shouldAcceptMediaEvent(
+                        playableJellyfinIdRef.current,
+                        loadedIdRef.current,
+                        eventItemId
+                      )
+                    ) {
+                      return;
+                    }
+                    handleEnded();
+                  }}
                 />
               )}
 
@@ -1181,7 +1355,11 @@ export function WatchView({
                   )
                 }
               />
-              <ChatPopups messages={chatPopups} currentUser={currentUser} />
+              <ChatPopups
+                messages={chatPopups}
+                currentUser={currentUser}
+                assignedUsername={sync.assignedUsername}
+              />
             </div>
 
             {player.isFullscreen && currentUser.syncplayEnabled && sync.connected && fsChatOpen && (
@@ -1215,6 +1393,7 @@ export function WatchView({
                 <SyncplayChat
                   messages={sync.messages}
                   currentUser={currentUser}
+                  assignedUsername={sync.assignedUsername}
                   unreadDividerMessageId={unreadDividerId}
                   onSendMessage={(text) => {
                     setUnreadDividerId(null);
