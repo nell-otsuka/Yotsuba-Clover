@@ -1,48 +1,39 @@
-export interface SlideTransition {
-  slideKey: string;
-  activeId: string;
-  current: number;
-  previous: number | null;
-  dir: 1 | -1;
-  seq: number;
+export type SlideDirection = 1 | -1;
+
+/** Share of the banner width a slow drag has to cover to change the slide. */
+const DRAG_SHARE = 0.3;
+/** Speed in px per ms from which a short flick is enough. */
+const FLICK_SPEED = 0.35;
+
+/** Where the banner goes when the finger lifts: the next slide, the previous one, or back. */
+export function settleSwipe(dx: number, speed: number, width: number): SlideDirection | 0 {
+  if (dx === 0 || width <= 0) return 0;
+  const dir: SlideDirection = dx < 0 ? 1 : -1;
+  const towards = -speed * dir;
+  // A flick the other way at the end takes the swipe back
+  if (towards <= -FLICK_SPEED) return 0;
+  return towards >= FLICK_SPEED || Math.abs(dx) >= width * DRAG_SHARE ? dir : 0;
 }
 
-export function nextSlideTransition(
-  prev: SlideTransition,
-  opts: { slideKey: string; safeIndex: number; activeId: string; dir: 1 | -1 }
-): SlideTransition {
-  const { slideKey, safeIndex, activeId, dir } = opts;
-  if (slideKey !== prev.slideKey) {
-    // Keep the active slide mounted without incrementing seq when background refreshes
-    // reorder or update other slides while the same slide ID remains active.
-    if (activeId === prev.activeId) {
-      return {
-        ...prev,
-        slideKey,
-        current: safeIndex,
-        previous: null,
-      };
-    }
-    return {
-      slideKey,
-      activeId,
-      current: safeIndex,
-      previous: null,
-      dir: 1,
-      seq: prev.seq + 1,
-    };
-  }
-  if (safeIndex !== prev.current) {
-    return {
-      slideKey,
-      activeId,
-      current: safeIndex,
-      previous: prev.current,
-      dir,
-      seq: prev.seq + 1,
-    };
-  }
-  return prev;
+export interface SlideMove {
+  target: number;
+  dir: SlideDirection;
+}
+
+/** The slides to draw and their side: 0 is on screen, -1 waits on the left, 1 on the right. */
+export function placeSlides(
+  current: number,
+  count: number,
+  move: SlideMove | null
+): { index: number; side: -1 | 0 | 1 }[] {
+  const placed: { index: number; side: -1 | 0 | 1 }[] = [{ index: current, side: 0 }];
+  const add = (index: number, side: SlideDirection) => {
+    if (!placed.some((p) => p.index === index || p.side === side)) placed.push({ index, side });
+  };
+  if (move) add(move.target, move.dir);
+  add((current + 1) % count, 1);
+  add((current - 1 + count) % count, -1);
+  return placed;
 }
 
 export function isKeyboardFocusTarget(target: unknown): boolean {

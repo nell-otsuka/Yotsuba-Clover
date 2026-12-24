@@ -19,6 +19,7 @@ export const CHAT_COLOR_PRESETS: ChatColorPreset[] = [
   { id: 'blue', label: 'Blue', hex: '#60a5fa' },
   { id: 'indigo', label: 'Indigo', hex: '#818cf8' },
   { id: 'violet', label: 'Violet', hex: '#a78bfa' },
+  { id: 'fuchsia', label: 'Fuchsia', hex: '#e879f9' },
   { id: 'pink', label: 'Pink', hex: '#f472b6' },
 ];
 

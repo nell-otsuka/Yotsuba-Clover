@@ -73,7 +73,7 @@ export function UsersAdminSection({
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <div>
-        <h2 className="font-display text-base font-bold text-white">Jellyfin Accounts</h2>
+        <h2 className="font-display text-base font-bold text-white">Accounts</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
           {isAdmin
             ? 'Manage accounts with access to this server.'
@@ -89,29 +89,24 @@ export function UsersAdminSection({
               key={acc.id}
               className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <UserAvatar
-                    name={acc.displayName}
-                    avatarUrl={acc.avatarUrl}
-                    size="md"
-                  />
+              <div className="flex items-center justify-between gap-3 max-sm:flex-wrap">
+                <div className="flex min-w-0 items-center gap-3">
+                  <UserAvatar name={acc.displayName} avatarUrl={acc.avatarUrl} size="md" />
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white">{acc.displayName}</span>
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
+                      <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
                         {formatRoleLabel(acc.role)}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-500">
-                      @{formatUsername(acc.username)}
-                    </div>
+                    <div className="text-[11px] text-zinc-500">@{formatUsername(acc.username)}</div>
                   </div>
                 </div>
 
                 {isAdmin && acc.id !== currentUserId && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 max-sm:w-full">
                     <SelectMenu<UserRole>
+                      fullWidth
                       ariaLabel={`Role for ${acc.displayName}`}
                       value={acc.role}
                       options={ROLE_OPTIONS}
@@ -129,10 +124,10 @@ export function UsersAdminSection({
                           }}
                           title="Reset password"
                           aria-label={`Reset password for ${acc.displayName}`}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          className={`flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border transition-colors ${
                             isResetting
                               ? 'border-white/25 bg-white/15 text-white'
-                              : 'border-white/10 text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
+                              : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/25 hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <KeyRound className="h-3.5 w-3.5" />
@@ -142,7 +137,7 @@ export function UsersAdminSection({
                           onClick={() => onDeleteUser(acc.id)}
                           title="Delete Jellyfin user"
                           aria-label={`Delete ${acc.displayName}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-300"
+                          className="flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -167,12 +162,12 @@ export function UsersAdminSection({
                     value={resetPw}
                     onChange={(e) => setResetPw(e.target.value)}
                     placeholder="At least 4 characters"
-                    className="h-8 w-full min-w-0 flex-1 rounded-lg border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+                    className="h-8 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                   />
                   <button
                     type="submit"
                     disabled={resetBusy || resetPw.length < 4}
-                    className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-45"
+                    className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-45"
                   >
                     {resetBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                     Save Password
@@ -183,7 +178,7 @@ export function UsersAdminSection({
                       setResetUserId(null);
                       setResetPw('');
                     }}
-                    className="inline-flex h-8 items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    className="inline-flex h-8 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                   >
                     Cancel
                   </button>
@@ -209,7 +204,7 @@ export function UsersAdminSection({
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Username"
-            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+            className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <input
             type="password"
@@ -220,7 +215,7 @@ export function UsersAdminSection({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Password"
-            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+            className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <input
             type="text"
@@ -230,15 +225,19 @@ export function UsersAdminSection({
             data-1p-ignore="true"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Display name"
-            className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+            placeholder="Display Name"
+            className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <button
             type="submit"
             disabled={addingUser || !username.trim()}
-            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
+            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
-            {addingUser ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {addingUser ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
             Add Watcher
           </button>
         </form>

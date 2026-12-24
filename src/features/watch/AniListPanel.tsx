@@ -23,16 +23,21 @@ interface AniListPanelProps {
 }
 
 const BUTTON =
-  'rounded-lg border border-white/10 px-2.5 py-1 text-[11px] pointer-coarse:px-4 pointer-coarse:py-2.5 pointer-coarse:text-sm text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-50';
+  'rounded-lg border border-white/10 px-2.5 py-1 text-[11px] pointer-coarse:justify-center pointer-coarse:px-2 pointer-coarse:py-2.5 pointer-coarse:text-sm text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-50';
 const PRIMARY =
-  'bg-accent text-accent-fg inline-flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-1 text-[11px] pointer-coarse:px-4 pointer-coarse:py-2.5 pointer-coarse:text-sm font-semibold disabled:opacity-50';
+  'bg-accent text-accent-fg inline-flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-1 text-[11px] pointer-coarse:justify-center pointer-coarse:px-2 pointer-coarse:py-2.5 pointer-coarse:text-sm font-semibold disabled:opacity-50';
 
 function Cover({ media, size }: { media?: AniListMedia; size: 'sm' | 'md' }) {
   const box =
     size === 'md'
       ? 'h-14 w-10 pointer-coarse:h-24 pointer-coarse:w-17'
       : 'h-10 w-7 pointer-coarse:h-16 pointer-coarse:w-11';
-  return <MediaImage src={media?.cover} className={`${box} shrink-0 rounded-md`} />;
+  return (
+    <MediaImage
+      src={media?.cover}
+      className={`${box} shrink-0 rounded-md border border-white/10`}
+    />
+  );
 }
 
 /** A thin tab at the top edge of the player that grows into the AniList panel on hover.
@@ -77,7 +82,7 @@ export function AniListPanel({
     <div className="flex items-center justify-between gap-2">
       <span className="text-zinc-300">Not synced for this title</span>
       <button type="button" onClick={sync.forget} className={BUTTON}>
-        Sync again
+        Sync Again
       </button>
     </div>
   ) : match ? (
@@ -114,7 +119,7 @@ export function AniListPanel({
           : `${aniListPlanLabel(match, isMovie)}${match.plan && autoSync ? ` at ${thresholdPct}%` : ''}`}
       </p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-coarse:mt-4 pointer-coarse:gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-coarse:mt-4 pointer-coarse:grid pointer-coarse:auto-cols-fr pointer-coarse:grid-flow-col pointer-coarse:gap-2">
         {match.state === 'unsure' && match.media && (
           <button
             type="button"
@@ -137,7 +142,9 @@ export function AniListPanel({
             ) : (
               <Check className="h-3 w-3" strokeWidth={2.5} />
             )}
-            Update AniList
+            <span>
+              Update<span className="pointer-coarse:hidden"> AniList</span>
+            </span>
           </button>
         )}
         <button type="button" onClick={() => setSearching(true)} className={BUTTON}>
@@ -147,9 +154,9 @@ export function AniListPanel({
           type="button"
           disabled={busy}
           onClick={() => sync.choose(null)}
-          className="rounded-lg border border-transparent px-2 py-1 text-[11px] pointer-coarse:px-4 pointer-coarse:py-2.5 pointer-coarse:text-sm text-zinc-500 transition-colors hover:bg-white/10 hover:text-zinc-200"
+          className="rounded-lg border border-transparent pointer-coarse:border-white/10 px-2 py-1 text-[11px] pointer-coarse:justify-center pointer-coarse:px-2 pointer-coarse:py-2.5 pointer-coarse:text-sm text-zinc-500 transition-colors hover:bg-white/10 hover:text-zinc-200"
         >
-          Don't sync
+          Don't Sync
         </button>
       </div>
     </>
@@ -182,7 +189,7 @@ export function AniListPanel({
             setSearching(false);
           }}
         >
-          <div className="p-2 text-sm">{body}</div>
+          <div className="px-3 py-2 text-sm">{body}</div>
         </PlayerSheet>
       </>
     );

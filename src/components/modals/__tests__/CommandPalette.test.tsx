@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MediaItem } from '../../../types';
 import { createItem } from '../../../utils/__tests__/fixtures';
 
 const hookState = vi.hoisted(() => ({
@@ -78,13 +79,26 @@ vi.mock('../../../hooks/usePresence', () => ({
   usePresence: (open: boolean) => ({ mounted: open, closing: false }),
 }));
 
+vi.mock('../../../hooks/useDiscoverSearch', () => ({
+  useDiscoverSearch: () => discover,
+}));
+
 vi.mock('../ModalShell', () => ({
   ModalShell: ({ children }: { children: ReactNode }) => children,
 }));
 
+const discover = vi.hoisted(() => ({
+  items: [] as MediaItem[],
+  loading: false,
+  failed: false,
+}));
+
 import { CommandPalette } from '../CommandPalette';
 
-function findElements(node: unknown, predicate: (el: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>>[] {
+function findElements(
+  node: unknown,
+  predicate: (el: ReactElement<Record<string, unknown>>) => boolean
+): ReactElement<Record<string, unknown>>[] {
   const out: ReactElement<Record<string, unknown>>[] = [];
   const visit = (cur: unknown) => {
     if (!cur || typeof cur !== 'object') return;
@@ -114,8 +128,20 @@ afterEach(() => {
 
 describe('CommandPalette keyboard navigation and secondary studios', () => {
   const items = [
-    createItem({ id: '1', tmdbId: 1, title: 'Alpha', studio: 'Studio A', studios: ['Secondary One'] }),
-    createItem({ id: '2', tmdbId: 2, title: 'Beta', studio: 'Studio B', studios: ['Kyoto Animation'] }),
+    createItem({
+      id: '1',
+      tmdbId: 1,
+      title: 'Alpha',
+      studio: 'Studio A',
+      studios: ['Secondary One'],
+    }),
+    createItem({
+      id: '2',
+      tmdbId: 2,
+      title: 'Beta',
+      studio: 'Studio B',
+      studios: ['Kyoto Animation'],
+    }),
     createItem({ id: '3', tmdbId: 3, title: 'Gamma', studio: 'Studio C' }),
   ];
 
@@ -231,5 +257,27 @@ describe('CommandPalette keyboard navigation and secondary studios', () => {
     expect(findElements(tree, (el) => el.props?.role === 'option')[0].props['aria-selected']).toBe(
       true
     );
+  });
+
+  it('lists Discover titles after the library, without repeating a title that is in both', () => {
+    const onOpenItem = vi.fn();
+    const found = createItem({
+      id: 'tmdb-9',
+      tmdbId: 9,
+      title: 'Alphabet',
+      libraryStatus: 'discover',
+    });
+    discover.items = [createItem({ id: 'tmdb-1', tmdbId: 1, title: 'Alpha' }), found];
+    const props = { open: true, canViewAdmin: true, items, onClose: vi.fn(), onOpenItem };
+
+    const [input] = findElements(renderPalette(props), (el) => el.type === 'input');
+    (input.props.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: 'alpha' },
+    });
+    const options = findElements(renderPalette(props), (el) => el.props?.role === 'option');
+    expect(options).toHaveLength(2);
+    (options[1].props.onClick as () => void)();
+    expect(onOpenItem).toHaveBeenCalledWith(found);
+    discover.items = [];
   });
 });

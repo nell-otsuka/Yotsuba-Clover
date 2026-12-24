@@ -40,7 +40,7 @@ describe('AniListSection and threshold integration', () => {
       />
     );
 
-    expect(html).toContain('Auto-update AniList episode progress');
+    expect(html).toContain('Update Progress Automatically');
     expect(html).not.toContain('Mark watched threshold');
     expect(html).not.toContain('75% watched');
     expect(html).not.toContain('85% watched');

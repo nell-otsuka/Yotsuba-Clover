@@ -246,7 +246,7 @@ export function WatchView({
   } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
   const touch = useTouchDevice();
-  const [videoLoading, setVideoLoading] = useState(false);
+  const [spinnerShown, setSpinnerShown] = useState(false);
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
@@ -767,7 +767,8 @@ export function WatchView({
       window.clearTimeout(hideControlsTimerRef.current);
     }
     hideControlsTimerRef.current = window.setTimeout(() => {
-      setMouseActive(false);
+      // A paused video keeps its Play button on screen
+      if (isPlayingRef.current) setMouseActive(false);
     }, 2500);
   }, []);
 
@@ -1082,7 +1083,6 @@ export function WatchView({
     return playbackInfo.audioTracks.map((t) => ({
       id: String(t.index),
       label: t.label,
-      shortLabel: (t.language || 'AUD').slice(0, 2).toUpperCase(),
     }));
   }, [playbackInfo]);
 
@@ -1344,10 +1344,8 @@ export function WatchView({
                     setBufferedPct(pct);
                   }}
                   onPlayingStateChange={player.setIsPlaying}
-                  onLoadingChange={(loading) => {
-                    setVideoLoading(loading);
-                    sync.reportLoading(loading);
-                  }}
+                  onLoadingChange={sync.reportLoading}
+                  onSpinnerChange={setSpinnerShown}
                   onEnded={(eventItemId) => {
                     if (
                       !shouldAcceptMediaEvent(
@@ -1385,7 +1383,7 @@ export function WatchView({
                     ? {
                         title: item.title,
                         subtitle: currentEpisode?.title,
-                        loading: loadingStream || videoLoading,
+                        loading: spinnerShown,
                         failed: Boolean(streamError) && !loadingStream,
                         scrubbing: isScrubbing,
                         onPreviousEpisode: prevEpObj
@@ -1533,9 +1531,9 @@ export function WatchView({
                       onClick={() => setFsChatOpen(false)}
                       title="Close chat"
                       aria-label="Close chat"
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
                     >
-                      <X className="h-4 w-4" />
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   }
                 />

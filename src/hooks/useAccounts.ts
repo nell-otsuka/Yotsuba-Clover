@@ -190,7 +190,7 @@ export function useAccounts(notify: NotifyFn) {
         const base =
           lastConfirmedUserRef.current && lastConfirmedUserRef.current.id === userId
             ? lastConfirmedUserRef.current
-            : currentUserRef.current ?? user;
+            : (currentUserRef.current ?? user);
         const confirmed = mergeConfirmedProfileFields(base, user, patch);
         lastConfirmedUserRef.current = confirmed;
         applyAccountSnapshot(
@@ -209,7 +209,7 @@ export function useAccounts(notify: NotifyFn) {
           );
         }
         notify(
-          'Failed to save preference',
+          'Could Not Save Preference',
           err instanceof Error ? err.message : 'Server error',
           'warning'
         );
@@ -286,7 +286,7 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
-        'Failed to remove avatar',
+        'Could Not Remove Avatar',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
@@ -309,7 +309,7 @@ export function useAccounts(notify: NotifyFn) {
       return true;
     } catch (err) {
       notify(
-        'Could not create account',
+        'Could Not Create Account',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
@@ -327,7 +327,7 @@ export function useAccounts(notify: NotifyFn) {
       return true;
     } catch (err) {
       notify(
-        'Could not update password',
+        'Could Not Update Password',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
@@ -347,7 +347,7 @@ export function useAccounts(notify: NotifyFn) {
       return true;
     } catch (err) {
       notify(
-        'Could not reset password',
+        'Could Not Reset Password',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
@@ -362,7 +362,7 @@ export function useAccounts(notify: NotifyFn) {
       notify('Role Updated', `${user.displayName} is now ${formatRoleLabel(user.role)}`, 'success');
     } catch (err) {
       notify(
-        'Could not change role',
+        'Could Not Change Role',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
@@ -379,7 +379,7 @@ export function useAccounts(notify: NotifyFn) {
       }
     } catch (err) {
       notify(
-        'Could not delete user',
+        'Could Not Delete User',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );

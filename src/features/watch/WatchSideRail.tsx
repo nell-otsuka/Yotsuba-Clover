@@ -56,23 +56,19 @@ export function WatchSideRail({
   return (
     <aside className="glass-panel relative z-10 flex h-[420px] max-h-[65dvh] flex-col overflow-hidden rounded-2xl lg:h-[540px] lg:max-h-none xl:h-[620px]">
       {hasEpisodes && hasSyncplay ? (
-        <div className="flex items-center gap-1 border-b border-white/[0.08] p-2">
+        <div className="m-2 flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
           <button
             onClick={() => onSelectTab('episodes')}
-            className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-colors ${
-              tab === 'episodes'
-                ? 'bg-accent text-accent-fg'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'episodes' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
             Episodes ({item.episodes?.length})
           </button>
           <button
             onClick={() => onSelectTab('syncplay')}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-              tab === 'syncplay'
-                ? 'bg-accent text-accent-fg'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'syncplay' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
             <Users className="h-3.5 w-3.5" />

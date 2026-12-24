@@ -79,7 +79,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
         onPick={noop}
       />
     );
-    expect(html).toContain('Best choice');
+    expect(html).toContain('Best Choice');
     expect(html).toContain('aria-label="Replace [Group] Sample Movie (1080p)"');
     expect(html).toContain('>Replace<');
   });

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { HeroCarousel } from '../HeroCarousel';
-import { isKeyboardFocusTarget, nextSlideTransition } from '../heroCarouselState';
+import { isKeyboardFocusTarget, placeSlides, settleSwipe } from '../heroCarouselState';
 import { createItem } from '../../../utils/__tests__/fixtures';
 
 const noop = () => {};
@@ -13,8 +13,7 @@ function renderHero(itemPatch: Parameters<typeof createItem>[0], isAdmin = true)
       activeIndex={0}
       bannerRotationSec={0}
       isAdmin={isAdmin}
-      onPrev={noop}
-      onNext={noop}
+      onSelect={noop}
       onWatch={noop}
       onOpen={noop}
       onOpenReleases={noop}
@@ -51,79 +50,32 @@ describe('HeroCarousel upcoming title actions', () => {
 });
 
 describe('heroCarouselState', () => {
-  it('preserves seq and clears previous when slide list updates but active slide ID stays the same', () => {
-    const initial = {
-      slideKey: 'a,b',
-      activeId: 'b',
-      current: 1,
-      previous: 0,
-      dir: 1 as const,
-      seq: 2,
-    };
-    const next = nextSlideTransition(initial, {
-      slideKey: 'b,c,d',
-      safeIndex: 0,
-      activeId: 'b',
-      dir: 1,
-    });
-    expect(next).toEqual({
-      slideKey: 'b,c,d',
-      activeId: 'b',
-      current: 0,
-      previous: null,
-      dir: 1,
-      seq: 2,
-    });
+  it('changes the slide after a long drag or a flick, and goes back otherwise', () => {
+    expect(settleSwipe(-150, 0, 390)).toBe(1);
+    expect(settleSwipe(150, 0, 390)).toBe(-1);
+    expect(settleSwipe(-60, 0, 390)).toBe(0);
+    expect(settleSwipe(-60, -0.8, 390)).toBe(1);
+    // Pulled far, then flicked back before lifting
+    expect(settleSwipe(-200, 0.8, 390)).toBe(0);
+    expect(settleSwipe(0, 0, 390)).toBe(0);
   });
 
-  it('increments seq without animating sideways when active slide ID changes due to list replacement', () => {
-    const initial = {
-      slideKey: 'a,b',
-      activeId: 'a',
-      current: 0,
-      previous: null,
-      dir: 1 as const,
-      seq: 1,
-    };
-    const next = nextSlideTransition(initial, {
-      slideKey: 'x,y',
-      safeIndex: 0,
-      activeId: 'x',
-      dir: -1,
-    });
-    expect(next).toEqual({
-      slideKey: 'x,y',
-      activeId: 'x',
-      current: 0,
-      previous: null,
-      dir: 1,
-      seq: 2,
-    });
-  });
-
-  it('transitions with direction and previous index when navigating within the same slide list', () => {
-    const initial = {
-      slideKey: 'a,b,c',
-      activeId: 'a',
-      current: 0,
-      previous: null,
-      dir: 1 as const,
-      seq: 0,
-    };
-    const next = nextSlideTransition(initial, {
-      slideKey: 'a,b,c',
-      safeIndex: 2,
-      activeId: 'c',
-      dir: -1,
-    });
-    expect(next).toEqual({
-      slideKey: 'a,b,c',
-      activeId: 'c',
-      current: 2,
-      previous: 0,
-      dir: -1,
-      seq: 1,
-    });
+  it('keeps a slide ready on each side, and the chosen one on the side it comes from', () => {
+    expect(placeSlides(0, 6, null)).toEqual([
+      { index: 0, side: 0 },
+      { index: 1, side: 1 },
+      { index: 5, side: -1 },
+    ]);
+    expect(placeSlides(0, 6, { target: 4, dir: 1 })).toEqual([
+      { index: 0, side: 0 },
+      { index: 4, side: 1 },
+      { index: 5, side: -1 },
+    ]);
+    expect(placeSlides(0, 2, { target: 1, dir: -1 })).toEqual([
+      { index: 0, side: 0 },
+      { index: 1, side: -1 },
+    ]);
+    expect(placeSlides(0, 1, null)).toEqual([{ index: 0, side: 0 }]);
   });
 
   it('returns false for non-Element targets in isKeyboardFocusTarget', () => {

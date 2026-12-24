@@ -35,7 +35,7 @@ export function useExternalPlayers(
     try {
       setPlayers(await chooseExternalPlayer());
     } catch (err) {
-      notify('Could not set MPV', errorText(err), 'warning');
+      notify('Could Not Set MPV', errorText(err), 'warning');
     }
   }, [notify]);
 
@@ -72,8 +72,8 @@ export function useExternalPlayers(
       startSecOverride !== undefined
         ? Math.max(0, Math.floor(startSecOverride))
         : isResumePoint
-        ? Math.floor((item.resumeMinutes || 0) * 60)
-        : 0;
+          ? Math.floor((item.resumeMinutes || 0) * 60)
+          : 0;
 
     try {
       const info = await playbackApi.getInfo(playableId).catch(() => null);
@@ -93,7 +93,7 @@ export function useExternalPlayers(
       });
       notify('Opened in MPV', title, 'success');
     } catch (err) {
-      notify('Could not open MPV', errorText(err), 'warning');
+      notify('Could Not Open MPV', errorText(err), 'warning');
     }
   };
 

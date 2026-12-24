@@ -28,7 +28,7 @@ export function GeneralSettingsSection({
 
       <div className="flex flex-col gap-2.5">
         <div>
-          <div className="text-xs font-medium text-zinc-200">Banner rotation</div>
+          <div className="text-xs font-medium text-zinc-200">Banner Rotation</div>
           <div className="mt-0.5 text-[11px] text-zinc-500">
             Time between featured titles on collection pages.
           </div>

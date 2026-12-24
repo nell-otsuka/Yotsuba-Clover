@@ -210,16 +210,14 @@ export function TouchPlayerLayout({
             aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
             aria-disabled={!isPlaying && Boolean(playLock)}
             onClick={onTogglePlay}
-            className={`${ROUND} h-16 w-16 border border-white/15 bg-black/50 ${
-              loading ? 'invisible' : ''
-            }`}
+            className={`${ROUND} h-16 w-16 ${loading ? 'invisible' : ''}`}
           >
             {isPlaying ? (
-              <Pause className="h-8 w-8 fill-current" />
+              <Pause className="h-11 w-11 fill-current" />
             ) : playLock ? (
-              <Lock className="h-7 w-7 text-zinc-300" />
+              <Lock className="h-9 w-9 text-zinc-300" />
             ) : (
-              <Play className="ml-1 h-8 w-8 fill-current" />
+              <Play className="ml-1 h-11 w-11 fill-current" />
             )}
           </button>
           <button

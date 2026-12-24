@@ -26,8 +26,7 @@ export function WatchEpisodeSidebar({
   onSelectEpisode,
   onOpenReleases,
 }: WatchEpisodeSidebarProps) {
-  const browsingGroup =
-    seasonGroups.find((g) => g.seasonNum === browsingSeason) || seasonGroups[0];
+  const browsingGroup = seasonGroups.find((g) => g.seasonNum === browsingSeason) || seasonGroups[0];
 
   if (!browsingGroup) return null;
 
@@ -38,16 +37,11 @@ export function WatchEpisodeSidebar({
       item={item}
       seasonGroups={seasonGroups}
       activeSeason={browsingGroup.seasonNum}
-      density="compact"
+      layout="rows"
       playingSeason={playingSeason}
       playingEpisode={playingEpisode}
-      showResumeBadge={false}
-      showSeasonCounts={false}
-      showSingleSeasonHeading={false}
       onSelectSeason={onSelectBrowsingSeason}
-      isEpisodeInteractive={(ep, epDownloading) =>
-        ep.downloaded || (isAdmin && !epDownloading)
-      }
+      isEpisodeInteractive={(ep, epDownloading) => ep.downloaded || (isAdmin && !epDownloading)}
       onSelectEpisode={(ep, seasonNum) => {
         if (ep.downloaded) {
           onSelectEpisode(ep.number, seasonNum);

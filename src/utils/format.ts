@@ -61,7 +61,10 @@ export function formatReleaseDate(releaseDate?: string, fallbackYear?: string): 
  * Episodes air at a moment, so they use the viewer's time zone. Movies only have a release day,
  * which is stored as midnight UTC and must not move to the day before.
  */
-export function formatAirDate(event: { source: string; airDate: string }, timeZone?: string): string {
+export function formatAirDate(
+  event: { source: string; airDate: string },
+  timeZone?: string
+): string {
   const date = new Date(event.airDate);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('en-US', {
@@ -88,7 +91,8 @@ export function getAirDay(event: { source: string; airDate: string }, now = new 
     weekday: part({ weekday: 'short' }),
     date: part({ day: 'numeric' }),
     month: part({ month: 'short' }),
-    isToday: part({ dateStyle: 'short' }) === now.toLocaleDateString('en-US', { dateStyle: 'short' }),
+    isToday:
+      part({ dateStyle: 'short' }) === now.toLocaleDateString('en-US', { dateStyle: 'short' }),
   };
 }
 
@@ -112,7 +116,7 @@ export function formatReadableType(format: MediaItem['format']): string {
     case 'anime-series':
       return 'Anime Series';
     case 'movie':
-      return 'Feature Film';
+      return 'Movie';
     default:
       return 'TV Series';
   }
