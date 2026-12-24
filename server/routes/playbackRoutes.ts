@@ -5,10 +5,10 @@ import { Request, RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinMediaSegmentDto, pickSkipSegments } from '../services/chapterSegments.js';
 import {
-  DEFAULT_WATCH_THRESHOLDS,
   JellyfinClient,
   JellyfinItemDto,
   JellyfinMediaSourceDto,
+  resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
@@ -671,20 +671,7 @@ export function createPlaybackRoutes({
         res.json({ ok: true });
         return;
       }
-      let thresholdToken = session.jellyfinToken;
-      if (keyLoader) {
-        let jfKey = keyLoader.getKeys().jellyfin;
-        if (!jfKey && typeof keyLoader.ensureKeys === 'function') {
-          jfKey = (await keyLoader.ensureKeys().catch(() => undefined))?.jellyfin || '';
-        }
-        if (jfKey) thresholdToken = jfKey;
-      }
-      const thresholds =
-        typeof jellyfin.getPlaybackThresholds === 'function'
-          ? await jellyfin
-              .getPlaybackThresholds(thresholdToken)
-              .catch(() => DEFAULT_WATCH_THRESHOLDS)
-          : DEFAULT_WATCH_THRESHOLDS;
+      const thresholds = await resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken);
       // Jellyfin has stored a stop by the time it answers, so this reads the saved state
       const saved = await readSavedWatchState(
         jellyfin,

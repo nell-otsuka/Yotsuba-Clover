@@ -6,11 +6,11 @@ import net from 'node:net';
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import {
-  DEFAULT_WATCH_THRESHOLDS,
   JellyfinClient,
   JellyfinError,
   JellyfinItemDto,
   JellyfinViewDto,
+  resolveWatchThresholds,
   WatchThresholds,
 } from '../services/jellyfinClient.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
@@ -528,14 +528,6 @@ export function createLibraryRoutes({
   const syncingArtwork = new Set<string>();
   const inFlightAddedDates = new Set<string>();
 
-  const loadWatchThresholds = async (): Promise<WatchThresholds> => {
-    const apiKey = keyLoader?.getKeys().jellyfin || '';
-    if (!apiKey || typeof jellyfin.getPlaybackThresholds !== 'function') {
-      return DEFAULT_WATCH_THRESHOLDS;
-    }
-    return jellyfin.getPlaybackThresholds(apiKey).catch(() => DEFAULT_WATCH_THRESHOLDS);
-  };
-
   const sendJellyfinError = (
     req: AuthenticatedRequest,
     res: Response,
@@ -690,7 +682,7 @@ export function createLibraryRoutes({
       const [views, resumeItems, watchThresholds] = await Promise.all([
         jellyfin.getUserViews(session.userId, session.jellyfinToken),
         jellyfin.getResumeItems(session.userId, session.jellyfinToken),
-        loadWatchThresholds(),
+        resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
 
       const resumeBySeries = latestEpisodeBySeries(resumeItems, watchThresholds);
@@ -845,7 +837,7 @@ export function createLibraryRoutes({
     try {
       const [jfItem, watchThresholds] = await Promise.all([
         jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId),
-        loadWatchThresholds(),
+        resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
       if (jfItem.Type !== 'Series') {
         res.json({
