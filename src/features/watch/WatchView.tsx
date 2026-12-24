@@ -27,7 +27,7 @@ import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } fro
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
-import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason } from '../../utils/seasons';
+import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason, SeasonGroup } from '../../utils/seasons';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
@@ -141,6 +141,31 @@ export function resolveInitialSeason(opts: {
   return opts.initialSeason ?? opts.resumeSeason ?? opts.firstDownloadedSeason ?? 1;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefined {
+  return (
+    seasonGroups.find((g) => g.seasonNum > 0 && g.downloadedCount > 0)?.seasonNum ??
+    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ??
+    seasonGroups.find((g) => g.seasonNum > 0)?.seasonNum ??
+    seasonGroups[0]?.seasonNum
+  );
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function resolveInitialEpisode(
+  seasonGroups: SeasonGroup[],
+  season: number,
+  opts: { initialEpisode?: number; resumeEpisode?: number }
+): number {
+  if (opts.initialEpisode !== undefined) return opts.initialEpisode;
+  if (opts.resumeEpisode !== undefined) return opts.resumeEpisode;
+  const group = seasonGroups.find((g) => g.seasonNum === season);
+  const picked =
+    group?.episodes.find((e) => e.downloaded)?.number ?? group?.episodes[0]?.number;
+  if (picked !== undefined) return picked;
+  return seasonGroups.length > 0 ? 1 : 0;
+}
+
 export function WatchView({
   item,
   currentUser,
@@ -169,8 +194,7 @@ export function WatchView({
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
   const hasRightRail = hasEpisodes || hasSyncplayRail;
 
-  const firstDownloadedSeason =
-    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ?? seasonGroups[0]?.seasonNum;
+  const firstDownloadedSeason = pickDefaultSeason(seasonGroups);
 
   const [playingSeason, setPlayingSeason] = useState(() =>
     resolveInitialSeason({
@@ -180,8 +204,11 @@ export function WatchView({
     })
   );
   const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
-  const [epNum, setEpNum] = useState(
-    () => initialEpisode ?? item.resumeEpisode ?? (hasEpisodes ? 1 : 0)
+  const [epNum, setEpNum] = useState(() =>
+    resolveInitialEpisode(seasonGroups, playingSeason, {
+      initialEpisode,
+      resumeEpisode: item.resumeEpisode,
+    })
   );
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
@@ -256,12 +283,14 @@ export function WatchView({
     resumeEpisode: item.resumeEpisode,
     firstDownloadedSeason,
     hasEpisodes,
+    seasonGroups,
   });
   resumeDefaultsRef.current = {
     resumeSeason: item.resumeSeason,
     resumeEpisode: item.resumeEpisode,
     firstDownloadedSeason,
     hasEpisodes,
+    seasonGroups,
   };
   const lastNavKeyRef = useRef(`${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`);
   const lastItemIdRef = useRef(item.id);
@@ -281,8 +310,10 @@ export function WatchView({
       resumeSeason: defaults.resumeSeason,
       firstDownloadedSeason: defaults.firstDownloadedSeason,
     });
-    const nextEp =
-      initialEpisode ?? defaults.resumeEpisode ?? (defaults.hasEpisodes ? 1 : 0);
+    const nextEp = resolveInitialEpisode(defaults.seasonGroups, nextSeason, {
+      initialEpisode,
+      resumeEpisode: defaults.resumeEpisode,
+    });
     setPlayingSeason(nextSeason);
     setBrowsingSeason(nextSeason);
     setEpNum(nextEp);
@@ -290,6 +321,24 @@ export function WatchView({
       setRailTab(defaults.hasEpisodes ? 'episodes' : 'syncplay');
     }
   }, [item.id, initialSeason, initialEpisode]);
+
+  // Cold-playing an unwatched series mounts with epNum=0 before loadItemDetail hydrates episodes
+  useEffect(() => {
+    if (!hasEpisodes || epNum > 0 || initialEpisode !== undefined) return;
+    const nextSeason = resolveInitialSeason({
+      initialSeason,
+      resumeSeason: item.resumeSeason,
+      firstDownloadedSeason,
+    });
+    const nextEp = resolveInitialEpisode(seasonGroups, nextSeason, {
+      resumeEpisode: item.resumeEpisode,
+    });
+    if (nextEp > 0) {
+      setPlayingSeason(nextSeason);
+      setBrowsingSeason(nextSeason);
+      setEpNum(nextEp);
+    }
+  }, [hasEpisodes, epNum, initialEpisode, initialSeason, item.resumeSeason, item.resumeEpisode, firstDownloadedSeason, seasonGroups]);
 
   useEffect(() => {
     const wasStartInMpv = prevStartInMpvRef.current;
@@ -778,9 +827,11 @@ export function WatchView({
       setEpNum(nextEp);
       onEpisodeChange?.(nextSeason, nextEp);
       player.setCurrentTime(0);
-      player.setIsPlaying(true);
+      if (!sync.connected) {
+        player.setIsPlaying(true);
+      }
     },
-    [onEpisodeChange, player]
+    [onEpisodeChange, player, sync.connected]
   );
 
   const selectEpisode = useCallback(

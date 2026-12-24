@@ -5,6 +5,7 @@ import { libraryApi } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
   DEFAULT_WATCH_THRESHOLDS,
+  EpisodeItem,
   MediaItem,
   ScheduleEvent,
   UserAccount,
@@ -30,6 +31,18 @@ interface UseLibraryOptions {
     target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
     patch: Partial<MediaItem>
   ) => void;
+}
+
+export function countDisplaySeasonsAndEpisodes(
+  episodes: EpisodeItem[] | undefined
+): { seasonsCount: number; episodesCount: number } | null {
+  if (!episodes || episodes.length === 0) return null;
+  const regular = episodes.filter((e) => (e.season ?? 1) > 0);
+  const counted = regular.length > 0 ? regular : episodes;
+  return {
+    seasonsCount: new Set(counted.map((e) => e.season ?? 1)).size,
+    episodesCount: counted.length,
+  };
 }
 
 export function mergeRefreshedItem(
@@ -324,11 +337,9 @@ export function useLibrary({
           mergedEpisodes = tmdbDetail.episodes;
         }
 
-        const seasonSet = new Set((mergedEpisodes || []).map((e) => e.season ?? 1));
+        const counts = countDisplaySeasonsAndEpisodes(mergedEpisodes);
         const seasonsCount =
-          seasonSet.size > 0
-            ? seasonSet.size
-            : tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
+          counts?.seasonsCount ?? tmdbDetail?.seasonsCount ?? jfDetail?.seasonsCount ?? item.seasonsCount;
 
         // Progress saved after this load started is newer than what it brought
         const current = itemsRef.current.find((m) => m.id === item.id) || item;
@@ -339,9 +350,7 @@ export function useLibrary({
           episodes: mergedEpisodes,
           seasonsCount,
           episodesCount:
-            mergedEpisodes && mergedEpisodes.length > 0
-              ? mergedEpisodes.length
-              : tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
+            counts?.episodesCount ?? tmdbDetail?.episodesCount ?? jfDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
           ...(keepsLocal
             ? pickWatchFields(current)
