@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readJsonFile, writeJsonFile } from '../store/jsonFile.js';
+import { readJsonFile, writeFileAtomic, writeJsonFile } from '../store/jsonFile.js';
 import { DownloadStore } from '../store/downloadStore.js';
 
 const tempDirs: string[] = [];
@@ -77,6 +77,19 @@ describe('jsonFile', () => {
     expect(fs.readdirSync(dir)).toEqual(['secret.json']);
     const fallbackCall = writeSpy.mock.calls.find(([target]) => target === file);
     expect(fallbackCall?.[2]).toMatchObject({ mode: 0o600 });
+  });
+
+  it('writes binary buffers via writeFileAtomic with retry and fallback', () => {
+    const dir = makeTempDir();
+    const file = path.join(dir, 'poster.png');
+    const bytes = Buffer.from('89504e470d0a1a0a', 'hex');
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    });
+
+    writeFileAtomic(file, bytes);
+    expect(fs.readFileSync(file).equals(bytes)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(['poster.png']);
   });
 });
 

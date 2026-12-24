@@ -51,7 +51,7 @@ describe('ServiceKeyLoader', () => {
 
   it.each([
     ['is not installed', Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' })],
-    ['does not answer', Object.assign(new Error('spawn docker ETIMEDOUT'), { code: 'ETIMEDOUT' })],
+    ['daemon is unreachable', new Error('Cannot connect to the Docker daemon at unix:///var/run/docker.sock')],
   ])('asks Docker only once when it %s', async (_name, err) => {
     fail(err);
     const loader = new ServiceKeyLoader('./no-such-folder', 'test');
@@ -61,17 +61,87 @@ describe('ServiceKeyLoader', () => {
   });
 
   it.each([
-    ['when Docker is not installed', 'ENOENT'],
-    ['when Docker does not answer', 'ETIMEDOUT'],
-  ])('retries after 10s when any key is missing %s', async (_name, code) => {
+    ['when Docker is not installed', Object.assign(new Error('ENOENT'), { code: 'ENOENT' })],
+    ['when Docker daemon is unreachable', new Error('Cannot connect to the Docker daemon')],
+  ])('retries after 10s when any key is missing %s', async (_name, err) => {
     vi.useFakeTimers();
-    fail(Object.assign(new Error(code), { code }));
+    fail(err);
     const loader = new ServiceKeyLoader('./no-such-folder', 'test');
     await loader.ensureKeys();
     expect(execFile).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(11_000);
     await loader.ensureKeys();
     expect(execFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps querying remaining containers after a per-container exec timeout or killed process', async () => {
+    vi.mocked(execFile).mockImplementation(((_cmd: string, args: string[], _opts: unknown, cb: Callback) => {
+      if (args[1] === 'test-seerr-1') {
+        cb(Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT', killed: true }));
+      } else if (args[1] === 'test-sonarr-1') {
+        cb(null, { stdout: '<Config><ApiKey>sonarr-key</ApiKey></Config>', stderr: '' });
+      } else {
+        cb(new Error('container restarting'));
+      }
+    }) as unknown as typeof execFile);
+
+    const loader = new ServiceKeyLoader('./no-such-folder', 'test');
+    const keys = await loader.ensureKeys();
+    expect(execFile).toHaveBeenCalledTimes(5);
+    expect(keys.sonarr).toBe('sonarr-key');
+    expect(keys.seerr).toBe('');
+  });
+
+  it('preserves previously cached non-empty keys when a subsequent Docker refresh returns empty', async () => {
+    vi.useFakeTimers();
+    let pass = 1;
+    vi.mocked(execFile).mockImplementation(((_cmd: string, args: string[], _opts: unknown, cb: Callback) => {
+      if (pass === 1) {
+        if (args[1] === 'test-seerr-1') {
+          cb(null, {
+            stdout: JSON.stringify({ main: { apiKey: 's1' }, jellyfin: { apiKey: 'j1' } }),
+            stderr: '',
+          });
+        } else if (args[1] === 'test-sonarr-1') {
+          cb(null, { stdout: '<Config><ApiKey>so1</ApiKey></Config>', stderr: '' });
+        } else if (args[1] === 'test-radarr-1') {
+          cb(null, { stdout: '<Config><ApiKey>ra1</ApiKey></Config>', stderr: '' });
+        } else if (args[1] === 'test-prowlarr-1') {
+          cb(null, { stdout: '<Config><ApiKey>pr1</ApiKey></Config>', stderr: '' });
+        } else {
+          cb(new Error('bazarr restarting'));
+        }
+        return;
+      }
+      if (args[1] === 'test-bazarr-1') {
+        cb(null, { stdout: 'auth:\n  apikey: ba1\n', stderr: '' });
+      } else {
+        cb(Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }));
+      }
+    }) as unknown as typeof execFile);
+
+    const loader = new ServiceKeyLoader('./no-such-folder', 'test');
+    const first = await loader.ensureKeys();
+    expect(first).toEqual({
+      seerr: 's1',
+      jellyfin: 'j1',
+      sonarr: 'so1',
+      radarr: 'ra1',
+      prowlarr: 'pr1',
+      bazarr: '',
+    });
+
+    pass = 2;
+    vi.advanceTimersByTime(11_000);
+    const second = await loader.ensureKeys();
+    expect(second).toEqual({
+      seerr: 's1',
+      jellyfin: 'j1',
+      sonarr: 'so1',
+      radarr: 'ra1',
+      prowlarr: 'pr1',
+      bazarr: 'ba1',
+    });
   });
 
   it('deduplicates concurrent ensureKeys calls', async () => {

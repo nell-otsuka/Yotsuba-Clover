@@ -1,7 +1,6 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJsonFile, writeJsonFile } from './jsonFile.js';
+import { readJsonFile, writeFileAtomic, writeJsonFile } from './jsonFile.js';
 
 export type ArtworkMediaType = 'movie' | 'tv';
 export type ArtworkSlot = 'Primary' | 'Backdrop';
@@ -47,8 +46,9 @@ export class ArtworkStore {
   private entries = new Map<string, CustomArtworkEntry>();
 
   constructor(dataDir: string) {
-    this.indexPath = path.join(dataDir, 'artwork.json');
-    this.filesDir = path.join(dataDir, 'artwork');
+    const resolvedDir = path.resolve(dataDir);
+    this.indexPath = path.join(resolvedDir, 'artwork.json');
+    this.filesDir = path.join(resolvedDir, 'artwork');
     this.load();
   }
 
@@ -108,26 +108,12 @@ export class ArtworkStore {
       throw new Error('Image exceeds maximum allowed size');
     }
 
-    fs.mkdirSync(this.filesDir, { recursive: true });
     const ext = EXT_BY_CONTENT_TYPE[contentType];
     const slotKey = slot === 'Backdrop' ? 'backdrop' : 'primary';
     const filename = `${mediaType}-${tmdbId}-${slotKey}.${ext}`;
     const fullPath = path.join(this.filesDir, filename);
 
-    const tempPath = path.join(
-      this.filesDir,
-      `${filename}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`
-    );
-    fs.writeFileSync(tempPath, buffer, { flush: true });
-    try {
-      fs.renameSync(tempPath, fullPath);
-    } finally {
-      try {
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-      } catch {
-        // Ignore cleanup errors for temporary file
-      }
-    }
+    writeFileAtomic(fullPath, buffer);
 
     const k = keyOf(mediaType, tmdbId);
     const existing = this.entries.get(k) ?? { tmdbId, mediaType };

@@ -42,7 +42,10 @@ export class ArrClient {
   ) {}
 
   async getCalendar(days = 21): Promise<LiveScheduleEventDto[]> {
-    const keys = this.keyLoader.getKeys();
+    let keys = this.keyLoader.getKeys();
+    if ((!keys.sonarr || !keys.radarr) && typeof this.keyLoader.ensureKeys === 'function') {
+      keys = await this.keyLoader.ensureKeys();
+    }
     const start = new Date().toISOString().slice(0, 10);
     const end = new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -158,11 +161,25 @@ export class ArrClient {
       });
     }
 
+    events.sort((a, b) => {
+      const ta = Date.parse(a.airDate);
+      const tb = Date.parse(b.airDate);
+      const aValid = Number.isFinite(ta);
+      const bValid = Number.isFinite(tb);
+      if (aValid && bValid) return ta - tb;
+      if (aValid) return -1;
+      if (bValid) return 1;
+      return a.airDate.localeCompare(b.airDate);
+    });
+
     return events;
   }
 
   async syncProwlarrIndexers(): Promise<void> {
-    const { prowlarr } = this.keyLoader.getKeys();
+    let { prowlarr } = this.keyLoader.getKeys();
+    if (!prowlarr && typeof this.keyLoader.ensureKeys === 'function') {
+      ({ prowlarr } = await this.keyLoader.ensureKeys());
+    }
     if (!prowlarr) throw new Error('Prowlarr API key unavailable');
     await arrRequest(`${this.urls.prowlarr}/api/v1/command`, prowlarr, {
       method: 'POST',

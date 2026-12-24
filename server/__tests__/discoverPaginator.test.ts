@@ -73,4 +73,38 @@ describe('DiscoverPaginator', () => {
     expect(res.page).toBe(10);
     expect(res.totalPages).toBeGreaterThan(10);
   });
+
+  it('does not shrink upstreamTotalPages or mark exhausted on partial upstream pages', async () => {
+    const paginator = new DiscoverPaginator<FakeItem>(20);
+    const fetchUpstream = vi.fn(async (page: number) => {
+      if (page === 1) {
+        return { items: makeItems(1, 20), totalPages: 5, rawCount: 20 };
+      }
+      if (page === 2) {
+        return { items: makeItems(2, 20), totalPages: 2, rawCount: 20, partial: true };
+      }
+      return { items: makeItems(page, 20), totalPages: 5, rawCount: 20 };
+    });
+
+    const p1 = await paginator.getPage('anime:partial', 1, fetchUpstream);
+    expect(p1.totalPages).toBe(5);
+
+    const p2 = await paginator.getPage('anime:partial', 2, fetchUpstream);
+    expect(p2.page).toBe(2);
+    expect(p2.totalPages).toBe(5);
+    expect(fetchUpstream).toHaveBeenCalledWith(3);
+
+    const emptyPartialPaginator = new DiscoverPaginator<FakeItem>(20);
+    const fetchWithEmptyPartial = vi.fn(async (page: number) => {
+      if (page === 2) {
+        return { items: [], totalPages: 1, rawCount: 0, partial: true };
+      }
+      return { items: makeItems(page, 20), totalPages: 4, rawCount: 20 };
+    });
+
+    const ep1 = await emptyPartialPaginator.getPage('anime:empty-partial', 1, fetchWithEmptyPartial);
+    expect(ep1.items).toHaveLength(20);
+    expect(ep1.totalPages).toBeGreaterThan(1);
+    expect(fetchWithEmptyPartial).toHaveBeenCalledWith(3);
+  });
 });
