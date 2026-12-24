@@ -14,6 +14,8 @@ export interface EpisodeItem {
   jellyfinEpisodeId?: string;
   season?: number;
   number: number;
+  /** The file does not say which episode it is. */
+  unnumbered?: boolean;
   title: string;
   overview: string;
   durationMin: number;

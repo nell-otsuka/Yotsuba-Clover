@@ -117,6 +117,8 @@ export function useAniListSync({
   const matchMediaId = match?.media?.id ?? null;
   const currentMediaIdRef = useRef<number | null>(matchMediaId);
   currentMediaIdRef.current = matchMediaId;
+  const partKeyRef = useRef<string | undefined>(undefined);
+  partKeyRef.current = match?.partKey;
   const currentSyncKey = buildAniListSyncKey(key, episode, matchMediaId);
 
   const handleDisconnect = useCallback((err: unknown): boolean => {
@@ -245,6 +247,7 @@ export function useAniListSync({
 
   const choose = useCallback(
     async (mediaId: number | null) => {
+      const partKey = partKeyRef.current;
       generationRef.current++;
       requestRef.current++;
       coordinatorRef.current.reset();
@@ -252,7 +255,7 @@ export function useAniListSync({
       setMatchEntry(null);
       setBusy(true);
       try {
-        await anilistApi.setMatch(queryRef.current, mediaId);
+        await anilistApi.setMatch(queryRef.current, mediaId, partKey);
         await reload();
       } catch (err) {
         if (!handleDisconnect(err)) {
@@ -270,13 +273,15 @@ export function useAniListSync({
   );
 
   const forget = useCallback(() => {
+    const { key: firstKey, legacyKey } = queryRef.current;
+    const partKey = partKeyRef.current ?? firstKey;
     generationRef.current++;
     requestRef.current++;
     coordinatorRef.current.reset();
     setSyncedKey(null);
     setMatchEntry(null);
     void anilistApi
-      .removeMatch(queryRef.current.key, queryRef.current.legacyKey)
+      .removeMatch(partKey, partKey === firstKey ? legacyKey : undefined)
       .then(reload)
       .catch((err) => {
         handleDisconnect(err);
