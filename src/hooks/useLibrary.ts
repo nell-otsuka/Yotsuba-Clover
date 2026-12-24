@@ -15,6 +15,7 @@ import {
   applySavedWatchState,
   applyWatchProgress,
   keepEpisodeProgress,
+  NO_RESUME_POINT,
   pickWatchFields,
   WatchProgressUpdate,
 } from '../utils/watchProgress';
@@ -62,9 +63,7 @@ export function buildDeletedTitlePatch(
     poster: response.poster || item.poster,
     backdrop: response.backdrop || item.backdrop,
     jellyfinId: undefined,
-    resumeMinutes: undefined,
-    resumeSeason: undefined,
-    resumeEpisode: undefined,
+    ...NO_RESUME_POINT,
     lastPlayedAt: undefined,
     installedEpisodes: undefined,
     libraryStatus: 'saved',
@@ -380,13 +379,12 @@ export function useLibrary({
     void downloadsApi
       .deleteFiles(item, seasonNum)
       .then(() => {
-        if (item.episodes) {
-          patchItem(item, {
-            episodes: item.episodes.map((ep) =>
-              (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
-            ),
-          });
-        }
+        patchItem(item, {
+          episodes: item.episodes?.map((ep) =>
+            (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
+          ),
+          ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
+        });
         notify(`Season ${seasonNum} Deleted`, item.title, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => void refreshLibrary(), 2500);

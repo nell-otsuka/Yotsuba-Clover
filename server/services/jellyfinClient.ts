@@ -152,6 +152,9 @@ export interface JellyfinItemDto {
   >;
   ParentIndexNumber?: number;
   IndexNumber?: number;
+  /** Last episode in a file that holds several. */
+  IndexNumberEnd?: number;
+  LocationType?: string;
   SeriesId?: string;
   SeriesName?: string;
   ImageTags?: Record<string, string>;
@@ -497,7 +500,6 @@ export class JellyfinClient {
       Recursive: 'true',
       Fields: 'MediaSources',
       EnableImages: 'false',
-      EnableUserData: 'false',
     });
     const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
@@ -531,22 +533,6 @@ export class JellyfinClient {
       { headers: { Authorization: this.authHeader(token) } }
     );
     if (!res.ok) throw new JellyfinError(`Failed to load episodes (${res.status})`, res.status);
-    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
-    return data.Items || [];
-  }
-
-  async getResumeItems(userId: string, token: string): Promise<JellyfinItemDto[]> {
-    // Every started movie and episode, not only the first few, so no title is left out
-    const params = new URLSearchParams({
-      Limit: '500',
-      MediaTypes: 'Video',
-      Fields: 'Overview,MediaSources',
-    });
-    const res = await this.request(
-      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/Resume?${params.toString()}`,
-      { headers: { Authorization: this.authHeader(token) } }
-    );
-    if (!res.ok) throw new JellyfinError(`Failed to load resume items (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }

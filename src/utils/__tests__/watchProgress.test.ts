@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MediaItem } from '../../types';
-import { applySavedWatchState, applyWatchProgress, keepEpisodeProgress } from '../watchProgress';
+import {
+  applySavedWatchState,
+  applyWatchProgress,
+  keepEpisodeProgress,
+  resumePercent,
+} from '../watchProgress';
 
 const baseMovie: MediaItem = {
   id: 'jf-m1',
@@ -74,19 +79,17 @@ describe('applyWatchProgress', () => {
   });
 
   it('clears movie resumeMinutes once finished while preserving lastPlayedAt', () => {
-    expect(
-      applyWatchProgress(baseMovie, { positionSec: 110 * 60, durationSec: 117 * 60 })
-    ).toEqual({
-      resumeMinutes: undefined,
-      resumeSeason: undefined,
-      resumeEpisode: undefined,
-      lastPlayedAt: expect.any(String),
-    });
+    expect(applyWatchProgress(baseMovie, { positionSec: 110 * 60, durationSec: 117 * 60 })).toEqual(
+      {
+        resumeMinutes: undefined,
+        resumeSeason: undefined,
+        resumeEpisode: undefined,
+        lastPlayedAt: expect.any(String),
+      }
+    );
 
     // Below min resume threshold does not stamp lastPlayedAt
-    expect(
-      applyWatchProgress(baseMovie, { positionSec: 10, durationSec: 117 * 60 })
-    ).toEqual({
+    expect(applyWatchProgress(baseMovie, { positionSec: 10, durationSec: 117 * 60 })).toEqual({
       resumeMinutes: undefined,
       resumeSeason: undefined,
       resumeEpisode: undefined,
@@ -106,7 +109,7 @@ describe('applyWatchProgress', () => {
     expect(patch.episodes?.[1]).toMatchObject({ watched: false, progressPct: 50 });
   });
 
-  it('marks finished episode watched, clears resume offer, and keeps lastPlayedAt', () => {
+  it('marks a finished episode watched and goes on with the next one', () => {
     const patch = applyWatchProgress(baseSeries, {
       positionSec: 23 * 60,
       durationSec: 24 * 60,
@@ -114,8 +117,8 @@ describe('applyWatchProgress', () => {
       episodeNumber: 1,
     });
     expect(patch.resumeMinutes).toBeUndefined();
-    expect(patch.resumeSeason).toBeUndefined();
-    expect(patch.resumeEpisode).toBeUndefined();
+    expect(patch.resumeSeason).toBe(1);
+    expect(patch.resumeEpisode).toBe(2);
     expect(patch.lastPlayedAt).toEqual(expect.any(String));
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
   });
@@ -162,7 +165,7 @@ describe('applyWatchProgress', () => {
       { minResumePct: 5, maxResumePct: 80, minResumeDurationSeconds: 300 }
     );
     expect(earlyFinish.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
-    expect(earlyFinish.resumeEpisode).toBeUndefined();
+    expect(earlyFinish.resumeEpisode).toBe(2);
 
     // Custom maxResumePct of 95 keeps episode in progress at 92%
     const highThreshold = applyWatchProgress(
@@ -248,8 +251,16 @@ describe('applyWatchProgress', () => {
       episodeNumber: 1,
     });
     expect(finishedSpecial.resumeSeason).toBeUndefined();
-    expect(finishedSpecial.episodes?.[0]).toMatchObject({ season: 0, watched: true, progressPct: undefined });
-    expect(finishedSpecial.episodes?.[1]).toMatchObject({ season: 1, watched: false, progressPct: 20 });
+    expect(finishedSpecial.episodes?.[0]).toMatchObject({
+      season: 0,
+      watched: true,
+      progressPct: undefined,
+    });
+    expect(finishedSpecial.episodes?.[1]).toMatchObject({
+      season: 1,
+      watched: false,
+      progressPct: 20,
+    });
 
     const kept = keepEpisodeProgress(
       [
@@ -321,5 +332,15 @@ describe('applySavedWatchState', () => {
   it('clears the resume point when Jellyfin has none', () => {
     const patch = applySavedWatchState({ ...baseMovie, resumeMinutes: 40 }, { id: baseMovie.id });
     expect(patch.resumeMinutes).toBeUndefined();
+  });
+});
+
+describe('resumePercent', () => {
+  it('uses the length of what is resumed, never the usual length of a series', () => {
+    expect(resumePercent({ ...baseSeries, resumeMinutes: 12, resumeRuntimeMin: 48 })).toBe(25);
+    expect(resumePercent({ ...baseSeries, resumeMinutes: 12, resumeRuntimeMin: undefined })).toBe(
+      0
+    );
+    expect(resumePercent({ ...baseMovie, resumeMinutes: baseMovie.runtimeMin / 2 })).toBe(50);
   });
 });

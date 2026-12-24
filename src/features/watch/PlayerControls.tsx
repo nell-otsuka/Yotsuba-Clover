@@ -27,7 +27,7 @@ import { TouchPlayerLayout } from './TouchPlayerLayout';
 import { TrickplayTooltip } from './TrickplayTooltip';
 
 export interface PlayerSkipAction {
-  kind: 'intro' | 'outro' | 'unskip';
+  kind: 'intro' | 'outro' | 'unskip' | 'continue';
   label: string;
   onClick: () => void;
 }
@@ -237,7 +237,7 @@ export function PlayerControls({
     >
       {displayedSkip.kind === 'intro' ? (
         <Sparkles className="h-3.5 w-3.5" />
-      ) : displayedSkip.kind === 'outro' ? (
+      ) : displayedSkip.kind === 'outro' || displayedSkip.kind === 'continue' ? (
         <ChevronRight className="h-3.5 w-3.5" />
       ) : (
         <Undo2 className="h-3.5 w-3.5" />

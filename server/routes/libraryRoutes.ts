@@ -17,14 +17,12 @@ import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artw
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
-  canResumeSeriesAt,
-  latestEpisodeBySeries,
   progressPercent,
   seriesWatchState,
   watchStateOf,
 } from '../services/watchState.js';
 import { mergeCast } from '../services/castList.js';
-import { episodeBytes, sumSeriesBytes, toGB } from '../services/seriesSize.js';
+import { groupBySeries, sumBytes, toGB } from '../services/seriesSize.js';
 import {
   ArtworkMediaType,
   ArtworkSlot,
@@ -415,7 +413,7 @@ export function mapJellyfinItem(
   item: JellyfinItemDto,
   category: CategoryTab,
   defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv',
-  resumeBySeriesId: Map<string, JellyfinItemDto>,
+  episodesBySeries: Map<string, JellyfinItemDto[]>,
   watchThresholds?: WatchThresholds
 ) {
   const format =
@@ -437,14 +435,9 @@ export function mapJellyfinItem(
     ? Number((primarySource.Size / 1024 ** 3).toFixed(1))
     : undefined;
 
-  const resumeEpisode = item.Type === 'Series' ? resumeBySeriesId.get(item.Id) : undefined;
   const watchState =
     item.Type === 'Series'
-      ? resumeEpisode && canResumeSeriesAt(resumeEpisode, item.UserData?.UnplayedItemCount ?? 0)
-        ? watchStateOf(resumeEpisode, true, watchThresholds)
-        : item.UserData?.LastPlayedDate
-          ? { lastPlayedAt: item.UserData.LastPlayedDate }
-          : {}
+      ? seriesWatchState(episodesBySeries.get(item.Id) || [], watchThresholds, item)
       : watchStateOf(item, false, watchThresholds);
 
   const primaryTag = item.ImageTags?.Primary;
@@ -706,13 +699,10 @@ export function createLibraryRoutes({
   router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
-      const [views, resumeItems, watchThresholds] = await Promise.all([
+      const [views, watchThresholds] = await Promise.all([
         jellyfin.getUserViews(session.userId, session.jellyfinToken),
-        jellyfin.getResumeItems(session.userId, session.jellyfinToken),
         resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
-
-      const resumeBySeries = latestEpisodeBySeries(resumeItems, watchThresholds);
 
       const allCatalog = catalog.list();
       const catalogByTmdb = new Map<string, CatalogMediaEntry>();
@@ -732,24 +722,22 @@ export function createLibraryRoutes({
           view.CollectionType === 'movies' ||
           mapped.defaultFormat === 'movie' ||
           mapped.defaultFormat === 'anime-movie';
-        const [jfItems, seriesBytes] = await Promise.all([
+        const [jfItems, episodes] = await Promise.all([
           jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.Id),
           isMovieView
-            ? Promise.resolve(new Map<string, number>())
-            : jellyfin
-                .getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id)
-                .then(sumSeriesBytes)
-                .catch(() => new Map<string, number>()),
+            ? []
+            : jellyfin.getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id),
         ]);
+        const episodesBySeries = groupBySeries(episodes);
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
             jfItem,
             mapped.category,
             mapped.defaultFormat,
-            resumeBySeries,
+            episodesBySeries,
             watchThresholds
           );
-          if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
+          if (jfItem.Type === 'Series') item.sizeGB = toGB(sumBytes(episodesBySeries.get(jfItem.Id) || []));
           if (addedDates && item.tmdbId > 0) {
             const mediaType: AddedDateMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
             const preservedEntry = addedDates.getEntry(mediaType, item.tmdbId);
@@ -846,16 +834,16 @@ export function createLibraryRoutes({
       }
 
       const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
-      let totalBytes = 0;
 
-      const episodes = eps.map((ep) => {
+      const taken = new Set(eps.map((ep) => `${ep.ParentIndexNumber ?? 1}:${ep.IndexNumber ?? 1}`));
+
+      const episodes = eps.flatMap((ep) => {
         const src = ep.MediaSources?.[0];
-        totalBytes += episodeBytes(ep);
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
           : 0;
 
-        return {
+        const first = {
           jellyfinEpisodeId: ep.Id,
           season: ep.ParentIndexNumber ?? 1,
           number: ep.IndexNumber ?? 1,
@@ -871,11 +859,18 @@ export function createLibraryRoutes({
           progressPct: progressPercent(ep, watchThresholds),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
         };
+        // One file can hold several episodes, and each of them is installed
+        const others = [];
+        for (let n = first.number + 1; n <= (ep.IndexNumberEnd ?? 0); n += 1) {
+          if (taken.has(`${first.season}:${n}`)) continue;
+          others.push({ ...first, number: n, title: `Episode ${n}`, sizeGB: undefined });
+        }
+        return [first, ...others];
       });
 
       res.json({
         episodes,
-        sizeGB: toGB(totalBytes),
+        sizeGB: toGB(sumBytes(eps)),
         ...seriesWatchState(eps, watchThresholds, jfItem),
       });
     } catch (err) {

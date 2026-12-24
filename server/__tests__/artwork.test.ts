@@ -429,7 +429,6 @@ describe('persistent custom artwork for library titles', () => {
         createLibraryRoutes({
           jellyfin: {
             getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
-            getResumeItems: async () => [],
             getLibraryItems: async () => [
               {
                 Id: currentJfId,
@@ -848,7 +847,6 @@ describe('library routes grace window, metadata backfill, Season 0 counts, watch
         createLibraryRoutes({
           jellyfin: {
             getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
-            getResumeItems: async () => [],
             getLibraryItems: async () => [
               { Id: '10', Name: 'Recently Deleted', Type: 'Movie', ProviderIds: { Tmdb: '10' } },
               { Id: '20', Name: 'Old Duplicate', Type: 'Movie', ProviderIds: { Tmdb: '20' } },
@@ -923,7 +921,6 @@ describe('library routes grace window, metadata backfill, Season 0 counts, watch
               if (mode === 'unauthorized') throw new JellyfinError('Unauthorized', 401);
               return [];
             },
-            getResumeItems: async () => [],
             getItem: async () => {
               if (mode === 'forbidden') throw new JellyfinError('Forbidden', 403);
               if (mode === 'missing') throw new JellyfinError('Not found', 404);
