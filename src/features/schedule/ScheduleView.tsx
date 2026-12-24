@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
@@ -17,7 +17,19 @@ export function ScheduleView({
   onOpenItem,
 }: ScheduleViewProps) {
   const [filter, setFilter] = useState<'all' | CategoryTab>('all');
-  const visible = events.filter((e) => (filter === 'all' ? true : e.category === filter));
+  const visible = useMemo(() => {
+    const filtered = filter === 'all' ? events : events.filter((e) => e.category === filter);
+    return [...filtered].sort((a, b) => {
+      const ta = Date.parse(a.airDate);
+      const tb = Date.parse(b.airDate);
+      const validA = Number.isFinite(ta);
+      const validB = Number.isFinite(tb);
+      if (validA && validB) return ta - tb;
+      if (validA) return -1;
+      if (validB) return 1;
+      return a.airDate.localeCompare(b.airDate);
+    });
+  }, [events, filter]);
 
   return (
     <div className="flex flex-col gap-5 pb-14">

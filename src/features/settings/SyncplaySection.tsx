@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { ChatColorSwatches } from '../../components/ui/ChatColorPicker';
 import { SelectMenu } from '../../components/ui/SelectMenu';
@@ -36,13 +36,24 @@ const MAX_MESSAGE_OPTIONS = Array.from(
 );
 
 export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionProps) {
+  const cancelingRef = useRef(false);
   const [serverDraft, setServerDraft] = useState(currentUser.syncplayServer);
+  const chatSoundVolume = clampChatSoundVolume(currentUser.chatSoundVolume);
+  const [volumeDraft, setVolumeDraft] = useState(chatSoundVolume);
 
   useEffect(() => {
     setServerDraft(currentUser.syncplayServer);
   }, [currentUser.id, currentUser.syncplayServer]);
 
+  useEffect(() => {
+    setVolumeDraft(chatSoundVolume);
+  }, [currentUser.id, chatSoundVolume]);
+
   const commitServer = () => {
+    if (cancelingRef.current) {
+      cancelingRef.current = false;
+      return;
+    }
     const trimmed = serverDraft.trim();
     if (trimmed !== currentUser.syncplayServer) {
       onUpdateUser(currentUser.id, { syncplayServer: trimmed });
@@ -54,7 +65,6 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
 
   const popupModes = normalizeChatPopupModes(currentUser.chatPopupModes);
   const chatSound = currentUser.chatSound !== false;
-  const chatSoundVolume = clampChatSoundVolume(currentUser.chatSoundVolume);
 
   const updatePopupModes = (patch: Partial<ChatPopupModes>) => {
     onUpdateUser(currentUser.id, {
@@ -67,7 +77,9 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
   };
 
   const updateChatSoundVolume = (next: number) => {
-    onUpdateUser(currentUser.id, { chatSoundVolume: clampChatSoundVolume(next) });
+    const clamped = clampChatSoundVolume(next);
+    setVolumeDraft(clamped);
+    onUpdateUser(currentUser.id, { chatSoundVolume: clamped });
   };
 
   return (
@@ -95,6 +107,8 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             <input
               type="text"
               autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
               value={serverDraft}
               onChange={(e) => setServerDraft(e.target.value)}
               onBlur={commitServer}
@@ -102,6 +116,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  cancelingRef.current = true;
                   setServerDraft(currentUser.syncplayServer);
                   e.currentTarget.blur();
                 }
@@ -159,15 +174,16 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   ariaLabel="Notification sound volume"
                   size="sm"
                   className="min-w-[120px] flex-1"
-                  valuePct={chatSoundVolume}
-                  onChangePct={(pct) => updateChatSoundVolume(Math.round(pct))}
+                  valuePct={volumeDraft}
+                  onChangePct={(pct) => setVolumeDraft(clampChatSoundVolume(Math.round(pct)))}
+                  onCommitPct={(pct) => updateChatSoundVolume(Math.round(pct))}
                 />
                 <span className="w-9 text-right text-xs tabular-nums text-zinc-300">
-                  {chatSoundVolume}%
+                  {volumeDraft}%
                 </span>
                 <button
                   type="button"
-                  onClick={() => playChatNotificationSound(chatSoundVolume)}
+                  onClick={() => playChatNotificationSound(volumeDraft)}
                   className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 >
                   <Volume2 className="h-3.5 w-3.5 text-zinc-400" />

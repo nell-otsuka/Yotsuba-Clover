@@ -128,12 +128,19 @@ describe('SystemView', () => {
     expect(html).toContain('Show all (8 titles)');
   });
 
-  it('handles unavailable disk metrics gracefully while keeping storage manager rows', () => {
+  it('handles unavailable disk metrics gracefully while keeping storage manager rows and raw media total', () => {
     const html = renderView({ totalSpaceGB: 0, freeSpaceGB: 0 });
     expect(html).toContain('Disk space unavailable');
+    expect(html).toContain('60.6 GB');
     expect(html).toContain('Frieren');
     expect(html).toContain('Pick Release');
     expect(html).not.toContain('Other files:');
+  });
+
+  it('shows unclamped media total in the header when raw media exceeds reported used disk space', () => {
+    const html = renderView({ totalSpaceGB: 100, freeSpaceGB: 90 });
+    expect(html).toContain('60.6 GB');
+    expect(html).toContain('90.0 GB free / 100 GB');
   });
 
   it('hides Pick Release and Delete buttons for non-admins', () => {

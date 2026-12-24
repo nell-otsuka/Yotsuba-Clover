@@ -28,7 +28,8 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
         ? [item.studio]
         : [];
   const primaryStudio = studios[0] || item.studio;
-  const extraStudios = Math.max(0, studios.length - 1);
+  const remainingStudios = studios.slice(1);
+  const extraStudios = remainingStudios.length;
 
   return (
     <div className="flex flex-col gap-3">
@@ -70,7 +71,9 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
                     +{extraStudios}
                   </button>
                 </span>
-                {studiosOpen && <span>{studios.join(', ')}</span>}
+                {studiosOpen && (
+                  <span className="text-zinc-300">{remainingStudios.join(', ')}</span>
+                )}
               </div>
             ) : (
               <span className="truncate text-right font-medium text-zinc-200">{primaryStudio}</span>
