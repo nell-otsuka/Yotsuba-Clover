@@ -18,7 +18,9 @@ import { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
 const CONTROLS_CLEARANCE_PX = 80;
-const TOUCH_CONTROLS_CLEARANCE_PX = 74;
+const TOUCH_CONTROLS_CLEARANCE_PX = 84;
+/** Below this the touch controls fill the picture, so subtitles make way for them. */
+const MIN_SHARED_HEIGHT_PX = 320;
 
 /** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -429,10 +431,7 @@ export function VideoViewport({
     } else {
       pendingSeekRef.current = seekRequest.sec;
     }
-    if (
-      seekRequest.save !== false &&
-      (seekRequest.sec > 1 || playbackStartedRef.current)
-    ) {
+    if (seekRequest.save !== false && (seekRequest.sec > 1 || playbackStartedRef.current)) {
       void saveProgressRef
         .current({
           itemId: progressItemId,
@@ -567,6 +566,9 @@ export function VideoViewport({
     );
   }
 
+  const controlsCoverSubtitles =
+    touch && controlsVisible && picture.viewportHeight < MIN_SHARED_HEIGHT_PX;
+
   return (
     <>
       <video
@@ -671,7 +673,7 @@ export function VideoViewport({
       </video>
 
       {/* Subtitles: outlined white text placed across the full playback viewport including black bars */}
-      {selectedSubtitle && cueLines.length > 0 && !inPip && (
+      {selectedSubtitle && cueLines.length > 0 && !inPip && !controlsCoverSubtitles && (
         <div
           className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
           style={{

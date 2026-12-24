@@ -46,7 +46,8 @@ interface TouchPlayerLayoutProps {
   skipButton: ReactNode;
 }
 
-const ROUND = 'flex shrink-0 items-center justify-center rounded-full text-white transition-colors';
+const ROUND =
+  'relative flex shrink-0 items-center justify-center rounded-full text-white transition-colors';
 
 /** Player controls for fingers: tapping the picture never pauses it. */
 export function TouchPlayerLayout({
@@ -92,7 +93,6 @@ export function TouchPlayerLayout({
   );
 
   const handleTap = (e: MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
     if (heldRef.current) {
       heldRef.current = false;
       return;
@@ -132,7 +132,7 @@ export function TouchPlayerLayout({
   const hasEpisodes = Boolean(onPreviousEpisode || onNextEpisode);
 
   return (
-    <div className="absolute inset-0 z-20">
+    <div className="absolute inset-0 z-20" onClick={(e) => e.stopPropagation()}>
       <div
         data-testid="player-touch-surface"
         className={`absolute inset-0 touch-manipulation transition-colors duration-200 [-webkit-touch-callout:none] ${
@@ -199,7 +199,8 @@ export function TouchPlayerLayout({
             onClick={() => onSkipDelta(-SKIP_SEC)}
             className={`${ROUND} h-12 w-12`}
           >
-            <RotateCcw className="h-7 w-7" />
+            <RotateCcw className="h-9 w-9" strokeWidth={1.5} />
+            <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
           </button>
           <button
             type="button"
@@ -224,7 +225,8 @@ export function TouchPlayerLayout({
             onClick={() => onSkipDelta(SKIP_SEC)}
             className={`${ROUND} h-12 w-12`}
           >
-            <RotateCw className="h-7 w-7" />
+            <RotateCw className="h-9 w-9" strokeWidth={1.5} />
+            <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
           </button>
           {hasEpisodes && (
             <button

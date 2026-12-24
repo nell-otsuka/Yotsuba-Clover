@@ -14,6 +14,7 @@ import { PlayerSheet } from './PlayerSheet';
 
 interface AniListPanelProps {
   sync: ReturnType<typeof useAniListSync>;
+  title: string;
   isMovie: boolean;
   autoSync: boolean;
   thresholdPct: number;
@@ -38,6 +39,7 @@ function Cover({ media, size }: { media?: AniListMedia; size: 'sm' | 'md' }) {
  *  On phones and tablets a button that opens a sheet. */
 export function AniListPanel({
   sync,
+  title,
   isMovie,
   autoSync,
   thresholdPct,
@@ -56,6 +58,8 @@ export function AniListPanel({
 
   const body = searching ? (
     <AniListSearch
+      // Typing is slow on a phone, so results for this title are there right away
+      initialQuery={touch ? title : ''}
       onSearch={sync.search}
       onPick={(id) => {
         setSearching(false);
@@ -225,13 +229,14 @@ export function AniListPanel({
 }
 
 interface AniListSearchProps {
+  initialQuery: string;
   onSearch: (q: string) => Promise<AniListMedia[]>;
   onPick: (mediaId: number) => void;
   onBack: () => void;
 }
 
-function AniListSearch({ onSearch, onPick, onBack }: AniListSearchProps) {
-  const [q, setQ] = useState('');
+function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearchProps) {
+  const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<AniListMedia[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -264,7 +269,7 @@ function AniListSearch({ onSearch, onPick, onBack }: AniListSearchProps) {
         <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2">
           <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
           <input
-            autoFocus
+            autoFocus={!initialQuery}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}

@@ -315,7 +315,7 @@ export function PlayerControls({
     </button>
   );
   const time = (
-    <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 sm:ml-1 sm:text-xs">
+    <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 pointer-coarse:text-sm sm:ml-1 sm:text-xs">
       <span className="text-white">{formatTime(currentTime)}</span>
       <span className="mx-0.5 text-zinc-500 sm:mx-1">/</span>
       {formatTime(safeDuration)}

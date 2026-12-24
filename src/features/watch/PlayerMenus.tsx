@@ -115,7 +115,7 @@ export function PlayerMenus({
             ) : (
               <>
                 <div className="flex shrink-0 items-center justify-between pb-1 pl-2.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:invisible">
                     Subtitles
                   </span>
                   <button

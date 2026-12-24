@@ -648,7 +648,7 @@ export function WatchView({
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
   // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
   const touchFrame =
-    'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
+    'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
@@ -1104,6 +1104,7 @@ export function WatchView({
   const anilistPanel = item.category === 'anime' && currentUser.anilistConnected && (
     <AniListPanel
       sync={anilist}
+      title={item.title}
       isMovie={isAnimeMovie}
       autoSync={currentUser.anilistAutoSync}
       thresholdPct={anilistThresholdPct}
@@ -1113,7 +1114,7 @@ export function WatchView({
 
   // z-[35] floats above the z-[25] cinema grid
   const titleStrip = (
-    <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
+    <div className="app-chrome relative z-[35] flex flex-wrap pointer-coarse:max-lg:z-0 items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           onClick={onBackToDetail}
