@@ -1,8 +1,10 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-24 | Latest change on `main`: Wave 1 bug fixes (#429-#433, issues #424-#428) and responsive revamp (PR #434, issue #423) | Release: `v0.5.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`, Tailscale Serve at `a private address`
+> Updated: 2026-12-24 | Latest change on `main`: phone player rebuild (issue #437) and video quality (PR #438, issue #436) | Release: `v0.5.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`, Tailscale Serve at `a private address`
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Phone Player Rebuild (issue #437):** Touch devices get their own controls in `TouchPlayerLayout.tsx` (tap only shows or hides them, double tap skips 10s, hold plays at 2x, large centre buttons), and menus plus AniList open in `PlayerSheet.tsx`. The player is edge to edge and stays on top while episodes scroll. Fullscreen locks landscape, and turning the phone opens or leaves it (`phoneOrientation.ts`). iPhones fall back to the system video player. Subtitle sizes have their own phone scale (`subtitles.ts`). Mouse controls are unchanged. Checked in an emulated phone, not yet on a real iPhone.
+- **Video Quality & Picker (PR #438, issue #436):** Converted video was sent without a bitrate, so it shrank to 416 px. `videoQuality.ts` now sets it, and Playback Settings has a Quality list kept per device. There is no automatic mode that follows the connection speed.
 - **Standard Browser PiP & Subtitles Menu Polish (PR #346, #348):** Replaced the Document PiP popup with native browser Picture-in-Picture and moved `Off` to the top of the Subtitles menu with a pinned header and footer.
 - **Feature & Architecture Wave (PR #372 - #394, issues #349 - #371):**
   - Collapsed the multi-episode download progress grid by default (#372), unified the release picker action label to `Pick Release` (#377), and hid release actions on unreleased upcoming titles (#382).

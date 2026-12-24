@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ExternalLink,
-  FastForward,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ExternalLink, FastForward, X } from 'lucide-react';
 import {
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
@@ -17,6 +12,7 @@ import {
 import { ActionMenu } from '../../components/ui/ActionMenu';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useTouchDevice } from '../../hooks/useTouchDevice';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -27,7 +23,11 @@ import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } fro
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
-import { getAdjacentDownloadedEpisodes, groupEpisodesBySeason, SeasonGroup } from '../../utils/seasons';
+import {
+  getAdjacentDownloadedEpisodes,
+  groupEpisodesBySeason,
+  SeasonGroup,
+} from '../../utils/seasons';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
@@ -171,8 +171,7 @@ export function resolveInitialEpisode(
   if (opts.initialEpisode !== undefined) return opts.initialEpisode;
   if (opts.resumeEpisode !== undefined) return opts.resumeEpisode;
   const group = seasonGroups.find((g) => g.seasonNum === season);
-  const picked =
-    group?.episodes.find((e) => e.downloaded)?.number ?? group?.episodes[0]?.number;
+  const picked = group?.episodes.find((e) => e.downloaded)?.number ?? group?.episodes[0]?.number;
   if (picked !== undefined) return picked;
   return seasonGroups.length > 0 ? 1 : 0;
 }
@@ -246,6 +245,8 @@ export function WatchView({
     save?: boolean;
   } | null>(null);
   const [mouseActive, setMouseActive] = useState(true);
+  const touch = useTouchDevice();
+  const [videoLoading, setVideoLoading] = useState(false);
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
@@ -286,7 +287,7 @@ export function WatchView({
   const onWatchProgressRef = useRef(onWatchProgress);
   onWatchProgressRef.current = onWatchProgress;
 
-  useClickOutside([playerMenusRef], Boolean(openMenu), () => setOpenMenu(null));
+  useClickOutside([playerMenusRef], Boolean(openMenu) && !touch, () => setOpenMenu(null));
 
   /** In a watch party the room's chat stays open when the episode changes. */
   const inPartyRef = useRef(false);
@@ -350,7 +351,16 @@ export function WatchView({
       setBrowsingSeason(nextSeason);
       setEpNum(nextEp);
     }
-  }, [hasEpisodes, epNum, initialEpisode, initialSeason, item.resumeSeason, item.resumeEpisode, firstDownloadedSeason, seasonGroups]);
+  }, [
+    hasEpisodes,
+    epNum,
+    initialEpisode,
+    initialSeason,
+    item.resumeSeason,
+    item.resumeEpisode,
+    firstDownloadedSeason,
+    seasonGroups,
+  ]);
 
   useEffect(() => {
     const wasStartInMpv = prevStartInMpvRef.current;
@@ -489,8 +499,7 @@ export function WatchView({
   ]);
 
   const chosenInfo = loaded?.id === playableJellyfinId ? loaded.info : null;
-  const durationSec =
-    liveDurationSec ?? (currentEpisode?.durationMin || item.runtimeMin || 0) * 60;
+  const durationSec = liveDurationSec ?? (currentEpisode?.durationMin || item.runtimeMin || 0) * 60;
   const startSec = chosenInfo
     ? chosenInfo.resumeSec
     : item.resumeMinutes &&
@@ -637,6 +646,9 @@ export function WatchView({
   }, [player.isFullscreen]);
 
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
+  // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
+  const touchFrame =
+    'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
@@ -678,21 +690,11 @@ export function WatchView({
     if (!wasChatVisibleRef.current) {
       wasChatVisibleRef.current = true;
       setUnreadDividerId(
-        getFirstUnreadIncomingMessageId(
-          syncMessages,
-          effectiveUsername,
-          syncLastSeenMessageId
-        )
+        getFirstUnreadIncomingMessageId(syncMessages, effectiveUsername, syncLastSeenMessageId)
       );
     }
     markMessagesSeen();
-  }, [
-    isChatVisible,
-    syncMessages,
-    syncLastSeenMessageId,
-    markMessagesSeen,
-    effectiveUsername,
-  ]);
+  }, [isChatVisible, syncMessages, syncLastSeenMessageId, markMessagesSeen, effectiveUsername]);
 
   const hasUnreadChat =
     currentUser.syncplayEnabled && sync.connected && !isChatVisible && sync.hasUnreadMessages;
@@ -721,7 +723,7 @@ export function WatchView({
       year: Number(item.year) || undefined,
       isMovie: isAnimeMovie,
       season: anilistSeason,
-      episode: isAnimeMovie ? 1 : currentEpisode?.number ?? 1,
+      episode: isAnimeMovie ? 1 : (currentEpisode?.number ?? 1),
     },
     autoSync: currentUser.anilistAutoSync,
     thresholdPct: anilistThresholdPct,
@@ -799,9 +801,10 @@ export function WatchView({
       markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
       progressDirtyRef.current = true;
       player.setCurrentTime(sec);
-      triggerSeek(sec, false);
+      // Fingers aim by the preview picture. Seeking on every move would restart a conversion each time.
+      if (!touch) triggerSeek(sec, false);
     },
-    [player, triggerSeek]
+    [player, triggerSeek, touch]
   );
 
   const handleSeek = useCallback(
@@ -957,12 +960,7 @@ export function WatchView({
     handleSeek(lastSkip.startSec);
   }, [lastSkip, handleSeek]);
 
-  const playLock = playLockReason(
-    sync.connected,
-    effectiveUsername,
-    sync.isReady,
-    sync.peers
-  );
+  const playLock = playLockReason(sync.connected, effectiveUsername, sync.isReady, sync.peers);
 
   const handleTogglePlay = useCallback(() => {
     const next = !player.isPlaying;
@@ -977,12 +975,10 @@ export function WatchView({
   // Auto-hide bottom player bar + cursor after 2.5s of mouse stillness while playing
   const controlsVisible =
     inMpv ||
-    !player.isPlaying ||
     Boolean(openMenu) ||
     mouseActive ||
-    controlsHovered ||
     isScrubbing ||
-    segmentWake;
+    (!touch && (!player.isPlaying || controlsHovered || segmentWake));
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
     if (inIntro && introEnd !== undefined) {
@@ -1007,7 +1003,17 @@ export function WatchView({
       };
     }
     return null;
-  }, [inIntro, introEnd, inOutro, outroEnd, outroEndsVideo, nextEpObj, lastSkip, skipSegment, unskip]);
+  }, [
+    inIntro,
+    introEnd,
+    inOutro,
+    outroEnd,
+    outroEndsVideo,
+    nextEpObj,
+    lastSkip,
+    skipSegment,
+    unskip,
+  ]);
 
   const leaveMpv = () => {
     userChoseWebRef.current = true;
@@ -1095,59 +1101,74 @@ export function WatchView({
       ? String(selectedAudioIdx)
       : String(playbackInfo?.audioTracks[0]?.index ?? '');
 
-  return (
-    <div className="relative flex flex-col gap-5 pb-16">
-      {/* Top Strip (z-[35] floats above z-[25] cinema grid) */}
-      <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <button
-            onClick={onBackToDetail}
-            className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Details
-          </button>
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-sm font-bold text-white sm:text-base">
-              {item.title}
-            </h1>
-            {currentEpisode && (
-              <p className="truncate text-xs text-zinc-400">{currentEpisode.title}</p>
-            )}
-          </div>
-        </div>
+  const anilistPanel = item.category === 'anime' && currentUser.anilistConnected && (
+    <AniListPanel
+      sync={anilist}
+      title={item.title}
+      isMovie={isAnimeMovie}
+      autoSync={currentUser.anilistAutoSync}
+      thresholdPct={anilistThresholdPct}
+      controlsVisible={controlsVisible}
+    />
+  );
 
-        <div className="flex items-center gap-2">
-          {hasEpisodes && currentEpisode && (
-            <EpisodePager
-              episodeCode={formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
-              onPrevious={
-                prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
-              }
-              onNext={
-                nextEpObj ? () => selectEpisode(nextEpObj.number, nextEpObj.season ?? 1) : undefined
-              }
-            />
-          )}
-
-          {hasExternalPlayers && !inMpv && (
-            <ActionMenu
-              ariaLabel="More actions"
-              actions={[
-                {
-                  label: 'Open in MPV',
-                  icon: ExternalLink,
-                  onSelect: () => {
-                    if (!onRequireMpv()) return;
-                    userChoseWebRef.current = false;
-                    setInMpv(true);
-                  },
-                },
-              ]}
-            />
+  // z-[35] floats above the z-[25] cinema grid
+  const titleStrip = (
+    <div className="app-chrome relative z-[35] flex flex-wrap pointer-coarse:max-lg:z-0 items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <button
+          onClick={onBackToDetail}
+          className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Details
+        </button>
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-sm font-bold text-white sm:text-base">
+            {item.title}
+          </h1>
+          {currentEpisode && (
+            <p className="truncate text-xs text-zinc-400">{currentEpisode.title}</p>
           )}
         </div>
       </div>
+
+      <div className="flex items-center gap-2">
+        {hasEpisodes && currentEpisode && (
+          <EpisodePager
+            episodeCode={formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
+            onPrevious={
+              prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
+            }
+            onNext={
+              nextEpObj ? () => selectEpisode(nextEpObj.number, nextEpObj.season ?? 1) : undefined
+            }
+          />
+        )}
+
+        {hasExternalPlayers && !inMpv && (
+          <ActionMenu
+            ariaLabel="More actions"
+            actions={[
+              {
+                label: 'Open in MPV',
+                icon: ExternalLink,
+                onSelect: () => {
+                  if (!onRequireMpv()) return;
+                  userChoseWebRef.current = false;
+                  setInMpv(true);
+                },
+              },
+            ]}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="relative flex flex-col gap-5 pb-16">
+      {!touch && titleStrip}
 
       {/* The player keeps its place in the page in both modes, so switching never restarts it.
           In theater mode the column dissolves: the player spans the full width and the show info
@@ -1159,23 +1180,30 @@ export function WatchView({
             : ''
         }`}
       >
-        <div className={effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5'}>
+        <div
+          className={
+            effectiveTheaterMode
+              ? 'contents'
+              : 'flex flex-col gap-3.5 pointer-coarse:max-lg:contents'
+          }
+        >
           {/* Viewport (+ optional side-by-side fullscreen Syncplay chat) */}
           <div
             ref={playerRef}
             className={`group flex w-full overflow-hidden border border-white/[0.12] bg-black shadow-[0_24px_70px_-20px_rgba(0,0,0,0.95)] select-none ${
               player.isFullscreen
                 ? isTauriRuntime()
-                  ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen flex-col rounded-none border-0 md:flex-row'
-                  : 'relative h-screen flex-col rounded-none border-0 md:flex-row'
+                  ? 'window-fullscreen fixed inset-0 z-50 h-screen w-screen flex-col rounded-none border-0 landscape:flex-row'
+                  : 'relative h-dvh flex-col rounded-none border-0 landscape:flex-row'
                 : effectiveTheaterMode
-                  ? 'relative aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]'
-                  : 'relative aspect-video max-h-[calc(100dvh-180px)] rounded-2xl'
+                  ? `${touchFrame} aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]`
+                  : `${touchFrame} aspect-video max-h-[calc(100dvh-180px)] rounded-2xl`
             }`}
           >
             <div
-              onMouseMove={bumpControlsVisibility}
+              onMouseMove={touch ? undefined : bumpControlsVisibility}
               onMouseLeave={() => {
+                if (touch) return;
                 setControlsHovered(false);
                 if (player.isPlaying && !openMenu) setMouseActive(false);
               }}
@@ -1204,7 +1232,9 @@ export function WatchView({
                   positionRef={mpvPositionRef}
                   saveProgress={(report) => onSaveProgress(item, report)}
                   onTime={(sec) => {
-                    if (!shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)) {
+                    if (
+                      !shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)
+                    ) {
                       return;
                     }
                     progressDirtyRef.current = true;
@@ -1222,7 +1252,9 @@ export function WatchView({
                   }}
                   onLoading={sync.reportLoading}
                   onEnded={() => {
-                    if (!shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)) {
+                    if (
+                      !shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)
+                    ) {
                       return;
                     }
                     handleEnded();
@@ -1255,12 +1287,13 @@ export function WatchView({
                   fallbackImage={currentEpisode?.still || item.backdrop}
                   isPlaying={player.isPlaying}
                   controlsVisible={controlsVisible}
-                  volume={player.volume}
+                  volume={touch ? 100 : player.volume}
                   muted={player.muted}
                   playbackRate={player.playbackRate}
                   theaterMode={effectiveTheaterMode}
                   isFullscreen={player.isFullscreen}
                   selectedAudioIndex={selectedAudioIdx}
+                  touch={touch}
                   quality={quality}
                   selectedSubtitle={selectedSubtitleObj}
                   subtitleSize={currentUser.subtitleSize}
@@ -1282,6 +1315,7 @@ export function WatchView({
                     ) {
                       return;
                     }
+                    if (touch && scrubbingRef.current) return;
                     progressDirtyRef.current = true;
                     player.setCurrentTime(sec);
                   }}
@@ -1310,7 +1344,10 @@ export function WatchView({
                     setBufferedPct(pct);
                   }}
                   onPlayingStateChange={player.setIsPlaying}
-                  onLoadingChange={sync.reportLoading}
+                  onLoadingChange={(loading) => {
+                    setVideoLoading(loading);
+                    sync.reportLoading(loading);
+                  }}
                   onEnded={(eventItemId) => {
                     if (
                       !shouldAcceptMediaEvent(
@@ -1337,20 +1374,33 @@ export function WatchView({
 
               <ScreenshotNotePill note={screenshot.note} />
 
-              {item.category === 'anime' && currentUser.anilistConnected && (
-                <AniListPanel
-                  sync={anilist}
-                  isMovie={isAnimeMovie}
-                  autoSync={currentUser.anilistAutoSync}
-                  thresholdPct={anilistThresholdPct}
-                  controlsVisible={controlsVisible}
-                />
-              )}
+              {!touch && anilistPanel}
 
               <PlayerControls
                 menusRef={playerMenusRef}
                 visible={controlsVisible}
                 inMpv={inMpv}
+                touch={
+                  touch && !inMpv
+                    ? {
+                        title: item.title,
+                        subtitle: currentEpisode?.title,
+                        loading: loadingStream || videoLoading || Boolean(streamError),
+                        scrubbing: isScrubbing,
+                        onPreviousEpisode: prevEpObj
+                          ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1)
+                          : undefined,
+                        onNextEpisode: nextEpObj
+                          ? () => selectEpisode(nextEpObj.number, nextEpObj.season ?? 1)
+                          : undefined,
+                        onToggleControls: () =>
+                          controlsVisible ? setMouseActive(false) : bumpControlsVisibility(),
+                        onActivity: bumpControlsVisibility,
+                        onHold: player.setBoosted,
+                        extraActions: anilistPanel,
+                      }
+                    : null
+                }
                 skipAction={skipAction}
                 onControlsHoverChange={setControlsHovered}
                 isPlaying={player.isPlaying}
@@ -1464,7 +1514,7 @@ export function WatchView({
               <aside
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className="flex h-72 w-full shrink-0 flex-col border-t border-white/10 bg-[#0c0c12] select-text md:h-full md:w-80 md:border-l md:border-t-0 lg:w-[340px]"
+                className="flex h-72 w-full shrink-0 flex-col border-t border-white/10 bg-[#0c0c12] select-text landscape:h-full landscape:w-72 landscape:border-l landscape:border-t-0 md:landscape:w-80 lg:landscape:w-[340px]"
               >
                 <SyncplayRoomHeader
                   currentUser={currentUser}
@@ -1504,6 +1554,7 @@ export function WatchView({
             )}
           </div>
 
+          {touch && titleStrip}
           <div className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
             <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
           </div>

@@ -48,7 +48,7 @@ export function SliderBar({
   };
 
   const clamped = Math.max(0, Math.min(100, valuePct));
-  const thumbCls = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
+  const thumbCls = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5 pointer-coarse:h-4.5 pointer-coarse:w-4.5';
 
   const trackWidth = trackRef.current?.clientWidth || 0;
   const edgePadPct =
@@ -108,7 +108,7 @@ export function SliderBar({
       onPointerCancel={() => commitDrag()}
       onLostPointerCapture={() => commitDrag()}
       onPointerLeave={() => setHoverPct(null)}
-      className={`group/slider relative flex h-5 touch-none items-center select-none ${className}`}
+      className={`group/slider relative flex h-5 touch-none pointer-coarse:h-9 items-center select-none ${className}`}
     >
       {hoverPct !== null && renderTooltip ? (
         <div

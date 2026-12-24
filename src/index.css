@@ -418,7 +418,33 @@ body:has(.window-fullscreen) .app-chrome {
   .hero-slide-in-next,
   .hero-slide-out-next,
   .hero-slide-in-prev,
-  .hero-slide-out-prev {
+  .hero-slide-out-prev,
+  .player-sheet-panel {
     animation-duration: 1ms !important;
+  }
+}
+
+/* Player sheets on phones and tablets: up from the bottom, or in from the side in landscape */
+.player-sheet {
+  --sheet-from: translateY(100%);
+}
+@media (orientation: landscape) {
+  .player-sheet {
+    --sheet-from: translateX(100%);
+  }
+}
+.player-sheet-panel {
+  animation: yotsuba-sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.player-sheet.is-closing {
+  pointer-events: none;
+}
+.player-sheet.is-closing .player-sheet-panel {
+  transform: var(--sheet-from);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+.player-sheet.is-closing @keyframes yotsuba-sheet-in {
+  from {
+    transform: var(--sheet-from);
   }
 }

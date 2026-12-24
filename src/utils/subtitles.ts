@@ -18,7 +18,15 @@ const SIZE_SHARE: Record<SubtitleSize, number> = {
 /** Below this the text stops shrinking, so it stays readable on a phone. */
 const MIN_FONT_PX = 12;
 
-export function subtitleFontPx(size: SubtitleSize, pictureHeight: number): number {
+/** On a phone the picture is small but close to the eyes, so text takes a larger share of it. */
+const TOUCH_SCALE = 1.25;
+const TOUCH_MIN_PX: Record<SubtitleSize, number> = { small: 13, normal: 15, large: 17, xlarge: 20 };
+
+export function subtitleFontPx(size: SubtitleSize, pictureHeight: number, touch = false): number {
+  if (touch) {
+    const px = Math.round(pictureHeight * SIZE_SHARE[size] * TOUCH_SCALE);
+    return Math.max(TOUCH_MIN_PX[size], px);
+  }
   return Math.max(MIN_FONT_PX, Math.round(pictureHeight * (SIZE_SHARE[size] ?? SIZE_SHARE.normal)));
 }
 
