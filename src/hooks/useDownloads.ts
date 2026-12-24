@@ -22,6 +22,23 @@ interface UseDownloadsOptions {
 const nameOf = ({ title, season }: Pick<Download, 'title' | 'season'>) =>
   season === null ? title : `${title} · Season ${season}`;
 
+/** Detects unexpected disappeared downloads before clearing suppressed IDs. */
+export function hasUnannouncedGone(
+  before: Map<string, Download['step']>,
+  nextSteps: Map<string, Download['step']>,
+  suppressed: Set<string>
+): boolean {
+  const isGone = [...before.entries()].some(([id, prevStep]) => {
+    if (nextSteps.has(id)) return false;
+    if (suppressed.has(id)) return false;
+    return prevStep !== 'failed' && prevStep !== 'ready';
+  });
+  for (const id of suppressed) {
+    if (!nextSteps.has(id)) suppressed.delete(id);
+  }
+  return isGone;
+}
+
 export function useDownloads({
   notify,
   currentUser,
@@ -55,10 +72,12 @@ export function useDownloads({
       const before = steps.current;
       const nextSteps = new Map(downloads.map((d) => [d.id, d.step]));
       steps.current = nextSteps;
-      for (const id of suppressedGoneIdsRef.current) {
-        if (!nextSteps.has(id)) suppressedGoneIdsRef.current.delete(id);
+      if (!before) {
+        for (const id of suppressedGoneIdsRef.current) {
+          if (!nextSteps.has(id)) suppressedGoneIdsRef.current.delete(id);
+        }
+        return;
       }
-      if (!before) return;
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
         if (d.step === 'ready') {
@@ -68,11 +87,7 @@ export function useDownloads({
           notify(describeStep(d), [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
         }
       }
-      const isGone = [...before.entries()].some(([id, prevStep]) => {
-        if (nextSteps.has(id)) return false;
-        if (suppressedGoneIdsRef.current.has(id)) return false;
-        return prevStep !== 'failed' && prevStep !== 'ready';
-      });
+      const isGone = hasUnannouncedGone(before, nextSteps, suppressedGoneIdsRef.current);
       if (isGone || changed.some((d) => d.step === 'ready')) {
         onFinishedRef.current();
         void refreshRecent();

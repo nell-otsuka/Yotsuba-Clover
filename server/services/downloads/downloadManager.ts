@@ -487,7 +487,7 @@ export class DownloadManager {
             if (signal.aborted) {
               await this.releaseTorrent(
                 inspection.part.hash,
-                inspection.part.files.map((f) => f.index),
+                this.partIndexes(inspection.part),
                 record
               ).catch(() => {});
             }
@@ -556,6 +556,7 @@ export class DownloadManager {
           hash,
           release: { ...release, needsGB: Number(needsGB.toFixed(2)) },
           files: match.files,
+          subtitleIndexes: match.subtitleIndexes,
           imported: false,
           libraryFileIds: [],
         },
@@ -709,7 +710,7 @@ export class DownloadManager {
       );
       part.imported = true;
       this.deps.store.save();
-      await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
+      await this.releaseTorrent(part.hash, this.partIndexes(part), record);
     }
     if (record.replacing && preImportIds.length > 0) {
       this.deps.onItemsReplaced?.(preImportIds);
@@ -778,7 +779,7 @@ export class DownloadManager {
     let firstErr: unknown;
     for (const part of toRemove) {
       try {
-        await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
+        await this.releaseTorrent(part.hash, this.partIndexes(part), record);
       } catch (err) {
         failed.add(part);
         firstErr ??= err;
@@ -813,12 +814,16 @@ export class DownloadManager {
     await this.deps.qbit.deleteTorrents([hash], true);
   }
 
+  private partIndexes(part: DownloadPart): number[] {
+    return [...part.files.map((f) => f.index), ...(part.subtitleIndexes ?? [])];
+  }
+
   private filesOfOthers(hash: string, record: DownloadRecord): Set<number> {
     const parts = this.list()
       .filter((r) => r.id !== record.id)
       .flatMap((r) => r.parts)
       .filter((p) => p.hash === hash && !p.imported);
-    return new Set(parts.flatMap((p) => p.files.map((f) => f.index)));
+    return new Set(parts.flatMap((p) => this.partIndexes(p)));
   }
 
   private async tidy(): Promise<void> {
