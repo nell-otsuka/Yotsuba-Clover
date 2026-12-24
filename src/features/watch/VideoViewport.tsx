@@ -18,6 +18,7 @@ import { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
 const CONTROLS_CLEARANCE_PX = 80;
+const TOUCH_CONTROLS_CLEARANCE_PX = 74;
 
 /** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -53,6 +54,8 @@ interface VideoViewportProps {
   theaterMode: boolean;
   isFullscreen: boolean;
   selectedAudioIndex?: number;
+  /** Phones and tablets, where the controls handle taps and hold the Play button. */
+  touch: boolean;
   /** Anything but Original is converted by the server. */
   quality: string;
   selectedSubtitle: PlaybackSubtitleTrack | null;
@@ -94,6 +97,7 @@ export function VideoViewport({
   theaterMode,
   isFullscreen,
   selectedAudioIndex,
+  touch,
   quality,
   selectedSubtitle,
   subtitleSize,
@@ -554,7 +558,7 @@ export function VideoViewport({
               <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
                 <Loader2 className="h-6 w-6 animate-spin" />
               </div>
-            ) : !isPlaying ? (
+            ) : !isPlaying && !touch ? (
               <BigPlayIcon playLock={playLock} />
             ) : null}
           </button>
@@ -672,10 +676,14 @@ export function VideoViewport({
           className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
           style={{
             width: picture.viewportWidth * 0.9,
-            fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight),
+            fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight, touch),
             bottom: Math.max(
               picture.viewportHeight * 0.04,
-              controlsVisible ? Math.min(CONTROLS_CLEARANCE_PX, Math.max(52, picture.viewportHeight * 0.24)) : 0
+              !controlsVisible
+                ? 0
+                : touch
+                  ? TOUCH_CONTROLS_CLEARANCE_PX
+                  : Math.min(CONTROLS_CLEARANCE_PX, Math.max(52, picture.viewportHeight * 0.24))
             ),
           }}
         >
@@ -703,7 +711,7 @@ export function VideoViewport({
         </div>
       )}
 
-      {!isPlaying && !buffering && !loadingStream && (
+      {!isPlaying && !buffering && !loadingStream && !touch && (
         <button
           onClick={handleSurfaceClick}
           onDoubleClick={handleSurfaceDoubleClick}

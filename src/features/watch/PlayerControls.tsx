@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useRef } from 'react';
+import { ComponentProps, ReactNode, RefObject, useEffect, useRef } from 'react';
 import {
   Camera,
   ChevronRight,
@@ -23,12 +23,28 @@ import { SliderBar } from '../../components/ui/SliderBar';
 import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
+import { TouchPlayerLayout } from './TouchPlayerLayout';
 import { TrickplayTooltip } from './TrickplayTooltip';
 
 export interface PlayerSkipAction {
   kind: 'intro' | 'outro' | 'unskip';
   label: string;
   onClick: () => void;
+}
+
+export interface TouchControls extends Pick<
+  ComponentProps<typeof TouchPlayerLayout>,
+  | 'title'
+  | 'subtitle'
+  | 'loading'
+  | 'scrubbing'
+  | 'onPreviousEpisode'
+  | 'onNextEpisode'
+  | 'onToggleControls'
+  | 'onActivity'
+  | 'onHold'
+> {
+  extraActions?: ReactNode;
 }
 
 interface PlayerControlsProps {
@@ -95,6 +111,8 @@ interface PlayerControlsProps {
   skipAction?: PlayerSkipAction | null;
   onControlsHoverChange?: (hovered: boolean) => void;
   inMpv?: boolean;
+  /** Set on phones and tablets, which get their own layout. */
+  touch?: TouchControls | null;
 }
 
 export function PlayerControls({
@@ -160,6 +178,7 @@ export function PlayerControls({
   skipAction = null,
   onControlsHoverChange,
   inMpv = false,
+  touch = null,
 }: PlayerControlsProps) {
   const safeDuration = Math.max(1, durationSec);
   const volumeWrapRef = useRef<HTMLDivElement>(null);
@@ -201,6 +220,143 @@ export function PlayerControls({
     });
   }
 
+  const skipButton = displayedSkip && (
+    <button
+      type="button"
+      tabIndex={(visible || touch) && skipAction ? 0 : -1}
+      onClick={(e) => {
+        e.stopPropagation();
+        displayedSkip.onClick();
+      }}
+      className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl pointer-coarse:h-11 pointer-coarse:text-sm backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
+    >
+      {displayedSkip.kind === 'intro' ? (
+        <Sparkles className="h-3.5 w-3.5" />
+      ) : displayedSkip.kind === 'outro' ? (
+        <ChevronRight className="h-3.5 w-3.5" />
+      ) : (
+        <Undo2 className="h-3.5 w-3.5" />
+      )}
+      {displayedSkip.label}
+    </button>
+  );
+  const seekBar = (
+    <SliderBar
+      ariaLabel="Seek playback"
+      valuePct={progressPct}
+      bufferedPct={resolvedBuffered}
+      highlightRanges={highlightRanges}
+      onChangePct={(pct) => (onScrubSec ?? onSeekSec)((pct / 100) * safeDuration)}
+      onCommitPct={onScrubSec ? (pct) => onSeekSec((pct / 100) * safeDuration) : undefined}
+      formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
+      renderTooltip={
+        showSeekThumbnails && trickplay
+          ? (pct) => {
+              const sec = (pct / 100) * safeDuration;
+              return (
+                <TrickplayTooltip
+                  trickplay={trickplay}
+                  timeSec={sec}
+                  formattedTime={formatTime(sec)}
+                />
+              );
+            }
+          : undefined
+      }
+      tooltipHalfWidthPx={showSeekThumbnails && trickplay ? 92 : 28}
+    />
+  );
+  const menus = (
+    <PlayerMenus
+      openMenu={openMenu}
+      onToggleMenu={onToggleMenu}
+      subOptions={subOptions}
+      audioOptions={audioOptions}
+      subTrack={subTrack}
+      onSelectSub={onSelectSub}
+      subtitleSize={subtitleSize}
+      onSelectSubtitleSize={onSelectSubtitleSize}
+      keepHonorifics={keepHonorifics}
+      onToggleHonorifics={onToggleHonorifics}
+      audioTrack={audioTrack}
+      onSelectAudio={onSelectAudio}
+      qualities={qualities}
+      quality={quality}
+      onSelectQuality={onSelectQuality}
+      speedIdx={speedIdx}
+      speedLocked={speedLocked}
+      onSelectSpeedIdx={onSelectSpeedIdx}
+      autoPlay={autoPlay}
+      onToggleAutoPlay={onToggleAutoPlay}
+      autoSkipSegments={autoSkipSegments}
+      onToggleAutoSkipSegments={onToggleAutoSkipSegments}
+      autoNext={autoNext}
+      onToggleAutoNext={onToggleAutoNext}
+      onManageSubtitles={onManageSubtitles}
+      hideTrackMenus={inMpv}
+    />
+  );
+  const chatButton = showFullscreenChat && onToggleFullscreenChat && (
+    <button
+      type="button"
+      onClick={onToggleFullscreenChat}
+      title={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
+      aria-label={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
+      className={`relative flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 transition-colors ${
+        fullscreenChatOpen
+          ? 'bg-white/20 text-white'
+          : 'text-zinc-200 hover:bg-white/15 hover:text-white'
+      }`}
+    >
+      <MessageSquare className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
+      {hasUnreadChat && !fullscreenChatOpen && (
+        <span className="bg-accent absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-black/80" />
+      )}
+    </button>
+  );
+  const time = (
+    <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 sm:ml-1 sm:text-xs">
+      <span className="text-white">{formatTime(currentTime)}</span>
+      <span className="mx-0.5 text-zinc-500 sm:mx-1">/</span>
+      {formatTime(safeDuration)}
+    </span>
+  );
+
+  if (touch) {
+    return (
+      <TouchPlayerLayout
+        {...touch}
+        visible={visible}
+        isPlaying={isPlaying}
+        playLock={playLock}
+        isFullscreen={isFullscreen}
+        onTogglePlay={onTogglePlay}
+        onSkipDelta={onSkipDelta}
+        onToggleFullscreen={onToggleFullscreen}
+        actions={
+          <>
+            {touch.extraActions}
+            {muted && (
+              <button
+                type="button"
+                onClick={onToggleMute}
+                aria-label="Unmute"
+                className="flex h-11 w-11 items-center justify-center text-zinc-200"
+              >
+                <VolumeX className="h-6 w-6" />
+              </button>
+            )}
+            {menus}
+            {chatButton}
+          </>
+        }
+        time={time}
+        seekBar={seekBar}
+        skipButton={skipAction && skipButton}
+      />
+    );
+  }
+
   return (
     <div
       className={`pointer-events-none absolute inset-0 flex flex-col justify-end ${
@@ -216,244 +372,154 @@ export function PlayerControls({
           visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-      {displayedSkip && (
-        <div
-          className={`absolute bottom-24 right-5 z-10 transition-opacity duration-200 ${
-            skipAction ? 'opacity-100' : 'pointer-events-none opacity-0'
-          }`}
-        >
-          <button
-            type="button"
-            tabIndex={visible && skipAction ? 0 : -1}
-            onClick={(e) => {
-              e.stopPropagation();
-              displayedSkip.onClick();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-          >
-            {displayedSkip.kind === 'intro' ? (
-              <Sparkles className="h-3.5 w-3.5" />
-            ) : displayedSkip.kind === 'outro' ? (
-              <ChevronRight className="h-3.5 w-3.5" />
-            ) : (
-              <Undo2 className="h-3.5 w-3.5" />
-            )}
-            {displayedSkip.label}
-          </button>
-        </div>
-      )}
-
-      <div className="relative z-20">
-        <SliderBar
-          ariaLabel="Seek playback"
-          valuePct={progressPct}
-          bufferedPct={resolvedBuffered}
-          highlightRanges={highlightRanges}
-          onChangePct={(pct) => (onScrubSec ?? onSeekSec)((pct / 100) * safeDuration)}
-          onCommitPct={onScrubSec ? (pct) => onSeekSec((pct / 100) * safeDuration) : undefined}
-          formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
-          renderTooltip={
-            showSeekThumbnails && trickplay
-              ? (pct) => {
-                  const sec = (pct / 100) * safeDuration;
-                  return (
-                    <TrickplayTooltip
-                      trickplay={trickplay}
-                      timeSec={sec}
-                      formattedTime={formatTime(sec)}
-                    />
-                  );
-                }
-              : undefined
-          }
-          tooltipHalfWidthPx={showSeekThumbnails && trickplay ? 92 : 28}
-        />
-      </div>
-
-      <div className="z-30 flex items-center justify-between gap-1 sm:gap-2">
-        <div className="flex min-w-0 items-center gap-0.5 sm:gap-2.5">
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            title={isPlaying ? 'Pause (Space)' : playLock || 'Play (Space)'}
-            aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
-            aria-disabled={!isPlaying && Boolean(playLock)}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-              !isPlaying && playLock
-                ? 'cursor-not-allowed text-zinc-400'
-                : 'text-white hover:bg-white/15'
+        {displayedSkip && (
+          <div
+            className={`absolute bottom-24 right-5 z-10 transition-opacity duration-200 ${
+              skipAction ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
-            {isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
-            ) : playLock ? (
-              <Lock className="h-4 w-4" />
-            ) : (
-              <Play className="ml-0.5 h-4 w-4 fill-current" />
-            )}
-          </button>
+            {skipButton}
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => onSkipDelta(-10)}
-            title="Back 10s (←)"
-            aria-label="Back 10 seconds"
-            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
+        <div className="relative z-20">{seekBar}</div>
 
-          <button
-            type="button"
-            onClick={() => onSkipDelta(10)}
-            title="Forward 10s (→)"
-            aria-label="Forward 10 seconds"
-            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
-          >
-            <RotateCw className="h-4 w-4" />
-          </button>
-
-          {!inMpv && (
-            <div
-              ref={volumeWrapRef}
-              className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/10 sm:px-1.5"
+        <div className="z-30 flex items-center justify-between gap-1 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-0.5 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              title={isPlaying ? 'Pause (Space)' : playLock || 'Play (Space)'}
+              aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
+              aria-disabled={!isPlaying && Boolean(playLock)}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                !isPlaying && playLock
+                  ? 'cursor-not-allowed text-zinc-400'
+                  : 'text-white hover:bg-white/15'
+              }`}
             >
+              {isPlaying ? (
+                <Pause className="h-4 w-4 fill-current" />
+              ) : playLock ? (
+                <Lock className="h-4 w-4" />
+              ) : (
+                <Play className="ml-0.5 h-4 w-4 fill-current" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSkipDelta(-10)}
+              title="Back 10s (←)"
+              aria-label="Back 10 seconds"
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSkipDelta(10)}
+              title="Forward 10s (→)"
+              aria-label="Forward 10 seconds"
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
+            >
+              <RotateCw className="h-4 w-4" />
+            </button>
+
+            {!inMpv && (
+              <div
+                ref={volumeWrapRef}
+                className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/10 sm:px-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  title="Mute / Unmute (M)"
+                  aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
+                  className="text-zinc-200 hover:text-white"
+                >
+                  {muted || volume === 0 ? (
+                    <VolumeX className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+                <SliderBar
+                  ariaLabel="Volume"
+                  size="sm"
+                  className="hidden w-18 sm:block sm:w-22"
+                  valuePct={muted ? 0 : volume}
+                  onChangePct={(pct) => onChangeVolume(pct)}
+                />
+              </div>
+            )}
+
+            {time}
+          </div>
+
+          <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            {!inMpv && (
               <button
                 type="button"
-                onClick={onToggleMute}
-                title="Mute / Unmute (M)"
-                aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
-                className="text-zinc-200 hover:text-white"
+                onClick={onScreenshot}
+                title="Screenshot"
+                aria-label="Screenshot"
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
               >
-                {muted || volume === 0 ? (
-                  <VolumeX className="h-4 w-4" />
+                <Camera className="h-4 w-4" />
+              </button>
+            )}
+
+            {menus}
+
+            {chatButton}
+
+            {canPip && onTogglePip && (
+              <button
+                type="button"
+                onClick={onTogglePip}
+                title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+                aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                  inPip
+                    ? 'bg-white/20 text-white'
+                    : 'text-zinc-200 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
+            )}
+
+            {canToggleTheater && !isFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleTheater}
+                title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
+                aria-label={theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white lg:flex"
+              >
+                {theaterMode ? (
+                  <PanelRightOpen className="h-4 w-4" />
                 ) : (
-                  <Volume2 className="h-4 w-4" />
+                  <PanelRightClose className="h-4 w-4" />
                 )}
               </button>
-              <SliderBar
-                ariaLabel="Volume"
-                size="sm"
-                className="hidden w-18 sm:block sm:w-22"
-                valuePct={muted ? 0 : volume}
-                onChangePct={(pct) => onChangeVolume(pct)}
-              />
-            </div>
-          )}
+            )}
 
-          <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 sm:ml-1 sm:text-xs">
-            <span className="text-white">{formatTime(currentTime)}</span>
-            <span className="mx-0.5 text-zinc-500 sm:mx-1">/</span>
-            {formatTime(safeDuration)}
-          </span>
+            {!inMpv && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
+              >
+                {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
         </div>
-
-        <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-          {!inMpv && (
-            <button
-              type="button"
-              onClick={onScreenshot}
-              title="Screenshot"
-              aria-label="Screenshot"
-              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
-            >
-              <Camera className="h-4 w-4" />
-            </button>
-          )}
-
-          <PlayerMenus
-            openMenu={openMenu}
-            onToggleMenu={onToggleMenu}
-            subOptions={subOptions}
-            audioOptions={audioOptions}
-            subTrack={subTrack}
-            onSelectSub={onSelectSub}
-            subtitleSize={subtitleSize}
-            onSelectSubtitleSize={onSelectSubtitleSize}
-            keepHonorifics={keepHonorifics}
-            onToggleHonorifics={onToggleHonorifics}
-            audioTrack={audioTrack}
-            onSelectAudio={onSelectAudio}
-            qualities={qualities}
-            quality={quality}
-            onSelectQuality={onSelectQuality}
-            speedIdx={speedIdx}
-            speedLocked={speedLocked}
-            onSelectSpeedIdx={onSelectSpeedIdx}
-            autoPlay={autoPlay}
-            onToggleAutoPlay={onToggleAutoPlay}
-            autoSkipSegments={autoSkipSegments}
-            onToggleAutoSkipSegments={onToggleAutoSkipSegments}
-            autoNext={autoNext}
-            onToggleAutoNext={onToggleAutoNext}
-            onManageSubtitles={onManageSubtitles}
-            hideTrackMenus={inMpv}
-          />
-
-          {showFullscreenChat && onToggleFullscreenChat && (
-            <button
-              type="button"
-              onClick={onToggleFullscreenChat}
-              title={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
-              aria-label={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
-              className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                fullscreenChatOpen
-                  ? 'bg-white/20 text-white'
-                  : 'text-zinc-200 hover:bg-white/15 hover:text-white'
-              }`}
-            >
-              <MessageSquare className="h-4 w-4" />
-              {hasUnreadChat && !fullscreenChatOpen && (
-                <span className="bg-accent absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-black/80" />
-              )}
-            </button>
-          )}
-
-          {canPip && onTogglePip && (
-            <button
-              type="button"
-              onClick={onTogglePip}
-              title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-              aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                inPip
-                  ? 'bg-white/20 text-white'
-                  : 'text-zinc-200 hover:bg-white/15 hover:text-white'
-              }`}
-            >
-              <PictureInPicture2 className="h-4 w-4" />
-            </button>
-          )}
-
-          {canToggleTheater && !isFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleTheater}
-              title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
-              aria-label={theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
-              className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white lg:flex"
-            >
-              {theaterMode ? (
-                <PanelRightOpen className="h-4 w-4" />
-              ) : (
-                <PanelRightClose className="h-4 w-4" />
-              )}
-            </button>
-          )}
-
-          {!inMpv && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
-              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
-            >
-              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-            </button>
-          )}
-        </div>
-      </div>
       </div>
     </div>
   );

@@ -81,6 +81,8 @@ describe('subtitle size', () => {
 
   it('stays readable on small screens', () => {
     expect(subtitleFontPx('small', 150)).toBe(12);
+    expect(subtitleFontPx('normal', 219, true)).toBe(15);
+    expect(subtitleFontPx('normal', 390, true)).toBe(20);
   });
 
   it('finds the picture inside black bars while keeping viewport dimensions', () => {

@@ -231,6 +231,7 @@ describe('VideoViewport progress flush rules and transitions', () => {
         fallbackImage="/backdrop.jpg"
         isPlaying={false}
         controlsVisible={true}
+        touch={false}
         quality="original"
         volume={80}
         muted={false}
