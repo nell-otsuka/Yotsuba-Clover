@@ -39,6 +39,38 @@ describe('AddedDateStore', () => {
 
     const reloaded = new AddedDateStore(dir);
     expect(reloaded.get('movie', 123)).toBe('2025-05-01T10:00:00.000Z');
+    expect(reloaded.getEntry('movie', 123)).toEqual({ addedAt: '2025-05-01T10:00:00.000Z' });
+  });
+
+  it('keeps the earliest addedAt, updates sourceJellyfinId, and loads legacy string entries', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'added-dates.json'),
+      JSON.stringify({ 'movie:11': '2024-03-10T00:00:00.000Z' }),
+      'utf8'
+    );
+
+    const store = new AddedDateStore(dir);
+    expect(store.get('movie', 11)).toBe('2024-03-10T00:00:00.000Z');
+    expect(store.getEntry('movie', 11)).toEqual({ addedAt: '2024-03-10T00:00:00.000Z' });
+
+    expect(store.preserve('movie', 11, '2025-01-01T00:00:00.000Z', 'jf-old-1')).toBe(
+      '2024-03-10T00:00:00.000Z'
+    );
+    expect(store.getEntry('movie', 11)).toEqual({
+      addedAt: '2024-03-10T00:00:00.000Z',
+      sourceJellyfinId: 'jf-old-1',
+    });
+
+    // Earlier timestamp wins and sourceJellyfinId updates
+    expect(store.preserve('movie', 11, '2023-07-04T00:00:00.000Z', 'jf-old-2')).toBe(
+      '2023-07-04T00:00:00.000Z'
+    );
+    const reloaded = new AddedDateStore(dir);
+    expect(reloaded.getEntry('movie', 11)).toEqual({
+      addedAt: '2023-07-04T00:00:00.000Z',
+      sourceJellyfinId: 'jf-old-2',
+    });
   });
 
   it('clears the preserved timestamp when a movie is uninstalled', () => {
@@ -191,6 +223,103 @@ describe('AddedDateStore', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(addedDates.get('movie', 789)).toBeUndefined();
       expect(new AddedDateStore(dir).get('movie', 789)).toBeUndefined();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('skips syncing and removal for sourceJellyfinId or while a replacement is active', async () => {
+    const dir = makeTempDir();
+    const addedDates = new AddedDateStore(dir);
+    addedDates.preserve('movie', 900, '2024-01-15T12:00:00.000Z', 'jf-source');
+
+    let currentId = 'jf-source';
+    let replacingActive = false;
+    let finishWrite!: (ok: boolean) => void;
+    const setItemDateCreated = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishWrite = resolve;
+        })
+    );
+
+    const app = express();
+    app.use(
+      '/api/library',
+      createLibraryRoutes({
+        jellyfin: {
+          getUserViews: async () => [{ Id: 'v1', Name: 'Movies', CollectionType: 'movies' }],
+          getResumeItems: async () => [],
+          getLibraryItems: async () => [
+            {
+              Id: currentId,
+              Name: 'Movie',
+              Type: 'Movie',
+              DateCreated: '2026-12-17T18:00:00.000Z',
+              ProviderIds: { Tmdb: '900' },
+            },
+          ],
+          getLibraryEpisodes: async () => [],
+          setItemDateCreated,
+        } as unknown as JellyfinClient,
+        catalog: new CatalogStore(dir),
+        addedDates,
+        seerr: {} as SeerrClient,
+        keyLoader: { getKeys: () => ({ jellyfin: 'server-api-key' }) } as unknown as ServiceKeyLoader,
+        isReplacementActive: () => replacingActive,
+        requireAuth: (req, _res, next) => {
+          (req as unknown as { session: object }).session = {
+            userId: 'u1',
+            jellyfinToken: 'tok',
+            isAdmin: true,
+          };
+          next();
+        },
+        requireAdmin: (_req, _res, next) => next(),
+      })
+    );
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address() as { port: number };
+      const url = `http://127.0.0.1:${addr.port}/api/library`;
+
+      // Same sourceJellyfinId must never sync or self-destruct the entry
+      const res1 = await fetch(url);
+      expect(res1.status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(setItemDateCreated).not.toHaveBeenCalled();
+      expect(addedDates.getEntry('movie', 900)?.sourceJellyfinId).toBe('jf-source');
+
+      // Different ID while replacement is active must also skip syncing
+      currentId = 'jf-replacement';
+      replacingActive = true;
+      await fetch(url);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(setItemDateCreated).not.toHaveBeenCalled();
+      expect(addedDates.get('movie', 900)).toBe('2024-01-15T12:00:00.000Z');
+
+      // If replacement starts while sync is in flight, completion must not remove entry
+      replacingActive = false;
+      await fetch(url);
+      expect(setItemDateCreated).toHaveBeenCalledTimes(1);
+      expect(setItemDateCreated).toHaveBeenCalledWith(
+        'server-api-key',
+        'jf-replacement',
+        '2024-01-15T12:00:00.000Z'
+      );
+      replacingActive = true;
+      finishWrite(true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(addedDates.get('movie', 900)).toBe('2024-01-15T12:00:00.000Z');
+
+      // Once inactive and different ID succeeds, the entry is cleared
+      replacingActive = false;
+      setItemDateCreated.mockResolvedValueOnce(true);
+      await fetch(url);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(addedDates.get('movie', 900)).toBeUndefined();
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

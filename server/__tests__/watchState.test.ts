@@ -41,7 +41,7 @@ describe('watch state', () => {
     });
   });
 
-  it('has nothing to resume when nothing is saved or the title was finished', () => {
+  it('preserves lastPlayedAt on finished titles while clearing resume pointers', () => {
     expect(watchStateOf({ Id: 'm', Name: 'Movie' } as JellyfinItemDto)).toEqual({});
     expect(
       watchStateOf({
@@ -50,6 +50,82 @@ describe('watch state', () => {
         UserData: { Played: true, PlaybackPositionTicks: 0 },
       } as JellyfinItemDto),
     ).toEqual({});
+    expect(
+      watchStateOf({
+        Id: 'm',
+        Name: 'Movie',
+        UserData: {
+          Played: true,
+          PlaybackPositionTicks: 0,
+          LastPlayedDate: '2026-12-10T12:00:00Z',
+        },
+      } as JellyfinItemDto),
+    ).toEqual({ lastPlayedAt: '2026-12-10T12:00:00Z' });
+
+    const finishedSeries = [
+      episode('e1', 1, { Played: true, LastPlayedDate: '2026-12-01T10:00:00Z' }),
+      episode('e2', 2, { Played: true, LastPlayedDate: '2026-12-08T15:30:00Z' }),
+    ];
+    expect(seriesWatchState(finishedSeries)).toEqual({
+      lastPlayedAt: '2026-12-08T15:30:00Z',
+    });
+
+    const seriesFallback = {
+      Id: 's',
+      Name: 'Show',
+      Type: 'Series',
+      UserData: { LastPlayedDate: '2026-12-09T09:00:00Z' },
+    } as JellyfinItemDto;
+    expect(seriesWatchState(finishedSeries, undefined, seriesFallback)).toEqual({
+      lastPlayedAt: '2026-12-09T09:00:00Z',
+    });
+  });
+
+  it('applies watchThresholds consistently and caps progressPercent at 99', async () => {
+    const thresholds = { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 300 };
+    const early = episode('e-early', 1, {
+      PlaybackPositionTicks: 1 * MIN,
+      LastPlayedDate: '2026-12-02T10:00:00Z',
+    });
+    expect(progressPercent(early, thresholds)).toBeUndefined();
+    expect(watchStateOf(early, true, thresholds)).toEqual({
+      lastPlayedAt: '2026-12-02T10:00:00Z',
+    });
+
+    const late = episode('e-late', 2, {
+      PlaybackPositionTicks: 22 * MIN,
+      LastPlayedDate: '2026-12-03T10:00:00Z',
+    });
+    expect(progressPercent(late, thresholds)).toBeUndefined();
+    expect(watchStateOf(late, true, thresholds)).toEqual({
+      lastPlayedAt: '2026-12-03T10:00:00Z',
+    });
+
+    const highMax = { minResumePct: 5, maxResumePct: 100, minResumeDurationSeconds: 300 };
+    const nearEnd = episode('e-96', 3, {
+      PlaybackPositionTicks: 23 * MIN,
+      LastPlayedDate: '2026-12-04T10:00:00Z',
+    });
+    expect(progressPercent(nearEnd, highMax)).toBe(96);
+    const almostDone = episode('e-99', 4, {
+      PlaybackPositionTicks: Math.round(23.95 * MIN),
+      LastPlayedDate: '2026-12-04T11:00:00Z',
+    });
+    expect(progressPercent(almostDone, highMax)).toBe(99);
+
+    const shortEp = {
+      ...episode('e-short', 5, { PlaybackPositionTicks: 2 * MIN }),
+      RunTimeTicks: 4 * MIN,
+    };
+    expect(progressPercent(shortEp, thresholds)).toBeUndefined();
+
+    const jellyfin = {
+      getItem: vi.fn(async () => late),
+      getSeriesEpisodes: vi.fn(async () => [early, late, nearEnd]),
+    };
+    const saved = await readSavedWatchState(jellyfin, 'u', 't', 'e-late', thresholds);
+    expect(saved.resumeEpisode).toBeUndefined();
+    expect(saved.lastPlayedAt).toBe('2026-12-04T10:00:00Z');
   });
 
   it('counts a rewatch of a watched episode as in progress', () => {

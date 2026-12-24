@@ -12,6 +12,7 @@ import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { DownloadManager, ReleaseNotFoundError } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { SeerrClient } from '../services/seerrClient.js';
+import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
 import { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
@@ -44,6 +45,8 @@ describe('downloadsRoutes', () => {
     readRecent: ReturnType<typeof vi.fn>;
   };
   let titles: { findExisting: ReturnType<typeof vi.fn> };
+  let catalog: CatalogStore;
+  let artwork: ArtworkStore;
   let subtitleVisibility: SubtitleVisibilityStore;
   let getMediaItemIds: ReturnType<typeof vi.fn>;
 
@@ -74,6 +77,8 @@ describe('downloadsRoutes', () => {
     titles = {
       findExisting: vi.fn(async () => undefined),
     };
+    catalog = new CatalogStore(dir);
+    artwork = new ArtworkStore(dir);
     subtitleVisibility = new SubtitleVisibilityStore(dir);
     getMediaItemIds = vi.fn(async () => []);
     const app = express();
@@ -86,10 +91,11 @@ describe('downloadsRoutes', () => {
         remover: remover as unknown as DownloadRemover,
         titles: titles as unknown as ArrTitles,
         bazarr: { searchMissing: vi.fn(), replaceEnglish: vi.fn() } as unknown as BazarrClient,
-        catalog: new CatalogStore(dir),
+        catalog,
+        artwork,
         subtitleVisibility,
         getMediaItemIds,
-        seerr: {} as SeerrClient,
+        seerr: { getMediaDetail: vi.fn(async () => null) } as unknown as SeerrClient,
         requireAdmin: allow,
         requireAdminOrMod: allow,
       })
@@ -199,7 +205,7 @@ describe('downloadsRoutes', () => {
     expect(order).toEqual(['clear', 'forget', 'start']);
   });
 
-  it('prunes hidden subtitle rules when deleting or replacing titles and seasons', async () => {
+  it('prunes hidden subtitle rules immediately on delete and defers replacement cleanup to post-import', async () => {
     subtitleVisibility.setHidden('ep-s1e1', 'emb:3', true);
     subtitleVisibility.setHidden('ep-s1e2', 'emb:4', true);
     subtitleVisibility.setHidden('ep-keep', 'emb:2', true);
@@ -222,21 +228,8 @@ describe('downloadsRoutes', () => {
     expect(subtitleVisibility.getHidden('ep-s1e2')).toEqual([]);
     expect(subtitleVisibility.getHidden('ep-keep')).toEqual(['emb:2']);
 
-    // Failed replacement start must not prune existing subtitle rules
+    // Starting a replacement must not prune existing subtitle rules before import finishes
     subtitleVisibility.setHidden('movie-1', 'emb:2', true);
-    getMediaItemIds.mockResolvedValueOnce(['movie-1']);
-    manager.start.mockRejectedValueOnce(new Error('qbit offline'));
-    const failedReplace = await post('/api/downloads', {
-      tmdbId: 10,
-      format: 'movie',
-      releaseId: 'r1',
-      replacing: true,
-    });
-    expect(failedReplace.status).toBe(502);
-    expect(subtitleVisibility.getHidden('movie-1')).toEqual(['emb:2']);
-
-    // Successful replacement prunes the replaced item's hidden subtitle rules
-    getMediaItemIds.mockResolvedValueOnce(['movie-1']);
     const okReplace = await post('/api/downloads', {
       tmdbId: 10,
       format: 'movie',
@@ -244,7 +237,13 @@ describe('downloadsRoutes', () => {
       replacing: true,
     });
     expect(okReplace.status).toBe(200);
-    expect(subtitleVisibility.getHidden('movie-1')).toEqual([]);
+    expect(manager.start).toHaveBeenCalledWith(
+      expect.objectContaining({ tmdbId: 10, format: 'movie' }),
+      null,
+      'r2',
+      { replacing: true }
+    );
+    expect(subtitleVisibility.getHidden('movie-1')).toEqual(['emb:2']);
 
     // Jellyfin lookup failure is non-fatal
     getMediaItemIds.mockRejectedValueOnce(new Error('jellyfin unreachable'));
@@ -254,5 +253,71 @@ describe('downloadsRoutes', () => {
       title: 'Movie',
     });
     expect(tolerantFree.status).toBe(200);
+  });
+
+  it('removes orphaned artwork and catalog entry on whole-title delete without keepInCatalog', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    artwork.saveBuffer('movie', 77, 'Primary', png, 'image/png');
+    catalog.upsert({
+      id: 'tmdb-movie-77',
+      tmdbId: 77,
+      category: 'movies',
+      format: 'movie',
+      title: 'Delete Me',
+      year: '2024',
+      rating: 7,
+      poster: '',
+      backdrop: '',
+      overview: '',
+      genres: [],
+      runtimeMin: 90,
+      releaseStatus: 'Released',
+      studio: '',
+    });
+
+    // Season delete preserves whole-title artwork and catalog entry
+    artwork.saveBuffer('tv', 88, 'Primary', png, 'image/png');
+    const seasonFree = await post('/api/downloads/free', {
+      tmdbId: 88,
+      format: 'tv',
+      title: 'Keep Art Show',
+      season: 1,
+    });
+    expect(seasonFree.status).toBe(200);
+    expect(artwork.readFile('tv', 88, 'Primary')).not.toBeNull();
+
+    // Whole-title delete WITH keepInCatalog preserves custom artwork
+    const keepRes = await post('/api/downloads/free', {
+      tmdbId: 88,
+      format: 'tv',
+      title: 'Keep Art Show',
+      keepInCatalog: {
+        id: 'tmdb-tv-88',
+        tmdbId: 88,
+        category: 'tv',
+        format: 'tv',
+        title: 'Keep Art Show',
+        year: '2024',
+        rating: 8,
+        overview: '',
+        genres: [],
+        runtimeMin: 40,
+        releaseStatus: 'Finished',
+        studio: '',
+      },
+    });
+    expect(keepRes.status).toBe(200);
+    expect(artwork.readFile('tv', 88, 'Primary')).not.toBeNull();
+    expect(catalog.list().some((e) => e.tmdbId === 88)).toBe(true);
+
+    // Whole-title delete WITHOUT keepInCatalog cleans up artwork and catalog entry
+    const fullFree = await post('/api/downloads/free', {
+      tmdbId: 77,
+      format: 'movie',
+      title: 'Delete Me',
+    });
+    expect(fullFree.status).toBe(200);
+    expect(artwork.readFile('movie', 77, 'Primary')).toBeNull();
+    expect(catalog.list().some((e) => e.tmdbId === 77)).toBe(false);
   });
 });

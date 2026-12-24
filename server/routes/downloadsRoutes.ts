@@ -219,9 +219,7 @@ export function createDownloadsRoutes({
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
       if (body.replacing) {
-        const replacedItemIds = await lookupRemovedItemIds(target, season, episodes);
         await manager.start(target, season, releaseId, { replacing: true });
-        if (replacedItemIds.length > 0) subtitleVisibility?.removeItems(replacedItemIds);
       } else {
         await manager.start(target, season, releaseId);
       }
@@ -318,6 +316,8 @@ export function createDownloadsRoutes({
         season = parsed;
       }
       const kept = body.keepInCatalog as KeptTitle | undefined;
+      const keepEntry = Boolean(kept?.id && kept.title);
+      const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
       const removedItemIds = await lookupRemovedItemIds(target, season);
       await manager.forget(target, season);
       if (season === undefined) {
@@ -325,11 +325,15 @@ export function createDownloadsRoutes({
         if (isMovieFormat(target.format)) {
           addedDates?.remove('movie', target.tmdbId);
         }
+        if (!keepEntry) {
+          artwork?.remove(mediaType, target.tmdbId);
+          catalog.removeByTmdb(target.tmdbId, mediaType);
+        }
       } else {
         await remover.deleteSeason(target, season);
       }
       if (removedItemIds.length > 0) subtitleVisibility?.removeItems(removedItemIds);
-      if (!kept?.id || !kept.title) return { ok: true };
+      if (!keepEntry || !kept) return { ok: true };
       const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
       return { ok: true, poster, backdrop, artworkBytes };
     })

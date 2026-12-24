@@ -35,19 +35,22 @@ export function applyWatchProgress(
   const isSeries =
     item.format === 'anime-series' || item.format === 'tv' || Boolean(item.episodes?.length);
 
+  const nowIso = new Date().toISOString();
+
   if (!isSeries) {
     if (finished || belowMinResume) {
       return {
         resumeMinutes: undefined,
         resumeSeason: undefined,
         resumeEpisode: undefined,
+        ...(finished ? { lastPlayedAt: nowIso } : {}),
       };
     }
     return {
       resumeMinutes: Math.max(1, Math.round(safePos / 60)),
       resumeSeason: undefined,
       resumeEpisode: undefined,
-      lastPlayedAt: new Date().toISOString(),
+      lastPlayedAt: nowIso,
     };
   }
 
@@ -77,6 +80,7 @@ export function applyWatchProgress(
       ...(clearsCurrentResume
         ? { resumeMinutes: undefined, resumeSeason: undefined, resumeEpisode: undefined }
         : {}),
+      ...(finished ? { lastPlayedAt: nowIso } : {}),
     };
   }
 
@@ -85,7 +89,7 @@ export function applyWatchProgress(
     resumeMinutes: Math.max(1, Math.round(safePos / 60)),
     resumeSeason: targetSeason,
     resumeEpisode: targetEp,
-    lastPlayedAt: new Date().toISOString(),
+    lastPlayedAt: nowIso,
   };
 }
 

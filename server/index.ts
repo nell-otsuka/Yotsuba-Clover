@@ -127,7 +127,15 @@ export function createApp(config: ServerConfig) {
     waitForLibrary: async (query, signal) => {
       await jellyfin.waitForImportedMedia(keyLoader.getKeys().jellyfin, query, signal);
     },
+    getMovieSnapshot: (tmdbId) =>
+      jellyfin.getMovieMediaSnapshot(keyLoader.getKeys().jellyfin, tmdbId),
+    getReplacedItemIds: (query) =>
+      jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
+    onItemsReplaced: (itemIds) => {
+      subtitleVisibility.removeItems(itemIds);
+    },
   });
+  remover.setActiveDownloadChecker((target) => downloads.hasOtherDownloads(target));
 
   const sessions = new SessionStore(config.dataDir);
   const catalog = new CatalogStore(config.dataDir);
@@ -166,8 +174,10 @@ export function createApp(config: ServerConfig) {
       catalog,
       artwork,
       addedDates,
+      sessions,
       seerr,
       keyLoader,
+      isReplacementActive: (mediaType, tmdbId) => downloads.isReplacing(mediaType, tmdbId),
       requireAuth,
       requireAdmin,
     })
@@ -195,9 +205,8 @@ export function createApp(config: ServerConfig) {
       subtitleVisibility,
       getMediaItemIds: (query) => jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
       preserveMovieAddedAt: async (tmdbId) => {
-        if (addedDates.get('movie', tmdbId)) return;
-        const dateCreated = await jellyfin.getMovieDateCreated(keyLoader.getKeys().jellyfin, tmdbId);
-        if (dateCreated) addedDates.preserve('movie', tmdbId, dateCreated);
+        const info = await jellyfin.getMovieAddedInfo(keyLoader.getKeys().jellyfin, tmdbId);
+        if (info) addedDates.preserve('movie', tmdbId, info.dateCreated, info.jellyfinId);
       },
       seerr,
       requireAdmin,
