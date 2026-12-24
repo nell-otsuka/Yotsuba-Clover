@@ -414,7 +414,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               directUrl: '/v.mp4',
               hlsBaseUrl: '/none.m3u8',
               qualities: [
-                { id: 'original', label: 'Original', detail: '8 Mbps' },
+                { id: 'original', label: '1080p Original', detail: '8 Mbps' },
                 { id: '720', label: '720p', detail: '4 Mbps' },
                 { id: '480', label: '480p', detail: '1.5 Mbps' },
               ],

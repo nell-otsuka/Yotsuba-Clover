@@ -44,6 +44,7 @@ export function WatchPartiesMenu({
     setOpen(false);
     setJoinFormOpen(false);
     setUnreadDividerId(null);
+    sync.clearConnectionError();
   };
 
   useClickOutside([menuRef], open, closeMenu);

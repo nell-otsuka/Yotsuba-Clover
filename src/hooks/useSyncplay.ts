@@ -402,7 +402,6 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             const errMsg = msg.message || 'Could not join the room. Try again.';
             setConnecting(false);
             setConnected(false);
-            setConnectionError(errMsg);
             notify('Could Not Join Room', errMsg, 'warning');
           } else if (msg.type === 'disconnected') {
             setConnected(false);
@@ -423,7 +422,6 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         setConnecting(false);
         setConnected(false);
         if (!intentionalCloseRef.current) {
-          setConnectionError('Could not connect to the room.');
           notify('Syncplay Disconnected', 'Could not connect to the room.', 'warning');
         }
       };
@@ -522,6 +520,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     connected,
     connecting,
     connectionError,
+    clearConnectionError: () => setConnectionError(null),
     canReconnect: Boolean(lastRoomRef.current) && !connected && !connecting,
     roomName,
     serverAddress,

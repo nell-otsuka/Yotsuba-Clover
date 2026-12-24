@@ -32,7 +32,7 @@ vi.mock('react', async () => {
   };
 });
 
-import { DetailSpecsCard } from '../DetailSpecsCard';
+import { DetailFacts } from '../DetailFacts';
 
 function collectElements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {
   if (Array.isArray(node)) {
@@ -60,15 +60,15 @@ afterEach(() => {
   hookState.reset();
 });
 
-describe('DetailSpecsCard', () => {
-  it('renders only remaining studios when expanded so the primary studio is not duplicated', () => {
+describe('DetailFacts', () => {
+  it('names every studio once when opened', () => {
     const item = createItem({
       studio: 'Madhouse',
       studios: ['Madhouse', 'Aniplex', 'MAPPA'],
     });
     const render = () => {
       hookState.index = 0;
-      return DetailSpecsCard({ item, seasonGroups: [], canViewAdmin: false });
+      return DetailFacts({ item, seasonGroups: [], canViewAdmin: false });
     };
 
     const collapsed = render();
@@ -76,14 +76,15 @@ describe('DetailSpecsCard', () => {
     expect(collectText(collapsed)).toContain('+2');
     expect(collectText(collapsed)).not.toContain('Aniplex');
 
-    const toggle = collectElements(collapsed).find(
-      (el) => el.type === 'button' && (el.props as { 'aria-expanded'?: boolean })['aria-expanded'] === false
-    ) as ReactElement<{ onClick: () => void }>;
+    const toggle = collectElements(collapsed).find((el) => el.type === 'button') as ReactElement<{
+      onClick: () => void;
+    }>;
     toggle.props.onClick();
 
     const expanded = render();
     const expandedText = collectText(expanded);
-    expect(expandedText).toContain('Aniplex, MAPPA');
+    expect(expandedText).toContain('Aniplex');
+    expect(expandedText).toContain('MAPPA');
     expect(expandedText.match(/Madhouse/g)?.length).toBe(1);
   });
 });

@@ -1,10 +1,11 @@
-import { ReactNode } from 'react';
+import { ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, X } from 'lucide-react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 
 interface PlayerSheetProps {
   open: boolean;
@@ -29,10 +30,17 @@ export function PlayerSheet({
   action,
   children,
 }: PlayerSheetProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open, 180);
   const container = useFullscreenContainer();
   useScrollLock(open);
   useEscapeKey(open, onClose);
+  useSwipeToClose(
+    panelRef,
+    open,
+    () => [window.matchMedia('(orientation: landscape)').matches ? 'right' : 'down'],
+    onClose
+  );
   if (!mounted || !container) return null;
 
   return createPortal(
@@ -47,6 +55,7 @@ export function PlayerSheet({
         className={`absolute inset-0 bg-black/60 landscape:bg-black/25 ${closing ? 'backdrop-exit' : 'backdrop-enter'}`}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label={title}
         className={`player-sheet-panel absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col rounded-t-2xl border-t border-white/10 bg-[#0c0c12] pb-[env(safe-area-inset-bottom)] text-white shadow-2xl landscape:inset-x-auto landscape:bottom-auto landscape:right-3 landscape:top-3 landscape:max-h-[calc(100dvh-1.5rem)] landscape:w-[min(21rem,42vw)] landscape:rounded-2xl landscape:border ${

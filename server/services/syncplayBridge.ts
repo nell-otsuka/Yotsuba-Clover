@@ -345,9 +345,15 @@ class SyncplayConnection {
         this.disconnect();
       }
     });
-    sock.on('error', () => {
+    sock.on('error', (err: NodeJS.ErrnoException) => {
       if (this.tcp !== sock) return;
-      this.sendWs({ type: 'error', message: 'Could not reach the Syncplay server.' });
+      const unknownAddress = err.code === 'ENOTFOUND' || err.code === 'EAI_AGAIN';
+      this.sendWs({
+        type: 'error',
+        message: unknownAddress
+          ? 'This Syncplay server could not be found. It may be offline.'
+          : 'Could not reach the Syncplay server.',
+      });
       this.disconnect();
     });
     sock.on('close', () => {

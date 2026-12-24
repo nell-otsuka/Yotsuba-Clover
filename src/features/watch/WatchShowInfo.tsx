@@ -7,7 +7,7 @@ interface WatchShowInfoProps {
   onOpenDetails: () => void;
 }
 
-/** About the show or movie as a whole. The bar beside the player already names it. */
+/** About the show or movie as a whole. The bar beside the player only names the episode. */
 export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
   const overview = item.overview.trim();
 
@@ -23,6 +23,14 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
       </button>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenDetails}
+          className="max-w-full self-start text-left font-display text-base font-bold text-white transition-colors hover:underline sm:text-lg"
+        >
+          {item.title}
+        </button>
+
         <MediaMetaBar
           year={item.year}
           releaseDate={item.releaseDate}
