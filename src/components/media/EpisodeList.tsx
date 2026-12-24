@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../ui/CardCover';
 import { MetaLine } from '../ui/MetaLine';
 import { ScrollRow } from '../ui/ScrollRow';
@@ -147,10 +147,10 @@ export function EpisodeList({
     const season = ep.season ?? 1;
     const display = getEpisodeDisplayState(ep, { playingSeason, playingEpisode });
     const isPlaying = display.state === 'playing';
-    const isResume =
-      isCards && item.resumeEpisode === ep.number && (item.resumeSeason ?? 1) === season;
+    const isStarted = display.state === 'in-progress';
+    const isWatched = display.state === 'watched';
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
-    const isUpcoming = airDate > today;
+    const isUpcoming = !ep.downloaded && airDate > today;
     const downloadPct = running
       .flatMap((d) => d.episodes)
       .find((e) => e.number === ep.number)?.progressPct;
@@ -159,23 +159,21 @@ export function EpisodeList({
       : ep.downloaded;
     const code = formatEpisodeCode(ep.number, season, isMultiSeason);
 
+    // One word on where the episode stands, always first in the line of details
     const status = isPlaying ? (
-      <span className="font-semibold text-accent">Playing</span>
-    ) : isResume ? (
-      <span className="font-semibold text-accent">Resume</span>
+      <span className="font-medium text-accent">Now Playing</span>
     ) : !ep.downloaded && downloadPct !== undefined ? (
-      <span className="font-semibold tabular-nums text-zinc-200">{downloadPct}%</span>
+      <span className="font-medium tabular-nums text-zinc-200">Downloading {downloadPct}%</span>
+    ) : isUpcoming ? (
+      <span>Airs {formatReleaseDate(ep.airDate, ep.airDate)}</span>
     ) : !ep.downloaded ? (
-      <span className="font-medium text-zinc-400">{isUpcoming ? 'Upcoming' : 'Not Installed'}</span>
-    ) : display.state === 'in-progress' ? (
-      <span
-        title={`${Math.round(display.progressPct)}% watched`}
-        className="font-semibold text-accent"
-      >
-        In Progress
+      <span>Not Installed</span>
+    ) : isStarted ? (
+      <span className="font-medium text-zinc-200">
+        {ep.durationMin > 0
+          ? `${formatDurationMinutes(Math.max(1, Math.round(ep.durationMin * (1 - display.progressPct / 100))))} left`
+          : `${Math.round(display.progressPct)}% watched`}
       </span>
-    ) : display.state === 'watched' ? (
-      <span className="font-medium text-emerald-400/85">Watched</span>
     ) : null;
 
     const text = (
@@ -183,31 +181,18 @@ export function EpisodeList({
         <span
           className={`block text-[13px] font-medium transition-colors group-hover:text-white ${
             isCards ? 'truncate' : 'line-clamp-2 leading-snug'
-          } ${isPlaying ? 'text-white' : 'text-zinc-100'}`}
+          } ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
         >
           {ep.title}
         </span>
-        {/* One line everywhere, with the status always at its end. Details that do not fit are left out. */}
-        <span className="mt-1 flex h-4 items-center justify-between gap-2 overflow-hidden text-[11px] leading-4">
-          <MetaLine tight className="h-4 text-zinc-500">
-            {isCards && airDate && (
-              <span>
-                {isUpcoming ? 'Airs ' : ''}
-                {formatReleaseDate(ep.airDate, ep.airDate)}
-              </span>
-            )}
-            {ep.durationMin > 0 && <span>{formatDurationMinutes(ep.durationMin)}</span>}
-            {isCards && ep.downloaded && ep.subtitles && <span>{ep.subtitles}</span>}
-          </MetaLine>
-          <span className="flex shrink-0 items-center gap-1">
-            {display.showWatchedCheck && (
-              <span title="Watched" className="text-emerald-400">
-                <CheckCircle2 className="h-3 w-3" />
-              </span>
-            )}
-            {status}
-          </span>
-        </span>
+        {/* One line everywhere. Details that do not fit are left out. */}
+        <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
+          {status}
+          {ep.durationMin > 0 && !isStarted && <span>{formatDurationMinutes(ep.durationMin)}</span>}
+          {isCards && airDate && !isUpcoming && (
+            <span>{formatReleaseDate(ep.airDate, ep.airDate)}</span>
+          )}
+        </MetaLine>
       </>
     );
 
@@ -227,14 +212,18 @@ export function EpisodeList({
           )
         }
       >
+        {isWatched && (
+          <span className="absolute inset-0 bg-black/50 transition-opacity duration-300 group-hover:opacity-0" />
+        )}
         <span
-          className={`absolute rounded-md bg-black/80 font-mono font-bold text-white ${
+          className={`absolute flex items-center gap-1 rounded-md bg-black/80 font-mono font-bold text-white ${
             isCards
               ? 'left-2 top-2 px-1.5 py-0.5 text-[10px]'
               : 'left-1 top-1 px-1 py-0.5 text-[9px]'
           }`}
         >
           {code}
+          {isWatched && <Check aria-label="Watched" className="h-3 w-3" strokeWidth={3} />}
         </span>
       </CardCover>
     );
