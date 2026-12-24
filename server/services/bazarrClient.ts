@@ -304,7 +304,7 @@ export class BazarrClient {
       params.set('radarrid', String(arrId));
       endpoint = `providers/movies?${params.toString()}`;
     }
-    await this.request(endpoint, 'POST', 60_000);
+    await this.request(endpoint, 'POST', 240_000);
   }
 
   /** Deletes a downloaded external subtitle file from disk via Bazarr. */

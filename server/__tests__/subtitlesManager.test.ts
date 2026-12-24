@@ -495,7 +495,16 @@ describe('subtitles manager routes', () => {
     app.use(cookieParser());
     app.use(
       '/api/subtitles',
-      createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, requireAdmin })
+      createSubtitlesRoutes({
+        bazarr,
+        titles,
+        jellyfin,
+        subtitleVisibility,
+        requireAdmin,
+        pollIntervalMs: 1,
+        downloadWaitMs: 5,
+        deleteWaitMs: 5,
+      })
     );
     server = app.listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -1042,5 +1051,122 @@ describe('subtitles manager routes', () => {
       { season: 0, episode: 1 },
       expect.objectContaining({ path: '/data/media/s00e01.en.srt' })
     );
+  });
+
+  it('polls Jellyfin until downloaded subtitle appears and deleted subtitle disappears', async () => {
+    const localGetItem = vi.fn();
+    const localRefreshItem = vi.fn().mockResolvedValue(undefined);
+    const localServer = express();
+    localServer.use(express.json());
+    localServer.use(cookieParser());
+    const localSessions = new SessionStore(dir);
+    const localProfiles = new UserProfileStore(dir, { syncplayServer: '' });
+    const localAdminCookie = localSessions.create({
+      userId: 'admin',
+      username: 'admin',
+      isAdmin: true,
+      jellyfinToken: 'tok-admin',
+    }).sessionId;
+    const { requireAdmin } = createAuthMiddleware(localSessions, localProfiles);
+    localServer.use(
+      '/api/subtitles',
+      createSubtitlesRoutes({
+        bazarr: {
+          downloadManualSubtitle: vi.fn().mockResolvedValue(undefined),
+          deleteExternalSubtitle: vi.fn().mockResolvedValue(undefined),
+        } as unknown as BazarrClient,
+        titles: { findExisting: vi.fn().mockResolvedValue({ id: 14 }) } as unknown as ArrTitles,
+        jellyfin: {
+          getItem: localGetItem,
+          refreshItem: localRefreshItem,
+        } as unknown as JellyfinClient,
+        subtitleVisibility,
+        requireAdmin,
+        pollIntervalMs: 5,
+        downloadWaitMs: 200,
+        deleteWaitMs: 200,
+      })
+    );
+    const srv = localServer.listen(0);
+    const localBase = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      const oldSub = {
+        Type: 'Subtitle',
+        Index: 0,
+        Language: 'eng',
+        Codec: 'subrip',
+        IsExternal: true,
+        Path: '/data/media/dune.srt',
+      };
+      const newSub = {
+        Type: 'Subtitle',
+        Index: 0,
+        Language: 'eng',
+        Codec: 'subrip',
+        IsExternal: true,
+        Path: '/data/media/dune.en.hi.srt',
+      };
+      localGetItem
+        .mockResolvedValueOnce({ Id: 'dune', MediaSources: [{ Id: 'dune', MediaStreams: [oldSub] }] })
+        .mockResolvedValueOnce({ Id: 'dune', MediaSources: [{ Id: 'dune', MediaStreams: [oldSub] }] })
+        .mockResolvedValueOnce({
+          Id: 'dune',
+          MediaSources: [{ Id: 'dune', MediaStreams: [newSub, { ...oldSub, Index: 1 }] }],
+        });
+
+      const dlRes = await fetch(`${localBase}/api/subtitles/download`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${localAdminCookie}`,
+        },
+        body: JSON.stringify({
+          tmdbId: 438631,
+          format: 'movie',
+          jellyfinItemId: 'dune',
+          provider: 'opensubtitlescom',
+          subtitle: 'sub-hi',
+          hi: true,
+          forced: false,
+        }),
+      });
+      expect(dlRes.status).toBe(200);
+      expect(localGetItem).toHaveBeenCalledTimes(3);
+      expect(localRefreshItem).toHaveBeenCalledTimes(1);
+
+      localGetItem.mockReset();
+      localRefreshItem.mockClear();
+      localGetItem
+        .mockResolvedValueOnce({
+          Id: 'dune',
+          MediaSources: [{ Id: 'dune', MediaStreams: [newSub, { ...oldSub, Index: 1 }] }],
+        })
+        .mockResolvedValueOnce({
+          Id: 'dune',
+          MediaSources: [{ Id: 'dune', MediaStreams: [oldSub] }],
+        });
+
+      const delRes = await fetch(`${localBase}/api/subtitles`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${localAdminCookie}`,
+        },
+        body: JSON.stringify({
+          tmdbId: 438631,
+          format: 'movie',
+          jellyfinItemId: 'dune',
+          language: 'en',
+          forced: false,
+          hi: true,
+          path: '/data/media/dune.en.hi.srt',
+        }),
+      });
+      expect(delRes.status).toBe(200);
+      expect(localGetItem).toHaveBeenCalledTimes(2);
+      expect(localRefreshItem).toHaveBeenCalledTimes(1);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
   });
 });

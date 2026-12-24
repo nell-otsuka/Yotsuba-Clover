@@ -294,7 +294,7 @@ export function createPlaybackRoutes({
             isExternal: Boolean(s.IsExternal),
             hidden: subtitleVisibility ? subtitleVisibility.isHidden(resolvedId, trackKey) : false,
             isSignsOrForced,
-            vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt`,
+            vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt?k=${encodeURIComponent(trackKey)}`,
           };
         });
 
@@ -573,6 +573,7 @@ export function createPlaybackRoutes({
           'Content-Type',
           safeExt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8'
         );
+        res.setHeader('Cache-Control', 'no-store');
         res.send(await upstream.text());
       } catch {
         if (!res.headersSent) res.status(502).end();
