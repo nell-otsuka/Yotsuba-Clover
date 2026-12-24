@@ -67,6 +67,8 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 
 **Auto mode required:** This workflow depends on auto mode. If the session is not in auto mode, or an approval prompt blocks a step above, say so right away and ask directly for auto mode to be switched on before continuing.
 
+**Keep the task list current:** If you make a task list for a piece of work, ALWAYS keep it up to date. Mark each step the moment it starts or finishes, and rewrite the list when the plan changes. Never leave it showing an old state.
+
 **Track work as GitHub Issues:** Create clean, well-scoped GitHub Issues (`gh issue create`) for all planned features, bugs, and non-trivial changes unless a tweak is truly too tiny to be worth tracking. Link PRs with `Closes #<number>` so issues stay synced automatically.
 
 1. Always branch off up-to-date `main` (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).

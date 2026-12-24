@@ -231,6 +231,7 @@ describe('VideoViewport progress flush rules and transitions', () => {
         fallbackImage="/backdrop.jpg"
         isPlaying={false}
         controlsVisible={true}
+        touch={false}
         quality="original"
         volume={80}
         muted={false}
@@ -340,6 +341,7 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
 
     const html = renderToStaticMarkup(
       <AniListPanel
+        title="Quiet Garden"
         sync={mockSync}
         isMovie={false}
         autoSync={true}

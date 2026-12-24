@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { ChevronLeft, Languages, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
 import { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
+import { useTouchDevice } from '../../hooks/useTouchDevice';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
 import { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
+import { PlayerSheet } from './PlayerSheet';
 
 export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | null;
 
@@ -92,14 +94,15 @@ export function PlayerMenus({
             }}
             title={subtitleLabel}
             aria-label={subtitleLabel}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
-            <Subtitles className="h-4 w-4" />
+            <Subtitles className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
           </button>
-          <PopoverPanel
+          <MenuPanel
             open={openMenu === 'sub'}
-            direction="up"
-            className="absolute bottom-14 right-2 z-50 flex max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-60 max-w-[calc(100vw-1.5rem)] origin-bottom-right flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl sm:right-4"
+            title="Subtitles"
+            onClose={() => onToggleMenu(null)}
+            className="flex w-60 flex-col overflow-hidden p-1.5"
           >
             {subSettingsOpen ? (
               <SubtitleSettings
@@ -112,7 +115,7 @@ export function PlayerMenus({
             ) : (
               <>
                 <div className="flex shrink-0 items-center justify-between pb-1 pl-2.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:invisible">
                     Subtitles
                   </span>
                   <button
@@ -120,7 +123,7 @@ export function PlayerMenus({
                     onClick={() => setSubSettingsOpen(true)}
                     aria-label="Subtitle settings"
                     title="Subtitle settings"
-                    className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    className="flex h-6 w-6 items-center justify-center rounded-md pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
                   >
                     <Settings className="h-3.5 w-3.5" />
                   </button>
@@ -133,7 +136,7 @@ export function PlayerMenus({
                         onSelectSub(t.id);
                         onToggleMenu(null);
                       }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
                         subTrack === t.id
                           ? 'bg-accent text-accent-fg'
                           : 'text-zinc-200 hover:bg-white/10'
@@ -151,7 +154,7 @@ export function PlayerMenus({
                         onManageSubtitles();
                         onToggleMenu(null);
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors hover:bg-white/10 hover:text-white"
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
                       Manage Subtitles
@@ -160,7 +163,7 @@ export function PlayerMenus({
                 )}
               </>
             )}
-          </PopoverPanel>
+          </MenuPanel>
         </div>
       )}
 
@@ -172,17 +175,18 @@ export function PlayerMenus({
             onClick={() => onToggleMenu(openMenu === 'audio' ? null : 'audio')}
             title="Audio Track"
             aria-label={`Audio Track: ${activeAudio?.label || 'Default'}`}
-            className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
+            className="flex h-8 items-center gap-1 rounded-lg px-2 pointer-coarse:h-11 pointer-coarse:px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
-            <Languages className="h-4 w-4" />
+            <Languages className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
             <span className="hidden md:inline">{activeAudio?.shortLabel || 'AUD'}</span>
           </button>
-          <PopoverPanel
+          <MenuPanel
             open={openMenu === 'audio'}
-            direction="up"
-            className="absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-56 max-w-[calc(100vw-1.5rem)] origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl sm:right-4"
+            title="Audio Track"
+            onClose={() => onToggleMenu(null)}
+            className="w-56 overflow-y-auto p-1.5"
           >
-            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:hidden">
               Audio Track
             </div>
             {audioOptions.map((a) => (
@@ -192,7 +196,7 @@ export function PlayerMenus({
                   onSelectAudio(a.id);
                   onToggleMenu(null);
                 }}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
                   audioTrack === a.id
                     ? 'bg-accent text-accent-fg'
                     : 'text-zinc-200 hover:bg-white/10'
@@ -201,7 +205,7 @@ export function PlayerMenus({
                 <span className="truncate">{a.label}</span>
               </button>
             ))}
-          </PopoverPanel>
+          </MenuPanel>
         </div>
       )}
 
@@ -212,25 +216,26 @@ export function PlayerMenus({
           onClick={() => onToggleMenu(openMenu === 'settings' ? null : 'settings')}
           title="Playback Settings"
           aria-label="Playback Settings"
-          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+          className={`flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 transition-colors ${
             openMenu === 'settings'
               ? 'bg-white/20 text-white'
               : 'text-zinc-200 hover:bg-white/15 hover:text-white'
           }`}
         >
-          <Settings className="h-4 w-4" />
+          <Settings className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
         </button>
-        <PopoverPanel
+        <MenuPanel
           open={openMenu === 'settings'}
-          direction="up"
-          className="absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] w-64 max-w-[calc(100vw-1.5rem)] origin-bottom-right overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-2 shadow-2xl sm:right-4"
+          title="Playback"
+          onClose={() => onToggleMenu(null)}
+          className="w-64 overflow-y-auto p-2"
         >
-          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:hidden">
             Playback
           </div>
           <button
             onClick={onToggleAutoPlay}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm"
           >
             <span>Autoplay</span>
             <span className={`font-semibold ${autoPlay ? 'text-accent' : 'text-zinc-500'}`}>
@@ -239,7 +244,7 @@ export function PlayerMenus({
           </button>
           <button
             onClick={onToggleAutoSkipSegments}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm"
           >
             <span>Skip Openings & Endings</span>
             <span className={`font-semibold ${autoSkipSegments ? 'text-accent' : 'text-zinc-500'}`}>
@@ -248,7 +253,7 @@ export function PlayerMenus({
           </button>
           <button
             onClick={onToggleAutoNext}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/10 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm"
           >
             <span>Auto Next Episode</span>
             <span className={`font-semibold ${autoNext ? 'text-accent' : 'text-zinc-500'}`}>
@@ -258,13 +263,15 @@ export function PlayerMenus({
           {!hideTrackMenus && qualities.length > 1 && (
             <>
               <div className="my-1.5 h-px bg-white/[0.08]" />
-              <div className="px-2 pb-1 text-xs text-zinc-400">Quality</div>
+              <div className="px-2 pb-1 text-xs text-zinc-400 pointer-coarse:px-3">Quality</div>
               {qualities.map((q) => (
                 <button
                   key={q.id}
                   onClick={() => onSelectQuality(q.id)}
-                  className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
-                    quality === q.id ? 'bg-accent text-accent-fg' : 'text-zinc-200 hover:bg-white/10'
+                  className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
+                    quality === q.id
+                      ? 'bg-accent text-accent-fg'
+                      : 'text-zinc-200 hover:bg-white/10'
                   }`}
                 >
                   <span>{q.label}</span>
@@ -276,14 +283,14 @@ export function PlayerMenus({
           {!speedLocked && (
             <>
               <div className="my-1.5 h-px bg-white/[0.08]" />
-              <div className="flex items-center justify-between px-2 py-1">
+              <div className="flex items-center justify-between px-2 py-1 pointer-coarse:px-3">
                 <span className="text-xs text-zinc-400">Speed</span>
                 <div className="flex items-center gap-1">
                   {PLAYBACK_SPEEDS.map((s, idx) => (
                     <button
                       key={s}
                       onClick={() => onSelectSpeedIdx(idx)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold pointer-coarse:min-w-11 pointer-coarse:rounded-lg pointer-coarse:py-2.5 pointer-coarse:text-xs transition-colors ${
                         speedIdx === idx
                           ? 'bg-accent text-accent-fg'
                           : 'text-zinc-400 hover:bg-white/10 hover:text-white'
@@ -296,9 +303,38 @@ export function PlayerMenus({
               </div>
             </>
           )}
-        </PopoverPanel>
+        </MenuPanel>
       </div>
     </>
+  );
+}
+
+interface MenuPanelProps {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  className: string;
+  children: ReactNode;
+}
+
+/** A small popover above the controls, or a sheet on phones and tablets. */
+function MenuPanel({ open, title, onClose, className, children }: MenuPanelProps) {
+  const touch = useTouchDevice();
+  if (touch) {
+    return (
+      <PlayerSheet open={open} title={title} onClose={onClose}>
+        {children}
+      </PlayerSheet>
+    );
+  }
+  return (
+    <PopoverPanel
+      open={open}
+      direction="up"
+      className={`absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] max-w-[calc(100vw-1.5rem)] origin-bottom-right rounded-xl border border-white/15 bg-[#111117] shadow-2xl sm:right-4 ${className}`}
+    >
+      {children}
+    </PopoverPanel>
   );
 }
 
@@ -324,7 +360,7 @@ function SubtitleSettings({
           type="button"
           onClick={onBack}
           aria-label="Back to subtitles"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-6 w-6 items-center justify-center rounded-md pointer-coarse:h-11 pointer-coarse:w-11 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -339,7 +375,7 @@ function SubtitleSettings({
             key={s.id}
             type="button"
             onClick={() => onSelectSize(s.id)}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded-lg border px-2 py-1.5 text-xs font-medium pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
               size === s.id
                 ? 'bg-accent text-accent-fg border-transparent'
                 : 'border-white/10 text-zinc-200 hover:bg-white/10'
@@ -349,8 +385,8 @@ function SubtitleSettings({
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-        <span className="text-xs text-zinc-200">Honorifics</span>
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 pointer-coarse:py-3">
+        <span className="text-xs text-zinc-200 pointer-coarse:text-sm">Honorifics</span>
         <ToggleSwitch
           checked={keepHonorifics}
           onChange={onToggleHonorifics}
