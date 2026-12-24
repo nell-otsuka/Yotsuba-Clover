@@ -29,14 +29,14 @@ export function AccountMenu({
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"
-        className="flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:gap-2.5 sm:pr-2.5"
+        className="flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2 transition-colors max-sm:h-11 max-sm:border-transparent max-sm:bg-transparent max-sm:px-2 hover:border-white/20 hover:bg-white/[0.07] sm:gap-2.5 sm:pr-2.5"
       >
         <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="sm" />
         <span className="hidden max-w-[100px] truncate text-xs font-medium text-zinc-100 md:inline">
           {currentUser.displayName}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 max-sm:hidden ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -65,7 +65,7 @@ export function AccountMenu({
               onOpenProfileSettings();
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs pointer-coarse:py-3 pointer-coarse:text-sm text-zinc-200 hover:bg-white/10"
           >
             <UserCog className="h-3.5 w-3.5 text-zinc-400" />
             Profile &amp; Appearance
@@ -76,7 +76,7 @@ export function AccountMenu({
               onSignOut();
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/15"
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs pointer-coarse:py-3 pointer-coarse:text-sm text-red-300 hover:bg-red-500/15"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out

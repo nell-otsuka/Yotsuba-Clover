@@ -1,5 +1,6 @@
 import { ArrowUpRight, Calendar } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem, ScheduleEvent } from '../../types';
 import { findScheduleMediaItem } from '../../utils/schedule';
 
@@ -19,27 +20,31 @@ export function ComingSoonCard({
   if (events.length === 0) return null;
 
   return (
-    <div className="glass-panel rounded-2xl p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-300">
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
           Coming Soon
         </h2>
         <button
           onClick={onGoToSchedule}
-          className="inline-flex items-center gap-0.5 text-[11px] font-medium text-zinc-400 hover:text-white"
+          className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
         >
           Schedule
           <ArrowUpRight className="h-3 w-3" />
         </button>
       </div>
-      <div className="flex flex-col gap-2">
+      <ScrollRow
+        label="Coming soon"
+        className="-mx-3.5 gap-3 px-3.5 sm:mx-0 sm:px-0"
+        arrowOffsetClass="top-9"
+      >
         {events.map((ev) => {
           const target = findScheduleMediaItem(allItems, ev.mediaId);
           return (
             <button
               key={ev.id}
               onClick={() => target && onOpenItem(target)}
-              className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
+              className="flex w-[248px] shrink-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
               <MediaImage src={ev.poster} className="h-12 w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
@@ -53,7 +58,7 @@ export function ComingSoonCard({
             </button>
           );
         })}
-      </div>
-    </div>
+      </ScrollRow>
+    </section>
   );
 }

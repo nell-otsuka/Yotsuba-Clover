@@ -198,7 +198,7 @@ export function UsersAdminSection({
         <form
           onSubmit={(e) => void handleSubmit(e)}
           autoComplete="off"
-          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]"
+          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
         >
           <input
             type="text"
@@ -236,7 +236,7 @@ export function UsersAdminSection({
           <button
             type="submit"
             disabled={addingUser || !username.trim()}
-            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
+            className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
             {addingUser ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
             Add Watcher
