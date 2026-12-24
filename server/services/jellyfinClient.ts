@@ -6,6 +6,7 @@ import { APP_VERSION } from '../version.js';
 
 const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Version="${APP_VERSION}"`;
 const REQUEST_TIMEOUT_MS = 30_000;
+const SPEECH_AUDIO_TIMEOUT_MS = 10 * 60_000;
 const PLAYBACK_THRESHOLDS_TTL_MS = 5 * 60_000;
 
 export interface WatchThresholds {
@@ -690,6 +691,71 @@ export class JellyfinClient {
         headers: { Authorization: this.authHeader(token) },
       }
     ).catch(() => undefined);
+  }
+
+  /** Every movie and episode with its files and tracks. */
+  async getAllVideos(apiKey: string): Promise<JellyfinItemDto[]> {
+    const params = new URLSearchParams({
+      Recursive: 'true',
+      IncludeItemTypes: 'Movie,Episode',
+      Fields: 'MediaSources',
+    });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+    });
+    if (!res.ok) throw new JellyfinError(`Failed to load videos (${res.status})`, res.status);
+    return ((await res.json()) as { Items?: JellyfinItemDto[] }).Items || [];
+  }
+
+  async getVideo(apiKey: string, itemId: string): Promise<JellyfinItemDto | null> {
+    const params = new URLSearchParams({ Ids: itemId, Fields: 'MediaSources' });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+    });
+    if (!res.ok) throw new JellyfinError(`Failed to load item (${res.status})`, res.status);
+    return ((await res.json()) as { Items?: JellyfinItemDto[] }).Items?.[0] ?? null;
+  }
+
+  /** The default sound of a video as a small mono WAV. A film takes up to a few minutes. */
+  async openSpeechAudio(
+    apiKey: string,
+    itemId: string,
+    mediaSourceId: string,
+    sampleRate: number
+  ): Promise<AsyncIterable<Uint8Array>> {
+    const params = new URLSearchParams({
+      static: 'false',
+      mediaSourceId,
+      audioCodec: 'pcm_s16le',
+      audioChannels: '1',
+      audioSampleRate: String(sampleRate),
+    });
+    const res = await fetch(
+      `${this.baseUrl}/Audio/${encodeURIComponent(itemId)}/stream.wav?${params.toString()}`,
+      {
+        headers: { Authorization: this.authHeader(apiKey) },
+        signal: AbortSignal.timeout(SPEECH_AUDIO_TIMEOUT_MS),
+      }
+    );
+    if (!res.ok || !res.body) {
+      throw new JellyfinError(`Failed to read the audio (${res.status})`, res.status);
+    }
+    return res.body as unknown as AsyncIterable<Uint8Array>;
+  }
+
+  async getSubtitleText(
+    token: string,
+    itemId: string,
+    mediaSourceId: string,
+    index: number,
+    format: 'vtt' | 'srt' | 'ass'
+  ): Promise<string> {
+    const res = await this.request(
+      `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Subtitles/${index}/0/Stream.${format}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new JellyfinError(`Failed to read the subtitle (${res.status})`, res.status);
+    return res.text();
   }
 
   /** Checks whether Jellyfin has finished indexing an imported movie or series season. */

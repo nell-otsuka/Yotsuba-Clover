@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ApiError } from '../../api/client';
 import { resolvePlayableJellyfinId } from '../../api/playbackApi';
 import {
   ManagedSubtitleTrack,
@@ -24,6 +25,7 @@ import { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { MediaImage } from '../ui/MediaImage';
+import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
 import { ModalShell } from './ModalShell';
@@ -39,6 +41,12 @@ interface SubtitlesModalProps {
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
 }
+
+const FIT_LABELS: Partial<Record<NonNullable<ManagedSubtitleTrack['fit']>, string>> = {
+  fits: 'In Sync',
+  fixed: 'Timing Fixed',
+  wrong: 'Does Not Fit',
+};
 
 type SubtitleScope = 'episode' | 'season' | 'all';
 
@@ -491,6 +499,7 @@ function SubtitlesManager({
       await subtitlesApi.download(query, {
         provider: candidate.provider,
         subtitle: candidate.subtitle,
+        releaseInfo: candidate.releaseInfo,
         hi: candidate.hi,
         forced: candidate.forced,
       });
@@ -504,6 +513,12 @@ function SubtitlesManager({
     } catch (err) {
       if (activeItemIdRef.current === query.jellyfinItemId) {
         setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');
+        if (err instanceof ApiError && err.status === 422) {
+          setResults((prev) =>
+            prev.map((r) => (r.id === candidate.id ? { ...r, wrong: true } : r))
+          );
+          await loadStateRef.current();
+        }
       }
     } finally {
       setDownloadingId(null);
@@ -696,25 +711,22 @@ function SubtitlesManager({
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`truncate text-xs font-medium ${
-                              track.hidden ? 'text-zinc-500 line-through' : 'text-zinc-100'
-                            }`}
-                          >
-                            {track.label}
-                          </span>
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                              track.isExternal
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-white/[0.07] text-zinc-400'
-                            }`}
-                          >
-                            {track.isExternal ? 'Downloaded' : 'Embedded'}
-                          </span>
-                          <span className="text-[10px] uppercase text-zinc-500">{track.codec}</span>
+                        <div
+                          className={`truncate text-xs font-medium ${
+                            track.hidden || track.fit === 'wrong'
+                              ? 'text-zinc-500'
+                              : 'text-zinc-100'
+                          }`}
+                        >
+                          {track.label}
                         </div>
+                        <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
+                          <span>{track.isExternal ? 'Downloaded' : 'Embedded'}</span>
+                          {track.fit && FIT_LABELS[track.fit] && (
+                            <span>{FIT_LABELS[track.fit]}</span>
+                          )}
+                          <span className="uppercase">{track.codec}</span>
+                        </MetaLine>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2.5">
@@ -735,7 +747,8 @@ function SubtitlesManager({
                           </button>
                         )}
                         <ToggleSwitch
-                          checked={!track.hidden}
+                          checked={!track.hidden && track.fit !== 'wrong'}
+                          disabled={track.fit === 'wrong'}
                           onChange={(enabled) => void handleToggleTrack(track, enabled)}
                           ariaLabel={`${track.hidden ? 'Enable' : 'Disable'} ${track.label}`}
                         />
@@ -830,16 +843,16 @@ function SubtitlesManager({
 
                         <button
                           type="button"
-                          disabled={Boolean(downloadingId)}
+                          disabled={Boolean(downloadingId) || cand.wrong}
                           onClick={() => void handleDownload(cand)}
                           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/10 disabled:opacity-50"
                         >
                           {isBusy ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Download className="h-3.5 w-3.5" />
+                            !cand.wrong && <Download className="h-3.5 w-3.5" />
                           )}
-                          {isBusy ? 'Saving...' : 'Download'}
+                          {isBusy ? 'Checking...' : cand.wrong ? 'Does Not Fit' : 'Download'}
                         </button>
                       </div>
                     );
@@ -894,43 +907,23 @@ function SubtitlesManager({
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
                       <div className="min-w-0 flex-1" title={variantTooltip}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`truncate text-xs font-medium ${
-                              allHidden ? 'text-zinc-500 line-through' : 'text-zinc-100'
-                            }`}
-                          >
-                            {track.label}
-                          </span>
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                              track.isExternal
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-white/[0.07] text-zinc-400'
-                            }`}
-                          >
-                            {track.isExternal ? 'Downloaded' : 'Embedded'}
-                          </span>
-                          <span className="text-[10px] uppercase text-zinc-500">{track.codec}</span>
-                          {track.forced && (
-                            <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                              Forced
-                            </span>
-                          )}
-                          {track.hi && (
-                            <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                              HI
-                            </span>
-                          )}
-                          <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-300">
+                        <div
+                          className={`truncate text-xs font-medium ${
+                            allHidden ? 'text-zinc-500' : 'text-zinc-100'
+                          }`}
+                        >
+                          {track.label}
+                        </div>
+                        <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
+                          <span className="tabular-nums">
                             {track.episodeCount} / {seriesState.totalEpisodes} eps
                           </span>
                           {toggleState === 'mixed' && (
-                            <span className="text-[10px] tabular-nums text-amber-300">
-                              {visibleCount} on
-                            </span>
+                            <span className="tabular-nums">{visibleCount} on</span>
                           )}
-                        </div>
+                          <span>{track.isExternal ? 'Downloaded' : 'Embedded'}</span>
+                          <span className="uppercase">{track.codec}</span>
+                        </MetaLine>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2.5">

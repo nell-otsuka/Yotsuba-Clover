@@ -24,14 +24,12 @@ export function GeneralSettingsSection({
 }: GeneralSettingsSectionProps) {
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <h2 className="font-display text-base font-bold text-white">General</h2>
-
       <div className="flex flex-col gap-2.5">
         <div>
-          <div className="text-xs font-medium text-zinc-200">Banner Rotation</div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">
+          <h2 className="font-display text-base font-bold text-white">Banner Rotation</h2>
+          <p className="mt-0.5 text-xs text-zinc-400">
             Time between featured titles on collection pages.
-          </div>
+          </p>
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">

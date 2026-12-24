@@ -19,6 +19,7 @@ const baseUser: UserAccount = {
   preferredSubs: 'always-en',
   subtitleSize: 'normal',
   subtitleHonorifics: false,
+  subtitleSoundDescriptions: false,
   autoPlay: false,
   autoSkipSegments: false,
   autoNext: false,

@@ -46,7 +46,7 @@ export function fitPicture(
   boxWidth: number,
   boxHeight: number,
   videoWidth: number,
-  videoHeight: number,
+  videoHeight: number
 ): PictureBox {
   if (!videoWidth || !videoHeight || !boxWidth || !boxHeight) {
     return {
@@ -116,4 +116,21 @@ export function cleanCueText(raw: string, keepHonorifics = true): string {
     .replace(/\n[ \t]+/g, '\n')
     .trim();
   return keepHonorifics ? text : text.replace(HONORIFIC_SUFFIX, '');
+}
+
+/** `COOPER:` or `MAN 2:` before what someone says. */
+const SPEAKER_LABEL = /^(-\s*)?(?:DR\. |MR\. |MRS\. |MS\. )?[A-Z][A-Z0-9'&# ]+:\s*/gm;
+
+/**
+ * Leaves out `[door closes]`, `[Paul]` and lines with nothing but music notes. Round brackets and
+ * `COOPER:` only stand for sounds and speakers in subtitles written for people who do not hear.
+ */
+export function hideSoundDescriptions(text: string, isSdh: boolean): string {
+  let spoken = text.replace(/\[[^\]]*\]:?/g, '');
+  if (isSdh) spoken = spoken.replace(/\([^)]*\):?/g, '').replace(SPEAKER_LABEL, '$1');
+  return spoken
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .filter((line) => line && !/^[-\s♪♫#*]*$/.test(line))
+    .join('\n');
 }

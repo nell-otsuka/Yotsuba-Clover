@@ -89,11 +89,11 @@ const items = T.map(([title, category, format], i) => {
     runtimeMin: movie ? 118 : 24,
     episodesCount: movie ? undefined : 24,
     seasonsCount: movie ? undefined : 2,
-    releaseStatus: movie ? 'Released' : i % 3 ? 'Finished' : 'Releasing',
+    releaseStatus: i === 13 ? 'Upcoming' : movie ? 'Released' : i % 3 ? 'Finished' : 'Releasing',
     studio: 'Studio Harbour',
     studios: ['Studio Harbour'],
     libraryStatus: i % 7 === 6 ? 'saved' : 'ready',
-    inWatchlist: false,
+    inWatchlist: i === 13,
     sizeGB: movie ? 14.2 : 28.8,
     audioLabel: 'Japanese',
     subtitleLabel: 'English',
@@ -131,6 +131,7 @@ const user = (id, username, role, extra = {}) => ({
   preferredSubs: 'always-en',
   subtitleSize: 'normal',
   subtitleHonorifics: true,
+  subtitleSoundDescriptions: true,
   autoPlay: true,
   autoSkipSegments: true,
   autoNext: true,
@@ -493,6 +494,24 @@ export const startServer = ({ dist, video, port = 0 }) =>
                   hi: false,
                   path: null,
                 },
+                ...[
+                  ['c', 'English', 'fits'],
+                  ['d', 'English · SDH', 'fixed'],
+                  ['e', 'English · Foreign Lines Only', 'partial'],
+                  ['f', 'English', 'wrong'],
+                ].map(([trackKey, label, fit], k) => ({
+                  index: 4 + k,
+                  trackKey,
+                  label,
+                  fit,
+                  language: 'eng',
+                  codec: 'subrip',
+                  isExternal: true,
+                  hidden: false,
+                  forced: false,
+                  hi: k === 1,
+                  path: `/media/${trackKey}.srt`,
+                })),
               ],
             });
           if (p === '/api/subtitles/series-state')
@@ -513,7 +532,22 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 },
               ],
             });
-          if (p === '/api/subtitles/search') return j(r, { providers: prov, results: [] });
+          if (p === '/api/subtitles/search') return 
+            return j(r, {
+              providers: prov,
+              results: [98, 91, 100].map((score, k) => ({
+                id: `r${k}`,
+                provider: 'opensubtitlescom',
+                subtitle: `s${k}`,
+                releaseInfo: `Lanterns.of.the.Quiet.Sea.S01.1080p.${['BluRay', 'WEB-DL', 'HDTV'][k]}`,
+                score,
+                language: 'en',
+                hi: k === 1,
+                forced: false,
+                uploader: 'Mika',
+                wrong: k === 2,
+              })),
+            });
           r.writeHead(404, { 'content-type': 'application/json' });
           return r.end('{"error":"Not here"}');
         }

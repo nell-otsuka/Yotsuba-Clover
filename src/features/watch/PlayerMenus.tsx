@@ -26,7 +26,9 @@ interface PlayerMenusProps {
   subtitleSize: SubtitleSize;
   onSelectSubtitleSize: (size: SubtitleSize) => void;
   keepHonorifics: boolean;
+  keepSoundDescriptions: boolean;
   onToggleHonorifics: (keep: boolean) => void;
+  onToggleSoundDescriptions: (keep: boolean) => void;
   audioTrack: string;
   onSelectAudio: (trackId: string) => void;
   qualities?: PlaybackQuality[];
@@ -55,7 +57,9 @@ export function PlayerMenus({
   subtitleSize,
   onSelectSubtitleSize,
   keepHonorifics,
+  keepSoundDescriptions,
   onToggleHonorifics,
+  onToggleSoundDescriptions,
   audioTrack,
   onSelectAudio,
   qualities = [],
@@ -121,7 +125,9 @@ export function PlayerMenus({
                 size={subtitleSize}
                 onSelectSize={onSelectSubtitleSize}
                 keepHonorifics={keepHonorifics}
+                keepSoundDescriptions={keepSoundDescriptions}
                 onToggleHonorifics={onToggleHonorifics}
+                onToggleSoundDescriptions={onToggleSoundDescriptions}
                 onBack={() => setSubSettingsOpen(false)}
               />
             ) : (
@@ -336,7 +342,9 @@ interface SubtitleSettingsProps {
   size: SubtitleSize;
   onSelectSize: (size: SubtitleSize) => void;
   keepHonorifics: boolean;
+  keepSoundDescriptions: boolean;
   onToggleHonorifics: (keep: boolean) => void;
+  onToggleSoundDescriptions: (keep: boolean) => void;
   onBack: () => void;
 }
 
@@ -344,7 +352,9 @@ function SubtitleSettings({
   size,
   onSelectSize,
   keepHonorifics,
+  keepSoundDescriptions,
   onToggleHonorifics,
+  onToggleSoundDescriptions,
   onBack,
 }: SubtitleSettingsProps) {
   return (
@@ -380,6 +390,7 @@ function SubtitleSettings({
         ))}
       </div>
       <ToggleRow label="Honorifics" checked={keepHonorifics} onChange={onToggleHonorifics} />
+      <ToggleRow label="Sound Descriptions" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
     </div>
   );
 }

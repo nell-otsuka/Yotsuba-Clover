@@ -29,20 +29,55 @@ export function screenshotFileName(title: string, sec: number, episode?: ShotEpi
   return `${parts.join(' - ')}.png`;
 }
 
+/** Hands the picture to the browser, which puts it with the other downloads. */
+export function downloadPicture(png: Blob, fileName: string): void {
+  const url = URL.createObjectURL(png);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ');
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+const FRAME_WAIT_MS = 4000;
+
+/** Resolves once the video has a picture. While it loads or seeks, a copy of it would be empty. */
+function frameReady(video: HTMLVideoElement): Promise<void> {
+  const ready = () => video.readyState >= video.HAVE_CURRENT_DATA && !video.seeking;
+  if (ready()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const events = ['loadeddata', 'seeked', 'canplay'];
+    const finish = (settle: () => void) => {
+      window.clearTimeout(timer);
+      for (const event of events) video.removeEventListener(event, check);
+      settle();
+    };
+    const check = () => {
+      if (ready()) finish(resolve);
+    };
+    const timer = window.setTimeout(
+      () => finish(() => reject(new Error('The Video Is Still Loading'))),
+      FRAME_WAIT_MS
+    );
+    for (const event of events) video.addEventListener(event, check);
+  });
+}
+
 /** The current video frame at its own resolution, without anything drawn over it. */
-export function captureVideoFrame(video: HTMLVideoElement): Promise<Blob> {
+export async function captureVideoFrame(video: HTMLVideoElement): Promise<Blob> {
+  await frameReady(video);
   const width = video.videoWidth;
   const height = video.videoHeight;
-  if (!width || !height) return Promise.reject(new Error('The video is not ready yet'));
+  if (!width || !height) throw new Error('The Video Is Still Loading');
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
-  if (!context) return Promise.reject(new Error('Screenshots are not supported here'));
+  if (!context) throw new Error('Screenshots Are Not Supported Here');
   context.drawImage(video, 0, 0, width, height);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Could not take the screenshot'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could Not Take the Screenshot'))),
       'image/png'
     );
   });
