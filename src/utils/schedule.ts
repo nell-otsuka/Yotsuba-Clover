@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import { MediaItem, ScheduleEvent } from '../types';
 import { isMovieFormat } from './format';
 import { parseTmdbItemId } from './routes';
 
@@ -12,8 +12,33 @@ export function findScheduleMediaItem(
   const tmdb = parseTmdbItemId(mediaId);
   if (!tmdb) return undefined;
   return allItems.find(
-    (m) =>
-      m.tmdbId === tmdb.tmdbId &&
-      (isMovieFormat(m.format) ? 'movie' : 'tv') === tmdb.mediaType
+    (m) => m.tmdbId === tmdb.tmdbId && (isMovieFormat(m.format) ? 'movie' : 'tv') === tmdb.mediaType
   );
+}
+
+/** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */
+export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): ScheduleEvent[] {
+  const covered = new Set<MediaItem>();
+  const known = calendar.filter((event) => {
+    const item = findScheduleMediaItem(items, event.mediaId);
+    if (item) covered.add(item);
+    // A series that is only known to Sonarr is not in the library
+    return event.monitored || item;
+  });
+  const others = items
+    .filter((item) => !covered.has(item))
+    .flatMap((item) =>
+      (item.upcoming ?? []).map(({ label, airDate }) => ({
+        id: `${item.id}-${label}`,
+        mediaId: item.id,
+        title: item.title,
+        category: item.category,
+        subtitle: label,
+        source: 'library',
+        airDate,
+        poster: item.poster,
+        monitored: false,
+      }))
+    );
+  return [...known, ...others].sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
 }

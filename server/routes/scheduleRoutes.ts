@@ -9,10 +9,9 @@ interface ScheduleRoutesDeps {
 export function createScheduleRoutes({ arr, requireAuth }: ScheduleRoutesDeps): Router {
   const router = Router();
 
-  router.get('/', requireAuth, async (req, res) => {
-    const days = Math.min(60, Math.max(7, Number(req.query.days) || 21));
+  router.get('/', requireAuth, async (_req, res) => {
     try {
-      const events = await arr.getCalendar(days);
+      const events = await arr.getCalendar();
       res.json({ events });
     } catch (err) {
       res

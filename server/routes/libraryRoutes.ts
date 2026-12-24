@@ -36,7 +36,7 @@ import {
   CatalogStore,
   tmdbMediaKey,
 } from '../store/catalogStore.js';
-import { findNewSeason, TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
+import { findNewSeason, findUpcoming, TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
@@ -813,9 +813,12 @@ export function createLibraryRoutes({
       res.json({
         items: listed.map((item) => {
           const known = facts?.get(refOf(item));
+          const isInstalledMovie =
+            item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
           return {
             ...withFacts(item, known),
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
+            upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };
         }),
       });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findScheduleMediaItem } from '../schedule';
+import { findScheduleMediaItem, mergeSchedule } from '../schedule';
 import { createItem } from './fixtures';
 
 describe('findScheduleMediaItem', () => {
@@ -19,5 +19,32 @@ describe('findScheduleMediaItem', () => {
     const movie = createItem({ id: 'jf-movie-1', tmdbId: 99, format: 'movie' });
     expect(findScheduleMediaItem([movie], 'tmdb-tv-99')).toBeUndefined();
     expect(findScheduleMediaItem([movie], 'unknown-id')).toBeUndefined();
+  });
+});
+
+describe('mergeSchedule', () => {
+  const event = (mediaId: string, monitored: boolean) => ({
+    id: mediaId,
+    mediaId,
+    title: mediaId,
+    category: 'anime' as const,
+    subtitle: 'S2·E1',
+    source: 'sonarr',
+    airDate: '2026-12-28T15:00:00Z',
+    poster: '',
+    monitored,
+  });
+  const upcoming = [{ label: 'S2·E1', airDate: '2026-12-26' }];
+
+  it('adds library titles that Sonarr and Radarr do not know, in order', () => {
+    const known = createItem({ id: 'jf-1', tmdbId: 1, format: 'anime-series', upcoming });
+    const saved = createItem({ id: 'tmdb-tv-2', tmdbId: 2, format: 'anime-series', upcoming });
+    const merged = mergeSchedule([event('tmdb-tv-1', false)], [known, saved]);
+    expect(merged.map((e) => e.mediaId)).toEqual(['tmdb-tv-2', 'tmdb-tv-1']);
+  });
+
+  it('leaves out what nobody asked for and nobody has', () => {
+    const merged = mergeSchedule([event('tmdb-tv-8', false), event('tmdb-tv-9', true)], []);
+    expect(merged.map((e) => e.mediaId)).toEqual(['tmdb-tv-9']);
   });
 });

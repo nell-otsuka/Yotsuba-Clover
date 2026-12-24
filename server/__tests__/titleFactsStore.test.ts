@@ -8,6 +8,7 @@ import {
   FACTS_LONG_TTL_MS,
   FACTS_SHORT_TTL_MS,
   findNewSeason,
+  findUpcoming,
   TitleFactsStore,
 } from '../store/titleFactsStore.js';
 
@@ -65,9 +66,11 @@ describe('facts of a whole title', () => {
       ratingVotes: 100,
       releaseStatus,
       runtimeMin,
+      upcoming: [],
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);
+    expect(areFactsStale({ ...facts('Finished', 0), upcoming: undefined }, now)).toBe(true);
     expect(areFactsStale(facts('Releasing', FACTS_SHORT_TTL_MS), now)).toBe(true);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS), now)).toBe(false);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS, 0), now)).toBe(true);
@@ -91,6 +94,8 @@ describe('TitleFactsStore', () => {
       seasonsCount: 3,
       episodesCount: 72,
       runtimeMin: 24,
+      releaseDate: '2023-10-22',
+      episodes: [],
       ...patch,
     }) as TmdbDetailDto;
 
@@ -101,6 +106,32 @@ describe('TitleFactsStore', () => {
     await store.refresh([title], 1000);
     expect(getMediaDetail).toHaveBeenCalledTimes(1);
     expect(new TitleFactsStore(dir, { getMediaDetail }).get(title)?.episodesCount).toBe(72);
+  });
+
+  it('knows the dates that are still to come', async () => {
+    const episode = (number: number, title: string, airDate: string) => ({
+      season: 3,
+      number,
+      title,
+      airDate,
+    });
+    const getMediaDetail = vi.fn().mockResolvedValue(
+      detail({
+        episodes: [
+          episode(1, 'Out Already', '2020-01-01'),
+          episode(2, 'Episode 2', '2999-04-02'),
+          episode(3, 'The Bell', '2999-04-09'),
+          episode(4, 'No Date', ''),
+        ] as TmdbDetailDto['episodes'],
+      })
+    );
+    const store = new TitleFactsStore(dir, { getMediaDetail });
+    await store.refresh([title], 1000);
+    expect(findUpcoming(store.get(title))).toEqual([{ label: 'S3·E2', airDate: '2999-04-02' }]);
+    expect(findUpcoming(store.get(title), Date.parse('2999-04-03'))).toEqual([
+      { label: 'S3·E3 - The Bell', airDate: '2999-04-09' },
+    ]);
+    expect(findUpcoming(store.get(title), Date.parse('2999-05-01'))).toBeUndefined();
   });
 
   it('does not count from a title with missing seasons, and does not ask again right away', async () => {
