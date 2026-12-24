@@ -4,7 +4,10 @@ import { ACCENT_PRESETS } from '../../data/accounts';
 import { UserAccount } from '../../types';
 import { buildFaviconDataUrl } from '../../utils/brandIcon';
 import {
+  advancePopoutLiveness,
+  createDisconnectedPopoutState,
   mergePopoutState,
+  POPOUT_PING_INTERVAL_MS,
   SYNCPLAY_POPOUT_CHANNEL,
   SyncplayPopoutMessage,
   SyncplayPopoutState,
@@ -37,6 +40,7 @@ export function SyncplayPopoutView() {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const sessionIdRef = useRef('');
   sessionIdRef.current = state.sessionId;
+  const missedPingsRef = useRef(0);
   const wasVisibleRef = useRef(false);
 
   useEffect(() => {
@@ -74,7 +78,23 @@ export function SyncplayPopoutView() {
     channel.onmessage = (evt: MessageEvent<SyncplayPopoutMessage>) => {
       if (evt.data?.type === 'state' && evt.data.state) {
         const incoming = evt.data.state;
-        setState((prev) => mergePopoutState(prev, incoming));
+        if (incoming.connected && incoming.sessionId) {
+          missedPingsRef.current = 0;
+        } else if (
+          !incoming.connected &&
+          incoming.sessionId &&
+          incoming.sessionId === sessionIdRef.current
+        ) {
+          missedPingsRef.current = 0;
+        }
+        setState((prev) => {
+          const next = mergePopoutState(prev, incoming);
+          if (next === prev) return prev;
+          if (!next.connected && prev.connected) {
+            return createDisconnectedPopoutState(next);
+          }
+          return next;
+        });
       }
     };
 
@@ -85,6 +105,27 @@ export function SyncplayPopoutView() {
       channelRef.current = null;
     };
   }, []);
+
+  // Poll the owning tab so closing or reloading it clears a dead popout session
+  useEffect(() => {
+    if (!state.connected || !state.sessionId) {
+      missedPingsRef.current = 0;
+      return;
+    }
+    const id = window.setInterval(() => {
+      const channel = channelRef.current;
+      if (!channel) return;
+      const step = advancePopoutLiveness(missedPingsRef.current);
+      missedPingsRef.current = step.missedPings;
+      if (step.shouldDisconnect) {
+        missedPingsRef.current = 0;
+        setState((prev) => (prev.connected ? createDisconnectedPopoutState(prev) : prev));
+        return;
+      }
+      channel.postMessage({ type: 'request-state' } satisfies SyncplayPopoutMessage);
+    }, POPOUT_PING_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [state.connected, state.sessionId]);
 
   // Mark incoming messages seen whenever the popout is visible, syncing back to the main window
   useEffect(() => {
@@ -167,6 +208,7 @@ export function SyncplayPopoutView() {
       <SyncplayChat
         messages={state.messages}
         currentUser={state.currentUser}
+        assignedUsername={state.assignedUsername}
         unreadDividerMessageId={unreadDividerId}
         onSendMessage={(text) => {
           setUnreadDividerId(null);

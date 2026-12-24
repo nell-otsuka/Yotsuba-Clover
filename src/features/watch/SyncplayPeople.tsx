@@ -8,6 +8,7 @@ import { peerFileNote } from '../../utils/watchParty';
 
 interface SyncplayPeopleProps {
   currentUser: UserAccount;
+  assignedUsername?: string;
   isReady: boolean;
   others: SyncplayPeerInfo[];
   currentFileName: string;
@@ -19,12 +20,14 @@ interface SyncplayPeopleProps {
  */
 export function SyncplayPeople({
   currentUser,
+  assignedUsername,
   isReady,
   others,
   currentFileName,
 }: SyncplayPeopleProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const dragging = useDragScroll(rowRef);
+  const effectiveUsername = assignedUsername?.trim() || currentUser.displayName;
 
   return (
     <div
@@ -34,7 +37,7 @@ export function SyncplayPeople({
       }`}
     >
       <Pill
-        name={currentUser.displayName}
+        name={effectiveUsername}
         avatarUrl={currentUser.avatarUrl}
         color={normalizeChatColor(currentUser.chatColor)}
         dot={isReady ? 'bg-emerald-400' : 'bg-zinc-500'}
