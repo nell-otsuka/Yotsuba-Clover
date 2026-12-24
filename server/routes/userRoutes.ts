@@ -4,7 +4,7 @@ import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
-import { AccentId, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
+import { AccentId, SavedRoom, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
 
 interface UserRoutesDeps {
@@ -33,10 +33,25 @@ const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_DISPLAY_NAME_LEN = 64;
 const MAX_SYNCPLAY_SERVER_LEN = 255;
 const MAX_ROOM_NAME_LEN = 128;
+const MAX_SAVED_ROOMS = 20;
 const MIN_POPUP_LIMIT = 1;
 const MAX_POPUP_LIMIT = 10;
 
 type PrefValidator = (value: unknown) => unknown;
+
+function validateSavedRooms(v: unknown): SavedRoom[] | undefined {
+  if (!Array.isArray(v) || v.length > MAX_SAVED_ROOMS) return undefined;
+  const rooms: SavedRoom[] = [];
+  for (const raw of v) {
+    const { name, server, needsPassword } = (raw || {}) as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof server !== 'string') return undefined;
+    const room = { name: name.trim(), server: server.trim() };
+    if (!room.name || room.name.length > MAX_ROOM_NAME_LEN) return undefined;
+    if (!room.server || room.server.length > MAX_SYNCPLAY_SERVER_LEN) return undefined;
+    rooms.push(needsPassword === true ? { ...room, needsPassword } : room);
+  }
+  return rooms;
+}
 
 function validateChatPopupModes(v: unknown) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
@@ -93,6 +108,7 @@ export const PREF_VALIDATORS: Record<string, PrefValidator> = {
     const trimmed = v.trim();
     return trimmed.length > 0 && trimmed.length <= MAX_ROOM_NAME_LEN ? trimmed : undefined;
   },
+  savedSyncplayRooms: validateSavedRooms,
   anilistAutoSync: (v) => (typeof v === 'boolean' ? v : undefined),
 };
 

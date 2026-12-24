@@ -18,6 +18,23 @@ describe('PREF_VALIDATORS / pickSafePrefs', () => {
     });
   });
 
+  it('keeps only the name, server and lock of saved rooms, never a password', () => {
+    const room = { name: ' Movie Night ', server: 'sync.example.com:8999' };
+    expect(
+      pickSafePrefs({
+        savedSyncplayRooms: [{ ...room, needsPassword: true, password: 'made-up' }, room],
+      })
+    ).toEqual({
+      savedSyncplayRooms: [
+        { name: 'Movie Night', server: 'sync.example.com:8999', needsPassword: true },
+        { name: 'Movie Night', server: 'sync.example.com:8999' },
+      ],
+    });
+    expect(pickSafePrefs({ savedSyncplayRooms: [] })).toEqual({ savedSyncplayRooms: [] });
+    expect(pickSafePrefs({ savedSyncplayRooms: [{ name: '', server: 'a' }] })).toEqual({});
+    expect(pickSafePrefs({ savedSyncplayRooms: Array(21).fill(room) })).toEqual({});
+  });
+
   it('rejects invalid chatPopupModes shapes and out-of-range values', () => {
     expect(pickSafePrefs({ chatPopupModes: null })).toEqual({});
     expect(pickSafePrefs({ chatPopupModes: [] })).toEqual({});

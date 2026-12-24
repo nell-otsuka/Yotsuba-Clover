@@ -16,6 +16,13 @@ export interface ExternalRoomRequest {
   password?: string;
 }
 
+/** A Syncplay room someone saved. The password itself is never kept. */
+export interface SavedRoom {
+  name: string;
+  server: string;
+  needsPassword?: boolean;
+}
+
 /** A room to join, and optionally the title it plays. */
 export interface RoomToJoin extends ExternalRoomRequest {
   itemId?: string;

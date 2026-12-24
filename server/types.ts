@@ -64,6 +64,7 @@ export interface UserProfilePrefs {
   chatSound: boolean;
   chatSoundVolume: number;
   lastSyncplayRoom?: string;
+  savedSyncplayRooms?: SavedRoom[];
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistToken?: string;
@@ -106,6 +107,7 @@ export interface HydratedUser {
   chatSound: boolean;
   chatSoundVolume: number;
   lastSyncplayRoom?: string;
+  savedSyncplayRooms?: SavedRoom[];
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
@@ -120,4 +122,11 @@ export interface JellyfinUserDto {
     IsAdministrator?: boolean;
     IsHidden?: boolean;
   };
+}
+
+/** A Syncplay room someone saved. The password itself is never kept. */
+export interface SavedRoom {
+  name: string;
+  server: string;
+  needsPassword?: boolean;
 }
