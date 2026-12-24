@@ -384,17 +384,26 @@ export function createSubtitlesRoutes({
         return;
       }
       const itemId = typeof body.jellyfinItemId === 'string' ? body.jellyfinItemId.trim() : '';
-      const beforeKeys = itemId
-        ? await jellyfin
-            .getItem(session.userId, session.jellyfinToken, itemId)
-            .then(externalSubtitleKeys)
-            .catch(() => null)
+      const targetHi = Boolean(body.hi);
+      const targetForced = Boolean(body.forced);
+      const beforeItem = itemId
+        ? await jellyfin.getItem(session.userId, session.jellyfinToken, itemId).catch(() => null)
         : null;
+      const beforeKeys = beforeItem ? externalSubtitleKeys(beforeItem) : null;
+      const hasMatchingSlot = Boolean(
+        beforeItem?.MediaSources?.[0]?.MediaStreams?.some(
+          (s) =>
+            s.Type === 'Subtitle' &&
+            Boolean(s.IsExternal) &&
+            Boolean(s.IsForced) === targetForced &&
+            Boolean(s.IsHearingImpaired) === targetHi
+        )
+      );
       await bazarr.downloadManualSubtitle(arrTarget.source, arrTarget.arrId, episode, {
         provider: body.provider.trim(),
         subtitle: body.subtitle.trim(),
-        hi: Boolean(body.hi),
-        forced: Boolean(body.forced),
+        hi: targetHi,
+        forced: targetForced,
       });
       if (itemId) {
         await jellyfin.refreshItem(session.jellyfinToken, itemId);
@@ -406,7 +415,10 @@ export function createSubtitlesRoutes({
             itemId,
             (keys) =>
               keys.size > beforeKeys.size || Array.from(keys).some((key) => !beforeKeys.has(key)),
-            { pollIntervalMs, maxWaitMs: downloadWaitMs }
+            {
+              pollIntervalMs,
+              maxWaitMs: hasMatchingSlot ? Math.min(downloadWaitMs, 2_500) : downloadWaitMs,
+            }
           );
         }
       }
