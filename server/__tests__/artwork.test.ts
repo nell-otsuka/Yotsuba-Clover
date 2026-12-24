@@ -494,6 +494,35 @@ describe('persistent custom artwork for library titles', () => {
     );
     expect(new ArtworkStore(dir).readFile('movie', 4242, 'Primary')?.syncedJellyfinId).toBe('jf-2');
   });
+
+  it('resolves relative dataDir paths and survives rename EBUSY during saveBuffer', () => {
+    const originalCwd = process.cwd();
+    const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-rel-art-'));
+    const origRename = fs.renameSync;
+    let attempts = 0;
+    const renameSpy = vi.spyOn(fs, 'renameSync').mockImplementation((src, dest) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      }
+      return origRename(src, dest);
+    });
+    try {
+      process.chdir(parentDir);
+      const relStore = new ArtworkStore(path.join('rel', 'data'));
+      const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+      relStore.saveBuffer('movie', 101, 'Primary', png, 'image/png');
+      const saved = relStore.readFile('movie', 101, 'Primary');
+      expect(saved).not.toBeNull();
+      expect(path.isAbsolute(saved!.filePath)).toBe(true);
+      expect(saved!.filePath).toBe(path.resolve(parentDir, 'rel', 'data', 'artwork', 'movie-101-primary.png'));
+      expect(attempts).toBeGreaterThanOrEqual(2);
+    } finally {
+      renameSpy.mockRestore();
+      process.chdir(originalCwd);
+      fs.rmSync(parentDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('remote artwork SSRF protection', () => {

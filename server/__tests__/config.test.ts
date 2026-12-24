@@ -7,12 +7,14 @@ import { loadConfig } from '../config.js';
 describe('loadConfig port defaults', () => {
   const originalCwd = process.cwd();
   const originalPort = process.env.PORT;
+  const originalDataDir = process.env.YOTSUBA_DATA_DIR;
   let tmpDir: string;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-config-'));
     process.chdir(tmpDir);
     delete process.env.PORT;
+    delete process.env.YOTSUBA_DATA_DIR;
   });
 
   afterEach(() => {
@@ -21,6 +23,11 @@ describe('loadConfig port defaults', () => {
       delete process.env.PORT;
     } else {
       process.env.PORT = originalPort;
+    }
+    if (originalDataDir === undefined) {
+      delete process.env.YOTSUBA_DATA_DIR;
+    } else {
+      process.env.YOTSUBA_DATA_DIR = originalDataDir;
     }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -43,5 +50,10 @@ describe('loadConfig port defaults', () => {
     fs.writeFileSync(path.join(tmpDir, '.env'), 'PORT=5175\n', 'utf8');
     process.env.PORT = '5176';
     expect(loadConfig().port).toBe(5176);
+  });
+
+  it('resolves relative YOTSUBA_DATA_DIR to an absolute path', () => {
+    process.env.YOTSUBA_DATA_DIR = path.join('relative', 'data');
+    expect(loadConfig().dataDir).toBe(path.resolve(process.cwd(), 'relative', 'data'));
   });
 });

@@ -402,6 +402,15 @@ function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
   return server;
 }
 
+export class SeerrError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+  }
+}
+
 export class SeerrClient {
   private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
   private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
@@ -414,8 +423,11 @@ export class SeerrClient {
     this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
   }
 
-  private headers() {
-    const { seerr } = this.keyLoader.getKeys();
+  private async resolveHeaders() {
+    let { seerr } = this.keyLoader.getKeys();
+    if (!seerr && typeof this.keyLoader.ensureKeys === 'function') {
+      ({ seerr } = await this.keyLoader.ensureKeys());
+    }
     return {
       'Content-Type': 'application/json',
       'X-Api-Key': seerr,
@@ -429,11 +441,12 @@ export class SeerrClient {
     statusHint?: string,
     requirePoster = true
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
+    const headers = await this.resolveHeaders();
     const res = await fetch(`${this.baseUrl}${endpoint}`, {
-      headers: this.headers(),
+      headers,
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Seerr error (${res.status})`);
+    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
     const data = (await res.json()) as {
       results?: SeerrResultDto[];
       totalPages?: number;
@@ -481,10 +494,12 @@ export class SeerrClient {
         : Promise.resolve(null),
     ]);
 
+    const tvFailed = wantTv && tvSettled.status === 'rejected';
+    const movieFailed = includeMovies && movieSettled.status === 'rejected';
     const tvOk = tvSettled.status === 'fulfilled' ? tvSettled.value : null;
     const movieOk = movieSettled.status === 'fulfilled' ? movieSettled.value : null;
 
-    if (!tvOk && !movieOk) {
+    if (tvFailed || movieFailed || (!tvOk && !movieOk)) {
       const err =
         tvSettled.status === 'rejected'
           ? tvSettled.reason
@@ -628,11 +643,13 @@ export class SeerrClient {
     }
     if (cached) this.detailCache.delete(cacheKey);
 
+    const headers = await this.resolveHeaders();
     const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
-      headers: this.headers(),
+      headers,
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return null;
+    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
 
     const raw = (await res.json()) as {
       title?: string;
@@ -703,11 +720,11 @@ export class SeerrClient {
             try {
               const sRes = await fetch(
                 `${this.baseUrl}/api/v1/tv/${tmdbId}/season/${sNum}`,
-                { headers: this.headers(), signal: AbortSignal.timeout(8000) }
+                { headers, signal: AbortSignal.timeout(8000) }
               );
               if (!sRes.ok) {
                 hasSeasonFailure = true;
-                return [];
+                return { sNum, episodes: [] };
               }
               const sData = (await sRes.json()) as {
                 episodes?: {
@@ -720,20 +737,20 @@ export class SeerrClient {
                   stillPath?: string | null;
                 }[];
               };
-              return sData.episodes || [];
+              return { sNum, episodes: sData.episodes || [] };
             } catch {
               hasSeasonFailure = true;
-              return [];
+              return { sNum, episodes: [] };
             }
           })
         );
 
-        for (const list of seasonPayloads) {
+        for (const { sNum, episodes: list } of seasonPayloads) {
           for (const ep of list) {
             if (!ep.episodeNumber) continue;
             episodes.push({
               number: ep.episodeNumber,
-              season: ep.seasonNumber ?? 1,
+              season: ep.seasonNumber ?? sNum,
               title: ep.name || `Episode ${ep.episodeNumber}`,
               overview: ep.overview || '',
               durationMin: ep.runtime && ep.runtime > 0 ? ep.runtime : defaultRuntime || 0,
@@ -817,19 +834,21 @@ export class SeerrClient {
 
   /** Sonarr numbers seasons like TVDB. With TMDB numbers, another season can be downloaded. */
   async hasSonarrSeasons(): Promise<boolean> {
+    const headers = await this.resolveHeaders();
     const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
-      headers: this.headers(),
+      headers,
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) throw new Error(`Seerr error (${res.status})`);
+    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
     const { tv, anime } = (await res.json()) as { tv?: string; anime?: string };
     return tv === 'tvdb' && anime === 'tvdb';
   }
 
   async useSonarrSeasons(): Promise<void> {
+    const headers = await this.resolveHeaders();
     const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
       method: 'PUT',
-      headers: this.headers(),
+      headers,
       body: JSON.stringify({ tv: 'tvdb', anime: 'tvdb' }),
       signal: AbortSignal.timeout(20_000),
     });
@@ -838,11 +857,12 @@ export class SeerrClient {
   }
 
   private async getJson<T>(path: string): Promise<T> {
+    const headers = await this.resolveHeaders();
     const res = await fetch(`${this.baseUrl}/api/v1/${path}`, {
-      headers: this.headers(),
+      headers,
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) throw new Error(`Seerr error (${res.status})`);
+    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
     return (await res.json()) as T;
   }
 
@@ -942,8 +962,9 @@ export class SeerrClient {
 
   async deleteMediaRecordByTmdb(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<void> {
     try {
+      const headers = await this.resolveHeaders();
       const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
-        headers: this.headers(),
+        headers,
         signal: AbortSignal.timeout(8_000),
       });
       if (!res.ok) return;
@@ -951,7 +972,7 @@ export class SeerrClient {
       if (detail.mediaInfo?.id) {
         const delRes = await fetch(`${this.baseUrl}/api/v1/media/${detail.mediaInfo.id}`, {
           method: 'DELETE',
-          headers: this.headers(),
+          headers,
           signal: AbortSignal.timeout(8_000),
         });
         if (!delRes.ok && delRes.status !== 404) {
@@ -975,6 +996,19 @@ export class SeerrClient {
       return { ok: true, version: data.version };
     } catch {
       return { ok: false };
+    }
+  }
+
+  async isInitialized(): Promise<boolean | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/settings/public`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { initialized?: boolean };
+      return typeof data.initialized === 'boolean' ? data.initialized : null;
+    } catch {
+      return null;
     }
   }
 }

@@ -19,7 +19,7 @@ import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
+import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SystemService } from '../services/systemService.js';
@@ -451,5 +451,227 @@ describe('role permissions', () => {
     const authed = await call('watcher', 'GET', '/api/users/avatar/watcher');
     expect(authed.status).toBe(200);
     expect(authed.headers.get('content-type')).toContain('image/png');
+  });
+
+  it('rejects PATCH /api/users/me/profile with 401 before saving prefs when Jellyfin rejects the session', async () => {
+    const revDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-profile-auth-'));
+    let srv: http.Server | undefined;
+    try {
+      const localSessions = new SessionStore(revDir);
+      const localProfiles = new UserProfileStore(revDir, { syncplayServer: '' });
+      const { sessionId } = localSessions.create({
+        userId: 'u1',
+        username: 'Mika',
+        isAdmin: false,
+        jellyfinToken: 'tok-expired',
+      });
+      const localJellyfin = {
+        getUser: vi.fn().mockRejectedValue(new JellyfinError('Unauthorized', 401)),
+      } as unknown as JellyfinClient;
+      const guards = createAuthMiddleware(localSessions, localProfiles);
+      const app = express();
+      app.use(express.json());
+      app.use(cookieParser());
+      app.use(
+        '/api/users',
+        createUserRoutes({ jellyfin: localJellyfin, sessions: localSessions, profiles: localProfiles, ...guards })
+      );
+      srv = app.listen(0, '127.0.0.1');
+      await new Promise((resolve) => srv!.once('listening', resolve));
+      const port = (srv.address() as AddressInfo).port;
+
+      const res = await fetch(`http://127.0.0.1:${port}/api/users/me/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${sessionId}`,
+        },
+        body: JSON.stringify({ accent: 'sakura', displayName: 'ShouldNotSave' }),
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers.get('set-cookie')).toContain(`${SESSION_COOKIE}=;`);
+      expect(localSessions.get(sessionId)).toBeNull();
+      expect(localProfiles.getPrefs('u1').accent).toBe('white');
+      expect(localProfiles.getPrefs('u1').displayName).toBeUndefined();
+    } finally {
+      if (srv) {
+        srv.closeAllConnections();
+        await new Promise((resolve) => srv!.close(resolve));
+      }
+      fs.rmSync(revDir, { recursive: true, force: true });
+    }
+  });
+
+  it('awaits keyLoader.ensureKeys() in GET /api/users moderator fallback when cached key is missing', async () => {
+    const modDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-mod-keys-'));
+    let srv: http.Server | undefined;
+    try {
+      const localSessions = new SessionStore(modDir);
+      const localProfiles = new UserProfileStore(modDir, { syncplayServer: '' });
+      localProfiles.setRole('mod1', 'moderator');
+      const { sessionId } = localSessions.create({
+        userId: 'mod1',
+        username: 'Mod',
+        isAdmin: false,
+        jellyfinToken: 'tok-mod',
+      });
+      const localListUsers = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Forbidden (403)'))
+        .mockResolvedValueOnce([users.admin, users.mod]);
+      const localKeyLoader = {
+        getKeys: vi.fn(() => ({ jellyfin: '' })),
+        ensureKeys: vi.fn(async () => ({ jellyfin: 'loaded-jf-key' })),
+      } as unknown as ServiceKeyLoader;
+      const guards = createAuthMiddleware(localSessions, localProfiles);
+      const app = express();
+      app.use(express.json());
+      app.use(cookieParser());
+      app.use(
+        '/api/users',
+        createUserRoutes({
+          jellyfin: { listUsers: localListUsers } as unknown as JellyfinClient,
+          sessions: localSessions,
+          profiles: localProfiles,
+          keyLoader: localKeyLoader,
+          ...guards,
+        })
+      );
+      srv = app.listen(0, '127.0.0.1');
+      await new Promise((resolve) => srv!.once('listening', resolve));
+      const port = (srv.address() as AddressInfo).port;
+
+      const res = await fetch(`http://127.0.0.1:${port}/api/users`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${sessionId}` },
+      });
+      expect(res.status).toBe(200);
+      expect(localKeyLoader.ensureKeys).toHaveBeenCalledTimes(1);
+      expect(localListUsers).toHaveBeenNthCalledWith(2, 'loaded-jf-key');
+    } finally {
+      if (srv) {
+        srv.closeAllConnections();
+        await new Promise((resolve) => srv!.close(resolve));
+      }
+      fs.rmSync(modDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('createAuthMiddleware session revalidation', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function withAuthApp(
+    jellyfin: JellyfinClient,
+    fn: (ctx: {
+      base: string;
+      sessions: SessionStore;
+      profiles: UserProfileStore;
+    }) => Promise<void>,
+    setup?: (sessions: SessionStore, profiles: UserProfileStore) => void
+  ) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-auth-reval-'));
+    const sessions = new SessionStore(dir);
+    const profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    setup?.(sessions, profiles);
+    const guards = createAuthMiddleware(sessions, profiles, jellyfin);
+    const app = express();
+    app.use(cookieParser());
+    app.get('/auth', guards.requireAuth, (req, res) => {
+      res.json({ isAdmin: (req as { session?: { isAdmin?: boolean } }).session?.isAdmin });
+    });
+    app.get('/admin', guards.requireAdmin, (_req, res) => res.json({ ok: true }));
+    app.get('/mod', guards.requireAdminOrMod, (_req, res) => res.json({ ok: true }));
+    app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      res.status(500).json({ error: err.message });
+    });
+    const srv = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => srv.once('listening', resolve));
+    const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      await fn({ base, sessions, profiles });
+    } finally {
+      srv.closeAllConnections();
+      await new Promise((resolve) => srv.close(resolve));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('revalidates sessions in requireAuth after 60s TTL and syncs admin flag', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const getUser = vi.fn().mockResolvedValue({
+      Id: 'u1',
+      Name: 'User',
+      Policy: { IsAdministrator: true },
+    });
+    await withAuthApp({ getUser } as unknown as JellyfinClient, async ({ base, sessions }) => {
+      const created = sessions.create({
+        userId: 'u1',
+        username: 'User',
+        isAdmin: false,
+        jellyfinToken: 'tok-1',
+      });
+      const headers = { Cookie: `${SESSION_COOKIE}=${created.sessionId}` };
+
+      // Within 60s of login, skips Jellyfin revalidation
+      const r1 = await fetch(`${base}/auth`, { headers });
+      expect(r1.status).toBe(200);
+      expect(await r1.json()).toEqual({ isAdmin: false });
+      expect(getUser).toHaveBeenCalledTimes(0);
+
+      // Past 60s, revalidates and updates isAdmin flag
+      vi.setSystemTime(Date.now() + 61_000);
+      const r2 = await fetch(`${base}/auth`, { headers });
+      expect(r2.status).toBe(200);
+      expect(await r2.json()).toEqual({ isAdmin: true });
+      expect(getUser).toHaveBeenCalledTimes(1);
+      expect(sessions.get(created.sessionId)?.isAdmin).toBe(true);
+
+      // Subsequent request within 60s uses TTL cache
+      const r3 = await fetch(`${base}/admin`, { headers });
+      expect(r3.status).toBe(200);
+      expect(getUser).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('revokes session safely, clears cookie, and returns 401 on Jellyfin 401/403/404 even if revoke throws', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const status of [401, 403, 404]) {
+      const getUser = vi.fn().mockRejectedValue(new JellyfinError(`Rejected ${status}`, status));
+      await withAuthApp({ getUser } as unknown as JellyfinClient, async ({ base, sessions }) => {
+        const created = sessions.create({
+          userId: 'u1',
+          username: 'User',
+          isAdmin: false,
+          jellyfinToken: 'tok-1',
+        });
+        vi.spyOn(sessions, 'revoke').mockImplementationOnce(() => {
+          throw new Error('EPERM: disk write failed');
+        });
+        vi.setSystemTime(Date.now() + 61_000);
+
+        const res = await fetch(`${base}/auth`, {
+          headers: { Cookie: `${SESSION_COOKIE}=${created.sessionId}` },
+        });
+        expect(res.status).toBe(401);
+        expect(res.headers.get('set-cookie')).toContain(`${SESSION_COOKIE}=;`);
+        expect(sessions.revoke).toHaveBeenCalledWith(created.sessionId);
+      });
+    }
+  });
+
+  it('forwards unexpected middleware errors to next(err) without hanging', async () => {
+    await withAuthApp({} as unknown as JellyfinClient, async ({ base, sessions }) => {
+      vi.spyOn(sessions, 'get').mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+      const res = await fetch(`${base}/mod`, {
+        headers: { Cookie: `${SESSION_COOKIE}=any` },
+      });
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: 'boom' });
+    });
   });
 });

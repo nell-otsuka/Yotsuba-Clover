@@ -61,8 +61,9 @@ export function loadConfig(): ServerConfig {
   const homeserverRoot = process.env.HOMESERVER_ROOT || process.cwd();
   const storagePath = process.env.STORAGE_PATH || homeserverRoot;
   const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
-  const dataDir =
-    process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data');
+  const dataDir = path.resolve(
+    process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data')
+  );
 
   return {
     port,
