@@ -5,11 +5,13 @@ import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { SyncplayController } from '../../hooks/useSyncplay';
-import { ExternalRoomRequest, UserAccount, WatchParty } from '../../types';
+import { ExternalRoomRequest, SavedRoom, UserAccount, WatchParty } from '../../types';
+import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { ownRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { RoomJoinForm } from '../watchParty/RoomJoinForm';
+import { SavedRoomList } from '../watchParty/SavedRoomList';
 import { WatchPartyList } from '../watchParty/WatchPartyList';
 
 interface WatchPartiesMenuProps {
@@ -20,6 +22,7 @@ interface WatchPartiesMenuProps {
   onJoin: (party: WatchParty) => void;
   onJoinExternal: (room: ExternalRoomRequest) => void;
   onSaveLastRoom?: (roomName: string) => void;
+  onSaveRooms: (rooms: SavedRoom[]) => void;
   onChangeChatColor?: (chatColor: string) => void;
 }
 
@@ -32,10 +35,13 @@ export function WatchPartiesMenu({
   onJoin,
   onJoinExternal,
   onSaveLastRoom,
+  onSaveRooms,
   onChangeChatColor,
 }: WatchPartiesMenuProps) {
   const [open, setOpen] = useState(false);
   const [joinFormOpen, setJoinFormOpen] = useState(false);
+  /** The saved room whose password the form asks for. */
+  const [lockedRoom, setLockedRoom] = useState<SavedRoom | null>(null);
   const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
   const wasOpenRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -43,6 +49,7 @@ export function WatchPartiesMenu({
   const closeMenu = () => {
     setOpen(false);
     setJoinFormOpen(false);
+    setLockedRoom(null);
     setUnreadDividerId(null);
     sync.clearConnectionError();
   };
@@ -84,7 +91,11 @@ export function WatchPartiesMenu({
 
   const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
-  const showDirectForm = parties.length === 0 || joinFormOpen;
+  const allSaved = currentUser.savedSyncplayRooms ?? [];
+  // A saved room that is open right now is already among the watch parties
+  const savedRooms = allSaved.filter((room) => !parties.some((party) => isSameRoom(party, room)));
+  const toggleSaved = (room: SavedRoom) => onSaveRooms(toggleSavedRoom(allSaved, room));
+  const showDirectForm = joinFormOpen || (parties.length === 0 && savedRooms.length === 0);
 
   return (
     <div ref={menuRef} className="relative shrink-0">
@@ -123,8 +134,10 @@ export function WatchPartiesMenu({
 
       <PopoverPanel
         open={open}
-        className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
-          sync.connected ? 'sm:w-80' : 'p-3 sm:w-72'
+        className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top rounded-2xl border border-white/15 bg-[#111117] shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
+          sync.connected
+            ? 'overflow-hidden sm:w-80'
+            : 'max-h-[calc(100dvh-82px)] overflow-y-auto p-3 sm:w-72'
         }`}
       >
         {sync.connected ? (
@@ -134,11 +147,13 @@ export function WatchPartiesMenu({
               myUsername={sync.assignedUsername}
               roomName={sync.roomName}
               serverAddress={sync.serverAddress}
+              needsPassword={sync.needsPassword}
               isReady={sync.isReady}
               peers={sync.peers}
               currentFileName={sync.currentFileName}
               onToggleReady={sync.toggleReady}
               onLeave={sync.leave}
+              onSaveRooms={onSaveRooms}
             />
             {!inPlayer && (
               <div className="border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
@@ -197,38 +212,83 @@ export function WatchPartiesMenu({
               defaultServer={currentUser.syncplayServer}
               defaultRoomName={ownRoomName(currentUser.displayName)}
               lastRoomName={currentUser.lastSyncplayRoom}
+              lockedRoom={lockedRoom}
+              savedRooms={allSaved}
               connecting={sync.connecting}
               error={sync.connectionError}
-              onBack={joinFormOpen ? () => setJoinFormOpen(false) : undefined}
+              onBack={
+                joinFormOpen
+                  ? () => {
+                      setJoinFormOpen(false);
+                      setLockedRoom(null);
+                    }
+                  : undefined
+              }
               onSaveLastRoom={onSaveLastRoom}
+              onToggleSaved={(room) => {
+                const isNew = !allSaved.some((r) => isSameRoom(r, room));
+                toggleSaved(room);
+                // Back to the list, where the new room is one tap away
+                setJoinFormOpen(!isNew);
+                if (isNew) setLockedRoom(null);
+              }}
               onSubmit={(room) => {
                 setJoinFormOpen(false);
+                setLockedRoom(null);
                 onJoinExternal(room);
               }}
             />
           </div>
         ) : (
           <>
-            <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">Watch Parties</div>
             {sync.connectionError && (
               <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                 {sync.connectionError}
               </p>
             )}
-            <WatchPartyList
-              parties={parties}
-              currentUserName={currentUser.displayName}
-              onJoin={(party) => {
-                onSaveLastRoom?.(party.name);
-                closeMenu();
-                onJoin(party);
-              }}
-            />
+            {parties.length > 0 && (
+              <>
+                <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">
+                  Watch Parties
+                </div>
+                <WatchPartyList
+                  parties={parties}
+                  currentUserName={currentUser.displayName}
+                  onJoin={(party) => {
+                    onSaveLastRoom?.(party.name);
+                    closeMenu();
+                    onJoin(party);
+                  }}
+                />
+              </>
+            )}
+            {savedRooms.length > 0 && (
+              <>
+                <div
+                  className={`px-1 pb-2 text-xs font-semibold text-white ${parties.length > 0 ? 'pt-3' : 'pt-0.5'}`}
+                >
+                  Saved Rooms
+                </div>
+                <SavedRoomList
+                  rooms={savedRooms}
+                  onRemove={toggleSaved}
+                  onJoin={(room) => {
+                    if (room.needsPassword) {
+                      setLockedRoom(room);
+                      setJoinFormOpen(true);
+                      return;
+                    }
+                    onSaveLastRoom?.(room.name);
+                    onJoinExternal(room);
+                  }}
+                />
+              </>
+            )}
             <div className="mt-2 border-t border-white/[0.08] pt-2">
               <button
                 type="button"
                 onClick={() => setJoinFormOpen(true)}
-                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                className="flex h-8 w-full items-center justify-center gap-1.5 pointer-coarse:h-11 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
                 <LogIn className="h-3.5 w-3.5 text-zinc-400" />
                 Join or Start Room

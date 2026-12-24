@@ -1,6 +1,6 @@
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
-import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
+import { ExternalRoomRequest, NavTab, SavedRoom, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
 import { WatchPartiesMenu } from './WatchPartiesMenu';
@@ -18,6 +18,7 @@ interface TopBarProps {
   onJoinParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
   onSaveLastRoom?: (roomName: string) => void;
+  onSaveRooms: (rooms: SavedRoom[]) => void;
   onChangeChatColor?: (chatColor: string) => void;
   mobileNavOpen?: boolean;
   onOpenMobileNav?: () => void;
@@ -47,6 +48,7 @@ export function TopBar({
   onJoinParty,
   onJoinExternalRoom,
   onSaveLastRoom,
+  onSaveRooms,
   onChangeChatColor,
   mobileNavOpen = false,
   onOpenMobileNav,
@@ -108,6 +110,7 @@ export function TopBar({
             onJoin={onJoinParty}
             onJoinExternal={onJoinExternalRoom}
             onSaveLastRoom={onSaveLastRoom}
+            onSaveRooms={onSaveRooms}
             onChangeChatColor={onChangeChatColor}
           />
         )}
