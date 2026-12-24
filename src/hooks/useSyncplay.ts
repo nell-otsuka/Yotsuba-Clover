@@ -91,6 +91,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   /** The room joined, or being joined. */
   const [roomName, setRoomName] = useState('');
   const [serverAddress, setServerAddress] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
   const [assignedUsername, setAssignedUsername] = useState('');
   const [currentFileName, setCurrentFileName] = useState('');
   const [isReady, setIsReady] = useState(false);
@@ -275,6 +276,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       wsRef.current = ws;
       setRoomName(room.name);
       setServerAddress(room.server);
+      setNeedsPassword(Boolean(room.password));
       setConnecting(true);
 
       ws.onopen = () => {
@@ -524,6 +526,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     canReconnect: Boolean(lastRoomRef.current) && !connected && !connecting,
     roomName,
     serverAddress,
+    needsPassword,
     assignedUsername,
     currentFileName,
     isReady,

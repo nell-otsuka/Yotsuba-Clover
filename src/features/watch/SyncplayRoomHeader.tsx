@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
-import { Check, ExternalLink, Hourglass, LogOut } from 'lucide-react';
+import { Bookmark, Check, ExternalLink, Hourglass, LogOut } from 'lucide-react';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
-import { UserAccount } from '../../types';
+import { SavedRoom, UserAccount } from '../../types';
+import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
 import { openSyncplayPopoutWindow } from '../../utils/syncplayPopout';
 import { SyncplayPeople } from './SyncplayPeople';
 
@@ -10,12 +11,14 @@ interface SyncplayRoomHeaderProps {
   myUsername?: string;
   roomName: string;
   serverAddress?: string;
+  needsPassword?: boolean;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   currentFileName: string;
   showPopout?: boolean;
   onToggleReady: () => void;
   onLeave: () => void;
+  onSaveRooms?: (rooms: SavedRoom[]) => void;
   /** Shown after Leave, such as a close button. */
   trailing?: ReactNode;
 }
@@ -26,16 +29,22 @@ export function SyncplayRoomHeader({
   myUsername,
   roomName,
   serverAddress,
+  needsPassword = false,
   isReady,
   peers,
   currentFileName,
   showPopout = true,
   onToggleReady,
   onLeave,
+  onSaveRooms,
   trailing,
 }: SyncplayRoomHeaderProps) {
   const effectiveSelf = (myUsername || currentUser.displayName).trim().toLowerCase();
   const others = peers.filter((p) => p.username.trim().toLowerCase() !== effectiveSelf);
+
+  const room = { name: roomName, server: serverAddress ?? '' };
+  const savedRooms = currentUser.savedSyncplayRooms ?? [];
+  const isSaved = savedRooms.some((r) => isSameRoom(r, room));
 
   return (
     <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3">
@@ -62,6 +71,22 @@ export function SyncplayRoomHeader({
           >
             {isReady ? <Check className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />}
           </button>
+          {onSaveRooms && serverAddress && (
+            <button
+              type="button"
+              onClick={() =>
+                onSaveRooms(
+                  toggleSavedRoom(savedRooms, needsPassword ? { ...room, needsPassword } : room)
+                )
+              }
+              title={isSaved ? 'Remove From Saved' : 'Save Room'}
+              aria-label={isSaved ? 'Remove From Saved' : 'Save Room'}
+              aria-pressed={isSaved}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
+            >
+              <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+            </button>
+          )}
           {showPopout && (
             <button
               type="button"

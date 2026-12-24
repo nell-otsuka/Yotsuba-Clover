@@ -1,3 +1,5 @@
+import { SavedRoom } from './watchParty';
+
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 
 export type SubtitleSize = 'small' | 'normal' | 'large' | 'xlarge';
@@ -53,6 +55,7 @@ export interface UserAccount {
   chatSound: boolean;
   chatSoundVolume: number;
   lastSyncplayRoom?: string;
+  savedSyncplayRooms?: SavedRoom[];
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;

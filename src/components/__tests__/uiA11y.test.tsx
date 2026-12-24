@@ -91,6 +91,7 @@ describe('Layout accessibility and layering', () => {
         inPlayer={false}
         onJoinParty={noop}
         onJoinExternalRoom={noop}
+        onSaveRooms={noop}
       />
     );
     expect(html).toContain('aria-label="Surprise me"');

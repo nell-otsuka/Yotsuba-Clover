@@ -731,6 +731,7 @@ export default function App() {
           onJoinParty={joinParty}
           onJoinExternalRoom={joinExternalRoom}
           onSaveLastRoom={(lastSyncplayRoom) => void updateMyProfile({ lastSyncplayRoom })}
+          onSaveRooms={(savedSyncplayRooms) => void updateMyProfile({ savedSyncplayRooms })}
           onChangeChatColor={(chatColor) => void updateMyProfile({ chatColor })}
           mobileNavOpen={mobileNavOpen}
           onOpenMobileNav={() => setMobileNavOpen(true)}

@@ -240,6 +240,7 @@ export class UserProfileStore {
       chatSound: prefs.chatSound,
       chatSoundVolume: prefs.chatSoundVolume,
       lastSyncplayRoom: prefs.lastSyncplayRoom,
+      savedSyncplayRooms: prefs.savedSyncplayRooms,
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,
