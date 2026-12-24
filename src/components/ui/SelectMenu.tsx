@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from 'react';
+import { KeyboardEvent, ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -29,22 +29,109 @@ export function SelectMenu<T extends string>({
   footer,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(() =>
+    Math.max(0, options.findIndex((o) => o.value === value))
+  );
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const wasOpenRef = useRef(false);
+  const listboxId = useId();
 
-  useClickOutside([rootRef], open, () => setOpen(false));
+  const closeMenu = (restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  };
 
-  useEscapeKey(open, () => setOpen(false));
+  const openMenu = (initialIndex?: number) => {
+    if (options.length === 0) {
+      setActiveIndex(-1);
+      setOpen(true);
+      return;
+    }
+    const selectedIdx = options.findIndex((o) => o.value === value);
+    const fallback = selectedIdx >= 0 ? selectedIdx : 0;
+    const target =
+      initialIndex !== undefined
+        ? Math.max(0, Math.min(options.length - 1, initialIndex))
+        : fallback;
+    setActiveIndex(target);
+    setOpen(true);
+  };
+
+  useClickOutside([rootRef], open, () => closeMenu(false));
+  useEscapeKey(open, () => closeMenu(true));
+
+  const safeActiveIndex = options.length > 0 ? Math.max(0, Math.min(activeIndex, options.length - 1)) : -1;
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current && safeActiveIndex >= 0) {
+      optionRefs.current[safeActiveIndex]?.focus();
+    }
+    wasOpenRef.current = open;
+  }, [open, safeActiveIndex]);
 
   const active = options.find((o) => o.value === value);
+
+  const moveTo = (index: number) => {
+    if (options.length === 0) return;
+    const next = ((index % options.length) + options.length) % options.length;
+    setActiveIndex(next);
+    optionRefs.current[next]?.focus();
+  };
+
+  const handleTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      openMenu();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      openMenu(options.length - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      openMenu(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      openMenu(options.length - 1);
+    }
+  };
+
+  const handleListboxKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (options.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveTo(safeActiveIndex + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveTo(safeActiveIndex - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      moveTo(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      moveTo(options.length - 1);
+    } else if (e.key === 'Enter') {
+      const targetOpt = options[safeActiveIndex];
+      if (!targetOpt) return;
+      e.preventDefault();
+      onChange(targetOpt.value);
+      closeMenu(true);
+    }
+  };
 
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        aria-controls={open ? listboxId : undefined}
+        onClick={() => (open ? closeMenu(false) : openMenu())}
+        onKeyDown={handleTriggerKeyDown}
         className="flex h-8 items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
       >
         <span>{active?.label ?? value}</span>
@@ -62,29 +149,44 @@ export function SelectMenu<T extends string>({
           align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'
         }`}
       >
-        {options.map((opt) => {
-          const selected = opt.value === value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                selected
-                  ? 'bg-accent text-accent-fg'
-                  : 'text-zinc-200 hover:bg-white/10'
-              }`}
-            >
-              <span className="truncate">{opt.label}</span>
-              {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
-            </button>
-          );
-        })}
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={ariaLabel}
+          onKeyDown={handleListboxKeyDown}
+        >
+          {options.map((opt, index) => {
+            const selected = opt.value === value;
+            const focused = index === safeActiveIndex;
+            return (
+              <button
+                key={opt.value}
+                ref={(el) => {
+                  optionRefs.current[index] = el;
+                }}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                tabIndex={focused ? 0 : -1}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => {
+                  onChange(opt.value);
+                  closeMenu(true);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
+                  selected
+                    ? 'bg-accent text-accent-fg'
+                    : focused
+                      ? 'bg-white/10 text-white'
+                      : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
         {footer && <div className="mt-1.5 border-t border-white/10 pt-1.5">{footer}</div>}
       </PopoverPanel>
     </div>

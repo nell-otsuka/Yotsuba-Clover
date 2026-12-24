@@ -1,6 +1,8 @@
 import { ReactNode, RefObject, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface ModalShellProps {
@@ -20,7 +22,7 @@ interface ModalShellProps {
 
 /**
  * Shared accessible modal container with backdrop transition, scroll lock,
- * capture-phase Escape handling, and focus trap.
+ * LIFO Escape handling, focus trap, and fullscreen-aware portal rendering.
  */
 export function ModalShell({
   mounted,
@@ -37,6 +39,8 @@ export function ModalShell({
   initialFocusRef,
 }: ModalShellProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+  const portalContainer = useFullscreenContainer();
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
   useDialogFocus(dialogRef, mounted && !closing);
@@ -49,9 +53,16 @@ export function ModalShell({
 
   if (!mounted) return null;
 
-  return (
+  const content = (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        const shouldClose = mouseDownOnBackdropRef.current && e.target === e.currentTarget;
+        mouseDownOnBackdropRef.current = false;
+        if (shouldClose) onClose();
+      }}
       className={`fixed inset-0 ${zIndexClass} flex overscroll-contain bg-black/75 backdrop-blur-md ${backdropClassName} ${
         closing ? 'backdrop-exit' : 'backdrop-enter'
       }`}
@@ -71,4 +82,6 @@ export function ModalShell({
       </div>
     </div>
   );
+
+  return portalContainer ? createPortal(content, portalContainer) : content;
 }
