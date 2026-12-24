@@ -1,15 +1,24 @@
-import { Camera } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { ScreenshotNote } from '../../hooks/useScreenshot';
 
+/** Says what happened to a screenshot, above everything else in the player. */
 export function ScreenshotNotePill({ note }: { note: ScreenshotNote | null }) {
   if (!note) return null;
   return (
     <div
       role="status"
-      className="popover-down-enter pointer-events-none absolute right-4 top-4 z-20 flex max-w-[70%] items-center gap-2 rounded-full border border-white/15 bg-[#111117]/90 px-3.5 py-1.5 text-xs font-medium shadow-[0_14px_34px_-10px_rgba(0,0,0,0.9)] backdrop-blur-md"
+      className="pointer-events-none absolute inset-x-3 top-3 z-50 flex justify-center pointer-fine:top-8"
     >
-      <Camera className={`h-3.5 w-3.5 shrink-0 ${note.error ? 'text-amber-300' : 'text-zinc-300'}`} />
-      <span className={`truncate ${note.error ? 'text-amber-100' : 'text-white'}`}>{note.text}</span>
+      <div className="popover-down-enter flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-[#111117] p-1.5 pr-4 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.9)]">
+        {note.preview ? (
+          <img src={note.preview} alt="" className="h-9 w-16 shrink-0 rounded-lg object-cover" />
+        ) : (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <AlertTriangle className="h-4 w-4 text-amber-400" />
+          </span>
+        )}
+        <span className="truncate text-xs font-medium text-white">{note.text}</span>
+      </div>
     </div>
   );
 }

@@ -81,12 +81,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <div>
-        <h2 className="font-display text-base font-bold text-white">Syncplay</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">
-          Watch in sync with friends right inside the player.
-        </p>
-      </div>
+      <p className="text-xs text-zinc-400">Watch in sync with friends right inside the player.</p>
 
       <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
         <span className="text-xs font-medium text-zinc-200">Enable Syncplay</span>

@@ -40,6 +40,7 @@ export interface UserAccount {
   preferredSubs: 'always-en' | 'off';
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
+  subtitleSoundDescriptions: boolean;
   autoPlay: boolean;
   autoSkipSegments: boolean;
   autoNext: boolean;

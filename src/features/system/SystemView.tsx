@@ -338,7 +338,7 @@ export function SystemView({
                 )}
               </div>
 
-              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:grid-cols-3 xl:flex xl:items-center text-zinc-400">
+              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:flex sm:flex-wrap sm:items-center text-zinc-400">
                 {STORAGE_CATEGORIES.map((cat) => {
                   const slice = breakdown.categories[cat];
                   const meta = CATEGORY_META[cat];
@@ -355,13 +355,6 @@ export function SystemView({
                 <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <span className={`h-2 w-2 rounded-full ${storageStyles.bar}`} />
                   <span>Other files: {breakdown.otherGB.toFixed(1)} GB</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <span className="h-2 w-2 rounded-full bg-white/15 ring-1 ring-white/10" />
-                  <span>Free: {breakdown.freeGB.toFixed(1)} GB</span>
-                </span>
-                <span className="text-zinc-500 tabular-nums xl:ml-auto">
-                  {breakdown.usedPct}% used
                 </span>
               </div>
             </>

@@ -15,6 +15,7 @@ const connectedUser: UserAccount = {
   preferredSubs: 'always-en',
   subtitleSize: 'normal',
   subtitleHonorifics: true,
+  subtitleSoundDescriptions: true,
   autoPlay: true,
   autoSkipSegments: true,
   autoNext: true,

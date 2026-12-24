@@ -129,16 +129,7 @@ export function DetailActionBar({
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   const isUnreleased = isUnreleasedTitle(item);
-  const savedActions: MenuAction[] =
-    onOpenArtwork && item.inWatchlist && item.tmdbId > 0
-      ? [
-          {
-            label: 'Change Artwork',
-            icon: ImageIcon,
-            onSelect: () => onOpenArtwork(item),
-          },
-        ]
-      : [];
+  const canChangeArtwork = Boolean(onOpenArtwork && item.inWatchlist && item.tmdbId > 0);
 
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
@@ -156,7 +147,7 @@ export function DetailActionBar({
         aria-label={item.inWatchlist ? 'In Library' : 'Add to Library'}
         className={
           isUnreleased
-            ? `inline-flex h-11 items-center gap-2 rounded-xl border px-5 transition-colors ${
+            ? `inline-flex h-11 items-center gap-2 rounded-xl border px-5 transition-colors max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center ${
                 item.inWatchlist
                   ? 'border-white/25 bg-white/15 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:bg-white/20'
                   : 'bg-accent text-accent-fg border-transparent text-sm font-semibold shadow-lg'
@@ -175,7 +166,17 @@ export function DetailActionBar({
           {item.inWatchlist ? 'In Library' : 'Add to Library'}
         </span>
       </button>
-      <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
+      {canChangeArtwork && (
+        <button
+          type="button"
+          onClick={() => onOpenArtwork?.(item)}
+          aria-label="Change Artwork"
+          className="glass-pill inline-flex h-11 shrink-0 items-center gap-2 max-sm:w-11 max-sm:justify-center max-sm:px-0 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+        >
+          <ImageIcon className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4 text-zinc-400" />
+          <span className="max-sm:hidden">Change Artwork</span>
+        </button>
+      )}
     </div>
   );
 }

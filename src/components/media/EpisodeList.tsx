@@ -308,7 +308,6 @@ export function EpisodeList({
           {controls}
         </div>
       </div>
-      {downloadLines}
       {list.length > 0 ? (
         <ScrollRow
           key={group.seasonNum}

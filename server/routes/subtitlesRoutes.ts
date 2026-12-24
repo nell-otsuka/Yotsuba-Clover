@@ -5,6 +5,9 @@ import { ArrSource, isMovieFormat } from '../services/arrRequest.js';
 import { BazarrClient, EpisodeNumber } from '../services/bazarrClient.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { JellyfinClient, JellyfinItemDto, JellyfinMediaStreamDto } from '../services/jellyfinClient.js';
+import { subtitleFileKey, SubtitleGuard } from '../services/subtitles/subtitleGuard.js';
+import { formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
+import { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import {
   normalizeSubtitleCodec,
   normalizeSubtitleLanguage,
@@ -18,6 +21,8 @@ interface SubtitlesRoutesDeps {
   titles: ArrTitles;
   jellyfin: JellyfinClient;
   subtitleVisibility: SubtitleVisibilityStore;
+  subtitleFits?: SubtitleFitStore;
+  subtitleGuard?: SubtitleGuard;
   requireAdmin: RequestHandler;
   pollIntervalMs?: number;
   downloadWaitMs?: number;
@@ -37,6 +42,29 @@ function externalSubtitleKeys(item: JellyfinItemDto | null | undefined): Set<str
     }
   }
   return keys;
+}
+
+/** Names a search result. Bazarr gives no lasting id. */
+function candidateKey(provider: string, releaseInfo: string): string {
+  return `${provider}|${releaseInfo}`;
+}
+
+/** The text of every SRT file beside a video, so a download that does not fit can be undone. */
+async function readSubtitleFiles(
+  jellyfin: JellyfinClient,
+  token: string,
+  item: JellyfinItemDto
+): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  const source = item.MediaSources?.[0];
+  for (const s of source?.MediaStreams || []) {
+    if (s.Type !== 'Subtitle' || !s.IsExternal || !/\.srt$/i.test(s.Path || '')) continue;
+    const text = await jellyfin
+      .getSubtitleText(token, item.Id, source!.Id || item.Id, s.Index, 'srt')
+      .catch(() => '');
+    if (text) texts.set(subtitleTrackKey(s), text);
+  }
+  return texts;
 }
 
 async function waitForSubtitleTrackChange(
@@ -258,6 +286,8 @@ export function createSubtitlesRoutes({
   titles,
   jellyfin,
   subtitleVisibility,
+  subtitleFits,
+  subtitleGuard,
   requireAdmin,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   downloadWaitMs = DEFAULT_DOWNLOAD_WAIT_MS,
@@ -301,10 +331,12 @@ export function createSubtitlesRoutes({
           const isExternal = Boolean(s.IsExternal);
           const fileBase = s.Path ? path.basename(s.Path.replace(/\\/g, '/')).toLowerCase() : '';
           const matched = isExternal && fileBase ? bazarrByFile.get(fileBase) : undefined;
+          const fit = subtitleFits?.get(jellyfinItemId, trackKey);
           return {
             index: s.Index,
             trackKey,
-            label: streamLabel(s),
+            label: formatSubtitleLabel(s, fit).label,
+            fit: fit?.status ?? null,
             language: (matched?.code2 || s.Language || 'und').toLowerCase(),
             codec: (s.Codec || 'srt').toLowerCase(),
             isExternal,
@@ -342,7 +374,16 @@ export function createSubtitlesRoutes({
         bazarr.searchManualSubtitles(arrTarget.source, arrTarget.arrId, episode),
         bazarr.getProviders().catch(() => []),
       ]);
-      res.json({ results, providers });
+      const itemId = String(req.query.jellyfinItemId || '');
+      res.json({
+        results: results
+          .map((r) => ({
+            ...r,
+            wrong: subtitleFits?.isRejected(itemId, candidateKey(r.provider, r.releaseInfo)) ?? false,
+          }))
+          .sort((a, b) => Number(a.wrong) - Number(b.wrong)),
+        providers,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Subtitle search failed';
       res.status(502).json({ error: message });
@@ -360,6 +401,7 @@ export function createSubtitlesRoutes({
       episode?: number;
       provider?: string;
       subtitle?: string;
+      releaseInfo?: string;
       hi?: boolean;
       forced?: boolean;
     };
@@ -399,6 +441,10 @@ export function createSubtitlesRoutes({
             Boolean(s.IsHearingImpaired) === targetHi
         )
       );
+      const beforeTexts =
+        beforeItem && subtitleGuard
+        ? await readSubtitleFiles(jellyfin, session.jellyfinToken, beforeItem)
+        : new Map<string, string>();
       await bazarr.downloadManualSubtitle(arrTarget.source, arrTarget.arrId, episode, {
         provider: body.provider.trim(),
         subtitle: body.subtitle.trim(),
@@ -420,6 +466,29 @@ export function createSubtitlesRoutes({
               maxWaitMs: hasMatchingSlot ? Math.min(downloadWaitMs, 2_500) : downloadWaitMs,
             }
           );
+        }
+      }
+      const file =
+        itemId && subtitleGuard
+          ? await bazarr.findNewestDownload(arrTarget.source, arrTarget.arrId, episode)
+          : undefined;
+      if (file && subtitleGuard) {
+        const fit = await subtitleGuard.checkFile(itemId, file);
+        if (fit === 'wrong') {
+          subtitleFits?.reject(
+            itemId,
+            candidateKey(body.provider.trim(), String(body.releaseInfo || ''))
+          );
+          const before = beforeTexts.get(subtitleFileKey(file));
+          if (before) await bazarr.restoreSubtitleFile(file, before);
+          else await bazarr.deleteSubtitleFile(file);
+          await jellyfin.refreshItem(session.jellyfinToken, itemId);
+          res.status(422).json({
+            error: before
+              ? 'This subtitle is for another version or film. Your previous one was kept.'
+              : 'This subtitle is for another version or film, so it was removed.',
+          });
+          return;
         }
       }
       res.json({ ok: true });

@@ -273,6 +273,7 @@ describe('VideoViewport progress flush rules and transitions', () => {
         selectedSubtitle={null}
         subtitleSize="normal"
         keepHonorifics={true}
+        keepSoundDescriptions={true}
         seekRequest={null}
         onTogglePlay={() => {}}
         playLock={null}
@@ -332,7 +333,9 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         subtitleSize="normal"
         onSelectSubtitleSize={() => {}}
         keepHonorifics={true}
+        keepSoundDescriptions={true}
         onToggleHonorifics={() => {}}
+        onToggleSoundDescriptions={() => {}}
         onSelectAudio={() => {}}
         onSelectSpeedIdx={() => {}}
         onToggleAutoPlay={() => {}}
