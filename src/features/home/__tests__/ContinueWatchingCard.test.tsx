@@ -33,4 +33,26 @@ describe('ContinueWatchingCard', () => {
     expect(buttonCloseCount).toBe(2);
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/s);
   });
+
+  it('keeps Season 0 instead of falling back to Season 1 in resume labels', () => {
+    const html = renderToStaticMarkup(
+      <ContinueWatchingCard
+        items={[
+          createItem({
+            id: 'cw-s0',
+            title: 'Special OVA',
+            seasonsCount: 2,
+            resumeMinutes: 10,
+            runtimeMin: 24,
+            resumeEpisode: 1,
+            resumeSeason: 0,
+          }),
+        ]}
+        onOpen={noop}
+        onResume={noop}
+      />
+    );
+    expect(html).toContain('S0·E1 · 10m / 24m');
+    expect(html).not.toContain('S1·E1');
+  });
 });

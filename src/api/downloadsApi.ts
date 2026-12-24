@@ -108,7 +108,9 @@ export const downloadsApi = {
               category: item.category,
               format: item.format,
               title: item.title,
+              originalTitle: item.originalTitle,
               year: item.year,
+              releaseDate: item.releaseDate,
               rating: item.rating,
               overview: item.overview,
               genres: item.genres,
@@ -117,6 +119,7 @@ export const downloadsApi = {
               seasonsCount: item.seasonsCount,
               releaseStatus: item.releaseStatus,
               studio: item.studio,
+              studios: item.studios,
             }
           : undefined,
     }),

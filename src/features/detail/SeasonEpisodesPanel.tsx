@@ -23,15 +23,21 @@ export function SeasonEpisodesPanel({
   onWatchEpisode,
   onDeleteSeason,
 }: SeasonEpisodesPanelProps) {
-  const isMultiSeason = seasonGroups.length > 1;
   const currentGroup =
     seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
 
   if (!currentGroup) return null;
 
+  const installedRegularSeasonCount = seasonGroups.filter(
+    (g) => g.downloadedCount > 0 && g.seasonNum > 0
+  ).length;
   const running = listSeasonDownloads(item.downloads, currentGroup.seasonNum);
   const canDeleteSeason =
-    isAdmin && isMultiSeason && currentGroup.downloadedCount > 0 && running.length === 0;
+    isAdmin &&
+    currentGroup.seasonNum > 0 &&
+    installedRegularSeasonCount > 1 &&
+    currentGroup.downloadedCount > 0 &&
+    running.length === 0;
 
   return (
     <EpisodeList
