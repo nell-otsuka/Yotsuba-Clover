@@ -27,6 +27,8 @@ interface EpisodeListProps {
   isEpisodeInteractive?: (ep: EpisodeItem, isDownloading: boolean) => boolean;
   playingSeason?: number;
   playingEpisode?: number;
+  /** How far the video is right now, so the bar moves with it. */
+  playingPct?: number;
   headerActions?: ReactNode;
   todayIso?: string;
 }
@@ -41,6 +43,7 @@ export function EpisodeList({
   isEpisodeInteractive,
   playingSeason,
   playingEpisode,
+  playingPct,
   headerActions,
   todayIso,
 }: EpisodeListProps) {
@@ -200,7 +203,7 @@ export function EpisodeList({
       <CardCover
         src={ep.still || item.backdrop || item.poster}
         className="aspect-video"
-        progressPct={display.progressPct}
+        progressPct={isPlaying ? (playingPct ?? display.progressPct) : display.progressPct}
         actions={
           ep.downloaded &&
           !isPlaying && (
@@ -223,7 +226,7 @@ export function EpisodeList({
           }`}
         >
           {code}
-          {isWatched && <Check aria-label="Watched" className="h-3 w-3" strokeWidth={3} />}
+          {ep.watched && <Check aria-label="Watched" className="h-3 w-3" strokeWidth={3} />}
         </span>
       </CardCover>
     );

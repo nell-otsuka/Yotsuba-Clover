@@ -77,3 +77,15 @@ export function getAdjacentDownloadedEpisodes(
     next: idx < ordered.length - 1 ? ordered[idx + 1] : null,
   };
 }
+
+/** The season to open: the first with something installed left to watch. */
+export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefined {
+  return (
+    seasonGroups.find((g) => g.seasonNum > 0 && g.episodes.some((e) => e.downloaded && !e.watched))
+      ?.seasonNum ??
+    seasonGroups.find((g) => g.seasonNum > 0 && g.downloadedCount > 0)?.seasonNum ??
+    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ??
+    seasonGroups.find((g) => g.seasonNum > 0)?.seasonNum ??
+    seasonGroups[0]?.seasonNum
+  );
+}

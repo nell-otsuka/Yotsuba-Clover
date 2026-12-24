@@ -9,6 +9,7 @@ interface WatchEpisodeSidebarProps {
   browsingSeason: number;
   playingSeason: number;
   playingEpisode: number;
+  playingPct?: number;
   isAdmin: boolean;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
@@ -21,6 +22,7 @@ export function WatchEpisodeSidebar({
   browsingSeason,
   playingSeason,
   playingEpisode,
+  playingPct,
   isAdmin,
   onSelectBrowsingSeason,
   onSelectEpisode,
@@ -40,6 +42,7 @@ export function WatchEpisodeSidebar({
       layout="rows"
       playingSeason={playingSeason}
       playingEpisode={playingEpisode}
+      playingPct={playingPct}
       onSelectSeason={onSelectBrowsingSeason}
       isEpisodeInteractive={(ep, epDownloading) => ep.downloaded || (isAdmin && !epDownloading)}
       onSelectEpisode={(ep, seasonNum) => {

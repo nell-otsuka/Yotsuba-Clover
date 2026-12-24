@@ -56,8 +56,10 @@ export function applyWatchProgress(
 
   const targetSeason = seasonNumber ?? 1;
   const targetEp = episodeNumber ?? 1;
+  const isTarget = (ep: EpisodeItem) =>
+    (ep.season ?? 1) === targetSeason && ep.number === targetEp;
   const updatedEpisodes = item.episodes?.map((ep) => {
-    if ((ep.season ?? 1) !== targetSeason || ep.number !== targetEp) return ep;
+    if (!isTarget(ep)) return ep;
     if (finished) {
       return { ...ep, watched: true, progressPct: undefined };
     }
@@ -71,7 +73,12 @@ export function applyWatchProgress(
     };
   });
 
-  if (finished || belowMinResume) {
+  // Looking something up in a watched episode does not move the resume point back to it
+  const peeking =
+    Boolean(item.episodes?.find(isTarget)?.watched) &&
+    Boolean(item.episodes?.some((ep) => ep.downloaded && !ep.watched));
+
+  if (finished || belowMinResume || peeking) {
     const clearsCurrentResume =
       item.resumeEpisode === undefined ||
       (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
@@ -80,7 +87,7 @@ export function applyWatchProgress(
       ...(clearsCurrentResume
         ? { resumeMinutes: undefined, resumeSeason: undefined, resumeEpisode: undefined }
         : {}),
-      ...(finished ? { lastPlayedAt: nowIso } : {}),
+      ...(finished || peeking ? { lastPlayedAt: nowIso } : {}),
     };
   }
 

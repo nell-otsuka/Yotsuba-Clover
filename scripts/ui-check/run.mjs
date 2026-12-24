@@ -70,6 +70,7 @@ const DIALOGS = {
   releases: ['/title/jf-6', '^Pick Release|^Releases'],
   'releases-movie': ['/title/jf-15', '^Pick Release'],
   'title-menu': ['/title/jf-0', '^More actions$'],
+  'title-menu-saved': ['/title/jf-13', '^More actions$'],
   artwork: ['/title/jf-0', '^More actions$', 'Change Artwork'],
   subtitles: ['/title/jf-0', '^More actions$', 'Manage Subtitles'],
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
