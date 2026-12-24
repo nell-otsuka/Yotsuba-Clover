@@ -326,10 +326,14 @@ export class SystemService {
           )
         : Promise.resolve(null),
       this.vpn.getStatus(),
-      this.seerr.hasSonarrSeasons().catch((err: unknown) => {
+      this.seerr.hasSonarrSeasons().catch(async (err: unknown) => {
         const status =
           err instanceof SeerrError ? err.status : (err as { status?: unknown } | null)?.status;
-        if (status === 401 || status === 403) seerrAuthError = true;
+        if (status === 401 || status === 403) {
+          const initialized = await this.seerr.isInitialized?.();
+          if (initialized === false) return true;
+          seerrAuthError = true;
+        }
         return false;
       }),
     ]);

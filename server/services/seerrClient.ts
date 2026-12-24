@@ -998,4 +998,17 @@ export class SeerrClient {
       return { ok: false };
     }
   }
+
+  async isInitialized(): Promise<boolean | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/settings/public`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { initialized?: boolean };
+      return typeof data.initialized === 'boolean' ? data.initialized : null;
+    } catch {
+      return null;
+    }
+  }
 }

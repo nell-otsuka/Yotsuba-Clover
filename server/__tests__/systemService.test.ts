@@ -429,4 +429,33 @@ describe('SystemService', () => {
       });
     }
   });
+
+  it('keeps Seerr healthy when uninitialized Seerr rejects hasSonarrSeasons with 403', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+
+    const service = new SystemService(
+      DEFAULT_OPTS,
+      { ping: async () => true, getBaseUrl: () => 'http://jf' } as unknown as JellyfinClient,
+      {
+        ping: async () => ({ ok: true, version: '3.5.2' }),
+        isInitialized: async () => false,
+        hasSonarrSeasons: async () => {
+          throw new SeerrError('Seerr error (403)', 403);
+        },
+      } as unknown as SeerrClient,
+      { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
+      { ensureKeys: async () => DEFAULT_KEYS } as unknown as ServiceKeyLoader,
+      {
+        getStatus: async () => ({ status: 'healthy', label: 'JP', detail: 'JP', canSwitch: false }),
+      } as unknown as VpnService
+    );
+
+    const status = await service.getStatus();
+    expect(status.allHealthy).toBe(true);
+    expect(status.seasonsMatch).toBe(true);
+    expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
+      status: 'healthy',
+      metricLabel: 'Response',
+    });
+  });
 });
