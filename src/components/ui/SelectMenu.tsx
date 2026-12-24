@@ -146,7 +146,7 @@ export function SelectMenu<T extends string>({
           <span className="truncate">{active?.label ?? value}</span>
           {/* The widest option sets the width, so the button and its list are always the same size */}
           {options.map((opt) => (
-            <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-3">
+            <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-5">
               {opt.label}
             </span>
           ))}

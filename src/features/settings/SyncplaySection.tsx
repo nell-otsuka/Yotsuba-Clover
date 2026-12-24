@@ -19,9 +19,9 @@ interface SyncplaySectionProps {
 type OverlayModeKey = 'fullscreen' | 'cinema' | 'normal';
 
 const OVERLAY_MODE_ROWS: { key: OverlayModeKey; label: string }[] = [
-  { key: 'fullscreen', label: 'In fullscreen' },
-  { key: 'cinema', label: 'In cinema mode' },
-  { key: 'normal', label: 'In normal mode' },
+  { key: 'fullscreen', label: 'In Fullscreen' },
+  { key: 'cinema', label: 'In Theater Mode' },
+  { key: 'normal', label: 'In Normal Mode' },
 ];
 
 const MAX_MESSAGE_OPTIONS = Array.from(
@@ -100,7 +100,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
       {currentUser.syncplayEnabled && (
         <>
           <label className="flex flex-col gap-1.5 sm:max-w-[calc(50%-0.5rem)]">
-            <span className="text-xs font-medium text-zinc-300">Server Address</span>
+            <span className="text-xs font-medium text-zinc-400">Server Address</span>
             <input
               type="text"
               autoComplete="off"
@@ -118,13 +118,13 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   e.currentTarget.blur();
                 }
               }}
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/30"
+              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/25"
             />
           </label>
 
           <div className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-zinc-200">Chat color</span>
+              <span className="text-xs font-medium text-zinc-200">Chat Color</span>
               <div className="flex items-center gap-2">
                 <UserAvatar
                   name={currentUser.displayName}
@@ -147,21 +147,21 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
           </div>
 
           <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-            <span className="text-xs text-zinc-200">Set Ready automatically when joining room</span>
+            <span className="text-xs text-zinc-200">Ready When Joining</span>
             <ToggleSwitch
               checked={currentUser.syncplayAutoReady}
               onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
-              ariaLabel="Auto-ready on join"
+              ariaLabel="Ready When Joining"
             />
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-zinc-200">Play sound on new messages</span>
+              <span className="text-xs font-medium text-zinc-200">Sound for New Messages</span>
               <ToggleSwitch
                 checked={chatSound}
                 onChange={toggleChatSound}
-                ariaLabel="Play sound on new messages"
+                ariaLabel="Sound for New Messages"
               />
             </div>
             {chatSound && (
@@ -181,21 +181,19 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                 <button
                   type="button"
                   onClick={() => playChatNotificationSound(volumeDraft)}
-                  aria-label="Test sound"
-                  title="Test sound"
+                  aria-label="Test Sound"
+                  title="Test Sound"
                   className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 max-sm:h-10 max-sm:w-10 max-sm:px-0 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 >
                   <Volume2 className="h-3.5 w-3.5 text-zinc-400" />
-                  <span className="hidden sm:inline">Test sound</span>
+                  <span className="hidden sm:inline">Test Sound</span>
                 </button>
               </div>
             )}
           </div>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-            <div className="text-xs font-medium text-zinc-200">
-              Show new messages over the video
-            </div>
+          <div className="flex flex-col gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 pb-0.5 pt-3">
+            <div className="text-xs font-medium text-zinc-200">New Messages Over the Video</div>
             <div className="flex flex-col divide-y divide-white/[0.06]">
               {OVERLAY_MODE_ROWS.map((row) => (
                 <div key={row.key} className="flex h-12 items-center justify-between">
@@ -203,14 +201,14 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   <ToggleSwitch
                     checked={popupModes[row.key]}
                     onChange={(next) => updatePopupModes({ [row.key]: next })}
-                    ariaLabel={`Show new messages over the video ${row.label.toLowerCase()}`}
+                    ariaLabel={`New Messages Over the Video ${row.label}`}
                   />
                 </div>
               ))}
               <div className="flex h-12 items-center justify-between">
-                <span className="text-xs text-zinc-300">Max messages shown at once</span>
+                <span className="text-xs text-zinc-300">Most Messages at Once</span>
                 <SelectMenu
-                  ariaLabel="Max messages shown at once"
+                  ariaLabel="Most Messages at Once"
                   value={String(popupModes.maxMessages)}
                   options={MAX_MESSAGE_OPTIONS}
                   onChange={(value) => updatePopupModes({ maxMessages: Number(value) })}

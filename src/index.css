@@ -7,6 +7,11 @@
   }
 }
 
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -141,6 +146,17 @@
   }
 }
 
+/* Buttons on a card wait for the mouse or the keyboard, except on touch screens */
+@media (hover: hover) {
+  .card-actions {
+    display: flex;
+    opacity: 0;
+  }
+  .group:is(:hover, :focus-visible, :has(:focus-visible)) .card-actions {
+    opacity: 1;
+  }
+}
+
 .glass-panel {
   background: rgba(14, 14, 18, 0.68);
   backdrop-filter: blur(20px);
@@ -153,6 +169,10 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    color 150ms,
+    background-color 150ms,
+    border-color 150ms;
 }
 
 .glass-pill:hover {

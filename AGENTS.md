@@ -54,6 +54,8 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Polish without regressions:** UI and accessibility polish must stay minimal and never degrade normal mouse or touch interactions. On hover-triggered panels or overlays (such as the sidebar or poster action overlays), never use `:focus-within` (which locks elements open after a mouse click); use `:focus-visible` / `has-[:focus-visible]` so keyboard focus works while mouse clicks collapse cleanly.
   - **Balanced rows:** Never leave a button, filter or tile alone next to an empty half, and never put one full-width button above a row of smaller ones. Put them in one row of equal parts, or one main button with small icon buttons beside it.
   - **Same thing, same place:** In a list, every row has the same height and shows its status, buttons and details at the same spot, whatever the text length. A dropdown list is exactly as wide as its button.
+  - **One look per kind of element:** Cards use `CardCover` and `CARD_BUTTON_CLASS`, so buttons, zoom and hover are the same everywhere. Buttons, inputs, menus and close buttons reuse the classes of their neighbours. Headings, buttons, options and toasts use Title Case, and an action has one name everywhere.
+  - **Line up and animate:** Everything in a row sits on the same middle line. Every hover effect is animated: `hover:scale-*` needs `transition-transform` or `scale` in the transition list.
   - **Lists get the screen:** On phones, a dialog scrolls as one page under its title. Never keep filters or cards fixed above a list that is left with a small strip.
   - **Player buttons are icons only:** No text or letter badges on them (such as `JP`), at any screen size. The name goes in the tooltip and `aria-label`.
   - **Header:** Its background is always visible, also at the top of a page.
@@ -98,9 +100,9 @@ Every session works the same way, in this order. Values in `<...>` depend on the
 5. **Visual check:** Run `npm run ui-check` (about two minutes, all sizes and views). While working, narrow it down, for example `npm run ui-check -- phone,land title,player`.
    - It makes its own build in `ui-check-out/dist`, so the live app is not touched, and uses made-up titles, a crimson admin account and a silent video. It needs no running services and never signs in to the live app.
    - Sizes: `phone` 390x844, `small` 360x640, `land` 844x390, `tablet` 820x1180 (all touch), `desktop` 1440x900, `wide` 1920x1080 (mouse).
-   - **Open every `ui-check-out/sheet-*.png` and look at it.** `report.txt` only helps: `ROWS` is a last row with fewer items, `HEIGHTS` is uneven rows, `CUT` is cut text. Poster grids and days in the schedule end unevenly because of their content, everything else gets fixed.
+   - **Open every `ui-check-out/sheet-*.png` and look at it.** `report.txt` only helps: `ROWS` is a last row with fewer items, `HEIGHTS` is uneven rows, `CUT` is cut text, `ALIGN` is content off the middle of its row, `JUMPS` is a hover effect without animation. Poster grids and days in the schedule end unevenly because of their content, everything else gets fixed.
    - Fix, run again, and repeat until nothing reads as uneven.
-   - Add every new view or dialog to `PAGES` or `DIALOGS` in `run.mjs`, and its data to `server.mjs`.
+   - Add every new view or dialog to `PAGES`, `HOVERS` or `DIALOGS` in `run.mjs`, and its data to `server.mjs`.
 6. **Behaviour check:** Pictures do not prove touch, animation or playback. Write a throwaway script on top of `device.mjs` (`tap`, `touch`, `js`, `shot`) that does what a person would do and reads positions while it happens. The cookie `stall=1` makes the video hang, and `guest=1` shows the signed-out app. Delete the script afterwards.
 7. **Code check:** Run the four checks from step 3 above. Run the tests alone, since some of them are sensitive to a busy computer.
 8. **Ship:** PR, green CI, squash-merge, pull `main`, build, restart if the backend changed, check `/api/health`, delete the branch, update `docs/HANDOFF.md`.

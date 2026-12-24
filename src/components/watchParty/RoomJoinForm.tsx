@@ -55,12 +55,12 @@ export function RoomJoinForm({
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
-          <span className="text-xs font-semibold text-white">Join or start room</span>
+          <span className="text-xs font-semibold text-white">Join or Start Room</span>
         </div>
       )}
 
       {error && (
-        <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+        <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           {error}
         </p>
       )}
@@ -75,7 +75,7 @@ export function RoomJoinForm({
           placeholder="Room name"
           value={room}
           onChange={(e) => setRoom(e.target.value)}
-          className="h-8.5 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder-zinc-600 outline-none focus:border-white/30"
+          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
         />
       </label>
 
@@ -89,7 +89,7 @@ export function RoomJoinForm({
           placeholder="syncplay.pl:8999"
           value={server}
           onChange={(e) => setServer(e.target.value)}
-          className="h-8.5 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-white/30"
+          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
         />
       </label>
 
@@ -103,7 +103,7 @@ export function RoomJoinForm({
           placeholder="Optional"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="h-8.5 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder-zinc-600 outline-none focus:border-white/30"
+          className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
         />
       </label>
 
@@ -117,7 +117,7 @@ export function RoomJoinForm({
         ) : (
           <LogIn className="h-3.5 w-3.5" />
         )}
-        {connecting ? 'Joining...' : 'Join room'}
+        {connecting ? 'Joining...' : 'Join Room'}
       </button>
     </form>
   );

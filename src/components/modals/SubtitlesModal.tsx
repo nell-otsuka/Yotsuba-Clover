@@ -276,12 +276,12 @@ function SubtitlesManager({
   const canBatchScopeRef = useRef(canBatchScope);
   canBatchScopeRef.current = canBatchScope;
   const scopeTabs = useMemo(() => {
-    const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: 'This episode' }];
+    const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: 'This Episode' }];
     if (season !== undefined) {
       tabs.push({ id: 'season', label: `Season ${season}` });
     }
     if (seasons.length > 1) {
-      tabs.push({ id: 'all', label: 'All seasons' });
+      tabs.push({ id: 'all', label: 'All Seasons' });
     }
     return tabs;
   }, [season, seasons.length]);
@@ -583,7 +583,7 @@ function SubtitlesManager({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -662,7 +662,7 @@ function SubtitlesManager({
         id="subtitles-scope-panel"
         role={canBatchScope ? 'tabpanel' : undefined}
         aria-labelledby={canBatchScope ? `subtitles-tab-${scope}` : undefined}
-        className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 [scrollbar-gutter:stable]"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 pointer-fine:sm:pr-3.5 [scrollbar-gutter:stable]"
       >
         {error && (
           <p

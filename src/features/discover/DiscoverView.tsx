@@ -7,7 +7,6 @@ import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
-import { isMovieFormat } from '../../utils/format';
 import { attachDownloads } from '../../utils/downloads';
 import {
   defaultDiscoverSortDir,
@@ -16,6 +15,7 @@ import {
   filterDiscoverInLibrary,
   filterDiscoverItems,
   isInLibrary,
+  withLibraryTitles,
 } from '../../utils/mediaFilters';
 import { getPageSlice } from '../../utils/pagination';
 import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
@@ -48,16 +48,16 @@ const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
 ];
 
 const DISCOVER_STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
-  { value: 'all', label: 'Any status' },
+  { value: 'all', label: 'Any Status' },
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'releasing', label: 'Releasing' },
   { value: 'finished', label: 'Finished' },
 ];
 
 const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
-  { value: 'all', label: 'All titles' },
-  { value: 'not-in-library', label: 'Not in library' },
-  { value: 'in-library', label: 'In library' },
+  { value: 'all', label: 'All Titles' },
+  { value: 'not-in-library', label: 'Not in Library' },
+  { value: 'in-library', label: 'In Library' },
 ];
 
 const GRID_COLUMNS =
@@ -186,20 +186,10 @@ export function DiscoverView({
   ]);
 
   // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
-  const merged = useMemo(() => {
-    const libraryByKey = new Map<string, MediaItem>();
-    for (const lib of items) {
-      if (lib.tmdbId > 0) {
-        const mediaType = isMovieFormat(lib.format) ? 'movie' : 'tv';
-        libraryByKey.set(`${mediaType}:${lib.tmdbId}`, lib);
-      }
-    }
-    const found = remoteItems.map((disc) => {
-      const mediaType = isMovieFormat(disc.format) ? 'movie' : 'tv';
-      return libraryByKey.get(`${mediaType}:${disc.tmdbId}`) || disc;
-    });
-    return attachDownloads(found, downloads);
-  }, [remoteItems, items, downloads]);
+  const merged = useMemo(
+    () => attachDownloads(withLibraryTitles(remoteItems, items), downloads),
+    [remoteItems, items, downloads]
+  );
 
   const inLibraryMatched = useMemo(() => {
     if (!isInLibraryMode) return [];
@@ -326,8 +316,8 @@ export function DiscoverView({
           data-1p-ignore="true"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          placeholder="Search titles..."
-          className="h-8 w-full rounded-xl border border-white/10 bg-white/[0.04] pointer-coarse:h-10 pl-9 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25"
+          placeholder="Search..."
+          className={`h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${inputValue ? 'pr-7' : 'pr-2'}`}
         />
         {inputValue && (
           <button

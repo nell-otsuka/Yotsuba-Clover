@@ -17,7 +17,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
         type="button"
         onClick={onOpenDetails}
         aria-label={`Open ${item.title}`}
-        className="w-16 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-opacity hover:opacity-90 sm:w-24"
+        className="w-16 shrink-0 self-start overflow-hidden rounded-xl border border-white/10 transition-colors hover:border-white/25 sm:w-24"
       >
         <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </button>
@@ -43,7 +43,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
             {item.genres.map((g) => (
               <span
                 key={g}
-                className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] sm:px-2.5 font-medium text-zinc-300"
               >
                 {g}
               </span>

@@ -2,7 +2,7 @@ import {
   Bookmark,
   Download,
   ExternalLink,
-  HardDrive,
+  Trash2,
   Image as ImageIcon,
   Loader2,
   Play,
@@ -70,7 +70,7 @@ export function DetailActionBar({
       });
       readyActions.push({
         label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
-        icon: HardDrive,
+        icon: Trash2,
         isDangerous: true,
         onSelect: () => onDeleteTitle(item),
       });

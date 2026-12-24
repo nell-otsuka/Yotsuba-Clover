@@ -246,7 +246,7 @@ function ReleasePicker({
       {/* On phones everything below the title scrolls as one page, so the list gets the whole screen */}
       <div className="flex min-h-0 flex-1 flex-col cramped:block cramped:overflow-y-auto cramped:overscroll-contain">
         <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 max-sm:border-b-0 max-sm:pb-0 sm:px-5">
-          <div className="flex items-start sm:min-h-8 justify-between gap-3">
+          <div className="flex items-center sm:min-h-8 justify-between gap-3">
             <SearchSites sites={search.sites} isSearching={isSearching} />
             {isSearching ? (
               <span className="shrink-0 text-xs tabular-nums text-zinc-400">
@@ -289,12 +289,15 @@ function ReleasePicker({
           />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 cramped:overflow-visible sm:px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 cramped:overflow-visible sm:px-5 pointer-fine:sm:pr-3.5">
           <p role="status" className="sr-only">
             {isSearching ? 'Searching' : `${shown.length} releases found`}
           </p>
           {error ? (
-            <p role="alert" className="py-10 text-center text-sm text-amber-200">
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+            >
               {error}
             </p>
           ) : rows.length > 0 ? (
@@ -323,7 +326,7 @@ function ReleasePicker({
                 }}
                 className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
               >
-                Show All
+                Reset Filters
               </button>
             </div>
           ) : (

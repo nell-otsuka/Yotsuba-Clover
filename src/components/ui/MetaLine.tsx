@@ -19,8 +19,8 @@ export function MetaLine({ children, className = '', tight = false }: MetaLinePr
             key={index}
             className={`relative inline-flex items-center whitespace-nowrap before:absolute before:text-zinc-600 ${
               tight
-                ? "pl-2 before:left-0.5 before:content-['·']"
-                : "pl-3 before:left-1 sm:pl-4 sm:before:left-1.5 before:content-['•']"
+                ? "pl-2 before:left-0 before:w-2 before:text-center before:content-['·']"
+                : "pl-3 before:left-0 before:w-3 before:text-center before:content-['•'] sm:pl-4 sm:before:w-4"
             }`}
           >
             {part}

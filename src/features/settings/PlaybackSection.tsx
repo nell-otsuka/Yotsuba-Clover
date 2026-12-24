@@ -1,3 +1,4 @@
+import { FolderOpen } from 'lucide-react';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
@@ -24,39 +25,39 @@ export function PlaybackSection({
 
         <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Show subtitles by default</span>
+            <span className="text-xs text-zinc-200">Subtitles by Default</span>
             <ToggleSwitch
               checked={currentUser.preferredSubs !== 'off'}
               onChange={(next) =>
                 onUpdateUser(currentUser.id, { preferredSubs: next ? 'always-en' : 'off' })
               }
-              ariaLabel="Show subtitles by default"
+              ariaLabel="Subtitles by Default"
             />
           </div>
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Subtitle size</span>
+            <span className="text-xs text-zinc-200">Subtitle Size</span>
             <SelectMenu
-              ariaLabel="Subtitle size"
+              ariaLabel="Subtitle Size"
               value={currentUser.subtitleSize}
               options={SUBTITLE_SIZES.map((s) => ({ value: s.id, label: s.label }))}
               onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
             />
           </div>
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Keep honorifics in subtitles</span>
+            <span className="text-xs text-zinc-200">Honorifics</span>
             <ToggleSwitch
               checked={currentUser.subtitleHonorifics}
               onChange={(subtitleHonorifics) =>
                 onUpdateUser(currentUser.id, { subtitleHonorifics })
               }
-              ariaLabel="Keep honorifics in subtitles"
+              ariaLabel="Honorifics"
             />
           </div>
           {(
             [
-              { key: 'seekThumbnails', label: 'Show preview thumbnails on seek bar' },
-              { key: 'autoPlay', label: 'Autoplay videos on open' },
-              { key: 'autoNext', label: 'Auto-advance to next episode' },
+              { key: 'seekThumbnails', label: 'Seek Bar Previews' },
+              { key: 'autoPlay', label: 'Autoplay' },
+              { key: 'autoNext', label: 'Auto Next Episode' },
             ] as const
           ).map((toggle) => (
             <div key={toggle.key} className="flex h-14 items-center justify-between gap-3 px-4">
@@ -69,11 +70,11 @@ export function PlaybackSection({
             </div>
           ))}
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Skip openings and endings</span>
+            <span className="text-xs text-zinc-200">Skip Openings &amp; Endings</span>
             <ToggleSwitch
               checked={currentUser.autoSkipSegments}
               onChange={(next) => onUpdateUser(currentUser.id, { autoSkipSegments: next })}
-              ariaLabel="Skip openings and endings"
+              ariaLabel="Skip Openings & Endings"
             />
           </div>
         </div>
@@ -84,7 +85,7 @@ export function PlaybackSection({
           <h2 className="font-display text-base font-bold text-white">External Players</h2>
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-zinc-300">Default Player</span>
+            <span className="text-xs font-medium text-zinc-400">Default Player</span>
             <div className="grid max-w-md grid-cols-2 gap-2">
               {(
                 [
@@ -116,8 +117,9 @@ export function PlaybackSection({
             </div>
             <button
               onClick={onChooseExternalPlayer}
-              className="glass-pill h-8 shrink-0 rounded-lg px-3 text-xs font-medium text-zinc-200 hover:text-white"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
+              <FolderOpen className="h-3.5 w-3.5 text-zinc-400" />
               Choose
             </button>
           </div>

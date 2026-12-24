@@ -73,14 +73,18 @@ function HeroSlideCard({
       <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-80 bg-gradient-to-l from-[#08080b] to-transparent min-[1690px]:block" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/20 to-transparent max-sm:via-[#08080b]/60" />
 
-      <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-10 pt-6 sm:px-7 sm:pb-6 sm:pr-44 lg:max-w-3xl lg:pb-10 lg:pr-8">
+      <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-10 pt-6 sm:px-7 sm:pb-6 sm:pr-64 lg:max-w-3xl lg:pb-10 lg:pr-8">
         <div className="mb-3 flex flex-col items-start gap-2 text-xs sm:flex-row sm:gap-2.5 leading-5 text-zinc-300">
           <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-2 text-[10px] font-bold leading-[18px] tracking-wider text-white">
             {formatHeroBadge(slide.format)}
           </span>
           <MetaLine>
             {formatReleaseDate(slide.releaseDate, slide.year)}
-            {(slide.episodesCount ?? 0) > 0 && <span>{slide.episodesCount} Episodes</span>}
+            {(slide.episodesCount ?? 0) > 0 && (
+              <span>
+                {slide.episodesCount} {slide.episodesCount === 1 ? 'Episode' : 'Episodes'}
+              </span>
+            )}
             {slide.runtimeMin > 0 && (
               <span className="inline-flex items-center gap-1 text-zinc-200">
                 <Clock className="h-3 w-3 text-zinc-400" />
@@ -96,7 +100,7 @@ function HeroSlideCard({
           </MetaLine>
         </div>
 
-        <h1 className="line-clamp-2 font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
+        <h1 className="line-clamp-2 pb-[0.12em] font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
           {slide.title}
         </h1>
 

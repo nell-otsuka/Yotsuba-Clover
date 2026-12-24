@@ -25,7 +25,7 @@ export function ReleaseFilterBar({
         fullWidth
         value={filters.quality}
         options={[
-          { value: 'all', label: 'Any quality' },
+          { value: 'all', label: 'Any Quality' },
           { value: '2160', label: '4K' },
           { value: '1080', label: '1080p' },
           { value: '720', label: '720p' },
@@ -39,8 +39,8 @@ export function ReleaseFilterBar({
           fullWidth
           value={filters.subtitles}
           options={[
-            { value: 'all', label: 'Any subtitles' },
-            { value: 'english', label: 'English subtitles' },
+            { value: 'all', label: 'Any Subtitles' },
+            { value: 'english', label: 'English Subtitles' },
           ]}
           onChange={(subtitles) => onChange({ ...filters, subtitles })}
         />
@@ -52,9 +52,9 @@ export function ReleaseFilterBar({
           fullWidth
           value={filters.content}
           options={[
-            { value: 'all', label: 'Any content' },
-            { value: 'whole', label: 'Whole season' },
-            { value: 'single', label: 'Single episodes' },
+            { value: 'all', label: 'Any Content' },
+            { value: 'whole', label: 'Whole Season' },
+            { value: 'single', label: 'Single Episodes' },
           ]}
           onChange={(content) => onChange({ ...filters, content })}
         />
@@ -65,8 +65,8 @@ export function ReleaseFilterBar({
           fullWidth
           value={filters.sort}
           options={[
-            { value: 'seeders', label: 'Most seeders' },
-            { value: 'size', label: 'Smallest first' },
+            { value: 'seeders', label: 'Most Seeders' },
+            { value: 'size', label: 'Smallest First' },
           ]}
           onChange={(sort) => onChange({ ...filters, sort })}
         />

@@ -12,7 +12,7 @@ export function ChatPopups({ messages, currentUser, assignedUsername }: ChatPopu
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none absolute top-4 left-4 z-30 flex max-w-[min(360px,70%)] flex-col items-start gap-1.5"
+      className="pointer-events-none absolute top-4 left-4 pointer-coarse:top-16 z-30 flex max-w-[min(360px,70%)] flex-col items-start gap-1.5"
     >
       {messages.map((message) => {
         const color = resolveChatColor(

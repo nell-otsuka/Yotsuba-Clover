@@ -37,6 +37,7 @@ export async function device(kind, base, out) {
       '--autoplay-policy=no-user-gesture-required',
       '--hide-scrollbars',
       '--no-first-run',
+      '--disable-component-update',
       'about:blank',
     ],
     { stdio: 'ignore' }
@@ -107,6 +108,7 @@ export async function device(kind, base, out) {
     kind,
     w,
     h,
+    isTouch: mobile,
     call,
     js,
     errors,
@@ -155,6 +157,20 @@ export async function device(kind, base, out) {
       await sleep(500);
       return b;
     },
+    type: async (text) => {
+      await call('Input.insertText', { text });
+      await sleep(700);
+    },
+    /** Rests the mouse on the first visible element that matches. */
+    hover: async (selector) => {
+      const b = await js(
+        `(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.getClientRects().length&&!b.closest('[inert]'));if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+Math.min(r.height/2,60)]})()`
+      );
+      if (!b) return errors.push('Nothing to hover: ' + selector);
+      await sleep(150);
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0], y: b[1] });
+      await sleep(700);
+    },
     touch: (type, x, y) =>
       call('Input.dispatchTouchEvent', {
         type,
@@ -168,7 +184,11 @@ export async function device(kind, base, out) {
         mobile: false,
       });
       await call('Page.navigate', { url: 'file:///' + file.replaceAll('\\', '/') });
-      await sleep(900);
+      // A busy computer needs longer to load all pictures
+      for (let i = 0; i < 100; i++) {
+        await sleep(200);
+        if (await js(`document.readyState==='complete'&&document.images.length>0`)) break;
+      }
       const height = await js('document.documentElement.scrollHeight');
       const m = await call('Page.captureScreenshot', {
         format: 'png',
@@ -181,7 +201,7 @@ export async function device(kind, base, out) {
       ws.close();
       pr.kill();
       await sleep(500);
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     },
   };
 }

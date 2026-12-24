@@ -4,6 +4,7 @@ import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
@@ -75,7 +76,9 @@ export function DetailView({
       </div>
 
       <section className="grid grid-cols-[116px_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[150px_minmax(0,1fr)] md:gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
-        <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
+        <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)] md:rounded-2xl lg:row-span-2">
+          <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
+        </div>
 
         <div className="contents md:flex md:flex-col md:gap-5">
           <div className="self-center md:self-auto">
@@ -141,19 +144,21 @@ export function DetailView({
               ))}
             </section>
           )}
+        </div>
 
-          <div className="col-span-2 min-w-0 empty:hidden">
-            <SeasonEpisodesPanel
-              key={item.id}
-              item={item}
-              seasonGroups={seasonGroups}
-              activeSeason={activeSeason}
-              isAdmin={isAdmin}
-              onSelectSeason={setChosenSeason}
-              onWatchEpisode={onWatchNow}
-              onDeleteSeason={onDeleteSeason}
-            />
-          </div>
+        <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
+
+        <div className="col-span-full min-w-0 empty:hidden">
+          <SeasonEpisodesPanel
+            key={item.id}
+            item={item}
+            seasonGroups={seasonGroups}
+            activeSeason={activeSeason}
+            isAdmin={isAdmin}
+            onSelectSeason={setChosenSeason}
+            onWatchEpisode={onWatchNow}
+            onDeleteSeason={onDeleteSeason}
+          />
         </div>
       </section>
 
@@ -170,7 +175,7 @@ export function DetailView({
             arrowOffsetClass="top-[114px] sm:top-[126px]"
           >
             {relatedItems.map((rel) => (
-              <div key={rel.id} className="w-[152px] shrink-0 sm:w-[168px]">
+              <div key={rel.id} className="w-[164px] shrink-0 sm:w-[168px]">
                 <PosterCard
                   item={rel}
                   onOpen={onOpenItem}

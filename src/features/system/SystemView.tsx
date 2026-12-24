@@ -211,7 +211,7 @@ export function SystemView({
       {!seasonsMatch && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-500/[0.07] px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-sm font-bold text-white">
+            <h2 className="font-display text-base font-bold text-white">
               Seasons Do Not Match Sonarr
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-zinc-300">
@@ -256,11 +256,11 @@ export function SystemView({
                   <p className="truncate text-[11px] text-zinc-500">{svc.role}</p>
                 </div>
                 {svc.status === 'healthy' ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                 ) : svc.status === 'unknown' ? (
-                  <CircleHelp className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                 )}
               </div>
 
@@ -287,7 +287,7 @@ export function SystemView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <HardDrive className="h-4 w-4 text-zinc-300" />
-              <h2 className="font-display text-sm font-bold text-white">Host Media Storage</h2>
+              <h2 className="font-display text-base font-bold text-white">Host Media Storage</h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-sm:w-full max-sm:justify-between max-sm:gap-x-2 max-sm:text-[11px]">
@@ -379,10 +379,8 @@ export function SystemView({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setCategoryFilter(pill.id)}
-                    className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-2.5 ${
-                      active
-                        ? 'bg-accent text-accent-fg border-transparent'
-                        : 'border-transparent text-zinc-400 hover:text-zinc-100'
+                    className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
+                      active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
                     }`}
                   >
                     <span>{pill.label}</span>
@@ -400,7 +398,7 @@ export function SystemView({
 
             <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:min-w-[20rem] sm:flex-1 sm:justify-end">
               <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -410,14 +408,14 @@ export function SystemView({
                   autoComplete="off"
                   data-lpignore="true"
                   data-1p-ignore="true"
-                  className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-8 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
+                  className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 transition-colors hover:text-zinc-200"
+                    className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -436,10 +434,10 @@ export function SystemView({
 
           {filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-8 text-center">
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm font-medium text-zinc-200">
                 {readyItems.length === 0
-                  ? 'No installed titles found.'
-                  : 'No installed titles match your filter.'}
+                  ? 'Nothing is installed yet'
+                  : 'No titles match these filters'}
               </p>
               {hasActiveFilter && (
                 <button
@@ -448,9 +446,9 @@ export function SystemView({
                     setCategoryFilter('all');
                     setSearchQuery('');
                   }}
-                  className="inline-flex h-7 items-center rounded-lg border border-white/10 bg-white/[0.04] px-3 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08]"
+                  className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200"
                 >
-                  Clear filter
+                  Reset Filters
                 </button>
               )}
             </div>
@@ -483,11 +481,11 @@ export function SystemView({
                         >
                           {item.title}
                         </button>
-                        <div className="mt-0.5 flex items-center gap-x-1 whitespace-nowrap text-[11px] sm:gap-x-1.5 text-zinc-400">
+                        <div className="mt-0.5 flex items-center gap-x-1 overflow-hidden whitespace-nowrap text-[11px] sm:gap-x-1.5 text-zinc-400">
                           <span
                             className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${catMeta.dot}`}
                           />
-                          <span>{formatInstalledMeta(item)}</span>
+                          <span className="truncate">{formatInstalledMeta(item)}</span>
                           <span className="text-zinc-600">·</span>
                           <span className="text-zinc-500">{lastWatched}</span>
                         </div>
@@ -515,7 +513,7 @@ export function SystemView({
                             className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                           >
                             <Trash2 className="h-3 w-3" />
-                            Delete
+                            Delete Files
                           </button>
                         </div>
                       )}
@@ -533,12 +531,12 @@ export function SystemView({
                   {showAll ? (
                     <>
                       <ChevronUp className="h-3.5 w-3.5" />
-                      Show top {DEFAULT_VISIBLE_ITEMS}
+                      Show Top {DEFAULT_VISIBLE_ITEMS}
                     </>
                   ) : (
                     <>
                       <ChevronDown className="h-3.5 w-3.5" />
-                      Show all ({filteredItems.length} titles)
+                      Show All ({filteredItems.length} titles)
                     </>
                   )}
                 </button>

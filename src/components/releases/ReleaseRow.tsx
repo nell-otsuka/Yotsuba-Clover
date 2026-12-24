@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, HardDrive, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Download, HardDrive, Sparkles } from 'lucide-react';
 import { Release } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -48,6 +48,9 @@ export function ReleaseRow({
     .filter(Boolean)
     .join(' · ');
 
+  const problems = listProblems(release);
+  const hasNotes = release.seasons.length > 1 || Boolean(note) || problems.length > 0;
+
   return (
     <div
       className={`rounded-xl border p-3 transition-colors ${
@@ -59,7 +62,7 @@ export function ReleaseRow({
       {isBest && (
         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-white">
           <Sparkles className="h-3 w-3" />
-          Best choice
+          Best Choice
         </div>
       )}
       <div className="flex items-center gap-3">
@@ -72,7 +75,9 @@ export function ReleaseRow({
             <span className="min-w-0 truncate text-zinc-500">{origin}</span>
           </div>
           <div className="mt-1.5 text-xs text-zinc-300">{facts.join(' · ')}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <div
+            className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] ${hasNotes ? '' : 'sm:hidden'}`}
+          >
             <span className="tabular-nums text-zinc-400 sm:hidden">
               {formatGB(release.needsGB)} · {release.seeders} seeders
             </span>
@@ -85,7 +90,7 @@ export function ReleaseRow({
                 {note}
               </span>
             )}
-            {listProblems(release).map((problem) => (
+            {problems.map((problem) => (
               <span key={problem} className="inline-flex items-center gap-1 text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
                 {problem}
@@ -110,7 +115,7 @@ export function ReleaseRow({
           }`}
         >
           {isReplacing ? (
-            <RefreshCw className="h-3.5 w-3.5" />
+            <ArrowLeftRight className="h-3.5 w-3.5" />
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}

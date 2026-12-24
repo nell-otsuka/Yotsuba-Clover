@@ -535,7 +535,7 @@ export function VideoViewport({
             className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
           >
             <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
-              <AlertCircle className="h-7 w-7 text-rose-400" />
+              <AlertCircle className="h-7 w-7 text-amber-400" />
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-semibold text-white">Unable to load video</p>
                 <p className="text-xs text-zinc-300">{streamError}</p>
@@ -547,7 +547,7 @@ export function VideoViewport({
                   className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Retry
+                  Try Again
                 </button>
               )}
             </div>

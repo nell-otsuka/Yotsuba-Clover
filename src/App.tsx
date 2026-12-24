@@ -669,8 +669,8 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-400">
-        <Loader2 className="h-6 w-6 animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-500">
+        <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
       </div>
     );
   }
@@ -746,8 +746,8 @@ export default function App() {
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-3.5 pt-4 sm:px-7 sm:pt-6">
           <ViewBoundary viewKey={route.kind === 'collection' ? route.category : route.kind}>
             {waitingForRouteItem ? (
-              <div className="flex min-h-[50vh] items-center justify-center text-zinc-400">
-                <Loader2 className="h-6 w-6 animate-spin" />
+              <div className="flex min-h-[60vh] items-center justify-center text-zinc-500">
+                <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
               </div>
             ) : route.kind === 'watch' && watchingItem ? (
               <WatchView

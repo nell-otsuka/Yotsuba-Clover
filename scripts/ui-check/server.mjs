@@ -201,7 +201,7 @@ const sched = Array.from({ length: 14 }, (_, k) => ({
   mediaId: 'jf-' + (k % 14),
   title: T[k % 14][0],
   category: T[k % 14][1],
-  subtitle: `S02E0${1 + (k % 8)} · The Second Bell`,
+  subtitle: `S2·E${1 + (k % 8)} - The Second Bell`,
   source: 'Sonarr',
   airDate: iso(k * 0.7 + 0.2),
   countdown: k < 2 ? 'Today' : `In ${Math.round(k * 0.7) + 1} days`,
@@ -247,7 +247,7 @@ const parties = [
   {
     name: "Haru's room",
     server: 'syncplay.pl:8999',
-    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea · S1 E5' },
+    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea - S1·E5' },
     people: ['Haru', 'Nadia'],
     position: 300,
     paused: false,

@@ -65,8 +65,8 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
 
       <div className="flex flex-col gap-6">
         {visible.length === 0 ? (
-          <div className="glass-panel rounded-2xl px-6 py-12 text-center">
-            <p className="text-sm font-medium text-zinc-300">
+          <div className="glass-panel rounded-2xl px-6 py-16 text-center">
+            <p className="text-sm font-medium text-zinc-200">
               No upcoming releases in the next 3 weeks
             </p>
             <p className="mt-1 text-xs text-zinc-500">
@@ -134,7 +134,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                     return (
                       <div
                         key={ev.id}
-                        className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 transition-colors hover:border-white/15 sm:flex-row sm:items-center"
+                        className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 sm:flex-row sm:items-center"
                       >
                         {media ? (
                           <button

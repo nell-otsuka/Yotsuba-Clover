@@ -57,6 +57,13 @@ const PAGES = {
   users: '/settings/users',
   general: '/settings/general',
 };
+/** Cards under the mouse, on sizes that have one: the page and what to rest on. */
+const HOVERS = {
+  'hover-resume': ['/anime', '.group:has(.card-actions .bg-accent)'],
+  'hover-poster': ['/anime', '.grid .group:has(.card-actions)'],
+  'hover-episode': ['/title/jf-0', '[aria-label="Episodes"] .group'],
+  'hover-added': ['/downloads', 'li.group'],
+};
 /** Opened with taps, by the name of each button. */
 const DIALOGS = {
   releases: ['/title/jf-6', '^Pick Release|^Releases'],
@@ -68,6 +75,7 @@ const DIALOGS = {
   genres: ['/anime', '^Filter by genre$'],
   sort: ['/anime', '^Sort'],
   search: ['/anime', '^Search'],
+  'search-discover': ['/anime', '^Search', 'type:the'],
   account: ['/anime', '^Account menu$'],
   parties: ['/anime', 'Syncplay|Watch part'],
   navigation: ['/anime', '^Open navigation'],
@@ -112,6 +120,12 @@ async function check(size, part) {
       await look(`${name}-${screen}`);
     }
   }
+  for (const [name, [url, selector]] of Object.entries(HOVERS)) {
+    if (part !== 'dialogs' || !wanted(name) || page.isTouch) continue;
+    await page.go(url);
+    await page.hover(selector);
+    await look(name);
+  }
   for (const [name, [url, ...taps]] of Object.entries(DIALOGS)) {
     if (part !== 'dialogs' || !wanted(name) || (name === 'navigation' && page.w >= 640)) continue;
     await page.go(url, name.startsWith('player') ? 1800 : 900);
@@ -119,7 +133,8 @@ async function check(size, part) {
       await page.js(`document.querySelector('video')?.pause()`);
       await sleep(300);
     }
-    for (const tap of taps) await page.tap(tap);
+    for (const tap of taps)
+      await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap));
     await sleep(400);
     await look(name);
   }

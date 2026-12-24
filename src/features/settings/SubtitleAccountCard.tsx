@@ -4,7 +4,7 @@ import { SubtitleAccount } from '../../api/settingsApi';
 import { useSubtitleAccount } from '../../hooks/useSubtitleAccount';
 
 const STATUS: Record<SubtitleAccount['status'], { label: string; className: string }> = {
-  on: { label: 'On', className: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300' },
+  on: { label: 'On', className: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300' },
   wrong: {
     label: 'Wrong username or password',
     className: 'border-red-400/30 bg-red-500/10 text-red-300',
@@ -66,7 +66,7 @@ export function SubtitleAccountCard() {
                   setUsername(account.username ?? '');
                   setEditing(true);
                 }}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/[0.08] disabled:opacity-60"
+                className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-60"
               >
                 Change
               </button>
@@ -75,7 +75,7 @@ export function SubtitleAccountCard() {
               type="button"
               disabled={busy}
               onClick={() => void remove()}
-              className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-60"
+              className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-60"
             >
               Remove
             </button>

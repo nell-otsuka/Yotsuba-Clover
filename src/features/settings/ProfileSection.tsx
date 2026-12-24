@@ -74,15 +74,15 @@ export function ProfileSection({
             />
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="glass-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-zinc-200"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="h-3.5 w-3.5 text-zinc-400" />
               Upload Avatar
             </button>
             {currentUser.avatarUrl && (
               <button
                 onClick={onRemoveAvatar}
-                className="inline-flex h-8 items-center rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-zinc-400 hover:text-zinc-200"
+                className="inline-flex h-8 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
                 Use Initial
               </button>
@@ -92,7 +92,7 @@ export function ProfileSection({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-300">Display Name</span>
+            <span className="text-xs font-medium text-zinc-400">Display Name</span>
             <input
               type="text"
               autoComplete="off"
@@ -110,7 +110,7 @@ export function ProfileSection({
                   e.currentTarget.blur();
                 }
               }}
-              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white outline-none focus:border-white/30"
+              className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white outline-none focus:border-white/25"
             />
           </label>
 
@@ -136,8 +136,8 @@ export function ProfileSection({
 
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-medium">
-            <span className="text-zinc-300">Accent Color</span>
-            <span className="text-zinc-400 lg:hidden">
+            <span className="text-zinc-400">Accent Color</span>
+            <span className="text-zinc-200 lg:hidden">
               {ACCENT_PRESETS.find((preset) => preset.id === currentUser.accent)?.name}
             </span>
           </div>
@@ -174,7 +174,7 @@ export function ProfileSection({
 
         <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
           <div>
-            <div className="text-xs font-medium text-zinc-200">Ambient detail backdrop</div>
+            <div className="text-xs font-medium text-zinc-200">Ambient Backdrop</div>
             <div className="mt-0.5 text-[11px] text-zinc-500">
               Show softly blurred widescreen cover art behind title details.
             </div>
@@ -182,7 +182,7 @@ export function ProfileSection({
           <ToggleSwitch
             checked={currentUser.detailBackdrop}
             onChange={(next) => onUpdateProfile({ detailBackdrop: next })}
-            ariaLabel="Ambient detail backdrop"
+            ariaLabel="Ambient Backdrop"
           />
         </div>
       </section>

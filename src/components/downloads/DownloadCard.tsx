@@ -61,7 +61,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
         <button
           onClick={() => onOpen(download)}
           aria-label={`Open ${download.title}`}
-          className="hidden h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 sm:block"
+          className="hidden h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 transition-colors hover:border-white/25 sm:block"
         >
           <MediaImage src={download.poster} />
         </button>
@@ -73,7 +73,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
             <button
               onClick={() => onOpen(download)}
               aria-label={`Open ${download.title}`}
-              className="h-18 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-900 sm:hidden"
+              className="h-18 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-900 transition-colors hover:border-white/25 sm:hidden"
             >
               <MediaImage src={download.poster} />
             </button>
@@ -160,7 +160,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
                 onClick={() => setEpisodesOpen((open) => !open)}
                 className="-mr-2 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-white/10 hover:bg-white/5 hover:text-white"
               >
-                {episodesOpen ? 'Hide details' : 'Show details'}
+                {episodesOpen ? 'Hide Details' : 'Show Details'}
                 {episodesOpen ? (
                   <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (

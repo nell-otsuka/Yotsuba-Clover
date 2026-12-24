@@ -50,7 +50,7 @@ export function SearchSites({ sites, isSearching }: SearchSitesProps) {
   const baseId = useId();
 
   return (
-    <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs sm:pt-1 text-zinc-400">
+    <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
       {sites.length === 0 && isSearching && (
         <li className="inline-flex items-center gap-1.5">
           <Loader2 className="h-3 w-3 animate-spin" />

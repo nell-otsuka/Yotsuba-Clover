@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play } from 'lucide-react';
+import { CARD_BUTTON_CLASS, PlayIcon } from '../../components/ui/CardCover';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
@@ -25,7 +25,7 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
       {additions.map(({ item, title, season, episodes, addedAt }) => (
         <li
           key={`${title}-${season}-${addedAt}`}
-          className="glass-panel flex items-center gap-3 rounded-2xl p-3 last:odd:col-span-full"
+          className="group glass-panel flex items-center gap-3 rounded-2xl p-3 last:odd:col-span-full"
         >
           <button
             onClick={() => item && onOpenItem(item)}
@@ -47,13 +47,16 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             </span>
           </button>
           {item ? (
-            <button
-              onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
-              aria-label={`Watch ${title}`}
-              className="bg-accent text-accent-fg flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-            >
-              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-            </button>
+            <span className="card-actions flex shrink-0 transition-opacity duration-200">
+              <button
+                onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
+                title="Watch Now"
+                aria-label={`Watch ${title}`}
+                className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
+              >
+                <PlayIcon />
+              </button>
+            </span>
           ) : (
             <span className="shrink-0 text-[11px] text-zinc-400">Almost ready</span>
           )}

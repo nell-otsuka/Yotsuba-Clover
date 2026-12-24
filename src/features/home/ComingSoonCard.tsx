@@ -42,11 +42,14 @@ export function ComingSoonCard({
               onClick={() => target && onOpenItem(target)}
               className="flex w-[248px] shrink-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
             >
-              <MediaImage src={ev.poster} className="h-12 w-9 shrink-0 rounded-md" />
+              <MediaImage
+                src={ev.poster}
+                className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+              />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-zinc-100">{ev.title}</div>
                 <div className="truncate text-[11px] text-zinc-500">{ev.subtitle}</div>
-                <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-zinc-400">
+                <div className="mt-0.5 flex items-center gap-1 text-[10px] text-zinc-400">
                   <Calendar className="h-2.5 w-2.5" />
                   {ev.countdown}
                 </div>

@@ -83,15 +83,13 @@ export function MediaFilterBar<T extends string, S extends string>({
         <div
           className={`grid w-full items-center gap-2 text-xs sm:flex sm:gap-3 ${
             trailing
-              ? 'grid-cols-2 sm:max-xl:gap-2 xl:w-auto'
+              ? 'grid-cols-2 sm:max-lg:flex-wrap sm:max-xl:gap-2 xl:w-auto'
               : 'auto-cols-fr grid-flow-col sm:w-auto'
           }`}
         >
           {showGenres && genres && onSelectGenre && (
             <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className={`hidden text-zinc-500 ${trailing ? '2xl:inline' : 'sm:inline'}`}>
-                Genre
-              </span>
+              <span className="hidden text-zinc-500 2xl:inline">Genre</span>
               <SelectMenu
                 ariaLabel="Filter by genre"
                 fullWidth
@@ -105,9 +103,7 @@ export function MediaFilterBar<T extends string, S extends string>({
 
           {showSort && sortOptions && sortValue && onSelectSort && (
             <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className={`hidden text-zinc-500 ${trailing ? '2xl:inline' : 'sm:inline'}`}>
-                Sort
-              </span>
+              <span className="hidden text-zinc-500 2xl:inline">Sort</span>
               <SelectMenu<S>
                 ariaLabel={sortAriaLabel}
                 fullWidth

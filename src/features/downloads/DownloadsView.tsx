@@ -52,12 +52,19 @@ export function DownloadsView({
   const additions = listRecentAdditions(recent, items);
   const list = (shown: Download[]) =>
     shown.map((download) => (
-      <DownloadCard key={download.id} download={download} actions={actions} onOpen={onOpenDownload} />
+      <DownloadCard
+        key={download.id}
+        download={download}
+        actions={actions}
+        onOpen={onOpenDownload}
+      />
     ));
 
   return (
     <div className="flex flex-col gap-6 pb-14">
-      {!isServerAnswering && <Notice>The server does not answer. This list can be out of date.</Notice>}
+      {!isServerAnswering && (
+        <Notice>The server does not answer. This list can be out of date.</Notice>
+      )}
       {unreachable.length > 0 && (
         <Notice>
           {unreachable.join(' and ')} {unreachable.length === 1 ? 'does' : 'do'} not answer. Some
@@ -72,16 +79,16 @@ export function DownloadsView({
               onClick={onSwitchVpn}
               className="ml-2 font-semibold text-white underline underline-offset-2"
             >
-              Switch server
+              Switch VPN Node
             </button>
           )}
         </Notice>
       )}
 
-      {problems.length > 0 && <Section title="Needs attention">{list(problems)}</Section>}
+      {problems.length > 0 && <Section title="Needs Attention">{list(problems)}</Section>}
 
       <Section
-        title="In progress"
+        title="In Progress"
         side={
           <div className="flex items-center gap-4 text-xs tabular-nums text-zinc-400">
             {speedMBs !== null && (
@@ -102,7 +109,7 @@ export function DownloadsView({
         {running.length > 0 ? (
           list(running)
         ) : (
-          <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-10 text-sm text-zinc-400">
+          <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-16 text-sm font-medium text-zinc-200">
             {isLoaded || !isServerAnswering ? (
               'Nothing is downloading'
             ) : (
@@ -113,8 +120,12 @@ export function DownloadsView({
       </Section>
 
       {additions.length > 0 && (
-        <Section title="Recently added">
-          <RecentAdditions additions={additions} onOpenItem={onOpenItem} onWatchItem={onWatchItem} />
+        <Section title="Recently Added">
+          <RecentAdditions
+            additions={additions}
+            onOpenItem={onOpenItem}
+            onWatchItem={onWatchItem}
+          />
         </Section>
       )}
     </div>
@@ -125,7 +136,7 @@ function Notice({ children }: { children: ReactNode }) {
   return (
     <div
       role="status"
-      className="flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3 text-xs leading-relaxed text-amber-100"
+      className="flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-200"
     >
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
       <span>{children}</span>
@@ -145,7 +156,9 @@ function Section({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-sm font-bold text-zinc-200">{title}</h2>
+        <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+          {title}
+        </h2>
         {side}
       </div>
       {children}

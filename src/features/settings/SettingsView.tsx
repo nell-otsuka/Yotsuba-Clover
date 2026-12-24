@@ -47,8 +47,8 @@ const NAV_ITEMS: {
   { id: 'profile', label: 'Profile & Appearance', icon: User },
   { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
   { id: 'syncplay', label: 'Syncplay', icon: Users },
-  { id: 'anilist', label: 'AniList Tracking', icon: Link2 },
-  { id: 'users', label: 'Users & Permissions', icon: Shield, adminOnly: true },
+  { id: 'anilist', label: 'AniList', icon: Link2 },
+  { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
   { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];
 
@@ -103,10 +103,10 @@ export function SettingsView({
               key={item.id}
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
-              className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
+              className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
                 active
-                  ? 'bg-accent text-accent-fg'
-                  : 'border border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
+                  ? 'bg-accent text-accent-fg border-transparent'
+                  : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -129,10 +129,10 @@ export function SettingsView({
                   key={item.id}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectSection(item.id)}
-                  className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
+                  className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
                     active
-                      ? 'bg-accent text-accent-fg'
-                      : 'border border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
+                      ? 'bg-accent text-accent-fg border-transparent'
+                      : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
