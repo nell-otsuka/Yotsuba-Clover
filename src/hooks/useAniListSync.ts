@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AniListMatchQuery, AniListMatchResponse, anilistApi } from '../api/anilistApi';
+import { ApiError } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { NotifyFn } from './useToasts';
 
@@ -12,6 +13,8 @@ interface AniListSyncOptions {
   /** How much of the current episode has been watched, in percent. */
   watchedPct: number;
   onNotify: NotifyFn;
+  /** Fired once when AniList reports the account is expired or disconnected. */
+  onDisconnected?: () => void;
 }
 
 export function hasReachedThreshold(
@@ -19,6 +22,22 @@ export function hasReachedThreshold(
   thresholdPct: number = DEFAULT_WATCH_THRESHOLDS.maxResumePct
 ): boolean {
   return watchedPct >= thresholdPct;
+}
+
+export function isAniListDisconnectedError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  if (err.status === 409) return true;
+  if (err.status === 401) return /anilist|expired|revoked/i.test(err.message);
+  return false;
+}
+
+export function buildAniListSyncKey(
+  key: string,
+  episode: number,
+  mediaId?: number | null
+): string | null {
+  if (!mediaId) return null;
+  return `${key}:${episode}:${mediaId}`;
 }
 
 /** States where the server has a saved match and will sync. */
@@ -72,56 +91,100 @@ export function useAniListSync({
   thresholdPct = DEFAULT_WATCH_THRESHOLDS.maxResumePct,
   watchedPct,
   onNotify,
+  onDisconnected,
 }: AniListSyncOptions) {
-  const [match, setMatch] = useState<AniListMatchResponse | null>(null);
+  const [matchEntry, setMatchEntry] = useState<{
+    key: string;
+    data: AniListMatchResponse;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [disconnected, setDisconnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [syncedKey, setSyncedKey] = useState<string | null>(null);
   const requestRef = useRef(0);
+  const generationRef = useRef(0);
+  const disconnectedNotifiedRef = useRef(false);
   const coordinatorRef = useRef(createScrobbleCoordinator());
   const queryRef = useRef(query);
   queryRef.current = query;
+  const onDisconnectedRef = useRef(onDisconnected);
+  onDisconnectedRef.current = onDisconnected;
 
   const { key, episode } = query;
   const episodeKey = `${key}:${episode}`;
+  const match = matchEntry && matchEntry.key === episodeKey ? matchEntry.data : null;
+  const matchMediaId = match?.media?.id ?? null;
+  const currentMediaIdRef = useRef<number | null>(matchMediaId);
+  currentMediaIdRef.current = matchMediaId;
+  const currentSyncKey = buildAniListSyncKey(key, episode, matchMediaId);
+
+  const handleDisconnect = useCallback((err: unknown): boolean => {
+    if (!isAniListDisconnectedError(err)) return false;
+    generationRef.current++;
+    requestRef.current++;
+    coordinatorRef.current.reset();
+    setSyncedKey(null);
+    setMatchEntry(null);
+    setDisconnected(true);
+    setError(err instanceof Error ? err.message : 'AniList is not connected');
+    if (!disconnectedNotifiedRef.current) {
+      disconnectedNotifiedRef.current = true;
+      onDisconnectedRef.current?.();
+    }
+    return true;
+  }, []);
 
   const reload = useCallback(async () => {
+    const q = { ...queryRef.current };
+    const targetKey = `${q.key}:${q.episode}`;
     const id = ++requestRef.current;
+    setMatchEntry((prev) => (prev && prev.key === targetKey ? prev : null));
     setLoading(true);
     setError(null);
     try {
-      const next = await anilistApi.getMatch(queryRef.current);
-      if (id === requestRef.current) setMatch(next);
-    } catch (err) {
+      const next = await anilistApi.getMatch(q);
       if (id === requestRef.current) {
-        setMatch(null);
+        setDisconnected(false);
+        setMatchEntry({ key: targetKey, data: next });
+      }
+    } catch (err) {
+      if (id === requestRef.current && !handleDisconnect(err)) {
+        setMatchEntry(null);
         setError(err instanceof Error ? err.message : 'AniList is unavailable');
       }
     } finally {
       if (id === requestRef.current) setLoading(false);
     }
-  }, []);
+  }, [handleDisconnect]);
 
   useEffect(() => {
     if (!enabled) {
+      generationRef.current++;
       requestRef.current++;
       coordinatorRef.current.reset();
-      setMatch(null);
+      disconnectedNotifiedRef.current = false;
+      setDisconnected(false);
+      setSyncedKey(null);
+      setMatchEntry(null);
+      setError(null);
       return;
     }
     void reload();
   }, [enabled, key, episode, reload]);
 
-  const canSync = enabled && Boolean(match && SYNCS.has(match.state));
+  const canSync =
+    enabled && !disconnected && Boolean(match && matchMediaId && SYNCS.has(match.state));
   const thresholdReached = hasReachedThreshold(watchedPct, thresholdPct);
 
   const syncNow = useCallback(
     async (manual: boolean) => {
       const q = queryRef.current;
-      const targetKey = `${q.key}:${q.episode}`;
+      const targetKey = buildAniListSyncKey(q.key, q.episode, currentMediaIdRef.current);
+      if (!targetKey) return;
       const coordinator = coordinatorRef.current;
       if (!coordinator.canStart(targetKey, manual, Date.now())) return;
+      const gen = generationRef.current;
       coordinator.markStart(targetKey);
       setBusy(true);
       try {
@@ -132,6 +195,11 @@ export function useAniListSync({
           isMovie: q.isMovie,
           manual,
         });
+        if (gen !== generationRef.current) return;
+        if (res.skipped) {
+          coordinator.markFailure(targetKey, Date.now());
+          return;
+        }
         coordinator.markSuccess(targetKey);
         setSyncedKey(targetKey);
         if (res.result && (res.result.changed || manual)) {
@@ -143,6 +211,8 @@ export function useAniListSync({
         }
         if (res.result?.changed) void reload();
       } catch (err) {
+        if (gen !== generationRef.current) return;
+        if (handleDisconnect(err)) return;
         coordinator.markFailure(targetKey, Date.now());
         if (manual) {
           onNotify(
@@ -153,53 +223,92 @@ export function useAniListSync({
         }
       } finally {
         coordinator.markDone(targetKey);
-        setBusy(false);
+        if (gen === generationRef.current) setBusy(false);
       }
     },
-    [onNotify, reload],
+    [handleDisconnect, onNotify, reload],
   );
 
   useEffect(() => {
-    if (!autoSync || !canSync || !thresholdReached || busy || syncedKey === episodeKey) return;
+    if (
+      !autoSync ||
+      !canSync ||
+      !thresholdReached ||
+      busy ||
+      !currentSyncKey ||
+      syncedKey === currentSyncKey
+    ) {
+      return;
+    }
     void syncNow(false);
-  }, [autoSync, canSync, thresholdReached, busy, syncedKey, episodeKey, syncNow]);
+  }, [autoSync, canSync, thresholdReached, busy, currentSyncKey, syncedKey, syncNow]);
 
   const choose = useCallback(
     async (mediaId: number | null) => {
+      generationRef.current++;
+      requestRef.current++;
+      coordinatorRef.current.reset();
+      setSyncedKey(null);
+      setMatchEntry(null);
       setBusy(true);
       try {
         await anilistApi.setMatch(queryRef.current, mediaId);
         await reload();
       } catch (err) {
-        onNotify(
-          'Could Not Save AniList Match',
-          err instanceof Error ? err.message : 'AniList is unavailable',
-          'warning',
-        );
+        if (!handleDisconnect(err)) {
+          onNotify(
+            'Could Not Save AniList Match',
+            err instanceof Error ? err.message : 'AniList is unavailable',
+            'warning',
+          );
+        }
       } finally {
         setBusy(false);
       }
     },
-    [onNotify, reload],
+    [handleDisconnect, onNotify, reload],
+  );
+
+  const forget = useCallback(() => {
+    generationRef.current++;
+    requestRef.current++;
+    coordinatorRef.current.reset();
+    setSyncedKey(null);
+    setMatchEntry(null);
+    void anilistApi
+      .removeMatch(queryRef.current.key, queryRef.current.legacyKey)
+      .then(reload)
+      .catch((err) => {
+        handleDisconnect(err);
+      });
+  }, [handleDisconnect, reload]);
+
+  const search = useCallback(
+    async (q: string) => {
+      try {
+        return (await anilistApi.search(q)).results;
+      } catch (err) {
+        handleDisconnect(err);
+        throw err;
+      }
+    },
+    [handleDisconnect],
   );
 
   return {
     match,
     loading,
     error,
+    disconnected,
     busy,
     /** True when the current episode was already sent this session. */
-    synced: syncedKey === episodeKey,
+    synced: Boolean(currentSyncKey && syncedKey === currentSyncKey),
     canSync,
     thresholdReached,
     syncNow: () => void syncNow(true),
     choose: (mediaId: number | null) => void choose(mediaId),
     /** Drops the saved choice so the title is matched again. */
-    forget: () =>
-      void anilistApi
-        .removeMatch(queryRef.current.key, queryRef.current.legacyKey)
-        .then(reload)
-        .catch(() => {}),
-    search: (q: string) => anilistApi.search(q).then((r) => r.results),
+    forget,
+    search,
   };
 }

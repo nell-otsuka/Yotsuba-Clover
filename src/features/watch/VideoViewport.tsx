@@ -18,6 +18,18 @@ import { SubtitleSize } from '../../types';
 /** Subtitles stay above the player controls while they are shown. */
 const CONTROLS_CLEARANCE_PX = 80;
 
+/** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function shouldFlushProgress(state: {
+  positionSec: number;
+  playbackStarted: boolean;
+  explicitSeek: boolean;
+  stoppedReported: boolean;
+}): boolean {
+  if (state.stoppedReported) return false;
+  return state.positionSec > 1 || state.playbackStarted || state.explicitSeek;
+}
+
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
   loadingStream: boolean;
@@ -46,13 +58,13 @@ interface VideoViewportProps {
   /** Why Play is locked in a watch party, or null. */
   playLock: string | null;
   onToggleFullscreen: () => void;
-  onTimeUpdate: (sec: number) => void;
-  onDurationChange: (sec: number) => void;
-  onBufferedChange: (pct: number) => void;
+  onTimeUpdate: (sec: number, itemId?: string) => void;
+  onDurationChange: (sec: number, itemId?: string) => void;
+  onBufferedChange: (pct: number, itemId?: string) => void;
   onPlayingStateChange: (playing: boolean) => void;
   /** The video got stuck loading, or can play again. */
   onLoadingChange?: (loading: boolean) => void;
-  onEnded: () => void;
+  onEnded: (itemId?: string) => void;
   /** Saves the position in Jellyfin. */
   saveProgress: (report: ProgressReport) => Promise<void>;
 }
@@ -105,6 +117,9 @@ export function VideoViewport({
   const trackElRef = useRef<HTMLTrackElement | null>(null);
   const clickTimerRef = useRef<number | null>(null);
   const lastTimeRef = useRef(0);
+  const playbackStartedRef = useRef(false);
+  const explicitSeekRef = useRef(false);
+  const stoppedReportedRef = useRef(false);
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const resumeAppliedRef = useRef(false);
@@ -140,11 +155,14 @@ export function VideoViewport({
   useEffect(() => {
     resumeAppliedRef.current = false;
     lastTimeRef.current = 0;
+    playbackStartedRef.current = false;
+    explicitSeekRef.current = false;
+    stoppedReportedRef.current = false;
     pendingSeekRef.current = null;
     setForceHls(false);
     setDisableHevcHls(false);
     setCueTexts([]);
-  }, [playbackInfo?.itemId]);
+  }, [playbackInfo?.itemId, playbackInfo?.mediaSourceId]);
 
   useEffect(() => {
     return () => {
@@ -333,10 +351,15 @@ export function VideoViewport({
     onPipChangeRef.current?.(inPip);
   }, [inPip]);
 
-  // Track standard browser Picture-in-Picture state
+  // Track standard browser Picture-in-Picture state across episode switches and track refreshes
+  const hasVideo = Boolean(playbackInfo);
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !playbackInfo) return;
+    if (!video || !hasVideo) {
+      setInPip(false);
+      return;
+    }
+    setInPip(document.pictureInPictureElement === video);
     const onEnter = () => setInPip(true);
     const onLeave = () => setInPip(false);
     video.addEventListener('enterpictureinpicture', onEnter);
@@ -346,22 +369,21 @@ export function VideoViewport({
       video.removeEventListener('leavepictureinpicture', onLeave);
       setInPip(false);
     };
-  }, [playbackInfo]);
+  }, [hasVideo]);
 
   // Sync play/pause
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !playbackInfo) return;
+    if (!video || !hasVideo) return;
     if (isPlaying && video.paused) {
       void video.play().catch(() => onPlayingStateChange(false));
     } else if (!isPlaying && !video.paused) {
       video.pause();
     }
-  }, [isPlaying, playbackInfo, onPlayingStateChange]);
+  }, [isPlaying, hasVideo, onPlayingStateChange]);
 
   // Volume, mute and speed, also for a video element that was just created or got a new source.
   // Loading a source resets the speed to defaultPlaybackRate, so that is set too.
-  const hasVideo = Boolean(playbackInfo);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -372,38 +394,46 @@ export function VideoViewport({
   }, [volume, muted, playbackRate, hasVideo, hlsUrl, shouldDirectPlay]);
 
   // Apply explicit user seeks and flush progress immediately so refresh resumes accurately
+  const progressItemId = playbackInfo?.itemId;
+  const progressMediaSourceId = playbackInfo?.mediaSourceId;
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !seekRequest || !playbackInfo) return;
+    if (!video || !seekRequest || !progressItemId) return;
     if (appliedSeekNonceRef.current === seekRequest.nonce) return;
     appliedSeekNonceRef.current = seekRequest.nonce;
+    explicitSeekRef.current = true;
+    stoppedReportedRef.current = false;
     lastTimeRef.current = seekRequest.sec;
     if (video.readyState >= 1) {
       video.currentTime = seekRequest.sec;
     } else {
       pendingSeekRef.current = seekRequest.sec;
     }
-    if (seekRequest.save !== false && seekRequest.sec > 1) {
+    if (
+      seekRequest.save !== false &&
+      (seekRequest.sec > 1 || playbackStartedRef.current)
+    ) {
       void saveProgressRef
         .current({
-          itemId: playbackInfo.itemId,
-          mediaSourceId: playbackInfo.mediaSourceId,
+          itemId: progressItemId,
+          mediaSourceId: progressMediaSourceId || progressItemId,
           positionSec: seekRequest.sec,
           isPaused: !isPlayingRef.current,
           stopped: false,
         })
         .catch(() => {});
     }
-  }, [seekRequest, playbackInfo]);
+  }, [seekRequest, progressItemId, progressMediaSourceId]);
 
   // Periodic Jellyfin progress sync (every 8s + on pause, pagehide/refresh, unmount, or item switch)
   useEffect(() => {
-    if (!playbackInfo) return;
+    if (!progressItemId) return;
+    const mediaSourceId = progressMediaSourceId || progressItemId;
     const report = (stopped = false) => {
       void saveProgressRef
         .current({
-          itemId: playbackInfo.itemId,
-          mediaSourceId: playbackInfo.mediaSourceId,
+          itemId: progressItemId,
+          mediaSourceId,
           positionSec: lastTimeRef.current,
           isPaused: !isPlayingRef.current,
           stopped,
@@ -412,15 +442,25 @@ export function VideoViewport({
     };
 
     const handlePageHide = () => {
-      if (lastTimeRef.current <= 1) return;
+      if (
+        !shouldFlushProgress({
+          positionSec: lastTimeRef.current,
+          playbackStarted: playbackStartedRef.current,
+          explicitSeek: explicitSeekRef.current,
+          stoppedReported: stoppedReportedRef.current,
+        })
+      ) {
+        return;
+      }
+      stoppedReportedRef.current = true;
       void fetch('/api/playback/progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         keepalive: true,
         body: JSON.stringify({
-          itemId: playbackInfo.itemId,
-          mediaSourceId: playbackInfo.mediaSourceId,
+          itemId: progressItemId,
+          mediaSourceId,
           positionSec: lastTimeRef.current,
           isPaused: !isPlayingRef.current,
           stopped: true,
@@ -437,9 +477,19 @@ export function VideoViewport({
     return () => {
       clearInterval(interval);
       window.removeEventListener('pagehide', handlePageHide);
-      if (lastTimeRef.current > 1) report(true);
+      if (
+        shouldFlushProgress({
+          positionSec: lastTimeRef.current,
+          playbackStarted: playbackStartedRef.current,
+          explicitSeek: explicitSeekRef.current,
+          stoppedReported: stoppedReportedRef.current,
+        })
+      ) {
+        stoppedReportedRef.current = true;
+        report(true);
+      }
     };
-  }, [playbackInfo]);
+  }, [progressItemId, progressMediaSourceId]);
 
   if (!playbackInfo) {
     return (
@@ -448,7 +498,7 @@ export function VideoViewport({
           src={fallbackImage}
           skeleton={false}
           className="h-full w-full bg-black"
-          imgClassName={`h-full w-full transition-all duration-500 ${
+          imgClassName={`h-full w-full transition-[opacity,filter] duration-500 ${
             theaterMode || isFullscreen ? 'object-contain' : 'object-cover'
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />
@@ -523,25 +573,68 @@ export function VideoViewport({
           onLoadingChange?.(false);
         }}
         onPlaying={() => {
+          playbackStartedRef.current = true;
+          stoppedReportedRef.current = false;
           setBuffering(false);
           onLoadingChange?.(false);
           onPlayingStateChange(true);
         }}
-        onPause={() => onPlayingStateChange(false)}
+        onPause={(e) => {
+          onPlayingStateChange(false);
+          if (
+            !e.currentTarget.ended &&
+            shouldFlushProgress({
+              positionSec: e.currentTarget.currentTime,
+              playbackStarted: playbackStartedRef.current,
+              explicitSeek: explicitSeekRef.current,
+              stoppedReported: stoppedReportedRef.current,
+            })
+          ) {
+            lastTimeRef.current = e.currentTarget.currentTime;
+            void saveProgressRef
+              .current({
+                itemId: playbackInfo.itemId,
+                mediaSourceId: playbackInfo.mediaSourceId,
+                positionSec: e.currentTarget.currentTime,
+                isPaused: true,
+                stopped: false,
+              })
+              .catch(() => {});
+          }
+        }}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) onDurationChange(d);
+          if (Number.isFinite(d) && d > 0) onDurationChange(d, playbackInfo.itemId);
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           lastTimeRef.current = v.currentTime;
-          onTimeUpdate(v.currentTime);
+          if (v.currentTime > 1) playbackStartedRef.current = true;
+          onTimeUpdate(v.currentTime, playbackInfo.itemId);
           if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
             const end = v.buffered.end(v.buffered.length - 1);
-            onBufferedChange(Math.min(100, (end / v.duration) * 100));
+            onBufferedChange(Math.min(100, (end / v.duration) * 100), playbackInfo.itemId);
           }
         }}
-        onEnded={onEnded}
+        onEnded={(e) => {
+          const v = e.currentTarget;
+          const endPos =
+            Number.isFinite(v.duration) && v.duration > 0 ? v.duration : lastTimeRef.current;
+          lastTimeRef.current = endPos;
+          if (!stoppedReportedRef.current) {
+            stoppedReportedRef.current = true;
+            void saveProgressRef
+              .current({
+                itemId: playbackInfo.itemId,
+                mediaSourceId: playbackInfo.mediaSourceId,
+                positionSec: endPos,
+                isPaused: true,
+                stopped: true,
+              })
+              .catch(() => {});
+          }
+          onEnded(playbackInfo.itemId);
+        }}
         className="h-full w-full bg-black object-contain"
       >
         {selectedSubtitle && (
