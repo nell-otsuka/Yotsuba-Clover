@@ -13,6 +13,7 @@ import {
   resolveInitialSeason,
   resolveRefreshedSubtitleIndex,
   shouldAcceptMediaEvent,
+  versionedSubtitleTrack,
 } from '../WatchView';
 
 describe('WatchView episode-switch and subtitle refresh guards', () => {
@@ -168,6 +169,21 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
     expect(resolveInitialEpisode(groups, 1, {})).toBe(2);
     expect(resolveInitialEpisode(groups, 1, { resumeEpisode: 1 })).toBe(1);
     expect(resolveInitialEpisode([], 1, {})).toBe(0);
+  });
+
+  it('appends subtitlesVersion cache-buster to vttUrl for in-place external track overwrites', () => {
+    const track: PlaybackSubtitleTrack = {
+      index: 0,
+      trackKey: 'ext:dune.en.srt',
+      language: 'eng',
+      codec: 'subrip',
+      label: 'English',
+      isDefault: false,
+      vttUrl: '/api/playback/proxy/sub/d/d/0/Stream.vtt?k=ext%3Adune.en.srt',
+    };
+    expect(versionedSubtitleTrack(track, 0).vttUrl).toBe(track.vttUrl);
+    expect(versionedSubtitleTrack(track, 3).vttUrl).toBe(`${track.vttUrl}&v=3`);
+    expect(versionedSubtitleTrack({ ...track, vttUrl: '/sub.vtt' }, 2).vttUrl).toBe('/sub.vtt?v=2');
   });
 });
 

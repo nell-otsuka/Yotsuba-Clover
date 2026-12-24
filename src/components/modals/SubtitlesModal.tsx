@@ -271,12 +271,18 @@ function SubtitlesManager({
   const searchReqIdRef = useRef(0);
   const seriesReqIdRef = useRef(0);
   const tabRefs = useRef<Partial<Record<SubtitleScope, HTMLButtonElement | null>>>({});
+  const activeItemIdRef = useRef<string | null>(jellyfinItemId);
+  activeItemIdRef.current = jellyfinItemId;
+  const scopeRef = useRef<SubtitleScope>(scope);
+  scopeRef.current = scope;
 
   const totalDownloadedEpisodes = useMemo(
     () => seasons.reduce((sum, s) => sum + s.downloadedCount, 0),
     [seasons]
   );
   const canBatchScope = !isMovie && Boolean(item.jellyfinId) && totalDownloadedEpisodes > 1;
+  const canBatchScopeRef = useRef(canBatchScope);
+  canBatchScopeRef.current = canBatchScope;
   const scopeTabs = useMemo(() => {
     const tabs: { id: SubtitleScope; label: string }[] = [
       { id: 'episode', label: 'This episode' },
@@ -389,6 +395,11 @@ function SubtitlesManager({
     }
   }, [item.jellyfinId, scope, season]);
 
+  const loadStateRef = useRef(loadState);
+  loadStateRef.current = loadState;
+  const loadSeriesStateRef = useRef(loadSeriesState);
+  loadSeriesStateRef.current = loadSeriesState;
+
   useEffect(() => {
     setLanguageFilter('all');
     void loadState();
@@ -402,26 +413,30 @@ function SubtitlesManager({
   }, [scope, loadSeriesState]);
 
   const handleToggleTrack = async (track: ManagedSubtitleTrack, nextEnabled: boolean) => {
-    if (!jellyfinItemId || togglingKey) return;
+    const targetId = jellyfinItemId;
+    if (!targetId || togglingKey) return;
     const nextHidden = !nextEnabled;
     setTogglingKey(track.trackKey);
     setTracks((prev) =>
       prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: nextHidden } : t))
     );
     try {
-      await subtitlesApi.setVisibility(jellyfinItemId, track.trackKey, nextHidden);
-      onChanged?.(jellyfinItemId);
+      await subtitlesApi.setVisibility(targetId, track.trackKey, nextHidden);
+      onChanged?.(targetId);
     } catch (err) {
-      setTracks((prev) =>
-        prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: !nextHidden } : t))
-      );
-      setError(err instanceof Error ? err.message : 'Could not update subtitle visibility');
+      if (activeItemIdRef.current === targetId) {
+        setTracks((prev) =>
+          prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: !nextHidden } : t))
+        );
+        setError(err instanceof Error ? err.message : 'Could not update subtitle visibility');
+      }
     } finally {
       setTogglingKey(null);
     }
   };
 
   const handleToggleSeriesTrack = async (track: SeriesSubtitleTrack) => {
+    const targetId = jellyfinItemId;
     if (!item.jellyfinId || togglingSignature) return;
     const allVisible = track.hiddenCount === 0;
     const nextHidden = allVisible;
@@ -434,8 +449,15 @@ function SubtitlesManager({
         signature: track.signature,
         hidden: nextHidden,
       });
-      await Promise.all([loadSeriesState(), loadState()]);
-      if (jellyfinItemId) onChanged?.(jellyfinItemId);
+      const refreshes: Promise<void>[] = [];
+      if (canBatchScopeRef.current && scopeRef.current !== 'episode') {
+        refreshes.push(loadSeriesStateRef.current());
+      }
+      if (activeItemIdRef.current === targetId) {
+        refreshes.push(loadStateRef.current());
+      }
+      await Promise.all(refreshes);
+      if (targetId) onChanged?.(targetId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes');
     } finally {
@@ -444,43 +466,53 @@ function SubtitlesManager({
   };
 
   const handleDeleteTrack = async (track: ManagedSubtitleTrack) => {
-    if (!targetQuery || !track.path || deletingKey) return;
+    const query = targetQuery;
+    if (!query || !track.path || deletingKey) return;
     setDeletingKey(track.trackKey);
     setError(null);
     try {
-      await subtitlesApi.remove(targetQuery, {
+      await subtitlesApi.remove(query, {
         language: track.language,
         forced: track.forced,
         hi: track.hi,
         path: track.path,
       });
-      await loadState();
-      onChanged?.(targetQuery.jellyfinItemId);
+      if (activeItemIdRef.current === query.jellyfinItemId) {
+        await loadStateRef.current();
+      }
+      onChanged?.(query.jellyfinItemId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete subtitle');
+      if (activeItemIdRef.current === query.jellyfinItemId) {
+        setError(err instanceof Error ? err.message : 'Could not delete subtitle');
+      }
     } finally {
       setDeletingKey(null);
     }
   };
 
   const handleDownload = async (candidate: ManualSubtitleResult) => {
-    if (!targetQuery || downloadingId) return;
+    const query = targetQuery;
+    if (!query || downloadingId) return;
     setDownloadingId(candidate.id);
     setSearchError(null);
     try {
-      await subtitlesApi.download(targetQuery, {
+      await subtitlesApi.download(query, {
         provider: candidate.provider,
         subtitle: candidate.subtitle,
         hi: candidate.hi,
         forced: candidate.forced,
       });
-      await loadState();
-      if (canBatchScope && scope !== 'episode') {
-        await loadSeriesState();
+      if (activeItemIdRef.current === query.jellyfinItemId) {
+        await loadStateRef.current();
       }
-      onChanged?.(targetQuery.jellyfinItemId);
+      if (canBatchScopeRef.current && scopeRef.current !== 'episode') {
+        await loadSeriesStateRef.current();
+      }
+      onChanged?.(query.jellyfinItemId);
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');
+      if (activeItemIdRef.current === query.jellyfinItemId) {
+        setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');
+      }
     } finally {
       setDownloadingId(null);
     }

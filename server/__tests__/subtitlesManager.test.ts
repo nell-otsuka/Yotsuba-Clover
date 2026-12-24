@@ -1169,4 +1169,92 @@ describe('subtitles manager routes', () => {
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   });
+
+  it('caps overwrite wait when an external subtitle with the same forced/hi slot already exists', async () => {
+    const localGetItem = vi.fn();
+    const localRefreshItem = vi.fn(async () => undefined);
+    const localDownload = vi.fn(async () => undefined);
+    const localJellyfin = {
+      getItem: localGetItem,
+      refreshItem: localRefreshItem,
+    } as unknown as JellyfinClient;
+    const localBazarr = {
+      downloadManualSubtitle: localDownload,
+    } as unknown as BazarrClient;
+    const localTitles = {
+      findExisting: vi.fn(async () => ({ id: 9 })),
+    } as unknown as ArrTitles;
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-sub-overwrite-'));
+    const sessions = new SessionStore(tmpDir);
+    const profiles = new UserProfileStore(tmpDir, { syncplayServer: '' });
+    const admin = sessions.create({
+      userId: 'admin',
+      username: 'admin',
+      isAdmin: true,
+      jellyfinToken: 'jf-admin',
+    });
+    const app = express();
+    app.use(cookieParser());
+    app.use(express.json());
+    app.use(
+      '/api/subtitles',
+      createSubtitlesRoutes({
+        bazarr: localBazarr,
+        titles: localTitles,
+        jellyfin: localJellyfin,
+        subtitleVisibility: new SubtitleVisibilityStore(tmpDir),
+        requireAdmin: createAuthMiddleware(sessions, profiles).requireAdmin,
+        pollIntervalMs: 100,
+        downloadWaitMs: 10_000,
+      })
+    );
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const localBase = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+
+    try {
+      const existingHi = {
+        Type: 'Subtitle',
+        Index: 0,
+        Language: 'eng',
+        Codec: 'subrip',
+        IsExternal: true,
+        IsForced: false,
+        IsHearingImpaired: true,
+        Path: '/data/media/dune.en.hi.srt',
+      };
+      localGetItem.mockResolvedValue({
+        Id: 'dune',
+        MediaSources: [{ Id: 'dune', MediaStreams: [existingHi] }],
+      });
+
+      const started = Date.now();
+      const res = await fetch(`${localBase}/api/subtitles/download`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE}=${admin.sessionId}`,
+        },
+        body: JSON.stringify({
+          tmdbId: 438631,
+          format: 'movie',
+          jellyfinItemId: 'dune',
+          provider: 'opensubtitlescom',
+          subtitle: 'replacement-hi',
+          hi: true,
+          forced: false,
+        }),
+      });
+      const elapsedMs = Date.now() - started;
+
+      expect(res.status).toBe(200);
+      expect(elapsedMs).toBeGreaterThanOrEqual(2_400);
+      expect(elapsedMs).toBeLessThan(4_000);
+      expect(localRefreshItem).toHaveBeenCalledTimes(2);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
