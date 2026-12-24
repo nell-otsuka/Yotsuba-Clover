@@ -26,4 +26,12 @@ describe('chatColor utilities', () => {
     expect(resolveChatColor('Haru', '#34d399', me)).toBe('#34d399');
     expect(resolveChatColor('Guest', undefined, me)).toBe(DEFAULT_CHAT_COLOR);
   });
+
+  it('uses assignedUsername for live color hydration when renamed by the server', () => {
+    const me = { displayName: 'Mika', chatColor: '#f472b6' };
+    expect(resolveChatColor('mika_2', '#38bdf8', me, 'Mika_2')).toBe('#f472b6');
+    expect(resolveChatColor('Mika', '#34d399', me, 'Mika_2')).toBe('#34d399');
+    expect(resolveChatColor('Mika', '#34d399', me, '   ')).toBe('#f472b6');
+    expect(resolveChatColor('Mika_2', '#38bdf8', null, 'Mika_2')).toBe('#38bdf8');
+  });
 });

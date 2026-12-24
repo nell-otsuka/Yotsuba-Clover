@@ -70,6 +70,8 @@ export function RoomJoinForm({
         <input
           type="text"
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           placeholder="Room name"
           value={room}
           onChange={(e) => setRoom(e.target.value)}
@@ -82,6 +84,8 @@ export function RoomJoinForm({
         <input
           type="text"
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           placeholder="syncplay.pl:8999"
           value={server}
           onChange={(e) => setServer(e.target.value)}
@@ -93,7 +97,9 @@ export function RoomJoinForm({
         <span className="text-[11px] font-medium text-zinc-400">Password</span>
         <input
           type="password"
-          autoComplete="off"
+          autoComplete="new-password"
+          data-lpignore="true"
+          data-1p-ignore="true"
           placeholder="Optional"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

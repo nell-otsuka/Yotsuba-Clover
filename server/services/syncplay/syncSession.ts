@@ -221,15 +221,19 @@ export class SyncSession {
     for (const [username, info] of Object.entries(members)) {
       const safeInfo = info && typeof info === 'object' && !Array.isArray(info) ? info : null;
       const readyKnown = typeof safeInfo?.isReady === 'boolean';
+      const isReady = Boolean(safeInfo?.isReady);
       this.peers.set(username, {
         peer: {
           username,
-          isReady: Boolean(safeInfo?.isReady),
+          isReady,
           fileName:
             safeInfo?.file && typeof safeInfo.file === 'object' ? safeInfo.file.name : undefined,
         },
         readyKnown,
       });
+      if (readyKnown && username === this.settings.username) {
+        this.settings.isReady = isReady;
+      }
     }
     this.emitPeers();
     if (!this.memberListKnown) {
@@ -304,14 +308,18 @@ export class SyncSession {
       typeof (ready as { username?: unknown }).username === 'string'
     ) {
       const readyMsg = ready as { username: string; isReady?: boolean };
+      const isReady = Boolean(readyMsg.isReady);
       const existing = this.peers.get(readyMsg.username) || {
         peer: { username: readyMsg.username, isReady: false },
         readyKnown: false,
       };
       this.peers.set(readyMsg.username, {
-        peer: { ...existing.peer, isReady: Boolean(readyMsg.isReady) },
+        peer: { ...existing.peer, isReady },
         readyKnown: true,
       });
+      if (readyMsg.username === this.settings.username && typeof readyMsg.isReady === 'boolean') {
+        this.settings.isReady = isReady;
+      }
       this.emitPeers();
       this.enforceReady();
     }
