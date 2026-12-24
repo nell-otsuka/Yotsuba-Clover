@@ -78,6 +78,12 @@ describe('replace release status', () => {
     });
     expect(isReplacingRelease(readySeries, 1)).toBe(true);
     expect(isReplacingRelease(readySeries, 2)).toBe(false);
+    // Per-episode checks avoid marking new airing episodes as replacements
+    expect(isReplacingRelease(readySeries, 1, [1])).toBe(true);
+    expect(isReplacingRelease(readySeries, 1, [2])).toBe(false);
+    expect(isReplacingRelease(readySeries, 1, [1, 2])).toBe(true);
+    expect(isReplacingRelease(readySeries, 1, [2, 3])).toBe(false);
+    expect(isReplacingRelease(readySeries, 1, null)).toBe(true);
   });
 });
 

@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react';
 import {
   Bookmark,
   Download,
@@ -6,13 +5,10 @@ import {
   HardDrive,
   Image as ImageIcon,
   Loader2,
-  MoreHorizontal,
   Play,
   Subtitles,
 } from 'lucide-react';
-import { PopoverPanel } from '../../components/ui/PopoverPanel';
-import { useClickOutside } from '../../hooks/useClickOutside';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
 import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatResumeCta, isMovieFormat } from '../../utils/format';
@@ -47,16 +43,39 @@ export function DetailActionBar({
   onFetchSubtitles,
   onToggleInCatalog,
 }: DetailActionBarProps) {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
-
-  useClickOutside([moreRef], moreOpen, () => setMoreOpen(false));
-  useEscapeKey(moreOpen, () => setMoreOpen(false));
-
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
 
   if (item.libraryStatus === 'ready') {
+    const readyActions: MenuAction[] = [];
+    if (hasExternalPlayers) {
+      readyActions.push({
+        label: 'Open in MPV',
+        icon: ExternalLink,
+        onSelect: () => onPlayMpv(item, item.resumeEpisode, item.resumeSeason),
+      });
+    }
+    if (isAdmin) {
+      if (onOpenArtwork && item.jellyfinId) {
+        readyActions.push({
+          label: 'Change Artwork',
+          icon: ImageIcon,
+          onSelect: () => onOpenArtwork(item),
+        });
+      }
+      readyActions.push({
+        label: 'Manage Subtitles',
+        icon: Subtitles,
+        onSelect: () => onFetchSubtitles(item),
+      });
+      readyActions.push({
+        label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
+        icon: HardDrive,
+        isDangerous: true,
+        onSelect: () => onDeleteTitle(item),
+      });
+    }
+
     return (
       <div className="relative z-20 flex flex-wrap items-center gap-2.5">
         {hasPlayableMedia ? (
@@ -92,77 +111,7 @@ export function DetailActionBar({
           </button>
         )}
 
-        {(isAdmin || hasExternalPlayers) && (
-          <div ref={moreRef} className="relative">
-            <button
-              onClick={() => setMoreOpen((v) => !v)}
-              aria-label="More actions"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-
-            <PopoverPanel
-              open={moreOpen}
-              className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-            >
-              {hasExternalPlayers && (
-                <>
-                  <button
-                    onClick={() => {
-                      onPlayMpv(item, item.resumeEpisode, item.resumeSeason);
-                      setMoreOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                    Open in MPV
-                  </button>
-                </>
-              )}
-
-              {isAdmin && (
-                <>
-                  {onOpenArtwork && item.jellyfinId && (
-                    <button
-                      onClick={() => {
-                        onOpenArtwork(item);
-                        setMoreOpen(false);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                    >
-                      <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
-                      Change Artwork
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      onFetchSubtitles(item);
-                      setMoreOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-                  >
-                    <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
-                    Manage Subtitles
-                  </button>
-                  <div className="my-1 h-px bg-white/[0.08]" />
-                  <button
-                    onClick={() => {
-                      onDeleteTitle(item);
-                      setMoreOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/15"
-                  >
-                    <HardDrive className="h-3.5 w-3.5" />
-                    Delete Files{item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}
-                  </button>
-                </>
-              )}
-            </PopoverPanel>
-          </div>
-        )}
+        <ActionMenu ariaLabel="More actions" actions={readyActions} />
       </div>
     );
   }
@@ -179,6 +128,16 @@ export function DetailActionBar({
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   const isUnreleased = isUnreleasedTitle(item);
+  const savedActions: MenuAction[] =
+    onOpenArtwork && item.inWatchlist && item.tmdbId > 0
+      ? [
+          {
+            label: 'Change Artwork',
+            icon: ImageIcon,
+            onSelect: () => onOpenArtwork(item),
+          },
+        ]
+      : [];
 
   return (
     <div className="relative z-20 flex flex-wrap items-center gap-2.5">
@@ -195,9 +154,11 @@ export function DetailActionBar({
         onClick={() => onToggleInCatalog(item)}
         className={
           isUnreleased
-            ? item.inWatchlist
-              ? 'inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/15 px-5 text-sm font-semibold text-white shadow-lg backdrop-blur-md transition-colors hover:bg-white/20'
-              : 'bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors'
+            ? `inline-flex h-11 items-center gap-2 rounded-xl border px-5 transition-colors ${
+                item.inWatchlist
+                  ? 'border-white/25 bg-white/15 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:bg-white/20'
+                  : 'bg-accent text-accent-fg border-transparent text-sm font-semibold shadow-lg'
+              }`
             : `inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-xs font-medium backdrop-blur-md transition-colors ${
                 item.inWatchlist
                   ? 'border-white/25 bg-white/15 text-white'
@@ -210,35 +171,7 @@ export function DetailActionBar({
         />
         {item.inWatchlist ? 'In Library' : 'Add to Library'}
       </button>
-      {onOpenArtwork && item.inWatchlist && item.tmdbId > 0 && (
-        <div ref={moreRef} className="relative">
-          <button
-            onClick={() => setMoreOpen((v) => !v)}
-            aria-label="More actions"
-            aria-haspopup="menu"
-            aria-expanded={moreOpen}
-            className="glass-pill flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 hover:text-white"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-
-          <PopoverPanel
-            open={moreOpen}
-            className="absolute left-0 top-full z-50 mt-2 w-56 origin-top-left rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
-          >
-            <button
-              onClick={() => {
-                onOpenArtwork(item);
-                setMoreOpen(false);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10"
-            >
-              <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
-              Change Artwork
-            </button>
-          </PopoverPanel>
-        </div>
-      )}
+      <ActionMenu ariaLabel="More actions" actions={savedActions} />
     </div>
   );
 }

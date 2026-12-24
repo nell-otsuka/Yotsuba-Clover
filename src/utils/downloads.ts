@@ -93,10 +93,19 @@ export function describeStep(download: Download): string {
   return (isActive && download.detail) || labels[download.step];
 }
 
-export function isReplacingRelease(item: MediaItem, season: number | null): boolean {
+export function isReplacingRelease(
+  item: MediaItem,
+  season: number | null,
+  episodes?: number[] | null
+): boolean {
   if (item.libraryStatus !== 'ready') return false;
   if (season === null) return true;
-  return Boolean(item.episodes?.some((ep) => (ep.season ?? 1) === season && ep.downloaded));
+  const seasonEpisodes = item.episodes?.filter((ep) => (ep.season ?? 1) === season) ?? [];
+  if (episodes && episodes.length > 0) {
+    const targeted = new Set(episodes);
+    return seasonEpisodes.some((ep) => targeted.has(ep.number) && ep.downloaded);
+  }
+  return seasonEpisodes.some((ep) => ep.downloaded);
 }
 
 export function attachDownloads(items: MediaItem[], downloads: Download[]): MediaItem[] {

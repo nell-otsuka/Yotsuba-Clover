@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MediaItem } from '../../types';
-import { mergeRefreshedItem } from '../useLibrary';
+import {
+  buildDeletedTitlePatch,
+  buildRemovedCatalogPatch,
+  createPerTitleSeqTracker,
+  createSessionRequestTracker,
+  mergeRefreshedItem,
+} from '../useLibrary';
 
 function makeItem(overrides: Partial<MediaItem> = {}): MediaItem {
   return {
@@ -130,5 +138,128 @@ describe('mergeRefreshedItem', () => {
     const replaced = mergeRefreshedItem(old, fresh, false);
     expect(replaced.resumeMinutes).toBe(5);
     expect(replaced.resumeEpisode).toBe(2);
+  });
+});
+
+describe('useLibrary helpers and guards', () => {
+  it('buildDeletedTitlePatch clears jellyfinId and resume fields while preserving artwork when omitted', () => {
+    const installed = makeItem({
+      jellyfinId: 'jf-42',
+      resumeMinutes: 12,
+      resumeSeason: 1,
+      resumeEpisode: 4,
+      lastPlayedAt: '2026-02-01T10:00:00Z',
+      poster: '/existing-poster.jpg',
+      backdrop: '/existing-backdrop.jpg',
+      sizeGB: 14.5,
+      artworkBytes: 2048,
+      episodes: [
+        {
+          number: 1,
+          season: 1,
+          title: 'Ep 1',
+          overview: '',
+          durationMin: 24,
+          airDate: '',
+          still: '',
+          downloaded: true,
+          watched: true,
+        },
+      ],
+    });
+
+    const patch = buildDeletedTitlePatch(installed, {});
+    expect(patch.jellyfinId).toBeUndefined();
+    expect('jellyfinId' in patch).toBe(true);
+    expect(patch.resumeMinutes).toBeUndefined();
+    expect(patch.resumeSeason).toBeUndefined();
+    expect(patch.resumeEpisode).toBeUndefined();
+    expect(patch.lastPlayedAt).toBeUndefined();
+    expect(patch.libraryStatus).toBe('saved');
+    expect(patch.inWatchlist).toBe(true);
+    expect(patch.sizeGB).toBe(0);
+    expect(patch.poster).toBe('/existing-poster.jpg');
+    expect(patch.backdrop).toBe('/existing-backdrop.jpg');
+    expect(patch.artworkBytes).toBe(2048);
+    expect(patch.episodes?.[0].downloaded).toBe(false);
+
+    const updated = buildDeletedTitlePatch(installed, {
+      poster: '/new-poster.jpg',
+      backdrop: '/new-backdrop.jpg',
+      artworkBytes: 4096,
+    });
+    expect(updated.poster).toBe('/new-poster.jpg');
+    expect(updated.backdrop).toBe('/new-backdrop.jpg');
+    expect(updated.artworkBytes).toBe(4096);
+  });
+
+  it('buildRemovedCatalogPatch clears artworkBytes and custom artwork URLs only', () => {
+    const custom = makeItem({
+      poster: '/api/library/custom-artwork/tv/100/poster.jpg',
+      backdrop: '/api/library/custom-artwork/tv/100/backdrop.jpg',
+      artworkBytes: 9000,
+    });
+    expect(buildRemovedCatalogPatch(custom)).toEqual({
+      patch: {
+        inWatchlist: false,
+        libraryStatus: 'discover',
+        artworkBytes: 0,
+        poster: '',
+        backdrop: '',
+      },
+      clearedArtwork: true,
+    });
+
+    const tmdb = makeItem({
+      poster: 'https://image.tmdb.org/t/p/w500/poster.jpg',
+      backdrop: 'https://image.tmdb.org/t/p/w1280/backdrop.jpg',
+      artworkBytes: 0,
+    });
+    expect(buildRemovedCatalogPatch(tmdb)).toEqual({
+      patch: {
+        inWatchlist: false,
+        libraryStatus: 'discover',
+        artworkBytes: 0,
+      },
+      clearedArtwork: false,
+    });
+  });
+
+  it('guards library and schedule requests against older responses and sign-out', () => {
+    const tracker = createSessionRequestTracker();
+    const first = tracker.start();
+    const second = tracker.start();
+    expect(first()).toBe(false);
+    expect(second()).toBe(true);
+
+    tracker.bumpSession();
+    expect(second()).toBe(false);
+
+    const afterLogin = tracker.start();
+    expect(afterLogin()).toBe(true);
+  });
+
+  it('guards saveWatchProgress per title against out-of-order stopped responses', () => {
+    const tracker = createPerTitleSeqTracker();
+    const showAFirst = tracker.start('show-a');
+    const showBFirst = tracker.start('show-b');
+    const showASecond = tracker.start('show-a');
+
+    expect(showAFirst()).toBe(false);
+    expect(showASecond()).toBe(true);
+    expect(showBFirst()).toBe(true);
+
+    tracker.clear();
+    expect(showASecond()).toBe(false);
+    expect(showBFirst()).toBe(false);
+  });
+
+  it('keys refreshLibrary and refreshSchedule on userId instead of full currentUser object', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/hooks/useLibrary.ts'), 'utf8');
+    expect(src).toContain('const userId = currentUser?.id ?? null;');
+    expect(src).toContain('}, [userId, notify]);');
+    expect(src).toContain('}, [userId]);');
+    expect(src).not.toContain('}, [currentUser, notify]);');
+    expect(src).not.toContain('}, [currentUser]);');
   });
 });
