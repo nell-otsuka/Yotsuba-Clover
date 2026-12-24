@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-24 | Latest change on `main`: PR #415 | Release: `v0.4.0` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #415)
+> Updated: 2026-12-24 | Latest change on `main`: PR #415 | Release: `v0.5.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175` (up to date through PR #415)
 
 ## Latest Highlights (PR #346 - #415)
 - **Standard Browser PiP & Subtitles Menu Polish (PR #346, #348):** Replaced the Document PiP popup with native browser Picture-in-Picture and moved `Off` to the top of the Subtitles menu with a pinned header and footer.
@@ -219,7 +219,6 @@
 
 ## Next Up (Tracked in GitHub Issues)
 - All GitHub issues are currently closed (0 open issues).
-- Publish the next Alpha release (`v0.5.0-alpha.1`) when ready so desktop changes in `src-tauri/` (PR #375, PR #405) and recent fixes ship in the desktop/Docker/tarball artifacts.
 - Not tried yet: MPV with a custom skin such as uosc, and the MPV screen on Linux.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
