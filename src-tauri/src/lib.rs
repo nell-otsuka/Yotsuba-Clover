@@ -9,9 +9,18 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Default)]
 struct ServerOrigin(Mutex<Option<String>>);
+
+#[derive(Debug, PartialEq, Eq)]
+enum PopupAction {
+    Allow,
+    OpenExternal,
+    Deny,
+}
 
 fn origin_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -32,12 +41,78 @@ fn store_saved_origin(app: &AppHandle, origin: &str) -> Result<(), String> {
 }
 
 fn is_launcher_url(url: &Url) -> bool {
-    matches!(
-        (url.scheme(), url.host_str()),
-        ("tauri", Some("localhost"))
-            | ("http", Some("tauri.localhost"))
-            | ("https", Some("tauri.localhost"))
-    )
+    if url.port().is_some() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        matches!(
+            (url.scheme(), url.host_str()),
+            ("http", Some("tauri.localhost"))
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        matches!((url.scheme(), url.host_str()), ("tauri", Some("localhost")))
+    }
+}
+
+fn is_valid_external_url(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+fn is_syncplay_popout_url(url: &Url, allowed_origin: Option<&str>) -> bool {
+    is_valid_external_url(url)
+        && allowed_origin.is_some_and(|origin| url.origin().ascii_serialization() == origin)
+        && url
+            .query_pairs()
+            .any(|(key, value)| key == "popout" && value == "syncplay-chat")
+}
+
+fn classify_new_window(url: &Url, allowed_origin: Option<&str>) -> PopupAction {
+    if is_syncplay_popout_url(url, allowed_origin) {
+        PopupAction::Allow
+    } else if is_valid_external_url(url) {
+        PopupAction::OpenExternal
+    } else {
+        PopupAction::Deny
+    }
+}
+
+fn open_external_url(url: &Url) {
+    let target = url.as_str();
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.args(["url.dll,FileProtocolHandler", target])
+            .creation_flags(CREATE_NO_WINDOW);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(target);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(target);
+        external_players::leave_bundle(&mut c);
+        c
+    };
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Ok(mut child) = cmd.spawn() {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
 }
 
 fn parse_server_origin(raw: &str) -> Result<String, String> {
@@ -118,6 +193,29 @@ pub fn run() {
                 let state = app.state::<ServerOrigin>();
                 *state.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(origin);
             }
+            let popup_handle = app.handle().clone();
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or("Missing main window configuration")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)?
+                .on_new_window(move |url, _features| {
+                    let state = popup_handle.state::<ServerOrigin>();
+                    let allowed = state.0.lock().unwrap_or_else(|e| e.into_inner());
+                    match classify_new_window(&url, allowed.as_deref()) {
+                        PopupAction::Allow => tauri::webview::NewWindowResponse::Allow,
+                        PopupAction::OpenExternal => {
+                            drop(allowed);
+                            open_external_url(&url);
+                            tauri::webview::NewWindowResponse::Deny
+                        }
+                        PopupAction::Deny => tauri::webview::NewWindowResponse::Deny,
+                    }
+                })
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -136,8 +234,13 @@ pub fn run() {
             screenshots::choose_screenshot_folder,
             screenshots::save_screenshot
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Yotsuba Clover desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building Yotsuba Clover desktop")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                mpv_screen::shutdown_on_exit(app);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -146,15 +249,36 @@ mod tests {
 
     #[test]
     fn recognizes_launcher_origins() {
-        assert!(is_launcher_url(
-            &Url::parse("http://tauri.localhost/index.html?switch=1").unwrap()
-        ));
-        assert!(is_launcher_url(
-            &Url::parse("https://tauri.localhost/index.html").unwrap()
-        ));
-        assert!(is_launcher_url(
-            &Url::parse("tauri://localhost/index.html").unwrap()
-        ));
+        #[cfg(windows)]
+        {
+            assert!(is_launcher_url(
+                &Url::parse("http://tauri.localhost/index.html?switch=1").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("https://tauri.localhost/index.html").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("tauri://localhost/index.html").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("http://tauri.localhost:8888/index.html").unwrap()
+            ));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(is_launcher_url(
+                &Url::parse("tauri://localhost/index.html?switch=1").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("http://tauri.localhost/index.html").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("https://tauri.localhost/index.html").unwrap()
+            ));
+            assert!(!is_launcher_url(
+                &Url::parse("tauri://localhost:8888/index.html").unwrap()
+            ));
+        }
         assert!(!is_launcher_url(
             &Url::parse("http://evil.test/index.html").unwrap()
         ));
@@ -178,8 +302,12 @@ mod tests {
     #[test]
     fn restricts_navigation_to_launcher_and_saved_origin() {
         let saved = Some("http://100.64.0.10:5175");
+        #[cfg(windows)]
+        let launcher = "http://tauri.localhost/index.html?switch=1";
+        #[cfg(not(windows))]
+        let launcher = "tauri://localhost/index.html?switch=1";
         assert!(is_navigation_allowed(
-            &Url::parse("http://tauri.localhost/index.html?switch=1").unwrap(),
+            &Url::parse(launcher).unwrap(),
             saved
         ));
         assert!(is_navigation_allowed(
@@ -198,5 +326,54 @@ mod tests {
             &Url::parse("file:///C:/Windows/System32").unwrap(),
             saved
         ));
+    }
+
+    #[test]
+    fn classifies_new_window_requests() {
+        let saved = Some("http://100.64.0.10:5175");
+        assert_eq!(
+            classify_new_window(
+                &Url::parse("http://100.64.0.10:5175/?popout=syncplay-chat").unwrap(),
+                saved
+            ),
+            PopupAction::Allow
+        );
+        assert_eq!(
+            classify_new_window(
+                &Url::parse("http://100.64.0.10:5175/?other=1").unwrap(),
+                saved
+            ),
+            PopupAction::OpenExternal
+        );
+        assert_eq!(
+            classify_new_window(
+                &Url::parse("https://anilist.co/api/v2/oauth/authorize?popout=syncplay-chat")
+                    .unwrap(),
+                saved
+            ),
+            PopupAction::OpenExternal
+        );
+        assert_eq!(
+            classify_new_window(
+                &Url::parse("http://100.64.0.10:5175/?popout=syncplay-chat").unwrap(),
+                None
+            ),
+            PopupAction::OpenExternal
+        );
+        assert_eq!(
+            classify_new_window(
+                &Url::parse("http://user:pass@100.64.0.10:5175/?popout=syncplay-chat").unwrap(),
+                saved
+            ),
+            PopupAction::Deny
+        );
+        assert_eq!(
+            classify_new_window(&Url::parse("javascript:alert(1)").unwrap(), saved),
+            PopupAction::Deny
+        );
+        assert_eq!(
+            classify_new_window(&Url::parse("file:///etc/passwd").unwrap(), saved),
+            PopupAction::Deny
+        );
     }
 }
