@@ -43,8 +43,11 @@ export interface RemoteArtworkOption {
   provider: string;
   width: number;
   height: number;
-  language: string;
+  /** Missing when the source does not say it. An empty text means a picture without words. */
+  language?: string;
   rating: number;
+  /** The title a picture belongs to, when it was found by name. */
+  caption?: string;
 }
 
 export const libraryApi = {
@@ -73,6 +76,11 @@ export const libraryApi = {
       `/api/library/tmdb/${mediaType}/${tmdbId}/remote-images?${params.toString()}`
     );
   },
+
+  searchArtwork: (query: string, type: ArtworkType) =>
+    apiFetch<{ images: RemoteArtworkOption[]; providers: string[] }>(
+      `/api/library/artwork-search?${new URLSearchParams({ type, query })}`
+    ),
 
   applyArtwork: (
     payload:

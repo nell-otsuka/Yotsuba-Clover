@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import { Check, Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
@@ -8,6 +8,7 @@ import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ModalShell } from './ModalShell';
 
+const SEARCH_DELAY_MS = 500;
 const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -77,6 +78,8 @@ function ArtworkPicker({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<ArtworkType>('Primary');
+  const [searchText, setSearchText] = useState('');
+  const [query, setQuery] = useState('');
   const [images, setImages] = useState<RemoteArtworkOption[]>([]);
   const [providers, setProviders] = useState<string[]>([]);
   const [selectedProvider, setSelectedProvider] = useState('All');
@@ -91,6 +94,11 @@ function ArtworkPicker({
   const canEdit = Boolean(jellyfinId) || item.tmdbId > 0;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(searchText.trim()), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchText]);
+
+  useEffect(() => {
     if (!canEdit) {
       setLoading(false);
       setImages([]);
@@ -102,9 +110,11 @@ function ArtworkPicker({
     setError(null);
     setSelectedProvider('All');
     setSelectedLanguage('all');
-    const request = jellyfinId
-      ? libraryApi.getRemoteImages(jellyfinId, tab)
-      : libraryApi.getTmdbRemoteImages(mediaType, item.tmdbId, tab, item.title);
+    const request = query
+      ? libraryApi.searchArtwork(query, tab)
+      : jellyfinId
+        ? libraryApi.getRemoteImages(jellyfinId, tab)
+        : libraryApi.getTmdbRemoteImages(mediaType, item.tmdbId, tab, item.title);
     request
       .then((res) => {
         if (cancelled) return;
@@ -123,11 +133,13 @@ function ArtworkPicker({
     return () => {
       cancelled = true;
     };
-  }, [canEdit, jellyfinId, mediaType, item.tmdbId, item.title, tab]);
+  }, [canEdit, jellyfinId, mediaType, item.tmdbId, item.title, tab, query]);
 
   const languages = useMemo(() => {
     const set = new Set<string>();
-    for (const img of images) set.add(img.language);
+    for (const { language } of images) {
+      if (language !== undefined) set.add(language);
+    }
     return Array.from(set).sort((a, b) => {
       if (a === '') return -1;
       if (b === '') return 1;
@@ -278,11 +290,39 @@ function ArtworkPicker({
         </div>
       </header>
 
-      <div className="flex flex-col gap-2.5 border-b border-white/[0.06] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
-        <div className="grid auto-cols-fr grid-flow-col gap-2 text-xs empty:hidden sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-          {providers.length > 1 && (
-            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className="hidden text-zinc-500 sm:inline">Provider</span>
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3 sm:px-5">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="text"
+            autoComplete="off"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            enterKeyHint="search"
+            aria-label="Search artwork"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Search another title..."
+            className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+          />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchText('');
+                setQuery('');
+              }}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {(providers.length > 1 || languages.length > 1) && (
+          <div className="flex gap-2 max-sm:order-last max-sm:w-full">
+            {providers.length > 1 && (
               <SelectMenu
                 ariaLabel="Filter by provider"
                 align="left"
@@ -294,15 +334,11 @@ function ArtworkPicker({
                 ]}
                 onChange={setSelectedProvider}
               />
-            </div>
-          )}
+            )}
 
-          {languages.length > 1 && (
-            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className="hidden text-zinc-500 sm:inline">Language</span>
+            {languages.length > 1 && (
               <SelectMenu
                 ariaLabel="Filter by language"
-                align="left"
                 fullWidth
                 value={selectedLanguage}
                 options={[
@@ -311,32 +347,32 @@ function ArtworkPicker({
                 ]}
                 onChange={setSelectedLanguage}
               />
-            </div>
-          )}
-        </div>
-
-        <div className="w-full sm:w-auto">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            disabled={uploading || Boolean(applyingUrl)}
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 sm:w-auto"
-          >
-            {uploading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Upload className="h-3.5 w-3.5 text-zinc-400" />
             )}
-            {uploading ? 'Uploading...' : 'Upload Image'}
-          </button>
-        </div>
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <button
+          type="button"
+          aria-label="Upload Image"
+          title="Upload Image"
+          disabled={uploading || Boolean(applyingUrl)}
+          onClick={() => fileInputRef.current?.click()}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 pointer-coarse:h-10 pointer-coarse:w-10 sm:w-auto sm:px-3 sm:pointer-coarse:w-auto"
+        >
+          {uploading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5 text-zinc-400" />
+          )}
+          <span className="max-sm:hidden">{uploading ? 'Uploading...' : 'Upload Image'}</span>
+        </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5 pointer-fine:sm:pr-3.5">
@@ -371,7 +407,7 @@ function ArtworkPicker({
             <ImageIcon className="h-7 w-7 text-zinc-600" />
             <p className="text-sm font-medium text-zinc-300">No artwork found</p>
             <p className="text-xs text-zinc-500">
-              Try changing filters or upload your own image above.
+              Search for another title or upload your own image.
             </p>
           </div>
         ) : (
@@ -407,9 +443,11 @@ function ArtworkPicker({
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-zinc-400">
-                      {labelForLanguage(img.language)}
-                    </div>
+                    {(img.caption || img.language !== undefined) && (
+                      <div className="mt-0.5 truncate text-[10px] text-zinc-400">
+                        {img.caption ?? labelForLanguage(img.language ?? '')}
+                      </div>
+                    )}
                   </div>
 
                   {isApplying ? (

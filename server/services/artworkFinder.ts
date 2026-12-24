@@ -1,0 +1,114 @@
+import type { JellyfinClient, RemoteSearchHit } from './jellyfinClient.js';
+import type { SeerrClient } from './seerrClient.js';
+import type { ArtworkMediaType, ArtworkSlot } from '../store/artworkStore.js';
+
+export interface ArtworkOption {
+  url: string;
+  thumbnailUrl: string;
+  provider: string;
+  width: number;
+  height: number;
+  /** Missing when the source does not say it. An empty text means a picture without words. */
+  language?: string;
+  rating: number;
+  /** The title a picture belongs to, when it was found by name. */
+  caption?: string;
+}
+
+interface Deps {
+  jellyfin: Pick<JellyfinClient, 'remoteSearch'>;
+  seerr: Pick<SeerrClient, 'getArtworkDetail' | 'search'>;
+}
+
+/** With more hits than this from one source, the name is too common to trust. */
+const MAX_TRUSTED_HITS = 10;
+
+function toOption(hit: RemoteSearchHit): ArtworkOption {
+  const url = hit.ImageUrl?.trim() ?? '';
+  return {
+    url,
+    thumbnailUrl: url,
+    provider: hit.SearchProviderName?.trim() || 'Remote',
+    width: 0,
+    height: 0,
+    rating: 0,
+    caption: [hit.Name?.trim(), hit.ProductionYear].filter(Boolean).join(' · ') || undefined,
+  };
+}
+
+function uniqueImages(options: ArtworkOption[]): ArtworkOption[] {
+  const seen = new Set<string>();
+  return options.filter(({ url }) => {
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  });
+}
+
+/** Leaves out other titles that only share a word with the wanted one. */
+function keepSameTitle(
+  hits: RemoteSearchHit[],
+  wanted: { ids: Record<string, string>; year?: number }
+): RemoteSearchHit[] {
+  const perSource = new Map<string | undefined, number>();
+  for (const { SearchProviderName: source } of hits) {
+    perSource.set(source, (perSource.get(source) ?? 0) + 1);
+  }
+  return hits.filter((hit) => {
+    const known = Object.entries(wanted.ids).filter(([source]) => hit.ProviderIds?.[source]);
+    if (known.length > 0) return known.some(([source, id]) => hit.ProviderIds?.[source] === id);
+    if (perSource.get(hit.SearchProviderName)! <= MAX_TRUSTED_HITS) return true;
+    return Boolean(wanted.year) && hit.ProductionYear === wanted.year;
+  });
+}
+
+/** Artwork of one title. Searches with the original title, because translated ones are often vague. */
+export async function findTitleArtwork(
+  { jellyfin, seerr }: Deps,
+  token: string,
+  title: { mediaType: ArtworkMediaType; tmdbId: number; name: string },
+  type: ArtworkSlot
+): Promise<ArtworkOption[]> {
+  const detail = await seerr
+    .getArtworkDetail(title.mediaType, title.tmdbId, type)
+    .catch(() => null);
+  if (type === 'Backdrop') return detail?.images ?? [];
+
+  const hits = await jellyfin
+    .remoteSearch(token, title.mediaType, {
+      name: detail?.originalTitle || title.name,
+      tmdbId: title.tmdbId,
+    })
+    .catch(() => []);
+  const ids = { ...detail?.ids, Tmdb: String(title.tmdbId) };
+  const same = keepSameTitle(hits, { ids, year: detail?.year });
+  return uniqueImages([...(detail?.images ?? []), ...same.map(toOption)]);
+}
+
+/** Artwork of every series and movie that matches the typed name. */
+export async function searchArtwork(
+  { jellyfin, seerr }: Deps,
+  token: string,
+  name: string,
+  type: ArtworkSlot
+): Promise<ArtworkOption[]> {
+  if (type === 'Backdrop') {
+    const { items } = await seerr.search(name);
+    return uniqueImages(
+      items.map((item) => ({
+        url: item.backdrop.replace('/t/p/w1280/', '/t/p/original/'),
+        thumbnailUrl: item.backdrop.replace('/t/p/w1280/', '/t/p/w780/'),
+        provider: 'TheMovieDb',
+        width: 0,
+        height: 0,
+        rating: 0,
+        caption: [item.title, item.year].filter(Boolean).join(' · '),
+      }))
+    );
+  }
+  const [series, movies] = await Promise.all([
+    jellyfin.remoteSearch(token, 'tv', { name }),
+    jellyfin.remoteSearch(token, 'movie', { name }),
+  ]);
+  return uniqueImages([...series, ...movies].map(toOption));
+}
