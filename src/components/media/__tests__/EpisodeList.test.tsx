@@ -53,19 +53,17 @@ describe('getEpisodeDisplayState', () => {
     );
     expect(result).toEqual({
       state: 'playing',
-      showWatchedCheck: false,
       progressPct: 40,
     });
   });
 
-  it('preserves watched checkmark when playing or resuming a rewatch', () => {
+  it('counts a rewatch as playing or in progress, not as watched', () => {
     const playingRewatch = getEpisodeDisplayState(
       createEpisode({ season: 1, number: 4, watched: true, progressPct: 35 }),
       { playingSeason: 1, playingEpisode: 4 }
     );
     expect(playingRewatch).toEqual({
       state: 'playing',
-      showWatchedCheck: true,
       progressPct: 35,
     });
 
@@ -74,7 +72,6 @@ describe('getEpisodeDisplayState', () => {
     );
     expect(pausedRewatch).toEqual({
       state: 'in-progress',
-      showWatchedCheck: true,
       progressPct: 45,
     });
   });
@@ -82,7 +79,6 @@ describe('getEpisodeDisplayState', () => {
   it('returns in-progress when progressPct is positive and not playing', () => {
     expect(getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 62 }))).toEqual({
       state: 'in-progress',
-      showWatchedCheck: false,
       progressPct: 62,
     });
   });
@@ -90,12 +86,10 @@ describe('getEpisodeDisplayState', () => {
   it('returns watched when watched is true and progressPct is zero or missing', () => {
     expect(getEpisodeDisplayState(createEpisode({ watched: true, progressPct: 0 }))).toEqual({
       state: 'watched',
-      showWatchedCheck: true,
       progressPct: 0,
     });
     expect(getEpisodeDisplayState(createEpisode({ watched: true }))).toEqual({
       state: 'watched',
-      showWatchedCheck: true,
       progressPct: 0,
     });
   });
@@ -103,7 +97,6 @@ describe('getEpisodeDisplayState', () => {
   it('returns unwatched by default and handles Season 0 without falling back to Season 1', () => {
     expect(getEpisodeDisplayState(createEpisode({ watched: false, progressPct: 0 }))).toEqual({
       state: 'unwatched',
-      showWatchedCheck: false,
       progressPct: 0,
     });
 
@@ -146,7 +139,7 @@ describe('EpisodeList rendering', () => {
     }),
   ];
 
-  it('renders cards with the Resume status, progress bar, rewatch checkmark, upcoming badge, and accessible buttons', () => {
+  it('renders cards with the time left, progress bar, watched tick, air date, and accessible buttons', () => {
     const html = renderToStaticMarkup(
       <EpisodeList
         item={createItem({
@@ -175,23 +168,21 @@ describe('EpisodeList rendering', () => {
     expect(html).toContain('Episodes');
     expect(html).toContain('4/5');
     expect(html).toContain('Pilot');
-    expect(html).toContain('Watched');
+    // Only the finished episode has a tick, a rewatch shows the time left like any other
+    expect(html.match(/aria-label="Watched"/g)).toHaveLength(1);
     expect(html).toContain('Rewatch Ep');
-    expect(html).toContain('Resume');
-    expect(html).toContain('In Progress');
-    expect(html).toContain('title="Watched"');
+    expect(html).toContain('13m left');
+    expect(html).toContain('19m left');
     expect(html).toContain('style="width:45%"');
     expect(html).toContain('style="width:20%"');
-    expect(html).toContain('Upcoming');
-    expect(html).toContain('Airs Dec 30, 2026');
-    expect(html).toContain('55%');
+    expect(html).toContain('Downloading 55%');
     expect(html).toContain('data-lpignore="true"');
     expect(html).toContain('data-1p-ignore="true"');
     // No literal 0 leaked between tags
     expect(html).not.toMatch(/>0</);
   });
 
-  it('renders rows with the Playing status and no Resume status', () => {
+  it('renders rows with the playing episode, the time left and the air date', () => {
     const html = renderToStaticMarkup(
       <EpisodeList
         item={createItem({ resumeSeason: 1, resumeEpisode: 2 })}
@@ -208,12 +199,10 @@ describe('EpisodeList rendering', () => {
 
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-current="true"');
-    expect(html).toContain('Playing');
-    expect(html).toContain('In Progress');
-    expect(html).toContain('Watched');
-    expect(html).not.toContain('Resume');
+    expect(html).toContain('Now Playing');
+    expect(html).toContain('13m left');
     expect(html).toContain('style="width:45%"');
-    expect(html).toContain('Upcoming');
+    expect(html).toContain('Airs Dec 30, 2026');
     expect(html).toContain('data-lpignore="true"');
     expect(html).toContain('data-1p-ignore="true"');
     expect(html).not.toMatch(/>0</);

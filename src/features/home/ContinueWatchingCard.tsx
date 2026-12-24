@@ -43,7 +43,6 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 src={episode?.still || item.backdrop || item.poster}
                 className="aspect-video"
                 progressPct={pct}
-                actionsOnTouch
                 actions={
                   <button
                     type="button"

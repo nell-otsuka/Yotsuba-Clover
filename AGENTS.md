@@ -3,13 +3,23 @@
 Repository engineering contract and architectural reference for **Yotsuba Clover**.
 
 ## 0. Hard Rules (Never Violate)
-1. **Zero AI / Tool Attribution or Mentions:**
+1. **NEVER Commit Anything Private (this repository is public):**
+   - **NEVER** put private data in any file, test, picture, commit message, branch name, issue, pull request, comment or release: IP addresses, Tailscale or other host names, email addresses, real names, account names of real people, Windows or Linux user names, personal folder paths, passwords, keys, tokens, or what someone watches.
+   - This also covers `docs/HANDOFF.md`. Everything about this one computer goes in `CLAUDE.local.md`, which is never committed.
+   - Use made-up values instead: `192.0.2.10`, `server.example.com`, `user@example.com`, `C:\Tools`, `Mika`. Pictures only show made-up titles and accounts from `npm run ui-check`.
+   - **Before EVERY commit**, read the whole staged diff and run this. Every line it prints must be a made-up value, otherwise do not commit:
+     ```bash
+     git diff --cached | grep -E '^\+' | grep -niE '\.ts\.net|[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}|([0-9]{1,3}\.){3}[0-9]{1,3}|[a-z]:[\\/]+users[\\/]|/(home|users)/[a-z]|(api_?key|token|secret|password)"?[[:space:]]*[:=]'
+     ```
+   - Check the text of issues, pull requests and releases the same way before posting it.
+   - If something private is already public, stop, say so right away in plain words at the top of the message, and fix it before any other work.
+2. **Zero AI / Tool Attribution or Mentions:**
    - **NEVER** mention AI, LLMs, assistants, agents, or tool/model names anywhere in git commit messages/trailers (NO `Co-Authored-By:` lines, ever), PR titles/descriptions/comments (NO `Generated with ...` footers, ever), source code, comments, tests, UI copy, README, or docs.
    - Write all commits, PRs, code, and docs cleanly as standard human-authored engineering work.
-2. **No Em-Dashes or En-Dashes Anywhere:**
+3. **No Em-Dashes or En-Dashes Anywhere:**
    - **NEVER** use em-dashes (U+2014) or en-dashes (U+2013) anywhere in UI text, API strings, commit messages, PR descriptions, or docs.
    - Only use standard ASCII hyphens (`-`) when a dash is needed.
-3. **No Dev-Like Comments in the Interface:**
+4. **No Dev-Like Comments in the Interface:**
    - **NEVER** put internal architecture notes, permission specs, or developer-comment phrasing into visible UI subtitles, helper text, tooltips, banners, or empty states (e.g., never write `"Members are Watchers only - only Admins can..."` or `"Read-only mode enforced by backend"`).
    - Keep interface text short, natural, and human. If a section is self-explanatory, omit the subtitle completely.
 
@@ -53,8 +63,8 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **No noisy toasts:** Only show toasts for meaningful state changes or errors (never on trivial actions like shuffle).
   - **Polish without regressions:** UI and accessibility polish must stay minimal and never degrade normal mouse or touch interactions. On hover-triggered panels or overlays (such as the sidebar or poster action overlays), never use `:focus-within` (which locks elements open after a mouse click); use `:focus-visible` / `has-[:focus-visible]` so keyboard focus works while mouse clicks collapse cleanly.
   - **Balanced rows:** Never leave a button, filter or tile alone next to an empty half, and never put one full-width button above a row of smaller ones. Put them in one row of equal parts, or one main button with small icon buttons beside it.
-  - **Same thing, same place:** In a list, every row has the same height and shows its status, buttons and details at the same spot, whatever the text length. A dropdown list is exactly as wide as its button.
-  - **One look per kind of element:** Cards use `CardCover` and `CARD_BUTTON_CLASS`, so buttons, zoom and hover are the same everywhere. Buttons, inputs, menus and close buttons reuse the classes of their neighbours. Headings, buttons, options and toasts use Title Case, and an action has one name everywhere.
+  - **Same thing, same place:** In a list, every row has the same height and shows its status, buttons and details at the same spot, whatever the text length. A dropdown list is exactly as wide as its button. Where something stands is said once, in one calm line, never as a colored tick plus a label plus a bar.
+  - **One look per kind of element:** Cards use `CardCover` and `CARD_BUTTON_CLASS`, so buttons, zoom and hover are the same everywhere. Card buttons show on hover only, never by themselves on touch screens. Buttons, inputs, menus and close buttons reuse the classes of their neighbours. Headings, buttons, options and toasts use Title Case, and an action has one name everywhere.
   - **Line up and animate:** Everything in a row sits on the same middle line. Every hover effect is animated: `hover:scale-*` needs `transition-transform` or `scale` in the transition list.
   - **Lists get the screen:** On phones, a dialog scrolls as one page under its title. Never keep filters or cards fixed above a list that is left with a small strip.
   - **Player buttons are icons only:** No text or letter badges on them (such as `JP`), at any screen size. The name goes in the tooltip and `aria-label`.
