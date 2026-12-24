@@ -1588,6 +1588,7 @@ export function WatchView({
             unreadDividerMessageId={unreadDividerId}
             onClearUnreadDivider={() => setUnreadDividerId(null)}
             onChangeChatColor={(chatColor) => onUpdateProfile({ chatColor })}
+            onSaveRooms={(savedSyncplayRooms) => onUpdateProfile({ savedSyncplayRooms })}
           />
         )}
       </div>

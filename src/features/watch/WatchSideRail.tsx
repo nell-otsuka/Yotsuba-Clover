@@ -1,6 +1,6 @@
 import { Users } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
-import { MediaItem, UserAccount } from '../../types';
+import { MediaItem, SavedRoom, UserAccount } from '../../types';
 import { SeasonGroup } from '../../utils/seasons';
 import { SyncplayPanel } from './SyncplayPanel';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
@@ -28,6 +28,7 @@ interface WatchSideRailProps {
   unreadDividerMessageId?: number | null;
   onClearUnreadDivider?: () => void;
   onChangeChatColor?: (chatColor: string) => void;
+  onSaveRooms?: (rooms: SavedRoom[]) => void;
 }
 
 /** Episodes and active Syncplay session, next to the player or show info. */
@@ -52,6 +53,7 @@ export function WatchSideRail({
   unreadDividerMessageId = null,
   onClearUnreadDivider,
   onChangeChatColor,
+  onSaveRooms,
 }: WatchSideRailProps) {
   const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
 
@@ -113,11 +115,13 @@ export function WatchSideRail({
           connecting={sync.connecting}
           roomName={sync.roomName}
           serverAddress={sync.serverAddress}
+          needsPassword={sync.needsPassword}
           isReady={sync.isReady}
           peers={sync.peers}
           messages={sync.messages}
           unreadDividerMessageId={unreadDividerMessageId}
           onLeave={sync.leave}
+          onSaveRooms={onSaveRooms}
           onToggleReady={sync.toggleReady}
           onSendMessage={(text) => {
             onClearUnreadDivider?.();

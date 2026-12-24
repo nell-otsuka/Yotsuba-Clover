@@ -138,6 +138,10 @@ const user = (id, username, role, extra = {}) => ({
   seekThumbnails: true,
   syncplayEnabled: true,
   syncplayServer: 'syncplay.pl:8999',
+  savedSyncplayRooms: [
+    { name: 'Movie Night', server: 'sync.example.com:8999', needsPassword: true },
+    { name: 'Friday Anime', server: 'syncplay.pl:8999' },
+  ],
   syncplayAutoReady: true,
   chatPopupModes: { fullscreen: true, cinema: true, normal: false, maxMessages: 3 },
   chatSound: true,
@@ -285,7 +289,7 @@ const j = (r, o) => {
 export const startServer = ({ dist, video, port = 0 }) =>
   new Promise((done) => {
     const server = http
-      .createServer((q, r) => {
+      .createServer(async (q, r) => {
         const u = new URL(q.url, 'http://x'),
           p = u.pathname;
         let m;
@@ -297,7 +301,9 @@ export const startServer = ({ dist, video, port = 0 }) =>
           const guest = /guest=1/.test(q.headers.cookie || '');
           if (p === '/api/auth/me') return j(r, { user: guest ? null : me });
           if (p === '/api/users/me/profile') {
-            return j(r, { user: me });
+            let body = '';
+            for await (const chunk of q) body += chunk;
+            return j(r, { user: Object.assign(me, body ? JSON.parse(body) : {}) });
           }
           if (p === '/api/users') return j(r, { users });
           if (p === '/api/library') return j(r, { items });

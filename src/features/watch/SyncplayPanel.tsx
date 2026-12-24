@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
-import { SyncMessage, UserAccount } from '../../types';
+import { SavedRoom, SyncMessage, UserAccount } from '../../types';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
@@ -12,11 +12,13 @@ interface SyncplayPanelProps {
   connecting?: boolean;
   roomName: string;
   serverAddress?: string;
+  needsPassword?: boolean;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
   unreadDividerMessageId?: number | null;
   onLeave: () => void;
+  onSaveRooms?: (rooms: SavedRoom[]) => void;
   onToggleReady: () => void;
   onSendMessage: (text: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
@@ -30,11 +32,13 @@ export function SyncplayPanel({
   connecting = false,
   roomName,
   serverAddress,
+  needsPassword,
   isReady,
   peers,
   messages,
   unreadDividerMessageId = null,
   onLeave,
+  onSaveRooms,
   onToggleReady,
   onSendMessage,
   onChangeChatColor,
@@ -67,11 +71,13 @@ export function SyncplayPanel({
         myUsername={myUsername}
         roomName={roomName}
         serverAddress={serverAddress}
+        needsPassword={needsPassword}
         isReady={isReady}
         peers={peers}
         currentFileName={currentFileName}
         onToggleReady={onToggleReady}
         onLeave={onLeave}
+        onSaveRooms={onSaveRooms}
       />
 
       <SyncplayChat

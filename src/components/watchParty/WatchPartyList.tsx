@@ -29,7 +29,7 @@ export function WatchPartyList({ parties, currentUserName, onJoin }: WatchPartyL
               <button
                 type="button"
                 onClick={() => onJoin(party)}
-                className="bg-accent text-accent-fg h-7 shrink-0 rounded-lg px-3 text-[11px] font-semibold transition-opacity hover:opacity-90"
+                className="bg-accent text-accent-fg h-7 shrink-0 rounded-lg px-3 text-[11px] font-semibold transition-opacity hover:opacity-90 pointer-coarse:h-10 pointer-coarse:px-4 pointer-coarse:text-xs"
               >
                 Join
               </button>
