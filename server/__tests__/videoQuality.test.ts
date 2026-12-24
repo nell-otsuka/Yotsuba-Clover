@@ -19,6 +19,17 @@ describe('videoQualities', () => {
     expect(ids(1920, 1080, 25_000_000)).toContain('1080p');
   });
 
+  it('says what the original is', () => {
+    const original = (Width: number, Height: number, BitRate?: number) => {
+      const [first] = videoQualities({ Type: 'Video', Index: 0, Width, Height, BitRate });
+      return [first.label, first.detail];
+    };
+    expect(original(1440, 1080, 8_240_000)).toEqual(['1080p Original', '8.2 Mbps']);
+    expect(original(1920, 800, 14_600_000)).toEqual(['1080p Original', '15 Mbps']);
+    expect(original(3840, 1600)).toEqual(['4K Original', undefined]);
+    expect(videoQualities(undefined)[0].label).toBe('Original');
+  });
+
   it('offers Original alone when the size is unknown', () => {
     expect(videoQualities(undefined).map((q) => q.id)).toEqual(['original']);
   });

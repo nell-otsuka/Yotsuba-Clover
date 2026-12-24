@@ -4,6 +4,7 @@ import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 
 interface ModalShellProps {
   mounted: boolean;
@@ -44,6 +45,7 @@ export function ModalShell({
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
   useDialogFocus(dialogRef, mounted && !closing);
+  useSwipeToClose(dialogRef, mounted && !closing, () => ['down'], onClose);
 
   useEffect(() => {
     if (mounted && !closing && initialFocusRef?.current) {

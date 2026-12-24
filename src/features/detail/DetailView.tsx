@@ -13,7 +13,7 @@ import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
-import { DetailSpecsCard } from './DetailSpecsCard';
+import { DetailFacts } from './DetailFacts';
 import { SeasonEpisodesPanel } from './SeasonEpisodesPanel';
 
 interface DetailViewProps {
@@ -76,7 +76,7 @@ export function DetailView({
       </div>
 
       <section className="grid grid-cols-[116px_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[150px_minmax(0,1fr)] md:gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
-        <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)] md:rounded-2xl lg:row-span-2">
+        <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)] md:rounded-2xl">
           <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
         </div>
 
@@ -134,6 +134,10 @@ export function DetailView({
             onToggleInCatalog={onToggleInCatalog}
           />
 
+          <div className="col-span-2">
+            <DetailFacts item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
+          </div>
+
           {downloads.length > 0 && (
             <section
               aria-label="Downloads"
@@ -145,8 +149,6 @@ export function DetailView({
             </section>
           )}
         </div>
-
-        <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
 
         <div className="col-span-full min-w-0 empty:hidden">
           <SeasonEpisodesPanel
