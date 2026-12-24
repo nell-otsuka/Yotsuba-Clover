@@ -12,6 +12,7 @@ import {
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
+import { applyVideoQuality, videoQualities } from '../services/videoQuality.js';
 import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
 import {
@@ -382,6 +383,7 @@ export function createPlaybackRoutes({
         resumeSec,
         directUrl: `/api/playback/proxy/stream/${encodeURIComponent(resolvedId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
         hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(resolvedId)}/master.m3u8?${hlsParams.toString()}`,
+        qualities: videoQualities(videoStream),
         audioTracks,
         subtitleTracks,
         intro,
@@ -498,10 +500,9 @@ export function createPlaybackRoutes({
         params.set('TranscodingMaxAudioChannels', '2');
         params.set('SegmentContainer', 'mp4');
         params.set('MinSegments', '1');
-        params.set('AllowVideoStreamCopy', 'true');
-        params.set('EnableVideoStreamCopy', 'true');
+        applyVideoQuality(params, params.get('quality'));
+        params.delete('quality');
         params.set('BreakOnNonKeyFrames', 'true');
-        params.set('MaxStreamingBitrate', '120000000');
         params.set('DeviceId', deviceId);
         params.set('PlaySessionId', playSessionId);
       }

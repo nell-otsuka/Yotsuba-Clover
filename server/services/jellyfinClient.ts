@@ -84,6 +84,9 @@ export interface JellyfinMediaStreamDto {
   Codec?: string;
   Profile?: string;
   BitDepth?: number;
+  Width?: number;
+  Height?: number;
+  BitRate?: number;
   Channels?: number;
   Title?: string;
   DisplayTitle?: string;

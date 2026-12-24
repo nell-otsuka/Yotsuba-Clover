@@ -231,6 +231,7 @@ describe('VideoViewport progress flush rules and transitions', () => {
         fallbackImage="/backdrop.jpg"
         isPlaying={false}
         controlsVisible={true}
+        quality="original"
         volume={80}
         muted={false}
         playbackRate={1}
@@ -278,6 +279,8 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         ]}
         subTrack="1"
         audioTrack="1"
+        quality="original"
+        onSelectQuality={() => {}}
         speedIdx={1}
         autoPlay={true}
         autoSkipSegments={true}

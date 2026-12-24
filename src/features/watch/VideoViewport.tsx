@@ -11,6 +11,7 @@ import {
 } from '../../api/playbackApi';
 import { MIN_RESUME_SEC } from '../../utils/skipSegments';
 import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
+import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SubtitleSize } from '../../types';
@@ -30,6 +31,14 @@ export function shouldFlushProgress(state: {
   return state.positionSec > 1 || state.playbackStarted || state.explicitSeek;
 }
 
+/** Plays, or shows Play again when the browser refuses. Changing the source also ends a play
+ *  request (AbortError), but the new source goes on playing by itself. */
+function startPlaying(video: HTMLVideoElement, onPlayingStateChange: (playing: boolean) => void) {
+  video.play().catch((err: unknown) => {
+    if (!(err instanceof DOMException && err.name === 'AbortError')) onPlayingStateChange(false);
+  });
+}
+
 interface VideoViewportProps {
   playbackInfo: PlaybackInfo | null;
   loadingStream: boolean;
@@ -44,6 +53,8 @@ interface VideoViewportProps {
   theaterMode: boolean;
   isFullscreen: boolean;
   selectedAudioIndex?: number;
+  /** Anything but Original is converted by the server. */
+  quality: string;
   selectedSubtitle: PlaybackSubtitleTrack | null;
   subtitleSize: SubtitleSize;
   keepHonorifics: boolean;
@@ -83,6 +94,7 @@ export function VideoViewport({
   theaterMode,
   isFullscreen,
   selectedAudioIndex,
+  quality,
   selectedSubtitle,
   subtitleSize,
   keepHonorifics,
@@ -145,10 +157,11 @@ export function VideoViewport({
   const shouldDirectPlay =
     Boolean(playbackInfo) &&
     !forceHls &&
+    quality === ORIGINAL_QUALITY &&
     canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex, hevcOk);
 
   const hlsUrl = playbackInfo
-    ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex, hevcOk)
+    ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex, hevcOk, quality)
     : null;
 
   // Reset per-item flags
@@ -217,7 +230,7 @@ export function VideoViewport({
         }
       }
       if (isPlayingRef.current) {
-        void video.play().catch(() => onPlayingStateChange(false));
+        startPlaying(video, onPlayingStateChange);
       }
     };
 
@@ -251,7 +264,7 @@ export function VideoViewport({
           pendingSeekRef.current = null;
         }
         if (isPlayingRef.current) {
-          void video.play().catch(() => onPlayingStateChange(false));
+          startPlaying(video, onPlayingStateChange);
         }
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
@@ -379,7 +392,7 @@ export function VideoViewport({
     const video = videoRef.current;
     if (!video || !hasVideo) return;
     if (isPlaying && video.paused) {
-      void video.play().catch(() => onPlayingStateChange(false));
+      startPlaying(video, onPlayingStateChange);
     } else if (!isPlaying && !video.paused) {
       video.pause();
     }
@@ -568,7 +581,7 @@ export function VideoViewport({
           setBuffering(false);
           onLoadingChange?.(false);
           if (isPlayingRef.current && e.currentTarget.paused) {
-            void e.currentTarget.play().catch(() => onPlayingStateChange(false));
+            startPlaying(e.currentTarget, onPlayingStateChange);
           }
         }}
         onSeeked={() => {
