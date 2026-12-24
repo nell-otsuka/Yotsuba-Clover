@@ -3,7 +3,7 @@ import type { JellyfinMediaStreamDto } from './jellyfinClient.js';
 export interface VideoQuality {
   id: string;
   label: string;
-  /** Data use, for the smaller versions. */
+  /** Data use. */
   detail?: string;
 }
 
@@ -17,6 +17,17 @@ const STEPS = [
   { id: '360p', height: 360, bitrate: 700_000 },
 ];
 
+/** Usual picture sizes, to name the original by. */
+const SIZES = [
+  { height: 2160, name: '4K' },
+  ...[1440, 1080, 720, 576, 480, 360].map((height) => ({ height, name: `${height}p` })),
+];
+
+function formatMbps(bitrate: number): string {
+  const mbps = bitrate / 1_000_000;
+  return `${mbps >= 10 ? Math.round(mbps) : Math.round(mbps * 10) / 10} Mbps`;
+}
+
 /** The same size is only worth offering again when it saves a good part of the data. */
 const SAME_SIZE_SAVING = 1.5;
 
@@ -25,8 +36,13 @@ export function videoQualities(video: JellyfinMediaStreamDto | undefined): Video
   // Wide movies are cropped in height, so 1920x800 still counts as 1080p
   const height = Math.max(video?.Height ?? 0, Math.round(((video?.Width ?? 0) * 9) / 16));
   const bitrate = video?.BitRate ?? 0;
+  const size = SIZES.find((s) => height > s.height * 0.95)?.name ?? (height ? `${height}p` : '');
   return [
-    { id: 'original', label: 'Original' },
+    {
+      id: 'original',
+      label: size ? `${size} Original` : 'Original',
+      detail: bitrate >= 50_000 ? formatMbps(bitrate) : undefined,
+    },
     ...STEPS.filter(
       (step) =>
         height > step.height * 1.05 ||
@@ -34,7 +50,7 @@ export function videoQualities(video: JellyfinMediaStreamDto | undefined): Video
     ).map((step) => ({
       id: step.id,
       label: step.id,
-      detail: `${step.bitrate / 1_000_000} Mbps`,
+      detail: formatMbps(step.bitrate),
     })),
   ];
 }

@@ -1123,14 +1123,11 @@ export function WatchView({
           <ArrowLeft className="h-3.5 w-3.5" />
           Details
         </button>
-        <div className="min-w-0">
-          <h1 className="truncate font-display text-sm font-bold text-white sm:text-base">
-            {item.title}
+        {currentEpisode && (
+          <h1 className="min-w-0 truncate font-display text-sm font-bold text-white sm:text-base">
+            {currentEpisode.title}
           </h1>
-          {currentEpisode && (
-            <p className="truncate text-xs text-zinc-400">{currentEpisode.title}</p>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2">

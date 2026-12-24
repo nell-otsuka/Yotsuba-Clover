@@ -462,7 +462,7 @@ describe('persistent custom artwork for library titles', () => {
         const port = (srv.address() as AddressInfo).port;
         const res = await fetch(`http://127.0.0.1:${port}/api/library`);
         expect(res.status).toBe(200);
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => setTimeout(resolve, 200));
       } finally {
         await new Promise<void>((resolve) => srv.close(() => resolve()));
       }

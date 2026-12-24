@@ -1,0 +1,60 @@
+import { useEffect, useState } from 'react';
+import { Film, Tv2 } from 'lucide-react';
+import { MetaLine } from '../../components/ui/MetaLine';
+import { MediaItem } from '../../types';
+import { formatReadableType, isMovieFormat } from '../../utils/format';
+import { SeasonGroup } from '../../utils/seasons';
+import { formatStorageBytes, totalItemBytes } from '../../utils/storage';
+
+interface DetailFactsProps {
+  item: MediaItem;
+  seasonGroups: SeasonGroup[];
+  canViewAdmin: boolean;
+}
+
+/** What kind of title it is, in one quiet line under the buttons. */
+export function DetailFacts({ item, seasonGroups, canViewAdmin }: DetailFactsProps) {
+  const [studiosOpen, setStudiosOpen] = useState(false);
+  const isMovie = isMovieFormat(item.format);
+  const storageBytes = totalItemBytes(item);
+
+  useEffect(() => {
+    setStudiosOpen(false);
+  }, [item.id]);
+
+  const studios =
+    item.studios && item.studios.length > 0 ? item.studios : item.studio ? [item.studio] : [];
+  const installed = seasonGroups.filter((g) => g.downloadedCount > 0).length;
+  const FormatIcon = isMovie ? Film : Tv2;
+
+  return (
+    <MetaLine className="text-xs text-zinc-400">
+      <span className="inline-flex items-center gap-1.5">
+        <FormatIcon className="h-3.5 w-3.5 shrink-0" />
+        {formatReadableType(item.format)}
+      </span>
+      {item.releaseStatus && <span>{item.releaseStatus}</span>}
+      {seasonGroups.length > 1 && installed < seasonGroups.length && (
+        <span>
+          {installed} of {seasonGroups.length} Seasons Installed
+        </span>
+      )}
+      {(studiosOpen ? studios : studios.slice(0, 1)).map((studio, index) => (
+        <span key={studio}>
+          {studio}
+          {index === 0 && studios.length > 1 && !studiosOpen && (
+            <button
+              type="button"
+              aria-label="Show all studios"
+              onClick={() => setStudiosOpen(true)}
+              className="ml-1.5 text-zinc-500 transition-colors hover:text-white"
+            >
+              +{studios.length - 1}
+            </button>
+          )}
+        </span>
+      ))}
+      {canViewAdmin && storageBytes > 0 && <span>{formatStorageBytes(storageBytes)}</span>}
+    </MetaLine>
+  );
+}

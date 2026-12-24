@@ -253,17 +253,18 @@ export function createPlaybackRoutes({
       const foreignLines = rawSubTracks.find(
         (t) => subtitleFits?.get(resolvedId, t.trackKey)?.status === 'partial'
       );
-      if (foreignLines) {
-        for (const t of rawSubTracks) {
-          if (!t.isSignsOrForced && t.language.slice(0, 2) === foreignLines.language.slice(0, 2)) {
-            t.vttUrl += `&foreign=${foreignLines.index}`;
-          }
-        }
-      }
-
-      const subtitleTracks = rawSubTracks.sort(
-        (a, b) => subtitleTrackRank(a) - subtitleTrackRank(b)
+      const fullTracks = rawSubTracks.filter(
+        (t) =>
+          foreignLines &&
+          !t.isSignsOrForced &&
+          t.language.slice(0, 2) === foreignLines.language.slice(0, 2)
       );
+      for (const t of fullTracks) t.vttUrl += `&foreign=${foreignLines?.index}`;
+
+      const subtitleTracks = rawSubTracks
+        // Already part of the full subtitle, so it is not offered a second time
+        .filter((t) => t !== foreignLines || !fullTracks.some((full) => !full.hidden))
+        .sort((a, b) => subtitleTrackRank(a) - subtitleTrackRank(b));
 
       const defaultAudioIdx =
         audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index;

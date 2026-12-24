@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   Sparkles,
   Film,
@@ -12,6 +13,7 @@ import {
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -57,7 +59,14 @@ export function Sidebar({
   const visibleUtilityTabs = UTILITY_TABS.filter((t) => !t.adminOnly || canViewAdmin);
   const settingsActive = activeTab === 'settings';
 
+  const drawerRef = useRef<HTMLElement>(null);
   useEscapeKey(mobileOpen, () => onCloseMobile?.());
+  useSwipeToClose(
+    drawerRef,
+    mobileOpen,
+    () => ['left'],
+    () => onCloseMobile?.()
+  );
   useScrollLock(mobileOpen);
   const drawer = usePresence(mobileOpen, 200);
 
@@ -209,7 +218,10 @@ export function Sidebar({
             className={`absolute inset-0 bg-black/70 ${drawer.closing ? 'backdrop-exit' : 'backdrop-enter'}`}
             onClick={onCloseMobile}
           />
-          <aside className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl">
+          <aside
+            ref={drawerRef}
+            className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl"
+          >
             <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-1.5">
               <button
                 type="button"

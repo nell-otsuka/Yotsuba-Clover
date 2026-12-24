@@ -9,6 +9,7 @@ export type NotifyFn = (
 
 const TOAST_VISIBLE_MS = 3800;
 const TOAST_EXIT_MS = 220;
+const MAX_TOASTS = 4;
 
 export function clearTimerMap(map: Map<number, number>) {
   for (const timer of map.values()) {
@@ -50,7 +51,7 @@ export function useToasts() {
   const notify: NotifyFn = useCallback(
     (title, detail, tone = 'neutral') => {
       const id = nextId.current++;
-      setToasts((prev) => [...prev.slice(-3), { id, title, detail, tone, exiting: false }]);
+      setToasts((prev) => [...prev, { id, title, detail, tone, exiting: false }]);
       const timer = window.setTimeout(() => {
         timers.current.delete(id);
         dismiss(id);
@@ -59,6 +60,11 @@ export function useToasts() {
     },
     [dismiss]
   );
+
+  useEffect(() => {
+    const open = toasts.filter((t) => !t.exiting);
+    if (open.length > MAX_TOASTS) dismiss(open[0].id);
+  }, [toasts, dismiss]);
 
   return { toasts, notify, dismiss };
 }
