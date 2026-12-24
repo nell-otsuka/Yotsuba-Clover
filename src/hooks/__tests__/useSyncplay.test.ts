@@ -15,22 +15,22 @@ describe('useSyncplay helpers', () => {
 
   it('reads server-driven readiness only for the assigned username', () => {
     const peers: SyncplayPeerInfo[] = [
-      { username: 'Nelly', isReady: true },
-      { username: 'Nelly_2', isReady: false },
+      { username: 'Mika', isReady: true },
+      { username: 'Mika_2', isReady: false },
       { username: 'Alice', isReady: true },
     ];
 
-    expect(resolveSelfPeerReady(peers, 'Nelly_2')).toBe(false);
-    expect(resolveSelfPeerReady(peers, '  nelly_2  ')).toBe(false);
+    expect(resolveSelfPeerReady(peers, 'Mika_2')).toBe(false);
+    expect(resolveSelfPeerReady(peers, '  mika_2  ')).toBe(false);
     expect(resolveSelfPeerReady(peers, 'Alice')).toBe(true);
     expect(resolveSelfPeerReady(peers, 'Missing')).toBeNull();
     expect(resolveSelfPeerReady(peers, '')).toBeNull();
     expect(resolveSelfPeerReady(peers, '   ')).toBeNull();
 
     const updated: SyncplayPeerInfo[] = [
-      { username: 'Nelly', isReady: false },
-      { username: 'Nelly_2', isReady: true },
+      { username: 'Mika', isReady: false },
+      { username: 'Mika_2', isReady: true },
     ];
-    expect(resolveSelfPeerReady(updated, 'Nelly_2')).toBe(true);
+    expect(resolveSelfPeerReady(updated, 'Mika_2')).toBe(true);
   });
 });

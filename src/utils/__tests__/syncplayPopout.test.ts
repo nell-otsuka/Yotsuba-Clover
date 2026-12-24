@@ -17,7 +17,7 @@ const baseState = (overrides: Partial<SyncplayPopoutState> = {}): SyncplayPopout
   peers: [],
   messages: [],
   lastSeenMessageId: null,
-  currentUser: { id: 'u1', displayName: 'Nelly', accent: 'white' },
+  currentUser: { id: 'u1', displayName: 'Mika', accent: 'white' },
   accent: 'white',
   ...overrides,
 });
@@ -59,8 +59,8 @@ describe('popout disconnect and liveness helpers', () => {
     const active = baseState({
       sessionId: 'tab-a',
       connected: true,
-      assignedUsername: 'Nelly_2',
-      peers: [{ username: 'Nelly_2', isReady: true }],
+      assignedUsername: 'Mika_2',
+      peers: [{ username: 'Mika_2', isReady: true }],
       messages: [{ id: 1, sender: 'Alice', text: 'hi', at: 1000 }],
       lastSeenMessageId: 1,
       accent: 'emerald',

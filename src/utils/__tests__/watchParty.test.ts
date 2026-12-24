@@ -8,17 +8,17 @@ import {
 } from '../watchParty';
 
 const party: WatchParty = {
-  name: "Nelly's room",
+  name: "Mika's room",
   server: 'sync.local:8999',
   playing: { itemId: 'frieren', season: 1, episode: 4, label: 'Frieren - E4' },
-  people: ['Nelly', 'Peri'],
+  people: ['Mika', 'Haru'],
   position: 750,
   paused: false,
 };
 
 describe('watch party helpers', () => {
   it('names the room after whoever starts it', () => {
-    expect(ownRoomName('Nelly')).toBe("Nelly's room");
+    expect(ownRoomName('Mika')).toBe("Mika's room");
   });
 
   it('says how many watch and where the room is', () => {
@@ -37,7 +37,7 @@ describe('watch party helpers', () => {
   });
 
   it('knows who is in the room whatever the case', () => {
-    expect(isInParty(party, 'peri')).toBe(true);
+    expect(isInParty(party, 'haru')).toBe(true);
     expect(isInParty(party, 'Sam')).toBe(false);
   });
 });
