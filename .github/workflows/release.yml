@@ -28,12 +28,18 @@ jobs:
         run: |
           version="${TAG#v}"
           pkg_version=$(jq -r .version package.json)
+          pkg_lock_version=$(jq -r .version package-lock.json)
+          pkg_lock_root_version=$(jq -r '.packages[""].version' package-lock.json)
           tauri_version=$(jq -r .version src-tauri/tauri.conf.json)
           cargo_version=$(awk -F'"' '/^\[package\]/{in_pkg=1; next} /^\[/{in_pkg=0} in_pkg && /^version[[:space:]]*=/{print $2; exit}' src-tauri/Cargo.toml)
-          echo "Tag: $version | package.json: $pkg_version | tauri.conf.json: $tauri_version | Cargo.toml: $cargo_version"
+          cargo_lock_version=$(awk -F'"' '/^\[\[package\]\]/{in_pkg=0; next} /^name = "yotsuba-clover"$/{in_pkg=1; next} in_pkg && /^version = /{print $2; exit}' src-tauri/Cargo.lock)
+          echo "Tag: $version | package.json: $pkg_version | package-lock.json: $pkg_lock_version ($pkg_lock_root_version) | tauri.conf.json: $tauri_version | Cargo.toml: $cargo_version | Cargo.lock: $cargo_lock_version"
           test "$pkg_version" = "$version" || { echo "package.json version ($pkg_version) does not match tag ($version)"; exit 1; }
+          test "$pkg_lock_version" = "$version" || { echo "package-lock.json version ($pkg_lock_version) does not match tag ($version)"; exit 1; }
+          test "$pkg_lock_root_version" = "$version" || { echo "package-lock.json packages[\"\"] version ($pkg_lock_root_version) does not match tag ($version)"; exit 1; }
           test "$tauri_version" = "$version" || { echo "src-tauri/tauri.conf.json version ($tauri_version) does not match tag ($version)"; exit 1; }
           test "$cargo_version" = "$version" || { echo "src-tauri/Cargo.toml version ($cargo_version) does not match tag ($version)"; exit 1; }
+          test "$cargo_lock_version" = "$version" || { echo "src-tauri/Cargo.lock version ($cargo_lock_version) does not match tag ($version)"; exit 1; }
 
       - name: Create draft release
         id: create
@@ -134,7 +140,7 @@ jobs:
           gh release upload "$TAG" "$archive"
 
   docker:
-    needs: draft
+    needs: [draft, server, desktop]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
