@@ -50,7 +50,7 @@ export function ArtworkPickerModal({ item, onClose, onApplied }: ArtworkPickerMo
       closing={closing}
       onClose={onClose}
       ariaLabelledBy="artwork-picker-title"
-      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,800px)] sm:rounded-2xl sm:border"
+      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,800px)] sm:rounded-2xl sm:border"
     >
       <ArtworkPicker
         key={lastItem.current.id}
@@ -207,22 +207,54 @@ function ArtworkPicker({
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-        <MediaImage
-          src={item.poster}
-          className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-        />
-        <div className="min-w-0 flex-1">
-          <h2
-            id="artwork-picker-title"
-            className="truncate font-display text-base font-bold text-white"
+      <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-3">
+          <MediaImage
+            src={item.poster}
+            className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+          />
+          <div className="min-w-0 flex-1">
+            <h2
+              id="artwork-picker-title"
+              className="truncate font-display text-base font-bold text-white"
+            >
+              {item.title}
+            </h2>
+            <p className="truncate text-xs text-zinc-400">Change cover or background artwork</p>
+          </div>
+
+          <div className="hidden items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex">
+            <button
+              type="button"
+              onClick={() => setTab('Primary')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                tab === 'Primary' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              Cover
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('Backdrop')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                tab === 'Backdrop' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              Background
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
           >
-            {item.title}
-          </h2>
-          <p className="text-xs text-zinc-400">Change cover or background artwork</p>
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+        <div className="mt-3 grid w-full grid-cols-2 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:hidden">
           <button
             type="button"
             onClick={() => setTab('Primary')}
@@ -242,28 +274,20 @@ function ArtworkPicker({
             Background
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
+      <div className="flex flex-col gap-2.5 border-b border-white/[0.06] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
+        <div className="grid grid-cols-2 gap-2 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           {providers.length > 1 && (
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-500">Provider</span>
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <span className="hidden text-zinc-500 sm:inline">Provider</span>
               <SelectMenu
                 ariaLabel="Filter by provider"
                 align="left"
+                fullWidth
                 value={selectedProvider}
                 options={[
-                  { value: 'All', label: 'All' },
+                  { value: 'All', label: 'All providers' },
                   ...providers.map((p) => ({ value: p, label: p })),
                 ]}
                 onChange={setSelectedProvider}
@@ -272,14 +296,15 @@ function ArtworkPicker({
           )}
 
           {languages.length > 1 && (
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-500">Language</span>
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <span className="hidden text-zinc-500 sm:inline">Language</span>
               <SelectMenu
                 ariaLabel="Filter by language"
                 align="left"
+                fullWidth
                 value={selectedLanguage}
                 options={[
-                  { value: 'all', label: 'All' },
+                  { value: 'all', label: 'All languages' },
                   ...languages.map((code) => ({ value: code, label: labelForLanguage(code) })),
                 ]}
                 onChange={setSelectedLanguage}
@@ -288,7 +313,7 @@ function ArtworkPicker({
           )}
         </div>
 
-        <div>
+        <div className="w-full sm:w-auto">
           <input
             ref={fileInputRef}
             type="file"
@@ -300,7 +325,7 @@ function ArtworkPicker({
             type="button"
             disabled={uploading || Boolean(applyingUrl)}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
+            className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 sm:w-auto"
           >
             {uploading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

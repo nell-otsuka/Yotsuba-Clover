@@ -78,9 +78,9 @@ export function SettingsView({
     !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
 
   return (
-    <div className="grid grid-cols-1 gap-6 pb-16 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
-      <aside className="flex flex-col gap-1">
-        <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+    <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <aside className="no-scrollbar flex flex-row items-center gap-1.5 overflow-x-auto pb-1 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0">
+        <div className="hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
           Preferences
         </div>
         {NAV_ITEMS.filter((n) => !n.adminOnly).map((item) => {
@@ -90,10 +90,10 @@ export function SettingsView({
             <button
               key={item.id}
               onClick={() => onSelectSection(item.id)}
-              className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
+              className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
                 active
                   ? 'bg-accent text-accent-fg'
-                  : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                  : 'border border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -104,9 +104,10 @@ export function SettingsView({
 
         {canViewAdmin && (
           <>
-            <div className="mt-4 px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+            <div className="mt-4 hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
               Admin
             </div>
+            <div className="mx-1 h-5 w-px shrink-0 bg-white/[0.1] md:hidden" aria-hidden="true" />
             {NAV_ITEMS.filter((n) => n.adminOnly).map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
@@ -114,10 +115,10 @@ export function SettingsView({
                 <button
                   key={item.id}
                   onClick={() => onSelectSection(item.id)}
-                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
+                  className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
                     active
                       ? 'bg-accent text-accent-fg'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                      : 'border border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />

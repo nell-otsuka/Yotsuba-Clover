@@ -65,7 +65,7 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
       closing={closing}
       onClose={props.onClose}
       ariaLabelledBy="release-picker-title"
-      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border"
+      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
       <ReleasePicker key={pickerKey} {...props} request={shown} />
     </ModalShell>
@@ -128,64 +128,105 @@ function ReleasePicker({
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-        <MediaImage
-          src={item.poster}
-          className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-        />
-        <div className="min-w-0 flex-1">
-          <h2
-            id="release-picker-title"
-            className="truncate font-display text-base font-bold text-white"
-          >
-            {item.title}
-          </h2>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-zinc-400">
-            {isReplacingTarget && (
-              <span className="inline-flex items-center rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                {formatInstalledBadge(installedGB)}
-              </span>
-            )}
-            <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}</span>
+      <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-3">
+          <MediaImage
+            src={item.poster}
+            className="h-12 w-8 shrink-0 rounded-md border border-white/10"
+          />
+          <div className="min-w-0 flex-1">
+            <h2
+              id="release-picker-title"
+              className="truncate font-display text-base font-bold text-white"
+            >
+              {item.title}
+            </h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-zinc-400">
+              {isReplacingTarget && (
+                <span className="inline-flex items-center rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-emerald-300">
+                  {formatInstalledBadge(installedGB)}
+                </span>
+              )}
+              <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}</span>
+            </div>
           </div>
+          <div className="hidden items-center gap-2 sm:flex">
+            {seasons.length > 1 && (
+              <SelectMenu
+                ariaLabel="Season"
+                value={String(season)}
+                options={seasons.map((s) => ({
+                  value: String(s.seasonNum),
+                  label:
+                    s.downloadedCount > 0
+                      ? `Season ${s.seasonNum} · Installed`
+                      : `Season ${s.seasonNum}`,
+                }))}
+                onChange={(value) => {
+                  setSeason(Number(value));
+                  setChosenEpisode(null);
+                  setContentOverridden(false);
+                }}
+              />
+            )}
+            {episodes && episode !== null && (
+              <SelectMenu
+                ariaLabel="Episode"
+                value={String(episode)}
+                options={episodes.map((e) => ({
+                  value: String(e.number),
+                  label: `Episode ${e.number}`,
+                }))}
+                onChange={(value) => setChosenEpisode(Number(value))}
+              />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        {seasons.length > 1 && (
-          <SelectMenu
-            ariaLabel="Season"
-            value={String(season)}
-            options={seasons.map((s) => ({
-              value: String(s.seasonNum),
-              label:
-                s.downloadedCount > 0
-                  ? `Season ${s.seasonNum} · Installed`
-                  : `Season ${s.seasonNum}`,
-            }))}
-            onChange={(value) => {
-              setSeason(Number(value));
-              setChosenEpisode(null);
-              setContentOverridden(false);
-            }}
-          />
+
+        {(seasons.length > 1 || (episodes && episode !== null)) && (
+          <div className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && episodes && episode !== null ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {seasons.length > 1 && (
+              <SelectMenu
+                ariaLabel="Season"
+                fullWidth
+                align="left"
+                value={String(season)}
+                options={seasons.map((s) => ({
+                  value: String(s.seasonNum),
+                  label:
+                    s.downloadedCount > 0
+                      ? `Season ${s.seasonNum} · Installed`
+                      : `Season ${s.seasonNum}`,
+                }))}
+                onChange={(value) => {
+                  setSeason(Number(value));
+                  setChosenEpisode(null);
+                  setContentOverridden(false);
+                }}
+              />
+            )}
+            {episodes && episode !== null && (
+              <SelectMenu
+                ariaLabel="Episode"
+                fullWidth
+                value={String(episode)}
+                options={episodes.map((e) => ({
+                  value: String(e.number),
+                  label: `Episode ${e.number}`,
+                }))}
+                onChange={(value) => setChosenEpisode(Number(value))}
+              />
+            )}
+          </div>
         )}
-        {episodes && episode !== null && (
-          <SelectMenu
-            ariaLabel="Episode"
-            value={String(episode)}
-            options={episodes.map((e) => ({
-              value: String(e.number),
-              label: `Episode ${e.number}`,
-            }))}
-            onChange={(value) => setChosenEpisode(Number(value))}
-          />
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
       </header>
 
       <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">

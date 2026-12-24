@@ -167,7 +167,7 @@ export function UsersAdminSection({
                     value={resetPw}
                     onChange={(e) => setResetPw(e.target.value)}
                     placeholder="At least 4 characters"
-                    className="h-8 min-w-[200px] flex-1 rounded-lg border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
+                    className="h-8 w-full min-w-0 flex-1 rounded-lg border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
                   />
                   <button
                     type="submit"
@@ -198,7 +198,7 @@ export function UsersAdminSection({
         <form
           onSubmit={(e) => void handleSubmit(e)}
           autoComplete="off"
-          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
+          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]"
         >
           <input
             type="text"

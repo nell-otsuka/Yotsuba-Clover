@@ -25,14 +25,14 @@ export function AccountMenu({
   useEscapeKey(open, () => setOpen(false));
 
   return (
-    <div ref={menuRef} className="relative flex justify-end sm:min-w-[120px]">
+    <div ref={menuRef} className="relative flex shrink-0 justify-end lg:min-w-[120px]">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"
-        className="flex h-10 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2.5 transition-colors hover:border-white/20 hover:bg-white/[0.07]"
+        className="flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-1.5 pr-2 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:gap-2.5 sm:pr-2.5"
       >
         <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="sm" />
-        <span className="hidden sm:inline max-w-[100px] truncate text-xs font-medium text-zinc-100">
+        <span className="hidden max-w-[100px] truncate text-xs font-medium text-zinc-100 md:inline">
           {currentUser.displayName}
         </span>
         <ChevronDown
@@ -44,7 +44,7 @@ export function AccountMenu({
 
       <PopoverPanel
         open={open}
-        className="absolute right-0 top-full z-50 mt-2 w-60 origin-top-right rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
+        className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-1.5rem)] origin-top-right rounded-2xl border border-white/15 bg-[#111117] p-2 shadow-2xl"
       >
           <div className="flex items-center gap-3 rounded-xl px-2.5 py-2">
             <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="md" />

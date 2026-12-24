@@ -154,7 +154,7 @@ export function CategoryHome({
 
       <div
         className={`grid grid-cols-1 gap-6 ${
-          hasSidebar ? 'md:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_300px]' : ''
+          hasSidebar ? 'lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_300px]' : ''
         }`}
       >
         <div ref={gridTopRef} className="flex flex-col gap-4">
@@ -208,7 +208,7 @@ export function CategoryHome({
           ) : paged.items.length > 0 ? (
             <>
               <div
-                className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
+                className={`grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 ${
                   hasSidebar ? '2xl:grid-cols-5' : 'lg:grid-cols-5 2xl:grid-cols-6'
                 }`}
               >

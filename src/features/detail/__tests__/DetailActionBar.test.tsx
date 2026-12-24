@@ -75,7 +75,7 @@ describe('DetailActionBar Pick Release label', () => {
     const readyHtml = renderBar({ format: 'tv', libraryStatus: 'ready', jellyfinId: 'jf-1' });
     expect(readyHtml).toContain('aria-label="More actions"');
     expect(readyHtml).toContain('aria-haspopup="menu"');
-    expect(readyHtml).toContain('h-9 w-9');
+    expect(readyHtml).toContain('h-11 w-11');
 
     const savedHtml = renderToStaticMarkup(
       <DetailActionBar
@@ -94,7 +94,7 @@ describe('DetailActionBar Pick Release label', () => {
       />
     );
     expect(savedHtml).toContain('aria-label="More actions"');
-    expect(savedHtml).toContain('h-9 w-9');
+    expect(savedHtml).toContain('h-11 w-11');
   });
 
   it('hides Pick Release and promotes In Library on saved Upcoming titles', () => {

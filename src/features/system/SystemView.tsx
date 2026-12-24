@@ -176,29 +176,29 @@ export function SystemView({
         </div>
 
         {isAdmin && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center">
             {canSwitchVpn && (
               <button
                 onClick={onSwitchVpn}
-                className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors"
+                className="bg-accent text-accent-fg col-span-2 inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors sm:col-span-1 sm:shrink-0"
               >
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-4 w-4 shrink-0" />
                 Switch VPN Node
               </button>
             )}
             <button
               onClick={onScanJellyfin}
-              className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors"
+              className="glass-pill inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors sm:shrink-0 sm:gap-2 sm:px-4"
             >
-              <FolderSync className="h-4 w-4 text-zinc-400" />
-              Force Jellyfin Scan
+              <FolderSync className="h-4 w-4 shrink-0 text-zinc-400" />
+              <span className="truncate">Jellyfin Scan</span>
             </button>
             <button
               onClick={onSyncProwlarr}
-              className="glass-pill inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors"
+              className="glass-pill inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors sm:shrink-0 sm:gap-2 sm:px-4"
             >
-              <RefreshCw className="h-4 w-4 text-zinc-400" />
-              Sync Indexers
+              <RefreshCw className="h-4 w-4 shrink-0 text-zinc-400" />
+              <span className="truncate">Sync Indexers</span>
             </button>
           </div>
         )}
@@ -364,8 +364,8 @@ export function SystemView({
         </div>
 
         <div className="flex flex-col gap-3 border-t border-white/[0.07] pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="grid w-full grid-cols-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {CATEGORY_PILLS.map((pill) => {
                 const active = categoryFilter === pill.id;
                 return (
@@ -374,7 +374,7 @@ export function SystemView({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setCategoryFilter(pill.id)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-1.5 py-1 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-2.5 ${
                       active
                         ? 'bg-accent text-accent-fg border-transparent'
                         : 'border-transparent text-zinc-400 hover:text-zinc-100'
@@ -393,8 +393,8 @@ export function SystemView({
               })}
             </div>
 
-            <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
-              <div className="relative min-w-[180px] flex-1 sm:w-52 sm:flex-none">
+            <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-none sm:justify-end">
+              <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
@@ -457,7 +457,7 @@ export function SystemView({
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/[0.12] hover:bg-white/[0.035]"
+                    className="flex flex-col gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/[0.12] hover:bg-white/[0.035] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <button
@@ -488,13 +488,13 @@ export function SystemView({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-                      <span className="min-w-[60px] text-right font-mono text-xs text-zinc-200 tabular-nums">
+                    <div className="flex w-full items-center justify-between gap-2 border-t border-white/[0.06] pt-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5 sm:border-t-0 sm:pt-0">
+                      <span className="font-mono text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
                         {bytes > 0 ? formatStorageBytes(bytes) : 'Unknown'}
                       </span>
 
                       {isAdmin && (
-                        <>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onOpenReleases(item)}
@@ -511,7 +511,7 @@ export function SystemView({
                             <Trash2 className="h-3 w-3" />
                             Delete
                           </button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>

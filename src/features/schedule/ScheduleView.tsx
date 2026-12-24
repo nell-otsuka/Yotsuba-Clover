@@ -33,7 +33,7 @@ export function ScheduleView({
 
   return (
     <div className="flex flex-col gap-5 pb-14">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {(
           [
             { id: 'all', label: 'All Upcoming', icon: Calendar },
@@ -47,7 +47,7 @@ export function ScheduleView({
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors sm:px-3.5 ${
                 filter === f.id
                   ? 'bg-accent text-accent-fg border-transparent'
                   : 'border-white/[0.08] bg-white/[0.035] text-zinc-300 hover:bg-white/[0.08] hover:text-white'
@@ -77,7 +77,7 @@ export function ScheduleView({
                   src={ev.poster}
                   className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
                 />
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
                       {ev.category}
@@ -108,7 +108,7 @@ export function ScheduleView({
                   <button
                     type="button"
                     onClick={() => onOpenItem(media)}
-                    className="group flex items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    className="group flex min-w-0 w-full items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                   >
                     {content}
                   </button>

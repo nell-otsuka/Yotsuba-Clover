@@ -120,40 +120,42 @@ function HeroSlideCard({
           </p>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        <div className="mt-5 grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           {slide.libraryStatus === 'ready' ? (
             <button
               onClick={() => onWatch(slide, slide.resumeEpisode, slide.resumeSeason)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold shadow-lg transition-colors sm:px-5"
             >
-              <Play className="h-4 w-4 fill-current" />
-              {formatResumeCta(slide, isMultiSeason)}
+              <Play className="h-4 w-4 shrink-0 fill-current" />
+              <span className="truncate">{formatResumeCta(slide, isMultiSeason)}</span>
             </button>
           ) : download && !download.needsAttention ? (
             <button
               onClick={() => onOpen(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold tabular-nums shadow-lg transition-colors"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold tabular-nums shadow-lg transition-colors sm:px-5"
             >
-              <Download className="h-4 w-4" />
-              {download.progressPct === undefined
-                ? download.label
-                : `Downloading ${download.label}`}
+              <Download className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                {download.progressPct === undefined
+                  ? download.label
+                  : `Downloading ${download.label}`}
+              </span>
             </button>
           ) : isAdmin && !isUnreleased ? (
             <button
               onClick={() => onOpenReleases(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold shadow-lg transition-colors sm:px-5"
             >
-              <Download className="h-4 w-4" />
-              Pick Release
+              <Download className="h-4 w-4 shrink-0" />
+              <span className="truncate">Pick Release</span>
             </button>
           ) : null}
 
           <button
             onClick={() => onOpen(slide)}
-            className="glass-pill inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-200"
+            className="glass-pill inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium text-zinc-200"
           >
-            <Info className="h-4 w-4 text-zinc-400" />
+            <Info className="h-4 w-4 shrink-0 text-zinc-400" />
             Details
           </button>
         </div>

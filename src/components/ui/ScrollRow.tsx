@@ -6,11 +6,18 @@ interface ScrollRowProps {
   label: string;
   children: ReactNode;
   className?: string;
+  /** Vertical anchor class for scroll arrows so they align with the media cover/avatar center. */
+  arrowOffsetClass?: string;
 }
 
 const EDGE_TOLERANCE_PX = 2;
 
-export function ScrollRow({ label, children, className = 'gap-4' }: ScrollRowProps) {
+export function ScrollRow({
+  label,
+  children,
+  className = 'gap-4',
+  arrowOffsetClass = 'top-1/2',
+}: ScrollRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -82,7 +89,7 @@ export function ScrollRow({ label, children, className = 'gap-4' }: ScrollRowPro
         aria-label={`Scroll ${label} left`}
         aria-hidden={!canLeft}
         tabIndex={canLeft ? 0 : -1}
-        className={`absolute left-1.5 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${canLeft ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`absolute left-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:flex ${canLeft ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -93,7 +100,7 @@ export function ScrollRow({ label, children, className = 'gap-4' }: ScrollRowPro
         aria-label={`Scroll ${label} right`}
         aria-hidden={!canRight}
         tabIndex={canRight ? 0 : -1}
-        className={`absolute right-1.5 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${canRight ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`absolute right-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:flex ${canRight ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       >
         <ChevronRight className="h-4 w-4" />
       </button>

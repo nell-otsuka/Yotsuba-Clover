@@ -54,7 +54,7 @@ export function SyncplayRoomHeader({
             title={isReady ? 'Ready' : 'Not ready'}
             aria-label="Ready"
             aria-pressed={isReady}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors sm:h-7 sm:w-7 ${
               isReady
                 ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                 : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:bg-white/10 hover:text-white'
@@ -68,7 +68,7 @@ export function SyncplayRoomHeader({
               onClick={openSyncplayPopoutWindow}
               title="Pop out chat"
               aria-label="Pop out chat"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
             >
               <ExternalLink className="h-3.5 w-3.5" />
             </button>
@@ -78,7 +78,7 @@ export function SyncplayRoomHeader({
             onClick={onLeave}
             title="Leave room"
             aria-label="Leave room"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 sm:h-7 sm:w-7"
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>

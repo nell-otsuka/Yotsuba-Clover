@@ -62,7 +62,7 @@ export function PosterCard({
         )}
 
         {/* Center Hover Action */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
+        <div className="pointer-events-none absolute inset-0 hidden items-center justify-center gap-2.5 bg-black/35 opacity-0 transition-opacity duration-200 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:flex [@media(hover:hover)]:group-hover:opacity-100">
           {isReady && onQuickPlay ? (
             <button
               type="button"
@@ -142,12 +142,12 @@ export function PosterCard({
             {isMovie ? <Film className="h-2.5 w-2.5" /> : <Tv2 className="h-2.5 w-2.5" />}
             {formatTag}
           </span>
-          {dateLabel && <span className="truncate">{dateLabel}</span>}
+          {dateLabel && <span className="shrink-0">{dateLabel}</span>}
           {Boolean(item.episodesCount) && (
-            <>
-              <span className="shrink-0">·</span>
-              <span className="shrink-0">{item.episodesCount} ep</span>
-            </>
+            <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
+              <span>·</span>
+              <span>{item.episodesCount} ep</span>
+            </span>
           )}
           {item.rating > 0 && (
             <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-zinc-300">
