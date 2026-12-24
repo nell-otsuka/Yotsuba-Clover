@@ -5,7 +5,7 @@ import { UserProfileStore } from '../store/userProfileStore.js';
 import { SessionRecord } from '../types.js';
 
 export const SESSION_COOKIE = 'yotsuba_session';
-const ADMIN_REVALIDATE_TTL_MS = 60_000;
+const SESSION_REVALIDATE_TTL_MS = 60_000;
 
 export interface AuthenticatedRequest extends Request {
   session?: SessionRecord;
@@ -16,73 +16,96 @@ export function createAuthMiddleware(
   profiles: UserProfileStore,
   jellyfin?: JellyfinClient
 ) {
-  const lastAdminCheck = new WeakMap<SessionRecord, number>();
+  const lastSessionCheck = new WeakMap<SessionRecord, number>();
 
-  const revalidateAdmin = async (
+  const revalidateSession = async (
     session: SessionRecord,
     res: Response
   ): Promise<boolean> => {
     if (!jellyfin) return true;
     const now = Date.now();
-    const last = lastAdminCheck.get(session) ?? Date.parse(session.createdAt);
-    if (Number.isFinite(last) && now - last < ADMIN_REVALIDATE_TTL_MS) return true;
+    const last = lastSessionCheck.get(session) ?? Date.parse(session.createdAt);
+    if (Number.isFinite(last) && now - last < SESSION_REVALIDATE_TTL_MS) return true;
 
     try {
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       const isAdmin = Boolean(jfUser.Policy?.IsAdministrator);
-      sessions.updateUserAdminFlag(session.userId, isAdmin);
       session.isAdmin = isAdmin;
-      lastAdminCheck.set(session, now);
+      lastSessionCheck.set(session, now);
+      try {
+        sessions.updateUserAdminFlag(session.userId, isAdmin);
+      } catch {
+        // Keep updated in-memory admin flag even if persisting to disk fails
+      }
       return true;
     } catch (err) {
       if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
-        sessions.revoke(session.sessionId);
+        try {
+          sessions.revoke(session.sessionId);
+        } catch {
+          // Ensure auth rejection still sends even if session storage write fails
+        }
         res.clearCookie(SESSION_COOKIE, { path: '/' });
         res.status(401).json({ error: 'Not authenticated' });
         return false;
       }
-      // Jellyfin is temporarily unavailable; keep the cached role for now
+      // Jellyfin is temporarily unavailable; keep the cached session for now
       return true;
     }
   };
 
-  const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  const authenticate = async (
+    req: AuthenticatedRequest,
+    res: Response
+  ): Promise<SessionRecord | null> => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
     const session = sessions.get(sid);
     if (!session) {
       res.status(401).json({ error: 'Not authenticated' });
-      return;
+      return null;
     }
+    const ok = await revalidateSession(session, res);
+    if (!ok) return null;
     req.session = session;
-    next();
+    return session;
   };
 
-  const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    requireAuth(req, res, () => {
-      const session = req.session!;
-      void revalidateAdmin(session, res).then((ok) => {
-        if (!ok) return;
-        if (!session.isAdmin) {
-          res.status(403).json({ error: 'Admin permission required' });
-          return;
-        }
-        next();
-      });
-    });
+  const requireAuth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const session = await authenticate(req, res);
+      if (!session) return;
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 
-  const requireAdminOrMod = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    requireAuth(req, res, () => {
-      const session = req.session!;
-      void revalidateAdmin(session, res).then((ok) => {
-        if (!ok) return;
-        if (profiles.getRole(session.userId, session.isAdmin) === 'member') {
-          res.status(403).json({ error: 'Moderator permission required' });
-          return;
-        }
-        next();
-      });
-    });
+  const requireAdmin = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const session = await authenticate(req, res);
+      if (!session) return;
+      if (!session.isAdmin) {
+        res.status(403).json({ error: 'Admin permission required' });
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  const requireAdminOrMod = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const session = await authenticate(req, res);
+      if (!session) return;
+      if (profiles.getRole(session.userId, session.isAdmin) === 'member') {
+        res.status(403).json({ error: 'Moderator permission required' });
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 
   return { requireAuth, requireAdmin, requireAdminOrMod };
