@@ -3,6 +3,7 @@ import {
   DEFAULT_WATCH_THRESHOLDS,
   JellyfinClient,
   JellyfinError,
+  resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 
 describe('JellyfinClient hardening', () => {
@@ -381,5 +382,33 @@ describe('JellyfinClient hardening', () => {
     await expect(client.getLibraryItems('u1', 'tok', 'v1')).rejects.toMatchObject({ status: 403 });
     await expect(client.getItem('u1', 'tok', 'item-1')).rejects.toMatchObject({ status: 404 });
     await expect(client.getSeriesEpisodes('u1', 'tok', 's-1')).rejects.toBeInstanceOf(JellyfinError);
+  });
+
+  it('resolveWatchThresholds ensures cold keys and falls back to user token', async () => {
+    const custom = { minResumePct: 2, maxResumePct: 85, minResumeDurationSeconds: 60 };
+    const getPlaybackThresholds = vi.fn(async () => custom);
+
+    const ensured = {
+      getKeys: () => ({ jellyfin: '' }),
+      ensureKeys: vi.fn(async () => ({ jellyfin: 'ensured-key' })),
+    };
+    expect(await resolveWatchThresholds({ getPlaybackThresholds }, ensured, 'user-tok')).toEqual(
+      custom
+    );
+    expect(ensured.ensureKeys).toHaveBeenCalledTimes(1);
+    expect(getPlaybackThresholds).toHaveBeenCalledWith('ensured-key');
+
+    const empty = {
+      getKeys: () => ({ jellyfin: '' }),
+      ensureKeys: vi.fn(async () => ({ jellyfin: '' })),
+    };
+    expect(await resolveWatchThresholds({ getPlaybackThresholds }, empty, 'user-tok')).toEqual(
+      custom
+    );
+    expect(getPlaybackThresholds).toHaveBeenCalledWith('user-tok');
+
+    expect(await resolveWatchThresholds({ getPlaybackThresholds }, empty, '')).toEqual(
+      DEFAULT_WATCH_THRESHOLDS
+    );
   });
 });
