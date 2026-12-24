@@ -174,12 +174,35 @@ describe('computeCategoryStorageBreakdown', () => {
 
     const unavailable = computeCategoryStorageBreakdown(items, 0, 0);
     expect(unavailable.usedGB).toBe(0);
+    expect(unavailable.mediaGB).toBe(0);
+    expect(unavailable.rawMediaGB).toBeCloseTo(10 + 512_000 / BYTES_PER_GB, 5);
+    expect(unavailable.mediaBytes).toBe(10 * BYTES_PER_GB + 512_000);
     expect(unavailable.otherWidthPct).toBe(0);
     expect(unavailable.categories.anime.widthPct).toBe(0);
     expect(unavailable.categories.anime.count).toBe(1);
     expect(unavailable.categories.movies.count).toBe(0);
     expect(unavailable.categories.movies.bytes).toBe(512_000);
     expect(unavailable.pressureTone).toBe('neutral');
+  });
+
+  it('exposes unclamped rawMediaGB when media exceeds reported usedGB while keeping bar widths clamped', () => {
+    const items = [
+      createItem({ category: 'anime', libraryStatus: 'ready', sizeGB: 15 }),
+      createItem({ category: 'movies', libraryStatus: 'ready', sizeGB: 10 }),
+    ];
+
+    const res = computeCategoryStorageBreakdown(items, 100, 90);
+    expect(res.usedGB).toBe(10);
+    expect(res.mediaGB).toBe(10);
+    expect(res.rawMediaGB).toBeCloseTo(25, 5);
+    expect(res.mediaBytes).toBe(25 * BYTES_PER_GB);
+    expect(res.otherGB).toBe(0);
+    expect(res.otherWidthPct).toBe(0);
+    const totalMediaWidth =
+      res.categories.anime.widthPct +
+      res.categories.movies.widthPct +
+      res.categories.tv.widthPct;
+    expect(totalMediaWidth).toBeCloseTo(10, 2);
   });
 
   it('gives tiny non-zero categories a visible sliver without overflowing used space', () => {
