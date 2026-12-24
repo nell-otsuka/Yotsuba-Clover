@@ -19,14 +19,14 @@ describe('formatChatTime', () => {
 
 describe('startsChatGroup', () => {
   it('joins messages from one person close together', () => {
-    expect(startsChatGroup(message('Nelly', 0), message('nelly', 4))).toBe(false);
+    expect(startsChatGroup(message('Mika', 0), message('mika', 4))).toBe(false);
   });
 
   it('starts a new group for another person, a long pause or after a notice', () => {
-    expect(startsChatGroup(null, message('Nelly', 0))).toBe(true);
-    expect(startsChatGroup(message('Alice', 0), message('Nelly', 1))).toBe(true);
-    expect(startsChatGroup(message('Nelly', 0), message('Nelly', 6))).toBe(true);
-    expect(startsChatGroup(message('System', 0, true), message('Nelly', 1))).toBe(true);
+    expect(startsChatGroup(null, message('Mika', 0))).toBe(true);
+    expect(startsChatGroup(message('Alice', 0), message('Mika', 1))).toBe(true);
+    expect(startsChatGroup(message('Mika', 0), message('Mika', 6))).toBe(true);
+    expect(startsChatGroup(message('System', 0, true), message('Mika', 1))).toBe(true);
   });
 });
 
@@ -41,11 +41,11 @@ describe('popupMessages', () => {
 
   it('shows new chat messages including own messages until they fade, respecting limit', () => {
     const messages = [
-      msg(1, 'Peri', 900),
-      msg(2, 'Peri', 2000),
+      msg(1, 'Haru', 900),
+      msg(2, 'Haru', 2000),
       msg(3, 'Me', 2100),
       msg(4, 'System', 2200, true),
-      msg(5, 'Peri', 2300),
+      msg(5, 'Haru', 2300),
       msg(6, 'Sam', 2400),
       msg(7, 'Me', 2500),
     ];

@@ -10,8 +10,8 @@ const noop = () => {};
 
 const baseUser: UserAccount = {
   id: 'u1',
-  username: 'nelly',
-  displayName: 'Nelly',
+  username: 'mika',
+  displayName: 'Mika',
   role: 'admin',
   avatarUrl: '',
   accent: 'white',
@@ -38,8 +38,8 @@ const baseUser: UserAccount = {
 };
 
 const renamedMessages: SyncMessage[] = [
-  { id: 1, sender: 'Nelly_2', text: 'my message', at: 1700000000000, chatColor: '#38bdf8' },
-  { id: 2, sender: 'Nelly', text: 'other user', at: 1700000001000, chatColor: '#34d399' },
+  { id: 1, sender: 'Mika_2', text: 'my message', at: 1700000000000, chatColor: '#38bdf8' },
+  { id: 2, sender: 'Mika', text: 'other user', at: 1700000001000, chatColor: '#34d399' },
 ];
 
 describe('Syncplay components assignedUsername and autofill hygiene', () => {
@@ -47,13 +47,13 @@ describe('Syncplay components assignedUsername and autofill hygiene', () => {
     const renamedHtml = renderToStaticMarkup(
       <SyncplayPeople
         currentUser={baseUser}
-        assignedUsername="Nelly_2"
+        assignedUsername="Mika_2"
         isReady={true}
         others={[]}
         currentFileName="Movie"
       />
     );
-    expect(renamedHtml).toContain('Nelly_2');
+    expect(renamedHtml).toContain('Mika_2');
 
     const fallbackHtml = renderToStaticMarkup(
       <SyncplayPeople
@@ -63,7 +63,7 @@ describe('Syncplay components assignedUsername and autofill hygiene', () => {
         currentFileName="Movie"
       />
     );
-    expect(fallbackHtml).toContain('Nelly');
+    expect(fallbackHtml).toContain('Mika');
   });
 
   it('SyncplayChat hydrates live color using assignedUsername and disables password manager autofill', () => {
@@ -71,12 +71,12 @@ describe('Syncplay components assignedUsername and autofill hygiene', () => {
       <SyncplayChat
         messages={renamedMessages}
         currentUser={baseUser}
-        assignedUsername="Nelly_2"
+        assignedUsername="Mika_2"
         onSendMessage={noop}
       />
     );
-    expect(html).toContain('style="color:#f472b6">Nelly_2');
-    expect(html).toContain('style="color:#34d399">Nelly');
+    expect(html).toContain('style="color:#f472b6">Mika_2');
+    expect(html).toContain('style="color:#34d399">Mika');
     expect(html).toContain('data-lpignore="true"');
     expect(html).toContain('data-1p-ignore="true"');
   });
@@ -86,18 +86,18 @@ describe('Syncplay components assignedUsername and autofill hygiene', () => {
       <ChatPopups
         messages={renamedMessages}
         currentUser={baseUser}
-        assignedUsername="Nelly_2"
+        assignedUsername="Mika_2"
       />
     );
-    expect(html).toContain('style="color:#f472b6">Nelly_2');
-    expect(html).toContain('style="color:#34d399">Nelly');
+    expect(html).toContain('style="color:#f472b6">Mika_2');
+    expect(html).toContain('style="color:#34d399">Mika');
   });
 
   it('RoomJoinForm disables autofill on all inputs and uses new-password on room password', () => {
     const html = renderToStaticMarkup(
       <RoomJoinForm
         defaultServer="syncplay.pl:8999"
-        defaultRoomName="Nelly's room"
+        defaultRoomName="Mika's room"
         onSubmit={noop}
       />
     );

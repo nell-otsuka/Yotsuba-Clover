@@ -96,7 +96,7 @@ describe('Syncplay bridge hardening', () => {
     const sessions = new SessionStore(dir);
     const created = sessions.create({
       userId: 'u1',
-      username: 'Nelly',
+      username: 'Mika',
       isAdmin: true,
       jellyfinToken: 'tok',
     });

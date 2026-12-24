@@ -16,6 +16,7 @@ ui-check-out/
 .env.local
 .env.*.local
 CLAUDE.local.md
+.private-words
 server/data/
 
 # Editor & OS

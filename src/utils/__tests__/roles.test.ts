@@ -14,7 +14,7 @@ describe('sortUsersByRoleAndName', () => {
     const users: TestUser[] = [
       { id: '1', username: 'alice', displayName: 'Alice', role: 'member' },
       { id: '2', username: 'mod', displayName: 'Mod', role: 'moderator' },
-      { id: '3', username: 'Nelly', displayName: 'Nelly', role: 'admin' },
+      { id: '3', username: 'Mika', displayName: 'Mika', role: 'admin' },
     ];
     expect(sortUsersByRoleAndName(users).map((u) => u.id)).toEqual(['3', '2', '1']);
   });
@@ -58,8 +58,8 @@ describe('sortUsersByRoleAndName', () => {
 
 describe('formatUsername', () => {
   it('shows usernames in lowercase while leaving display names untouched', () => {
-    expect(formatUsername('Nelly')).toBe('nelly');
-    expect(formatUsername('PerIHelie')).toBe('perihelie');
+    expect(formatUsername('Mika')).toBe('mika');
+    expect(formatUsername('HaRu')).toBe('haru');
     expect(formatUsername('admin')).toBe('admin');
   });
 });

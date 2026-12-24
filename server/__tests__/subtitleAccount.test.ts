@@ -110,9 +110,9 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('checks the login, then saves it in Bazarr and keeps the other sites', async () => {
     await start('app-key');
-    const res = await send('PUT', { username: 'nelly', password: 'right' });
+    const res = await send('PUT', { username: 'mika', password: 'right' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ username: 'nelly', status: 'on', checksLogin: true });
+    expect(await res.json()).toEqual({ username: 'mika', status: 'on', checksLogin: true });
     expect(fakes.logins[0].apiKey).toBe('app-key');
     expect(fakes.state.providers).toEqual(['gestdown', 'animetosho', 'opensubtitlescom']);
     expect(fakes.bazarrForms[0].get('settings-opensubtitlescom-password')).toBe('right');
@@ -120,7 +120,7 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('refuses a wrong password and changes nothing in Bazarr', async () => {
     await start('app-key');
-    const res = await send('PUT', { username: 'nelly', password: 'nope' });
+    const res = await send('PUT', { username: 'mika', password: 'nope' });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Wrong username or password' });
     expect(fakes.bazarrForms).toHaveLength(0);
@@ -128,7 +128,7 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('never sends the password back to the page', async () => {
     await start('app-key');
-    await send('PUT', { username: 'nelly', password: 'right' });
+    await send('PUT', { username: 'mika', password: 'right' });
     const text = await (await fetch(base)).text();
     expect(text).not.toContain('right');
     expect(text).not.toContain('never-sent');
@@ -136,8 +136,8 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('saves without a check when the server has no app key, and shows a failed sign-in', async () => {
     await start('');
-    const res = await send('PUT', { username: 'nelly', password: 'nope' });
-    expect(await res.json()).toEqual({ username: 'nelly', status: 'on', checksLogin: false });
+    const res = await send('PUT', { username: 'mika', password: 'nope' });
+    expect(await res.json()).toEqual({ username: 'mika', status: 'on', checksLogin: false });
     expect(fakes.logins).toHaveLength(0);
     fakes.state.throttled = [{ name: 'opensubtitlescom', status: 'AuthenticationError' }];
     expect(await (await fetch(base)).json()).toMatchObject({ status: 'wrong' });
@@ -145,7 +145,7 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('removes the account and turns the site off', async () => {
     await start('app-key');
-    await send('PUT', { username: 'nelly', password: 'right' });
+    await send('PUT', { username: 'mika', password: 'right' });
     const res = await send('DELETE');
     expect(await res.json()).toMatchObject({ username: null, status: 'off' });
     expect(fakes.state.providers).toEqual(['gestdown', 'animetosho']);
@@ -154,6 +154,6 @@ describe('OpenSubtitles.com account in Settings', () => {
 
   it('asks for both fields', async () => {
     await start('app-key');
-    expect((await send('PUT', { username: 'nelly' })).status).toBe(400);
+    expect((await send('PUT', { username: 'mika' })).status).toBe(400);
   });
 });
