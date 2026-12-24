@@ -31,6 +31,7 @@ import { LibraryImporter } from './services/downloads/libraryImporter.js';
 import { ProwlarrClient } from './services/downloads/prowlarrClient.js';
 import { ReleaseSearch } from './services/downloads/releaseSearch.js';
 import { SubtitleFollower } from './services/downloads/subtitleFollower.js';
+import { SubtitleGuard } from './services/subtitles/subtitleGuard.js';
 import { TorrentInspector } from './services/downloads/torrentInspector.js';
 import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
@@ -47,6 +48,7 @@ import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
 import { ServerSettingsStore } from './store/serverSettingsStore.js';
 import { SessionStore } from './store/sessionStore.js';
+import { SubtitleFitStore } from './store/subtitleFitStore.js';
 import { SubtitleVisibilityStore } from './store/subtitleVisibilityStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
 
@@ -116,7 +118,7 @@ export function createApp(config: ServerConfig) {
     importer: new LibraryImporter(titles, qbit),
     remover,
     qbit,
-    subtitles: new SubtitleFollower(bazarr),
+    subtitles: new SubtitleFollower(bazarr, () => void subtitleGuard.sweep()),
     storagePath: config.storagePath,
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
@@ -143,6 +145,13 @@ export function createApp(config: ServerConfig) {
   const addedDates = new AddedDateStore(config.dataDir);
   const serverSettings = new ServerSettingsStore(config.dataDir);
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
+  const subtitleFits = new SubtitleFitStore(config.dataDir);
+  const subtitleGuard = new SubtitleGuard({
+    bazarr,
+    jellyfin,
+    keyLoader,
+    fits: subtitleFits,
+  });
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
   });
@@ -184,11 +193,26 @@ export function createApp(config: ServerConfig) {
   );
   app.use(
     '/api/playback',
-    createPlaybackRoutes({ jellyfin, sessions, subtitleVisibility, keyLoader, requireAuth })
+    createPlaybackRoutes({
+      jellyfin,
+      sessions,
+      subtitleVisibility,
+      subtitleFits,
+      keyLoader,
+      requireAuth,
+    })
   );
   app.use(
     '/api/subtitles',
-    createSubtitlesRoutes({ bazarr, titles, jellyfin, subtitleVisibility, requireAdmin })
+    createSubtitlesRoutes({
+      bazarr,
+      titles,
+      jellyfin,
+      subtitleVisibility,
+      subtitleFits,
+      subtitleGuard,
+      requireAdmin,
+    })
   );
   app.use(
     '/api/discover',
@@ -256,7 +280,7 @@ export function createApp(config: ServerConfig) {
 
   app.use(handleRequestError);
 
-  return { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader };
+  return { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader, subtitleGuard };
 }
 
 const isMain = Boolean(
@@ -265,14 +289,23 @@ const isMain = Boolean(
 
 if (isMain) {
   const config = loadConfig();
-  const { app, sessions, profiles, partyBoard, importWatcher, downloads, keyLoader } =
-    createApp(config);
+  const {
+    app,
+    sessions,
+    profiles,
+    partyBoard,
+    importWatcher,
+    downloads,
+    keyLoader,
+    subtitleGuard,
+  } = createApp(config);
   const server = http.createServer(app);
   attachSyncplayBridge(server, sessions, partyBoard, profiles, {
     configuredServer: config.syncplayServer,
   });
   void keyLoader.ensureKeys();
   importWatcher.start();
+  subtitleGuard.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
     console.log(`[yotsuba-server] listening on http://${config.host}:${config.port}`);
@@ -286,6 +319,7 @@ if (isMain) {
       if (shuttingDown) return;
       shuttingDown = true;
       importWatcher.stop();
+      subtitleGuard.stop();
       const forceTimer = setTimeout(() => process.exit(1), 10_000);
       forceTimer.unref();
       server.close(() => {

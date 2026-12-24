@@ -21,8 +21,6 @@ export function PlaybackSection({
   return (
     <>
       <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-        <h2 className="font-display text-base font-bold text-white">Playback &amp; Subtitles</h2>
-
         <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
           <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="text-xs text-zinc-200">Subtitles by Default</span>
@@ -51,6 +49,16 @@ export function PlaybackSection({
                 onUpdateUser(currentUser.id, { subtitleHonorifics })
               }
               ariaLabel="Honorifics"
+            />
+          </div>
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
+            <span className="text-xs text-zinc-200">Sound Descriptions</span>
+            <ToggleSwitch
+              checked={currentUser.subtitleSoundDescriptions}
+              onChange={(subtitleSoundDescriptions) =>
+                onUpdateUser(currentUser.id, { subtitleSoundDescriptions })
+              }
+              ariaLabel="Sound Descriptions"
             />
           </div>
           {(

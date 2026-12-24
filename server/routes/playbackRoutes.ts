@@ -12,9 +12,12 @@ import {
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
+import { addForeignLines } from '../services/subtitles/cues.js';
+import { formatLangName, formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
 import { applyVideoQuality, videoQualities } from '../services/videoQuality.js';
 import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import {
   subtitleTrackKey,
   SubtitleVisibilityStore,
@@ -24,6 +27,7 @@ interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
   sessions: SessionStore;
   subtitleVisibility?: SubtitleVisibilityStore;
+  subtitleFits?: SubtitleFitStore;
   keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
 }
@@ -137,38 +141,6 @@ const BITMAP_SUB_CODECS = new Set([
   'dvbsub',
 ]);
 
-const LANG_NAMES: Record<string, string> = {
-  en: 'English',
-  eng: 'English',
-  ja: 'Japanese',
-  jpn: 'Japanese',
-  fr: 'French',
-  fre: 'French',
-  fra: 'French',
-  de: 'German',
-  ger: 'German',
-  deu: 'German',
-  es: 'Spanish',
-  spa: 'Spanish',
-  it: 'Italian',
-  ita: 'Italian',
-  pt: 'Portuguese',
-  por: 'Portuguese',
-  ko: 'Korean',
-  kor: 'Korean',
-  zh: 'Chinese',
-  zho: 'Chinese',
-  chi: 'Chinese',
-  ru: 'Russian',
-  rus: 'Russian',
-};
-
-function formatLangName(code?: string): string {
-  if (!code) return 'Unknown';
-  const c = code.toLowerCase();
-  return LANG_NAMES[c] || code.toUpperCase();
-}
-
 function formatAudioLabel(s: {
   Language?: string;
   Codec?: string;
@@ -191,33 +163,6 @@ function formatAudioLabel(s: {
   return extra ? `${lang} · ${extra}` : lang;
 }
 
-function formatSubtitleLabel(s: {
-  Language?: string;
-  Title?: string;
-  DisplayTitle?: string;
-  IsForced?: boolean;
-}): { label: string; isSignsOrForced: boolean } {
-  const lang = formatLangName(s.Language);
-  const rawTitle = (s.Title || s.DisplayTitle || '')
-    .replace(/\s*-\s*(Default|Forced|ASS|SSA|SUBRIP|SRT|VTT|PGSSUB|English|Japanese|French|German|Spanish)/gi, '')
-    .trim();
-  const isSignsOrForced =
-    Boolean(s.IsForced) || /signs|songs|forced|lyrics/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`);
-
-  if (!rawTitle || rawTitle.toLowerCase() === lang.toLowerCase() || /^english\s*subs?$/i.test(rawTitle)) {
-    return {
-      label: isSignsOrForced ? `${lang} · Signs & Songs` : lang,
-      isSignsOrForced,
-    };
-  }
-  const cleanTitle = rawTitle.replace(/^english\s*subs?\s*/i, '').trim();
-  const prefix = isSignsOrForced && !/signs|songs/i.test(cleanTitle) ? `${lang} · Signs - ` : `${lang} · `;
-  return {
-    label: cleanTitle ? `${prefix}${cleanTitle}` : lang,
-    isSignsOrForced,
-  };
-}
-
 /** Picks the first playable episode for a Series ID, preferring Season > 0 over Season 0 specials. */
 export function pickFirstPlayableEpisode(eps: JellyfinItemDto[]): JellyfinItemDto | undefined {
   return (
@@ -232,6 +177,7 @@ export function createPlaybackRoutes({
   jellyfin,
   sessions,
   subtitleVisibility,
+  subtitleFits,
   keyLoader,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
@@ -280,24 +226,40 @@ export function createPlaybackRoutes({
 
       const rawSubTracks = streams
         .filter((s) => s.Type === 'Subtitle')
+        .filter((s) => subtitleFits?.get(resolvedId, subtitleTrackKey(s))?.status !== 'wrong')
         .filter((s) => !BITMAP_SUB_CODECS.has((s.Codec || '').toLowerCase()))
         .filter((s) => !/commentary|trivia/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`))
         .map((s) => {
-          const { label, isSignsOrForced } = formatSubtitleLabel(s);
           const trackKey = subtitleTrackKey(s);
+          const fit = subtitleFits?.get(resolvedId, trackKey);
+          const { label, isSignsOrForced } = formatSubtitleLabel(s, fit);
+          const language = s.Language || fit?.language || 'und';
           return {
             index: s.Index,
             trackKey,
-            language: s.Language || 'und',
+            language,
             codec: (s.Codec || 'srt').toLowerCase(),
             label,
             isDefault: Boolean(s.IsDefault),
             isExternal: Boolean(s.IsExternal),
             hidden: subtitleVisibility ? subtitleVisibility.isHidden(resolvedId, trackKey) : false,
             isSignsOrForced,
+            isSdh: Boolean(s.IsHearingImpaired) || /\bsdh\b/i.test(label),
             vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt?k=${encodeURIComponent(trackKey)}`,
           };
         });
+
+      // A full subtitle often leaves out what is said in a foreign or made-up language
+      const foreignLines = rawSubTracks.find(
+        (t) => subtitleFits?.get(resolvedId, t.trackKey)?.status === 'partial'
+      );
+      if (foreignLines) {
+        for (const t of rawSubTracks) {
+          if (!t.isSignsOrForced && t.language.slice(0, 2) === foreignLines.language.slice(0, 2)) {
+            t.vttUrl += `&foreign=${foreignLines.index}`;
+          }
+        }
+      }
 
       const subtitleTracks = rawSubTracks.sort(
         (a, b) => subtitleTrackRank(a) - subtitleTrackRank(b)
@@ -575,7 +537,15 @@ export function createPlaybackRoutes({
           safeExt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8'
         );
         res.setHeader('Cache-Control', 'no-store');
-        res.send(await upstream.text());
+        let text = await upstream.text();
+        const foreign = Number(req.query.foreign);
+        if (safeExt === 'vtt' && req.query.foreign && Number.isInteger(foreign) && foreign >= 0) {
+          text = await jellyfin
+            .getSubtitleText(session.jellyfinToken, String(itemId), String(mediaSourceId), foreign, 'vtt')
+            .then((lines) => addForeignLines(text, lines))
+            .catch(() => text);
+        }
+        res.send(text);
       } catch {
         if (!res.headersSent) res.status(502).end();
       } finally {

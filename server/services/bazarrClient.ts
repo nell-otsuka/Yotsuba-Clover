@@ -1,10 +1,14 @@
 import { arrRequest, ArrSource, fetchFrom } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import { Timing } from './subtitles/subtitleFit.js';
+import { mapLimit } from '../utils/mapLimit.js';
 
 interface BazarrVideo {
   sonarrEpisodeId?: number;
   season?: number;
   episode?: number;
+  radarrId?: number;
+  sonarrSeriesId?: number;
   /** Embedded subtitles have no path. */
   subtitles?: {
     code2?: string;
@@ -12,7 +16,22 @@ interface BazarrVideo {
     forced?: boolean;
     hi?: boolean;
     path?: string | null;
+    file_size?: number;
   }[];
+}
+
+/** A subtitle file beside a video. */
+export interface SubtitleFile {
+  source: ArrSource;
+  /** Id of the series or movie. */
+  arrId: number;
+  /** Id of the episode or movie. */
+  videoId: number;
+  code2: string;
+  hi: boolean;
+  forced: boolean;
+  path: string;
+  size: number;
 }
 
 export interface BazarrProviderStatus {
@@ -178,6 +197,148 @@ export class BazarrClient {
     return (
       afterDownload.provider !== download.provider || afterDownload.subs_id !== download.subs_id
     );
+  }
+
+  /** Every subtitle file beside a movie or episode. */
+  async listSubtitleFiles(): Promise<SubtitleFile[]> {
+    const { data: series = [] } = await this.request<{ data?: { sonarrSeriesId: number }[] }>(
+      'series?start=0&length=-1'
+    );
+    const movies = await this.request<{ data?: BazarrVideo[] }>('movies?start=0&length=-1');
+    const episodes: BazarrVideo[] = [];
+    await mapLimit(series, 4, async (s) => {
+      const { data = [] } = await this.request<{ data?: BazarrVideo[] }>(
+        `episodes?seriesid%5B%5D=${s.sonarrSeriesId}`
+      );
+      episodes.push(...data);
+    });
+    const read = (source: ArrSource, videos: BazarrVideo[]) =>
+      videos.flatMap((v) => {
+        const arrId = source === 'radarr' ? v.radarrId : v.sonarrSeriesId;
+        const videoId = source === 'radarr' ? v.radarrId : v.sonarrEpisodeId;
+        if (!arrId || !videoId) return [];
+        return (v.subtitles || []).flatMap((s) =>
+          s.path
+            ? [
+                {
+                  source,
+                  arrId,
+                  videoId,
+                  code2: (s.code2 || '').toLowerCase(),
+                  hi: Boolean(s.hi),
+                  forced: Boolean(s.forced),
+                  path: s.path,
+                  size: s.file_size || 0,
+                },
+              ]
+            : []
+        );
+      });
+    return [...read('radarr', movies.data || []), ...read('sonarr', episodes)];
+  }
+
+  /** Changes the speed and start of a subtitle file. Only SRT files can be changed. */
+  async retimeSubtitle(file: SubtitleFile, timing: Timing): Promise<void> {
+    const changes: string[] = [];
+    if (timing.fromFps !== timing.toFps) {
+      changes.push(`change_FPS(from=${timing.fromFps},to=${timing.toFps})`);
+    }
+    const shiftMs = Math.round(timing.shiftSec * 1000);
+    if (shiftMs !== 0) changes.push(`shift_offset(ms=${shiftMs})`);
+    for (const action of changes) {
+      const params = new URLSearchParams({
+        action,
+        language: file.code2,
+        path: file.path,
+        type: file.source === 'radarr' ? 'movie' : 'episode',
+        id: String(file.videoId),
+        hi: file.hi ? 'True' : 'False',
+        forced: file.forced ? 'True' : 'False',
+      });
+      await this.request(`subtitles?${params}`, 'PATCH', 60_000);
+    }
+  }
+
+  private async history(file: Pick<SubtitleFile, 'source' | 'videoId'>): Promise<BazarrHistoryEvent[]> {
+    const { data } = await this.request<{ data?: BazarrHistoryEvent[] }>(
+      file.source === 'sonarr'
+        ? `episodes/history?episodeid=${file.videoId}`
+        : `movies/history?radarrid=${file.videoId}`
+    );
+    return data || [];
+  }
+
+  /** The file of the newest download for a movie or episode. */
+  async findNewestDownload(
+    source: ArrSource,
+    arrId: number,
+    episode?: EpisodeNumber
+  ): Promise<SubtitleFile | undefined> {
+    const video = await this.findVideo(source, arrId, episode);
+    const videoId = source === 'radarr' ? arrId : video?.sonarrEpisodeId;
+    if (!videoId) return undefined;
+    const newest = (await this.history({ source, videoId })).find(
+      (e) => e.provider && e.subs_id && e.subtitles_path
+    );
+    const files = await this.listSubtitleFiles();
+    return files.find(
+      (f) => f.source === source && f.videoId === videoId && f.path === newest?.subtitles_path
+    );
+  }
+
+  /**
+   * Deletes a downloaded subtitle for good and lets Bazarr look for another one. False when the
+   * file was not downloaded by Bazarr, which then stays untouched.
+   */
+  async rejectSubtitle(file: SubtitleFile): Promise<boolean> {
+    const download = (await this.history(file)).find(
+      (e) => e.action !== 0 && e.provider && e.subs_id && e.subtitles_path === file.path
+    );
+    if (!download?.provider || !download.subs_id) return false;
+    const params = new URLSearchParams({
+      provider: download.provider,
+      subs_id: download.subs_id,
+      language: file.code2,
+      subtitles_path: file.path,
+      ...(file.source === 'sonarr'
+        ? { seriesid: String(file.arrId), episodeid: String(file.videoId) }
+        : { radarrid: String(file.arrId) }),
+    });
+    const kind = file.source === 'sonarr' ? 'episodes' : 'movies';
+    await this.request(`${kind}/blacklist?${params}`, 'POST', 180_000);
+    return true;
+  }
+
+  private subtitleFileParams(file: SubtitleFile): Record<string, string> {
+    return {
+      language: file.code2,
+      forced: String(file.forced),
+      hi: String(file.hi),
+      ...(file.source === 'sonarr'
+        ? { seriesid: String(file.arrId), episodeid: String(file.videoId) }
+        : { radarrid: String(file.arrId) }),
+    };
+  }
+
+  async deleteSubtitleFile(file: SubtitleFile): Promise<void> {
+    const params = new URLSearchParams({ ...this.subtitleFileParams(file), path: file.path });
+    const kind = file.source === 'sonarr' ? 'episodes' : 'movies';
+    await this.request(`${kind}/subtitles?${params}`, 'DELETE', 30_000);
+  }
+
+  /** Writes a subtitle back beside its video, in place of the one that is there. */
+  async restoreSubtitleFile(file: SubtitleFile, text: string): Promise<void> {
+    const { bazarr } = this.keyLoader.getKeys();
+    if (!bazarr) throw new Error('Bazarr is not connected');
+    const kind = file.source === 'sonarr' ? 'episodes' : 'movies';
+    const body = new FormData();
+    body.set('file', new Blob([text]), file.path.split('/').pop() || 'subtitle.srt');
+    const res = await fetchFrom(
+      'Bazarr',
+      `${this.baseUrl}/api/${kind}/subtitles?${new URLSearchParams(this.subtitleFileParams(file))}`,
+      { method: 'POST', headers: { 'X-Api-Key': bazarr }, body, signal: AbortSignal.timeout(60_000) }
+    );
+    if (!res.ok) throw new Error(`Bazarr refused the subtitle (${res.status})`);
   }
 
   private async findVideo(

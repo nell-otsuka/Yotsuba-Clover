@@ -42,6 +42,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - `server/routes/` - REST endpoints (`auth`, `user`, `library`, `playback`, `discover`, `downloads`, `schedule`, `system`, `anilist`, `health`)
   - `server/services/` - Upstream clients (`jellyfinClient`, `seerrClient`, `arrClient`, `qbitClient`, `anilistClient`, `systemService`, `syncplayBridge`, `chapterSegments`, `serviceKeyLoader`, `streamTickets`)
     - `server/services/downloads/` - The whole download: `releaseSearch` (Prowlarr), `releaseReader` (names), `releaseRanking` (choice), `torrentInspector` (files), `downloadManager` (steps), `libraryImporter`, `subtitleFollower`, `downloadOverview` (status)
+    - `server/services/subtitles/` - Checks subtitles against the sound: `speech` (loudness), `subtitleFit` (comparison), `subtitleGuard` (repair and replacement)
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`, `downloadStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
 - `scripts/ui-check/` - The visual check (`npm run ui-check`): stand-in server (`server.mjs`), hidden Chrome (`device.mjs`), balance check (`audit.mjs`), list of views and dialogs (`run.mjs`)
@@ -67,6 +68,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **One look per kind of element:** Cards use `CardCover` and `CARD_BUTTON_CLASS`, so buttons, zoom and hover are the same everywhere. Card buttons show on hover only, never by themselves on touch screens. Buttons, inputs, menus and close buttons reuse the classes of their neighbours. Headings, buttons, options and toasts use Title Case, and an action has one name everywhere.
   - **Line up and animate:** Everything in a row sits on the same middle line. Every hover effect is animated: `hover:scale-*` needs `transition-transform` or `scale` in the transition list.
   - **Lists get the screen:** On phones, a dialog scrolls as one page under its title. Never keep filters or cards fixed above a list that is left with a small strip.
+  - **Say it once:** Never show the same title, status or number twice near each other, such as a card title under a tab with the same name.
   - **Player buttons are icons only:** No text or letter badges on them (such as `JP`), at any screen size. The name goes in the tooltip and `aria-label`.
   - **Header:** Its background is always visible, also at the top of a page.
   - **Test screenshots:** Set the test account to the crimson accent before taking screenshots of the app.

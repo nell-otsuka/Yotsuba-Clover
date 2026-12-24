@@ -265,7 +265,7 @@ export function WatchView({
 
   const playerRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
-  const screenshot = useScreenshot(playerRef);
+  const screenshot = useScreenshot(playerRef, touch);
   const hideControlsTimerRef = useRef<number | null>(null);
   const segmentWakeTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
@@ -1298,6 +1298,7 @@ export function WatchView({
                   selectedSubtitle={selectedSubtitleObj}
                   subtitleSize={currentUser.subtitleSize}
                   keepHonorifics={currentUser.subtitleHonorifics}
+                  keepSoundDescriptions={currentUser.subtitleSoundDescriptions}
                   seekRequest={seekRequest}
                   videoElementRef={videoElementRef}
                   pipToggleRef={pipToggleRef}
@@ -1425,7 +1426,7 @@ export function WatchView({
                 autoNext={player.autoNext}
                 theaterMode={effectiveTheaterMode}
                 canToggleTheater={hasRightRail && !player.isFullscreen}
-                canPip={!inMpv && Boolean(playbackInfo) && supportsPipToggle()}
+                canPip={!touch && !inMpv && Boolean(playbackInfo) && supportsPipToggle()}
                 inPip={inPip}
                 onTogglePip={() => pipToggleRef.current?.()}
                 isFullscreen={player.isFullscreen}
@@ -1459,7 +1460,11 @@ export function WatchView({
                 subtitleSize={currentUser.subtitleSize}
                 onSelectSubtitleSize={(subtitleSize) => onUpdateProfile({ subtitleSize })}
                 keepHonorifics={currentUser.subtitleHonorifics}
+                keepSoundDescriptions={currentUser.subtitleSoundDescriptions}
                 onToggleHonorifics={(subtitleHonorifics) => onUpdateProfile({ subtitleHonorifics })}
+                onToggleSoundDescriptions={(subtitleSoundDescriptions) =>
+                  onUpdateProfile({ subtitleSoundDescriptions })
+                }
                 onSelectAudio={(id) => {
                   setSelectedAudioIdx(Number(id));
                 }}

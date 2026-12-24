@@ -19,6 +19,8 @@ export interface ManagedSubtitleTrack {
   forced: boolean;
   hi: boolean;
   path: string | null;
+  /** How the text goes with what is said in the video. Null until it was checked. */
+  fit?: 'fits' | 'fixed' | 'partial' | 'unknown' | 'wrong' | null;
 }
 
 export interface SeriesSubtitleTrack {
@@ -49,6 +51,8 @@ export interface ManualSubtitleResult {
   hi: boolean;
   forced: boolean;
   uploader: string;
+  /** It was tried before and belongs to another film or version. */
+  wrong?: boolean;
 }
 
 export interface SubtitleTargetQuery {
@@ -91,7 +95,7 @@ export const subtitlesApi = {
 
   download: (
     q: SubtitleTargetQuery,
-    candidate: Pick<ManualSubtitleResult, 'provider' | 'subtitle' | 'hi' | 'forced'>
+    candidate: Pick<ManualSubtitleResult, 'provider' | 'subtitle' | 'releaseInfo' | 'hi' | 'forced'>
   ) =>
     apiFetch<{ ok: boolean }>('/api/subtitles/download', {
       method: 'POST',
@@ -127,8 +131,11 @@ export const subtitlesApi = {
     };
     hidden: boolean;
   }) =>
-    apiFetch<{ matchedEpisodes: number; totalEpisodes: number }>('/api/subtitles/visibility/batch', {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
+    apiFetch<{ matchedEpisodes: number; totalEpisodes: number }>(
+      '/api/subtitles/visibility/batch',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
 };

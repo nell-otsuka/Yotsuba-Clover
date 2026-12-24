@@ -99,7 +99,9 @@ interface PlayerControlsProps {
   subtitleSize: SubtitleSize;
   onSelectSubtitleSize: (size: SubtitleSize) => void;
   keepHonorifics: boolean;
+  keepSoundDescriptions: boolean;
   onToggleHonorifics: (keep: boolean) => void;
+  onToggleSoundDescriptions: (keep: boolean) => void;
   onSelectAudio: (t: string) => void;
   onSelectSpeedIdx: (idx: number) => void;
   onToggleAutoPlay: () => void;
@@ -166,7 +168,9 @@ export function PlayerControls({
   subtitleSize,
   onSelectSubtitleSize,
   keepHonorifics,
+  keepSoundDescriptions,
   onToggleHonorifics,
+  onToggleSoundDescriptions,
   onSelectAudio,
   onSelectSpeedIdx,
   onToggleAutoPlay,
@@ -278,7 +282,9 @@ export function PlayerControls({
       subtitleSize={subtitleSize}
       onSelectSubtitleSize={onSelectSubtitleSize}
       keepHonorifics={keepHonorifics}
+      keepSoundDescriptions={keepSoundDescriptions}
       onToggleHonorifics={onToggleHonorifics}
+      onToggleSoundDescriptions={onToggleSoundDescriptions}
       audioTrack={audioTrack}
       onSelectAudio={onSelectAudio}
       qualities={qualities}
@@ -321,7 +327,7 @@ export function PlayerControls({
       onClick={onScreenshot}
       title="Screenshot"
       aria-label="Screenshot"
-      className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white pointer-coarse:h-11 pointer-coarse:w-11 sm:flex"
+      className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white pointer-coarse:flex pointer-coarse:h-11 pointer-coarse:w-11 sm:flex"
     >
       <Camera className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
     </button>
@@ -374,7 +380,6 @@ export function PlayerControls({
             {screenshotButton}
             {menus}
             {chatButton}
-            {pipButton}
           </>
         }
         time={time}

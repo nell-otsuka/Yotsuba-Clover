@@ -72,15 +72,6 @@ export function UsersAdminSection({
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <div>
-        <h2 className="font-display text-base font-bold text-white">Accounts</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">
-          {isAdmin
-            ? 'Manage accounts with access to this server.'
-            : 'Accounts with access to this server.'}
-        </p>
-      </div>
-
       <div className="flex flex-col gap-2.5">
         {sortedAccounts.map((acc) => {
           const isResetting = resetUserId === acc.id;
@@ -95,9 +86,11 @@ export function UsersAdminSection({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white">{acc.displayName}</span>
-                      <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
-                        {formatRoleLabel(acc.role)}
-                      </span>
+                      {!(isAdmin && acc.id !== currentUserId) && (
+                        <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
+                          {formatRoleLabel(acc.role)}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-zinc-500">@{formatUsername(acc.username)}</div>
                   </div>

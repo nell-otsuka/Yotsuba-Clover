@@ -10,7 +10,7 @@ import {
   ProgressReport,
 } from '../../api/playbackApi';
 import { MIN_RESUME_SEC } from '../../utils/skipSegments';
-import { cleanCueText, subtitleFontPx } from '../../utils/subtitles';
+import { cleanCueText, hideSoundDescriptions, subtitleFontPx } from '../../utils/subtitles';
 import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
@@ -63,6 +63,7 @@ interface VideoViewportProps {
   selectedSubtitle: PlaybackSubtitleTrack | null;
   subtitleSize: SubtitleSize;
   keepHonorifics: boolean;
+  keepSoundDescriptions: boolean;
   seekRequest: { sec: number; nonce: number; save?: boolean } | null;
   /** Gives the page the video element, to read its exact time. */
   videoElementRef?: RefObject<HTMLVideoElement | null>;
@@ -106,6 +107,7 @@ export function VideoViewport({
   selectedSubtitle,
   subtitleSize,
   keepHonorifics,
+  keepSoundDescriptions,
   seekRequest,
   onTogglePlay,
   playLock,
@@ -156,14 +158,16 @@ export function VideoViewport({
   const [disableHevcHls, setDisableHevcHls] = useState(false);
   const [cueTexts, setCueTexts] = useState<string[]>([]);
   const picture = usePictureBox(videoRef, Boolean(playbackInfo));
+  const isSdh = Boolean(selectedSubtitle?.isSdh);
   const cueLines = useMemo(() => {
     const lines: string[] = [];
     for (const raw of cueTexts) {
-      const line = cleanCueText(raw, keepHonorifics);
+      const text = cleanCueText(raw, keepHonorifics);
+      const line = keepSoundDescriptions ? text : hideSoundDescriptions(text, isSdh);
       if (line && !lines.includes(line)) lines.push(line);
     }
     return lines;
-  }, [cueTexts, keepHonorifics]);
+  }, [cueTexts, keepHonorifics, keepSoundDescriptions, isSdh]);
 
   const hevcOk = !disableHevcHls && browserSupportsHevc(playbackInfo?.videoBitDepth || 8);
 
