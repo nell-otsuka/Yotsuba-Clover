@@ -287,6 +287,7 @@ class SyncplayConnection {
     private readonly userId: string,
     private readonly board: PartyBoard,
     private readonly getChatColor?: (userId: string) => string | undefined,
+    private readonly getAvatarUrl?: (userId: string) => string | undefined,
     private readonly configuredServer?: string
   ) {
     this.pingTimer = setInterval(() => this.session?.pingBrowser(), BROWSER_PING_MS);
@@ -466,7 +467,7 @@ class SyncplayConnection {
             {
               ...member,
               identity: () => ({
-                avatarUrl: `/api/users/avatar/${encodeURIComponent(this.userId)}`,
+                avatarUrl: this.getAvatarUrl?.(this.userId),
                 chatColor: this.getChatColor?.(this.userId),
                 inApp: true,
               }),
@@ -593,6 +594,7 @@ export function attachSyncplayBridge(
 ) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
   const getChatColor = (userId: string) => profiles?.getPrefs(userId).chatColor;
+  const getAvatarUrl = (userId: string) => profiles?.getAvatarUrl(userId);
   const configuredServer = options?.configuredServer ?? process.env.SYNCPLAY_SERVER;
 
   server.on('upgrade', (req, socket, head) => {
@@ -618,6 +620,7 @@ export function attachSyncplayBridge(
         session.userId,
         board,
         getChatColor,
+        getAvatarUrl,
         configuredServer
       );
       ws.on('message', (data) => connection.handleBrowserMessage(data.toString('utf8')));
