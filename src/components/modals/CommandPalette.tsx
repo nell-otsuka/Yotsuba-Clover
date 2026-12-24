@@ -133,7 +133,7 @@ export function CommandPalette({
         </button>
       </div>
 
-      <div className="max-h-[60vh] overflow-y-auto p-2.5">
+      <div className="max-h-[60dvh] overflow-y-auto p-2.5">
         <div>
           <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
             Titles ({matches.length})

@@ -136,7 +136,7 @@ export function ProfileSection({
 
         <div className="flex flex-col gap-2.5">
           <span className="text-xs font-medium text-zinc-300">Accent Color</span>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
             {ACCENT_PRESETS.map((preset) => {
               const selected = currentUser.accent === preset.id;
               return (

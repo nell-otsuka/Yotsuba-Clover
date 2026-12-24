@@ -200,7 +200,7 @@ export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalPr
       closing={closing}
       onClose={onClose}
       ariaLabelledBy="subtitles-modal-title"
-      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88vh,780px)] sm:rounded-2xl sm:border"
+      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
       <SubtitlesManager
         key={managerKey}
@@ -589,7 +589,7 @@ function SubtitlesManager({
             role="tablist"
             aria-label="Subtitle management scope"
             onKeyDown={handleTabKeyDown}
-            className="mt-3 inline-flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1"
+            className="mt-3 grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:inline-flex sm:w-auto sm:items-center"
           >
             {scopeTabs.map((tab) => {
               const active = scope === tab.id;

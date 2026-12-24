@@ -55,13 +55,13 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   return (
     <article
       aria-label={[download.title, part].filter(Boolean).join(', ')}
-      className="glass-panel relative flex gap-4 rounded-2xl p-4 focus-within:z-10"
+      className="glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 focus-within:z-10 sm:flex-row sm:gap-4 sm:p-4"
     >
       {onOpen && (
         <button
           onClick={() => onOpen(download)}
           aria-label={`Open ${download.title}`}
-          className="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900"
+          className="hidden h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 sm:block"
         >
           <MediaImage src={download.poster} />
         </button>
@@ -69,7 +69,16 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          {onOpen && (
+            <button
+              onClick={() => onOpen(download)}
+              aria-label={`Open ${download.title}`}
+              className="h-18 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-900 sm:hidden"
+            >
+              <MediaImage src={download.poster} />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
             {onOpen && (
               <button
                 onClick={() => onOpen(download)}

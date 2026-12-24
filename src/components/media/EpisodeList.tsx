@@ -226,9 +226,9 @@ export function EpisodeList({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               {headerActions}
-              <div className="relative w-44 sm:w-52">
+              <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
@@ -346,12 +346,12 @@ export function EpisodeList({
               aria-current={isPlaying ? 'true' : undefined}
               onClick={() => onSelectEpisode(ep, epSeason)}
               className={`group flex w-full items-center border text-left transition-colors disabled:cursor-default ${
-                isCompact ? 'gap-2.5 rounded-xl p-2' : 'gap-3.5 rounded-xl p-2.5'
+                isCompact ? 'gap-2.5 rounded-xl p-2' : 'gap-2.5 rounded-xl p-2 sm:gap-3.5 sm:p-2.5'
               } ${rowTone}`}
             >
               <div
                 className={`relative shrink-0 overflow-hidden rounded-lg bg-zinc-900 ${
-                  isCompact ? 'h-12 w-20' : 'h-15 w-27'
+                  isCompact ? 'h-12 w-20' : 'h-12 w-20 sm:h-15 sm:w-27'
                 }`}
               >
                 <MediaImage
@@ -397,8 +397,8 @@ export function EpisodeList({
               <div className="min-w-0 flex-1">
                 <div className={`flex items-center ${isCompact ? 'gap-1.5' : 'gap-2'}`}>
                   <span
-                    className={`min-w-0 truncate font-medium ${
-                      isCompact ? 'text-xs' : 'text-sm'
+                    className={`min-w-0 font-medium ${
+                      isCompact ? 'truncate text-xs' : 'line-clamp-2 text-[13px] leading-snug sm:line-clamp-1 sm:truncate sm:text-sm'
                     } ${
                       isPlaying
                         ? 'text-white'
@@ -433,13 +433,13 @@ export function EpisodeList({
 
                 {metaParts.length > 0 && (
                   <div
-                    className={`flex flex-wrap items-center gap-1.5 text-zinc-500 ${
-                      isCompact ? 'mt-0.5 text-[10px]' : 'mt-1 gap-2 text-[11px]'
+                    className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-zinc-500 ${
+                      isCompact ? 'mt-0.5 text-[10px]' : 'mt-1 text-[11px]'
                     }`}
                   >
                     {metaParts.map((part, idx) => (
-                      <span key={idx} className="inline-flex items-center gap-1.5">
-                        {idx > 0 && <span aria-hidden="true">·</span>}
+                      <span key={idx} className="inline-flex items-center gap-2 whitespace-nowrap">
+                        {idx > 0 && <span aria-hidden="true" className="hidden sm:inline">·</span>}
                         {part}
                       </span>
                     ))}
@@ -448,7 +448,7 @@ export function EpisodeList({
               </div>
 
               {!isCompact && ep.downloaded && !isPlaying && (
-                <div className="bg-accent text-accent-fg flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="bg-accent text-accent-fg hidden h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-100 sm:flex">
                   <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                 </div>
               )}
