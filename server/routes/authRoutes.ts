@@ -7,6 +7,7 @@ import {
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import { SignInGuard } from '../services/signInGuard.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -24,6 +25,7 @@ export function createAuthRoutes({
   keyLoader,
 }: AuthRoutesDeps): Router {
   const router = Router();
+  const signInGuard = new SignInGuard();
 
   router.get('/me', async (req: AuthenticatedRequest, res) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
@@ -66,8 +68,20 @@ export function createAuthRoutes({
       return;
     }
 
+    const name = username.trim();
+    const attempt = signInGuard.begin(name);
+    if (!attempt.allowed) {
+      const minutes = Math.ceil(attempt.retryAfterSeconds / 60);
+      res.set('Retry-After', String(attempt.retryAfterSeconds));
+      res.status(429).json({
+        error: `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      });
+      return;
+    }
+
     try {
-      const auth = await jellyfin.authenticateByName(username.trim(), password);
+      const auth = await jellyfin.authenticateByName(name, password);
+      signInGuard.succeed(name);
       const isAdmin = Boolean(auth.User.Policy?.IsAdministrator);
       const session = sessions.create({
         userId: auth.User.Id,
@@ -91,9 +105,11 @@ export function createAuthRoutes({
           res.status(401).json({ error: 'Invalid username or password' });
           return;
         }
+        signInGuard.cancel(name);
         res.status(502).json({ error: err.message });
         return;
       }
+      signInGuard.cancel(name);
       res.status(503).json({ error: 'Media server is unreachable' });
     }
   });
