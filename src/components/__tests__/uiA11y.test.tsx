@@ -1,0 +1,97 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { SyncplayController } from '../../hooks/useSyncplay';
+import { UserAccount } from '../../types';
+import { Sidebar } from '../layout/Sidebar';
+import { TopBar } from '../layout/TopBar';
+
+const noop = () => {};
+
+const baseUser: UserAccount = {
+  id: 'u1',
+  username: 'admin',
+  displayName: 'Admin',
+  role: 'admin',
+  avatarUrl: '',
+  accent: 'white',
+  detailBackdrop: true,
+  defaultPlayer: 'web',
+  preferredSubs: 'always-en',
+  subtitleSize: 'normal',
+  subtitleHonorifics: false,
+  autoPlay: false,
+  autoSkipSegments: false,
+  autoNext: false,
+  seekThumbnails: false,
+  syncplayEnabled: false,
+  syncplayServer: '',
+  syncplayAutoReady: false,
+  chatPopupModes: { fullscreen: false, cinema: false, normal: false, maxMessages: 3 },
+  chatSound: false,
+  chatSoundVolume: 0.5,
+  lastSyncplayRoom: '',
+  anilistConnected: false,
+  anilistAutoSync: false,
+};
+
+const fakeSync = {
+  connected: false,
+  connecting: false,
+  roomName: '',
+  serverAddress: '',
+  assignedUsername: '',
+  isReady: false,
+  peers: [],
+  messages: [],
+  currentFileName: null,
+  lastSeenMessageId: 0,
+  hasUnreadMessages: false,
+  connectionError: null,
+  canReconnect: false,
+  toggleReady: noop,
+  leave: noop,
+  reconnect: noop,
+  sendMessage: noop,
+  markMessagesSeen: noop,
+} as unknown as SyncplayController;
+
+describe('Layout accessibility and layering', () => {
+  it('Sidebar provides a Main navigation landmark, aria-current, and keyboard focus expansion', () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        activeTab="movies"
+        onSelect={noop}
+        activeDownloadsCount={0}
+        allHealthy={true}
+        currentUser={baseUser}
+      />
+    );
+    expect(html).toContain('<nav aria-label="Main navigation"');
+    expect(html.match(/aria-current="page"/g)?.length).toBe(1);
+    expect(html).toContain('focus-within:w-52');
+    expect(html).toContain('group-focus-within:opacity-100');
+    expect(html).toContain('transition-[width]');
+    expect(html).not.toContain('transition-all');
+  });
+
+  it('TopBar labels the Shuffle button and sits above the Sidebar z-index', () => {
+    const html = renderToStaticMarkup(
+      <TopBar
+        activeTab="anime"
+        currentUser={baseUser}
+        onOpenSearch={noop}
+        onShuffle={noop}
+        onOpenProfileSettings={noop}
+        onSignOut={noop}
+        parties={[]}
+        sync={fakeSync}
+        inPlayer={false}
+        onJoinParty={noop}
+        onJoinExternalRoom={noop}
+      />
+    );
+    expect(html).toContain('aria-label="Surprise me"');
+    expect(html).toContain('z-[45]');
+    expect(html).not.toContain('z-[38]');
+  });
+});

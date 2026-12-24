@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, Star, X } from 'lucide-react';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
@@ -22,12 +22,16 @@ export function CommandPalette({
   onOpenItem,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const listboxId = useId();
   const { mounted, closing } = usePresence(open, 140);
 
   useEffect(() => {
     if (open) {
       setQuery('');
+      setActiveIndex(0);
     }
   }, [open]);
 
@@ -44,11 +48,43 @@ export function CommandPalette({
         (i) =>
           i.title.toLowerCase().includes(q) ||
           i.studio.toLowerCase().includes(q) ||
+          (i.studios?.some((s) => s.toLowerCase().includes(q)) ?? false) ||
           i.genres.some((g) => g.toLowerCase().includes(q)) ||
           i.year.includes(q)
       )
       .slice(0, 10);
   }, [searchableItems, query]);
+
+  const safeActiveIndex = matches.length > 0 ? Math.min(activeIndex, matches.length - 1) : -1;
+  const getOptionId = (index: number) => `${listboxId}-option-${index}`;
+
+  useEffect(() => {
+    if (!open || safeActiveIndex < 0) return;
+    optionRefs.current[safeActiveIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, safeActiveIndex]);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (matches.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((safeActiveIndex + 1) % matches.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((safeActiveIndex - 1 + matches.length) % matches.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIndex(matches.length - 1);
+    } else if (e.key === 'Enter') {
+      const selected = matches[safeActiveIndex];
+      if (!selected) return;
+      e.preventDefault();
+      onOpenItem(selected);
+      onClose();
+    }
+  };
 
   return (
     <ModalShell
@@ -66,9 +102,21 @@ export function CommandPalette({
         <input
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-label="Search titles"
+          aria-autocomplete="list"
+          aria-expanded={matches.length > 0}
+          aria-controls={matches.length > 0 ? listboxId : undefined}
+          aria-activedescendant={safeActiveIndex >= 0 ? getOptionId(safeActiveIndex) : undefined}
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={handleKeyDown}
           placeholder={
             canViewAdmin
               ? 'Search library, Discover titles, studios, or genres...'
@@ -91,8 +139,14 @@ export function CommandPalette({
             Titles ({matches.length})
           </div>
           {matches.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              {matches.map((item) => {
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-label="Matching titles"
+              className="flex flex-col gap-1"
+            >
+              {matches.map((item, index) => {
+                const isActive = index === safeActiveIndex;
                 const downloadSummary = summarizeDownloads(item.downloads);
                 const showActiveDownload = Boolean(downloadSummary && !downloadSummary.needsAttention);
                 const badgeLabel = showActiveDownload
@@ -113,11 +167,23 @@ export function CommandPalette({
                 return (
                   <button
                     key={item.id}
+                    ref={(el) => {
+                      optionRefs.current[index] = el;
+                    }}
+                    id={getOptionId(index)}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => {
                       onOpenItem(item);
                       onClose();
                     }}
-                    className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
+                    className={`flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                      isActive
+                        ? 'bg-white/[0.11] text-white ring-1 ring-white/15'
+                        : 'hover:bg-white/[0.07]'
+                    }`}
                   >
                     <MediaImage
                       src={item.poster}

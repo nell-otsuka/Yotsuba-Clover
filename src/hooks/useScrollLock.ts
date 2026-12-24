@@ -14,25 +14,23 @@ let previousOverflow = '';
 let previousPaddingRight = '';
 let previousOverscrollBehavior = '';
 
-function measureScrollbarWidth(root: ScrollLockRoot, viewportWidth?: number): number {
-  if (typeof viewportWidth !== 'number' || typeof root.clientWidth !== 'number') return 0;
-  return Math.max(0, viewportWidth - root.clientWidth);
+function measureScrollbarDelta(beforeWidth: number | null, afterWidth: number | null): number {
+  if (beforeWidth === null || afterWidth === null) return 0;
+  return Math.max(0, afterWidth - beforeWidth);
 }
 
 /** Stops the page from scrolling. Locks stack, so the page only scrolls again once all are released. */
-export function lockScroll(
-  root: ScrollLockRoot,
-  viewportWidth?: number,
-  computedPaddingRight?: number
-): () => void {
+export function lockScroll(root: ScrollLockRoot, computedPaddingRight?: number): () => void {
   if (locks === 0) {
     previousOverflow = root.style.overflow;
     previousPaddingRight = root.style.paddingRight ?? '';
     previousOverscrollBehavior = root.style.overscrollBehavior ?? '';
 
-    const scrollbarWidth = measureScrollbarWidth(root, viewportWidth);
+    const beforeWidth = typeof root.clientWidth === 'number' ? root.clientWidth : null;
     root.style.overflow = 'hidden';
     root.style.overscrollBehavior = 'contain';
+    const afterWidth = typeof root.clientWidth === 'number' ? root.clientWidth : null;
+    const scrollbarWidth = measureScrollbarDelta(beforeWidth, afterWidth);
     if (scrollbarWidth > 0) {
       const existingPadding = computedPaddingRight ?? (Number.parseFloat(previousPaddingRight) || 0);
       root.style.paddingRight = `${existingPadding + scrollbarWidth}px`;
@@ -58,6 +56,6 @@ export function useScrollLock(active: boolean) {
     if (!active) return;
     const computedPadding =
       Number.parseFloat(window.getComputedStyle(document.documentElement).paddingRight) || 0;
-    return lockScroll(document.documentElement, window.innerWidth, computedPadding);
+    return lockScroll(document.documentElement, computedPadding);
   }, [active]);
 }
