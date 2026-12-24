@@ -152,6 +152,28 @@ export interface JellyfinItemImageDto {
   ImageTag?: string;
 }
 
+export interface ImportedMediaQuery {
+  tmdbId: number;
+  mediaType: 'movie' | 'tv';
+  season: number | null;
+  episodes: number[];
+  excludeJellyfinId?: string;
+  previousMediaPath?: string;
+  previousMediaSize?: number;
+}
+
+export interface MovieAddedInfo {
+  jellyfinId: string;
+  dateCreated: string;
+}
+
+export interface MovieMediaSnapshot {
+  jellyfinId: string;
+  dateCreated?: string;
+  path?: string;
+  size?: number;
+}
+
 export class JellyfinClient {
   private playbackThresholdsCache: { value: WatchThresholds; expiresAt: number } | null = null;
 
@@ -398,7 +420,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Views`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to load Jellyfin views (${res.status})`);
+    if (!res.ok) throw new JellyfinError(`Failed to load Jellyfin views (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinViewDto[] };
     return data.Items || [];
   }
@@ -421,7 +443,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to load library items (${res.status})`);
+    if (!res.ok) throw new JellyfinError(`Failed to load library items (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -454,7 +476,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to load item (${res.status})`);
+    if (!res.ok) throw new JellyfinError(`Failed to load item (${res.status})`, res.status);
     return (await res.json()) as JellyfinItemDto;
   }
 
@@ -471,7 +493,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Shows/${encodeURIComponent(seriesId)}/Episodes?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to load episodes (${res.status})`);
+    if (!res.ok) throw new JellyfinError(`Failed to load episodes (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -645,16 +667,20 @@ export class JellyfinClient {
   /** Checks whether Jellyfin has finished indexing an imported movie or series season. */
   async hasImportedMedia(
     apiKey: string,
-    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
+    query: ImportedMediaQuery,
     signal?: AbortSignal
   ): Promise<boolean> {
     if (!apiKey || query.tmdbId <= 0) return false;
     const itemType = query.mediaType === 'movie' ? 'Movie' : 'Series';
+    const fields =
+      query.mediaType === 'movie' && query.excludeJellyfinId
+        ? 'ProviderIds,MediaSources'
+        : 'ProviderIds';
     const params = new URLSearchParams({
       Recursive: 'true',
       IncludeItemTypes: itemType,
       AnyProviderIdEquals: `tmdb.${query.tmdbId}`,
-      Fields: 'ProviderIds',
+      Fields: fields,
     });
     const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
       headers: { Authorization: this.authHeader(apiKey) },
@@ -662,10 +688,31 @@ export class JellyfinClient {
     });
     if (!res.ok) return false;
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
-    const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === query.tmdbId);
-    if (!match) return false;
-    if (query.mediaType === 'movie') return true;
+    const matches = (data.Items || []).filter((i) => Number(i.ProviderIds?.Tmdb) === query.tmdbId);
+    if (matches.length === 0) return false;
+    if (query.mediaType === 'movie') {
+      if (!query.excludeJellyfinId) return true;
+      if (matches.some((i) => i.Id !== query.excludeJellyfinId)) return true;
+      const existing = matches.find((i) => i.Id === query.excludeJellyfinId);
+      const source = existing?.MediaSources?.[0];
+      if (
+        query.previousMediaPath !== undefined &&
+        source?.Path !== undefined &&
+        source.Path !== query.previousMediaPath
+      ) {
+        return true;
+      }
+      if (
+        query.previousMediaSize !== undefined &&
+        source?.Size !== undefined &&
+        source.Size !== query.previousMediaSize
+      ) {
+        return true;
+      }
+      return false;
+    }
 
+    const match = matches[0];
     const epParams = new URLSearchParams({
       ParentId: match.Id,
       Recursive: 'true',
@@ -739,8 +786,8 @@ export class JellyfinClient {
     return [match.Id, ...episodes.map((e) => e.Id)];
   }
 
-  /** Returns the current Jellyfin DateCreated timestamp for an installed movie by TMDB ID, if present. */
-  async getMovieDateCreated(apiKey: string, tmdbId: number): Promise<string | null> {
+  /** Returns the Jellyfin item ID and DateCreated timestamp for an installed movie by TMDB ID, if present. */
+  async getMovieAddedInfo(apiKey: string, tmdbId: number): Promise<MovieAddedInfo | null> {
     if (!apiKey || tmdbId <= 0) return null;
     const params = new URLSearchParams({
       Recursive: 'true',
@@ -755,7 +802,40 @@ export class JellyfinClient {
     if (!res.ok) return null;
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === tmdbId);
-    return match?.DateCreated || null;
+    if (!match?.Id || !match.DateCreated) return null;
+    return { jellyfinId: match.Id, dateCreated: match.DateCreated };
+  }
+
+  /** Returns the Jellyfin item ID, DateCreated, and primary file path/size for an installed movie. */
+  async getMovieMediaSnapshot(apiKey: string, tmdbId: number): Promise<MovieMediaSnapshot | null> {
+    if (!apiKey || tmdbId <= 0) return null;
+    const params = new URLSearchParams({
+      Recursive: 'true',
+      IncludeItemTypes: 'Movie',
+      AnyProviderIdEquals: `tmdb.${tmdbId}`,
+      Fields: 'ProviderIds,DateCreated,MediaSources',
+    });
+    const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
+      headers: { Authorization: this.authHeader(apiKey) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    const match = (data.Items || []).find((i) => Number(i.ProviderIds?.Tmdb) === tmdbId);
+    if (!match?.Id) return null;
+    const primarySource = match.MediaSources?.[0];
+    return {
+      jellyfinId: match.Id,
+      dateCreated: match.DateCreated || undefined,
+      path: primarySource?.Path || undefined,
+      size: primarySource?.Size,
+    };
+  }
+
+  /** Returns the current Jellyfin DateCreated timestamp for an installed movie by TMDB ID, if present. */
+  async getMovieDateCreated(apiKey: string, tmdbId: number): Promise<string | null> {
+    const info = await this.getMovieAddedInfo(apiKey, tmdbId);
+    return info?.dateCreated ?? null;
   }
 
   /** Writes DateCreated back onto a Jellyfin item while preserving its existing metadata fields. */
@@ -814,7 +894,7 @@ export class JellyfinClient {
   /** Waits until Jellyfin indexes the newly imported files, or until timeout. */
   async waitForImportedMedia(
     apiKey: string,
-    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
+    query: ImportedMediaQuery,
     signal?: AbortSignal,
     opts: { timeoutMs?: number; pollMs?: number } = {}
   ): Promise<boolean> {

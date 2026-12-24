@@ -1,12 +1,17 @@
 import dns from 'node:dns';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
-import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import { RequestHandler, Response, Router } from 'express';
+import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import {
+  DEFAULT_WATCH_THRESHOLDS,
   JellyfinClient,
+  JellyfinError,
   JellyfinItemDto,
   JellyfinViewDto,
+  WatchThresholds,
 } from '../services/jellyfinClient.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -24,7 +29,7 @@ import {
   ArtworkStore,
   normalizeArtworkContentType,
 } from '../store/artworkStore.js';
-import { AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
+import { AddedDateEntry, AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
 import {
   CatalogMediaEntry,
   catalogMediaType,
@@ -32,6 +37,7 @@ import {
   isCatalogMetadataStale,
   tmdbMediaKey,
 } from '../store/catalogStore.js';
+import { SessionStore } from '../store/sessionStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
@@ -39,8 +45,10 @@ interface LibraryRoutesDeps {
   catalog: CatalogStore;
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
+  sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
+  isReplacementActive?: (mediaType: AddedDateMediaType, tmdbId: number) => boolean;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -48,6 +56,8 @@ interface LibraryRoutesDeps {
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_REDIRECTS = 3;
+const REMOTE_IMAGE_TIMEOUT_MS = 15_000;
+const CATALOG_PRUNE_GRACE_MS = 5 * 60_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
 
@@ -146,7 +156,17 @@ export function isBlockedRemoteImageIp(ip: string): boolean {
   return true;
 }
 
-async function assertSafeRemoteImageUrl(rawUrl: string): Promise<URL> {
+function isBlockedRemoteImageHost(host: string): boolean {
+  return (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata.goog'
+  );
+}
+
+function validateRemoteImageUrl(rawUrl: string): URL {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -157,37 +177,150 @@ async function assertSafeRemoteImageUrl(rawUrl: string): Promise<URL> {
     throw new UnsafeRemoteUrlError('Remote artwork URL must use HTTP or HTTPS');
   }
   const host = normalizeHostLiteral(parsed.hostname);
-  if (
-    !host ||
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host === 'metadata.google.internal' ||
-    host === 'metadata.goog'
-  ) {
+  if (isBlockedRemoteImageHost(host)) {
     throw new UnsafeRemoteUrlError('Remote artwork host is not allowed');
   }
 
   const hostWithoutZone = host.split('%')[0];
-  if (net.isIP(hostWithoutZone) !== 0) {
-    if (isBlockedRemoteImageIp(hostWithoutZone)) {
-      throw new UnsafeRemoteUrlError('Remote artwork address is not allowed');
-    }
-    return parsed;
-  }
-
-  let resolved: dns.LookupAddress[];
-  try {
-    resolved = await dns.promises.lookup(host, { all: true, verbatim: true });
-  } catch {
-    throw new Error('Could not resolve remote artwork host');
-  }
-  if (resolved.length === 0) {
-    throw new Error('Could not resolve remote artwork host');
-  }
-  if (resolved.some((entry) => isBlockedRemoteImageIp(entry.address))) {
+  if (net.isIP(hostWithoutZone) !== 0 && isBlockedRemoteImageIp(hostWithoutZone)) {
     throw new UnsafeRemoteUrlError('Remote artwork address is not allowed');
   }
   return parsed;
+}
+
+type DnsAllLookup = (
+  hostname: string,
+  options: dns.LookupAllOptions,
+  callback: (err: NodeJS.ErrnoException | null, addresses: dns.LookupAddress[]) => void
+) => void;
+
+/** Connect-time DNS lookup that resolves all records and rejects any blocked address. */
+export function createSafeImageLookup(resolve: DnsAllLookup = dns.lookup): net.LookupFunction {
+  return (hostname, options, callback) => {
+    const host = normalizeHostLiteral(hostname);
+    if (isBlockedRemoteImageHost(host)) {
+      callback(new UnsafeRemoteUrlError('Remote artwork host is not allowed'), '', 4);
+      return;
+    }
+    const lookupOpts: dns.LookupAllOptions = {
+      ...(options.family ? { family: options.family } : {}),
+      ...(options.hints ? { hints: options.hints } : {}),
+      all: true,
+      verbatim: true,
+    };
+    resolve(host, lookupOpts, (err, addresses) => {
+      if (err) {
+        callback(err, '', 4);
+        return;
+      }
+      const list = Array.isArray(addresses) ? addresses : [];
+      if (list.length === 0) {
+        callback(new Error('Could not resolve remote artwork host'), '', 4);
+        return;
+      }
+      if (list.some((entry) => isBlockedRemoteImageIp(entry.address))) {
+        callback(new UnsafeRemoteUrlError('Remote artwork address is not allowed'), '', 4);
+        return;
+      }
+      if (options.all) {
+        callback(null, list);
+        return;
+      }
+      callback(null, list[0].address, list[0].family);
+    });
+  };
+}
+
+function requestImageHop(parsed: URL, signal: AbortSignal): Promise<http.IncomingMessage> {
+  const isHttps = parsed.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const host = normalizeHostLiteral(parsed.hostname);
+  const hostWithoutZone = host.split('%')[0];
+  const port = parsed.port ? Number(parsed.port) : isHttps ? 443 : 80;
+
+  return new Promise<http.IncomingMessage>((resolve, reject) => {
+    const req = transport.request(
+      {
+        hostname: hostWithoutZone,
+        port,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'GET',
+        headers: { Host: parsed.host },
+        agent: false,
+        lookup: createSafeImageLookup(),
+        signal,
+        ...(isHttps && net.isIP(hostWithoutZone) === 0 ? { servername: hostWithoutZone } : {}),
+      },
+      (res) => resolve(res)
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function readImageResponse(
+  res: http.IncomingMessage
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const status = res.statusCode ?? 0;
+  if (status < 200 || status >= 300) {
+    res.destroy();
+    throw new Error(`Could not download image (${status})`);
+  }
+  const rawType = res.headers['content-type'];
+  const contentType = normalizeArtworkContentType(typeof rawType === 'string' ? rawType : '');
+  if (!contentType) {
+    res.destroy();
+    throw new Error('Remote artwork is not a PNG, JPEG, or WebP image');
+  }
+
+  const contentLengthHeader = res.headers['content-length'];
+  if (typeof contentLengthHeader === 'string' && contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > MAX_REMOTE_IMAGE_BYTES) {
+      res.destroy();
+      throw new Error('Remote artwork exceeds maximum allowed size');
+    }
+  }
+
+  return new Promise<{ buffer: Buffer; contentType: string }>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      res.destroy();
+      reject(err);
+    };
+
+    res.on('data', (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (buf.length === 0) return;
+      total += buf.length;
+      if (total > MAX_REMOTE_IMAGE_BYTES) {
+        fail(new Error('Remote artwork exceeds maximum allowed size'));
+        return;
+      }
+      chunks.push(buf);
+    });
+    res.on('error', (err) => fail(err instanceof Error ? err : new Error('Image stream failed')));
+    res.on('aborted', () => fail(new Error('Remote artwork download was interrupted')));
+    res.on('close', () => {
+      if (!settled && !res.complete) {
+        fail(new Error('Remote artwork download was interrupted'));
+      }
+    });
+    res.on('end', () => {
+      if (settled) return;
+      settled = true;
+      if (total === 0) {
+        reject(new Error('Remote artwork file is empty'));
+        return;
+      }
+      resolve({ buffer: Buffer.concat(chunks, total), contentType });
+    });
+  });
 }
 
 /**
@@ -205,26 +338,26 @@ export function cleanJellyfinTitle(name: string): string {
 export async function fetchImageBuffer(
   url: string
 ): Promise<{ buffer: Buffer; contentType: string }> {
+  const signal = AbortSignal.timeout(REMOTE_IMAGE_TIMEOUT_MS);
   let currentUrl = url;
-  let res: Response | null = null;
+  let res: http.IncomingMessage | null = null;
 
   for (let hop = 0; hop <= MAX_IMAGE_REDIRECTS; hop++) {
-    await assertSafeRemoteImageUrl(currentUrl);
-    const attempt = await fetch(currentUrl, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15_000),
-    });
+    const parsed = validateRemoteImageUrl(currentUrl);
+    const attempt = await requestImageHop(parsed, signal);
+    const status = attempt.statusCode ?? 0;
 
-    if (REDIRECT_STATUSES.has(attempt.status)) {
-      void attempt.body?.cancel().catch(() => {});
-      const location = attempt.headers.get('location');
+    if (REDIRECT_STATUSES.has(status)) {
+      attempt.destroy();
+      const rawLocation = attempt.headers.location;
+      const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
       if (!location) {
-        throw new Error(`Could not download image (${attempt.status})`);
+        throw new Error(`Could not download image (${status})`);
       }
       if (hop >= MAX_IMAGE_REDIRECTS) {
         throw new UnsafeRemoteUrlError('Too many redirects while downloading remote artwork');
       }
-      currentUrl = new URL(location, currentUrl).toString();
+      currentUrl = new URL(location, parsed).toString();
       continue;
     }
 
@@ -233,44 +366,7 @@ export async function fetchImageBuffer(
   }
 
   if (!res) throw new UnsafeRemoteUrlError('Too many redirects while downloading remote artwork');
-  if (!res.ok) throw new Error(`Could not download image (${res.status})`);
-  const contentType = normalizeArtworkContentType(res.headers.get('content-type') || '');
-  if (!contentType) throw new Error('Remote artwork is not a PNG, JPEG, or WebP image');
-
-  const contentLengthHeader = res.headers.get('content-length');
-  if (contentLengthHeader) {
-    const declared = Number(contentLengthHeader);
-    if (Number.isFinite(declared) && declared > MAX_REMOTE_IMAGE_BYTES) {
-      void res.body?.cancel().catch(() => {});
-      throw new Error('Remote artwork exceeds maximum allowed size');
-    }
-  }
-
-  if (!res.body) {
-    throw new Error('Remote artwork file is empty');
-  }
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value || value.byteLength === 0) continue;
-      total += value.byteLength;
-      if (total > MAX_REMOTE_IMAGE_BYTES) {
-        void reader.cancel().catch(() => {});
-        throw new Error('Remote artwork exceeds maximum allowed size');
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (total === 0) throw new Error('Remote artwork file is empty');
-  return { buffer: Buffer.concat(chunks, total), contentType };
+  return readImageResponse(res);
 }
 
 function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: string } | null {
@@ -309,7 +405,8 @@ export function mapJellyfinItem(
   item: JellyfinItemDto,
   category: CategoryTab,
   defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv',
-  resumeBySeriesId: Map<string, JellyfinItemDto>
+  resumeBySeriesId: Map<string, JellyfinItemDto>,
+  watchThresholds?: WatchThresholds
 ) {
   const format =
     category === 'anime'
@@ -330,10 +427,15 @@ export function mapJellyfinItem(
     ? Number((primarySource.Size / 1024 ** 3).toFixed(1))
     : undefined;
 
+  const resumeEpisode = item.Type === 'Series' ? resumeBySeriesId.get(item.Id) : undefined;
   const watchState =
     item.Type === 'Series'
-      ? watchStateOf(resumeBySeriesId.get(item.Id), true)
-      : watchStateOf(item);
+      ? resumeEpisode
+        ? watchStateOf(resumeEpisode, true, watchThresholds)
+        : item.UserData?.LastPlayedDate
+          ? { lastPlayedAt: item.UserData.LastPlayedDate }
+          : {}
+      : watchStateOf(item, false, watchThresholds);
 
   const primaryTag = item.ImageTags?.Primary;
   const backdropTag = item.BackdropImageTags?.[0];
@@ -415,8 +517,10 @@ export function createLibraryRoutes({
   catalog,
   artwork,
   addedDates,
+  sessions,
   seerr,
   keyLoader,
+  isReplacementActive,
   requireAuth,
   requireAdmin,
 }: LibraryRoutesDeps): Router {
@@ -424,22 +528,68 @@ export function createLibraryRoutes({
   const syncingArtwork = new Set<string>();
   const inFlightAddedDates = new Set<string>();
 
+  const loadWatchThresholds = async (): Promise<WatchThresholds> => {
+    const apiKey = keyLoader?.getKeys().jellyfin || '';
+    if (!apiKey || typeof jellyfin.getPlaybackThresholds !== 'function') {
+      return DEFAULT_WATCH_THRESHOLDS;
+    }
+    return jellyfin.getPlaybackThresholds(apiKey).catch(() => DEFAULT_WATCH_THRESHOLDS);
+  };
+
+  const sendJellyfinError = (
+    req: AuthenticatedRequest,
+    res: Response,
+    err: unknown,
+    fallback: string
+  ) => {
+    if (err instanceof JellyfinError) {
+      if (err.status === 401) {
+        if (req.session?.sessionId) {
+          try {
+            sessions?.revoke(req.session.sessionId);
+          } catch {
+            // Still send 401 even if session revocation fails to persist
+          }
+        }
+        res.clearCookie(SESSION_COOKIE, { path: '/' });
+        res.status(401).json({ error: 'Not authenticated' });
+        return;
+      }
+      if (err.status === 403 || err.status === 404) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+    }
+    const message = err instanceof Error ? err.message : fallback;
+    res.status(502).json({ error: message });
+  };
+
   const syncAddedDateToJellyfin = (
     jellyfinId: string,
     mediaType: AddedDateMediaType,
     tmdbId: number,
-    dateCreated: string
+    entry: AddedDateEntry
   ) => {
     if (!addedDates || !jellyfinId || tmdbId <= 0) return;
+    if (entry.sourceJellyfinId && jellyfinId === entry.sourceJellyfinId) return;
+    if (isReplacementActive?.(mediaType, tmdbId)) return;
     const apiKey = keyLoader?.getKeys().jellyfin || '';
     if (!apiKey) return;
     const syncKey = `${mediaType}:${tmdbId}:${jellyfinId}`;
     if (inFlightAddedDates.has(syncKey)) return;
     inFlightAddedDates.add(syncKey);
     void jellyfin
-      .setItemDateCreated(apiKey, jellyfinId, dateCreated)
+      .setItemDateCreated(apiKey, jellyfinId, entry.addedAt)
       .then((ok) => {
-        if (ok) addedDates.remove(mediaType, tmdbId);
+        if (!ok) return;
+        const current = addedDates.getEntry(mediaType, tmdbId);
+        if (
+          current &&
+          (!current.sourceJellyfinId || current.sourceJellyfinId !== jellyfinId) &&
+          !isReplacementActive?.(mediaType, tmdbId)
+        ) {
+          addedDates.remove(mediaType, tmdbId);
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -537,12 +687,13 @@ export function createLibraryRoutes({
   router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
-      const [views, resumeItems] = await Promise.all([
+      const [views, resumeItems, watchThresholds] = await Promise.all([
         jellyfin.getUserViews(session.userId, session.jellyfinToken),
         jellyfin.getResumeItems(session.userId, session.jellyfinToken),
+        loadWatchThresholds(),
       ]);
 
-      const resumeBySeries = latestEpisodeBySeries(resumeItems);
+      const resumeBySeries = latestEpisodeBySeries(resumeItems, watchThresholds);
 
       const allCatalog = catalog.list();
       const catalogByTmdb = new Map<string, CatalogMediaEntry>();
@@ -576,16 +727,17 @@ export function createLibraryRoutes({
             jfItem,
             mapped.category,
             mapped.defaultFormat,
-            resumeBySeries
+            resumeBySeries,
+            watchThresholds
           );
           if (jfItem.Type === 'Series') item.sizeGB = toGB(seriesBytes.get(jfItem.Id) || 0);
           if (addedDates && item.tmdbId > 0) {
             const mediaType: AddedDateMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
-            const preservedAddedAt = addedDates.get(mediaType, item.tmdbId);
-            if (preservedAddedAt) {
-              item.addedAt = preservedAddedAt;
+            const preservedEntry = addedDates.getEntry(mediaType, item.tmdbId);
+            if (preservedEntry) {
+              item.addedAt = preservedEntry.addedAt;
               if (item.jellyfinId) {
-                syncAddedDateToJellyfin(item.jellyfinId, mediaType, item.tmdbId, preservedAddedAt);
+                syncAddedDateToJellyfin(item.jellyfinId, mediaType, item.tmdbId, preservedEntry);
               }
             }
           }
@@ -616,12 +768,23 @@ export function createLibraryRoutes({
       }
 
       // Prune catalog entries that are now installed in Jellyfin without wiping ArtworkStore files
+      const nowMs = Date.now();
       const rawCatalog: CatalogMediaEntry[] = [];
       for (const entry of allCatalog) {
         if (
           entry.tmdbId > 0 &&
           installedTmdbKeys.has(tmdbMediaKey(catalogMediaType(entry.format), entry.tmdbId))
         ) {
+          const addedMs = Date.parse(entry.addedAt || '');
+          const keptMs = Date.parse(entry.keptAt || '');
+          const recentMs = Math.max(
+            Number.isFinite(addedMs) ? addedMs : 0,
+            Number.isFinite(keptMs) ? keptMs : 0
+          );
+          if (recentMs > 0 && nowMs - recentMs < CATALOG_PRUNE_GRACE_MS) {
+            // Omit while Jellyfin finishes its post-delete scan without deleting the catalog record
+            continue;
+          }
           catalog.remove(entry.id);
           continue;
         }
@@ -629,7 +792,6 @@ export function createLibraryRoutes({
       }
 
       // Backfill real TMDB runtime, release date, status, and studio using TTL refresh
-      const nowMs = Date.now();
       const refreshedAt = new Date(nowMs).toISOString();
       await Promise.all(
         rawCatalog
@@ -640,7 +802,7 @@ export function createLibraryRoutes({
               const detail = await seerr.getMediaDetail(mediaType, entry.tmdbId);
               if (detail) {
                 const realRuntime =
-                  detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : 0;
+                  detail.runtimeMin && detail.runtimeMin > 0 ? detail.runtimeMin : undefined;
                 catalog.updateMetadata(entry.tmdbId, mediaType, {
                   runtimeMin: realRuntime,
                   releaseDate: detail.releaseDate,
@@ -649,7 +811,7 @@ export function createLibraryRoutes({
                   studios: detail.studios,
                   metadataRefreshedAt: refreshedAt,
                 });
-                entry.runtimeMin = realRuntime;
+                if (realRuntime !== undefined) entry.runtimeMin = realRuntime;
                 entry.metadataRefreshedAt = refreshedAt;
                 if (detail.releaseDate) {
                   entry.releaseDate = detail.releaseDate;
@@ -672,8 +834,7 @@ export function createLibraryRoutes({
         items: [...installedItems, ...catalogOnly],
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not load library';
-      res.status(502).json({ error: message });
+      sendJellyfinError(req, res, err, 'Could not load library');
     }
   });
 
@@ -682,14 +843,17 @@ export function createLibraryRoutes({
     const session = req.session!;
     const jellyfinId = String(req.params.jellyfinId);
     try {
-      const jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId);
+      const [jfItem, watchThresholds] = await Promise.all([
+        jellyfin.getItem(session.userId, session.jellyfinToken, jellyfinId),
+        loadWatchThresholds(),
+      ]);
       if (jfItem.Type !== 'Series') {
         res.json({
           episodes: [],
           sizeGB: jfItem.MediaSources?.[0]?.Size
             ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1))
             : undefined,
-          ...watchStateOf(jfItem),
+          ...watchStateOf(jfItem, false, watchThresholds),
         });
         return;
       }
@@ -721,23 +885,23 @@ export function createLibraryRoutes({
             : '',
           downloaded: true,
           watched: Boolean(ep.UserData?.Played),
-          progressPct: progressPercent(ep),
+          progressPct: progressPercent(ep, watchThresholds),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
           subtitles,
         };
       });
 
-      const seasonSet = new Set(episodes.map((e) => e.season));
+      const regularEpisodes = episodes.filter((e) => e.season > 0);
+      const regularSeasonSet = new Set(regularEpisodes.map((e) => e.season));
       res.json({
         episodes,
-        seasonsCount: Math.max(1, seasonSet.size),
-        episodesCount: episodes.length,
+        seasonsCount: regularSeasonSet.size,
+        episodesCount: regularEpisodes.length,
         sizeGB: toGB(totalBytes),
-        ...seriesWatchState(eps),
+        ...seriesWatchState(eps, watchThresholds, jfItem),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load item detail';
-      res.status(502).json({ error: message });
+      sendJellyfinError(req, res, err, 'Failed to load item detail');
     }
   });
 

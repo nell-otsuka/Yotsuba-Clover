@@ -39,6 +39,9 @@ describe('DownloadManager', () => {
   const followSubtitles = vi.fn();
   const followUpcoming = vi.fn();
   const waitForLibrary = vi.fn();
+  const getMovieSnapshot = vi.fn();
+  const getReplacedItemIds = vi.fn();
+  const onItemsReplaced = vi.fn();
   const addMovie = vi.fn();
   const removeUnused = vi.fn();
   const deleteTorrentsImpl = vi.fn();
@@ -123,6 +126,9 @@ describe('DownloadManager', () => {
       getMinSeeders: async () => 3,
       refreshLibrary: async () => undefined,
       waitForLibrary,
+      getMovieSnapshot,
+      getReplacedItemIds,
+      onItemsReplaced,
     };
     return new DownloadManager(deps as unknown as ManagerDeps);
   };
@@ -151,6 +157,9 @@ describe('DownloadManager', () => {
     followSubtitles.mockReset().mockResolvedValue(true);
     followUpcoming.mockReset().mockResolvedValue(false);
     waitForLibrary.mockReset().mockResolvedValue(undefined);
+    getMovieSnapshot.mockReset().mockResolvedValue(null);
+    getReplacedItemIds.mockReset().mockResolvedValue([]);
+    onItemsReplaced.mockReset();
     addMovie.mockReset().mockResolvedValue(99);
     removeUnused.mockReset().mockResolvedValue(undefined);
     deleteTorrentsImpl.mockReset().mockResolvedValue(undefined);
@@ -197,6 +206,84 @@ describe('DownloadManager', () => {
 
     releaseScan();
     await reach('ready');
+  });
+
+  it('captures pre-import snapshot and clears replaced subtitle IDs only after import succeeds', async () => {
+    const order: string[] = [];
+    getReplacedItemIds.mockImplementation(async () => {
+      order.push('lookup');
+      return ['ep-1', 'ep-2', 'ep-3'];
+    });
+    onItemsReplaced.mockImplementation(() => {
+      order.push('clear');
+    });
+    importFiles.mockRejectedValueOnce(new Error('Sonarr offline'));
+
+    await manager.start(target, 1, 'good', { replacing: true });
+    expect(manager.isReplacing('tv', target.tmdbId)).toBe(true);
+    expect(manager.isReplacing('movie', target.tmdbId)).toBe(false);
+    await reach('waiting');
+    await finish('good');
+    await reach('failed');
+    expect(onItemsReplaced).not.toHaveBeenCalled();
+    expect(manager.isReplacing('tv', target.tmdbId)).toBe(false);
+
+    // Retry succeeds and clears the pre-import IDs right after import completes
+    order.length = 0;
+    importFiles.mockImplementationOnce(async () => {
+      order.push('import');
+      return [10, 11, 12];
+    });
+    await manager.retry(record().id);
+    await look();
+    await reach('ready');
+    expect(order).toEqual(['lookup', 'import', 'clear']);
+    expect(getReplacedItemIds).toHaveBeenLastCalledWith({
+      tmdbId: target.tmdbId,
+      mediaType: 'tv',
+      season: 1,
+      episodes: [1, 2, 3],
+    });
+    expect(onItemsReplaced).toHaveBeenCalledWith(['ep-1', 'ep-2', 'ep-3']);
+  });
+
+  it('passes pre-import movie snapshot to waitForLibrary when replacing a movie', async () => {
+    const movieTarget = { tmdbId: 555, format: 'movie', title: 'Film' };
+    info = createInfo({
+      source: 'radarr',
+      title: 'Film',
+      year: 2024,
+      names: [{ title: 'Film', season: null }],
+      episodes: [],
+    });
+    releases = [createRelease({ id: 'film', title: 'Film 2024 1080p', seasons: [], episodes: null })];
+    contents = { film: ['R/Film.2024.1080p.mkv'] };
+    parse.mockResolvedValueOnce({ parsedMovieInfo: { movieTitles: ['Film'], year: 2024 } });
+    getMovieSnapshot.mockResolvedValueOnce({
+      jellyfinId: 'jf-old-movie',
+      dateCreated: '2024-01-01T00:00:00.000Z',
+      path: '/movies/Film/old.mkv',
+      size: 1000,
+    });
+    getReplacedItemIds.mockResolvedValueOnce(['jf-old-movie']);
+
+    await manager.start(movieTarget, null, 'film', { replacing: true });
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('waiting'));
+    await finish('film');
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('ready'));
+    expect(waitForLibrary).toHaveBeenCalledWith(
+      {
+        tmdbId: 555,
+        mediaType: 'movie',
+        season: null,
+        episodes: [],
+        excludeJellyfinId: 'jf-old-movie',
+        previousMediaPath: '/movies/Film/old.mkv',
+        previousMediaSize: 1000,
+      },
+      expect.any(AbortSignal)
+    );
+    expect(onItemsReplaced).toHaveBeenCalledWith(['jf-old-movie']);
   });
 
   it('downloads exactly the release that was picked, whatever its quality', async () => {
