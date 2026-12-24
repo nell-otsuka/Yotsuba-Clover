@@ -10,6 +10,7 @@ import {
   JellyfinItemDto,
   JellyfinMediaSourceDto,
 } from '../services/jellyfinClient.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
@@ -22,6 +23,7 @@ interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
   sessions: SessionStore;
   subtitleVisibility?: SubtitleVisibilityStore;
+  keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
 }
 
@@ -229,6 +231,7 @@ export function createPlaybackRoutes({
   jellyfin,
   sessions,
   subtitleVisibility,
+  keyLoader,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
@@ -667,10 +670,18 @@ export function createPlaybackRoutes({
         res.json({ ok: true });
         return;
       }
+      let thresholdToken = session.jellyfinToken;
+      if (keyLoader) {
+        let jfKey = keyLoader.getKeys().jellyfin;
+        if (!jfKey && typeof keyLoader.ensureKeys === 'function') {
+          jfKey = (await keyLoader.ensureKeys().catch(() => undefined))?.jellyfin || '';
+        }
+        if (jfKey) thresholdToken = jfKey;
+      }
       const thresholds =
         typeof jellyfin.getPlaybackThresholds === 'function'
           ? await jellyfin
-              .getPlaybackThresholds(session.jellyfinToken)
+              .getPlaybackThresholds(thresholdToken)
               .catch(() => DEFAULT_WATCH_THRESHOLDS)
           : DEFAULT_WATCH_THRESHOLDS;
       // Jellyfin has stored a stop by the time it answers, so this reads the saved state
