@@ -285,6 +285,7 @@ export function VideoViewport({
     }
 
     return () => {
+      video.removeEventListener('loadedmetadata', applyResumeAndPlay);
       if (hls) hls.destroy();
       video.removeAttribute('src');
       video.load();
