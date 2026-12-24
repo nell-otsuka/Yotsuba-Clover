@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Yotsuba Clover",
         "width": 1440,
         "height": 900,
