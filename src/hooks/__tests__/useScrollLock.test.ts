@@ -16,17 +16,33 @@ describe('lockScroll', () => {
     expect(root.style.overscrollBehavior).toBe('');
   });
 
-  it('compensates scrollbar width with paddingRight and restores original styles on final unlock', () => {
+  it('adds no paddingRight when scrollbar-gutter is stable (clientWidth unchanged)', () => {
     const root: ScrollLockRoot = {
-      style: { overflow: 'auto', paddingRight: '4px', overscrollBehavior: 'auto' },
+      style: { overflow: 'auto', paddingRight: '', overscrollBehavior: 'auto' },
       clientWidth: 1265,
     };
-    const releaseFirst = lockScroll(root, 1280);
+    const release = lockScroll(root, 0);
+    expect(root.style.overflow).toBe('hidden');
+    expect(root.style.paddingRight).toBe('');
+    release();
+    expect(root.style.overflow).toBe('auto');
+    expect(root.style.paddingRight).toBe('');
+    expect(root.style.overscrollBehavior).toBe('auto');
+  });
+
+  it('compensates scrollbar width delta when overflow hidden widens clientWidth', () => {
+    const root: ScrollLockRoot = {
+      style: { overflow: 'auto', paddingRight: '4px', overscrollBehavior: 'auto' },
+      get clientWidth() {
+        return this.style.overflow === 'hidden' ? 1280 : 1265;
+      },
+    };
+    const releaseFirst = lockScroll(root);
     expect(root.style.overflow).toBe('hidden');
     expect(root.style.overscrollBehavior).toBe('contain');
     expect(root.style.paddingRight).toBe('19px');
 
-    const releaseSecond = lockScroll(root, 1280);
+    const releaseSecond = lockScroll(root);
     expect(root.style.paddingRight).toBe('19px');
 
     releaseFirst();
@@ -42,11 +58,26 @@ describe('lockScroll', () => {
   it('uses computedPaddingRight when inline paddingRight is empty', () => {
     const root: ScrollLockRoot = {
       style: { overflow: '' },
-      clientWidth: 1264,
+      get clientWidth() {
+        return this.style.overflow === 'hidden' ? 1280 : 1264;
+      },
     };
-    const release = lockScroll(root, 1280, 8);
+    const release = lockScroll(root, 8);
     expect(root.style.paddingRight).toBe('24px');
     release();
     expect(root.style.paddingRight).toBe('');
+  });
+
+  it('clamps negative width deltas to zero', () => {
+    const root: ScrollLockRoot = {
+      style: { overflow: '', paddingRight: '2px' },
+      get clientWidth() {
+        return this.style.overflow === 'hidden' ? 1200 : 1215;
+      },
+    };
+    const release = lockScroll(root, 8);
+    expect(root.style.paddingRight).toBe('2px');
+    release();
+    expect(root.style.paddingRight).toBe('2px');
   });
 });

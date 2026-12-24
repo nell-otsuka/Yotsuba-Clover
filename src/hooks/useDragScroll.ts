@@ -69,6 +69,7 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>): boolean {
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
+    el.addEventListener('lostpointercapture', onUp);
     el.addEventListener('click', onClick, true);
     el.addEventListener('dragstart', onDragStart);
     return () => {
@@ -77,6 +78,7 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>): boolean {
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('lostpointercapture', onUp);
       el.removeEventListener('click', onClick, true);
       el.removeEventListener('dragstart', onDragStart);
     };
