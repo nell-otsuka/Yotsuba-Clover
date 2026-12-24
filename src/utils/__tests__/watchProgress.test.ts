@@ -134,6 +134,25 @@ describe('applyWatchProgress', () => {
     expect(patch).toMatchObject({ resumeEpisode: 1, resumeMinutes: 10 });
   });
 
+  it('leaves the resume point alone when a watched episode is opened mid-series', () => {
+    const [first, second] = baseSeries.episodes!;
+    const midSeries = {
+      ...baseSeries,
+      resumeEpisode: 2,
+      episodes: [
+        { ...first, watched: true, progressPct: undefined },
+        { ...second, progressPct: 30 },
+      ],
+    };
+    const update = { positionSec: 600, durationSec: 1440, seasonNumber: 1, episodeNumber: 1 };
+    const patch = applyWatchProgress(midSeries, update);
+    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: 42 });
+    expect(patch).not.toHaveProperty('resumeEpisode');
+
+    const movedBack = applyWatchProgress({ ...midSeries, resumeEpisode: 1 }, update);
+    expect(movedBack).toHaveProperty('resumeEpisode', undefined);
+  });
+
   it('uses custom Jellyfin watch thresholds instead of hardcoded defaults', () => {
     // Custom maxResumePct of 80 finishes earlier than 90
     const earlyFinish = applyWatchProgress(

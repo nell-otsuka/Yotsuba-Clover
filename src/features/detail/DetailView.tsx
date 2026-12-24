@@ -10,7 +10,7 @@ import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { getRelatedMedia } from '../../utils/mediaFilters';
-import { groupEpisodesBySeason } from '../../utils/seasons';
+import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
@@ -56,7 +56,7 @@ export function DetailView({
 }: DetailViewProps) {
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const [chosenSeason, setChosenSeason] = useState<number | null>(null);
-  const activeSeason = chosenSeason ?? item.resumeSeason ?? seasonGroups[0]?.seasonNum ?? 1;
+  const activeSeason = chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = item.downloads?.filter(isOpen) ?? [];
 
   useEffect(() => setChosenSeason(null), [item.id]);

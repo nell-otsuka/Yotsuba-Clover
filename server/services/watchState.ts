@@ -63,7 +63,7 @@ function latestPlayedDate(items: JellyfinItemDto[], fallback?: string): string |
   return bestDate;
 }
 
-/** The in-progress item played most recently, or undefined. */
+/** The in-progress item played most recently, or undefined. Unwatched ones go before rewatches. */
 export function latestInProgress(
   items: JellyfinItemDto[],
   thresholds?: WatchThresholds
@@ -71,7 +71,16 @@ export function latestInProgress(
   let latest: JellyfinItemDto | undefined;
   for (const item of items) {
     if (!isInProgress(item, thresholds)) continue;
-    if (!latest || lastPlayedTime(item) > lastPlayedTime(latest)) latest = item;
+    const rewatch = Boolean(item.UserData?.Played);
+    const latestIsRewatch = Boolean(latest?.UserData?.Played);
+    if (
+      !latest ||
+      (rewatch === latestIsRewatch
+        ? lastPlayedTime(item) > lastPlayedTime(latest)
+        : latestIsRewatch)
+    ) {
+      latest = item;
+    }
   }
   return latest;
 }
@@ -107,6 +116,14 @@ export function watchStateOf(
   };
 }
 
+/**
+ * Looking something up in a watched episode must not move the resume point back to it. A rewatch
+ * only counts once the whole series was watched.
+ */
+export function canResumeSeriesAt(episode: JellyfinItemDto, unwatchedCount: number): boolean {
+  return !episode.UserData?.Played || unwatchedCount === 0;
+}
+
 /** A series resumes at its most recently played episode that is still in progress. */
 export function seriesWatchState(
   episodes: JellyfinItemDto[],
@@ -114,7 +131,10 @@ export function seriesWatchState(
   seriesItem?: JellyfinItemDto
 ): WatchState {
   const resumeEp = latestInProgress(episodes, thresholds);
-  if (resumeEp) return watchStateOf(resumeEp, true, thresholds);
+  const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
+  if (resumeEp && canResumeSeriesAt(resumeEp, unwatchedCount)) {
+    return watchStateOf(resumeEp, true, thresholds);
+  }
   const lastPlayedAt = latestPlayedDate(episodes, seriesItem?.UserData?.LastPlayedDate);
   return lastPlayedAt ? { lastPlayedAt } : {};
 }

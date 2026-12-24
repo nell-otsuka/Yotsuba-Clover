@@ -143,6 +143,23 @@ describe('watch state', () => {
     expect(progressPercent(rewatch)).toBe(50);
   });
 
+  it('does not move the resume point back to a watched episode mid-series', () => {
+    const peek = episode('e1', 1, {
+      Played: true,
+      PlaybackPositionTicks: 12 * MIN,
+      LastPlayedDate: '2026-12-09T10:00:00Z',
+    });
+    const started = episode('e2', 2, {
+      PlaybackPositionTicks: 6 * MIN,
+      LastPlayedDate: '2026-12-02T10:00:00Z',
+    });
+    expect(seriesWatchState([peek, started])).toMatchObject({ resumeEpisode: 2 });
+    expect(latestEpisodeBySeries([peek, started]).get('show')?.Id).toBe('e2');
+    expect(seriesWatchState([peek, episode('e2', 2, {})])).toEqual({
+      lastPlayedAt: '2026-12-09T10:00:00Z',
+    });
+  });
+
   it('resumes a series at the episode played most recently', () => {
     const episodes = [
       episode('e1', 1, { PlaybackPositionTicks: 5 * MIN, LastPlayedDate: '2026-12-01T10:00:00Z' }),

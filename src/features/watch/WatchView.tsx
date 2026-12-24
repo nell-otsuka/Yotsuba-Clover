@@ -27,6 +27,7 @@ import {
   getAdjacentDownloadedEpisodes,
   groupEpisodesBySeason,
   SeasonGroup,
+  pickDefaultSeason,
 } from '../../utils/seasons';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { screenshotFileName } from '../../utils/screenshot';
@@ -153,16 +154,6 @@ export function resolveInitialSeason(opts: {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefined {
-  return (
-    seasonGroups.find((g) => g.seasonNum > 0 && g.downloadedCount > 0)?.seasonNum ??
-    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ??
-    seasonGroups.find((g) => g.seasonNum > 0)?.seasonNum ??
-    seasonGroups[0]?.seasonNum
-  );
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
 export function resolveInitialEpisode(
   seasonGroups: SeasonGroup[],
   season: number,
@@ -171,7 +162,10 @@ export function resolveInitialEpisode(
   if (opts.initialEpisode !== undefined) return opts.initialEpisode;
   if (opts.resumeEpisode !== undefined) return opts.resumeEpisode;
   const group = seasonGroups.find((g) => g.seasonNum === season);
-  const picked = group?.episodes.find((e) => e.downloaded)?.number ?? group?.episodes[0]?.number;
+  const picked =
+    group?.episodes.find((e) => e.downloaded && !e.watched)?.number ??
+    group?.episodes.find((e) => e.downloaded)?.number ??
+    group?.episodes[0]?.number;
   if (picked !== undefined) return picked;
   return seasonGroups.length > 0 ? 1 : 0;
 }
@@ -705,6 +699,13 @@ export function WatchView({
     currentTime: player.currentTime,
     durationSec,
   });
+  // The watched mark appears the moment the episode counts as finished
+  const countsAsFinished = watchedPct >= watchThresholds.maxResumePct;
+  useEffect(() => {
+    if (!countsAsFinished) return;
+    const { item: finishedItem, ...progress } = latestProgressRef.current;
+    onWatchProgressRef.current(finishedItem, progress);
+  }, [countsAsFinished]);
   const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
   const anilistSeason = isAnimeMovie ? 1 : playingSeason;
@@ -1574,6 +1575,11 @@ export function WatchView({
             browsingSeason={browsingSeason}
             playingSeason={playingSeason}
             playingEpisode={epNum}
+            playingPct={
+              chosenInfo && player.currentTime > 0 && durationSec > 0
+                ? Math.min(100, (player.currentTime / durationSec) * 100)
+                : undefined
+            }
             onSelectBrowsingSeason={setBrowsingSeason}
             onSelectEpisode={selectEpisode}
             onOpenReleases={onOpenReleases}

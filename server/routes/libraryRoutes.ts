@@ -16,6 +16,7 @@ import {
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
+  canResumeSeriesAt,
   latestEpisodeBySeries,
   progressPercent,
   seriesWatchState,
@@ -430,7 +431,7 @@ export function mapJellyfinItem(
   const resumeEpisode = item.Type === 'Series' ? resumeBySeriesId.get(item.Id) : undefined;
   const watchState =
     item.Type === 'Series'
-      ? resumeEpisode
+      ? resumeEpisode && canResumeSeriesAt(resumeEpisode, item.UserData?.UnplayedItemCount ?? 0)
         ? watchStateOf(resumeEpisode, true, watchThresholds)
         : item.UserData?.LastPlayedDate
           ? { lastPlayedAt: item.UserData.LastPlayedDate }
