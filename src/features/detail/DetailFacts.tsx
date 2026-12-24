@@ -3,7 +3,7 @@ import { Film, Tv2 } from 'lucide-react';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
-import { SeasonGroup } from '../../utils/seasons';
+import { countSeasons, SeasonGroup } from '../../utils/seasons';
 import { formatStorageBytes, totalItemBytes } from '../../utils/storage';
 
 interface DetailFactsProps {
@@ -24,7 +24,7 @@ export function DetailFacts({ item, seasonGroups, canViewAdmin }: DetailFactsPro
 
   const studios =
     item.studios && item.studios.length > 0 ? item.studios : item.studio ? [item.studio] : [];
-  const installed = seasonGroups.filter((g) => g.downloadedCount > 0).length;
+  const seasons = countSeasons(seasonGroups);
   const FormatIcon = isMovie ? Film : Tv2;
 
   return (
@@ -34,9 +34,9 @@ export function DetailFacts({ item, seasonGroups, canViewAdmin }: DetailFactsPro
         {formatReadableType(item.format)}
       </span>
       {item.releaseStatus && <span>{item.releaseStatus}</span>}
-      {seasonGroups.length > 1 && installed < seasonGroups.length && (
+      {seasons.installed > 0 && seasons.installed < seasons.out && (
         <span>
-          {installed} of {seasonGroups.length} Seasons Installed
+          {seasons.installed} of {seasons.out} Seasons Installed
         </span>
       )}
       {(studiosOpen ? studios : studios.slice(0, 1)).map((studio, index) => (

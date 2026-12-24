@@ -43,6 +43,7 @@ describe('ContinueWatchingCard', () => {
             title: 'Special OVA',
             seasonsCount: 2,
             resumeMinutes: 10,
+            resumeRuntimeMin: 48,
             runtimeMin: 24,
             resumeEpisode: 1,
             resumeSeason: 0,
@@ -52,7 +53,7 @@ describe('ContinueWatchingCard', () => {
         onResume={noop}
       />
     );
-    expect(html).toContain('S0·E1 · 10m / 24m');
+    expect(html).toContain('S0·E1 · 10m / 48m');
     expect(html).not.toContain('S1·E1');
   });
 });

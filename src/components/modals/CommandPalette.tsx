@@ -8,13 +8,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Search, Star, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { withLibraryTitles } from '../../utils/mediaFilters';
 import { MediaImage } from '../ui/MediaImage';
+import { RatingLabel } from '../ui/RatingLabel';
 import { ModalShell } from './ModalShell';
 
 interface CommandPaletteProps {
@@ -229,10 +230,11 @@ export function CommandPalette({
                         {item.rating > 0 && (
                           <>
                             <span>·</span>
-                            <span className="inline-flex items-center gap-0.5 text-zinc-300">
-                              <Star className="h-2.5 w-2.5 fill-zinc-300" />
-                              {item.rating.toFixed(1)}
-                            </span>
+                            <RatingLabel
+                              rating={item.rating}
+                              votes={item.ratingVotes}
+                              className="text-zinc-300"
+                            />
                           </>
                         )}
                       </div>

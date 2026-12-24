@@ -66,6 +66,7 @@ describe('applyWatchProgress', () => {
       applyWatchProgress(baseMovie, { positionSec: 45 * 60 + 20, durationSec: 117 * 60 })
     ).toEqual({
       resumeMinutes: 45,
+      resumeRuntimeMin: 117,
       resumeSeason: undefined,
       resumeEpisode: undefined,
       lastPlayedAt: expect.any(String),

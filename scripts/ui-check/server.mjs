@@ -80,6 +80,8 @@ const items = T.map(([title, category, format], i) => {
     year: String(2025 - (i % 9)),
     releaseDate: iso(-200 - i * 90).slice(0, 10),
     addedAt: iso(-i),
+    ratingVotes: 739,
+    installedEpisodes: movie ? undefined : 24,
     rating: +(8.9 - (i % 8) * 0.3).toFixed(1),
     poster: `/art/${i}/p`,
     backdrop: `/art/${i}/b`,
@@ -100,6 +102,7 @@ const items = T.map(([title, category, format], i) => {
     ...(i % 5 === 0
       ? {
           resumeMinutes: movie ? 42 : 11,
+          resumeRuntimeMin: movie ? 118 : 24,
           resumeSeason: movie ? undefined : 1,
           resumeEpisode: movie ? undefined : 5,
           lastPlayedAt: iso(-i / 3),
@@ -337,6 +340,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               ...(items[i].resumeMinutes
                 ? {
                     resumeMinutes: items[i].resumeMinutes,
+                    resumeRuntimeMin: items[i].resumeRuntimeMin,
                     resumeSeason: items[i].resumeSeason,
                     resumeEpisode: items[i].resumeEpisode,
                   }

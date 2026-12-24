@@ -1,47 +1,48 @@
-import { Clock, Star } from 'lucide-react';
-import { formatDurationMinutes, formatReleaseDate } from '../../utils/format';
+import { Clock } from 'lucide-react';
+import { MediaItem } from '../../types';
+import {
+  formatDurationMinutes,
+  formatReleaseDate,
+  formatSeriesLength,
+  isMovieFormat,
+} from '../../utils/format';
 import { MetaLine } from './MetaLine';
+import { RatingLabel } from './RatingLabel';
 
 interface MediaMetaBarProps {
-  year?: string;
-  releaseDate?: string;
-  rating: number;
-  runtimeMin?: number;
-  seasonsCount?: number;
-  episodesCount?: number;
+  item: MediaItem;
   className?: string;
 }
 
-export function MediaMetaBar({
-  year,
-  releaseDate,
-  rating,
-  runtimeMin = 0,
-  seasonsCount,
-  episodesCount,
-  className = '',
-}: MediaMetaBarProps) {
-  const dateLabel = formatReleaseDate(releaseDate, year);
+/** The facts of a whole title, also about what is not installed. */
+export function MediaMetaBar({ item, className = '' }: MediaMetaBarProps) {
+  const dateLabel = formatReleaseDate(item.releaseDate, item.year);
+  const seriesLength = formatSeriesLength(item);
 
   return (
     <MetaLine className={`text-xs text-zinc-400 ${className}`}>
       {dateLabel && <span className="text-zinc-200">{dateLabel}</span>}
-      {rating > 0 && (
-        <span className="inline-flex items-center gap-1 font-semibold text-white">
-          <Star className="h-3.5 w-3.5 fill-white text-white" />
-          {rating.toFixed(1)}
-        </span>
+      {item.rating > 0 && (
+        <RatingLabel
+          rating={item.rating}
+          votes={item.ratingVotes}
+          showSource
+          className="font-semibold text-white"
+        />
       )}
-      {runtimeMin > 0 && (
+      {/* Every episode shows its own length */}
+      {isMovieFormat(item.format) && item.runtimeMin > 0 && (
         <span className="inline-flex items-center gap-1 text-zinc-300">
           <Clock className="h-3.5 w-3.5 text-zinc-500" />
-          {formatDurationMinutes(runtimeMin)}
+          {formatDurationMinutes(item.runtimeMin)}
         </span>
       )}
-      {Boolean(episodesCount) && (
+      {seriesLength && (
         <span className="text-zinc-300">
-          {seasonsCount ? `${seasonsCount} Season${seasonsCount > 1 ? 's' : ''} · ` : ''}
-          {episodesCount} Episodes
+          {seriesLength}
+          {(item.seasonsCount ?? 0) > 1 && item.episodesCount
+            ? ` · ${item.episodesCount} Episodes`
+            : ''}
         </span>
       )}
     </MetaLine>

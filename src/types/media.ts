@@ -30,6 +30,7 @@ export interface SavedWatchState {
   /** Library id of the movie or series. */
   id: string;
   resumeMinutes?: number;
+  resumeRuntimeMin?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
   lastPlayedAt?: string;
@@ -48,13 +49,18 @@ export interface MediaItem {
   releaseDate?: string;
   addedAt?: string;
   rating: number;
+  /** Set when the rating comes from TMDB. */
+  ratingVotes?: number;
   poster: string;
   backdrop: string;
   overview: string;
   genres: string[];
   runtimeMin: number;
+  /** The whole title, also what is not installed. Unknown for some titles. */
   episodesCount?: number;
   seasonsCount?: number;
+  /** Episode files in the library. */
+  installedEpisodes?: number;
   releaseStatus: string;
   studio: string;
   studios?: string[];
@@ -66,6 +72,8 @@ export interface MediaItem {
   audioLabel?: string;
   subtitleLabel?: string;
   resumeMinutes?: number;
+  /** Length of what is resumed: the movie or that one episode. */
+  resumeRuntimeMin?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
   /** When the resume point was last played (ISO time). */

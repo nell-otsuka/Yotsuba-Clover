@@ -979,14 +979,10 @@ describe('library routes grace window, metadata backfill, Season 0 counts, watch
         const seriesRes = await fetch(`${base}/s-1/detail`);
         expect(seriesRes.status).toBe(200);
         const seriesBody = (await seriesRes.json()) as {
-          seasonsCount: number;
-          episodesCount: number;
           episodes: Array<{ jellyfinEpisodeId: string; progressPct?: number }>;
           resumeEpisode?: number;
           lastPlayedAt?: string;
         };
-        expect(seriesBody.seasonsCount).toBe(1);
-        expect(seriesBody.episodesCount).toBe(2);
         expect(seriesBody.episodes).toHaveLength(3);
         expect(seriesBody.episodes.find((e) => e.jellyfinEpisodeId === 'ep1')?.progressPct).toBeUndefined();
         expect(seriesBody.resumeEpisode).toBeUndefined();

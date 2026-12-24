@@ -252,7 +252,7 @@ describe('SubtitlesModal accessibility and layout', () => {
     expect(tabs[0].props['aria-controls']).toBe('subtitles-scope-panel');
     expect(tabs[0].props.tabIndex).toBe(0);
     expect(tabs[1].props.tabIndex).toBe(-1);
-    expect(tabs[1].props.children).toBe('Season 0');
+    expect(tabs[1].props.children).toBe('Specials');
 
     const focusSpies = [vi.fn(), vi.fn(), vi.fn()];
     tabs.forEach((t, i) => {

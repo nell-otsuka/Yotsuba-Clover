@@ -12,7 +12,7 @@ import {
   isEpisodeDownloading,
   listSeasonDownloads,
 } from '../../utils/downloads';
-import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate } from '../../utils/format';
+import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate, formatSeason } from '../../utils/format';
 import { SeasonGroup } from '../../utils/seasons';
 import { getEpisodeDisplayState, localTodayIso } from './episodeDisplayState';
 
@@ -112,7 +112,7 @@ export function EpisodeList({
             value={String(group.seasonNum)}
             options={seasonGroups.map((g) => ({
               value: String(g.seasonNum),
-              label: `Season ${g.seasonNum} · ${g.downloadedCount}/${g.total}`,
+              label: `${formatSeason(g.seasonNum)} · ${g.downloadedCount}/${g.total}`,
             }))}
             onChange={(value) => onSelectSeason(Number(value))}
           />
