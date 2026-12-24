@@ -648,7 +648,7 @@ export function WatchView({
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
   // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
   const touchFrame =
-    'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
+    'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-14 pointer-coarse:portrait:sm:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
@@ -1385,7 +1385,8 @@ export function WatchView({
                     ? {
                         title: item.title,
                         subtitle: currentEpisode?.title,
-                        loading: loadingStream || videoLoading || Boolean(streamError),
+                        loading: loadingStream || videoLoading,
+                        failed: Boolean(streamError) && !loadingStream,
                         scrubbing: isScrubbing,
                         onPreviousEpisode: prevEpObj
                           ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1)

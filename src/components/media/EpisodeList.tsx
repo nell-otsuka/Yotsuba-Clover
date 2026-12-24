@@ -1,6 +1,7 @@
 import { ReactNode, useMemo, useState } from 'react';
 import { CheckCircle2, Play, Search } from 'lucide-react';
 import { MediaImage } from '../ui/MediaImage';
+import { MetaLine } from '../ui/MetaLine';
 import { EpisodeItem, MediaItem } from '../../types';
 import {
   describeStep,
@@ -432,18 +433,14 @@ export function EpisodeList({
                 </div>
 
                 {metaParts.length > 0 && (
-                  <div
-                    className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-zinc-500 ${
+                  <MetaLine
+                    tight
+                    className={`text-zinc-500 ${
                       isCompact ? 'mt-0.5 text-[10px]' : 'mt-1 text-[11px]'
                     }`}
                   >
-                    {metaParts.map((part, idx) => (
-                      <span key={idx} className="inline-flex items-center gap-2 whitespace-nowrap">
-                        {idx > 0 && <span aria-hidden="true" className="hidden sm:inline">·</span>}
-                        {part}
-                      </span>
-                    ))}
-                  </div>
+                    {metaParts}
+                  </MetaLine>
                 )}
               </div>
 

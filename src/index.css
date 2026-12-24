@@ -419,7 +419,9 @@ body:has(.window-fullscreen) .app-chrome {
   .hero-slide-out-next,
   .hero-slide-in-prev,
   .hero-slide-out-prev,
-  .player-sheet-panel {
+  .player-sheet-panel,
+  .nav-drawer-panel,
+  .view-enter {
     animation-duration: 1ms !important;
   }
 }
@@ -447,4 +449,29 @@ body:has(.window-fullscreen) .app-chrome {
   from {
     transform: var(--sheet-from);
   }
+}
+
+/* Navigation menu on phones */
+.nav-drawer-panel {
+  animation: yotsuba-drawer-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav-drawer.is-closing {
+  pointer-events: none;
+}
+.nav-drawer.is-closing .nav-drawer-panel {
+  animation: yotsuba-drawer-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes yotsuba-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes yotsuba-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.view-enter {
+  animation: yotsuba-fade-in 220ms ease-out;
 }

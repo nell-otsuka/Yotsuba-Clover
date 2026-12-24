@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
@@ -58,6 +59,7 @@ export function Sidebar({
 
   useEscapeKey(mobileOpen, () => onCloseMobile?.());
   useScrollLock(mobileOpen);
+  const drawer = usePresence(mobileOpen, 200);
 
   const handleSelect = (tab: NavTab) => {
     onSelect(tab);
@@ -197,19 +199,19 @@ export function Sidebar({
         </nav>
       </aside>
 
-      {mobileOpen && (
+      {drawer.mounted && (
         <div
-          className="fixed inset-0 z-[55] sm:hidden"
+          className={`nav-drawer fixed inset-0 z-[55] sm:hidden ${drawer.closing ? 'is-closing' : ''}`}
           role="dialog"
           aria-modal="true"
           aria-label="Navigation menu"
         >
           <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-xs"
+            className={`absolute inset-0 bg-black/70 ${drawer.closing ? 'backdrop-exit' : 'backdrop-enter'}`}
             onClick={onCloseMobile}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl">
-            <div className="flex h-16 items-center justify-between border-b border-white/[0.07] px-4">
+          <aside className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl">
+            <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-1.5">
               <button
                 type="button"
                 onClick={() => handleSelect('anime')}
@@ -224,9 +226,9 @@ export function Sidebar({
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Close navigation menu"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 

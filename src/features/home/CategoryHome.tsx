@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { SortDirection } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
   defaultCollectionSortDir,
@@ -21,6 +21,10 @@ import { CollectionQuery, DEFAULT_COLLECTION_QUERY } from '../../utils/routes';
 import { ComingSoonCard } from './ComingSoonCard';
 import { ContinueWatchingCard } from './ContinueWatchingCard';
 import { HeroCarousel } from './HeroCarousel';
+
+const HOME_ROW_SIZE = 12;
+const GRID_COLUMNS =
+  'grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6';
 
 interface CategoryHomeProps {
   category: CategoryTab;
@@ -110,12 +114,14 @@ export function CategoryHome({
     [libraryItems]
   );
 
-  const continueWatching = useMemo(() => getContinueWatching(libraryItems), [libraryItems]);
+  const continueWatching = useMemo(
+    () => getContinueWatching(libraryItems, HOME_ROW_SIZE),
+    [libraryItems]
+  );
   const upcomingSchedule = useMemo(
-    () => getComingSoon(schedule, category),
+    () => getComingSoon(schedule, category, HOME_ROW_SIZE),
     [schedule, category]
   );
-  const hasSidebar = continueWatching.length > 0 || upcomingSchedule.length > 0;
   const isCollectionEmpty = libraryItems.length === 0;
 
   const handlePrevHero = useCallback(() => {
@@ -139,7 +145,7 @@ export function CategoryHome({
   }, [category, heroSlides.length]);
 
   return (
-    <div className="flex flex-col gap-6 pb-14">
+    <div className="flex flex-col gap-7 pb-14 sm:gap-9">
       <HeroCarousel
         slides={heroSlides}
         activeIndex={heroIndex}
@@ -152,117 +158,93 @@ export function CategoryHome({
         onOpenReleases={onOpenReleases}
       />
 
-      <div
-        className={`grid grid-cols-1 gap-6 ${
-          hasSidebar ? 'lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_300px]' : ''
-        }`}
-      >
-        <div ref={gridTopRef} className="flex flex-col gap-4">
-          {!isCollectionEmpty && (
-            <MediaFilterBar<LibraryStatusFilter, LibrarySortMode>
-              tabs={[
-                { id: 'all', label: 'All', count: counts.all },
-                { id: 'ready', label: 'Installed', count: counts.ready },
-                { id: 'saved', label: 'Not Installed', count: counts.saved },
-              ]}
-              activeTab={statusFilter}
-              onSelectTab={setStatusFilter}
-              genres={genres}
-              selectedGenre={selectedGenre}
-              onSelectGenre={setSelectedGenre}
-              sortOptions={[
-                { value: 'added', label: 'Date Added' },
-                { value: 'rating', label: 'Rating' },
-                { value: 'year', label: 'Release Date' },
-                { value: 'title', label: 'Title' },
-                { value: 'size', label: 'File Size' },
-              ]}
-              sortValue={sortMode}
-              onSelectSort={setSortMode}
-              sortDir={sortDir}
-              onSelectSortDir={setSortDir}
-              sortAriaLabel="Sort library"
-            />
-          )}
+      <ContinueWatchingCard items={continueWatching} onOpen={onOpenItem} onResume={onWatchItem} />
+      <ComingSoonCard
+        events={upcomingSchedule}
+        allItems={allItems}
+        onOpenItem={onOpenItem}
+        onGoToSchedule={onGoToSchedule}
+      />
 
-          {isCollectionEmpty ? (
-            loading ? (
-              <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-20 text-zinc-400">
-                <Loader2 className="h-6 w-6 animate-spin" />
-              </div>
-            ) : (
-              <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-                <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
-                {canViewAdmin && (
-                  <div className="mt-4">
-                    <button
-                      onClick={onGoToDiscover}
-                      className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
-                    >
-                      Open Discover
-                    </button>
-                  </div>
-                )}
-              </div>
-            )
-          ) : paged.items.length > 0 ? (
-            <>
-              <div
-                className={`grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 ${
-                  hasSidebar ? '2xl:grid-cols-5' : 'lg:grid-cols-5 2xl:grid-cols-6'
-                }`}
-              >
-                {paged.items.map((item) => (
-                  <PosterCard
-                    key={item.id}
-                    item={item}
-                    onOpen={onOpenItem}
-                    onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
-                    onDownload={isAdmin ? onDownload : undefined}
-                  />
-                ))}
-              </div>
-              <Pagination
-                page={paged.page}
-                totalPages={paged.totalPages}
-                onPageChange={handlePageChange}
-              />
-            </>
+      <div ref={gridTopRef} className="flex flex-col gap-4">
+        {!isCollectionEmpty && (
+          <MediaFilterBar<LibraryStatusFilter, LibrarySortMode>
+            tabs={[
+              { id: 'all', label: 'All', count: counts.all },
+              { id: 'ready', label: 'Installed', count: counts.ready },
+              { id: 'saved', label: 'Not Installed', count: counts.saved },
+            ]}
+            activeTab={statusFilter}
+            onSelectTab={setStatusFilter}
+            genres={genres}
+            selectedGenre={selectedGenre}
+            onSelectGenre={setSelectedGenre}
+            sortOptions={[
+              { value: 'added', label: 'Date Added' },
+              { value: 'rating', label: 'Rating' },
+              { value: 'year', label: 'Release Date' },
+              { value: 'title', label: 'Title' },
+              { value: 'size', label: 'File Size' },
+            ]}
+            sortValue={sortMode}
+            onSelectSort={setSortMode}
+            sortDir={sortDir}
+            onSelectSortDir={setSortDir}
+            sortAriaLabel="Sort library"
+          />
+        )}
+
+        {isCollectionEmpty ? (
+          loading ? (
+            <PosterGridSkeleton className={GRID_COLUMNS} />
           ) : (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-              <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
-              <div className="mt-4">
-                <button
-                  onClick={() =>
-                    onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode, dir: sortDir })
-                  }
-                  className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
-                >
-                  Reset Filters
-                </button>
-              </div>
+              <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
+              {canViewAdmin && (
+                <div className="mt-4">
+                  <button
+                    onClick={onGoToDiscover}
+                    className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    Open Discover
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-
-        {hasSidebar && (
-          <aside className="flex flex-col gap-5">
-            {continueWatching.length > 0 && (
-              <ContinueWatchingCard
-                items={continueWatching}
-                onOpen={onOpenItem}
-                onResume={onWatchItem}
-              />
-            )}
-            {upcomingSchedule.length > 0 && (
-              <ComingSoonCard
-                events={upcomingSchedule}
-                allItems={allItems}
-                onOpenItem={onOpenItem}
-                onGoToSchedule={onGoToSchedule}
-              />
-            )}
-          </aside>
+          )
+        ) : paged.items.length > 0 ? (
+          <>
+            <div className={`grid ${GRID_COLUMNS}`}>
+              {paged.items.map((item) => (
+                <PosterCard
+                  key={item.id}
+                  item={item}
+                  onOpen={onOpenItem}
+                  onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+                  onDownload={isAdmin ? onDownload : undefined}
+                />
+              ))}
+            </div>
+            <Pagination
+              page={paged.page}
+              totalPages={paged.totalPages}
+              onPageChange={handlePageChange}
+            />
+          </>
+        ) : (
+          <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+            <p className="text-sm font-medium text-zinc-200">No titles match these filters</p>
+            <div className="mt-4">
+              <button
+                onClick={() =>
+                  onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode, dir: sortDir })
+                }
+                className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+              >
+                Reset Filters
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -133,24 +133,27 @@ export function PosterCard({
       </div>
 
       {/* Metadata footer */}
-      <div className="pointer-events-none relative z-10 mt-2.5 flex flex-col gap-1 px-0.5">
+      <div className="pointer-events-none @container relative z-10 mt-2.5 flex flex-col gap-1 px-0.5">
         <h3 className="truncate text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
           {item.title}
         </h3>
-        <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-            {isMovie ? <Film className="h-2.5 w-2.5" /> : <Tv2 className="h-2.5 w-2.5" />}
+        <div className="flex items-center gap-1 text-[11px] text-zinc-500 @[168px]:gap-1.5">
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-white/[0.06] px-1 py-0.5 text-[10px] @[168px]:px-1.5 font-medium text-zinc-300">
+            {isMovie ? <Film className="hidden h-2.5 w-2.5 @[168px]:block" /> : <Tv2 className="hidden h-2.5 w-2.5 @[168px]:block" />}
             {formatTag}
           </span>
-          {dateLabel && <span className="shrink-0">{dateLabel}</span>}
-          {Boolean(item.episodesCount) && (
-            <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
-              <span>·</span>
-              <span>{item.episodesCount} ep</span>
-            </span>
-          )}
+          {/* One line high, so what does not fit on a narrow card wraps out of sight */}
+          <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap leading-4">
+            {dateLabel && <span>{dateLabel}</span>}
+            {Boolean(item.episodesCount) && (
+              <span className="hidden items-center gap-1.5 sm:inline-flex">
+                <span>·</span>
+                <span>{item.episodesCount} ep</span>
+              </span>
+            )}
+          </span>
           {item.rating > 0 && (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-zinc-300">
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-zinc-300">
               <Star className="h-2.5 w-2.5 fill-zinc-300 text-zinc-300" />
               {item.rating.toFixed(1)}
             </span>

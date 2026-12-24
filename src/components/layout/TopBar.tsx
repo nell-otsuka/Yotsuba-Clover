@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, NavTab, UserAccount, WatchParty } from '../../types';
@@ -53,33 +54,46 @@ export function TopBar({
 }: TopBarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
+  // Clear at the top so the artwork runs under it, solid once the page moves beneath
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 8);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+
   return (
-    <header className="app-chrome sticky top-0 z-[45] flex h-16 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/85 px-3 backdrop-blur-xl sm:gap-4 sm:px-6">
-      <div className="flex min-w-0 shrink-0 items-center gap-2 sm:min-w-[100px] lg:min-w-[120px]">
+    <header
+      className={`app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b px-1.5 transition-colors duration-300 sm:h-16 sm:gap-4 sm:px-6 ${
+        scrolled ? 'border-white/[0.06] bg-[#08080b]/85 backdrop-blur-xl' : 'border-transparent'
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-0.5 sm:min-w-[100px] sm:shrink-0 sm:gap-2 lg:min-w-[120px]">
         {onOpenMobileNav && (
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open navigation menu"
             aria-expanded={mobileNavOpen}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white sm:hidden"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-200 transition-colors hover:bg-white/[0.09] hover:text-white sm:hidden"
           >
-            <Menu className="h-[18px] w-[18px]" />
+            <Menu className="h-[22px] w-[22px]" />
           </button>
         )}
-        <span className="truncate font-display text-base font-bold tracking-tight text-white">
+        <span className="truncate font-display text-lg font-bold sm:text-base tracking-tight text-white">
           {TAB_TITLES[activeTab]}
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-1 max-w-xl items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex max-w-xl shrink-0 items-center sm:ml-0 sm:min-w-0 sm:flex-1 sm:gap-2">
         <button
           onClick={onOpenSearch}
           aria-label="Search"
-          className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] px-2.5 text-sm text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"
+          className="flex h-10 min-w-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-sm max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent sm:flex-1 text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <Search className="h-4 w-4 shrink-0 text-zinc-500" />
+            <Search className="h-4 w-4 shrink-0 text-zinc-500 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
             <span className="hidden truncate sm:inline">
               {canViewAdmin
                 ? 'Search Anime, Movies, TV, or Discover...'
@@ -95,9 +109,9 @@ export function TopBar({
           onClick={onShuffle}
           title="Pick something random"
           aria-label="Surprise me"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent"
         >
-          <Shuffle className="h-4 w-4" />
+          <Shuffle className="h-4 w-4 max-sm:h-5 max-sm:w-5" />
         </button>
         {currentUser.syncplayEnabled && (
           <WatchPartiesMenu

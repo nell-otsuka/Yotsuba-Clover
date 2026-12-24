@@ -98,7 +98,7 @@ export function WatchPartiesMenu({
         }}
         title={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
         aria-label={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
-        className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+        className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-colors max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent ${
           sync.connected
             ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300 hover:border-emerald-400/50 hover:bg-emerald-500/20'
             : 'border-white/[0.09] bg-white/[0.04] text-zinc-300 hover:border-white/20 hover:bg-white/[0.09] hover:text-white'
@@ -107,17 +107,17 @@ export function WatchPartiesMenu({
         {sync.connecting ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
-          <Users className="h-4 w-4" />
+          <Users className="h-4 w-4 max-sm:h-5 max-sm:w-5" />
         )}
         {sync.connected ? (
           <span
-            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#08080b] ${
+            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 max-sm:right-1.5 max-sm:top-1.5 ring-[#08080b] ${
               hasUnread ? 'bg-accent animate-pulse' : 'bg-emerald-400'
             }`}
           />
         ) : (
           parties.length > 0 && (
-            <span className="bg-accent text-accent-fg absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
+            <span className="bg-accent text-accent-fg absolute -right-1 -top-1 max-sm:right-1 max-sm:top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
               {parties.length}
             </span>
           )

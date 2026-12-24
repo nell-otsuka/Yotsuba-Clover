@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { discoverApi, DiscoverSortMode, DiscoverStatusFilter } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
+import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
@@ -58,6 +59,9 @@ const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[
   { value: 'not-in-library', label: 'Not in library' },
   { value: 'in-library', label: 'In library' },
 ];
+
+const GRID_COLUMNS =
+  'grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6';
 
 export function DiscoverView({
   query,
@@ -375,9 +379,7 @@ export function DiscoverView({
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-zinc-400">
-          <Loader2 className="h-6 w-6 animate-spin" />
-        </div>
+        <PosterGridSkeleton className={GRID_COLUMNS} />
       ) : loadFailed ? (
         <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
           <p className="text-sm font-medium text-zinc-200">Could not load titles right now</p>
@@ -393,7 +395,7 @@ export function DiscoverView({
         </div>
       ) : visible.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
+          <div className={`grid ${GRID_COLUMNS}`}>
             {visible.map((item) => (
               <PosterCard
                 key={item.id}

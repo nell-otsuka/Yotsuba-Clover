@@ -115,7 +115,7 @@ export function ReleaseRow({
           <span className="hidden sm:inline">{actionLabel}</span>
         </button>
       </div>
-      <div className="mt-2 break-all border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
+      <div className="mt-2 wrap-anywhere border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
         {release.title}
       </div>
     </div>
