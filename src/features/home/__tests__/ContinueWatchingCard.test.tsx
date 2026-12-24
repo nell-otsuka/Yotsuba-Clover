@@ -26,11 +26,11 @@ describe('ContinueWatchingCard', () => {
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-label="Open Dungeon Meshi"');
     expect(html).toContain('aria-label="Resume Dungeon Meshi"');
-    // Ensure there are two distinct <button ...>...</button> elements with no nesting
+    // Open and Resume, plus the two arrows of the row, with no nesting
     const buttonOpenCount = html.match(/<button\b/g)?.length ?? 0;
     const buttonCloseCount = html.match(/<\/button>/g)?.length ?? 0;
-    expect(buttonOpenCount).toBe(2);
-    expect(buttonCloseCount).toBe(2);
+    expect(buttonOpenCount).toBe(4);
+    expect(buttonCloseCount).toBe(4);
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/s);
   });
 

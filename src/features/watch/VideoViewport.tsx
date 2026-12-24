@@ -525,9 +525,9 @@ export function VideoViewport({
           <div
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 flex items-center justify-center p-6"
+            className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
           >
-            <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 text-center shadow-2xl backdrop-blur-md">
+            <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
               <AlertCircle className="h-7 w-7 text-rose-400" />
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-semibold text-white">Unable to load video</p>

@@ -34,7 +34,7 @@ export function GeneralSettingsSection({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {ROTATION_OPTIONS.map((opt) => {
             const active = settings.bannerRotationSec === opt.value;
             return (

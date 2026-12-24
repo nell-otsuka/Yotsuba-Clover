@@ -40,7 +40,9 @@ export class ViewBoundary extends Component<ViewBoundaryProps, { failed: boolean
           </div>
         }
       >
-        {this.props.children}
+        <div key={this.props.viewKey} className="view-enter">
+          {this.props.children}
+        </div>
       </Suspense>
     );
   }

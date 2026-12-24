@@ -77,11 +77,11 @@ export function DetailActionBar({
     }
 
     return (
-      <div className="relative z-20 flex flex-wrap items-center gap-2.5">
+      <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
         {hasPlayableMedia ? (
           <button
             onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
-            className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold shadow-lg transition-colors"
+            className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold max-sm:w-full max-sm:justify-center shadow-lg transition-colors"
           >
             <Play className="h-4 w-4 fill-current" />
             {formatResumeCta(item, isMultiSeason)}
@@ -100,7 +100,7 @@ export function DetailActionBar({
         {isAdmin && (
           <button
             onClick={() => onOpenReleases(item)}
-            className="glass-pill inline-flex h-11 items-center gap-2 rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+            className="glass-pill inline-flex h-11 items-center gap-2 max-sm:flex-1 max-sm:justify-center rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
           >
             {isReplacing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
@@ -118,7 +118,7 @@ export function DetailActionBar({
 
   if (!isAdmin) {
     return (
-      <div className="inline-flex h-10 w-fit items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-medium text-zinc-400">
+      <div className="col-span-2 inline-flex h-10 w-fit items-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-medium text-zinc-400">
         Not Installed
       </div>
     );
@@ -140,11 +140,11 @@ export function DetailActionBar({
       : [];
 
   return (
-    <div className="relative z-20 flex flex-wrap items-center gap-2.5">
+    <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {!isUnreleased && (
         <button
           onClick={() => onOpenReleases(item)}
-          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors"
+          className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold max-sm:w-full max-sm:justify-center shadow-lg transition-colors"
         >
           <Download className="h-4 w-4" />
           Pick Release
@@ -159,7 +159,7 @@ export function DetailActionBar({
                   ? 'border-white/25 bg-white/15 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:bg-white/20'
                   : 'bg-accent text-accent-fg border-transparent text-sm font-semibold shadow-lg'
               }`
-            : `inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-xs font-medium backdrop-blur-md transition-colors ${
+            : `inline-flex h-11 items-center gap-2 rounded-xl border max-sm:flex-1 max-sm:justify-center px-4 text-xs font-medium backdrop-blur-md transition-colors ${
                 item.inWatchlist
                   ? 'border-white/25 bg-white/15 text-white'
                   : 'border-white/[0.09] bg-white/[0.05] text-zinc-300 hover:border-white/[0.18] hover:bg-white/10'

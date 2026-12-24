@@ -25,6 +25,8 @@ interface TouchPlayerLayoutProps {
   isPlaying: boolean;
   /** The video is loading: its spinner takes the place of Play. */
   loading: boolean;
+  /** The error card takes the place of the middle buttons. */
+  failed: boolean;
   scrubbing: boolean;
   isFullscreen: boolean;
   playLock: string | null;
@@ -56,6 +58,7 @@ export function TouchPlayerLayout({
   subtitle,
   isPlaying,
   loading,
+  failed,
   scrubbing,
   isFullscreen,
   playLock,
@@ -177,7 +180,7 @@ export function TouchPlayerLayout({
         </div>
       </div>
 
-      {!scrubbing && !skipped && (
+      {!scrubbing && !skipped && !failed && (
         <div
           className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 transition-opacity duration-200 landscape:gap-8 ${shown}`}
           onPointerDown={onActivity}

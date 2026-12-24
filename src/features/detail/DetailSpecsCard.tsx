@@ -32,12 +32,12 @@ export function DetailSpecsCard({ item, seasonGroups, canViewAdmin }: DetailSpec
   const extraStudios = remainingStudios.length;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="overflow-hidden rounded-2xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)]">
+    <div className="contents md:flex md:flex-col md:gap-3">
+      <div className="self-start overflow-hidden rounded-xl border border-white/12 md:self-auto md:rounded-2xl bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)]">
         <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
       </div>
 
-      <div className="glass-panel grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl p-3 text-xs">
+      <div className="glass-panel order-last col-span-2 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl p-3 text-xs">
         <span className="text-zinc-400">Format</span>
         <span className="inline-flex items-center justify-end gap-1 font-medium text-zinc-200">
           {isMovie ? <Film className="h-3 w-3 shrink-0" /> : <Tv2 className="h-3 w-3 shrink-0" />}
