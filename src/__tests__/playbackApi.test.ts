@@ -130,8 +130,9 @@ describe('playbackApi helpers', () => {
     expect(resolvePlayableJellyfinId(show, 2, 1)).toBeNull();
     expect(resolvePlayableJellyfinId(show, 99, 1)).toBeNull();
     expect(resolvePlayableJellyfinId(show, 1, 2)).toBeNull();
-    // Without an explicit episode number, pick the first downloaded episode
+    // Without an explicit positive episode number (including initial 0), pick the first downloaded episode
     expect(resolvePlayableJellyfinId(show)).toBe('jf-ep1');
+    expect(resolvePlayableJellyfinId(show, 0, 1)).toBe('jf-ep1');
   });
 
   describe('getNativeSource', () => {

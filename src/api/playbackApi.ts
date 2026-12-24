@@ -133,7 +133,7 @@ export function resolvePlayableJellyfinId(
   seasonNumber?: number
 ): string | null {
   if (item.episodes && item.episodes.length > 0) {
-    if (epNumber !== undefined && epNumber >= 0) {
+    if (epNumber !== undefined && epNumber > 0) {
       const season = seasonNumber ?? item.resumeSeason ?? 1;
       const ep = item.episodes.find(
         (e) => (e.season ?? 1) === season && e.number === epNumber
