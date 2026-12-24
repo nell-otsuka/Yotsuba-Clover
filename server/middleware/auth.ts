@@ -30,13 +30,13 @@ export function createAuthMiddleware(
     try {
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
       const isAdmin = Boolean(jfUser.Policy?.IsAdministrator);
-      session.isAdmin = isAdmin;
       lastSessionCheck.set(session, now);
       try {
         sessions.updateUserAdminFlag(session.userId, isAdmin);
       } catch {
         // Keep updated in-memory admin flag even if persisting to disk fails
       }
+      session.isAdmin = isAdmin;
       return true;
     } catch (err) {
       if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {

@@ -20,6 +20,31 @@ export const DEFAULT_WATCH_THRESHOLDS: WatchThresholds = {
   minResumeDurationSeconds: 300,
 };
 
+export async function resolveWatchThresholds(
+  jellyfin: Pick<JellyfinClient, 'getPlaybackThresholds'>,
+  keyLoader?: {
+    getKeys: () => { jellyfin: string };
+    ensureKeys?: () => Promise<{ jellyfin: string }>;
+  },
+  fallbackToken?: string
+): Promise<WatchThresholds> {
+  if (typeof jellyfin.getPlaybackThresholds !== 'function') {
+    return { ...DEFAULT_WATCH_THRESHOLDS };
+  }
+  let token = fallbackToken || '';
+  if (keyLoader) {
+    let jfKey = keyLoader.getKeys().jellyfin;
+    if (!jfKey && typeof keyLoader.ensureKeys === 'function') {
+      jfKey = (await keyLoader.ensureKeys().catch(() => undefined))?.jellyfin || '';
+    }
+    if (jfKey) token = jfKey;
+  }
+  if (!token) return { ...DEFAULT_WATCH_THRESHOLDS };
+  return jellyfin
+    .getPlaybackThresholds(token)
+    .catch(() => ({ ...DEFAULT_WATCH_THRESHOLDS }));
+}
+
 function readThreshold(value: unknown, fallback: number, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, value));
