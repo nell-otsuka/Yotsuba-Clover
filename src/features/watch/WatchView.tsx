@@ -122,6 +122,16 @@ export function resolveRefreshedSubtitleIndex(
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
+export function versionedSubtitleTrack(
+  track: PlaybackSubtitleTrack,
+  subtitlesVersion: number
+): PlaybackSubtitleTrack {
+  if (subtitlesVersion <= 0) return track;
+  const sep = track.vttUrl.includes('?') ? '&' : '?';
+  return { ...track, vttUrl: `${track.vttUrl}${sep}v=${subtitlesVersion}` };
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
 export function computeWatchedPct(opts: {
   hasChosenInfo: boolean;
   progressDirty: boolean;
@@ -1070,8 +1080,9 @@ export function WatchView({
 
   const selectedSubtitleObj = useMemo(() => {
     if (!playbackInfo || selectedSubIdx === null) return null;
-    return playbackInfo.subtitleTracks.find((t) => t.index === selectedSubIdx) || null;
-  }, [playbackInfo, selectedSubIdx]);
+    const track = playbackInfo.subtitleTracks.find((t) => t.index === selectedSubIdx);
+    return track ? versionedSubtitleTrack(track, subtitlesVersion) : null;
+  }, [playbackInfo, selectedSubIdx, subtitlesVersion]);
 
   const activeSubId = selectedSubIdx === null ? 'off' : String(selectedSubIdx);
 
