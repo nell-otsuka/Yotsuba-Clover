@@ -77,6 +77,7 @@ export function SyncplayPanel({
       <SyncplayChat
         messages={messages}
         currentUser={currentUser}
+        assignedUsername={myUsername}
         unreadDividerMessageId={unreadDividerMessageId}
         onSendMessage={onSendMessage}
         onChangeChatColor={onChangeChatColor}
