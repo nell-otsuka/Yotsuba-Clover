@@ -7,6 +7,7 @@ import {
   areFactsStale,
   FACTS_LONG_TTL_MS,
   FACTS_SHORT_TTL_MS,
+  findNewSeason,
   TitleFactsStore,
 } from '../store/titleFactsStore.js';
 
@@ -20,9 +21,27 @@ describe('facts of a whole title', () => {
       ...season(2, ['2026-01-01', '2026-12-31']),
       ...season(3, ['2027-01-01', '']),
     ];
-    expect(countReleased(episodes, '2026-02-01')).toEqual({ seasonsCount: 2, episodesCount: 4 });
+    expect(countReleased(episodes, '2026-02-01')).toEqual({
+      seasonsCount: 2,
+      episodesCount: 4,
+      latestSeason: { number: 2, startedAt: '2026-01-01' },
+    });
     expect(countReleased(episodes, '2020-01-01')).toEqual({ seasonsCount: 3, episodesCount: 6 });
     expect(countReleased([], '2026-02-01')).toEqual({});
+  });
+
+  it('tells about a new season only to those who have the one before', () => {
+    const now = Date.parse('2026-02-01');
+    const facts = {
+      rating: 8,
+      ratingVotes: 100,
+      latestSeason: { number: 3, startedAt: '2026-01-20' },
+      refreshedAt: '2026-02-01',
+    };
+    expect(findNewSeason(facts, new Set([1, 2]), now)).toBe(3);
+    expect(findNewSeason(facts, new Set([1, 2, 3]), now)).toBeUndefined();
+    expect(findNewSeason(facts, new Set([1]), now)).toBeUndefined();
+    expect(findNewSeason(facts, new Set([1, 2]), Date.parse('2026-06-01'))).toBeUndefined();
   });
 
   it('hides a rating that comes from a few votes', () => {
