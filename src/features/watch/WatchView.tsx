@@ -53,6 +53,7 @@ import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 import { VideoViewport } from './VideoViewport';
 import { supportsPipToggle } from '../../utils/pip';
+import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../../utils/videoQuality';
 import { EpisodePager } from './EpisodePager';
 import { MpvScreen } from './MpvScreen';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
@@ -237,6 +238,7 @@ export function WatchView({
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState<number>(0);
   const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
+  const [chosenQuality, setChosenQuality] = useState(loadVideoQuality);
   const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
   const [seekRequest, setSeekRequest] = useState<{
     sec: number;
@@ -1084,6 +1086,8 @@ export function WatchView({
     return track ? versionedSubtitleTrack(track, subtitlesVersion) : null;
   }, [playbackInfo, selectedSubIdx, subtitlesVersion]);
 
+  const quality = resolveVideoQuality(chosenQuality, playbackInfo?.qualities ?? []);
+
   const activeSubId = selectedSubIdx === null ? 'off' : String(selectedSubIdx);
 
   const activeAudioId =
@@ -1257,6 +1261,7 @@ export function WatchView({
                   theaterMode={effectiveTheaterMode}
                   isFullscreen={player.isFullscreen}
                   selectedAudioIndex={selectedAudioIdx}
+                  quality={quality}
                   selectedSubtitle={selectedSubtitleObj}
                   subtitleSize={currentUser.subtitleSize}
                   keepHonorifics={currentUser.subtitleHonorifics}
@@ -1408,6 +1413,12 @@ export function WatchView({
                 onToggleHonorifics={(subtitleHonorifics) => onUpdateProfile({ subtitleHonorifics })}
                 onSelectAudio={(id) => {
                   setSelectedAudioIdx(Number(id));
+                }}
+                qualities={playbackInfo?.qualities}
+                quality={quality}
+                onSelectQuality={(id) => {
+                  setChosenQuality(id);
+                  saveVideoQuality(id);
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
                 onToggleAutoPlay={player.toggleAutoPlay}
