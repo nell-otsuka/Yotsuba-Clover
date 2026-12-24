@@ -289,4 +289,35 @@ describe('DownloadRemover', () => {
     expect(world.queue.some((q) => q.id === 1200)).toBe(false);
     expect(world.torrents).toEqual(['s1']);
   });
+
+  it('keeps the series and Seerr request when another active download references the title', async () => {
+    const protectedRemover = new DownloadRemover(
+      { sonarr: 'http://sonarr', radarr: 'http://radarr' },
+      { getKeys: () => ({ sonarr: 'k', radarr: 'k', jellyfin: 'k' }) } as unknown as ServiceKeyLoader,
+      {
+        getTorrents: async () => world.torrents.map((hash) => ({ hash, progress: 0.5 })),
+        deleteTorrents: async (hashes: string[]) => {
+          world.torrents = world.torrents.filter((t) => !hashes.includes(t));
+        },
+      } as unknown as QbitClient,
+      { deleteMediaRecordByTmdb: forgetRequest } as unknown as SeerrClient,
+      { refreshLibrary } as unknown as JellyfinClient,
+      (t) => t.tmdbId === series.tmdbId
+    );
+
+    world.files = [];
+    world.titles[0].seasons = [{ seasonNumber: 1, monitored: true }];
+    await protectedRemover.deleteSeason(series, 1);
+    expect(world.deletedTitles).toEqual([]);
+    expect(forgetRequest).not.toHaveBeenCalled();
+
+    world.titles[0].seasons = [{ seasonNumber: 1, monitored: true }];
+    await protectedRemover.cancel(series, { seasons: [1], torrentHashes: [] });
+    expect(world.deletedTitles).toEqual([]);
+    expect(forgetRequest).not.toHaveBeenCalled();
+
+    world.titles = [];
+    await protectedRemover.cancel(series, { seasons: [1], torrentHashes: [] });
+    expect(forgetRequest).not.toHaveBeenCalled();
+  });
 });

@@ -214,4 +214,33 @@ describe('matchFiles', () => {
     expect(files.map((f) => f.index)).toEqual([0]);
     expect(subtitleIndexes).toEqual([1, 5]);
   });
+
+  it.each([
+    ['Blade Runner 2049', 2017, 'Blade.Runner.2049.1080p.BluRay.mkv', 'Blade.Runner.2049.2025.1080p.mkv'],
+    ['1917', 2019, '1917.1080p.BluRay.mkv', '1917.2024.1080p.mkv'],
+    ['2001: A Space Odyssey', 1968, '2001.A.Space.Odyssey.1080p.mkv', '2001.A.Space.Odyssey.2020.1080p.mkv'],
+    ['Wonder Woman 1984', 2020, 'Wonder.Woman.1984.1080p.WEB-DL.mkv', 'Wonder.Woman.1984.2024.1080p.mkv'],
+  ])('matches year-titled movie file for %s when filename omits release year', async (title, year, validFile, wrongYearFile) => {
+    const info = createInfo({
+      source: 'radarr',
+      title,
+      year,
+      names: [{ title, season: null }],
+      episodes: [],
+    });
+
+    const ok = await matchFiles(
+      [file(0, `R/${validFile}`, 900 * MB)],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(ok.files.map((f) => f.index)).toEqual([0]);
+
+    const rejected = await matchFiles(
+      [file(0, `R/${wrongYearFile}`, 900 * MB)],
+      { info, season: null, episodeIds: new Set(), release: createRelease({ seasons: [] }) },
+      titles
+    );
+    expect(rejected.files).toEqual([]);
+  });
 });

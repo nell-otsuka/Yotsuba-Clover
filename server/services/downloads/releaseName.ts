@@ -170,7 +170,23 @@ export function stripKnownTitles(name: string, known: KnownTitle[]): string {
 export function findKnownTitles(name: string, known: KnownTitle[]): KnownTitle[] {
   const found = matchTitles(name, known);
   if (found.length > 0) return found;
-  return matchTitles(name.replace(SEASON_WORDS, '|').replace(CJK_WORDS, '|$&|'), known);
+  const withSeasons = matchTitles(name.replace(SEASON_WORDS, '|').replace(CJK_WORDS, '|$&|'), known);
+  if (withSeasons.length > 0) return withSeasons;
+  // Titles containing a year (e.g. "Blade Runner 2049", "1917") get split by TITLE_END
+  const withYears = known.filter((k) => /\b(?:19|20)\d{2}\b/.test(k.title));
+  if (withYears.length === 0) return [];
+  const normalizedName = name.normalize('NFKD').replace(/\p{M}/gu, '');
+  return withYears.filter((k) => {
+    const pattern = buildTitlePattern(k.title);
+    if (!pattern) return false;
+    const match = pattern.exec(normalizedName);
+    if (!match) return false;
+    const before = normalizedName
+      .slice(0, match.index)
+      .replace(/^\s*[[【][^\]】]*[\]】]\s*/, '')
+      .replace(/[_\s.|/,~()[\]【】-]+/g, '');
+    return before.length === 0;
+  });
 }
 
 /**
@@ -209,18 +225,24 @@ function matchTitles(name: string, known: KnownTitle[]): KnownTitle[] {
   return [...found];
 }
 
-/** Seasons that are written as several: "S01-S04", "S1+S2", "Seasons 1-3". */
+/** Seasons that are written as several: "S01-S04", "S1+S2", "Seasons 1-3", "Seasons 1 & 3". */
 export function readSeasonRange(name: string): number[] {
   const text = name.replace(/_/g, ' ');
   const range =
-    /\bS(\d{1,2})\s*(?:-|~|>|to)\s*S(\d{1,2})\b(?!\s*(?:E\d|-\s*\d))/i.exec(text) ??
-    /\bS(\d{1,2})-(\d{1,2})\b(?!\s*(?:E|\d|-))/i.exec(text) ??
-    /\bseasons?\s*(\d{1,2})\s*(?:-|~|to|&|and)\s*(\d{1,2})\b/i.exec(text);
+    /\bS(\d{1,2})\s*(?:-|~|>|to)\s*S(\d{1,2})\b(?![.-]?\d|[\s-]?bit\b)(?!\s*(?:E\d|-\s*\d))/i.exec(text) ??
+    /\bS(\d{1,2})-(\d{1,2})\b(?![.-]?\d|[\s-]?bit\b)(?!\s*(?:E|\d|-))/i.exec(text) ??
+    /\bseasons?\s*(\d{1,2})\s*(?:-|~|to)\s*(\d{1,2})\b(?![.-]?\d|[\s-]?bit\b)/i.exec(text);
   if (range) {
     const [from, to] = [Number(range[1]), Number(range[2])];
     if (to > from && to - from < 40) return Array.from({ length: to - from + 1 }, (_, i) => from + i);
   }
-  const list = /\bS\d{1,2}(?:\s*[+&,]\s*S?\d{1,2}\b|[. ]S\d{1,2}\b)+/i.exec(text);
+  const list =
+    /\bS\d{1,2}\b(?![.-]?\d|[\s-]?bit\b)(?:\s*(?:[+&,]\s*S?|\band\s+S)\d{1,2}\b(?![.-]?\d|[\s-]?bit\b)|[. ]S\d{1,2}\b(?![.-]?\d|[\s-]?bit\b))+/i.exec(
+      text
+    ) ??
+    /\bseasons?\s*\d{1,2}\b(?![.-]?\d|[\s-]?bit\b)(?:\s*(?:[+&,]|and)\s*(?:seasons?\s*)?\d{1,2}\b(?![.-]?\d|[\s-]?bit\b))+/i.exec(
+      text
+    );
   return list ? [...new Set([...list[0].matchAll(/\d{1,2}/g)].map((m) => Number(m[0])))] : [];
 }
 
