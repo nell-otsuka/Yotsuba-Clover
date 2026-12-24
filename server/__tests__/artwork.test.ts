@@ -287,17 +287,20 @@ describe('persistent custom artwork for library titles', () => {
     } as unknown as JellyfinClient;
 
     const seerr = {
-      getArtworkOptions: vi.fn().mockResolvedValue([
-        {
-          url: 'https://image.tmdb.org/t/p/original/s1.jpg',
-          thumbnailUrl: 'https://image.tmdb.org/t/p/w500/s1.jpg',
-          provider: 'TheMovieDb',
-          width: 0,
-          height: 0,
-          language: '',
-          rating: 0,
-        },
-      ]),
+      getArtworkDetail: vi.fn().mockResolvedValue({
+        originalTitle: '薬屋のひとりごと',
+        ids: {},
+        images: [
+          {
+            url: 'https://image.tmdb.org/t/p/original/s1.jpg',
+            thumbnailUrl: 'https://image.tmdb.org/t/p/w500/s1.jpg',
+            provider: 'TheMovieDb',
+            width: 0,
+            height: 0,
+            rating: 0,
+          },
+        ],
+      }),
       getMediaDetail: vi.fn().mockResolvedValue({
         poster: 'https://image.tmdb.org/t/p/w500/fallback.jpg',
         backdrop: 'https://image.tmdb.org/t/p/w1280/fallback-bg.jpg',

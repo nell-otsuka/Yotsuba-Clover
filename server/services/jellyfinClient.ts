@@ -51,6 +51,14 @@ function readThreshold(value: unknown, fallback: number, min: number, max: numbe
   return Math.min(max, Math.max(min, value));
 }
 
+export interface RemoteSearchHit {
+  Name?: string;
+  ProductionYear?: number;
+  ProviderIds?: Record<string, string>;
+  ImageUrl?: string;
+  SearchProviderName?: string;
+}
+
 export class JellyfinError extends Error {
   constructor(
     message: string,
@@ -1009,8 +1017,8 @@ export class JellyfinClient {
   async remoteSearch(
     token: string,
     mediaType: 'movie' | 'tv',
-    query: { name?: string; tmdbId: number }
-  ): Promise<Array<{ Name?: string; ImageUrl?: string; SearchProviderName?: string }>> {
+    query: { name?: string; tmdbId?: number }
+  ): Promise<RemoteSearchHit[]> {
     const endpoint = mediaType === 'movie' ? 'Movie' : 'Series';
     const res = await this.request(`${this.baseUrl}/Items/RemoteSearch/${endpoint}`, {
       method: 'POST',
@@ -1021,18 +1029,14 @@ export class JellyfinClient {
       body: JSON.stringify({
         SearchInfo: {
           Name: query.name?.trim() || undefined,
-          ProviderIds: { Tmdb: String(query.tmdbId) },
+          ProviderIds: query.tmdbId ? { Tmdb: String(query.tmdbId) } : {},
         },
         IncludeDisabledProviders: false,
       }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return [];
-    const data = (await res.json()) as Array<{
-      Name?: string;
-      ImageUrl?: string;
-      SearchProviderName?: string;
-    }>;
+    const data = (await res.json()) as RemoteSearchHit[];
     return Array.isArray(data) ? data : [];
   }
 

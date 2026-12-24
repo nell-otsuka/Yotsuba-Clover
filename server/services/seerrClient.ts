@@ -871,68 +871,43 @@ export class SeerrClient {
     return detail.originalName ?? null;
   }
 
-  /** Returns TMDB poster or backdrop candidates available through Seerr (main + TV seasons). */
-  async getArtworkOptions(
-    mediaType: 'movie' | 'tv',
-    tmdbId: number,
-    type: 'Primary' | 'Backdrop'
-  ): Promise<
-    Array<{
-      url: string;
-      thumbnailUrl: string;
-      provider: string;
-      width: number;
-      height: number;
-      language: string;
-      rating: number;
-    }>
-  > {
+  /** Posters or backdrops of a title (main and seasons), and what tells it apart from others. */
+  async getArtworkDetail(mediaType: 'movie' | 'tv', tmdbId: number, type: 'Primary' | 'Backdrop') {
     const raw = await this.getJson<{
+      originalTitle?: string;
+      originalName?: string;
+      releaseDate?: string;
+      firstAirDate?: string;
+      externalIds?: { imdbId?: string | null; tvdbId?: number | null };
       posterPath?: string | null;
       backdropPath?: string | null;
       seasons?: Array<{ seasonNumber?: number; posterPath?: string | null }>;
     }>(`${mediaType}/${tmdbId}`);
 
-    const seen = new Set<string>();
-    const options: Array<{
-      url: string;
-      thumbnailUrl: string;
-      provider: string;
-      width: number;
-      height: number;
-      language: string;
-      rating: number;
-    }> = [];
+    const seasonPosters = (raw.seasons ?? [])
+      .filter((season) => (season.seasonNumber ?? 0) > 0)
+      .map((season) => season.posterPath);
+    const paths = type === 'Backdrop' ? [raw.backdropPath] : [raw.posterPath, ...seasonPosters];
+    const { imdbId, tvdbId } = raw.externalIds ?? {};
 
-    const pushPath = (imgPath?: string | null) => {
-      if (!imgPath) return;
-      const url = normalizeTmdbImage(imgPath, 'original');
-      const thumbnailUrl = normalizeTmdbImage(imgPath, type === 'Backdrop' ? 'w780' : 'w500');
-      if (!url || seen.has(url)) return;
-      seen.add(url);
-      options.push({
-        url,
-        thumbnailUrl: thumbnailUrl || url,
-        provider: 'TheMovieDb',
-        width: 0,
-        height: 0,
-        language: '',
-        rating: 0,
-      });
+    return {
+      originalTitle: raw.originalTitle || raw.originalName || '',
+      year: Number((raw.releaseDate || raw.firstAirDate || '').slice(0, 4)) || undefined,
+      ids: {
+        ...(imdbId ? { Imdb: imdbId } : {}),
+        ...(tvdbId ? { Tvdb: String(tvdbId) } : {}),
+      } as Record<string, string>,
+      images: [...new Set(paths)]
+        .filter((path) => Boolean(path))
+        .map((path) => ({
+          url: normalizeTmdbImage(path, 'original'),
+          thumbnailUrl: normalizeTmdbImage(path, type === 'Backdrop' ? 'w780' : 'w500'),
+          provider: 'TheMovieDb',
+          width: 0,
+          height: 0,
+          rating: 0,
+        })),
     };
-
-    if (type === 'Backdrop') {
-      pushPath(raw.backdropPath);
-    } else {
-      pushPath(raw.posterPath);
-      if (mediaType === 'tv' && Array.isArray(raw.seasons)) {
-        for (const s of raw.seasons) {
-          if ((s.seasonNumber ?? 0) > 0) pushPath(s.posterPath);
-        }
-      }
-    }
-
-    return options;
   }
 
   async getTvdbId(tmdbId: number): Promise<number | null> {
