@@ -224,7 +224,7 @@ export function SystemView({
         </section>
       )}
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {services.map((svc) => {
           const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
           const href = isAdmin ? resolveServiceHref(svc.url, hostname) : null;
@@ -276,7 +276,7 @@ export function SystemView({
         })}
       </section>
 
-      <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
+      <section className="glass-panel flex flex-col gap-5 rounded-2xl p-3.5 sm:p-5">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -286,14 +286,14 @@ export function SystemView({
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
               <span className="text-zinc-400">
-                <span className="font-mono text-zinc-200">{readyItems.length}</span>{' '}
+                <span className="text-zinc-200">{readyItems.length}</span>{' '}
                 {readyItems.length === 1 ? 'title' : 'titles'}
               </span>
               <span className="text-zinc-400">
-                <span className="font-mono text-zinc-200">{mediaReadout}</span>{' '}
+                <span className="text-zinc-200">{mediaReadout}</span>{' '}
                 media
               </span>
-              <span className={`font-mono ${storageStyles.readout}`}>
+              <span className={storageStyles.readout}>
                 {hasDiskMetrics
                   ? `${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`
                   : 'Disk space unavailable'}

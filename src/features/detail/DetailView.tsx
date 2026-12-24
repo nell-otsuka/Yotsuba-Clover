@@ -63,7 +63,7 @@ export function DetailView({
   const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 12), [item, allItems]);
 
   return (
-    <div className="flex flex-col gap-8 pb-16">
+    <div className="flex flex-col gap-8 pb-16 max-md:gap-5">
       <div>
         <button
           onClick={onBack}
@@ -74,11 +74,11 @@ export function DetailView({
         </button>
       </div>
 
-      <section className="grid grid-cols-1 gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
+      <section className="grid grid-cols-[116px_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[150px_minmax(0,1fr)] md:gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
         <DetailSpecsCard item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
 
-        <div className="flex flex-col gap-5">
-          <div>
+        <div className="contents md:flex md:flex-col md:gap-5">
+          <div className="self-center md:self-auto">
             <MediaMetaBar
               year={item.year}
               releaseDate={item.releaseDate}
@@ -88,7 +88,7 @@ export function DetailView({
               episodesCount={item.episodesCount}
             />
 
-            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
               {item.title}
             </h1>
 
@@ -105,12 +105,13 @@ export function DetailView({
               </div>
             )}
 
-            {item.overview.trim() && (
-              <p className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-300">
-                {item.overview}
-              </p>
-            )}
           </div>
+
+          {item.overview.trim() && (
+            <p className="col-span-2 max-w-3xl text-sm leading-relaxed text-zinc-300 md:-mt-1">
+              {item.overview}
+            </p>
+          )}
 
           <DetailActionBar
             item={item}
@@ -133,13 +134,14 @@ export function DetailView({
           />
 
           {downloads.length > 0 && (
-            <section aria-label="Downloads" className="relative z-10 flex flex-col gap-3">
+            <section aria-label="Downloads" className="relative z-10 col-span-2 flex flex-col gap-3">
               {downloads.map((download) => (
                 <DownloadCard key={download.id} download={download} actions={downloadActions} />
               ))}
             </section>
           )}
 
+          <div className="col-span-2 min-w-0 empty:hidden">
           <SeasonEpisodesPanel
             key={item.id}
             item={item}
@@ -150,6 +152,7 @@ export function DetailView({
             onWatchEpisode={onWatchNow}
             onDeleteSeason={onDeleteSeason}
           />
+          </div>
         </div>
       </section>
 
@@ -157,7 +160,7 @@ export function DetailView({
 
       {relatedItems.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
+          <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
             More Like This
           </h2>
           <ScrollRow
