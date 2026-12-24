@@ -23,7 +23,6 @@ export interface EpisodeItem {
   watched: boolean;
   progressPct?: number;
   sizeGB?: number;
-  subtitles?: string;
 }
 
 /** What Jellyfin saved for a movie or series after playback stopped. */

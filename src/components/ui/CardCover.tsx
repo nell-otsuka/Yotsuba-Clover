@@ -17,21 +17,12 @@ interface CardCoverProps {
   progressPct?: number;
   /** Buttons in the middle, shown on hover. */
   actions?: ReactNode;
-  /** Also show them on touch screens, where nothing can hover. */
-  actionsOnTouch?: boolean;
   /** Badges on the picture. */
   children?: ReactNode;
 }
 
 /** The picture of a card. Its parent needs `group`, so the zoom and the buttons follow the hover. */
-export function CardCover({
-  src,
-  className,
-  progressPct = 0,
-  actions,
-  actionsOnTouch = false,
-  children,
-}: CardCoverProps) {
+export function CardCover({ src, className, progressPct = 0, actions, children }: CardCoverProps) {
   return (
     <div
       className={`pointer-events-none relative z-10 w-full overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/90 transition-[border-color,box-shadow] duration-300 group-hover:border-white/25 group-hover:shadow-[0_14px_38px_-12px_rgba(0,0,0,0.85)] ${className}`}
@@ -44,11 +35,7 @@ export function CardCover({
       <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
       {children}
       {actions && (
-        <div
-          className={`card-actions absolute inset-0 [@media(hover:hover)]:bg-black/35 items-center justify-center gap-2.5 transition-opacity duration-200 ${
-            actionsOnTouch ? 'flex' : 'hidden'
-          }`}
-        >
+        <div className="card-actions absolute inset-0 items-center justify-center gap-2.5 bg-black/35 transition-opacity duration-200">
           {actions}
         </div>
       )}

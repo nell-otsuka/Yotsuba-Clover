@@ -47,7 +47,7 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             </span>
           </button>
           {item ? (
-            <span className="card-actions flex shrink-0 transition-opacity duration-200">
+            <span className="card-actions shrink-0 transition-opacity duration-200">
               <button
                 onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
                 title="Watch Now"
