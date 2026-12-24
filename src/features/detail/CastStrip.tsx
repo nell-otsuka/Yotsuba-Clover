@@ -12,7 +12,7 @@ export function CastStrip({ cast }: CastStripProps) {
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-300">
+      <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
         Cast &amp; Voice Actors
       </h2>
       <ScrollRow label="Cast and voice actors" className="gap-4" arrowOffsetClass="top-10">

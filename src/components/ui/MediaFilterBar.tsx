@@ -89,7 +89,7 @@ export function MediaFilterBar<T extends string, S extends string>({
                 fullWidth
                 align="left"
                 value={selectedGenre}
-                options={genres.map((g) => ({ value: g, label: g }))}
+                options={genres.map((g) => ({ value: g, label: g === 'All' ? 'All Genres' : g }))}
                 onChange={onSelectGenre}
               />
             </div>

@@ -149,7 +149,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
             <span className="text-xs text-zinc-200">Set Ready automatically when joining room</span>
             <ToggleSwitch
               checked={currentUser.syncplayAutoReady}

@@ -1,4 +1,4 @@
-import { AnimationEvent, useCallback, useEffect, useState } from 'react';
+import { AnimationEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +9,7 @@ import {
   Star,
 } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { MetaLine } from '../../components/ui/MetaLine';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
@@ -73,58 +74,52 @@ function HeroSlideCard({
         src={slide.backdrop}
         skeleton={interactive}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        imgClassName="h-full w-full object-cover object-center"
+        imgClassName="h-full w-full object-cover object-[center_25%]"
       />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/75 to-transparent" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/25 to-[#08080b]/30" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/60 via-25% to-transparent to-70% max-sm:hidden" />
+      {/* Keeps the header readable, and hides the picture edge on very wide screens */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#08080b]/80 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-80 bg-gradient-to-l from-[#08080b] to-transparent min-[1690px]:block" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/20 to-transparent max-sm:via-[#08080b]/60" />
 
-      <div className="relative z-10 flex w-full flex-col justify-end px-6 pb-16 pt-6 sm:px-8 sm:pb-7 sm:pr-44 lg:max-w-2xl lg:pr-8">
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-zinc-300">
-          <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
+      <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-1 pt-6 sm:px-7 sm:pb-6 sm:pr-44 lg:max-w-3xl lg:pb-10 lg:pr-8">
+        <div className="mb-3 flex items-start gap-2.5 text-xs leading-5 text-zinc-300">
+          <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-2 text-[10px] font-bold leading-[18px] tracking-wider text-white">
             {formatHeroBadge(slide.format)}
           </span>
-          <span>{formatReleaseDate(slide.releaseDate, slide.year)}</span>
-          {(slide.episodesCount ?? 0) > 0 && (
-            <>
-              <span className="text-zinc-600">•</span>
-              <span>{slide.episodesCount} Episodes</span>
-            </>
-          )}
-          {slide.runtimeMin > 0 && (
-            <>
-              <span className="text-zinc-600">•</span>
+          <MetaLine>
+            {formatReleaseDate(slide.releaseDate, slide.year)}
+            {(slide.episodesCount ?? 0) > 0 && <span>{slide.episodesCount} Episodes</span>}
+            {slide.runtimeMin > 0 && (
               <span className="inline-flex items-center gap-1 text-zinc-200">
                 <Clock className="h-3 w-3 text-zinc-400" />
                 {formatDurationMinutes(slide.runtimeMin)}
               </span>
-            </>
-          )}
-          {slide.rating > 0 && (
-            <>
-              <span className="text-zinc-600">•</span>
+            )}
+            {slide.rating > 0 && (
               <span className="inline-flex items-center gap-1 font-semibold text-white">
                 <Star className="h-3 w-3 fill-white text-white" />
                 {slide.rating.toFixed(1)}
               </span>
-            </>
-          )}
+            )}
+          </MetaLine>
         </div>
 
-        <h1 className="line-clamp-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+        <h1 className="line-clamp-2 font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
           {slide.title}
         </h1>
 
         {slide.overview.trim() && (
-          <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-zinc-300/90 sm:line-clamp-3">
+          <p className="mt-2.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-zinc-300/90 sm:line-clamp-3 lg:mt-4 lg:text-[15px]">
             {slide.overview}
           </p>
         )}
 
-        <div className="mt-5 grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+        <div className="mt-5 flex w-full gap-2.5 sm:w-auto sm:flex-wrap sm:items-center">
           {slide.libraryStatus === 'ready' ? (
             <button
               onClick={() => onWatch(slide, slide.resumeEpisode, slide.resumeSeason)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold shadow-lg transition-colors sm:px-5"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold shadow-lg transition-colors sm:px-5"
             >
               <Play className="h-4 w-4 shrink-0 fill-current" />
               <span className="truncate">{formatResumeCta(slide, isMultiSeason)}</span>
@@ -132,7 +127,7 @@ function HeroSlideCard({
           ) : download && !download.needsAttention ? (
             <button
               onClick={() => onOpen(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold tabular-nums shadow-lg transition-colors sm:px-5"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold tabular-nums shadow-lg transition-colors sm:px-5"
             >
               <Download className="h-4 w-4 shrink-0" />
               <span className="truncate">
@@ -144,7 +139,7 @@ function HeroSlideCard({
           ) : isAdmin && !isUnreleased ? (
             <button
               onClick={() => onOpenReleases(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold shadow-lg transition-colors sm:px-5"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold shadow-lg transition-colors sm:px-5"
             >
               <Download className="h-4 w-4 shrink-0" />
               <span className="truncate">Pick Release</span>
@@ -153,7 +148,7 @@ function HeroSlideCard({
 
           <button
             onClick={() => onOpen(slide)}
-            className="glass-pill inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium text-zinc-200"
+            className="glass-pill inline-flex h-10 max-sm:h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium text-zinc-200"
           >
             <Info className="h-4 w-4 shrink-0 text-zinc-400" />
             Details
@@ -163,6 +158,9 @@ function HeroSlideCard({
     </div>
   );
 }
+
+/** How far a finger moves sideways to change the slide. */
+const SWIPE_PX = 40;
 
 export function HeroCarousel({
   slides,
@@ -177,6 +175,7 @@ export function HeroCarousel({
 }: HeroCarouselProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const swipeRef = useRef({ x: 0, y: 0 });
   const [navDir, setNavDir] = useState<1 | -1>(1);
 
   const count = slides.length;
@@ -266,9 +265,19 @@ export function HeroCarousel({
           setFocused(false);
         }
       }}
-      className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]"
+      onTouchStart={(e) => {
+        swipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }}
+      onTouchEnd={(e) => {
+        const dx = e.changedTouches[0].clientX - swipeRef.current.x;
+        const dy = e.changedTouches[0].clientY - swipeRef.current.y;
+        if (count < 2 || Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
+        if (dx < 0) handleNext();
+        else handlePrev();
+      }}
+      className="relative -mx-3.5 -mt-[72px] overflow-hidden bg-[#08080b] sm:-mx-7 sm:-mt-[88px]"
     >
-      <div className="relative h-[370px] w-full overflow-hidden sm:h-[390px] lg:h-[410px]">
+      <div className="relative h-[486px] w-full overflow-hidden sm:h-[520px] lg:h-[clamp(500px,68vh,720px)]">
         {previousSlide && (
           <HeroSlideCard
             key={`out-${activeSeq}-${previousSlide.id}`}
@@ -298,7 +307,7 @@ export function HeroCarousel({
         />
 
         {count > 1 && (
-          <div className="absolute bottom-5 right-6 z-20 flex items-center gap-1.5 sm:bottom-7 sm:right-8">
+          <div className="absolute right-3.5 top-[72px] z-20 sm:top-auto flex items-center gap-1.5 sm:bottom-7 sm:right-8">
             <button
               type="button"
               onClick={handlePrev}

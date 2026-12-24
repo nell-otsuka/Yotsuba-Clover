@@ -71,6 +71,27 @@ export function formatAirDate(event: { source: string; airDate: string }, timeZo
   });
 }
 
+/** The clock time an episode airs. Movies only have a day. */
+export function formatAirTime(event: { source: string; airDate: string }): string {
+  const date = new Date(event.airDate);
+  if (Number.isNaN(date.getTime()) || event.source === 'radarr') return '';
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+export function getAirDay(event: { source: string; airDate: string }, now = new Date()) {
+  const date = new Date(event.airDate);
+  if (Number.isNaN(date.getTime())) return null;
+  const timeZone = event.source === 'radarr' ? 'UTC' : undefined;
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    date.toLocaleDateString('en-US', { ...options, timeZone });
+  return {
+    weekday: part({ weekday: 'short' }),
+    date: part({ day: 'numeric' }),
+    month: part({ month: 'short' }),
+    isToday: part({ dateStyle: 'short' }) === now.toLocaleDateString('en-US', { dateStyle: 'short' }),
+  };
+}
+
 export function formatHeroBadge(format: MediaItem['format']): string {
   switch (format) {
     case 'anime-movie':

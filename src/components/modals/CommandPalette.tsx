@@ -122,7 +122,7 @@ export function CommandPalette({
               ? 'Search library, Discover titles, studios, or genres...'
               : 'Search Anime, Movies, TV, studios, or genres...'
           }
-          className="flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
+          className="min-w-0 flex-1 text-ellipsis bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
         />
         <button
           onClick={onClose}
@@ -211,7 +211,7 @@ export function CommandPalette({
                       </div>
                     </div>
                     <span
-                      className={`inline-flex w-24 shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap ${badgeTone}`}
+                      className={`inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap ${badgeTone}`}
                     >
                       {badgeLabel}
                     </span>
