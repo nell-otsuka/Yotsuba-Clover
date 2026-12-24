@@ -122,6 +122,23 @@ export function formatReadableType(format: MediaItem['format']): string {
   }
 }
 
+export function formatSeason(season: number): string {
+  return season === 0 ? 'Specials' : `Season ${season}`;
+}
+
+/** Whether a title needs its season beside an episode number. */
+export function hasSeveralSeasons(item: MediaItem): boolean {
+  return (item.seasonsCount ?? 1) > 1 || (item.resumeSeason ?? 1) !== 1;
+}
+
+/** The size of the whole series in a few words: seasons, or episodes when there is only one. */
+export function formatSeriesLength(item: Pick<MediaItem, 'seasonsCount' | 'episodesCount'>): string {
+  const { seasonsCount = 0, episodesCount = 0 } = item;
+  if (seasonsCount > 1) return `${seasonsCount} Seasons`;
+  if (episodesCount > 0) return episodesCount === 1 ? '1 Episode' : `${episodesCount} Episodes`;
+  return '';
+}
+
 export function formatEpisodeCode(
   epNumber: number,
   seasonNumber = 1,

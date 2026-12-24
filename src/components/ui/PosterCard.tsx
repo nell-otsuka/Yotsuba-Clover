@@ -1,9 +1,11 @@
-import { AlertTriangle, Bookmark, Download, Star, Tv2, Film } from 'lucide-react';
+import { AlertTriangle, Bookmark, Download, Tv2, Film } from 'lucide-react';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
-import { formatReleaseDate, isMovieFormat } from '../../utils/format';
+import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { resumePercent } from '../../utils/watchProgress';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from './CardCover';
+import { RatingLabel } from './RatingLabel';
 
 interface PosterCardProps {
   item: MediaItem;
@@ -29,6 +31,7 @@ export function PosterCard({
   const isMovie = isMovieFormat(item.format);
   const dateLabel = showFullDate ? formatReleaseDate(item.releaseDate, item.year) : item.year;
 
+  const seriesLength = formatSeriesLength(item);
   const formatTag = isMovie ? 'MOVIE' : item.format === 'anime-series' ? 'TV' : 'SERIES';
 
   return (
@@ -43,9 +46,7 @@ export function PosterCard({
         src={item.poster}
         className="aspect-[2/3]"
         progressPct={
-          isReady && item.resumeMinutes
-            ? Math.min(95, Math.round((item.resumeMinutes / Math.max(1, item.runtimeMin)) * 100))
-            : 0
+          isReady ? resumePercent(item) : 0
         }
         actions={
           isReady && onQuickPlay ? (
@@ -130,18 +131,15 @@ export function PosterCard({
           {/* One line high, so what does not fit on a narrow card wraps out of sight */}
           <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap leading-4">
             {dateLabel && <span>{dateLabel}</span>}
-            {Boolean(item.episodesCount) && (
+            {seriesLength && (
               <span className="hidden items-center gap-1.5 sm:inline-flex">
                 <span>·</span>
-                <span>{item.episodesCount} ep</span>
+                <span>{seriesLength}</span>
               </span>
             )}
           </span>
           {item.rating > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-zinc-300">
-              <Star className="h-2.5 w-2.5 fill-zinc-300 text-zinc-300" />
-              {item.rating.toFixed(1)}
-            </span>
+            <RatingLabel rating={item.rating} votes={item.ratingVotes} className="text-zinc-300" />
           )}
         </div>
       </div>

@@ -5,7 +5,6 @@ import { libraryApi } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
   DEFAULT_WATCH_THRESHOLDS,
-  EpisodeItem,
   MediaItem,
   ScheduleEvent,
   UserAccount,
@@ -31,18 +30,6 @@ interface UseLibraryOptions {
     target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
     patch: Partial<MediaItem>
   ) => void;
-}
-
-export function countDisplaySeasonsAndEpisodes(
-  episodes: EpisodeItem[] | undefined
-): { seasonsCount: number; episodesCount: number } | null {
-  if (!episodes || episodes.length === 0) return null;
-  const regular = episodes.filter((e) => (e.season ?? 1) > 0);
-  const counted = regular.length > 0 ? regular : episodes;
-  return {
-    seasonsCount: new Set(counted.map((e) => e.season ?? 1)).size,
-    episodesCount: counted.length,
-  };
 }
 
 export function mergeRefreshedItem(
@@ -79,6 +66,7 @@ export function buildDeletedTitlePatch(
     resumeSeason: undefined,
     resumeEpisode: undefined,
     lastPlayedAt: undefined,
+    installedEpisodes: undefined,
     libraryStatus: 'saved',
     inWatchlist: true,
     sizeGB: 0,
@@ -337,13 +325,6 @@ export function useLibrary({
           mergedEpisodes = tmdbDetail.episodes;
         }
 
-        const counts = countDisplaySeasonsAndEpisodes(mergedEpisodes);
-        const seasonsCount =
-          counts?.seasonsCount ??
-          tmdbDetail?.seasonsCount ??
-          jfDetail?.seasonsCount ??
-          item.seasonsCount;
-
         // Progress saved after this load started is newer than what it brought
         const current = itemsRef.current.find((m) => m.id === item.id) || item;
         const keepsLocal = watchGuardRef.current.keepsLocal(item.id, reloadStart);
@@ -351,18 +332,15 @@ export function useLibrary({
 
         const patch: Partial<MediaItem> = {
           episodes: mergedEpisodes,
-          seasonsCount,
-          episodesCount:
-            counts?.episodesCount ??
-            tmdbDetail?.episodesCount ??
-            jfDetail?.episodesCount ??
-            item.episodesCount,
+          seasonsCount: tmdbDetail?.seasonsCount ?? item.seasonsCount,
+          episodesCount: tmdbDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
           ...(keepsLocal
             ? pickWatchFields(current)
             : jfDetail
               ? {
                   resumeMinutes: jfDetail.resumeMinutes,
+                  resumeRuntimeMin: jfDetail.resumeRuntimeMin,
                   resumeSeason: jfDetail.resumeSeason,
                   resumeEpisode: jfDetail.resumeEpisode,
                   lastPlayedAt: jfDetail.lastPlayedAt,
@@ -380,7 +358,8 @@ export function useLibrary({
             : (tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0)),
           cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
           year: item.year || tmdbDetail?.year || '',
-          rating: item.rating || tmdbDetail?.rating || 0,
+          rating: tmdbDetail ? tmdbDetail.rating : item.rating,
+          ratingVotes: tmdbDetail ? tmdbDetail.ratingVotes : item.ratingVotes,
           overview: item.overview || tmdbDetail?.overview || '',
           poster: item.poster || tmdbDetail?.poster || '',
           backdrop: item.backdrop || tmdbDetail?.backdrop || '',

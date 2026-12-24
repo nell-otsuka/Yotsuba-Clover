@@ -49,6 +49,7 @@ import { DownloadStore } from './store/downloadStore.js';
 import { ServerSettingsStore } from './store/serverSettingsStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { SubtitleFitStore } from './store/subtitleFitStore.js';
+import { TitleFactsStore } from './store/titleFactsStore.js';
 import { SubtitleVisibilityStore } from './store/subtitleVisibilityStore.js';
 import { UserProfileStore } from './store/userProfileStore.js';
 
@@ -143,6 +144,7 @@ export function createApp(config: ServerConfig) {
   const catalog = new CatalogStore(config.dataDir);
   const artwork = new ArtworkStore(config.dataDir);
   const addedDates = new AddedDateStore(config.dataDir);
+  const titleFacts = new TitleFactsStore(config.dataDir, seerr);
   const serverSettings = new ServerSettingsStore(config.dataDir);
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const subtitleFits = new SubtitleFitStore(config.dataDir);
@@ -183,6 +185,7 @@ export function createApp(config: ServerConfig) {
       catalog,
       artwork,
       addedDates,
+      facts: titleFacts,
       sessions,
       seerr,
       keyLoader,
@@ -254,7 +257,7 @@ export function createApp(config: ServerConfig) {
   );
   app.use(
     '/api/system',
-    createSystemRoutes({ system, vpn, jellyfin, arr, seerr, requireAdmin, requireAdminOrMod })
+    createSystemRoutes({ system, vpn, jellyfin, arr, seerr, facts: titleFacts, requireAdmin, requireAdminOrMod })
   );
   app.use(
     '/api/anilist',

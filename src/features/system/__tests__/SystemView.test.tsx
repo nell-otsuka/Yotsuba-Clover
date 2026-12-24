@@ -36,7 +36,7 @@ function renderView(overrides: Partial<Parameters<typeof SystemView>[0]> = {}) {
       format: 'anime-series',
       title: 'Frieren',
       sizeGB: 28.4,
-      seasonsCount: 1,
+      installedEpisodes: 1,
       lastPlayedAt: '2026-12-20T00:00:00.000Z',
     }),
     createItem({
@@ -54,7 +54,7 @@ function renderView(overrides: Partial<Parameters<typeof SystemView>[0]> = {}) {
       format: 'tv',
       title: 'Severance',
       sizeGB: 14.0,
-      seasonsCount: 2,
+      installedEpisodes: 2,
     }),
   ];
 
@@ -106,8 +106,8 @@ describe('SystemView', () => {
     expect(html).toContain('data-1p-ignore="true"');
     expect(html).toContain('Pick Release');
     expect(html).toContain('Delete');
-    expect(html).toContain('Anime Series · 1 season');
-    expect(html).toContain('TV Series · 2 seasons');
+    expect(html).toContain('Anime Series · 1 Episode');
+    expect(html).toContain('TV Series · 2 Episodes');
     expect(html).toContain('Movie');
     expect(html).toContain('Never watched');
   });

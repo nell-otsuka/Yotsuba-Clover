@@ -14,25 +14,6 @@ export function tmdbMediaKey(mediaType: CatalogMediaType, tmdbId: number): strin
   return `${mediaType}:${tmdbId}`;
 }
 
-export const METADATA_SHORT_TTL_MS = 24 * 60 * 60 * 1000;
-export const METADATA_LONG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-export function isCatalogMetadataStale(
-  entry: Pick<CatalogMediaEntry, 'tmdbId' | 'releaseStatus' | 'runtimeMin' | 'metadataRefreshedAt'>,
-  nowMs = Date.now()
-): boolean {
-  if (entry.tmdbId <= 0) return false;
-  if (!entry.metadataRefreshedAt) return true;
-  const refreshedMs = Date.parse(entry.metadataRefreshedAt);
-  if (!Number.isFinite(refreshedMs)) return true;
-  const status = (entry.releaseStatus || '').trim().toLowerCase();
-  const ttl =
-    status === 'upcoming' || status === 'releasing' || entry.runtimeMin === 0
-      ? METADATA_SHORT_TTL_MS
-      : METADATA_LONG_TTL_MS;
-  return nowMs - refreshedMs >= ttl;
-}
-
 export interface CatalogMediaEntry {
   id: string;
   tmdbId: number;
@@ -47,7 +28,6 @@ export interface CatalogMediaEntry {
   overview: string;
   genres: string[];
   runtimeMin: number;
-  metadataRefreshedAt?: string;
   episodesCount?: number;
   seasonsCount?: number;
   releaseStatus: string;
@@ -55,15 +35,6 @@ export interface CatalogMediaEntry {
   studios?: string[];
   addedAt: string;
   keptAt?: string;
-}
-
-export interface CatalogMetadataPatch {
-  runtimeMin?: number;
-  releaseDate?: string;
-  releaseStatus?: string;
-  studio?: string;
-  studios?: string[];
-  metadataRefreshedAt?: string;
 }
 
 export class CatalogStore {
@@ -99,7 +70,6 @@ export class CatalogStore {
     const nowIso = new Date().toISOString();
     const record: CatalogMediaEntry = {
       ...entry,
-      metadataRefreshedAt: entry.metadataRefreshedAt ?? existing?.metadataRefreshedAt,
       addedAt: existing?.addedAt || nowIso,
       keptAt: nowIso,
     };
@@ -110,54 +80,6 @@ export class CatalogStore {
     }
     this.save();
     return record;
-  }
-
-  updateMetadata(tmdbId: number, mediaType: CatalogMediaType, patch: CatalogMetadataPatch): boolean {
-    let changed = false;
-    for (const entry of this.entries) {
-      if (entry.tmdbId === tmdbId && catalogMediaType(entry.format) === mediaType) {
-        if (patch.runtimeMin !== undefined && entry.runtimeMin !== patch.runtimeMin) {
-          entry.runtimeMin = patch.runtimeMin;
-          changed = true;
-        }
-        if (patch.releaseDate) {
-          const nextYear = patch.releaseDate.slice(0, 4);
-          if (entry.releaseDate !== patch.releaseDate) {
-            entry.releaseDate = patch.releaseDate;
-            changed = true;
-          }
-          if (nextYear && entry.year !== nextYear) {
-            entry.year = nextYear;
-            changed = true;
-          }
-        }
-        if (patch.releaseStatus && entry.releaseStatus !== patch.releaseStatus) {
-          entry.releaseStatus = patch.releaseStatus;
-          changed = true;
-        }
-        if (patch.studio && entry.studio !== patch.studio) {
-          entry.studio = patch.studio;
-          changed = true;
-        }
-        if (
-          patch.studios &&
-          patch.studios.length > 0 &&
-          JSON.stringify(entry.studios || []) !== JSON.stringify(patch.studios)
-        ) {
-          entry.studios = patch.studios;
-          changed = true;
-        }
-        if (
-          patch.metadataRefreshedAt &&
-          entry.metadataRefreshedAt !== patch.metadataRefreshedAt
-        ) {
-          entry.metadataRefreshedAt = patch.metadataRefreshedAt;
-          changed = true;
-        }
-      }
-    }
-    if (changed) this.save();
-    return changed;
   }
 
   removeByTmdb(tmdbId: number, mediaType: CatalogMediaType): boolean {

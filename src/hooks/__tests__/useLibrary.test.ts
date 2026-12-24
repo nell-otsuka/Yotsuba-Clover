@@ -5,7 +5,6 @@ import { MediaItem } from '../../types';
 import {
   buildDeletedTitlePatch,
   buildRemovedCatalogPatch,
-  countDisplaySeasonsAndEpisodes,
   createPerTitleSeqTracker,
   createSessionRequestTracker,
   mergeRefreshedItem,
@@ -262,16 +261,5 @@ describe('useLibrary helpers and guards', () => {
     expect(src).toContain('}, [userId]);');
     expect(src).not.toContain('}, [currentUser, notify]);');
     expect(src).not.toContain('}, [currentUser]);');
-  });
-
-  it('excludes Season 0 specials from display counts when regular episodes exist', () => {
-    const eps = [
-      { number: 1, season: 0, title: 'OVA', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
-      { number: 1, season: 1, title: 'E1', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
-      { number: 2, season: 1, title: 'E2', overview: '', durationMin: 24, airDate: '', still: '', downloaded: true, watched: false },
-    ];
-    expect(countDisplaySeasonsAndEpisodes(eps)).toEqual({ seasonsCount: 1, episodesCount: 2 });
-    expect(countDisplaySeasonsAndEpisodes([eps[0]])).toEqual({ seasonsCount: 1, episodesCount: 1 });
-    expect(countDisplaySeasonsAndEpisodes([])).toBeNull();
   });
 });

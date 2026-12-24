@@ -22,8 +22,8 @@ import {
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
-import { isMovieFormat } from '../../utils/format';
-import { groupEpisodesBySeason } from '../../utils/seasons';
+import { formatSeason, isMovieFormat } from '../../utils/format';
+import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
 import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
@@ -227,7 +227,7 @@ function SubtitlesManager({
   );
 
   const [season, setSeason] = useState<number | undefined>(() =>
-    isMovie ? undefined : (initialSeason ?? seasons[0]?.seasonNum ?? 1)
+    isMovie ? undefined : (initialSeason ?? pickDefaultSeason(seasons) ?? 1)
   );
   const downloadedEpisodes = useMemo(() => {
     if (isMovie || season === undefined) return [];
@@ -286,7 +286,7 @@ function SubtitlesManager({
   const scopeTabs = useMemo(() => {
     const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: 'This Episode' }];
     if (season !== undefined) {
-      tabs.push({ id: 'season', label: `Season ${season}` });
+      tabs.push({ id: 'season', label: formatSeason(season) });
     }
     if (seasons.length > 1) {
       tabs.push({ id: 'all', label: 'All Seasons' });
@@ -551,7 +551,7 @@ function SubtitlesManager({
           value={String(season)}
           options={seasons.map((s) => ({
             value: String(s.seasonNum),
-            label: `Season ${s.seasonNum}`,
+            label: formatSeason(s.seasonNum),
           }))}
           onChange={(value) => setSeason(Number(value))}
         />
@@ -865,7 +865,7 @@ function SubtitlesManager({
           <section className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                {scope === 'season' ? `Season ${season} Subtitles` : 'All Seasons Subtitles'}
+                {scope === 'season' ? `${formatSeason(season ?? 1)} Subtitles` : 'All Seasons Subtitles'}
               </h3>
               {seriesState && !loadingSeriesState && (
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">

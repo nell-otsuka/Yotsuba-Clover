@@ -3,10 +3,9 @@ import { apiFetch } from './client';
 
 export interface ItemDetailResponse {
   episodes: EpisodeItem[];
-  seasonsCount?: number;
-  episodesCount?: number;
   sizeGB?: number;
   resumeMinutes?: number;
+  resumeRuntimeMin?: number;
   resumeSeason?: number;
   resumeEpisode?: number;
   lastPlayedAt?: string;
@@ -21,6 +20,7 @@ export interface TmdbDetailResponse {
   year: string;
   releaseDate?: string;
   rating: number;
+  ratingVotes: number;
   overview: string;
   poster: string;
   backdrop: string;

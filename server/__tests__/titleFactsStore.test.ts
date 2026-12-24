@@ -1,0 +1,101 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { countReleased, readRating, TmdbDetailDto, usualRuntime } from '../services/seerrClient.js';
+import {
+  areFactsStale,
+  FACTS_LONG_TTL_MS,
+  FACTS_SHORT_TTL_MS,
+  TitleFactsStore,
+} from '../store/titleFactsStore.js';
+
+const season = (number: number, dates: string[]) =>
+  dates.map((airDate) => ({ season: number, airDate }));
+
+describe('facts of a whole title', () => {
+  it('counts every season that has started, with all of its episodes', () => {
+    const episodes = [
+      ...season(1, ['2024-01-01', '2024-01-08']),
+      ...season(2, ['2026-01-01', '2026-12-31']),
+      ...season(3, ['2027-01-01', '']),
+    ];
+    expect(countReleased(episodes, '2026-02-01')).toEqual({ seasonsCount: 2, episodesCount: 4 });
+    expect(countReleased(episodes, '2020-01-01')).toEqual({ seasonsCount: 3, episodesCount: 6 });
+    expect(countReleased([], '2026-02-01')).toEqual({});
+  });
+
+  it('hides a rating that comes from a few votes', () => {
+    expect(readRating({ voteAverage: 10, voteCount: 1 }).rating).toBe(0);
+    expect(readRating({ voteAverage: 8.678, voteCount: 739 })).toEqual({
+      rating: 8.7,
+      ratingVotes: 739,
+    });
+  });
+
+  it('takes the length of a usual episode, not of a long first one', () => {
+    const lengths = [94, 45, 0, 46, 45].map((durationMin) => ({ durationMin }));
+    expect(usualRuntime(lengths)).toBe(46);
+    expect(usualRuntime([])).toBeUndefined();
+  });
+
+  it('checks titles that can change every day, and others once a week', () => {
+    const now = Date.parse('2026-12-15T12:00:00.000Z');
+    const facts = (releaseStatus: string, age: number, runtimeMin = 24) => ({
+      rating: 8,
+      ratingVotes: 100,
+      releaseStatus,
+      runtimeMin,
+      refreshedAt: new Date(now - age).toISOString(),
+    });
+    expect(areFactsStale(undefined, now)).toBe(true);
+    expect(areFactsStale(facts('Releasing', FACTS_SHORT_TTL_MS), now)).toBe(true);
+    expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS), now)).toBe(false);
+    expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS, 0), now)).toBe(true);
+    expect(areFactsStale(facts('Finished', FACTS_LONG_TTL_MS), now)).toBe(true);
+  });
+});
+
+describe('TitleFactsStore', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-facts-'));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const title = { mediaType: 'tv' as const, tmdbId: 5 };
+  const detail = (patch: Partial<TmdbDetailDto> = {}) =>
+    ({
+      ...title,
+      rating: 8,
+      ratingVotes: 50,
+      seasonsCount: 3,
+      episodesCount: 72,
+      runtimeMin: 24,
+      ...patch,
+    }) as TmdbDetailDto;
+
+  it('loads a title once and still knows it after a restart', async () => {
+    const getMediaDetail = vi.fn().mockResolvedValue(detail());
+    const store = new TitleFactsStore(dir, { getMediaDetail });
+    await store.refresh([title], 1000);
+    await store.refresh([title], 1000);
+    expect(getMediaDetail).toHaveBeenCalledTimes(1);
+    expect(new TitleFactsStore(dir, { getMediaDetail }).get(title)?.episodesCount).toBe(72);
+  });
+
+  it('does not count from a title with missing seasons, and does not ask again right away', async () => {
+    const getMediaDetail = vi.fn().mockResolvedValue(detail({ incomplete: true }));
+    const store = new TitleFactsStore(dir, { getMediaDetail });
+    await store.refresh([title], 1000);
+    await store.refresh([title], 1000);
+    expect(store.get(title)).toBeUndefined();
+    expect(getMediaDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not make the library wait for a slow answer', async () => {
+    const store = new TitleFactsStore(dir, { getMediaDetail: () => new Promise(() => {}) });
+    await store.refresh([title], 5);
+    expect(store.get(title)).toBeUndefined();
+  });
+});
