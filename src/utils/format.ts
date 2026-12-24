@@ -153,7 +153,7 @@ export function formatResumeCta(item: MediaItem, isMultiSeason: boolean): string
     const episode = isMultiSeason
       ? `S${item.resumeSeason ?? 1}·E${item.resumeEpisode}`
       : `Episode ${item.resumeEpisode}`;
-    return `Resume ${episode}${time}`;
+    return `${time ? 'Resume' : 'Watch'} ${episode}${time}`;
   }
   return time ? `Resume${time}` : 'Watch Now';
 }

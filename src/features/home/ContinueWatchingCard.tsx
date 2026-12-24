@@ -25,9 +25,10 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
           const episode = item.episodes?.find(
             (ep) => ep.number === item.resumeEpisode && (ep.season ?? 1) === season
           );
-          const epPrefix = item.resumeEpisode
-            ? `${formatEpisodeCode(item.resumeEpisode, season, hasSeveralSeasons(item))} · `
-            : '';
+          const time = item.resumeMinutes
+            ? `${formatDurationMinutes(item.resumeMinutes)}${length ? ` / ${formatDurationMinutes(length)}` : ''}`
+            : 'Next Episode';
+          const action = item.resumeMinutes ? 'Resume' : 'Watch';
 
           return (
             <div key={item.id} className="group relative w-[248px] shrink-0 sm:w-[300px]">
@@ -45,8 +46,8 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                   <button
                     type="button"
                     onClick={() => onResume(item, item.resumeEpisode, item.resumeSeason)}
-                    title="Resume"
-                    aria-label={`Resume ${item.title}`}
+                    title={action}
+                    aria-label={`${action} ${item.title}`}
                     className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
                   >
                     <PlayIcon />
@@ -58,9 +59,10 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                   {item.title}
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {epPrefix}
-                  {formatDurationMinutes(item.resumeMinutes)}
-                  {length ? ` / ${formatDurationMinutes(length)}` : ''}
+                  {item.resumeEpisode
+                    ? `${formatEpisodeCode(item.resumeEpisode, season, hasSeveralSeasons(item))} · `
+                    : ''}
+                  {time}
                 </div>
               </div>
             </div>

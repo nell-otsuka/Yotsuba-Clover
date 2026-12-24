@@ -6,6 +6,7 @@ import {
   WatchThresholds,
 } from '../types';
 import { isMovieFormat } from './format';
+import { findNextUp } from './seasons';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -13,6 +14,14 @@ export interface WatchProgressUpdate {
   seasonNumber?: number;
   episodeNumber?: number;
 }
+
+/** Takes the resume point off a title. */
+export const NO_RESUME_POINT = {
+  resumeMinutes: undefined,
+  resumeRuntimeMin: undefined,
+  resumeSeason: undefined,
+  resumeEpisode: undefined,
+} satisfies Partial<MediaItem>;
 
 /**
  * Computes the immediate local library patch after watching, seeking, or finishing
@@ -41,9 +50,7 @@ export function applyWatchProgress(
   if (!isSeries) {
     if (finished || belowMinResume) {
       return {
-        resumeMinutes: undefined,
-        resumeSeason: undefined,
-        resumeEpisode: undefined,
+        ...NO_RESUME_POINT,
         ...(finished ? { lastPlayedAt: nowIso } : {}),
       };
     }
@@ -58,7 +65,10 @@ export function applyWatchProgress(
 
   const targetSeason = seasonNumber ?? 1;
   const targetEp = episodeNumber ?? 1;
-  const isTarget = (ep: EpisodeItem) => (ep.season ?? 1) === targetSeason && ep.number === targetEp;
+  const isNamed = (ep: EpisodeItem) => (ep.season ?? 1) === targetSeason && ep.number === targetEp;
+  const file = item.episodes?.find(isNamed)?.jellyfinEpisodeId;
+  // Several episodes can share one file
+  const isTarget = (ep: EpisodeItem) => (file ? ep.jellyfinEpisodeId === file : isNamed(ep));
   const updatedEpisodes = item.episodes?.map((ep) => {
     if (!isTarget(ep)) return ep;
     if (finished) {
@@ -80,13 +90,26 @@ export function applyWatchProgress(
     Boolean(item.episodes?.some((ep) => ep.downloaded && !ep.watched));
 
   if (finished || belowMinResume || peeking) {
+    const nextUp = finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
+    if (nextUp) {
+      return {
+        episodes: updatedEpisodes,
+        ...NO_RESUME_POINT,
+        resumeSeason: nextUp.season ?? 1,
+        resumeEpisode: nextUp.number,
+        lastPlayedAt: nowIso,
+      };
+    }
     const clearsCurrentResume =
       item.resumeEpisode === undefined ||
       (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
     return {
       ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),
       ...(clearsCurrentResume
-        ? { resumeMinutes: undefined, resumeSeason: undefined, resumeEpisode: undefined }
+        ? belowMinResume && item.resumeEpisode !== undefined
+          ? // Still the one to watch, from its beginning
+            { resumeMinutes: undefined, resumeRuntimeMin: undefined }
+          : NO_RESUME_POINT
         : {}),
       ...(finished || peeking ? { lastPlayedAt: nowIso } : {}),
     };

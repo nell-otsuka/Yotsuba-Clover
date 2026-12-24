@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { JellyfinItemDto } from '../services/jellyfinClient.js';
 import {
-  latestEpisodeBySeries,
   progressPercent,
   readSavedWatchState,
   seriesWatchState,
@@ -155,8 +154,9 @@ describe('watch state', () => {
       LastPlayedDate: '2026-12-02T10:00:00Z',
     });
     expect(seriesWatchState([peek, started])).toMatchObject({ resumeEpisode: 2 });
-    expect(latestEpisodeBySeries([peek, started]).get('show')?.Id).toBe('e2');
     expect(seriesWatchState([peek, episode('e2', 2, {})])).toEqual({
+      resumeSeason: 1,
+      resumeEpisode: 2,
       lastPlayedAt: '2026-12-09T10:00:00Z',
     });
   });
@@ -170,14 +170,43 @@ describe('watch state', () => {
     expect(seriesWatchState(episodes)).toMatchObject({ resumeEpisode: 3, resumeMinutes: 9 });
   });
 
-  it('picks the latest episode for each series from the resume list', () => {
-    const latest = latestEpisodeBySeries([
-      episode('a1', 1, { PlaybackPositionTicks: MIN, LastPlayedDate: '2026-12-01T00:00:00Z' }, 'a'),
-      episode('b4', 4, { PlaybackPositionTicks: MIN, LastPlayedDate: '2026-12-02T00:00:00Z' }, 'b'),
-      episode('a2', 2, { PlaybackPositionTicks: MIN, LastPlayedDate: '2026-12-03T00:00:00Z' }, 'a'),
-    ]);
-    expect(latest.get('a')?.Id).toBe('a2');
-    expect(latest.get('b')?.Id).toBe('b4');
+  it('goes on with the next episode, also in a season that arrived later', () => {
+    const finished = { Played: true, LastPlayedDate: '2026-12-05T10:00:00Z' };
+    const inSeason = (season: number, ep: JellyfinItemDto) => ({ ...ep, ParentIndexNumber: season });
+    const last = episode('e2', 2, finished);
+    const upNext = (rest: JellyfinItemDto[]) =>
+      seriesWatchState([episode('e1', 1, { Played: true }), last, ...rest]);
+
+    expect(upNext([episode('e3', 3, {})])).toEqual({
+      resumeSeason: 1,
+      resumeEpisode: 3,
+      lastPlayedAt: finished.LastPlayedDate,
+    });
+    expect(upNext([inSeason(2, episode('n1', 1, {}))])).toMatchObject({ resumeSeason: 2 });
+    // Missing episodes or seasons are never skipped silently
+    expect(upNext([episode('e4', 4, {})])).toEqual({ lastPlayedAt: finished.LastPlayedDate });
+    expect(upNext([inSeason(3, episode('n1', 1, {}))]).resumeEpisode).toBeUndefined();
+    // A file with several episodes covers them all
+    expect(
+      seriesWatchState([{ ...last, IndexNumberEnd: 3 }, episode('e4', 4, {})]).resumeEpisode,
+    ).toBe(4);
+    // Specials are left out
+    expect(upNext([inSeason(0, episode('s1', 1, {}))]).resumeEpisode).toBeUndefined();
+  });
+
+  it('prefers the next episode over an older one that was never finished', () => {
+    const abandoned = episode('e1', 1, {
+      PlaybackPositionTicks: 5 * MIN,
+      LastPlayedDate: '2026-12-01T10:00:00Z',
+    });
+    const finished = episode('e2', 2, { Played: true, LastPlayedDate: '2026-12-05T10:00:00Z' });
+    expect(seriesWatchState([abandoned, finished, episode('e3', 3, {})])).toMatchObject({
+      resumeEpisode: 3,
+    });
+    expect(seriesWatchState([abandoned, finished])).toMatchObject({
+      resumeEpisode: 1,
+      resumeMinutes: 5,
+    });
   });
 
   it('reads back the saved state of the series an episode belongs to', async () => {

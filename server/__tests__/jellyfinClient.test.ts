@@ -23,14 +23,14 @@ describe('JellyfinClient hardening', () => {
     await expect(client.authenticateByName('mika', 'pw')).rejects.toBeInstanceOf(JellyfinError);
   });
 
-  it('throws instead of returning [] when getItemImages or getResumeItems fail', async () => {
+  it('throws instead of returning [] when getItemImages or getLibraryEpisodes fail', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('error', { status: 500 }))
       .mockResolvedValueOnce(new Response('error', { status: 503 }));
 
     const client = new JellyfinClient('http://127.0.0.1:8096');
     await expect(client.getItemImages('tok', 'item-1')).rejects.toThrow('Failed to load item images (500)');
-    await expect(client.getResumeItems('u1', 'tok')).rejects.toThrow('Failed to load resume items (503)');
+    await expect(client.getLibraryEpisodes('u1', 'tok', 'lib')).rejects.toThrow('Failed to load library episodes (503)');
   });
 
   it('keeps timeout signal when init.signal is undefined and combines when defined', async () => {

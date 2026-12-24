@@ -91,20 +91,60 @@ export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): num
   return (open.find((g) => g.episodes.some((e) => isMissing(e, today))) ?? open[0])?.seasonNum;
 }
 
-export function getAdjacentDownloadedEpisodes(
+export interface AdjacentEpisodes {
+  prev: EpisodeItem | null;
+  /** The very next episode, when it is installed. */
+  next: EpisodeItem | null;
+  /** The very next episode, when it is out but not installed. */
+  missing: EpisodeItem | null;
+  /** Where to go on after the missing ones. */
+  afterMissing: EpisodeItem | null;
+}
+
+/** What comes before and after an episode. Specials are a list of their own. */
+export function getAdjacentEpisodes(
+  episodes: EpisodeItem[] | undefined,
+  season: number,
+  epNumber: number,
+  today = localTodayIso()
+): AdjacentEpisodes {
+  const ordered = (episodes || [])
+    .filter((e) => (e.season ?? 1) > 0 === season > 0)
+    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+  const idx = ordered.findIndex((e) => (e.season ?? 1) === season && e.number === epNumber);
+  if (idx < 0) return { prev: null, next: null, missing: null, afterMissing: null };
+  const file = ordered[idx].jellyfinEpisodeId;
+  // Several episodes can share one file, which plays them all
+  const isOther = (e: EpisodeItem) => !file || e.jellyfinEpisodeId !== file;
+  const following = ordered.slice(idx + 1).filter(isOther);
+  const installed = following.find((e) => e.downloaded) ?? null;
+  const isNext = installed !== null && installed === following[0];
+  const isOut = Boolean(following[0]?.airDate && following[0].airDate.slice(0, 10) <= today);
+  return {
+    prev:
+      ordered
+        .slice(0, idx)
+        .filter((e) => e.downloaded && isOther(e))
+        .at(-1) ?? null,
+    next: isNext ? installed : null,
+    // Without a date, a later episode in the library shows that it is out
+    missing: !isNext && (isOut || installed) ? following[0] : null,
+    afterMissing: isNext ? null : installed,
+  };
+}
+
+/** The first unwatched episode after this one, unless something is missing between. */
+export function findNextUp(
   episodes: EpisodeItem[] | undefined,
   season: number,
   epNumber: number
-): { prev: EpisodeItem | null; next: EpisodeItem | null } {
-  const ordered = (episodes || [])
-    .filter((e) => e.downloaded)
-    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
-  const idx = ordered.findIndex((e) => (e.season ?? 1) === season && e.number === epNumber);
-  if (idx < 0) return { prev: null, next: null };
-  return {
-    prev: idx > 0 ? ordered[idx - 1] : null,
-    next: idx < ordered.length - 1 ? ordered[idx + 1] : null,
-  };
+): EpisodeItem | null {
+  if (season === 0) return null;
+  let { next } = getAdjacentEpisodes(episodes, season, epNumber);
+  while (next?.watched) {
+    next = getAdjacentEpisodes(episodes, next.season ?? 1, next.number).next;
+  }
+  return next;
 }
 
 /** The season to open: the first with something installed left to watch. */
