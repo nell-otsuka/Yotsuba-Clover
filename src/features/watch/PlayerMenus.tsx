@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, Languages, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
+import { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
@@ -27,6 +28,9 @@ interface PlayerMenusProps {
   onToggleHonorifics: (keep: boolean) => void;
   audioTrack: string;
   onSelectAudio: (trackId: string) => void;
+  qualities?: PlaybackQuality[];
+  quality: string;
+  onSelectQuality: (id: string) => void;
   speedIdx: number;
   speedLocked?: boolean;
   onSelectSpeedIdx: (idx: number) => void;
@@ -53,6 +57,9 @@ export function PlayerMenus({
   onToggleHonorifics,
   audioTrack,
   onSelectAudio,
+  qualities = [],
+  quality,
+  onSelectQuality,
   speedIdx,
   speedLocked = false,
   onSelectSpeedIdx,
@@ -248,6 +255,24 @@ export function PlayerMenus({
               {autoNext ? 'On' : 'Off'}
             </span>
           </button>
+          {!hideTrackMenus && qualities.length > 1 && (
+            <>
+              <div className="my-1.5 h-px bg-white/[0.08]" />
+              <div className="px-2 pb-1 text-xs text-zinc-400">Quality</div>
+              {qualities.map((q) => (
+                <button
+                  key={q.id}
+                  onClick={() => onSelectQuality(q.id)}
+                  className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                    quality === q.id ? 'bg-accent text-accent-fg' : 'text-zinc-200 hover:bg-white/10'
+                  }`}
+                >
+                  <span>{q.label}</span>
+                  {q.detail && <span className="opacity-60">{q.detail}</span>}
+                </button>
+              ))}
+            </>
+          )}
           {!speedLocked && (
             <>
               <div className="my-1.5 h-px bg-white/[0.08]" />
