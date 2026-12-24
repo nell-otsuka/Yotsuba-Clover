@@ -13,6 +13,7 @@ import {
   resolveWatchThresholds,
   WatchThresholds,
 } from '../services/jellyfinClient.js';
+import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
@@ -52,6 +53,11 @@ interface LibraryRoutesDeps {
   isReplacementActive?: (mediaType: AddedDateMediaType, tmdbId: number) => boolean;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
+}
+
+/** Artwork options with the list of sources to filter by. */
+function withProviders(images: ArtworkOption[]) {
+  return { images, providers: [...new Set(images.map((image) => image.provider))] };
 }
 
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -906,47 +912,30 @@ export function createLibraryRoutes({
     }
 
     try {
-      const [seerrOpts, jfSearch] = await Promise.all([
-        seerr.getArtworkOptions(mediaType, tmdbId, type).catch(() => []),
-        type === 'Primary'
-          ? jellyfin.remoteSearch(session.jellyfinToken, mediaType, { name: title, tmdbId }).catch(() => [])
-          : Promise.resolve([]),
-      ]);
+      const images = await findTitleArtwork(
+        { jellyfin, seerr },
+        session.jellyfinToken,
+        { mediaType, tmdbId, name: title },
+        type
+      );
+      res.json(withProviders(images));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load remote artwork';
+      res.status(502).json({ error: message });
+    }
+  });
 
-      const seen = new Set<string>();
-      const images: Array<{
-        url: string;
-        thumbnailUrl: string;
-        provider: string;
-        width: number;
-        height: number;
-        language: string;
-        rating: number;
-      }> = [];
-
-      for (const img of seerrOpts) {
-        if (!img.url || seen.has(img.url)) continue;
-        seen.add(img.url);
-        images.push(img);
-      }
-
-      for (const hit of jfSearch) {
-        const url = hit.ImageUrl?.trim();
-        if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
-        seen.add(url);
-        images.push({
-          url,
-          thumbnailUrl: url,
-          provider: hit.SearchProviderName?.trim() || 'Remote',
-          width: 0,
-          height: 0,
-          language: '',
-          rating: 0,
-        });
-      }
-
-      const providers = Array.from(new Set(images.map((i) => i.provider).filter(Boolean)));
-      res.json({ images, providers });
+  // Admin: find artwork by a typed name, for when a title is hard to find
+  router.get('/artwork-search', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const type: ArtworkSlot = req.query.type === 'Backdrop' ? 'Backdrop' : 'Primary';
+    const name = typeof req.query.query === 'string' ? req.query.query.trim().slice(0, 200) : '';
+    if (!name) {
+      res.status(400).json({ error: 'Type a title to search for' });
+      return;
+    }
+    try {
+      const token = req.session!.jellyfinToken;
+      res.json(withProviders(await searchArtwork({ jellyfin, seerr }, token, name, type)));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load remote artwork';
       res.status(502).json({ error: message });
@@ -1076,10 +1065,7 @@ export function createLibraryRoutes({
           language: (img.Language || '').trim().toLowerCase(),
           rating: typeof img.CommunityRating === 'number' ? Number(img.CommunityRating.toFixed(1)) : 0,
         }));
-      const providers = Array.from(
-        new Set(images.map((i) => i.provider).filter(Boolean))
-      );
-      res.json({ images, providers });
+      res.json(withProviders(images));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load remote artwork';
       res.status(502).json({ error: message });

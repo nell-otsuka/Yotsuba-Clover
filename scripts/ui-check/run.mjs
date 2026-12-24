@@ -73,6 +73,13 @@ const DIALOGS = {
   'title-menu': ['/title/jf-0', '^More actions$'],
   'title-menu-saved': ['/title/jf-13', '^More actions$'],
   artwork: ['/title/jf-0', '^More actions$', 'Change Artwork'],
+  'artwork-search': [
+    '/title/jf-0',
+    '^More actions$',
+    'Change Artwork',
+    '^Search artwork$',
+    'type:found',
+  ],
   subtitles: ['/title/jf-0', '^More actions$', 'Manage Subtitles'],
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
   genres: ['/anime', '^Filter by genre$'],
