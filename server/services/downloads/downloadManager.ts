@@ -10,6 +10,7 @@ import { readDiskSpace } from '../../utils/diskSpace.js';
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { isMovieFormat, UnreachableError } from '../arrRequest.js';
 import { DownloadRemover } from '../downloadRemover.js';
+import { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
 import { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
 import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
 import { LibraryImporter } from './libraryImporter.js';
@@ -67,10 +68,18 @@ interface DownloadManagerDeps {
   getMinSeeders: () => Promise<number>;
   refreshLibrary: () => Promise<void>;
   /** Waits for Jellyfin to index imported files so the title is truly playable when marked ready. */
-  waitForLibrary?: (
-    query: { tmdbId: number; mediaType: 'movie' | 'tv'; season: number | null; episodes: number[] },
-    signal: AbortSignal
-  ) => Promise<void>;
+  waitForLibrary?: (query: ImportedMediaQuery, signal: AbortSignal) => Promise<void>;
+  /** Captures the pre-import movie ID/path/size so replacement waits do not short-circuit on the old item. */
+  getMovieSnapshot?: (tmdbId: number) => Promise<MovieMediaSnapshot | null>;
+  /** Looks up Jellyfin item IDs right before a replacement import so subtitle rules clear only after import succeeds. */
+  getReplacedItemIds?: (query: {
+    tmdbId: number;
+    mediaType: 'movie' | 'tv';
+    season: number | null;
+    episodes: number[];
+  }) => Promise<string[]>;
+  /** Runs after a replacement import succeeds with the pre-import Jellyfin item IDs. */
+  onItemsReplaced?: (itemIds: string[]) => void;
 }
 
 /** Takes a download from the click to the library, and keeps track of every step. */
@@ -196,6 +205,19 @@ export class DownloadManager {
         !this.cancellingIds.has(r.id) &&
         isSameTitle(r.target, target) &&
         (RUNNING_STEPS.includes(r.step) || r.step === 'failed')
+    );
+  }
+
+  /** Whether an active replacement download is currently running for the given title. */
+  isReplacing(mediaType: 'movie' | 'tv', tmdbId: number): boolean {
+    if (tmdbId <= 0) return false;
+    return this.list().some(
+      (r) =>
+        Boolean(r.replacing) &&
+        !this.cancellingIds.has(r.id) &&
+        RUNNING_STEPS.includes(r.step) &&
+        r.target.tmdbId === tmdbId &&
+        (isMovieFormat(r.target.format) ? 'movie' : 'tv') === mediaType
     );
   }
 
@@ -652,6 +674,26 @@ export class DownloadManager {
     const isMovie = isMovieFormat(record.target.format);
     const source = isMovie ? 'radarr' : 'sonarr';
     if (!record.arrId) throw new Error('This title is no longer in the library.');
+    const importedEpisodes = [
+      ...new Set(record.parts.flatMap((p) => p.files.flatMap((f) => f.episodes))),
+    ];
+    let movieSnapshot: MovieMediaSnapshot | null = null;
+    let preImportIds: string[] = [];
+    if (record.replacing && record.parts.some((p) => !p.imported)) {
+      if (isMovie && this.deps.getMovieSnapshot) {
+        movieSnapshot = await this.deps.getMovieSnapshot(record.target.tmdbId).catch(() => null);
+      }
+      if (this.deps.getReplacedItemIds && (isMovie || importedEpisodes.length > 0)) {
+        preImportIds = await this.deps
+          .getReplacedItemIds({
+            tmdbId: record.target.tmdbId,
+            mediaType: isMovie ? 'movie' : 'tv',
+            season: record.season,
+            episodes: importedEpisodes,
+          })
+          .catch(() => []);
+      }
+    }
     for (const part of record.parts) {
       signal.throwIfAborted();
       if (part.imported) continue;
@@ -669,10 +711,10 @@ export class DownloadManager {
       this.deps.store.save();
       await this.releaseTorrent(part.hash, part.files.map((f) => f.index), record);
     }
+    if (record.replacing && preImportIds.length > 0) {
+      this.deps.onItemsReplaced?.(preImportIds);
+    }
     await this.deps.refreshLibrary().catch(() => {});
-    const importedEpisodes = [
-      ...new Set(record.parts.flatMap((p) => p.files.flatMap((f) => f.episodes))),
-    ];
     if (this.deps.waitForLibrary) {
       await this.deps.waitForLibrary(
         {
@@ -680,6 +722,13 @@ export class DownloadManager {
           mediaType: isMovie ? 'movie' : 'tv',
           season: record.season,
           episodes: importedEpisodes,
+          ...(movieSnapshot
+            ? {
+                excludeJellyfinId: movieSnapshot.jellyfinId,
+                previousMediaPath: movieSnapshot.path,
+                previousMediaSize: movieSnapshot.size,
+              }
+            : {}),
         },
         signal
       ).catch(() => {});

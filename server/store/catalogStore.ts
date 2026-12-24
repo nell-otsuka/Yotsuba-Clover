@@ -54,6 +54,7 @@ export interface CatalogMediaEntry {
   studio: string;
   studios?: string[];
   addedAt: string;
+  keptAt?: string;
 }
 
 export interface CatalogMetadataPatch {
@@ -87,7 +88,7 @@ export class CatalogStore {
     return [...this.entries];
   }
 
-  upsert(entry: Omit<CatalogMediaEntry, 'addedAt'>): CatalogMediaEntry {
+  upsert(entry: Omit<CatalogMediaEntry, 'addedAt' | 'keptAt'>): CatalogMediaEntry {
     const mediaType = catalogMediaType(entry.format);
     const idx = this.entries.findIndex(
       (e) =>
@@ -95,10 +96,12 @@ export class CatalogStore {
         (entry.tmdbId > 0 && e.tmdbId === entry.tmdbId && catalogMediaType(e.format) === mediaType)
     );
     const existing = idx >= 0 ? this.entries[idx] : undefined;
+    const nowIso = new Date().toISOString();
     const record: CatalogMediaEntry = {
       ...entry,
       metadataRefreshedAt: entry.metadataRefreshedAt ?? existing?.metadataRefreshedAt,
-      addedAt: existing?.addedAt || new Date().toISOString(),
+      addedAt: existing?.addedAt || nowIso,
+      keptAt: nowIso,
     };
     if (idx >= 0) {
       this.entries[idx] = record;
@@ -155,6 +158,19 @@ export class CatalogStore {
     }
     if (changed) this.save();
     return changed;
+  }
+
+  removeByTmdb(tmdbId: number, mediaType: CatalogMediaType): boolean {
+    if (tmdbId <= 0) return false;
+    const before = this.entries.length;
+    this.entries = this.entries.filter(
+      (e) => !(e.tmdbId === tmdbId && catalogMediaType(e.format) === mediaType)
+    );
+    if (this.entries.length !== before) {
+      this.save();
+      return true;
+    }
+    return false;
   }
 
   remove(idOrTmdb: string | number, mediaType?: CatalogMediaType): boolean {
