@@ -72,6 +72,7 @@ export const PREF_VALIDATORS: Record<string, PrefValidator> = {
   subtitleSize: (v) =>
     typeof v === 'string' && SUBTITLE_SIZES.includes(v as SubtitleSize) ? v : undefined,
   subtitleHonorifics: (v) => (typeof v === 'boolean' ? v : undefined),
+  subtitleSoundDescriptions: (v) => (typeof v === 'boolean' ? v : undefined),
   autoPlay: (v) => (typeof v === 'boolean' ? v : undefined),
   autoSkipSegments: (v) => (typeof v === 'boolean' ? v : undefined),
   autoNext: (v) => (typeof v === 'boolean' ? v : undefined),

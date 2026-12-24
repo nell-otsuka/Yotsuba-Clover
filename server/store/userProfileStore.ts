@@ -116,6 +116,7 @@ export class UserProfileStore {
       preferredSubs: 'always-en',
       subtitleSize: 'normal',
       subtitleHonorifics: true,
+      subtitleSoundDescriptions: true,
       autoPlay: true,
       autoSkipSegments: true,
       autoNext: true,
@@ -136,6 +137,7 @@ export class UserProfileStore {
     }
     if (!SUBTITLE_SIZES.includes(merged.subtitleSize)) merged.subtitleSize = 'normal';
     merged.subtitleHonorifics = merged.subtitleHonorifics !== false;
+    merged.subtitleSoundDescriptions = merged.subtitleSoundDescriptions !== false;
     if (typeof merged.chatColor !== 'string' || !HEX_COLOR_RE.test(merged.chatColor)) {
       merged.chatColor = DEFAULT_CHAT_COLOR;
     }
@@ -225,6 +227,7 @@ export class UserProfileStore {
       preferredSubs: prefs.preferredSubs,
       subtitleSize: prefs.subtitleSize,
       subtitleHonorifics: prefs.subtitleHonorifics,
+      subtitleSoundDescriptions: prefs.subtitleSoundDescriptions,
       autoPlay: prefs.autoPlay,
       autoSkipSegments: prefs.autoSkipSegments,
       autoNext: prefs.autoNext,

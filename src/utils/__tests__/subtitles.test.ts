@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCueText, fitPicture, subtitleFontPx } from '../subtitles';
+import { cleanCueText, hideSoundDescriptions, fitPicture, subtitleFontPx } from '../subtitles';
 
 describe('cleanCueText', () => {
   it('unwraps Aegisub honorific markers cleanly', () => {
@@ -28,16 +28,18 @@ describe('cleanCueText', () => {
     expect(cleanCueText('<c.yellow><v Alice>Hello</v></c> <lang ja>world</lang>')).toBe(
       'Hello world'
     );
-    expect(cleanCueText('<ruby>漢<rt>かん</rt></ruby> <00:01:02.345><u>now</u>')).toBe('漢かん now');
+    expect(cleanCueText('<ruby>漢<rt>かん</rt></ruby> <00:01:02.345><u>now</u>')).toBe(
+      '漢かん now'
+    );
     expect(cleanCueText('I <3 anime')).toBe('I <3 anime');
     expect(cleanCueText('I <3 you > everyone')).toBe('I <3 you > everyone');
     expect(cleanCueText('<cat> and <cool> stay intact')).toBe('<cat> and <cool> stay intact');
   });
 
   it('handles combined honorifics, ASS tags, and formatting together', () => {
-    expect(
-      cleanCueText('{\\an8}Hey {comment}Homura{**-chan},\\Nwait\\hfor me!')
-    ).toBe('Hey Homura-chan,\nwait for me!');
+    expect(cleanCueText('{\\an8}Hey {comment}Homura{**-chan},\\Nwait\\hfor me!')).toBe(
+      'Hey Homura-chan,\nwait for me!'
+    );
   });
 });
 
@@ -68,12 +70,31 @@ describe('cleanCueText without honorifics', () => {
   });
 });
 
+describe('hideSoundDescriptions', () => {
+  it('leaves out sounds, speakers and bare music notes', () => {
+    expect(hideSoundDescriptions('[door closes]', true)).toBe('');
+    expect(hideSoundDescriptions('[Mika] Wait for me.', true)).toBe('Wait for me.');
+    expect(hideSoundDescriptions('[rhythmic music\nplaying]', true)).toBe('');
+    expect(hideSoundDescriptions('- [sighs]\n- COOK: Dinner is ready.', true)).toBe(
+      '- Dinner is ready.'
+    );
+    expect(hideSoundDescriptions('♪ ♪', true)).toBe('');
+  });
+
+  it('keeps lyrics, signs and normal brackets', () => {
+    expect(hideSoundDescriptions('♪ Over the sea ♪', true)).toBe('♪ Over the sea ♪');
+    expect(hideSoundDescriptions('(Is she serious?)', false)).toBe('(Is she serious?)');
+    expect(hideSoundDescriptions('HARBOUR: 2 KM', false)).toBe('HARBOUR: 2 KM');
+    expect(hideSoundDescriptions('Remember: be quiet.', true)).toBe('Remember: be quiet.');
+  });
+});
+
 describe('subtitle size', () => {
   it('follows the picture height', () => {
     expect(subtitleFontPx('normal', 1080)).toBeGreaterThan(subtitleFontPx('normal', 540));
     expect(subtitleFontPx('normal', 1080) / 1080).toBeCloseTo(
       subtitleFontPx('normal', 540) / 540,
-      2,
+      2
     );
     expect(subtitleFontPx('xlarge', 720)).toBeGreaterThan(subtitleFontPx('large', 720));
     expect(subtitleFontPx('small', 720)).toBeLessThan(subtitleFontPx('normal', 720));

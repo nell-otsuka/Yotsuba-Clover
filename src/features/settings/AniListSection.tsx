@@ -121,12 +121,9 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <div>
-        <h2 className="font-display text-base font-bold text-white">AniList</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">
-          Automatically updates your AniList progress whenever you watch an anime episode or movie.
-        </p>
-      </div>
+      <p className="text-xs text-zinc-400">
+        Automatically updates your AniList progress whenever you watch an anime episode or movie.
+      </p>
 
       {!currentUser.anilistConnected ? (
         <form

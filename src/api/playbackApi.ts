@@ -20,6 +20,8 @@ export interface PlaybackSubtitleTrack {
   isExternal?: boolean;
   hidden?: boolean;
   isSignsOrForced?: boolean;
+  /** Written for people who do not hear the sound. */
+  isSdh?: boolean;
   vttUrl: string;
 }
 
@@ -65,9 +67,11 @@ export function browserSupportsHevc(bitDepth = 8): boolean {
   if (typeof window === 'undefined') return false;
   // iPhones only have the managed kind
   const source =
-    (window as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ?? window.MediaSource;
+    (window as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ??
+    window.MediaSource;
   if (!source) return false;
-  const codec = bitDepth > 8 ? 'video/mp4; codecs="hvc1.2.4.L120.B0"' : 'video/mp4; codecs="hvc1.1.6.L93.B0"';
+  const codec =
+    bitDepth > 8 ? 'video/mp4; codecs="hvc1.2.4.L120.B0"' : 'video/mp4; codecs="hvc1.1.6.L93.B0"';
   try {
     return source.isTypeSupported(codec);
   } catch {
@@ -147,9 +151,7 @@ export function resolvePlayableJellyfinId(
   if (item.episodes && item.episodes.length > 0) {
     if (epNumber !== undefined && epNumber > 0) {
       const season = seasonNumber ?? item.resumeSeason ?? 1;
-      const ep = item.episodes.find(
-        (e) => (e.season ?? 1) === season && e.number === epNumber
-      );
+      const ep = item.episodes.find((e) => (e.season ?? 1) === season && e.number === epNumber);
       return ep?.jellyfinEpisodeId || null;
     }
     const ep = item.episodes.find((e) => e.downloaded) || item.episodes[0];

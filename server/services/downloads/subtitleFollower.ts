@@ -7,9 +7,23 @@ const POLL_MS = 30_000;
 
 /** Waits for English subtitles after a download, and lets Bazarr look for them when needed. */
 export class SubtitleFollower {
-  constructor(private readonly bazarr: BazarrClient) {}
+  constructor(
+    private readonly bazarr: BazarrClient,
+    private readonly onFound: () => void = () => {}
+  ) {}
 
   async follow(
+    source: ArrSource,
+    arrId: number,
+    episodeIds: number[],
+    signal: AbortSignal
+  ): Promise<boolean> {
+    const found = await this.waitForEnglish(source, arrId, episodeIds, signal);
+    if (found) this.onFound();
+    return found;
+  }
+
+  private async waitForEnglish(
     source: ArrSource,
     arrId: number,
     episodeIds: number[],
