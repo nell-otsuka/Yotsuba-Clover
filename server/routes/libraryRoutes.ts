@@ -859,10 +859,6 @@ export function createLibraryRoutes({
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
           : 0;
-        const subStream = src?.MediaStreams?.find((s) => s.Type === 'Subtitle');
-        const subLang = subStream?.Language?.trim().toUpperCase();
-        const subCodec = (subStream?.Codec || 'SUB').toUpperCase();
-        const subtitles = subStream ? (subLang ? `${subLang} ${subCodec}` : subCodec) : undefined;
 
         return {
           jellyfinEpisodeId: ep.Id,
@@ -879,7 +875,6 @@ export function createLibraryRoutes({
           watched: Boolean(ep.UserData?.Played),
           progressPct: progressPercent(ep, watchThresholds),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
-          subtitles,
         };
       });
 

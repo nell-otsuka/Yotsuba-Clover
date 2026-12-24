@@ -63,9 +63,8 @@ const eps = (i) =>
       still: `/art/${i * 7 + k}/w`,
       downloaded: s === 1 || k < 8,
       watched: s === 1 && k < 4,
-      progressPct: s === 1 && k === 4 ? 46 : undefined,
+      progressPct: s === 1 && k === 4 ? 46 : s === 1 && k === 3 ? 65 : undefined,
       sizeGB: 1.2,
-      subtitles: 'English',
     }))
   );
 const items = T.map(([title, category, format], i) => {
