@@ -294,9 +294,9 @@ fn connect(path: &str) -> std::io::Result<Box<dyn Pipe>> {
 
 #[cfg(unix)]
 fn connect(path: &str) -> std::io::Result<Box<dyn Pipe>> {
+    // Request timeouts are enforced via recv_timeout on the IPC worker channel so transient
+    // stalls match Windows named pipes instead of terminating the worker thread.
     let stream = std::os::unix::net::UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(IPC_IO_TIMEOUT))?;
-    stream.set_write_timeout(Some(IPC_IO_TIMEOUT))?;
     Ok(Box::new(stream))
 }
 
