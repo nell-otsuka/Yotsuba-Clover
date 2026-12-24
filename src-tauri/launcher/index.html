@@ -132,7 +132,8 @@
         <label for="server-url">Server Address</label>
         <input
           id="server-url"
-          type="url"
+          type="text"
+          inputmode="url"
           autocomplete="off"
           spellcheck="false"
           placeholder="http://127.0.0.1:5175"
@@ -164,24 +165,40 @@
         return s;
       }
 
+      function resolveHttpOrigin(candidate) {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          throw new Error('Server address must use http or https');
+        }
+        if (parsed.username || parsed.password) {
+          throw new Error('Server address cannot contain credentials');
+        }
+        return parsed.origin;
+      }
+
       async function tryConnect(rawUrl, silent) {
         const url = normalizeUrl(rawUrl);
         btn.disabled = true;
         statusEl.className = 'status';
         statusEl.textContent = 'Connecting to ' + url + '...';
 
+        let timer;
         try {
+          resolveHttpOrigin(url);
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 3500);
+          timer = setTimeout(() => controller.abort(), 3500);
           const res = await fetch(url + '/api/health', { signal: controller.signal });
           clearTimeout(timer);
+          timer = undefined;
           if (!res.ok) throw new Error('HTTP ' + res.status);
-          localStorage.setItem(KEY, url);
+          const resolvedOrigin = resolveHttpOrigin(res.url || url);
           if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
-            await window.__TAURI_INTERNALS__.invoke('set_server_origin', { url });
+            await window.__TAURI_INTERNALS__.invoke('set_server_origin', { url: resolvedOrigin });
           }
-          window.location.replace(url);
+          localStorage.setItem(KEY, resolvedOrigin);
+          window.location.replace(resolvedOrigin);
         } catch {
+          if (timer !== undefined) clearTimeout(timer);
           btn.disabled = false;
           if (silent) {
             statusEl.textContent = 'Enter your Yotsuba Clover server URL to connect.';

@@ -8,17 +8,17 @@ use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::external_players::{leave_bundle, mpv_args, mpv_program, stream_url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
-#[cfg(unix)]
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(3);
 const TEXT_MS: u32 = 6000;
 const ANIME_ALANG: &str = "jpn,ja,jp,en,eng";
@@ -41,50 +41,129 @@ impl From<MpvError> for String {
     }
 }
 
-/// One MPV window and the connection to it. Requests are sent and answered one at a time.
-struct Screen {
-    child: Child,
-    ipc: BufReader<Box<dyn Pipe>>,
-    next_id: u64,
+struct ChildProcess {
+    child: Mutex<Child>,
     #[cfg(unix)]
     socket_path: PathBuf,
 }
 
 #[cfg(unix)]
-impl Drop for Screen {
+impl Drop for ChildProcess {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.socket_path);
     }
 }
 
+impl ChildProcess {
+    fn try_wait_alive(&self) -> bool {
+        matches!(
+            self.child
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .try_wait(),
+            Ok(None)
+        )
+    }
+
+    fn kill_and_wait(&self) {
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = child.kill();
+        let _ = child.wait();
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&self.socket_path);
+    }
+
+    fn wait_reap(&self) {
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = child.wait();
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&self.socket_path);
+    }
+}
+
+struct IpcRequest {
+    command: Value,
+    reply: mpsc::Sender<Result<Value, MpvError>>,
+}
+
+fn send_ipc_command(
+    ipc: &mut BufReader<Box<dyn Pipe>>,
+    id: u64,
+    command: Value,
+) -> Result<Value, MpvError> {
+    let line = format!("{}\n", json!({ "command": command, "request_id": id }));
+    let pipe = ipc.get_mut();
+    pipe.write_all(line.as_bytes())
+        .map_err(|e| MpvError::Io(e.to_string()))?;
+    pipe.flush().map_err(|e| MpvError::Io(e.to_string()))?;
+    loop {
+        let mut reply = String::new();
+        if ipc
+            .read_line(&mut reply)
+            .map_err(|e| MpvError::Io(e.to_string()))?
+            == 0
+        {
+            return Err(MpvError::Io("MPV closed".into()));
+        }
+        // Events arrive on the same connection and are skipped
+        let value: Value = serde_json::from_str(&reply).unwrap_or_default();
+        if value["request_id"] == json!(id) {
+            return if value["error"] == "success" {
+                Ok(value["data"].clone())
+            } else {
+                Err(MpvError::Reply(value["error"].to_string()))
+            };
+        }
+    }
+}
+
+fn run_ipc_worker(mut ipc: BufReader<Box<dyn Pipe>>, rx: mpsc::Receiver<IpcRequest>) {
+    let mut next_id: u64 = 0;
+    while let Ok(req) = rx.recv() {
+        next_id += 1;
+        let result = send_ipc_command(&mut ipc, next_id, req.command);
+        let io_failed = matches!(result, Err(MpvError::Io(_)));
+        let _ = req.reply.send(result);
+        if io_failed {
+            break;
+        }
+    }
+}
+
+/// One MPV window and the connection to it. Requests are sent and answered one at a time on a
+/// worker thread so IPC timeouts work identically on Windows named pipes and Unix sockets.
+struct Screen {
+    process: Arc<ChildProcess>,
+    ipc_tx: mpsc::Sender<IpcRequest>,
+}
+
 impl Screen {
+    fn from_pipe(process: Arc<ChildProcess>, ipc: Box<dyn Pipe>) -> Self {
+        let (ipc_tx, ipc_rx) = mpsc::channel();
+        std::thread::spawn(move || run_ipc_worker(BufReader::new(ipc), ipc_rx));
+        Self { process, ipc_tx }
+    }
+
     fn request(&mut self, command: Value) -> Result<Value, MpvError> {
-        self.next_id += 1;
-        let id = self.next_id;
-        let line = format!("{}\n", json!({ "command": command, "request_id": id }));
-        let pipe = self.ipc.get_mut();
-        pipe.write_all(line.as_bytes())
-            .map_err(|e| MpvError::Io(e.to_string()))?;
-        pipe.flush().map_err(|e| MpvError::Io(e.to_string()))?;
-        loop {
-            let mut reply = String::new();
-            if self
-                .ipc
-                .read_line(&mut reply)
-                .map_err(|e| MpvError::Io(e.to_string()))?
-                == 0
-            {
-                return Err(MpvError::Io("MPV closed".into()));
-            }
-            // Events arrive on the same connection and are skipped
-            let value: Value = serde_json::from_str(&reply).unwrap_or_default();
-            if value["request_id"] == json!(id) {
-                return if value["error"] == "success" {
-                    Ok(value["data"].clone())
-                } else {
-                    Err(MpvError::Reply(value["error"].to_string()))
-                };
-            }
+        self.request_with_timeout(command, IPC_IO_TIMEOUT)
+    }
+
+    fn request_with_timeout(
+        &mut self,
+        command: Value,
+        timeout: Duration,
+    ) -> Result<Value, MpvError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        self.ipc_tx
+            .send(IpcRequest {
+                command,
+                reply: reply_tx,
+            })
+            .map_err(|_| MpvError::Io("MPV closed".into()))?;
+        match reply_rx.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(MpvError::Io("MPV IPC timed out".into())),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(MpvError::Io("MPV closed".into())),
         }
     }
 
@@ -96,27 +175,71 @@ impl Screen {
         self.request(json!(["set_property", name, value])).map(drop)
     }
 
-    fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+    fn alive(&self) -> bool {
+        self.process.try_wait_alive()
     }
 }
 
 #[derive(Default)]
-pub struct MpvScreen(Arc<Mutex<Option<Screen>>>);
+struct ScreenState {
+    screen: Mutex<Option<Screen>>,
+    active_child: Mutex<Option<Arc<ChildProcess>>>,
+    shutting_down: AtomicBool,
+}
+
+#[derive(Default)]
+pub struct MpvScreen(Arc<ScreenState>);
 
 impl MpvScreen {
-    fn shared(&self) -> Arc<Mutex<Option<Screen>>> {
+    fn shared(&self) -> Arc<ScreenState> {
         Arc::clone(&self.0)
     }
 }
 
+fn clear_matching_child(
+    slot: &Mutex<Option<Arc<ChildProcess>>>,
+    target: &Arc<ChildProcess>,
+) {
+    let mut active = slot.lock().unwrap_or_else(|e| e.into_inner());
+    if active.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, target)) {
+        *active = None;
+    }
+}
+
 /// Runs `action` on the open window if it is still alive. Returns None once MPV has closed.
-fn with_open<T>(slot: &Mutex<Option<Screen>>, action: impl FnOnce(&mut Screen) -> T) -> Option<T> {
-    let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
-    if !guard.as_mut().is_some_and(Screen::alive) {
-        *guard = None;
+fn with_open<T>(state: &ScreenState, action: impl FnOnce(&mut Screen) -> T) -> Option<T> {
+    let mut guard = state.screen.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(open) = guard.as_ref() {
+        if !open.alive() {
+            clear_matching_child(&state.active_child, &open.process);
+            *guard = None;
+        }
     }
     guard.as_mut().map(action)
+}
+
+/// Synchronously kills any open MPV process and unlinks its Unix IPC socket when the app exits.
+pub(crate) fn shutdown_on_exit(app: &AppHandle) {
+    let Some(state) = app.try_state::<MpvScreen>() else {
+        return;
+    };
+    state.0.shutting_down.store(true, Ordering::SeqCst);
+    // Kill the active child first without blocking on any hung IPC call holding `screen`.
+    let proc = state
+        .0
+        .active_child
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(proc) = proc {
+        proc.kill_and_wait();
+    }
+    if let Ok(mut guard) = state.0.screen.try_lock() {
+        if let Some(open) = guard.take() {
+            drop(open.ipc_tx);
+            open.process.kill_and_wait();
+        }
+    };
 }
 
 #[derive(Clone, Deserialize)]
@@ -200,11 +323,16 @@ fn screen_args(url: &str, pipe: &str, request: &OpenRequest) -> Vec<String> {
     args
 }
 
-fn start(program: &Path, url: &str, request: &OpenRequest) -> Result<Screen, String> {
+fn start(
+    program: &Path,
+    url: &str,
+    request: &OpenRequest,
+    state: &ScreenState,
+) -> Result<Screen, String> {
     let pipe = pipe_path();
     let mut command = Command::new(program);
     leave_bundle(&mut command);
-    let mut child = command
+    let child = command
         .args(screen_args(url, &pipe, request))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -212,26 +340,30 @@ fn start(program: &Path, url: &str, request: &OpenRequest) -> Result<Screen, Str
         .spawn()
         .map_err(|e| e.to_string())?;
 
+    let process = Arc::new(ChildProcess {
+        child: Mutex::new(child),
+        #[cfg(unix)]
+        socket_path: PathBuf::from(&pipe),
+    });
+    *state.active_child.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&process));
+
     let deadline = Instant::now() + CONNECT_TIMEOUT;
     loop {
+        if state.shutting_down.load(Ordering::SeqCst) {
+            clear_matching_child(&state.active_child, &process);
+            process.kill_and_wait();
+            return Err("Application is exiting".into());
+        }
         match connect(&pipe) {
             Ok(ipc) => {
-                return Ok(Screen {
-                    child,
-                    ipc: BufReader::new(ipc),
-                    next_id: 0,
-                    #[cfg(unix)]
-                    socket_path: PathBuf::from(&pipe),
-                });
+                return Ok(Screen::from_pipe(process, ipc));
             }
-            Err(_) if Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) => {
+            Err(_) if Instant::now() < deadline && process.try_wait_alive() => {
                 std::thread::sleep(Duration::from_millis(100));
             }
             Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                #[cfg(unix)]
-                let _ = std::fs::remove_file(&pipe);
+                clear_matching_child(&state.active_child, &process);
+                process.kill_and_wait();
                 return Err("Could not connect to MPV".into());
             }
         }
@@ -280,23 +412,42 @@ pub async fn mpv_open(
     let slot = screen.shared();
 
     tauri::async_runtime::spawn_blocking(move || {
+        if slot.shutting_down.load(Ordering::SeqCst) {
+            return Err("Application is exiting".into());
+        }
         // Hold the slot lock across reuse/spawn so concurrent mpv_open calls cannot race.
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if !guard.as_mut().is_some_and(Screen::alive) {
-            *guard = None;
+        let mut guard = slot.screen.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(open) = guard.as_ref() {
+            if !open.alive() {
+                clear_matching_child(&slot.active_child, &open.process);
+                *guard = None;
+            }
         }
         if let Some(open) = guard.as_mut() {
-            for (name, value) in reuse_properties(&request) {
-                open.set(name, value)?;
+            let reuse_result = (|| -> Result<(), MpvError> {
+                for (name, value) in reuse_properties(&request) {
+                    open.set(name, value)?;
+                }
+                open.request(json!(["loadfile", url, "replace"])).map(drop)
+            })();
+            match reuse_result {
+                Ok(()) => return Ok(()),
+                Err(MpvError::Reply(msg)) => return Err(msg),
+                Err(MpvError::Io(_)) => {
+                    if let Some(stale) = guard.take() {
+                        clear_matching_child(&slot.active_child, &stale.process);
+                        drop(stale.ipc_tx);
+                        stale.process.kill_and_wait();
+                    }
+                }
             }
-            open.request(json!(["loadfile", url, "replace"]))
-                .map(drop)
-                .map_err(String::from)?;
-            return Ok(());
         }
 
+        if slot.shutting_down.load(Ordering::SeqCst) {
+            return Err("Application is exiting".into());
+        }
         let program = mpv_program(&app)?;
-        let opened = start(&program, &url, &request)?;
+        let opened = start(&program, &url, &request, &slot)?;
         *guard = Some(opened);
         Ok(())
     })
@@ -343,10 +494,13 @@ fn read_state(open: &mut Screen) -> Result<MpvState, MpvError> {
 pub async fn mpv_state(screen: State<'_, MpvScreen>) -> Result<Option<MpvState>, String> {
     let slot = screen.shared();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if !guard.as_mut().is_some_and(Screen::alive) {
-            *guard = None;
-            return Ok(None);
+        let mut guard = slot.screen.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(open) = guard.as_ref() {
+            if !open.alive() {
+                clear_matching_child(&slot.active_child, &open.process);
+                *guard = None;
+                return Ok(None);
+            }
         }
         let Some(open) = guard.as_mut() else {
             return Ok(None);
@@ -355,6 +509,8 @@ pub async fn mpv_state(screen: State<'_, MpvScreen>) -> Result<Option<MpvState>,
             Ok(state) => Ok(Some(state)),
             Err(MpvError::Io(msg)) => {
                 if !open.alive() {
+                    let process = Arc::clone(&open.process);
+                    clear_matching_child(&slot.active_child, &process);
                     *guard = None;
                     Ok(None)
                 } else {
@@ -420,16 +576,42 @@ pub async fn mpv_show_text(screen: State<'_, MpvScreen>, text: String) -> Result
 pub async fn mpv_close(screen: State<'_, MpvScreen>) -> Result<(), String> {
     let slot = screen.shared();
     tauri::async_runtime::spawn_blocking(move || {
-        let open = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some(mut open) = open {
-            // Quitting lets MPV save what the viewer's settings ask for
-            if open.request(json!(["quit"])).is_err() {
-                let _ = open.child.kill();
+        match slot.screen.try_lock() {
+            Ok(mut guard) => {
+                if let Some(mut open) = guard.take() {
+                    clear_matching_child(&slot.active_child, &open.process);
+                    let process = Arc::clone(&open.process);
+                    // Quitting lets MPV save what the viewer's settings ask for
+                    let quit_failed = open.request(json!(["quit"])).is_err();
+                    drop(open);
+                    if quit_failed {
+                        process.kill_and_wait();
+                    } else {
+                        std::thread::spawn(move || {
+                            process.wait_reap();
+                        });
+                    }
+                } else if let Some(proc) = slot
+                    .active_child
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                {
+                    proc.kill_and_wait();
+                }
             }
-            std::thread::spawn(move || {
-                let _ = open.child.wait();
-                // `open` drops here, unlinking the Unix IPC socket after MPV exits.
-            });
+            Err(TryLockError::WouldBlock) | Err(TryLockError::Poisoned(_)) => {
+                // An IPC call is currently in flight or hung; kill the child immediately so
+                // the blocked pipe unblocks and cleans up its worker thread.
+                if let Some(proc) = slot
+                    .active_child
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                {
+                    proc.kill_and_wait();
+                }
+            }
         }
         Ok(())
     })
@@ -461,6 +643,17 @@ mod tests {
         assert!(!args.iter().any(|a| a.starts_with("--no-config")));
         assert!(!args.contains(&"--no-resume-playback".to_string()));
         assert_eq!(args.last().unwrap(), "http://media.test/stream");
+
+        let mut short_start = request(false);
+        short_start.start_sec = 3;
+        assert!(screen_args("http://media.test/stream", "pipe", &short_start)
+            .contains(&"--start=3".to_string()));
+
+        let mut zero_start = request(false);
+        zero_start.start_sec = 0;
+        assert!(!screen_args("http://media.test/stream", "pipe", &zero_start)
+            .iter()
+            .any(|a| a.starts_with("--start=")));
     }
 
     #[test]
@@ -513,5 +706,87 @@ mod tests {
         };
         let value = serde_json::to_value(state).unwrap();
         assert_eq!(value["speed"], json!(1.5));
+    }
+
+    struct BlockingPipe {
+        release: mpsc::Receiver<()>,
+    }
+
+    impl Read for BlockingPipe {
+        fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+            let _ = self.release.recv();
+            Ok(0)
+        }
+    }
+
+    impl Write for BlockingPipe {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct ScriptedPipe {
+        responses: std::io::Cursor<Vec<u8>>,
+    }
+
+    impl Read for ScriptedPipe {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.responses.read(buf)
+        }
+    }
+
+    impl Write for ScriptedPipe {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn ipc_worker_skips_events_and_times_out_on_blocked_pipe() {
+        let payload = concat!(
+            "{\"event\":\"file-loaded\"}\n",
+            "{\"request_id\":1,\"error\":\"success\",\"data\":42.5}\n"
+        );
+        let mut reader = BufReader::new(Box::new(ScriptedPipe {
+            responses: std::io::Cursor::new(payload.as_bytes().to_vec()),
+        }) as Box<dyn Pipe>);
+        let data = match send_ipc_command(&mut reader, 1, json!(["get_property", "time-pos"])) {
+            Ok(v) => v,
+            Err(e) => panic!("expected Ok, got {}", String::from(e)),
+        };
+        assert_eq!(data, json!(42.5));
+
+        let (release_tx, release_rx) = mpsc::channel();
+        let (ipc_tx, ipc_rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            run_ipc_worker(
+                BufReader::new(Box::new(BlockingPipe {
+                    release: release_rx,
+                }) as Box<dyn Pipe>),
+                ipc_rx,
+            );
+        });
+        let (reply_tx, reply_rx) = mpsc::channel();
+        ipc_tx
+            .send(IpcRequest {
+                command: json!(["get_property", "time-pos"]),
+                reply: reply_tx,
+            })
+            .unwrap();
+        assert!(matches!(
+            reply_rx.recv_timeout(Duration::from_millis(80)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        let _ = release_tx.send(());
+        drop(ipc_tx);
+        worker.join().unwrap();
     }
 }
