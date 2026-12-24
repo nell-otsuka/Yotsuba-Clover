@@ -9,6 +9,7 @@ import { resolveChatColor } from '../../utils/chatColor';
 interface SyncplayChatProps {
   messages: SyncMessage[];
   currentUser?: Pick<UserAccount, 'displayName' | 'chatColor'> | null;
+  assignedUsername?: string;
   onSendMessage: (text: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
   placeholder?: string;
@@ -20,6 +21,7 @@ interface SyncplayChatProps {
 export function SyncplayChat({
   messages,
   currentUser,
+  assignedUsername,
   onSendMessage,
   onChangeChatColor,
   placeholder = 'Send a message...',
@@ -100,7 +102,12 @@ export function SyncplayChat({
               );
             }
 
-            const senderColor = resolveChatColor(msg.sender, msg.chatColor, currentUser);
+            const senderColor = resolveChatColor(
+              msg.sender,
+              msg.chatColor,
+              currentUser,
+              assignedUsername
+            );
 
             return (
               <Fragment key={msg.id}>
@@ -145,6 +152,8 @@ export function SyncplayChat({
           ref={inputRef}
           type="text"
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           onKeyDown={(e) => {
