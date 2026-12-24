@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
+import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { mapLimit } from '../utils/mapLimit.js';
 import { sleep } from '../utils/sleep.js';
 import { CatalogMediaType, tmdbMediaKey } from './catalogStore.js';
@@ -25,7 +26,14 @@ export interface TitleFacts {
   seasonsCount?: number;
   episodesCount?: number;
   latestSeason?: { number: number; startedAt: string };
+  /** Everything with a date that is still to come. */
+  upcoming?: UpcomingRelease[];
   refreshedAt: string;
+}
+
+export interface UpcomingRelease {
+  label: string;
+  airDate: string;
 }
 
 export interface TitleRef {
@@ -35,7 +43,7 @@ export interface TitleRef {
 
 export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now()): boolean {
   const refreshedMs = Date.parse(facts?.refreshedAt ?? '');
-  if (!facts || !Number.isFinite(refreshedMs)) return true;
+  if (!facts?.upcoming || !Number.isFinite(refreshedMs)) return true;
   const changesSoon =
     facts.releaseStatus === 'Upcoming' || facts.releaseStatus === 'Releasing' || !facts.runtimeMin;
   return nowMs - refreshedMs >= (changesSoon ? FACTS_SHORT_TTL_MS : FACTS_LONG_TTL_MS);
@@ -52,6 +60,28 @@ export function findNewSeason(
   const isNew = nowMs - Date.parse(startedAt) < NEW_SEASON_MS;
   const goesOn = installedSeasons.has(number - 1) && !installedSeasons.has(number);
   return isNew && goesOn ? number : undefined;
+}
+
+/** What a title releases next, or undefined when no date is known. */
+export function findUpcoming(
+  facts: TitleFacts | undefined,
+  nowMs = Date.now()
+): UpcomingRelease[] | undefined {
+  const next = pickUpcoming(onlyFuture(facts?.upcoming ?? [], nowMs), nowMs);
+  return next.length > 0 ? next : undefined;
+}
+
+function onlyFuture<T extends { airDate: string }>(releases: T[], nowMs = Date.now()): T[] {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  return releases.filter((release) => release.airDate >= today);
+}
+
+function listReleases(detail: TmdbDetailDto): UpcomingRelease[] {
+  if (detail.mediaType === 'movie') return [{ label: 'Release', airDate: detail.releaseDate }];
+  return detail.episodes.map((ep) => ({
+    label: describeEpisode(ep.season, ep.number, ep.title),
+    airDate: ep.airDate,
+  }));
 }
 
 /** Keeps the facts of every title in the library, so lists never wait for one request per title. */
@@ -126,6 +156,7 @@ export class TitleFactsStore {
       seasonsCount: detail.seasonsCount,
       episodesCount: detail.episodesCount,
       latestSeason: detail.latestSeason,
+      upcoming: onlyFuture(listReleases(detail)),
       refreshedAt: new Date().toISOString(),
     });
   }

@@ -11,7 +11,6 @@ const makeEvent = (id: string, title: string, airDate: string): ScheduleEvent =>
   source: 'sonarr',
   category: 'anime',
   airDate,
-  countdown: 'Soon',
   poster: '',
   monitored: true,
 });

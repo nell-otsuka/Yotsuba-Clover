@@ -211,9 +211,8 @@ const sched = Array.from({ length: 14 }, (_, k) => ({
   title: T[k % 14][0],
   category: T[k % 14][1],
   subtitle: `S2·E${1 + (k % 8)} - The Second Bell`,
-  source: 'Sonarr',
-  airDate: iso(k * 0.7 + 0.2),
-  countdown: k < 2 ? 'Today' : `In ${Math.round(k * 0.7) + 1} days`,
+  source: k > 11 ? 'library' : 'sonarr',
+  airDate: k > 11 ? iso(k * 9).slice(0, 10) : iso(k * 0.7 + 0.2),
   poster: `/art/${k % 14}/p`,
   monitored: true,
 }));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAirDate,
+  formatCountdown,
   formatDurationMinutes,
   formatEpisodeCode,
   formatHeroBadge,
@@ -14,18 +15,42 @@ import { MediaItem } from '../../types';
 describe('formatAirDate', () => {
   it('shows episodes on the day they air for the viewer', () => {
     const episode = { source: 'sonarr', airDate: '2026-12-10T23:30:00Z' };
-    expect(formatAirDate(episode, 'UTC')).toBe('Dec 10');
-    expect(formatAirDate(episode, 'Asia/Tokyo')).toBe('Dec 11');
+    expect(formatAirDate(episode, 'UTC')).toBe('Dec 10, 2026');
+    expect(formatAirDate(episode, 'Asia/Tokyo')).toBe('Dec 11, 2026');
   });
 
   it('keeps the release day of movies in every time zone', () => {
     const movie = { source: 'radarr', airDate: '2026-12-10T00:00:00Z' };
-    expect(formatAirDate(movie, 'America/New_York')).toBe('Dec 10');
+    expect(formatAirDate(movie, 'America/New_York')).toBe('Dec 10, 2026');
   });
 
   it('returns an empty string for invalid air dates', () => {
     expect(formatAirDate({ source: 'sonarr', airDate: 'not-a-date' }, 'UTC')).toBe('');
     expect(formatAirDate({ source: 'radarr', airDate: '' }, 'UTC')).toBe('');
+  });
+});
+
+describe('formatCountdown', () => {
+  const now = new Date(2026, 11, 24, 12);
+  const inHours = (hours: number) => ({
+    source: 'sonarr',
+    airDate: new Date(now.getTime() + hours * 3_600_000).toISOString(),
+  });
+  const onDay = (airDate: string) => ({ source: 'library', airDate });
+
+  it('counts hours and days when the clock time is known', () => {
+    expect(formatCountdown(inHours(5), now)).toBe('In 5h');
+    expect(formatCountdown(inHours(52), now)).toBe('In 2d 4h');
+    expect(formatCountdown(inHours(10 * 24 + 5), now)).toBe('In 10 days');
+    expect(formatCountdown(inHours(-1), now)).toBe('Aired');
+  });
+
+  it('counts whole days when only the day is known', () => {
+    expect(formatCountdown(onDay('2026-12-24'), now)).toBe('Today');
+    expect(formatCountdown(onDay('2026-12-25'), now)).toBe('Tomorrow');
+    expect(formatCountdown(onDay('2026-12-27'), now)).toBe('In 3 days');
+    expect(formatCountdown(onDay('2027-04-02'), now)).toBe('In 3 months');
+    expect(formatCountdown(onDay(''), now)).toBe('Soon');
   });
 });
 
