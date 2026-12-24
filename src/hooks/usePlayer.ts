@@ -12,6 +12,7 @@ import {
   setTauriFullscreen,
   toggleTauriFullscreen,
 } from '../utils/tauriDesktop';
+import { hasEscapeHandlers, useEscapeKey } from './useEscapeKey';
 
 export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const NORMAL_SPEED_IDX = 1;
@@ -33,11 +34,23 @@ interface UsePlayerOptions {
   onUpdateProfile?: (patch: Partial<UserAccount>) => void;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
+export function shouldIgnorePlayerShortcut(target: EventTarget | null): boolean {
+  if (typeof document !== 'undefined' && document.querySelector?.('[aria-modal="true"]')) {
+    return true;
+  }
   const el = target as HTMLElement | null;
   if (!el) return false;
   const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+    return true;
+  }
+  if (
+    typeof el.closest === 'function' &&
+    el.closest('[role="slider"], [role="menu"], [role="listbox"]')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function usePlayer({
@@ -196,6 +209,12 @@ export function usePlayer({
     };
   }, []);
 
+  useEscapeKey(isFullscreen && isTauriRuntime(), () => {
+    void setTauriFullscreen(false)
+      .then(() => setIsFullscreen(false))
+      .catch(() => {});
+  });
+
   // Cinema keyboard shortcuts (including hold-Space for temporary 2x playback speed)
   useEffect(() => {
     let spaceDown = false;
@@ -226,12 +245,15 @@ export function usePlayer({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && beforeEscapeRef.current?.()) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
+      if (e.key === 'Escape') {
+        if (hasEscapeHandlers()) return;
+        if (beforeEscapeRef.current?.()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
       }
-      if (isEditableTarget(e.target)) return;
+      if (shouldIgnorePlayerShortcut(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
@@ -265,10 +287,6 @@ export function usePlayer({
       } else if (e.key.toLowerCase() === 't') {
         setTheaterMode((v) => !v);
       } else if (e.key.toLowerCase() === 'f') {
-        toggleFullscreen();
-      } else if (e.key === 'Escape' && isFullscreen && isTauriRuntime()) {
-        e.preventDefault();
-        e.stopPropagation();
         toggleFullscreen();
       } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
         const next =
@@ -324,7 +342,7 @@ export function usePlayer({
       window.removeEventListener('blur', clearSpaceHold);
       document.removeEventListener('visibilitychange', clearSpaceHold);
     };
-  }, [isFullscreen, toggleFullscreen]);
+  }, [toggleFullscreen]);
 
   const setVolumeSafe = useCallback((nextVol: number) => {
     const clamped = clampVolume(nextVol);

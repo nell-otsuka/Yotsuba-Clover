@@ -60,13 +60,13 @@ export function useExternalPlayers(
       return;
     }
 
-    const season = seasonNumber || 1;
+    const season = seasonNumber ?? 1;
     const episodeTag = epNumber
       ? ` · ${formatEpisodeCode(epNumber, season, (item.seasonsCount || 1) > 1)}`
       : '';
     const title = `${item.title}${episodeTag}`;
     const isResumePoint =
-      !epNumber || (epNumber === item.resumeEpisode && season === (item.resumeSeason || 1));
+      !epNumber || (epNumber === item.resumeEpisode && season === (item.resumeSeason ?? 1));
 
     const startSec =
       startSecOverride !== undefined

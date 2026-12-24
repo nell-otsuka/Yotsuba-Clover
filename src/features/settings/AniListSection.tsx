@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
+import { ApiError } from '../../api/client';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
@@ -101,6 +102,13 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
         anilistUsername: undefined,
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        onUpdateUser(currentUser.id, {
+          anilistConnected: false,
+          anilistUsername: undefined,
+        });
+        return;
+      }
       onNotify(
         'Could Not Disconnect AniList',
         err instanceof Error ? err.message : 'Server error',

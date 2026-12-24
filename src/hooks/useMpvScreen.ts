@@ -38,6 +38,14 @@ export interface MpvScreenOptions {
   saveProgress: (report: ProgressReport) => Promise<void>;
 }
 
+export function shouldApplyMpvSeek(
+  ready: boolean,
+  request: { sec: number; nonce: number } | null,
+  appliedNonce: number | undefined
+): boolean {
+  return Boolean(ready && request && request.nonce !== appliedNonce);
+}
+
 /** Plays one video in MPV and keeps it matching the player, both ways. */
 export function useMpvScreen(options: MpvScreenOptions) {
   const latest = useRef(options);
@@ -174,10 +182,16 @@ export function useMpvScreen(options: MpvScreenOptions) {
 
   // Seeks made before MPV took over are already in where it started
   const nonce = options.seekRequest?.nonce;
-  const appliedNonce = useRef(nonce);
+  const appliedNonce = useRef<number | undefined>(nonce);
+  const prevSeekItemIdRef = useRef(itemId);
+  useEffect(() => {
+    if (prevSeekItemIdRef.current === itemId) return;
+    prevSeekItemIdRef.current = itemId;
+    appliedNonce.current = undefined;
+  }, [itemId]);
   useEffect(() => {
     const request = latest.current.seekRequest;
-    if (!ready || !request || request.nonce === appliedNonce.current) return;
+    if (!shouldApplyMpvSeek(ready, request, appliedNonce.current) || !request) return;
     appliedNonce.current = request.nonce;
     apply({ seek: request.sec });
   }, [ready, nonce, apply]);
