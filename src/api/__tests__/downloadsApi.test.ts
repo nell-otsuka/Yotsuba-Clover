@@ -65,3 +65,26 @@ describe('searchReleases', () => {
     await expect(search()).rejects.toThrow('connection was lost');
   });
 });
+
+describe('deleteFiles', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('includes releaseDate, studios, and originalTitle in keepInCatalog', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true })));
+    vi.stubGlobal('fetch', fetchMock);
+    const item = createItem({
+      originalTitle: 'Sousou no Frieren',
+      releaseDate: '2023-09-29',
+      studios: ['Madhouse', 'Toho'],
+    });
+    await downloadsApi.deleteFiles(item);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.keepInCatalog).toMatchObject({
+      originalTitle: 'Sousou no Frieren',
+      releaseDate: '2023-09-29',
+      studios: ['Madhouse', 'Toho'],
+    });
+  });
+});

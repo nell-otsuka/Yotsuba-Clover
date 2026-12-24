@@ -1,5 +1,7 @@
 import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
-import { CategoryTab, NavTab } from '../types';
+import { CategoryTab, Download, MediaItem, NavTab } from '../types';
+import { attachDownloads, isRunning, isSameTitle } from './downloads';
+import { isMovieFormat } from './format';
 import {
   defaultCollectionSortDir,
   defaultDiscoverSortDir,
@@ -90,6 +92,12 @@ function parsePositiveInt(raw: string | null): number | undefined {
   if (!raw || !/^\d+$/.test(raw)) return undefined;
   const n = Number.parseInt(raw, 10);
   return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
+}
+
+function parseNonNegativeInt(raw: string | null): number | undefined {
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
 function safeDecode(segment: string): string | null {
@@ -197,8 +205,12 @@ export function formatRoute(route: AppRoute): string {
       return `/title/${encodeURIComponent(route.itemId)}`;
     case 'watch': {
       const params = new URLSearchParams();
-      if (route.season && route.season >= 1) params.set('s', String(route.season));
-      if (route.episode && route.episode >= 1) params.set('e', String(route.episode));
+      if (route.season !== undefined && Number.isInteger(route.season) && route.season >= 0) {
+        params.set('s', String(route.season));
+      }
+      if (route.episode !== undefined && Number.isInteger(route.episode) && route.episode >= 1) {
+        params.set('e', String(route.episode));
+      }
       const qs = params.toString();
       const base = `/watch/${encodeURIComponent(route.itemId)}`;
       return qs ? `${base}?${qs}` : base;
@@ -258,7 +270,7 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
     } else if (first === 'watch' && second) {
       const itemId = safeDecode(second);
       if (itemId) {
-        const season = parsePositiveInt(params.get('s'));
+        const season = parseNonNegativeInt(params.get('s'));
         const episode = parsePositiveInt(params.get('e'));
         return finish({ kind: 'watch', itemId, season, episode });
       }
@@ -322,4 +334,77 @@ export function parseTmdbItemId(
   const tmdbId = Number.parseInt(match[2], 10);
   if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) return null;
   return { mediaType: match[1] as 'movie' | 'tv', tmdbId };
+}
+
+export function isEditableElement(el: Element | null): boolean {
+  if (!el) return false;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  const htmlEl = el as Partial<HTMLElement>;
+  if (htmlEl.isContentEditable) return true;
+  const attr = typeof el.getAttribute === 'function' ? el.getAttribute('contenteditable') : null;
+  return attr === '' || attr === 'true' || attr === 'plaintext-only';
+}
+
+export function resolveRouteItem(params: {
+  routeKind: string;
+  routeItemId: string | null;
+  items: MediaItem[];
+  allVisibleItems: MediaItem[];
+  downloads: Download[];
+  openedExternalItem: MediaItem | null;
+  pinnedTitle: { routeItemId: string; item: MediaItem } | null;
+}): MediaItem | null {
+  const {
+    routeKind,
+    routeItemId,
+    items,
+    allVisibleItems,
+    downloads,
+    openedExternalItem,
+    pinnedTitle,
+  } = params;
+  if (!routeItemId) return null;
+  const tmdb = parseTmdbItemId(routeItemId);
+  const matchTmdb = (i: MediaItem) =>
+    Boolean(
+      tmdb &&
+        i.tmdbId === tmdb.tmdbId &&
+        (isMovieFormat(i.format) ? 'movie' : 'tv') === tmdb.mediaType
+    );
+  const fromLibrary =
+    items.find((i) => i.id === routeItemId || matchTmdb(i)) ||
+    (openedExternalItem?.id === routeItemId &&
+      items.find((i) => isSameTitle(i, openedExternalItem)));
+  if (fromLibrary) return fromLibrary;
+
+  const fromVisible = allVisibleItems.find((i) => i.id === routeItemId || matchTmdb(i));
+  const externalMatch =
+    openedExternalItem &&
+    (openedExternalItem.id === routeItemId ||
+      matchTmdb(openedExternalItem) ||
+      (fromVisible && isSameTitle(openedExternalItem, fromVisible)))
+      ? openedExternalItem
+      : null;
+  if (externalMatch && (!fromVisible || fromVisible.id.startsWith('download-'))) {
+    return attachDownloads([externalMatch], downloads)[0];
+  }
+  if (fromVisible) return fromVisible;
+
+  // Keep the detail view stable if Jellyfin swaps the item ID during a Replace Release
+  if (
+    routeKind === 'title' &&
+    pinnedTitle?.routeItemId === routeItemId &&
+    pinnedTitle.item.tmdbId > 0
+  ) {
+    const swapped =
+      items.find((i) => isSameTitle(i, pinnedTitle.item)) ||
+      allVisibleItems.find((i) => isSameTitle(i, pinnedTitle.item));
+    if (swapped) return swapped;
+    if (downloads.some((d) => isRunning(d) && isSameTitle(d, pinnedTitle.item))) {
+      return attachDownloads([pinnedTitle.item], downloads)[0];
+    }
+  }
+
+  return externalMatch ? attachDownloads([externalMatch], downloads)[0] : null;
 }

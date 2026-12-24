@@ -145,6 +145,27 @@ describe('parseRoute & formatRoute', () => {
       canonical: true,
     });
     expect(formatRoute(watchEp.route)).toBe('/watch/jf-series1?s=2&e=5');
+
+    const watchSpecial = parseRoute('/watch/jf-series1', '?s=0&e=1');
+    expect(watchSpecial).toEqual({
+      route: { kind: 'watch', itemId: 'jf-series1', season: 0, episode: 1 },
+      canonical: true,
+    });
+    expect(formatRoute(watchSpecial.route)).toBe('/watch/jf-series1?s=0&e=1');
+
+    const watchInvalidEp = parseRoute('/watch/jf-series1', '?s=0&e=0');
+    expect(watchInvalidEp).toEqual({
+      route: { kind: 'watch', itemId: 'jf-series1', season: 0, episode: undefined },
+      canonical: false,
+    });
+    expect(formatRoute(watchInvalidEp.route)).toBe('/watch/jf-series1?s=0');
+
+    const watchNegativeSeason = parseRoute('/watch/jf-series1', '?s=-1&e=2');
+    expect(watchNegativeSeason).toEqual({
+      route: { kind: 'watch', itemId: 'jf-series1', season: undefined, episode: 2 },
+      canonical: false,
+    });
+    expect(formatRoute(watchNegativeSeason.route)).toBe('/watch/jf-series1?e=2');
   });
 
   it('canonicalizes trailing slashes', () => {
