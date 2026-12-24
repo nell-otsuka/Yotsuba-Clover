@@ -68,6 +68,22 @@ interface UseSyncplayOptions {
   notify: NotifyFn;
 }
 
+export function shouldDisconnectSyncplay(
+  user: Pick<UserAccount, 'syncplayEnabled'> | null | undefined
+): boolean {
+  return !user || !user.syncplayEnabled;
+}
+
+export function resolveSelfPeerReady(
+  peers: readonly SyncplayPeerInfo[],
+  assignedUsername: string
+): boolean | null {
+  const me = assignedUsername.trim().toLowerCase();
+  if (!me) return null;
+  const entry = peers.find((peer) => peer.username.trim().toLowerCase() === me);
+  return entry && typeof entry.isReady === 'boolean' ? entry.isReady : null;
+}
+
 export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -78,6 +94,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [assignedUsername, setAssignedUsername] = useState('');
   const [currentFileName, setCurrentFileName] = useState('');
   const [isReady, setIsReady] = useState(false);
+  const isReadyRef = useRef(false);
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
   const [lastSeenMessageId, setLastSeenMessageId] = useState<number | null>(null);
@@ -152,6 +169,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     setConnected(false);
     setConnecting(false);
     setConnectionError(null);
+    isReadyRef.current = false;
     setIsReady(false);
     setPeers([]);
     setRoomName('');
@@ -160,9 +178,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     setLastSeenMessageId(null);
   }, [clearStall]);
 
-  // Disconnect on sign-out or unmount
+  // Disconnect on sign-out, when Syncplay is disabled, or unmount
   useEffect(() => {
-    if (!currentUser) {
+    if (shouldDisconnectSyncplay(currentUser)) {
       lastRoomRef.current = null;
       disconnect();
     }
@@ -246,7 +264,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const join = useCallback(
     (room: ExternalRoomRequest) => {
       const user = userRef.current;
-      if (!user) return;
+      if (!user || !user.syncplayEnabled) return;
       lastRoomRef.current = room;
       if (wsRef.current) disconnect();
       intentionalCloseRef.current = false;
@@ -315,7 +333,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             assignedUsernameRef.current = assigned;
             setAssignedUsername(assigned);
             const active = bindingRef.current;
-            setIsReady(Boolean(userRef.current?.syncplayAutoReady));
+            const initialReady = Boolean(userRef.current?.syncplayAutoReady);
+            isReadyRef.current = initialReady;
+            setIsReady(initialReady);
             setMessages([]);
             if (msg.room) setRoomName(msg.room);
             pushSystem(`Joined ${msg.room || room.name}`);
@@ -326,6 +346,11 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             }
           } else if (msg.type === 'peers' && msg.peers) {
             setPeers(msg.peers);
+            const selfReady = resolveSelfPeerReady(msg.peers, assignedUsernameRef.current);
+            if (selfReady !== null && selfReady !== isReadyRef.current) {
+              isReadyRef.current = selfReady;
+              setIsReady(selfReady);
+            }
           } else if (msg.type === 'chat' && msg.message) {
             const sender = msg.username || 'Guest';
             const me = (assignedUsernameRef.current || userRef.current?.displayName || '')
@@ -461,11 +486,10 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   );
 
   const toggleReady = useCallback(() => {
-    setIsReady((prev) => {
-      const next = !prev;
-      if (connected) sendWs({ type: 'ready', isReady: next });
-      return next;
-    });
+    const next = !isReadyRef.current;
+    isReadyRef.current = next;
+    setIsReady(next);
+    if (connected) sendWs({ type: 'ready', isReady: next });
   }, [connected, sendWs]);
 
   const markMessagesSeen = useCallback((upToId?: number | null) => {

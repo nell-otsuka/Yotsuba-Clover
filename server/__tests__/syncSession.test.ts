@@ -470,4 +470,58 @@ describe('SyncSession', () => {
     expect(notices).toContain('other left');
     expect(notices).toContain('third resumed');
   });
+
+  it('syncs server-reported readiness for self in handleList and handleSet', () => {
+    const s = setup();
+    s.session.handleServerMessage({ Hello: { username: 'me_2', room: { name: 'Room' } } });
+    expect(s.session.settings.isReady).toBe(true);
+
+    // Other user and original name must not alter our readiness
+    s.session.handleServerMessage({
+      List: {
+        Room: {
+          me: { isReady: false },
+          me_2: { isReady: false },
+          other: { isReady: true },
+        },
+      },
+    });
+    expect(s.session.settings.isReady).toBe(false);
+
+    // Missing or non-boolean isReady in List leaves settings.isReady unchanged
+    s.session.handleServerMessage({
+      List: {
+        Room: {
+          me_2: {},
+          other: { isReady: true },
+        },
+      },
+    });
+    expect(s.session.settings.isReady).toBe(false);
+
+    // Server Set.ready updates self readiness (and ignores other users and missing boolean)
+    s.session.handleServerMessage({ Set: { ready: { username: 'other', isReady: true } } });
+    expect(s.session.settings.isReady).toBe(false);
+    s.session.handleServerMessage({ Set: { ready: { username: 'me_2', isReady: true } } });
+    expect(s.session.settings.isReady).toBe(true);
+    s.session.handleServerMessage({ Set: { ready: { username: 'me_2' } } });
+    expect(s.session.settings.isReady).toBe(true);
+    s.session.handleServerMessage({ Set: { ready: { username: 'me', isReady: false } } });
+    expect(s.session.settings.isReady).toBe(true);
+  });
+
+  it('pauses playback when the server resets self readiness to false while playing', () => {
+    const s = joinedWithOther();
+    s.state({ position: 100, paused: false, doSeek: false, setBy: 'other' });
+    s.session.playerReport(100, false, 1);
+
+    const beforeCommands = s.commands().length;
+    s.session.handleServerMessage({ Set: { ready: { username: 'me', isReady: false } } });
+    expect(s.session.settings.isReady).toBe(false);
+    expect(s.commands().slice(beforeCommands)).toEqual([
+      expect.objectContaining({ paused: true }),
+    ]);
+    const notices = s.toBrowser.filter((m) => m.type === 'system').map((m) => m.text);
+    expect(notices.at(-1)).toMatch(/^You aren't ready, paused at /);
+  });
 });
