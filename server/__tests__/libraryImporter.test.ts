@@ -187,4 +187,89 @@ describe('LibraryImporter', () => {
     // Aired episode 1 was unmonitored before series PUT
     expect(putOrder.indexOf('ep:1:false')).toBeLessThan(putOrder.indexOf('series'));
   });
+
+  it('rejects partial season replace when any existing episode keeps its old file ID', async () => {
+    const files: WantedFile[] = [
+      { index: 0, path: 'Release/E01.mkv', sizeBytes: 500, episodes: [1], episodeIds: [101] },
+      { index: 1, path: 'Release/E02.mkv', sizeBytes: 500, episodes: [2], episodeIds: [102] },
+    ];
+    let imported = false;
+    const request = vi.fn(async (_source: string, path: string) => {
+      if (path === 'downloadclient') return [];
+      if (path === 'remotepathmapping') return [];
+      if (path.startsWith('manualimport')) {
+        return [
+          { path: '/downloads/yotsuba/Release/E01.mkv', quality: {}, languages: [] },
+          { path: '/downloads/yotsuba/Release/E02.mkv', quality: {}, languages: [] },
+        ];
+      }
+      if (path === 'command') {
+        imported = true;
+        return { id: 4 };
+      }
+      if (path === 'command/4') return { status: 'completed' };
+      return [];
+    });
+    const getEpisodes = vi.fn(async () =>
+      imported
+        ? [
+            { id: 101, seasonNumber: 1, episodeNumber: 1, hasFile: true, episodeFileId: 10 },
+            { id: 102, seasonNumber: 1, episodeNumber: 2, hasFile: true, episodeFileId: 20 },
+          ]
+        : [
+            { id: 101, seasonNumber: 1, episodeNumber: 1, hasFile: true, episodeFileId: 10 },
+            { id: 102, seasonNumber: 1, episodeNumber: 2, hasFile: false, episodeFileId: 0 },
+          ]
+    );
+    const importer = new LibraryImporter(
+      { request, getEpisodes } as unknown as ArrTitles,
+      {} as QbitClient
+    );
+
+    await expect(
+      importer.import('sonarr', 7, makeTorrent(), files, { replacing: true })
+    ).rejects.toThrow(/could not add the files/);
+  });
+
+  it('accepts partial season replace when every wanted episode gets a new file ID', async () => {
+    const files: WantedFile[] = [
+      { index: 0, path: 'Release/E01.mkv', sizeBytes: 500, episodes: [1], episodeIds: [101] },
+      { index: 1, path: 'Release/E02.mkv', sizeBytes: 500, episodes: [2], episodeIds: [102] },
+    ];
+    let imported = false;
+    const request = vi.fn(async (_source: string, path: string) => {
+      if (path === 'downloadclient') return [];
+      if (path === 'remotepathmapping') return [];
+      if (path.startsWith('manualimport')) {
+        return [
+          { path: '/downloads/yotsuba/Release/E01.mkv', quality: {}, languages: [] },
+          { path: '/downloads/yotsuba/Release/E02.mkv', quality: {}, languages: [] },
+        ];
+      }
+      if (path === 'command') {
+        imported = true;
+        return { id: 5 };
+      }
+      if (path === 'command/5') return { status: 'completed' };
+      return [];
+    });
+    const getEpisodes = vi.fn(async () =>
+      imported
+        ? [
+            { id: 101, seasonNumber: 1, episodeNumber: 1, hasFile: true, episodeFileId: 11 },
+            { id: 102, seasonNumber: 1, episodeNumber: 2, hasFile: true, episodeFileId: 20 },
+          ]
+        : [
+            { id: 101, seasonNumber: 1, episodeNumber: 1, hasFile: true, episodeFileId: 10 },
+            { id: 102, seasonNumber: 1, episodeNumber: 2, hasFile: false, episodeFileId: 0 },
+          ]
+    );
+    const importer = new LibraryImporter(
+      { request, getEpisodes } as unknown as ArrTitles,
+      {} as QbitClient
+    );
+
+    const ids = await importer.import('sonarr', 7, makeTorrent(), files, { replacing: true });
+    expect(ids).toEqual([11, 20]);
+  });
 });

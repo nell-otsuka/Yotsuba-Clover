@@ -77,14 +77,21 @@ export class DownloadRemover {
     private readonly keyLoader: ServiceKeyLoader,
     private readonly qbit: QbitClient,
     private readonly seerr: SeerrClient,
-    private readonly jellyfin: JellyfinClient
+    private readonly jellyfin: JellyfinClient,
+    private hasOtherActiveDownloads?: (target: RemovalTarget) => boolean
   ) {}
+
+  setActiveDownloadChecker(checker: (target: RemovalTarget) => boolean): void {
+    this.hasOtherActiveDownloads ??= checker;
+  }
 
   /** Stops what is downloading and deletes its files, including episodes that were already added. */
   async cancel(target: RemovalTarget, download: RunningDownload): Promise<void> {
     const scope = await this.findScope(target, download.seasons);
     if (!scope) {
-      await this.forgetRequest(target);
+      if (!this.hasOtherActiveDownloads?.(target)) {
+        await this.forgetRequest(target);
+      }
       return;
     }
     await this.stopMonitoring(scope);
@@ -347,6 +354,7 @@ export class DownloadRemover {
 
   /** A title without files and without anything left to download has no reason to stay. */
   private async dropTitleWhenEmpty(scope: Scope, target: RemovalTarget): Promise<void> {
+    if (this.hasOtherActiveDownloads?.(target)) return;
     const files =
       scope.source === 'radarr'
         ? await this.request<unknown[]>('radarr', `moviefile?movieId=${scope.media.id}`)

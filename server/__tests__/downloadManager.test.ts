@@ -34,6 +34,7 @@ describe('DownloadManager', () => {
   let manager: DownloadManager;
   const importFiles = vi.fn();
   const removerCancel = vi.fn();
+  const setActiveDownloadChecker = vi.fn();
   const inspect = vi.fn();
   const followSubtitles = vi.fn();
   const followUpcoming = vi.fn();
@@ -42,6 +43,8 @@ describe('DownloadManager', () => {
   const removeUnused = vi.fn();
   const deleteTorrentsImpl = vi.fn();
   const getFilesImpl = vi.fn();
+  const setWantedImpl = vi.fn();
+  const startImpl = vi.fn();
   const parse = vi.fn(async () => ({}));
   const arrRequest = vi.fn();
 
@@ -81,7 +84,7 @@ describe('DownloadManager', () => {
         },
       },
       importer: { findSaveFolder: async () => '/data', import: importFiles, followUpcoming },
-      remover: { cancel: removerCancel },
+      remover: { cancel: removerCancel, setActiveDownloadChecker },
       qbit: {
         getTorrents: async () => {
           if (isQbitDown) throw new UnreachableError('qBittorrent does not answer');
@@ -99,11 +102,16 @@ describe('DownloadManager', () => {
           await getFilesImpl(hash);
           return listFiles(hash);
         },
-        setWanted: async (hash: string, indexes: number[], wanted: boolean) =>
+        setWanted: async (hash: string, indexes: number[], wanted: boolean) => {
+          await setWantedImpl(hash, indexes, wanted);
           indexes.forEach((i) =>
             wanted ? torrents.get(hash)!.wanted.add(i) : torrents.get(hash)!.wanted.delete(i)
-          ),
-        start: async (hash: string) => void (torrents.get(hash)!.state = 'downloading'),
+          );
+        },
+        start: async (hash: string) => {
+          await startImpl(hash);
+          torrents.get(hash)!.state = 'downloading';
+        },
         stop: async () => undefined,
         deleteTorrents: async (hashes: string[]) => {
           await deleteTorrentsImpl(hashes);
@@ -138,6 +146,7 @@ describe('DownloadManager', () => {
     isQbitDown = false;
     importFiles.mockReset().mockResolvedValue([1, 2, 3]);
     removerCancel.mockReset().mockResolvedValue(undefined);
+    setActiveDownloadChecker.mockReset();
     inspect.mockReset().mockResolvedValue(undefined);
     followSubtitles.mockReset().mockResolvedValue(true);
     followUpcoming.mockReset().mockResolvedValue(false);
@@ -146,6 +155,8 @@ describe('DownloadManager', () => {
     removeUnused.mockReset().mockResolvedValue(undefined);
     deleteTorrentsImpl.mockReset().mockResolvedValue(undefined);
     getFilesImpl.mockReset().mockResolvedValue(undefined);
+    setWantedImpl.mockReset().mockResolvedValue(undefined);
+    startImpl.mockReset().mockResolvedValue(undefined);
     arrRequest.mockReset().mockImplementation(async (_source: string, url: string) =>
       url.startsWith('queue') ? { records: [] } : []
     );
@@ -564,6 +575,186 @@ describe('DownloadManager', () => {
     expect(record().step).toBe('ready');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('wires active download checker and excludes only the cancelling record', async () => {
+    const checker = setActiveDownloadChecker.mock.calls[0]?.[0] as
+      | ((t: typeof target) => boolean)
+      | undefined;
+    expect(checker).toBeTypeOf('function');
+
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    expect(checker!(target)).toBe(true);
+    expect(manager.hasOtherDownloads(target, record(1).id)).toBe(false);
+
+    releases = [createRelease({ id: 'second', seasons: [2] })];
+    contents.second = season2;
+    await manager.start(target, 2, 'second');
+    await reach('waiting', 2);
+
+    let sawOtherDuringCancel = false;
+    removerCancel.mockImplementationOnce(async () => {
+      sawOtherDuringCancel = checker!(target);
+    });
+    await manager.cancel(record(1).id);
+    expect(sawOtherDuringCancel).toBe(true);
+
+    let sawSelfDuringLastCancel = true;
+    removerCancel.mockImplementationOnce(async () => {
+      sawSelfDuringLastCancel = checker!(target);
+    });
+    await manager.cancel(record(2).id);
+    expect(sawSelfDuringLastCancel).toBe(false);
+  });
+
+  it('retries a 100% complete failed download after restart without wiping the torrent', async () => {
+    const store = new DownloadStore(dir);
+    store.records.set('r-done', {
+      id: 'r-done',
+      target,
+      season: 1,
+      arrId: 7,
+      step: 'failed',
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'good',
+      episodes: null,
+      parts: [
+        {
+          hash: 'good',
+          release: createRelease({ id: 'good' }),
+          files: [{ index: 0, path: season1[0], sizeBytes: 300 * MB, episodes: [1], episodeIds: [1001] }],
+          imported: false,
+          libraryFileIds: [],
+        },
+      ],
+    });
+    store.save();
+    torrents.set('good', { progress: 1, dlspeed: 0, state: 'stalledUP', wanted: new Set([0]) });
+
+    manager = createManager();
+    await look();
+    expect(manager.getLivePart('good')).toBeUndefined();
+
+    await manager.retry('r-done');
+    expect(deleteTorrentsImpl).not.toHaveBeenCalled();
+    expect(inspect).not.toHaveBeenCalled();
+    expect(manager.list()[0].step).toBe('downloading');
+    await look();
+    await vi.waitFor(() => expect(manager.list()[0].step).toBe('ready'));
+  });
+
+  it('waits for an active import task before forget drops torrents', async () => {
+    let finishImport = (_ids: number[]) => {};
+    importFiles.mockReturnValueOnce(new Promise<number[]>((resolve) => (finishImport = resolve)));
+
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    await finish('good');
+    await vi.waitFor(() => expect(record().step).toBe('importing'));
+
+    let forgetDone = false;
+    const forgetting = manager.forget(target, 1).then(() => {
+      forgetDone = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(forgetDone).toBe(false);
+    expect(deleteTorrentsImpl).not.toHaveBeenCalled();
+
+    finishImport([1, 2, 3]);
+    await forgetting;
+    expect(manager.list()).toEqual([]);
+  });
+
+  it('releases the torrent and skips start and followUpcoming when cancelled after setWanted', async () => {
+    let releaseSetWanted = () => {};
+    const enteredSetWanted = new Promise<void>((resolve) => {
+      setWantedImpl.mockImplementation(async (_hash: string, _indexes: number[], wanted: boolean) => {
+        if (wanted) {
+          resolve();
+          await new Promise<void>((done) => {
+            releaseSetWanted = done;
+          });
+        }
+      });
+    });
+
+    await manager.start(target, 1, 'good');
+    await enteredSetWanted;
+    const cancelling = manager.cancel(record().id);
+    releaseSetWanted();
+    await cancelling;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(manager.list()).toEqual([]);
+    expect(torrents.size).toBe(0);
+    expect(startImpl).not.toHaveBeenCalled();
+    expect(followUpcoming).not.toHaveBeenCalled();
+  });
+
+  it('releases the torrent in take() when aborted before addPart pushes the part', async () => {
+    const controller = new AbortController();
+    torrents.set('good', { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set([0]) });
+    const rec = {
+      id: 'r-abort',
+      target,
+      season: 1,
+      step: 'checking' as const,
+      startedAt: Date.now(),
+      changedAt: Date.now(),
+      pickedId: 'good',
+      episodes: null,
+      parts: [],
+    };
+    const part = {
+      hash: 'good',
+      release: { ...createRelease({ id: 'good' }), needsGB: 1, problems: [] },
+      files: [{ index: 0, path: season1[0], sizeBytes: 300 * MB, episodes: [1], episodeIds: [1001] }],
+      imported: false,
+      libraryFileIds: [],
+    };
+    const internal = manager as unknown as {
+      inspect: () => Promise<{ part: typeof part }>;
+      take: (
+        r: typeof rec,
+        rel: typeof part.release,
+        i: typeof info,
+        w: Set<number>,
+        s: AbortSignal
+      ) => Promise<unknown>;
+    };
+    internal.inspect = async () => {
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      return { part };
+    };
+
+    await expect(internal.take(rec, part.release, info, new Set([1001]), controller.signal)).rejects.toThrow();
+    expect(rec.parts).toEqual([]);
+    expect(startImpl).not.toHaveBeenCalled();
+    expect(torrents.size).toBe(0);
+  });
+
+  it('does not call followUpcoming when cancelled after addPart starts the torrent', async () => {
+    let releaseStart = () => {};
+    const enteredStart = new Promise<void>((resolve) => {
+      startImpl.mockImplementationOnce(async () => {
+        resolve();
+        await new Promise<void>((done) => {
+          releaseStart = done;
+        });
+      });
+    });
+
+    await manager.start(target, 1, 'good');
+    await enteredStart;
+    const cancelling = manager.cancel(record().id);
+    releaseStart();
+    await cancelling;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(manager.list()).toEqual([]);
+    expect(followUpcoming).not.toHaveBeenCalled();
   });
 
   describe('overview', () => {

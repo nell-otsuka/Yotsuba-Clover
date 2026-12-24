@@ -208,7 +208,8 @@ function matchMovie(
     const [only] = features;
     const stem = stemOf(only.name);
     const result = parsed.get(only.index);
-    const years = [...stem.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
+    const remainder = stripKnownTitles(stem, info.names);
+    const years = [...remainder.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
     const wrongYear = years.length > 0 && info.year > 0 && !years.includes(info.year);
     const known = new Set(info.names.map((n) => normalizeTitle(n.title)));
     const parsedTitles = result?.parsedMovieInfo?.movieTitles ?? [];
