@@ -74,6 +74,7 @@ describe('format utilities', () => {
     const series = { resumeEpisode: 3, resumeMinutes: 14 } as MediaItem;
     expect(formatResumeCta(series, false)).toBe('Resume Episode 3 (14m)');
     expect(formatResumeCta({ ...series, resumeSeason: 2 }, true)).toBe('Resume S2·E3 (14m)');
+    expect(formatResumeCta({ ...series, resumeSeason: 0 }, true)).toBe('Resume S0·E3 (14m)');
     expect(formatResumeCta({ resumeEpisode: 3 } as MediaItem, false)).toBe('Resume Episode 3');
     expect(formatResumeCta({} as MediaItem, false)).toBe('Watch Now');
   });

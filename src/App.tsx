@@ -17,6 +17,7 @@ import { CategoryHome } from './features/home/CategoryHome';
 import { ScheduleView } from './features/schedule/ScheduleView';
 import { useAccounts } from './hooks/useAccounts';
 import { useDownloads } from './hooks/useDownloads';
+import { hasEscapeHandlers } from './hooks/useEscapeKey';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
@@ -36,7 +37,6 @@ import {
   attachDownloads,
   isOpen,
   isReplacingRelease,
-  isRunning,
   isSameTitle,
   itemFromDownload,
 } from './utils/downloads';
@@ -45,12 +45,15 @@ import { lazyView } from './utils/lazyView';
 import {
   canAccessRoute,
   DEFAULT_ROUTE,
+  isEditableElement,
   parseTmdbItemId,
+  resolveRouteItem,
   routeForTab,
   routeToActiveTab,
   SettingsSectionId,
 } from './utils/routes';
 import {
+  createDisconnectedPopoutState,
   SYNCPLAY_POPOUT_CHANNEL,
   SyncplayPopoutMessage,
   SyncplayPopoutState,
@@ -208,7 +211,17 @@ export default function App() {
         syncActionsRef.current.leave();
       }
     };
+    const broadcastDisconnect = () => {
+      if (!popoutStateRef.current.connected) return;
+      channel.postMessage({
+        type: 'state',
+        state: createDisconnectedPopoutState(popoutStateRef.current),
+      } satisfies SyncplayPopoutMessage);
+    };
+    window.addEventListener('pagehide', broadcastDisconnect);
     return () => {
+      window.removeEventListener('pagehide', broadcastDisconnect);
+      broadcastDisconnect();
       channel.close();
       popoutChannelRef.current = null;
     };
@@ -232,7 +245,8 @@ export default function App() {
     currentUser,
   ]);
 
-  const system = useSystemState(notify, currentUser);
+  const refreshLibraryRef = useRef<(() => Promise<MediaItem[] | null>) | null>(null);
+  const system = useSystemState(notify, currentUser, () => void refreshLibraryRef.current?.());
   const general = useGeneralSettings(currentUser, notify);
   const library = useLibrary({
     notify,
@@ -251,6 +265,7 @@ export default function App() {
       );
     },
   });
+  refreshLibraryRef.current = library.refreshLibrary;
 
   // Jellyfin needs a while to read new files, so the library is loaded a few times
   const openedItemRef = useRef<MediaItem | null>(null);
@@ -321,38 +336,19 @@ export default function App() {
 
   const routeItemId = route.kind === 'title' || route.kind === 'watch' ? route.itemId : null;
 
-  const resolvedItem = useMemo(() => {
-    if (!routeItemId) return null;
-    const tmdb = parseTmdbItemId(routeItemId);
-    const matchTmdb = (i: MediaItem) =>
-      Boolean(
-        tmdb &&
-          i.tmdbId === tmdb.tmdbId &&
-          (isMovieFormat(i.format) ? 'movie' : 'tv') === tmdb.mediaType
-      );
-    const fromLibrary =
-      items.find((i) => i.id === routeItemId || matchTmdb(i)) ||
-      allVisibleItems.find((i) => i.id === routeItemId || matchTmdb(i)) ||
-      (openedExternalItem?.id === routeItemId &&
-        items.find((i) => isSameTitle(i, openedExternalItem)));
-    if (fromLibrary) return fromLibrary;
-
-    // Keep the detail view stable if Jellyfin swaps the item ID during a Replace Release
-    const pinned = lastOpenedTitleRef.current;
-    if (route.kind === 'title' && pinned?.routeItemId === routeItemId && pinned.item.tmdbId > 0) {
-      const swapped =
-        items.find((i) => isSameTitle(i, pinned.item)) ||
-        allVisibleItems.find((i) => isSameTitle(i, pinned.item));
-      if (swapped) return swapped;
-      if (downloads.downloads.some((d) => isRunning(d) && isSameTitle(d, pinned.item))) {
-        return attachDownloads([pinned.item], downloads.downloads)[0];
-      }
-    }
-
-    return openedExternalItem?.id === routeItemId
-      ? attachDownloads([openedExternalItem], downloads.downloads)[0]
-      : null;
-  }, [route.kind, routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]);
+  const resolvedItem = useMemo(
+    () =>
+      resolveRouteItem({
+        routeKind: route.kind,
+        routeItemId,
+        items,
+        allVisibleItems,
+        downloads: downloads.downloads,
+        openedExternalItem,
+        pinnedTitle: lastOpenedTitleRef.current,
+      }),
+    [route.kind, routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]
+  );
 
   const selectedItem = route.kind === 'title' ? resolvedItem : null;
   const watchingItem = route.kind === 'watch' ? resolvedItem : null;
@@ -423,6 +419,7 @@ export default function App() {
     }
 
     if (!libraryLoaded) return;
+    if (routeItemId.startsWith('download-') && canViewAdmin && !downloads.isLoaded) return;
 
     const tmdb = route.kind === 'title' && canViewAdmin ? parseTmdbItemId(routeItemId) : null;
     if (!tmdb) {
@@ -480,6 +477,7 @@ export default function App() {
     routeItemId,
     resolvedItem,
     libraryLoaded,
+    downloads.isLoaded,
     loadItemDetail,
     replaceRoute,
   ]);
@@ -512,6 +510,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (confirmRequest) return;
         setSearchOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (confirmRequest) setConfirmRequest(null);
@@ -519,6 +518,7 @@ export default function App() {
         else if (releaseRequest) setReleaseRequest(null);
         else if (artworkItem) setArtworkItem(null);
         else if (subtitlesRequest) setSubtitlesRequest(null);
+        else if (hasEscapeHandlers() || isEditableElement(document.activeElement)) return;
         else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
         else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
       }
@@ -686,9 +686,11 @@ export default function App() {
   }
 
   const waitingForRouteItem =
-    Boolean(routeItemId) &&
+    routeItemId !== null &&
     !resolvedItem &&
-    (!library.libraryLoaded || resolvingTitleId === routeItemId);
+    (!library.libraryLoaded ||
+      (routeItemId.startsWith('download-') && canViewAdmin && !downloads.isLoaded) ||
+      resolvingTitleId === routeItemId);
 
   const detailBackdropUrl =
     !watchingItem && selectedItem && currentUser.detailBackdrop ? selectedItem.backdrop : null;
@@ -913,7 +915,7 @@ export default function App() {
           setReleaseRequest(null);
           void downloads.start(item, season, {
             releaseId: release.id,
-            replacing: isReplacingRelease(item, season),
+            replacing: isReplacingRelease(item, season, release.episodes),
           });
         }}
       />

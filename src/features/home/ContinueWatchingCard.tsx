@@ -26,7 +26,7 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
             Math.round(((item.resumeMinutes || 0) / Math.max(1, item.runtimeMin)) * 100)
           );
           const epPrefix = item.resumeEpisode
-            ? `${formatEpisodeCode(item.resumeEpisode, item.resumeSeason || 1, (item.seasonsCount || 1) > 1)} · `
+            ? `${formatEpisodeCode(item.resumeEpisode, item.resumeSeason ?? 1, (item.seasonsCount || 1) > 1)} · `
             : '';
 
           return (
