@@ -252,6 +252,8 @@ export interface TmdbDetailDto {
   runtimeMin?: number;
   seasonsCount?: number;
   episodesCount?: number;
+  /** The season that started last. */
+  latestSeason?: { number: number; startedAt: string };
   cast: CastMemberDto[];
   episodes: TmdbDetailEpisodeDto[];
   /** Set when some seasons could not be loaded, so nothing may be counted from them. */
@@ -267,17 +269,26 @@ export function readRating(raw: { voteAverage?: number; voteCount?: number }) {
   return { rating: Number(rating.toFixed(1)), ratingVotes };
 }
 
-/** Counts whole seasons that have started. Before the first one starts, all of them count. */
+/** The seasons that have started, counted whole. Before the first one starts, all of them count. */
 export function countReleased(
   episodes: Pick<TmdbDetailEpisodeDto, 'season' | 'airDate'>[],
   today = new Date().toISOString().slice(0, 10)
-): { seasonsCount?: number; episodesCount?: number } {
+): Pick<TmdbDetailDto, 'seasonsCount' | 'episodesCount' | 'latestSeason'> {
   const started = new Set(
     episodes.filter((e) => e.airDate && e.airDate <= today).map((e) => e.season)
   );
   const counted = started.size > 0 ? episodes.filter((e) => started.has(e.season)) : episodes;
   if (counted.length === 0) return {};
-  return { seasonsCount: new Set(counted.map((e) => e.season)).size, episodesCount: counted.length };
+  const latest = Math.max(...started);
+  const startedAt = episodes
+    .filter((e) => e.season === latest && e.airDate)
+    .map((e) => e.airDate)
+    .sort()[0];
+  return {
+    seasonsCount: new Set(counted.map((e) => e.season)).size,
+    episodesCount: counted.length,
+    ...(startedAt ? { latestSeason: { number: latest, startedAt } } : {}),
+  };
 }
 
 /** The length of a usual episode, so a long first one does not stand for all of them. */

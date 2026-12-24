@@ -134,6 +134,16 @@ export function attachDownloads(items: MediaItem[], downloads: Download[]): Medi
   });
 }
 
+/** Series with a season that just started and that nobody is downloading yet. */
+export function listNewSeasons(items: MediaItem[]): (MediaItem & { newSeason: number })[] {
+  return items.filter(
+    (item): item is MediaItem & { newSeason: number } =>
+      item.newSeason !== undefined &&
+      item.libraryStatus === 'ready' &&
+      listSeasonDownloads(item.downloads, item.newSeason).length === 0
+  );
+}
+
 /** The running downloads of one season. Several episodes can download side by side. */
 export function listSeasonDownloads(
   downloads: Download[] | undefined,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
@@ -11,6 +11,7 @@ import {
   WatchThresholds,
 } from '../types';
 import { isMovieFormat } from '../utils/format';
+import { findScheduleMediaItem } from '../utils/schedule';
 import {
   applySavedWatchState,
   applyWatchProgress,
@@ -503,10 +504,17 @@ export function useLibrary({
     [patchItem]
   );
 
+  // A series that is only known to Sonarr is not in the library
+  const librarySchedule = useMemo(
+    () =>
+      schedule.filter((event) => event.monitored || findScheduleMediaItem(items, event.mediaId)),
+    [schedule, items]
+  );
+
   return {
     items,
     libraryLoaded,
-    schedule,
+    schedule: librarySchedule,
     refreshLibrary,
     refreshSchedule,
     patchItem,

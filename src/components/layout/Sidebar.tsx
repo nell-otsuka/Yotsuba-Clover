@@ -22,6 +22,7 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   activeDownloadsCount: number;
+  hasNewSeasons: boolean;
   allHealthy: boolean | null;
   currentUser: UserAccount;
   mobileOpen?: boolean;
@@ -50,6 +51,7 @@ export function Sidebar({
   activeTab,
   onSelect,
   activeDownloadsCount,
+  hasNewSeasons,
   allHealthy,
   currentUser,
   mobileOpen = false,
@@ -81,6 +83,12 @@ export function Sidebar({
         <span className="bg-accent text-accent-fg absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
           {activeDownloadsCount}
         </span>
+      )}
+      {id === 'downloads' && activeDownloadsCount === 0 && hasNewSeasons && (
+        <span
+          title="New Season"
+          className="bg-accent absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b]"
+        />
       )}
       {id === 'system' && (
         <span

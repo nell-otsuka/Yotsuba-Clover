@@ -8,6 +8,8 @@ import { readJsonFile, writeJsonFile } from './jsonFile.js';
 const HOUR_MS = 60 * 60 * 1000;
 export const FACTS_SHORT_TTL_MS = 24 * HOUR_MS;
 export const FACTS_LONG_TTL_MS = 7 * 24 * HOUR_MS;
+/** How long a season that started counts as news. */
+const NEW_SEASON_MS = 30 * 24 * HOUR_MS;
 const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
 const PARALLEL_TITLES = 3;
 
@@ -22,6 +24,7 @@ export interface TitleFacts {
   studios?: string[];
   seasonsCount?: number;
   episodesCount?: number;
+  latestSeason?: { number: number; startedAt: string };
   refreshedAt: string;
 }
 
@@ -36,6 +39,19 @@ export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now())
   const changesSoon =
     facts.releaseStatus === 'Upcoming' || facts.releaseStatus === 'Releasing' || !facts.runtimeMin;
   return nowMs - refreshedMs >= (changesSoon ? FACTS_SHORT_TTL_MS : FACTS_LONG_TTL_MS);
+}
+
+/** The season that just started for people who have the one before it, or undefined. */
+export function findNewSeason(
+  facts: TitleFacts | undefined,
+  installedSeasons: Set<number>,
+  nowMs = Date.now()
+): number | undefined {
+  if (!facts?.latestSeason) return undefined;
+  const { number, startedAt } = facts.latestSeason;
+  const isNew = nowMs - Date.parse(startedAt) < NEW_SEASON_MS;
+  const goesOn = installedSeasons.has(number - 1) && !installedSeasons.has(number);
+  return isNew && goesOn ? number : undefined;
 }
 
 /** Keeps the facts of every title in the library, so lists never wait for one request per title. */
@@ -109,6 +125,7 @@ export class TitleFactsStore {
       studios: detail.studios,
       seasonsCount: detail.seasonsCount,
       episodesCount: detail.episodesCount,
+      latestSeason: detail.latestSeason,
       refreshedAt: new Date().toISOString(),
     });
   }

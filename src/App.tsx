@@ -39,6 +39,7 @@ import {
   isReplacingRelease,
   isSameTitle,
   itemFromDownload,
+  listNewSeasons,
 } from './utils/downloads';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
@@ -713,6 +714,7 @@ export default function App() {
         activeTab={activeTab}
         onSelect={openTab}
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
+        hasNewSeasons={isAdmin && listNewSeasons(items).length > 0}
         allHealthy={system.allHealthy}
         currentUser={currentUser}
         mobileOpen={mobileNavOpen}
@@ -854,6 +856,9 @@ export default function App() {
                 onOpenDownload={(d) => openItem(findItem(d))}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
+                onOpenReleases={
+                  isAdmin ? (item, season) => void openReleases(item, season) : undefined
+                }
                 onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
               />
             ) : route.kind === 'schedule' ? (
