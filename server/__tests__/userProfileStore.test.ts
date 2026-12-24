@@ -79,7 +79,7 @@ describe('UserProfileStore', () => {
 
     const hydrated = store.hydrate({
       Id: 'user-1',
-      Name: 'Yuna',
+      Name: 'Mika',
       Policy: { IsAdministrator: true },
     });
     expect(hydrated.accent).toBe('crimson');
@@ -166,7 +166,7 @@ describe('UserProfileStore', () => {
     const dir = makeTempDir();
     const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
 
-    const defaults = store.hydrate({ Id: 'user-1', Name: 'Yuna', Policy: { IsAdministrator: true } });
+    const defaults = store.hydrate({ Id: 'user-1', Name: 'Mika', Policy: { IsAdministrator: true } });
     expect(defaults.chatPopupModes).toEqual({
       fullscreen: true,
       cinema: true,
@@ -186,7 +186,7 @@ describe('UserProfileStore', () => {
       lastSyncplayRoom: 'Anime Night',
     });
 
-    const user1 = store.hydrate({ Id: 'user-1', Name: 'Yuna', Policy: {} });
+    const user1 = store.hydrate({ Id: 'user-1', Name: 'Mika', Policy: {} });
     const user2 = store.hydrate({ Id: 'user-2', Name: 'Mika', Policy: {} });
     expect(user1.chatPopupModes).toEqual({
       fullscreen: false,
@@ -244,18 +244,18 @@ describe('UserProfileStore', () => {
 
     expect(store.getAvatarUrl(dashedId)).toBeUndefined();
 
-    store.hydrate({ Id: dashedId, Name: 'Yuna', Policy: {} });
+    store.hydrate({ Id: dashedId, Name: 'Mika', Policy: {} });
     expect(store.getAvatarUrl(compactId)).toBeUndefined();
 
-    store.hydrate({ Id: dashedId, Name: 'Yuna', PrimaryImageTag: 'tag123', Policy: {} });
+    store.hydrate({ Id: dashedId, Name: 'Mika', PrimaryImageTag: 'tag123', Policy: {} });
     expect(store.getAvatarUrl(compactId)).toBe(
       `/api/users/avatar/${encodeURIComponent(dashedId)}?tag=tag123`
     );
 
-    store.hydrate({ Id: dashedId, Name: 'Yuna', Policy: {} });
+    store.hydrate({ Id: dashedId, Name: 'Mika', Policy: {} });
     expect(store.getAvatarUrl(compactId)).toBeUndefined();
 
-    store.hydrate({ Id: dashedId, Name: 'Yuna', PrimaryImageTag: 'tag456', Policy: {} });
+    store.hydrate({ Id: dashedId, Name: 'Mika', PrimaryImageTag: 'tag456', Policy: {} });
     store.deletePrefs(compactId);
     expect(store.getAvatarUrl(dashedId)).toBeUndefined();
   });

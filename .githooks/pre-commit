@@ -1,0 +1,19 @@
+#!/bin/sh
+# Stops a commit that adds something private. The rules are in scripts/check-private.sh.
+
+files=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -E '(^|/)(\.env(\..+)?|\.private-words|CLAUDE\.local\.md|.+\.(pem|key|p12|pfx))$|^server/data/' |
+  grep -vE '(^|/)\.env\.example$')
+if [ -n "$files" ]; then
+  printf 'These files are never committed:\n%s\n' "$files" >&2
+  exit 1
+fi
+
+{
+  git diff --cached --name-only --diff-filter=ACMR
+  git diff --cached --no-color --no-ext-diff -U0 -- . ':!*-lock.json' ':!*.lock' |
+    grep -a '^+' | grep -av '^+++ ' | cut -c2-
+} | sh scripts/check-private.sh || {
+  echo 'Commit stopped. Use a made-up value, such as 192.0.2.10 or user@example.com.' >&2
+  exit 1
+}

@@ -7,11 +7,10 @@ Repository engineering contract and architectural reference for **Yotsuba Clover
    - **NEVER** put private data in any file, test, picture, commit message, branch name, issue, pull request, comment or release: IP addresses, Tailscale or other host names, email addresses, real names, account names of real people, Windows or Linux user names, personal folder paths, passwords, keys, tokens, or what someone watches.
    - This also covers `docs/HANDOFF.md`. Everything about this one computer goes in `CLAUDE.local.md`, which is never committed.
    - Use made-up values instead: `192.0.2.10`, `server.example.com`, `user@example.com`, `C:\Tools`, `Mika`. Pictures only show made-up titles and accounts from `npm run ui-check`.
-   - **Before EVERY commit**, read the whole staged diff and run this. Every line it prints must be a made-up value, otherwise do not commit:
-     ```bash
-     git diff --cached | grep -E '^\+' | grep -niE '\.ts\.net|[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}|([0-9]{1,3}\.){3}[0-9]{1,3}|[a-z]:[\\/]+users[\\/]|/(home|users)/[a-z]|(api_?key|token|secret|password)"?[[:space:]]*[:=]'
-     ```
-   - Check the text of issues, pull requests and releases the same way before posting it.
+   - **Turn on the check once per computer:** `git config core.hooksPath .githooks`. It stops every commit whose added lines or message look private (`scripts/check-private.sh`). Put names that only matter to you, such as host and account names, in `.private-words`, one per line. That file is never committed.
+   - **Never go around the check** with `--no-verify`. Use a made-up value instead. It cannot read pictures, so look at those yourself.
+   - **Before EVERY commit**, still read the whole staged diff.
+   - Check the text of issues, pull requests and releases the same way before posting it: `sh scripts/check-private.sh < text.md`.
    - If something private is already public, stop, say so right away in plain words at the top of the message, and fix it before any other work.
 2. **Zero AI / Tool Attribution or Mentions:**
    - **NEVER** mention AI, LLMs, assistants, agents, or tool/model names anywhere in git commit messages/trailers (NO `Co-Authored-By:` lines, ever), PR titles/descriptions/comments (NO `Generated with ...` footers, ever), source code, comments, tests, UI copy, README, or docs.
@@ -45,6 +44,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
     - `server/services/subtitles/` - Checks subtitles against the sound: `speech` (loudness), `subtitleFit` (comparison), `subtitleGuard` (repair and replacement)
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`, `downloadStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
+- `.githooks/`, `scripts/check-private.sh` - Stop commits that hold something private
 - `scripts/ui-check/` - The visual check (`npm run ui-check`): stand-in server (`server.mjs`), hidden Chrome (`device.mjs`), balance check (`audit.mjs`), list of views and dialogs (`run.mjs`)
 - `flake.nix`, `nix/` - NixOS support: server package (`server.nix`), service module (`module.nix`), desktop app (`desktop.nix`) and virtual machine tests (`test.nix`, `desktop-test.nix`)
 - `src-tauri/` - Tauri v2 desktop wrapper (connects to any Yotsuba Clover server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
