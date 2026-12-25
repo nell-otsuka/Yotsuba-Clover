@@ -31,9 +31,7 @@ export function GeneralSettingsSection({
       <div className="flex flex-col gap-2.5">
         <div>
           <h2 className="font-display text-base font-bold text-white">Banner Rotation</h2>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Time between featured titles on collection pages.
-          </p>
+          <p className="mt-0.5 text-xs text-zinc-400">How long each title stays at the top.</p>
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">

@@ -389,24 +389,29 @@ function SubtitleSettings({
           </button>
         ))}
       </div>
-      <ToggleRow label="Honorifics" checked={keepHonorifics} onChange={onToggleHonorifics} />
-      <ToggleRow label="Sound Descriptions" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
+      <ToggleRow label="Honorifics" help="For example -san and -chan" checked={keepHonorifics} onChange={onToggleHonorifics} />
+      <ToggleRow label="Sound Descriptions" help="For example [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
     </div>
   );
 }
 
 function ToggleRow({
   label,
+  help,
   checked,
   onChange,
 }: {
   label: string;
+  help?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 pointer-coarse:px-3 pointer-coarse:py-3">
-      <span className="text-xs text-zinc-200 pointer-coarse:text-sm">{label}</span>
+      <span className="min-w-0 text-xs text-zinc-200 pointer-coarse:text-sm">
+        {label}
+        {help && <span className="block text-[11px] text-zinc-500">{help}</span>}
+      </span>
       <ToggleSwitch checked={checked} onChange={onChange} ariaLabel={label} />
     </div>
   );

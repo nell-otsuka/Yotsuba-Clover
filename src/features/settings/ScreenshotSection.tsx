@@ -1,4 +1,5 @@
 import { FolderOpen } from 'lucide-react';
+import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useScreenshotSettings } from '../../hooks/useScreenshotSettings';
 import { NotifyFn } from '../../hooks/useToasts';
@@ -12,14 +13,13 @@ export function ScreenshotSection({ onNotify }: { onNotify: NotifyFn }) {
       <h2 className="font-display text-base font-bold text-white">Screenshots</h2>
 
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-        <div className="flex items-center justify-between px-4 py-3">
-          <span className="text-xs text-zinc-200">Save to a Folder</span>
+        <SettingRow title="Save to a Folder" help="As well as copying them">
           <ToggleSwitch
             checked={settings.saveToFolder}
             onChange={setSaving}
             ariaLabel="Save to a Folder"
           />
-        </div>
+        </SettingRow>
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
             <div className="text-xs text-zinc-200">Folder</div>

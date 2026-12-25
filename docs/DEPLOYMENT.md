@@ -277,6 +277,6 @@ Bazarr downloads missing subtitles. A subtitle made for another release of the s
 - **Subtitle sync:** turn on Settings -> Subtitles -> Automatic Subtitles Synchronization. Bazarr then lines up every new subtitle with the audio.
 - **Providers:** add OpenSubtitles.com with your own account. It knows which release a subtitle belongs to, which gives better matches than sites that only go by title. YIFY Subtitles alone often picks subtitles made for other releases.
 
-Yotsuba Clover compares every subtitle file with the sound, corrects its timing and replaces files that belong to another release. Turn off Fix Subtitles in Settings -> General when nothing should change your files.
+Yotsuba Clover compares every subtitle file with the sound, corrects its timing and replaces files that belong to another release. Turn off Fix Out-of-Sync Subtitles in Settings -> General when nothing should change your files.
 
 In the player, an admin can use Replace Subtitle in the subtitle menu when a downloaded subtitle does not fit. Bazarr then blacklists it, so it is never picked again, and downloads another one. Subtitles inside the video file cannot be replaced this way.

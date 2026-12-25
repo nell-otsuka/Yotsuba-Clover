@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAccount } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
@@ -22,8 +23,7 @@ export function PlaybackSection({
     <>
       <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
         <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-          <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Subtitles by Default</span>
+          <SettingRow title="Subtitles by Default">
             <ToggleSwitch
               checked={currentUser.preferredSubs !== 'off'}
               onChange={(next) =>
@@ -31,73 +31,75 @@ export function PlaybackSection({
               }
               ariaLabel="Subtitles by Default"
             />
-          </div>
-          <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Subtitle Size</span>
+          </SettingRow>
+          <SettingRow title="Subtitle Size" isMenu>
             <SelectMenu
               ariaLabel="Subtitle Size"
               value={currentUser.subtitleSize}
               options={SUBTITLE_SIZES.map((s) => ({ value: s.id, label: s.label }))}
               onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
             />
-          </div>
-          <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Honorifics</span>
+          </SettingRow>
+          <SettingRow title="Honorifics" help="For example -san and -chan">
             <ToggleSwitch
               checked={currentUser.subtitleHonorifics}
-              onChange={(subtitleHonorifics) =>
-                onUpdateUser(currentUser.id, { subtitleHonorifics })
-              }
+              onChange={(next) => onUpdateUser(currentUser.id, { subtitleHonorifics: next })}
               ariaLabel="Honorifics"
             />
-          </div>
-          <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Sound Descriptions</span>
+          </SettingRow>
+          <SettingRow title="Sound Descriptions" help="For example [door slams]">
             <ToggleSwitch
               checked={currentUser.subtitleSoundDescriptions}
-              onChange={(subtitleSoundDescriptions) =>
-                onUpdateUser(currentUser.id, { subtitleSoundDescriptions })
-              }
+              onChange={(next) => onUpdateUser(currentUser.id, { subtitleSoundDescriptions: next })}
               ariaLabel="Sound Descriptions"
             />
-          </div>
-          {(
-            [
-              { key: 'seekThumbnails', label: 'Seek Bar Previews' },
-              { key: 'autoPlay', label: 'Autoplay' },
-              { key: 'autoNext', label: 'Auto Next Episode' },
-            ] as const
-          ).map((toggle) => (
-            <div key={toggle.key} className="flex h-14 items-center justify-between gap-3 px-4">
-              <span className="text-xs text-zinc-200">{toggle.label}</span>
-              <ToggleSwitch
-                checked={currentUser[toggle.key]}
-                onChange={(next) => onUpdateUser(currentUser.id, { [toggle.key]: next })}
-                ariaLabel={toggle.label}
-              />
-            </div>
-          ))}
-          <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <span className="text-xs text-zinc-200">Skip Openings &amp; Endings</span>
+          </SettingRow>
+          <SettingRow title="Seek Bar Previews" help="Small pictures as you move along">
+            <ToggleSwitch
+              checked={currentUser.seekThumbnails}
+              onChange={(next) => onUpdateUser(currentUser.id, { seekThumbnails: next })}
+              ariaLabel="Seek Bar Previews"
+            />
+          </SettingRow>
+          <SettingRow title="Autoplay" help="Starts a video as soon as you open it">
+            <ToggleSwitch
+              checked={currentUser.autoPlay}
+              onChange={(next) => onUpdateUser(currentUser.id, { autoPlay: next })}
+              ariaLabel="Autoplay"
+            />
+          </SettingRow>
+          <SettingRow title="Auto Next Episode">
+            <ToggleSwitch
+              checked={currentUser.autoNext}
+              onChange={(next) => onUpdateUser(currentUser.id, { autoNext: next })}
+              ariaLabel="Auto Next Episode"
+            />
+          </SettingRow>
+          <SettingRow title="Skip Openings & Endings">
             <ToggleSwitch
               checked={currentUser.autoSkipSegments}
               onChange={(next) => onUpdateUser(currentUser.id, { autoSkipSegments: next })}
               ariaLabel="Skip Openings & Endings"
             />
-          </div>
+          </SettingRow>
         </div>
       </section>
 
       {externalPlayers && (
         <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-          <h2 className="font-display text-base font-bold text-white">External Players</h2>
+          <div>
+            <h2 className="font-display text-base font-bold text-white">External Players</h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Play videos in MPV, if it is installed on this computer.
+            </p>
+          </div>
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium text-zinc-400">Default Player</span>
             <div className="grid max-w-md grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'web', label: 'Integrated Player' },
+                  { id: 'web', label: 'Built-In Player' },
                   { id: 'mpv', label: 'MPV' },
                 ] as const
               ).map((opt) => (

@@ -36,9 +36,9 @@ export function SubtitleAccountCard() {
     <section className="glass-panel flex flex-col gap-4 rounded-2xl p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-base font-bold text-white">Subtitles</h2>
+          <h2 className="font-display text-base font-bold text-white">OpenSubtitles Account</h2>
           <p className="mt-0.5 text-xs text-zinc-400">
-            An OpenSubtitles.com account finds subtitles for more titles.
+            Finds subtitles for more titles. Free on OpenSubtitles.com.
           </p>
         </div>
         {status && (
