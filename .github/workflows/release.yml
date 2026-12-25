@@ -122,7 +122,7 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.release-id }}
           args: --bundles ${{ matrix.bundle }} --config src-tauri/tauri.release.conf.json
-          uploadUpdaterJson: false
+          includeUpdaterJson: false
 
   server:
     needs: draft
