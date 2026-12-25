@@ -29,7 +29,7 @@ describe('DownloadManager', () => {
   /** Files inside each release. */
   let contents: Record<string, string[]>;
   let info = createInfo();
-  let torrents: Map<string, { progress: number; dlspeed: number; state: string; wanted: Set<number> }>;
+  let torrents: Map<string, { progress: number; dlspeed: number; state: string; wanted: Set<number>; tags?: string }>;
   let isQbitDown: boolean;
   let manager: DownloadManager;
   const importFiles = vi.fn();
@@ -96,6 +96,7 @@ describe('DownloadManager', () => {
             ...t,
             amount_left: 0,
             category: 'yotsuba',
+            tags: t.tags ?? '',
             num_seeds: 4,
             eta: 60,
             size: 900 * MB,
@@ -500,9 +501,11 @@ describe('DownloadManager', () => {
     expect(torrents.get('good')?.state).toBe('downloading');
   });
 
-  it('fails a checking record with 0 parts and cleans up orphan yotsuba torrents', async () => {
+  it('fails a checking record with 0 parts and cleans up only its own orphan torrents', async () => {
     const store = new DownloadStore(dir);
-    torrents.set('orphan', { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set() });
+    const orphan = { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set<number>() };
+    torrents.set('orphan', { ...orphan, tags: `${store.ownerTag}-1a2b3c4d` });
+    torrents.set('other-server', { ...orphan, tags: 'yotsuba-ffffffff-1a2b3c4d' });
     store.records.set('r-empty', {
       id: 'r-empty',
       target,
@@ -520,6 +523,7 @@ describe('DownloadManager', () => {
     manager.resume();
     await vi.waitFor(() => expect(manager.list()[0].step).toBe('failed'));
     await vi.waitFor(() => expect(torrents.has('orphan')).toBe(false));
+    expect(torrents.has('other-server')).toBe(true);
   });
 
   it('preserves record parts when qBit delete fails and preserves record when remover.cancel fails', async () => {

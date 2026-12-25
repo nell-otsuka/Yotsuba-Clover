@@ -16,6 +16,14 @@ export interface InspectedTorrent {
   files: QbitFileDto[];
 }
 
+/** Another Yotsuba Clover may use the same qBittorrent, so the category alone is not enough. */
+export function isOwnTorrent(torrent: { category: string; tags: string }, ownerTag: string): boolean {
+  return (
+    torrent.category === TORRENT_CATEGORY &&
+    torrent.tags.split(',').some((t) => t.trim().startsWith(`${ownerTag}-`))
+  );
+}
+
 function hasTag(tags: string, target: string): boolean {
   return tags.split(',').some((t) => t.trim() === target);
 }
@@ -133,7 +141,8 @@ async function extractInfoHashFromSource(source: TorrentSource): Promise<string 
 export class TorrentInspector {
   constructor(
     private readonly prowlarr: ProwlarrClient,
-    private readonly qbit: QbitClient
+    private readonly qbit: QbitClient,
+    private readonly ownerTag: string
   ) {}
 
   async inspect(
@@ -159,7 +168,7 @@ export class TorrentInspector {
       if (reused) return reused;
     }
 
-    const tag = `${TORRENT_CATEGORY}-${randomUUID().slice(0, 8)}`;
+    const tag = `${this.ownerTag}-${randomUUID().slice(0, 8)}`;
     await this.qbit.addForInspection(source, { tag, category: TORRENT_CATEGORY, savePath: opts.savePath });
 
     let hash = '';
@@ -190,8 +199,8 @@ export class TorrentInspector {
       return { hash: expected, files: await this.waitForFiles(expected, opts.signal) };
     }
     // What is left of an earlier download of the same release. The library has its own files.
-    // Never touch unrelated user or seeding torrents outside our category.
-    if (existing.category === TORRENT_CATEGORY) {
+    // Never touch torrents of the user or of another Yotsuba Clover.
+    if (isOwnTorrent(existing, this.ownerTag)) {
       await this.qbit.deleteTorrents([expected], true);
       return null;
     }

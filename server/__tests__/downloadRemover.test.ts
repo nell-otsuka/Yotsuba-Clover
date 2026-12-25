@@ -237,6 +237,12 @@ describe('DownloadRemover', () => {
     expect(forgetRequest).toHaveBeenCalledWith(1, 'tv');
   });
 
+  it('says so when nothing was deleted', async () => {
+    world.titles = [];
+    await expect(remover.deleteTitle(series)).rejects.toThrow('not in Sonarr');
+    expect(forgetRequest).not.toHaveBeenCalled();
+  });
+
   it('reports a failure instead of success', async () => {
     vi.stubGlobal(
       'fetch',
