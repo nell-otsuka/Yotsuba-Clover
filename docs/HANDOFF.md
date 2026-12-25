@@ -268,11 +268,12 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
+- **AniList history (waits for the owner's decision):** one switch per user, off by default, that marks episodes as seen from the AniList list, also for later downloads. Never unmarks, never touches an episode in progress, and never sends those marks back.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines.
-- **`v0.5.0-alpha.4` was tried from its published files**, with a real update from a test build one version lower: Docker image, server download, Windows installer (GitHub's `windows-latest`), `.deb` on Ubuntu 24.04, AppImage on Fedora, and the flake (alpha.3) on a NixOS virtual machine, where MPV also ran with the uosc skin. Signing in, playback, jumps, screenshots, MPV both ways, saved positions and reopening work. Not covered: real graphics cards and sound devices. For the page of the Windows app on GitHub's machines, set the policy `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, because the environment variable is ignored there. On Linux, `WebKitWebDriver` with `TAURI_WEBVIEW_AUTOMATION=true` drives the page.
+- **`v0.6.0-alpha.1` was tried from its published files**, with a real update from `v0.5.0-alpha.4`, the first setup, and French subtitles in MPV: Docker image, server download, Windows installer (GitHub's `windows-latest`), `.deb` on Ubuntu 24.04, AppImage on Fedora, and earlier the flake (`v0.5.0-alpha.3`) on a NixOS virtual machine, where MPV also ran with the uosc skin. Signing in, playback, jumps, screenshots, MPV both ways, saved positions and reopening work. Not covered: real graphics cards and sound devices. For the page of the Windows app on GitHub's machines, set the policy `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, because the environment variable is ignored there. On Linux, `WebKitWebDriver` with `TAURI_WEBVIEW_AUTOMATION=true` drives the page.
 - The MPV screen was checked in the real Windows desktop app against a mock Jellyfin and a scripted second member. Plain Open in MPV from an older desktop app is covered by argument tests only.
