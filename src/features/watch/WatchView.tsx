@@ -195,6 +195,9 @@ export function WatchView({
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
+  // A series knows its episodes only after the media server answered
+  const waitingForEpisodes =
+    !item.episodes && Boolean(item.jellyfinId) && !isMovieFormat(item.format);
   const isMultiSeason = seasonGroups.length > 1;
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
   const hasRightRail = hasEpisodes || hasSyncplayRail;
@@ -375,8 +378,11 @@ export function WatchView({
   );
 
   const playableJellyfinId = useMemo(
-    () => resolvePlayableJellyfinId(item, hasEpisodes ? epNum : undefined, playingSeason),
-    [item, hasEpisodes, epNum, playingSeason]
+    () =>
+      waitingForEpisodes
+        ? null
+        : resolvePlayableJellyfinId(item, hasEpisodes ? epNum : undefined, playingSeason),
+    [item, waitingForEpisodes, hasEpisodes, epNum, playingSeason]
   );
 
   const playableJellyfinIdRef = useRef<string | null>(playableJellyfinId);
@@ -424,6 +430,10 @@ export function WatchView({
 
     if (!playableJellyfinId) {
       setLoaded(null);
+      if (waitingForEpisodes) {
+        setLoadingStream(true);
+        return;
+      }
       setLoadingStream(false);
       setStreamError(
         hasEpisodes
@@ -487,6 +497,7 @@ export function WatchView({
     };
   }, [
     playableJellyfinId,
+    waitingForEpisodes,
     hasEpisodes,
     currentUser.preferredSubs,
     item.category,
