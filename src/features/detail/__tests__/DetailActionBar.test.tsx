@@ -13,6 +13,8 @@ function renderBar(itemPatch: Parameters<typeof createItem>[0], isAdmin = true) 
       hasPlayableMedia={true}
       isAdmin={isAdmin}
       hasExternalPlayers={false}
+      isSeen={false}
+      onStopRewatch={() => {}}
       onWatchNow={noop}
       onPlayMpv={noop}
       onOpenReleases={noop}
@@ -84,6 +86,8 @@ describe('DetailActionBar Pick Release label', () => {
         hasPlayableMedia={false}
         isAdmin={true}
         hasExternalPlayers={false}
+        isSeen={false}
+        onStopRewatch={() => {}}
         onWatchNow={noop}
         onPlayMpv={noop}
         onOpenReleases={noop}

@@ -25,7 +25,7 @@ export interface AniListMatchResponse {
   media?: AniListMedia;
   entry?: { status: AniListStatus; progress: number } | null;
   /** What saving the current episode would change, or null when nothing would. */
-  plan?: { progress?: number; status?: 'CURRENT' | 'COMPLETED' } | null;
+  plan?: { progress?: number; status?: 'CURRENT' | 'COMPLETED' | 'REPEATING' } | null;
   candidates?: AniListMedia[];
 }
 

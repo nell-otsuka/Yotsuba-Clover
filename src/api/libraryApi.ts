@@ -1,4 +1,11 @@
-import { CastMember, CategoryTab, EpisodeItem, MediaFormat, MediaItem } from '../types';
+import {
+  CastMember,
+  CategoryTab,
+  EpisodeItem,
+  MediaFormat,
+  MediaItem,
+  SavedWatchState,
+} from '../types';
 import { apiFetch } from './client';
 
 export interface ItemDetailResponse {
@@ -10,6 +17,7 @@ export interface ItemDetailResponse {
   resumeSeason?: number;
   resumeEpisode?: number;
   lastPlayedAt?: string;
+  rewatch?: { seasons: number[] };
 }
 
 export interface TmdbDetailResponse {
@@ -56,6 +64,19 @@ export const libraryApi = {
 
   getItemDetail: (jellyfinId: string) =>
     apiFetch<ItemDetailResponse>(`/api/library/${encodeURIComponent(jellyfinId)}/detail`),
+
+  /** Starts over with the given seasons, or with everything. */
+  startRewatch: (jellyfinId: string, seasons?: number[]) =>
+    apiFetch<{ saved: SavedWatchState }>(`/api/library/${encodeURIComponent(jellyfinId)}/rewatch`, {
+      method: 'PUT',
+      body: JSON.stringify({ seasons }),
+    }),
+
+  /** Brings back what was seen before. */
+  stopRewatch: (jellyfinId: string) =>
+    apiFetch<{ saved: SavedWatchState }>(`/api/library/${encodeURIComponent(jellyfinId)}/rewatch`, {
+      method: 'DELETE',
+    }),
 
   getTmdbDetail: (mediaType: 'movie' | 'tv', tmdbId: number) =>
     apiFetch<TmdbDetailResponse>(`/api/library/tmdb/${mediaType}/${tmdbId}`),

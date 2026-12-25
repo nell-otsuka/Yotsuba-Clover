@@ -17,11 +17,13 @@ import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { loadLibraries } from '../services/libraryLoader.js';
 import { LibraryUse } from '../services/mediaLibraries.js';
+import { Rewatches } from '../services/rewatches.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
   progressPercent,
-  seriesWatchState,
-  watchStateOf,
+  RewatchView,
+  readSavedWatchState,
+  titleWatchState,
 } from '../services/watchState.js';
 import { mergeCast } from '../services/castList.js';
 import { sumBytes, toGB } from '../services/seriesSize.js';
@@ -49,6 +51,7 @@ interface LibraryRoutesDeps {
   addedDates?: AddedDateStore;
   facts?: TitleFactsStore;
   history?: AniListHistory;
+  rewatches?: Rewatches;
   sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
@@ -398,7 +401,8 @@ export function mapJellyfinItem(
   item: JellyfinItemDto,
   isAnime: boolean,
   episodesBySeries: Map<string, JellyfinItemDto[]>,
-  watchThresholds?: WatchThresholds
+  watchThresholds?: WatchThresholds,
+  rewatch?: RewatchView
 ) {
   const isMovie = item.Type === 'Movie';
   const category: CategoryTab = isAnime ? 'anime' : isMovie ? 'movies' : 'tv';
@@ -420,10 +424,12 @@ export function mapJellyfinItem(
     ? Number((primarySource.Size / 1024 ** 3).toFixed(1))
     : undefined;
 
-  const watchState =
-    item.Type === 'Series'
-      ? seriesWatchState(episodesBySeries.get(item.Id) || [], watchThresholds, item)
-      : watchStateOf(item, false, watchThresholds);
+  const watchState = titleWatchState(
+    item,
+    episodesBySeries.get(item.Id) || [],
+    watchThresholds,
+    rewatch
+  );
 
   const primaryTag = item.ImageTags?.Primary;
   const backdropTag = item.BackdropImageTags?.[0];
@@ -523,6 +529,7 @@ export function createLibraryRoutes({
   addedDates,
   facts,
   history,
+  rewatches,
   sessions,
   seerr,
   keyLoader,
@@ -561,6 +568,36 @@ export function createLibraryRoutes({
     }
     const message = err instanceof Error ? err.message : fallback;
     res.status(502).json({ error: message });
+  };
+
+  /** Changes a rewatch and answers with where the title stands then. */
+  const changeRewatch = async (
+    req: AuthenticatedRequest,
+    res: Response,
+    failure: string,
+    change: (itemId: string) => Promise<boolean>
+  ) => {
+    const { userId, jellyfinToken } = req.session!;
+    const itemId = String(req.params.jellyfinId);
+    try {
+      if (!(await change(itemId))) {
+        res.status(400).json({ error: 'Nothing of this is installed' });
+        return;
+      }
+      const thresholds = await resolveWatchThresholds(jellyfin, keyLoader, jellyfinToken);
+      res.json({
+        saved: await readSavedWatchState(
+          jellyfin,
+          userId,
+          jellyfinToken,
+          itemId,
+          thresholds,
+          rewatches
+        ),
+      });
+    } catch (err) {
+      sendJellyfinError(req, res, err, failure);
+    }
   };
 
   const syncAddedDateToJellyfin = (
@@ -703,14 +740,16 @@ export function createLibraryRoutes({
       const installedTmdbKeys = new Set<string>();
       const seasonsByItem = new Map<string, Set<number>>();
 
-      const shelved = await history?.fill(session, libraries);
+      const filled = await history?.fill(session, libraries);
+      const running = rewatches?.fill(session, libraries, filled?.titles ?? []);
       for (const { library, items: jfItems, episodesBySeries } of libraries) {
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
             jfItem,
             library.use === 'anime',
             episodesBySeries,
-            watchThresholds
+            watchThresholds,
+            running?.get(jfItem.Id)
           );
           if (jfItem.Type === 'Series') {
             const own = episodesBySeries.get(jfItem.Id) || [];
@@ -791,7 +830,7 @@ export function createLibraryRoutes({
             item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
           return {
             ...withFacts(item, known),
-            shelved: shelved?.has(item.id) || undefined,
+            shelved: filled?.shelved.has(item.id) || undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };
@@ -812,17 +851,30 @@ export function createLibraryRoutes({
         resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
       if (jfItem.Type !== 'Series') {
+        const { items, rewatch } = rewatches?.view(session.userId, jfItem.Id, [jfItem]) ?? {
+          items: [jfItem],
+          rewatch: undefined,
+        };
+        const shownMovie = items[0];
         res.json({
           episodes: [],
           sizeGB: jfItem.MediaSources?.[0]?.Size
             ? Number((jfItem.MediaSources[0].Size / 1024 ** 3).toFixed(1))
             : undefined,
-          ...watchStateOf(jfItem, false, watchThresholds),
+          ...titleWatchState(shownMovie, [], watchThresholds, rewatch),
         });
         return;
       }
 
-      const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, jellyfinId);
+      const saved = await jellyfin.getSeriesEpisodes(
+        session.userId,
+        session.jellyfinToken,
+        jellyfinId
+      );
+      const { items: eps, rewatch } = rewatches?.view(session.userId, jellyfinId, saved) ?? {
+        items: saved,
+        rewatch: undefined,
+      };
 
       const taken = new Set(eps.map((ep) => `${ep.ParentIndexNumber ?? 1}:${ep.IndexNumber ?? 1}`));
 
@@ -861,11 +913,33 @@ export function createLibraryRoutes({
       res.json({
         episodes,
         sizeGB: toGB(sumBytes(eps)),
-        ...seriesWatchState(eps, watchThresholds, jfItem),
+        ...titleWatchState(jfItem, eps, watchThresholds, rewatch),
       });
     } catch (err) {
       sendJellyfinError(req, res, err, 'Failed to load item detail');
     }
+  });
+
+  // Watch a title again, or only some of its seasons, with its own progress
+  router.put('/:jellyfinId/rewatch', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const { seasons } = (req.body || {}) as { seasons?: unknown };
+    const isValid =
+      seasons === undefined ||
+      (Array.isArray(seasons) && seasons.length > 0 && seasons.every(Number.isInteger));
+    if (!isValid) {
+      res.status(400).json({ error: 'Invalid seasons' });
+      return;
+    }
+    await changeRewatch(req, res, 'Could not start the rewatch', (itemId) =>
+      rewatches!.start(req.session!, itemId, seasons as number[] | undefined)
+    );
+  });
+
+  router.delete('/:jellyfinId/rewatch', requireAuth, async (req: AuthenticatedRequest, res) => {
+    await changeRewatch(req, res, 'Could not stop the rewatch', async (itemId) => {
+      await rewatches!.stop(req.session!, itemId);
+      return true;
+    });
   });
 
   // Admin: list remote artwork candidates for Not Installed (catalog) titles

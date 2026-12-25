@@ -10,6 +10,7 @@ import {
   JellyfinMediaSourceDto,
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
+import { Rewatches } from '../services/rewatches.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { addForeignLines } from '../services/subtitles/cues.js';
@@ -31,6 +32,7 @@ interface PlaybackRoutesDeps {
   subtitleFits?: SubtitleFitStore;
   keyLoader?: ServiceKeyLoader;
   getSubtitleLanguage?: () => string;
+  rewatches?: Rewatches;
   requireAuth: RequestHandler;
 }
 
@@ -183,6 +185,7 @@ export function createPlaybackRoutes({
   subtitleFits,
   keyLoader,
   getSubtitleLanguage = () => DEFAULT_LANGUAGE,
+  rewatches,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
@@ -203,11 +206,15 @@ export function createPlaybackRoutes({
       // If called with a Series ID before episodes finished hydrating, resolve its first playable episode
       if (jfItem.Type === 'Series') {
         const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, itemId);
-        const firstEp = pickFirstPlayableEpisode(eps);
+        const firstEp = pickFirstPlayableEpisode(
+          rewatches?.view(session.userId, itemId, eps).items ?? eps
+        );
         if (firstEp) {
           jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, firstEp.Id);
         }
       }
+      const titleId = jfItem.SeriesId ?? jfItem.Id;
+      jfItem = rewatches?.view(session.userId, titleId, [jfItem]).items[0] ?? jfItem;
       const resolvedId = jfItem.Id;
       const source: JellyfinMediaSourceDto | undefined = jfItem.MediaSources?.[0];
       const mediaSourceId = source?.Id || resolvedId;
@@ -644,18 +651,22 @@ export function createPlaybackRoutes({
         res.status(502).json({ error: `Jellyfin did not save the position (${upstream.status})` });
         return;
       }
+      const thresholds = await resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken);
+      await rewatches
+        ?.recordPlay(session, itemId, positionTicks, thresholds)
+        .catch((err) => console.warn('[rewatch] could not save the progress:', err));
       if (!stopped) {
         res.json({ ok: true });
         return;
       }
-      const thresholds = await resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken);
       // Jellyfin has stored a stop by the time it answers, so this reads the saved state
       const saved = await readSavedWatchState(
         jellyfin,
         session.userId,
         session.jellyfinToken,
         itemId,
-        thresholds
+        thresholds,
+        rewatches
       ).catch(() => undefined);
       res.json({ ok: true, saved });
     } catch {

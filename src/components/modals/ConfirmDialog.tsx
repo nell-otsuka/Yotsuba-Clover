@@ -6,6 +6,8 @@ export interface ConfirmRequest {
   title: string;
   message: string;
   confirmLabel: string;
+  /** `Keep` when it is left out. */
+  cancelLabel?: string;
   onConfirm: () => void;
 }
 
@@ -48,7 +50,7 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
           onClick={onClose}
           className="glass-pill h-10 rounded-xl px-4 text-xs font-medium text-zinc-200"
         >
-          Keep
+          {shown.cancelLabel ?? 'Keep'}
         </button>
         <button
           onClick={() => {

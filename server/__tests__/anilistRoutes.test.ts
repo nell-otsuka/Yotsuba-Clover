@@ -9,6 +9,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createAniListRoutes } from '../routes/anilistRoutes.js';
 import { AniListApiError, AniListClient } from '../services/anilistClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
+import { Rewatches } from '../services/rewatches.js';
 import { AniListMedia } from '../services/anilistMatcher.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -88,6 +89,7 @@ describe('AniList routes', () => {
         anilist: anilist as unknown as AniListClient,
         profiles,
         history: { noteSaved: () => {}, forgetList: () => {} } as unknown as AniListHistory,
+        rewatches: { saveEpisode: async () => null, isNews: () => false, forgetEntries: () => {} } as unknown as Rewatches,
         requireAuth,
       }),
     );

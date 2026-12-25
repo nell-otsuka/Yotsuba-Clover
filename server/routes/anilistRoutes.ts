@@ -5,6 +5,7 @@ import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, MatchQuery, pickAniListMatch } from '../services/anilistMatcher.js';
 import { findSavedPart, firstEpisodeOf, partKey } from '../services/anilistParts.js';
 import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
+import { Rewatches } from '../services/rewatches.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SavedAniListMatch } from '../types.js';
 
@@ -81,6 +82,7 @@ interface AniListRoutesDeps {
   anilist: AniListClient;
   profiles: UserProfileStore;
   history: AniListHistory;
+  rewatches: Rewatches;
   requireAuth: RequestHandler;
   anilistClientId?: string;
 }
@@ -89,6 +91,7 @@ export function createAniListRoutes({
   anilist,
   profiles,
   history,
+  rewatches,
   requireAuth,
   anilistClientId = '',
 }: AniListRoutesDeps): Router {
@@ -119,6 +122,7 @@ export function createAniListRoutes({
       const viewer = await anilist.getViewer(cleanToken);
       if (profiles.getPrefs(session.userId).anilistUsername !== viewer.name) {
         history.forgetList(session.userId);
+        rewatches.forgetEntries(session.userId);
       }
       profiles.updatePrefs(session.userId, {
         anilistConnected: true,
@@ -141,6 +145,7 @@ export function createAniListRoutes({
       anilistHistory: undefined,
     });
     history.forgetList(session.userId);
+    rewatches.forgetEntries(session.userId);
     res.json({ ok: true });
   });
 
@@ -296,6 +301,7 @@ export function createAniListRoutes({
         episode: query.episode - startsAt + 1,
         totalEpisodes: media.episodes,
         isMovie: query.isMovie,
+        isRewatch: rewatches.isNews(userId, query.key, media.id),
       });
       res.json({ state, partKey: key, media, entry, plan, candidates } satisfies MatchResponse);
     } catch (err) {
@@ -407,11 +413,15 @@ export function createAniListRoutes({
     }
 
     try {
-      const result = await anilist.saveWatched(prefs.anilistToken, mediaId, {
-        episode: epNum - part.startsAt + 1,
-        isMovie: Boolean(isMovie),
-      });
-      history.noteSaved(userId, mediaId, result.status, result.progress);
+      const episode = epNum - part.startsAt + 1;
+      let result = await rewatches.saveEpisode(userId, key, mediaId, episode);
+      if (!result) {
+        result = await anilist.saveWatched(prefs.anilistToken, mediaId, {
+          episode,
+          isMovie: Boolean(isMovie),
+        });
+        history.noteSaved(userId, mediaId, result.status, result.progress);
+      }
       res.json({ ok: true, result });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList scrobble failed');

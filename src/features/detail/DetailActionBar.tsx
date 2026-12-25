@@ -6,6 +6,8 @@ import {
   Image as ImageIcon,
   Loader2,
   Play,
+  RotateCcw,
+  Square,
   Subtitles,
 } from 'lucide-react';
 import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
@@ -21,6 +23,11 @@ interface DetailActionBarProps {
   hasPlayableMedia: boolean;
   isAdmin: boolean;
   hasExternalPlayers: boolean;
+  /** Whether everything installed was seen, so watching it means watching it again. */
+  isSeen: boolean;
+  /** Missing when nothing was seen yet. */
+  onRewatch?: () => void;
+  onStopRewatch: () => void;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onOpenReleases: (item: MediaItem) => void;
@@ -36,6 +43,9 @@ export function DetailActionBar({
   hasPlayableMedia,
   isAdmin,
   hasExternalPlayers,
+  isSeen,
+  onRewatch,
+  onStopRewatch,
   onWatchNow,
   onPlayMpv,
   onOpenReleases,
@@ -57,6 +67,11 @@ export function DetailActionBar({
         icon: ExternalLink,
         onSelect: () => onPlayMpv(item, item.resumeEpisode, item.resumeSeason),
       });
+    }
+    if (item.rewatch) {
+      readyActions.push({ label: 'Stop Rewatch', icon: Square, onSelect: onStopRewatch });
+    } else if (onRewatch && !isSeen) {
+      readyActions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: onRewatch });
     }
     if (isAdmin) {
       if (onOpenArtwork && item.jellyfinId) {
@@ -85,11 +100,21 @@ export function DetailActionBar({
       <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
         {hasPlayableMedia ? (
           <button
-            onClick={() => onWatchNow(item, item.resumeEpisode, item.resumeSeason)}
+            onClick={() =>
+              isSeen && onRewatch
+                ? onRewatch()
+                : onWatchNow(item, item.resumeEpisode, item.resumeSeason)
+            }
             className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-4 shadow-lg transition-colors"
           >
-            <Play className="h-4 w-4 shrink-0 fill-current" />
-            <span className="truncate">{formatResumeCta(item, isMultiSeason)}</span>
+            {isSeen ? (
+              <RotateCcw className="h-4 w-4 shrink-0" />
+            ) : (
+              <Play className="h-4 w-4 shrink-0 fill-current" />
+            )}
+            <span className="truncate">
+              {isSeen ? 'Rewatch' : formatResumeCta(item, isMultiSeason)}
+            </span>
           </button>
         ) : (
           <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center text-sm font-medium text-zinc-200">

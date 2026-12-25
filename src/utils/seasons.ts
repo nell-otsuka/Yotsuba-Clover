@@ -147,6 +147,18 @@ export function findNextUp(
   return next;
 }
 
+/** What can be watched again: the installed seasons with something seen, and whether that is all. */
+export function listSeen(seasonGroups: SeasonGroup[]): { seasons: number[]; isAll: boolean } {
+  const installed = seasonGroups
+    .filter((g) => g.seasonNum > 0)
+    .map((g) => ({ season: g.seasonNum, episodes: g.episodes.filter((e) => e.downloaded) }))
+    .filter(({ episodes }) => episodes.length > 0);
+  return {
+    seasons: installed.filter((s) => s.episodes.some((e) => e.watched)).map((s) => s.season),
+    isAll: installed.length > 0 && installed.every((s) => s.episodes.every((e) => e.watched)),
+  };
+}
+
 /** The season to open: the first with something installed left to watch. */
 export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefined {
   return (

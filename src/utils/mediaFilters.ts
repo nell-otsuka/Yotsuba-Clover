@@ -276,7 +276,9 @@ export function getContinueWatching(libraryItems: MediaItem[], limit = 3): Media
   return libraryItems
     .filter(
       (i) =>
-        i.libraryStatus === 'ready' && !i.shelved && Boolean(i.resumeMinutes || i.resumeEpisode)
+        i.libraryStatus === 'ready' &&
+        !i.shelved &&
+        Boolean(i.resumeMinutes || i.resumeEpisode || i.rewatch)
     )
     .sort((a, b) => playedAt(b) - playedAt(a))
     .slice(0, limit);

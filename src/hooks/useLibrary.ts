@@ -388,6 +388,7 @@ export function useLibrary({
                   resumeSeason: jfDetail.resumeSeason,
                   resumeEpisode: jfDetail.resumeEpisode,
                   lastPlayedAt: jfDetail.lastPlayedAt,
+                  rewatch: jfDetail.rewatch,
                 }
               : {}),
           releaseDate: tmdbDetail?.releaseDate || item.releaseDate || '',
@@ -549,6 +550,35 @@ export function useLibrary({
     [patchItem]
   );
 
+  /** Starts a rewatch, or stops it without `seasons`. Answers with the title as it is then. */
+  const changeRewatch = useCallback(
+    async (item: MediaItem, seasons: number[] | null): Promise<MediaItem | null> => {
+      const sessionSeq = sessionSeqRef.current;
+      const guard = watchGuardRef.current;
+      guard.saveStarted(item.id);
+      try {
+        const { saved } = await (seasons
+          ? libraryApi.startRewatch(item.jellyfinId!, seasons)
+          : libraryApi.stopRewatch(item.jellyfinId!));
+        if (sessionSeqRef.current !== sessionSeq) return null;
+        const current = itemsRef.current.find((m) => m.id === saved.id) || item;
+        const patch = { ...applySavedWatchState(current, saved), shelved: undefined };
+        patchItem(current, patch);
+        return { ...current, ...patch };
+      } catch (err) {
+        notify(
+          seasons ? 'Could Not Start Rewatch' : 'Could Not Stop Rewatch',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
+        return null;
+      } finally {
+        guard.saveEnded(item.id);
+      }
+    },
+    [patchItem, notify]
+  );
+
   const shownItems = useMemo(() => fitItems(items, categories), [items, categories]);
   const librarySchedule = useMemo(
     () => mergeSchedule(fitEvents(schedule, categories), shownItems),
@@ -565,6 +595,7 @@ export function useLibrary({
     loadItemDetail,
     recordWatchProgress,
     saveWatchProgress,
+    changeRewatch,
     deleteSeason,
     deleteTitle,
     toggleInCatalog,

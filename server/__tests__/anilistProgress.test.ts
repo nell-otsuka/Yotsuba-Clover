@@ -43,13 +43,37 @@ describe('planAniListUpdate', () => {
     });
   });
 
-  it('keeps paused, dropped and repeating, raising progress only', () => {
-    for (const status of ['PAUSED', 'DROPPED', 'REPEATING'] as const) {
+  it('keeps paused and dropped, raising progress only', () => {
+    for (const status of ['PAUSED', 'DROPPED'] as const) {
       expect(planAniListUpdate(entry(status, 5), series(3))).toBeNull();
       expect(planAniListUpdate(entry(status, 5), series(5))).toBeNull();
       expect(planAniListUpdate(entry(status, 5), series(6))).toEqual({ progress: 6 });
       expect(planAniListUpdate(entry(status, 11), series(12))).toEqual({ progress: 12 });
     }
+  });
+
+  it('finishes and counts a rewatch', () => {
+    expect(planAniListUpdate(entry('REPEATING', 5), series(5))).toBeNull();
+    expect(planAniListUpdate(entry('REPEATING', 5), series(6))).toEqual({ progress: 6 });
+    expect(planAniListUpdate({ ...entry('REPEATING', 11), repeat: 2 }, series(12))).toEqual({
+      progress: 12,
+      status: 'COMPLETED',
+      repeat: 3,
+    });
+  });
+
+  it('opens a completed entry only for a rewatch', () => {
+    const again = (episode: number) => ({ ...series(episode), isRewatch: true });
+    expect(planAniListUpdate(entry('COMPLETED', 12), again(0))).toEqual({
+      progress: 0,
+      status: 'REPEATING',
+    });
+    expect(planAniListUpdate(entry('COMPLETED', 12), again(2))).toEqual({
+      progress: 2,
+      status: 'REPEATING',
+    });
+    expect(planAniListUpdate(entry('CURRENT', 5), again(0))).toBeNull();
+    expect(planAniListUpdate(entry('DROPPED', 5), again(2))).toBeNull();
   });
 
   it('ignores episode numbers AniList cannot hold', () => {

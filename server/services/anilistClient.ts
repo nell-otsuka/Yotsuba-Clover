@@ -1,6 +1,6 @@
 import { ListEntry } from './anilistLibraryMatch.js';
 import { AniListMedia, normalizeTitle } from './anilistMatcher.js';
-import { AniListEntry, AniListStatus, planAniListUpdate } from './anilistProgress.js';
+import { AniListEntry, AniListStatus, AniListUpdate, planAniListUpdate } from './anilistProgress.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
@@ -238,7 +238,7 @@ export class AniListClient {
       `query ($mediaId: Int) {
         Media(id: $mediaId, type: ANIME) {
           ${MEDIA_FIELDS}
-          mediaListEntry { status progress }
+          mediaListEntry { status progress repeat }
         }
       }`,
       { mediaId },
@@ -277,12 +277,53 @@ export class AniListClient {
     mediaId: number,
     watched: { episode: number; isMovie: boolean },
   ): Promise<AniListScrobbleResult> {
-    const { media, entry } = await this.getEntryState(token, mediaId);
-    const update = planAniListUpdate(entry, {
-      episode: watched.episode,
-      totalEpisodes: media.episodes,
-      isMovie: watched.isMovie,
+    return this.change(token, mediaId, (entry, media) =>
+      planAniListUpdate(entry, { ...watched, totalEpisodes: media.episodes }),
+    );
+  }
+
+  /**
+   * Saves how far a rewatch is. `onCount` gets the number of rewatches before anything is written.
+   * When AniList already says something newer, that stays.
+   */
+  async saveRewatch(
+    token: string,
+    mediaId: number,
+    rewatch: {
+      progress: number;
+      isMovie: boolean;
+      isStarted?: boolean;
+      isStopped?: boolean;
+      repeat?: number;
+    },
+    onCount: (repeat: number) => void,
+  ): Promise<AniListScrobbleResult> {
+    return this.change(token, mediaId, (entry, media) => {
+      const repeat = entry?.repeat ?? 0;
+      if (rewatch.isStopped) {
+        if (entry?.status !== 'REPEATING') return null;
+        return { status: 'COMPLETED', progress: media.episodes ?? entry.progress };
+      }
+      // Counted already, only the answer was lost
+      if (rewatch.repeat !== undefined && repeat > rewatch.repeat) return null;
+      onCount(repeat);
+      return planAniListUpdate(entry, {
+        episode: rewatch.progress,
+        totalEpisodes: media.episodes,
+        isMovie: rewatch.isMovie && rewatch.progress > 0,
+        isRewatch: !rewatch.isStarted,
+      });
     });
+  }
+
+  /** Reads an entry, and writes what `plan` wants to change. */
+  private async change(
+    token: string,
+    mediaId: number,
+    plan: (entry: AniListEntry | null, media: AniListMedia) => AniListUpdate | null,
+  ): Promise<AniListScrobbleResult> {
+    const { media, entry } = await this.getEntryState(token, mediaId);
+    const update = plan(entry, media);
     const title = mediaTitle(media);
     if (!update) {
       return {
@@ -296,8 +337,8 @@ export class AniListClient {
 
     const saved = await this.gql<{ SaveMediaListEntry: AniListEntry }>(
       token,
-      `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus) {
-        SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status) {
+      `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $repeat: Int) {
+        SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status, repeat: $repeat) {
           status
           progress
         }
