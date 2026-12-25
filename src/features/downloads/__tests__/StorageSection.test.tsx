@@ -1,33 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ServiceHealth } from '../../../types';
 import { createItem } from '../../../utils/__tests__/fixtures';
-import { SystemView } from '../SystemView';
+import { StorageSection } from '../StorageSection';
 
 const noop = () => {};
 
-const SAMPLE_SERVICES: ServiceHealth[] = [
-  {
-    id: 'jellyfin',
-    name: 'Jellyfin',
-    role: 'Streaming Server',
-    status: 'healthy',
-    detail: 'Connected',
-    metricLabel: 'Streams',
-    metric: '1 active',
-  },
-  {
-    id: 'vpn',
-    name: 'Gluetun',
-    role: 'WireGuard VPN',
-    status: 'healthy',
-    detail: 'Tunnel up',
-    metricLabel: 'Region',
-    metric: 'NL',
-  },
-];
-
-function renderView(overrides: Partial<Parameters<typeof SystemView>[0]> = {}) {
+function renderView(overrides: Partial<Parameters<typeof StorageSection>[0]> = {}) {
   const readyItems = [
     createItem({
       id: 'a1',
@@ -59,19 +37,11 @@ function renderView(overrides: Partial<Parameters<typeof SystemView>[0]> = {}) {
   ];
 
   return renderToStaticMarkup(
-    <SystemView
+    <StorageSection
       isAdmin={true}
-      canSwitchVpn={false}
-      services={SAMPLE_SERVICES}
-      seasonsMatch={true}
       freeSpaceGB={120}
       totalSpaceGB={500}
-      readyItems={readyItems}
-      libraryItems={readyItems}
-      onSwitchVpn={noop}
-      onScanJellyfin={noop}
-      onSyncProwlarr={noop}
-      onMatchSeasons={noop}
+      items={readyItems}
       onOpenReleases={noop}
       onDeleteTitle={noop}
       onOpenItem={noop}
@@ -80,16 +50,7 @@ function renderView(overrides: Partial<Parameters<typeof SystemView>[0]> = {}) {
   );
 }
 
-describe('SystemView', () => {
-  it('renders service health cards before Host Media Storage', () => {
-    const html = renderView();
-    const serviceIdx = html.indexOf('Jellyfin');
-    const storageIdx = html.indexOf('Host Media Storage');
-    expect(serviceIdx).toBeGreaterThan(-1);
-    expect(storageIdx).toBeGreaterThan(-1);
-    expect(serviceIdx).toBeLessThan(storageIdx);
-  });
-
+describe('StorageSection', () => {
   it('renders category breakdown tooltips, summary counts, and manager controls', () => {
     const html = renderView();
     expect(html).toContain('3');
@@ -121,7 +82,7 @@ describe('SystemView', () => {
         sizeGB: 20 - idx,
       })
     );
-    const html = renderView({ readyItems: many, libraryItems: many });
+    const html = renderView({ items: many });
     expect(html).toContain('Show 1');
     expect(html).toContain('Show 6');
     expect(html).not.toContain('Show 7');

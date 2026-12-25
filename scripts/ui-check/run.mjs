@@ -63,7 +63,7 @@ const HOVERS = {
   'hover-resume': ['/anime', '.group:has(.card-actions .bg-accent)'],
   'hover-poster': ['/anime', '.grid .group:has(.card-actions)'],
   'hover-episode': ['/title/jf-0', '[aria-label="Episodes"] .group'],
-  'hover-added': ['/downloads', 'li.group'],
+  'hover-added': ['/downloads', '[aria-label="Recently added"] .group'],
 };
 /** Opened with taps, by the name of each button. */
 const DIALOGS = {

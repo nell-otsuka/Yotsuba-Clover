@@ -57,6 +57,7 @@ import { supportsPipToggle } from '../../utils/pip';
 import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../../utils/videoQuality';
 import { EpisodePager } from './EpisodePager';
 import { MpvScreen } from './MpvScreen';
+import { TouchWatchInfo } from './TouchWatchInfo';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
 import { WatchShowInfo } from './WatchShowInfo';
 import { isLegacyMpvError, resolveMpvStartSec } from '../../utils/mpvSync';
@@ -1149,9 +1150,26 @@ export function WatchView({
     />
   );
 
+  const moreMenu = hasExternalPlayers && !inMpv && (
+    <ActionMenu
+      ariaLabel="More actions"
+      actions={[
+        {
+          label: 'Open in MPV',
+          icon: ExternalLink,
+          onSelect: () => {
+            if (!onRequireMpv()) return;
+            userChoseWebRef.current = false;
+            setInMpv(true);
+          },
+        },
+      ]}
+    />
+  );
+
   // z-[35] floats above the z-[25] cinema grid
   const titleStrip = (
-    <div className="app-chrome relative z-[35] flex flex-wrap pointer-coarse:max-lg:z-0 items-center justify-between gap-3">
+    <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           onClick={onBackToDetail}
@@ -1180,28 +1198,13 @@ export function WatchView({
           />
         )}
 
-        {hasExternalPlayers && !inMpv && (
-          <ActionMenu
-            ariaLabel="More actions"
-            actions={[
-              {
-                label: 'Open in MPV',
-                icon: ExternalLink,
-                onSelect: () => {
-                  if (!onRequireMpv()) return;
-                  userChoseWebRef.current = false;
-                  setInMpv(true);
-                },
-              },
-            ]}
-          />
-        )}
+        {moreMenu}
       </div>
     </div>
   );
 
   return (
-    <div className="relative flex flex-col gap-5 pb-16">
+    <div className="relative flex flex-col gap-5">
       {!touch && titleStrip}
 
       {/* The player keeps its place in the page in both modes, so switching never restarts it.
@@ -1419,6 +1422,7 @@ export function WatchView({
                         title: item.title,
                         subtitle: currentEpisode?.title,
                         loading: spinnerShown,
+                        onBack: onBackToDetail,
                         failed: Boolean(streamError) && !loadingStream,
                         scrubbing: isScrubbing,
                         onPreviousEpisode: prevEpObj
@@ -1592,9 +1596,21 @@ export function WatchView({
             )}
           </div>
 
-          {touch && titleStrip}
           <div className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
-            <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
+            {touch ? (
+              <TouchWatchInfo
+                item={item}
+                episode={currentEpisode}
+                episodeCode={
+                  currentEpisode &&
+                  formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)
+                }
+                menu={moreMenu}
+                onOpenDetails={onBackToDetail}
+              />
+            ) : (
+              <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
+            )}
           </div>
         </div>
 

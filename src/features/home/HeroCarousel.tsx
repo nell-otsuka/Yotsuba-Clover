@@ -5,6 +5,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { RatingLabel } from '../../components/ui/RatingLabel';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
+import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import {
@@ -253,6 +254,7 @@ export function HeroCarousel({
   const handleTouchStart = (e: TouchEvent) => {
     if (count < 2 || e.touches.length > 1) return;
     const { clientX: x, clientY: y } = e.touches[0];
+    if (x <= DRAWER_EDGE_PX && window.innerWidth < 640) return;
     const base = catchTrack();
     swipeRef.current = {
       x,
@@ -327,6 +329,7 @@ export function HeroCarousel({
   return (
     <section
       aria-label="Showcase"
+      data-own-swipes="inner"
       onPointerEnter={(e) => setHovered(e.pointerType === 'mouse')}
       onPointerLeave={() => setHovered(false)}
       onFocus={(e) => {

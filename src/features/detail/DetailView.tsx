@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
+import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
-import { PosterCard } from '../../components/ui/PosterCard';
 import { MediaImage } from '../../components/ui/MediaImage';
-import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { isOpen } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
-import { getRelatedMedia } from '../../utils/mediaFilters';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
@@ -60,8 +58,6 @@ export function DetailView({
   const downloads = item.downloads?.filter(isOpen) ?? [];
 
   useEffect(() => setChosenSeason(null), [item.id]);
-
-  const relatedItems = useMemo(() => getRelatedMedia(item, allItems, 12), [item, allItems]);
 
   return (
     <div className="flex flex-col gap-8 pb-16 max-md:gap-5">
@@ -159,29 +155,13 @@ export function DetailView({
 
       <CastStrip cast={item.cast} />
 
-      {relatedItems.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-            More Like This
-          </h2>
-          <ScrollRow
-            label="More like this"
-            className="gap-4"
-            arrowOffsetClass="top-[114px] sm:top-[126px]"
-          >
-            {relatedItems.map((rel) => (
-              <div key={rel.id} className="w-[164px] shrink-0 sm:w-[168px]">
-                <PosterCard
-                  item={rel}
-                  onOpen={onOpenItem}
-                  onQuickPlay={(it) => onWatchNow(it, it.resumeEpisode, it.resumeSeason)}
-                  onDownload={isAdmin ? onOpenReleases : undefined}
-                />
-              </div>
-            ))}
-          </ScrollRow>
-        </section>
-      )}
+      <MoreLikeThis
+        item={item}
+        allItems={allItems}
+        onOpenItem={onOpenItem}
+        onWatchItem={onWatchNow}
+        onDownload={isAdmin ? onOpenReleases : undefined}
+      />
     </div>
   );
 }
