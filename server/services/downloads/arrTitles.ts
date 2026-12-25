@@ -104,7 +104,7 @@ export class ArrTitles {
     private readonly urls: Record<ArrSource, string>,
     private readonly keyLoader: ServiceKeyLoader,
     private readonly seerr: SeerrClient,
-    private readonly getSubtitleLanguage: () => string = () => DEFAULT_LANGUAGE
+    readonly getSubtitleLanguage: () => string = () => DEFAULT_LANGUAGE
   ) {}
 
   /** Which of the two this host uses. */

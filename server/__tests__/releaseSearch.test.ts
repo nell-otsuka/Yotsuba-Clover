@@ -14,6 +14,7 @@ describe('ReleaseSearch', () => {
       }),
     } as unknown as ProwlarrClient;
     const titles = {
+      getSubtitleLanguage: () => 'en',
       describe: vi.fn(async () => createInfo({ arrId: 77, added: true })),
     } as unknown as ArrTitles;
 
@@ -31,12 +32,33 @@ describe('ReleaseSearch', () => {
       hasFailedSince: vi.fn(async () => false),
     } as unknown as ProwlarrClient;
     const titles = {
+      getSubtitleLanguage: () => 'en',
       describe: vi.fn(async () => createInfo({ searchNames: ['   '], names: [] })),
     } as unknown as ArrTitles;
 
     const searcher = new ReleaseSearch(prowlarr, titles, vi.fn());
     const result = await searcher.search({ tmdbId: 123, format: 'tv', title: '   ' }, 1);
     expect(result.sites).toEqual([{ name: 'Nyaa', state: 'done' }]);
+  });
+
+  it('searches again after the subtitle language changed', async () => {
+    let language = 'en';
+    const prowlarr = {
+      getIndexers: async () => [{ id: 1, name: 'Nyaa' }],
+      search: async () => [],
+      hasFailedSince: async () => false,
+    } as unknown as ProwlarrClient;
+    const describe = vi.fn(async () => createInfo());
+    const titles = { getSubtitleLanguage: () => language, describe } as unknown as ArrTitles;
+
+    const searcher = new ReleaseSearch(prowlarr, titles, vi.fn());
+    const search = () => searcher.search({ tmdbId: 123, format: 'tv', title: 'Show' }, 1);
+    await search();
+    await search();
+    expect(describe).toHaveBeenCalledTimes(1);
+    language = 'fr';
+    await search();
+    expect(describe).toHaveBeenCalledTimes(2);
   });
 });
 

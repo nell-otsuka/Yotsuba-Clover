@@ -44,7 +44,7 @@ export class ReleaseSearch {
     season: SeasonChoice,
     opts: { signal?: AbortSignal; fresh?: boolean; onUpdate?: (state: SearchState, info: TitleInfo) => void } = {}
   ): Promise<FinishedSearch> {
-    const key = `${target.format}:${target.tmdbId}:${season}`;
+    const key = [target.format, target.tmdbId, season, this.titles.getSubtitleLanguage()].join(':');
     this.forgetOld();
     const remembered = this.finished.get(key);
     if (remembered && !opts.fresh) return remembered.search;
