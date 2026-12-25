@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
 import { GeneralSettings } from '../../api/settingsApi';
+import { useFeatures } from '../../hooks/useFeatures';
 import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
@@ -46,11 +47,12 @@ const NAV_ITEMS: {
   label: string;
   icon: typeof User;
   adminOnly?: boolean;
+  needs?: 'syncplay' | 'anilist';
 }[] = [
   { id: 'profile', label: 'Profile & Appearance', icon: User },
   { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
-  { id: 'syncplay', label: 'Syncplay', icon: Users },
-  { id: 'anilist', label: 'AniList', icon: Link2 },
+  { id: 'syncplay', label: 'Syncplay', icon: Users, needs: 'syncplay' },
+  { id: 'anilist', label: 'AniList', icon: Link2, needs: 'anilist' },
   { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
   { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];
@@ -78,6 +80,8 @@ export function SettingsView({
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser.role);
+  const features = useFeatures();
+  const navItems = NAV_ITEMS.filter((n) => !n.needs || features[n.needs]);
 
   const activeSection: SettingsSectionId =
     !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
@@ -99,25 +103,27 @@ export function SettingsView({
         <div className="hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
           Preferences
         </div>
-        {NAV_ITEMS.filter((n) => !n.adminOnly).map((item) => {
-          const Icon = item.icon;
-          const active = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              aria-current={active ? 'page' : undefined}
-              onClick={() => onSelectSection(item.id)}
-              className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
-                active
-                  ? 'bg-accent text-accent-fg border-transparent'
-                  : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {item.label}
-            </button>
-          );
-        })}
+        {navItems
+          .filter((n) => !n.adminOnly)
+          .map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelectSection(item.id)}
+                className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
+                  active
+                    ? 'bg-accent text-accent-fg border-transparent'
+                    : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {item.label}
+              </button>
+            );
+          })}
 
         {canViewAdmin && (
           <>
@@ -125,25 +131,27 @@ export function SettingsView({
               Admin
             </div>
             <div className="mx-1 h-5 w-px shrink-0 bg-white/[0.1] md:hidden" aria-hidden="true" />
-            {NAV_ITEMS.filter((n) => n.adminOnly).map((item) => {
-              const Icon = item.icon;
-              const active = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => onSelectSection(item.id)}
-                  className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
-                    active
-                      ? 'bg-accent text-accent-fg border-transparent'
-                      : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {item.label}
-                </button>
-              );
-            })}
+            {navItems
+              .filter((n) => n.adminOnly)
+              .map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => onSelectSection(item.id)}
+                    className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
+                      active
+                        ? 'bg-accent text-accent-fg border-transparent'
+                        : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                  </button>
+                );
+              })}
           </>
         )}
       </aside>
@@ -202,7 +210,9 @@ export function SettingsView({
             onUpdateBannerRotation={onUpdateBannerRotation}
           />
         )}
-        {activeSection === 'general' && isAdmin && <SubtitleAccountCard />}
+        {activeSection === 'general' && isAdmin && features.subtitleSearch && (
+          <SubtitleAccountCard />
+        )}
       </div>
     </div>
   );

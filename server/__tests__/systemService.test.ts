@@ -1,3 +1,4 @@
+import net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { QbitClient } from '../services/qbitClient.js';
@@ -14,6 +15,7 @@ const DEFAULT_OPTS = {
   radarrUrl: 'http://radarr',
   prowlarrUrl: 'http://prowlarr',
   bazarrUrl: 'http://bazarr',
+  syncplayServer: '',
 };
 
 const DEFAULT_KEYS = {
@@ -34,7 +36,7 @@ function makeService(overrides?: {
   qbitVersion?: string;
   dlSpeed?: number;
   keys?: Partial<typeof DEFAULT_KEYS>;
-  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; canSwitch: boolean };
+  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; canSwitch: boolean } | null;
   seasonsMatch?: boolean;
 }) {
   const jfOk = overrides?.jfOk ?? true;
@@ -63,7 +65,7 @@ function makeService(overrides?: {
     } as unknown as ServiceKeyLoader,
     {
       getStatus: async () =>
-        overrides?.vpn ?? {
+        overrides?.vpn !== undefined ? overrides.vpn : {
           status: 'healthy',
           label: 'Tokyo, Japan',
           detail: 'Tokyo, Japan · 198.51.100.10',
@@ -79,7 +81,7 @@ describe('SystemService', () => {
     vi.restoreAllMocks();
   });
 
-  it('surfaces 401/403 API key errors and does not mask seasonsMatch failures as true', async () => {
+  it('surfaces 401/403 API key errors and only reports seasons that Seerr says are different', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -115,7 +117,7 @@ describe('SystemService', () => {
     );
 
     const status = await service.getStatus();
-    expect(status.seasonsMatch).toBe(false);
+    expect(status.seasonsMatch).toBe(true);
     expect(status.allHealthy).toBe(false);
     expect(status.services.find((s) => s.id === 'sonarr')).toMatchObject({
       status: 'warning',
@@ -186,8 +188,8 @@ describe('SystemService', () => {
 
     expect(byId.gluetun).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Tunnel',
-      metric: 'WireGuard',
+      metricLabel: 'Status',
+      metric: 'Connected',
       detail: 'Tokyo, Japan · 198.51.100.10',
     });
 
@@ -195,7 +197,7 @@ describe('SystemService', () => {
       status: 'healthy',
       metricLabel: 'Transfer',
       metric: '2.5 MB/s',
-      detail: 'v5.0.3 · 2 active · Tunnelled through Gluetun',
+      detail: 'v5.0.3 · 2 active',
     });
 
     expect(byId.sonarr).toMatchObject({
@@ -231,6 +233,33 @@ describe('SystemService', () => {
       metricLabel: 'Response',
     });
     expect(byId.seerr.metric).toMatch(/^\d+ms$/);
+  });
+
+  it('only lists what this host uses', async () => {
+    const off = { seerrUrl: '', qbitUrl: '', sonarrUrl: '', radarrUrl: '', prowlarrUrl: '', bazarrUrl: '' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    const status = await makeService({ opts: off, vpn: null, seasonsMatch: false }).getStatus();
+    expect(status.services.map((s) => s.id)).toEqual(['jellyfin']);
+    expect(status).toMatchObject({ allHealthy: true, seasonsMatch: true, vpnNode: null });
+  });
+
+  it('asks the Syncplay server for an answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    const server = net.createServer((socket) => socket.once('data', () => socket.write('{}\r\n')));
+    const silent = net.createServer();
+    const listen = (s: net.Server) =>
+      new Promise<string>((resolve) =>
+        s.listen(0, '127.0.0.1', () => resolve(`127.0.0.1:${(s.address() as net.AddressInfo).port}`))
+      );
+    const card = async (syncplayServer: string) =>
+      (await makeService({ opts: { syncplayServer } }).getStatus()).services.find(
+        (s) => s.id === 'syncplay'
+      );
+    const address = await listen(server);
+    expect(await card(address)).toMatchObject({ status: 'healthy', detail: address });
+    expect(await card(await listen(silent))).toMatchObject({ status: 'warning', metric: 'Offline' });
+    server.close();
+    silent.close();
   });
 
   it('falls back to Jellyfin library count when Sessions is unavailable', async () => {
@@ -420,7 +449,6 @@ describe('SystemService', () => {
 
       const status = await service.getStatus();
       expect(status.allHealthy).toBe(false);
-      expect(status.seasonsMatch).toBe(false);
       expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
         status: 'warning',
         detail: 'API key rejected (check configuration)',

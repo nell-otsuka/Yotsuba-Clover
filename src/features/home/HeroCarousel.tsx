@@ -6,6 +6,7 @@ import { MetaLine } from '../../components/ui/MetaLine';
 import { RatingLabel } from '../../components/ui/RatingLabel';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import {
@@ -55,6 +56,7 @@ function HeroSlideCard({
   onOpen,
   onOpenReleases,
 }: HeroSlideCardProps) {
+  const { canDownload } = useFeatures();
   const download = summarizeDownloads(slide.downloads);
   const isMultiSeason = hasSeveralSeasons(slide);
   const isUnreleased = isUnreleasedTitle(slide);
@@ -129,7 +131,7 @@ function HeroSlideCard({
                   : `Downloading ${download.label}`}
               </span>
             </button>
-          ) : isAdmin && !isUnreleased ? (
+          ) : isAdmin && canDownload(slide.format) && !isUnreleased ? (
             <button
               onClick={() => onOpenReleases(slide)}
               className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold shadow-lg transition-colors sm:px-5"

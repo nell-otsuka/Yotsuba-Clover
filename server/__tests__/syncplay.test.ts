@@ -156,7 +156,7 @@ describe('Syncplay bridge hardening', () => {
   });
 
   it('blocks joining unconfigured loopback addresses and rejects empty server strings', async () => {
-    const { ws, nextMessage } = await startBridge(undefined);
+    const { ws, nextMessage } = await startBridge('syncplay.example.com:8999');
     ws.send(JSON.stringify({ type: 'join', server: '', room: 'Test' }));
     expect(await nextMessage()).toEqual({
       type: 'error',

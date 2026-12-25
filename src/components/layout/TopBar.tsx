@@ -1,5 +1,6 @@
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
+import { useFeatures } from '../../hooks/useFeatures';
 import { ExternalRoomRequest, NavTab, SavedRoom, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
@@ -53,6 +54,7 @@ export function TopBar({
   mobileNavOpen = false,
   onOpenMobileNav,
 }: TopBarProps) {
+  const { discover } = useFeatures();
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
@@ -83,7 +85,7 @@ export function TopBar({
           <span className="flex min-w-0 items-center gap-2.5">
             <Search className="h-4 w-4 shrink-0 text-zinc-400 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
             <span className="hidden truncate sm:inline">
-              {canViewAdmin
+              {canViewAdmin && discover
                 ? 'Search Anime, Movies, TV, or Discover...'
                 : 'Search Anime, Movies, or TV...'}
             </span>

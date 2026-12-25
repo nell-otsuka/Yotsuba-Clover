@@ -468,6 +468,7 @@ export class SeerrClient {
   }
 
   private async resolveHeaders() {
+    if (!this.baseUrl) throw new Error('Seerr is not connected');
     let { seerr } = this.keyLoader.getKeys();
     if (!seerr && typeof this.keyLoader.ensureKeys === 'function') {
       ({ seerr } = await this.keyLoader.ensureKeys());

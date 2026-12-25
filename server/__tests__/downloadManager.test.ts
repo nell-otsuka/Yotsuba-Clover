@@ -899,7 +899,10 @@ describe('DownloadManager', () => {
 
   describe('overview', () => {
     const read = () =>
-      new DownloadOverviewReader(manager, { request: arrRequest } as unknown as ArrTitles).read();
+      new DownloadOverviewReader(manager, {
+        request: arrRequest,
+        sources: ['sonarr', 'radarr'],
+      } as unknown as ArrTitles).read();
 
     it('shows the real numbers of a running download', async () => {
       await manager.start(target, 1, 'good');

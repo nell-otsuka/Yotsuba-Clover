@@ -45,6 +45,8 @@ export class QbitClient {
   }
 
   async getTorrents(): Promise<QbitTorrentDto[]> {
+    // Without qBittorrent there are no torrents, and everything else still works
+    if (!this.baseUrl) return [];
     const res = await this.request('/api/v2/torrents/info?filter=all');
     if (!res.ok) throw new Error(`qBittorrent did not answer (${res.status})`);
     return (await res.json()) as QbitTorrentDto[];

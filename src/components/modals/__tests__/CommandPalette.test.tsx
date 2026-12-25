@@ -33,6 +33,11 @@ const hookState = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('../../../hooks/useFeatures', async () => {
+  const { ALL_SERVICES, readFeatures } = await import('../../../utils/features');
+  return { useFeatures: () => readFeatures(ALL_SERVICES) };
+});
+
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return {

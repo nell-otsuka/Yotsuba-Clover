@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { EpisodeList } from '../../components/media/EpisodeList';
 import { MediaItem } from '../../types';
+import { useFeatures } from '../../hooks/useFeatures';
 import { listSeasonDownloads } from '../../utils/downloads';
 import { SeasonGroup } from '../../utils/seasons';
 
@@ -23,6 +24,7 @@ export function SeasonEpisodesPanel({
   onWatchEpisode,
   onDeleteSeason,
 }: SeasonEpisodesPanelProps) {
+  const { canDelete } = useFeatures();
   const currentGroup = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
 
   if (!currentGroup) return null;
@@ -33,6 +35,7 @@ export function SeasonEpisodesPanel({
   const running = listSeasonDownloads(item.downloads, currentGroup.seasonNum);
   const canDeleteSeason =
     isAdmin &&
+    canDelete(item.format) &&
     currentGroup.seasonNum > 0 &&
     installedRegularSeasonCount > 1 &&
     currentGroup.downloadedCount > 0 &&

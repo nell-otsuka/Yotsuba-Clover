@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadConfig } from '../config.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listServices, loadConfig } from '../config.js';
 
 describe('loadConfig port defaults', () => {
   const originalCwd = process.cwd();
@@ -34,6 +34,17 @@ describe('loadConfig port defaults', () => {
 
   it('defaults to 5175 when PORT is unset', () => {
     expect(loadConfig().port).toBe(5175);
+  });
+
+  it('only uses the services that have an address', () => {
+    const names = ['SEERR_URL', 'SONARR_URL', 'RADARR_URL', 'PROWLARR_URL', 'BAZARR_URL', 'QBIT_URL'];
+    for (const name of [...names, 'SYNCPLAY_SERVER', 'ANILIST_CLIENT_ID']) vi.stubEnv(name, '');
+    expect(listServices(loadConfig())).toEqual([]);
+    vi.stubEnv('SONARR_URL', 'http://sonarr:8989/');
+    vi.stubEnv('SYNCPLAY_SERVER', 'syncplay.example.com:8999');
+    expect(loadConfig().sonarrUrl).toBe('http://sonarr:8989');
+    expect(listServices(loadConfig())).toEqual(['sonarr', 'syncplay']);
+    vi.unstubAllEnvs();
   });
 
   it('uses PORT from the environment when set', () => {

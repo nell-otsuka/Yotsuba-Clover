@@ -1,4 +1,5 @@
 import { AlertTriangle, Bookmark, Download, Tv2, Film } from 'lucide-react';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
@@ -25,6 +26,7 @@ export function PosterCard({
   onDownload,
   onToggleInCatalog,
 }: PosterCardProps) {
+  const { canDownload } = useFeatures();
   const isReady = item.libraryStatus === 'ready';
   const isUnreleased = isUnreleasedTitle(item);
   const download = summarizeDownloads(item.downloads);
@@ -45,9 +47,7 @@ export function PosterCard({
       <CardCover
         src={item.poster}
         className="aspect-[2/3]"
-        progressPct={
-          isReady ? resumePercent(item) : 0
-        }
+        progressPct={isReady ? resumePercent(item) : 0}
         actions={
           isReady && onQuickPlay ? (
             <button
@@ -64,20 +64,23 @@ export function PosterCard({
             </button>
           ) : !isReady ? (
             <>
-              {(!download || download.needsAttention) && !isUnreleased && onDownload && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDownload(item);
-                  }}
-                  aria-label="Pick Release"
-                  title="Pick Release"
-                  className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-                >
-                  <Download className="h-5 w-5" />
-                </button>
-              )}
+              {(!download || download.needsAttention) &&
+                !isUnreleased &&
+                onDownload &&
+                canDownload(item.format) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDownload(item);
+                    }}
+                    aria-label="Pick Release"
+                    title="Pick Release"
+                    className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
+                  >
+                    <Download className="h-5 w-5" />
+                  </button>
+                )}
               {onToggleInCatalog && (
                 <button
                   type="button"

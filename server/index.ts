@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { loadConfig, ServerConfig } from './config.js';
+import { listServices, loadConfig, ServerConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { ensureBody, handleRequestError, unknownApiRoute } from './middleware/requestSafety.js';
 import { createAniListRoutes } from './routes/anilistRoutes.js';
@@ -61,8 +61,13 @@ export function createApp(config: ServerConfig) {
   app.use(ensureBody);
   app.use(cookieParser());
 
+  const services = listServices(config);
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
-  const keyLoader = new ServiceKeyLoader(config.homeserverRoot, config.dockerComposeProject);
+  const keyLoader = new ServiceKeyLoader(
+    config.homeserverRoot,
+    config.dockerComposeProject,
+    (service) => service === 'jellyfin' || services.includes(service)
+  );
   const qbit = new QbitClient(config.qbitUrl);
   const seerr = new SeerrClient(config.seerrUrl, keyLoader);
   const anilist = new AniListClient();
@@ -88,6 +93,7 @@ export function createApp(config: ServerConfig) {
       radarrUrl: config.radarrUrl,
       prowlarrUrl: config.prowlarrUrl,
       bazarrUrl: config.bazarrUrl,
+      syncplayServer: config.syncplayServer,
     },
     jellyfin,
     seerr,
@@ -119,7 +125,9 @@ export function createApp(config: ServerConfig) {
     importer: new LibraryImporter(titles, qbit),
     remover,
     qbit,
-    subtitles: new SubtitleFollower(bazarr, () => void subtitleGuard.sweep()),
+    subtitles: config.bazarrUrl
+      ? new SubtitleFollower(bazarr, () => void subtitleGuard.sweep())
+      : null,
     storagePath: config.storagePath,
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
@@ -165,7 +173,7 @@ export function createApp(config: ServerConfig) {
   );
 
   app.use('/api/health', createHealthRoutes(jellyfin));
-  app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader }));
+  app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, services }));
   app.use(
     '/api/users',
     createUserRoutes({
@@ -307,12 +315,13 @@ if (isMain) {
     configuredServer: config.syncplayServer,
   });
   void keyLoader.ensureKeys();
-  importWatcher.start();
-  subtitleGuard.start();
+  if (config.sonarrUrl || config.radarrUrl) importWatcher.start();
+  if (config.bazarrUrl) subtitleGuard.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
     console.log(`[yotsuba-server] listening on http://${config.host}:${config.port}`);
     console.log(`[yotsuba-server] Jellyfin upstream: ${config.jellyfinUrl}`);
+    console.log(`[yotsuba-server] services in use: ${listServices(config).join(', ') || 'none'}`);
   });
 
   // Containers run this as the main process, which ignores stop signals unless they are handled

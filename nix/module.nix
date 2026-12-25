@@ -132,7 +132,10 @@ in
     ];
 
     services.yotsuba-clover.settings = lib.mkMerge [
-      { STORAGE_PATH = lib.mkDefault "/"; }
+      {
+        STORAGE_PATH = lib.mkDefault "/";
+        SYNCPLAY_SERVER = lib.mkDefault "syncplay.pl:8999";
+      }
       (lib.mkIf cfg.autoDiscover (
         lib.mapAttrs' (
           name: service: lib.nameValuePair "${lib.toUpper name}_URL" (lib.mkDefault service.url)

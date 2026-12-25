@@ -10,6 +10,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { useFeatures } from '../../hooks/useFeatures';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -42,10 +43,11 @@ const UTILITY_TABS: {
   label: string;
   icon: typeof Compass;
   adminOnly?: boolean;
+  needs?: 'schedule' | 'discover' | 'downloads';
 }[] = [
-  { id: 'schedule', label: 'Schedule', icon: Calendar },
-  { id: 'discover', label: 'Discover', icon: Compass, adminOnly: true },
-  { id: 'downloads', label: 'Downloads', icon: Download, adminOnly: true },
+  { id: 'schedule', label: 'Schedule', icon: Calendar, needs: 'schedule' },
+  { id: 'discover', label: 'Discover', icon: Compass, adminOnly: true, needs: 'discover' },
+  { id: 'downloads', label: 'Downloads', icon: Download, adminOnly: true, needs: 'downloads' },
   { id: 'system', label: 'System', icon: Activity, adminOnly: true },
 ];
 
@@ -61,7 +63,10 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
-  const visibleUtilityTabs = UTILITY_TABS.filter((t) => !t.adminOnly || canViewAdmin);
+  const features = useFeatures();
+  const visibleUtilityTabs = UTILITY_TABS.filter(
+    (t) => (!t.adminOnly || canViewAdmin) && (!t.needs || features[t.needs])
+  );
   const settingsActive = activeTab === 'settings';
 
   const drawerRef = useRef<HTMLElement>(null);
@@ -162,7 +167,7 @@ export function Sidebar({
               })}
             </div>
 
-            <div className="my-2 h-px bg-white/[0.07]" />
+            {visibleUtilityTabs.length > 0 && <div className="my-2 h-px bg-white/[0.07]" />}
 
             <div className="flex flex-col gap-1">
               {visibleUtilityTabs.map((t) => {
@@ -291,7 +296,7 @@ export function Sidebar({
                   );
                 })}
 
-                <div className="my-2 h-px bg-white/[0.07]" />
+                {visibleUtilityTabs.length > 0 && <div className="my-2 h-px bg-white/[0.07]" />}
 
                 {visibleUtilityTabs.map((t) => {
                   const Icon = t.icon;

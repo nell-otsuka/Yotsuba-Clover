@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Activity, AlertTriangle, Compass, Loader2 } from 'lucide-react';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
+import { useFeatures } from '../../hooks/useFeatures';
 import { Download, MediaItem, RecentImport } from '../../types';
 import {
   formatSpeed,
@@ -62,7 +63,8 @@ export function DownloadsView({
   const open = downloads.filter(isOpen);
   const problems = open.filter(needsAttention);
   const running = open.filter((d) => !needsAttention(d));
-  const newSeasons = isAdmin ? listNewSeasons(items) : [];
+  const { discover, canDownload } = useFeatures();
+  const newSeasons = isAdmin && canDownload('tv') ? listNewSeasons(items) : [];
   const additions = listRecentAdditions(recent, items);
   const list = (shown: Download[]) =>
     shown.map((download) => (
@@ -119,13 +121,15 @@ export function DownloadsView({
             {isLoaded || !isServerAnswering ? (
               <>
                 <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
-                <button
-                  onClick={onGoToDiscover}
-                  className="glass-pill inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11"
-                >
-                  <Compass className="h-3.5 w-3.5 text-zinc-400" />
-                  Discover
-                </button>
+                {discover && (
+                  <button
+                    onClick={onGoToDiscover}
+                    className="glass-pill inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11"
+                  >
+                    <Compass className="h-3.5 w-3.5 text-zinc-400" />
+                    Discover
+                  </button>
+                )}
               </>
             ) : (
               <Loader2 aria-label="Loading" className="mx-auto h-5 w-5 animate-spin" />

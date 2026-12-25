@@ -8,7 +8,9 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import { useFeatures } from '../../hooks/useFeatures';
 import { ServiceHealth } from '../../types';
+import { fillRows } from '../../utils/fillRows';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
 
@@ -16,6 +18,15 @@ const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',
   healthy: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
   warning: 'border-amber-400/25 bg-amber-500/10 text-amber-300',
+};
+
+/** Twelve columns hold rows of one to four cards without a gap. */
+const PHONE_SPANS: Record<number, string> = { 1: 'col-span-12', 2: 'col-span-6' };
+const DESKTOP_SPANS: Record<number, string> = {
+  1: 'lg:col-span-12',
+  2: 'lg:col-span-6',
+  3: 'lg:col-span-4',
+  4: 'lg:col-span-3',
 };
 
 interface SystemViewProps {
@@ -39,6 +50,10 @@ export function SystemView({
   onSyncProwlarr,
   onMatchSeasons,
 }: SystemViewProps) {
+  const { indexers } = useFeatures();
+  const buttonCount = 1 + Number(canSwitchVpn) + Number(indexers);
+  const phoneRows = fillRows(services.length, services.length % 2 === 0 ? 2 : 1);
+  const desktopRows = fillRows(services.length, 4);
   const health = summarizeServices(services);
   const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
 
@@ -49,7 +64,7 @@ export function SystemView({
       >
         <div
           className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold max-sm:h-11 max-sm:justify-center max-sm:rounded-xl sm:mr-auto ${
-            isAdmin && !canSwitchVpn ? 'max-sm:col-span-2' : ''
+            isAdmin && buttonCount % 2 === 0 ? 'max-sm:col-span-2' : ''
           } ${HEALTH_BADGE_STYLES[health.tone]}`}
         >
           <HealthIcon className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" />
@@ -74,13 +89,15 @@ export function SystemView({
               <FolderSync className="h-4 w-4 shrink-0 text-zinc-400" />
               <span className="truncate">Jellyfin Scan</span>
             </button>
-            <button
-              onClick={onSyncProwlarr}
-              className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
-            >
-              <RefreshCw className="h-4 w-4 shrink-0 text-zinc-400" />
-              <span className="truncate">Sync Indexers</span>
-            </button>
+            {indexers && (
+              <button
+                onClick={onSyncProwlarr}
+                className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
+              >
+                <RefreshCw className="h-4 w-4 shrink-0 text-zinc-400" />
+                <span className="truncate">Sync Indexers</span>
+              </button>
+            )}
           </>
         )}
       </section>
@@ -107,12 +124,15 @@ export function SystemView({
         </section>
       )}
 
-      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        {services.map((svc) => {
+      <section className="grid grid-cols-12 gap-2.5 sm:gap-3">
+        {services.map((svc, index) => {
           const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
           const href = isAdmin ? resolveServiceHref(svc.url, hostname) : null;
           return (
-            <div key={svc.id} className="glass-panel flex flex-col gap-2 rounded-2xl px-3.5 py-3">
+            <div
+              key={svc.id}
+              className={`glass-panel flex flex-col gap-2 rounded-2xl px-3.5 py-3 ${PHONE_SPANS[phoneRows[index]]} ${DESKTOP_SPANS[desktopRows[index]]}`}
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   {href ? (
@@ -142,7 +162,7 @@ export function SystemView({
               </div>
 
               <p
-                className="line-clamp-2 min-h-8 text-[11px] leading-4 text-zinc-400"
+                className={`line-clamp-2 text-[11px] leading-4 text-zinc-400 ${phoneRows[index] === 1 ? 'lg:min-h-8' : 'min-h-8'}`}
                 title={svc.detail}
               >
                 {svc.detail}

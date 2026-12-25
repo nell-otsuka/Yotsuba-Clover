@@ -58,13 +58,13 @@ export function useSystemState(
   const vpnStatus = services.find((s) => s.id === 'gluetun')?.status ?? 'unknown';
 
   const switchVpn = useCallback(() => {
-    notify('Switching ProtonVPN Node...', 'Restarting Gluetun + qBittorrent (~15s)');
+    notify('Switching VPN Node...', 'Downloads pause for a moment');
     void systemApi
       .switchVpn()
       .then((res) => {
         setStatus((prev) => (prev ? { ...prev, vpnNode: res.vpnNode } : prev));
         void refreshSystem();
-        notify('Switched ProtonVPN Node', `Connected to ${res.vpnNode}`, 'success');
+        notify('Switched VPN Node', `Connected to ${res.vpnNode}`, 'success');
       })
       .catch((err) => {
         notify(
@@ -79,11 +79,7 @@ export function useSystemState(
     void systemApi
       .scanJellyfin()
       .then(() => {
-        notify(
-          'Jellyfin Library Scan Triggered',
-          'Scanning Anime, Anime Movies, Movies & TV Shows',
-          'success'
-        );
+        notify('Library Scan Started', 'New files show up in a moment', 'success');
         clearScanTimer();
         scanTimerRef.current = setTimeout(() => {
           scanTimerRef.current = null;
@@ -103,7 +99,7 @@ export function useSystemState(
     void systemApi
       .syncProwlarr()
       .then(() => {
-        notify('Prowlarr Indexers Synced', 'Synced active indexers to Sonarr & Radarr', 'success');
+        notify('Indexers Synced', undefined, 'success');
       })
       .catch((err) => {
         notify(

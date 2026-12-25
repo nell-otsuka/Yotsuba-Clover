@@ -21,6 +21,7 @@ import { useAccounts } from './hooks/useAccounts';
 import { useDesktopUpdate } from './hooks/useDesktopUpdate';
 import { useDownloads } from './hooks/useDownloads';
 import { hasEscapeHandlers } from './hooks/useEscapeKey';
+import { FeaturesContext } from './hooks/useFeatures';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
@@ -44,6 +45,7 @@ import {
   itemFromDownload,
   listNewSeasons,
 } from './utils/downloads';
+import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
 import {
@@ -89,6 +91,7 @@ export default function App() {
     accounts,
     currentUser,
     watchThresholds,
+    services,
     isAdmin,
     canViewAdmin,
     authLoading,
@@ -103,6 +106,7 @@ export default function App() {
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
+  const features = useMemo(() => readFeatures(services), [services]);
 
   const {
     route,
@@ -323,7 +327,7 @@ export default function App() {
 
   const downloads = useDownloads({
     notify,
-    currentUser,
+    canView: canViewAdmin && features.downloads,
     onFinished: reloadAfterDownload,
     onAlreadyRunning: (replace) => setConfirmRequest(replaceDownloadRequest(replace)),
   });
@@ -368,20 +372,20 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || canonicalizedRef.current) return;
     canonicalizedRef.current = true;
-    if (!canAccessRoute(route, canViewAdmin)) {
+    if (!canAccessRoute(route, canViewAdmin, features)) {
       replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
     } else if (!isInitialCanonical) {
       replaceRoute(route);
     }
-  }, [currentUser, canViewAdmin, route, isInitialCanonical, replaceRoute]);
+  }, [currentUser, canViewAdmin, features, route, isInitialCanonical, replaceRoute]);
 
   // Redirect away from unauthorized routes whenever signed in
   useEffect(() => {
     if (!currentUser) return;
-    if (!canAccessRoute(route, canViewAdmin)) {
+    if (!canAccessRoute(route, canViewAdmin, features)) {
       replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
     }
-  }, [currentUser, canViewAdmin, route, replaceRoute]);
+  }, [currentUser, canViewAdmin, features, route, replaceRoute]);
 
   const { libraryLoaded, loadItemDetail } = library;
 
@@ -421,9 +425,18 @@ export default function App() {
     }
 
     if (!libraryLoaded) return;
-    if (routeItemId.startsWith('download-') && canViewAdmin && !downloads.isLoaded) return;
+    if (
+      routeItemId.startsWith('download-') &&
+      canViewAdmin &&
+      features.downloads &&
+      !downloads.isLoaded
+    )
+      return;
 
-    const tmdb = route.kind === 'title' && canViewAdmin ? parseTmdbItemId(routeItemId) : null;
+    const tmdb =
+      route.kind === 'title' && canViewAdmin && features.discover
+        ? parseTmdbItemId(routeItemId)
+        : null;
     if (!tmdb) {
       replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
       return;
@@ -476,6 +489,7 @@ export default function App() {
   }, [
     currentUser,
     canViewAdmin,
+    features,
     route.kind,
     routeItemId,
     resolvedItem,
@@ -689,13 +703,17 @@ export default function App() {
     routeItemId !== null &&
     !resolvedItem &&
     (!library.libraryLoaded ||
-      (routeItemId.startsWith('download-') && canViewAdmin && !downloads.isLoaded) ||
+      (routeItemId.startsWith('download-') &&
+        canViewAdmin &&
+        features.downloads &&
+        !downloads.isLoaded) ||
       resolvingTitleId === routeItemId);
 
   const detailBackdropUrl =
     !watchingItem && selectedItem && currentUser.detailBackdrop ? selectedItem.backdrop : null;
 
   return (
+    <FeaturesContext.Provider value={features}>
     <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
       {detailBackdropUrl && (
         <div
@@ -717,7 +735,7 @@ export default function App() {
         activeTab={activeTab}
         onSelect={openTab}
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
-        hasNewSeasons={isAdmin && listNewSeasons(items).length > 0}
+        hasNewSeasons={isAdmin && features.canDownload('tv') && listNewSeasons(items).length > 0}
         allHealthy={system.allHealthy}
         currentUser={currentUser}
         mobileOpen={mobileNavOpen}
@@ -964,5 +982,6 @@ export default function App() {
 
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </div>
+    </FeaturesContext.Provider>
   );
 }

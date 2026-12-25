@@ -1,5 +1,6 @@
 import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, Download, MediaItem, NavTab } from '../types';
+import { Features } from './features';
 import { attachDownloads, isRunning, isSameTitle } from './downloads';
 import { isMovieFormat } from './format';
 import {
@@ -11,12 +12,7 @@ import {
 } from './mediaFilters';
 
 export type SettingsSectionId =
-  | 'profile'
-  | 'playback'
-  | 'syncplay'
-  | 'anilist'
-  | 'users'
-  | 'general';
+  'profile' | 'playback' | 'syncplay' | 'anilist' | 'users' | 'general';
 
 export type DiscoverTab = 'all' | CategoryTab;
 
@@ -141,8 +137,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const genre = genreRaw && genreRaw.toLowerCase() !== 'all' ? genreRaw : 'All';
 
   const sortRaw = params.get('sort');
-  const sort: DiscoverSortMode =
-    sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
+  const sort: DiscoverSortMode = sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
   const statusRaw = params.get('status');
   const status: DiscoverStatusFilter =
     statusRaw === 'upcoming' || statusRaw === 'releasing' || statusRaw === 'finished'
@@ -280,7 +275,16 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
   return { route: DEFAULT_ROUTE, canonical: false };
 }
 
-export function canAccessRoute(route: AppRoute, canViewAdmin: boolean): boolean {
+export function canAccessRoute(
+  route: AppRoute,
+  canViewAdmin: boolean,
+  features: Features
+): boolean {
+  if (route.kind === 'discover' && !features.discover) return false;
+  if (route.kind === 'downloads' && !features.downloads) return false;
+  if (route.kind === 'schedule' && !features.schedule) return false;
+  if (route.kind === 'settings' && route.section === 'syncplay' && !features.syncplay) return false;
+  if (route.kind === 'settings' && route.section === 'anilist' && !features.anilist) return false;
   if (canViewAdmin) return true;
   if (route.kind === 'discover' || route.kind === 'downloads' || route.kind === 'system') {
     return false;
@@ -369,8 +373,8 @@ export function resolveRouteItem(params: {
   const matchTmdb = (i: MediaItem) =>
     Boolean(
       tmdb &&
-        i.tmdbId === tmdb.tmdbId &&
-        (isMovieFormat(i.format) ? 'movie' : 'tv') === tmdb.mediaType
+      i.tmdbId === tmdb.tmdbId &&
+      (isMovieFormat(i.format) ? 'movie' : 'tv') === tmdb.mediaType
     );
   const fromLibrary =
     items.find((i) => i.id === routeItemId || matchTmdb(i)) ||

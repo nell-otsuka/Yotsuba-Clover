@@ -33,7 +33,7 @@
 
 Yotsuba Clover runs as a self-hosted server in front of **Jellyfin** and optionally connects to your existing **Seerr, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent, Gluetun, Syncplay, and AniList** setup.
 
-- **Only Jellyfin is required.** Other integrations are optional and unlock their corresponding views when configured.
+- **Only Jellyfin is required.** Other integrations are optional and unlock their corresponding views when configured. Everything else stays hidden.
 - **No lock-in.** Media, users, and automation stay in your standard Jellyfin and `*arr` containers.
 - **Browser or desktop.** Use any browser, or install the Tauri v2 desktop app (Windows / Linux) for IPC-controlled MPV playback and local screenshots.
 
@@ -126,7 +126,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to `ghcr.io/nell-
 ```bash
 cp .env.example .env
 cp docker-compose.example.yml docker-compose.yml
-# Set JELLYFIN_URL and any optional services in .env
+# Set JELLYFIN_URL and the services you use in .env, and the lines marked CHANGE in docker-compose.yml
 docker compose up -d
 ```
 
@@ -180,10 +180,10 @@ All variables are documented in [`.env.example`](.env.example).
 | --- | --- | --- |
 | `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL (required) |
 | `PORT` / `HOST` | `5175` / `0.0.0.0` | Listen port and bind address |
-| `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | `http://127.0.0.1:<port>` | Optional service endpoints and matching `*_API_KEY` values |
+| `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | - | Addresses of optional services, with matching `*_API_KEY` values. A service without an address is off |
 | `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
-| `SYNCPLAY_SERVER` | `syncplay.pl:8999` | Default Syncplay server for new user profiles |
-| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID (redirect: `https://anilist.co/api/v2/oauth/pin`) |
+| `SYNCPLAY_SERVER` | - | Syncplay server for watch parties, for example the public `syncplay.pl:8999`. Off when blank |
+| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank (redirect: `https://anilist.co/api/v2/oauth/pin`) |
 | `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
 | `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |
 | `STORAGE_PATH` | `HOMESERVER_ROOT` | Path or mount point used for host storage reporting |
