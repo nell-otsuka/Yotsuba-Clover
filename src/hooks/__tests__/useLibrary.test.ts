@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '../../api/client';
 import { MediaItem } from '../../types';
 import {
   buildDeletedTitlePatch,
   buildRemovedCatalogPatch,
   createPerTitleSeqTracker,
   createSessionRequestTracker,
+  isNoAnswer,
   mergeRefreshedItem,
 } from '../useLibrary';
 
@@ -257,9 +259,18 @@ describe('useLibrary helpers and guards', () => {
   it('keys refreshLibrary and refreshSchedule on userId instead of full currentUser object', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/hooks/useLibrary.ts'), 'utf8');
     expect(src).toContain('const userId = currentUser?.id ?? null;');
-    expect(src).toContain('}, [userId, notify]);');
+    expect(src).toContain('}, [userId, notify, scheduleTimer]);');
     expect(src).toContain('}, [userId]);');
     expect(src).not.toContain('}, [currentUser, notify]);');
     expect(src).not.toContain('}, [currentUser]);');
+  });
+});
+
+describe('isNoAnswer', () => {
+  it('tells a silent media server from a title that is gone', () => {
+    expect(isNoAnswer(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNoAnswer(new ApiError('Media server is unreachable', 502))).toBe(true);
+    expect(isNoAnswer(new ApiError('Not found', 404))).toBe(false);
+    expect(isNoAnswer(new ApiError('Not authenticated', 401))).toBe(false);
   });
 });

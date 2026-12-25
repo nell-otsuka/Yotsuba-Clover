@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
+import { ApiError } from '../api/client';
 import { libraryApi } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
@@ -52,6 +53,13 @@ export function mergeRefreshedItem(
     // Progress saved after this reload started is newer than what it brought
     ...(keepLocalWatch ? pickWatchFields(old) : {}),
   };
+}
+
+const RETRY_MS = 5_000;
+
+/** True when the media server gave no answer, which says nothing about what is installed. */
+export function isNoAnswer(err: unknown): boolean {
+  return !(err instanceof ApiError) || err.status >= 500;
 }
 
 const CUSTOM_ARTWORK_PATH = '/api/library/custom-artwork/';
@@ -182,6 +190,7 @@ export function useLibrary({
     detailSeqRef.current.clear();
     saveProgressSeqRef.current.clear();
     clearPendingTimers();
+    libraryRetryRef.current = null;
   }, [userId, clearPendingTimers]);
 
   const patchItem = useCallback((item: MediaItem, patch: Partial<MediaItem>) => {
@@ -199,6 +208,8 @@ export function useLibrary({
     onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
   }, []);
 
+  const libraryRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshLibraryRef = useRef<() => Promise<unknown>>(async () => null);
   const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
     if (!userId) {
       setItems([]);
@@ -209,11 +220,14 @@ export function useLibrary({
     const isCurrent = libraryReqRef.current.start();
     const guard = watchGuardRef.current;
     const reloadStart = guard.reloadStarted();
+    let willRetry = false;
     try {
       const { items: liveItems } = await libraryApi.getLibrary();
       if (!isCurrent()) {
         return null;
       }
+      if (libraryRetryRef.current) clearTimeout(libraryRetryRef.current);
+      libraryRetryRef.current = null;
       // Preserve lazy-hydrated episodes/cast and guarded watch state across background refreshes
       setItems((prev) => {
         if (prev.length === 0) return liveItems;
@@ -229,18 +243,27 @@ export function useLibrary({
       if (!isCurrent()) {
         return null;
       }
-      notify(
-        'Could Not Load Library',
-        err instanceof Error ? err.message : 'Could not reach the server',
-        'warning'
-      );
+      // Says it once, then keeps trying until the server answers
+      if (!libraryRetryRef.current) {
+        notify(
+          'Could Not Load Library',
+          err instanceof Error ? err.message : 'Could not reach the server',
+          'warning'
+        );
+      }
+      willRetry = isNoAnswer(err);
+      if (willRetry) {
+        if (libraryRetryRef.current) clearTimeout(libraryRetryRef.current);
+        libraryRetryRef.current = scheduleTimer(() => void refreshLibraryRef.current(), RETRY_MS);
+      }
       return null;
     } finally {
-      if (isCurrent()) {
+      if (!willRetry && isCurrent()) {
         setLibraryLoaded(true);
       }
     }
-  }, [userId, notify]);
+  }, [userId, notify, scheduleTimer]);
+  refreshLibraryRef.current = refreshLibrary;
 
   const refreshSchedule = useCallback(async () => {
     if (!userId) {
@@ -281,6 +304,7 @@ export function useLibrary({
   }, [pendingPosterCount, items, refreshLibrary]);
 
   // Lazily hydrate Jellyfin episodes/size AND TMDB seasons/cast/status (including Discover & Not Installed)
+  const loadItemDetailRef = useRef<(item: MediaItem) => Promise<unknown>>(async () => null);
   const loadItemDetail = useCallback(
     async (item: MediaItem): Promise<Partial<MediaItem> | null> => {
       const isSeries = item.format === 'anime-series' || item.format === 'tv';
@@ -290,9 +314,15 @@ export function useLibrary({
       const reqSeq = (detailSeqRef.current.get(item.id) ?? 0) + 1;
       detailSeqRef.current.set(item.id, reqSeq);
 
+      let noAnswer = false;
       try {
         const [jfDetail, tmdbDetail] = await Promise.all([
-          item.jellyfinId ? libraryApi.getItemDetail(item.jellyfinId).catch(() => null) : null,
+          item.jellyfinId
+            ? libraryApi.getItemDetail(item.jellyfinId).catch((err: unknown) => {
+                noAnswer = isNoAnswer(err);
+                return null;
+              })
+            : null,
           item.tmdbId > 0
             ? libraryApi.getTmdbDetail(mediaType, item.tmdbId).catch(() => null)
             : null,
@@ -300,6 +330,12 @@ export function useLibrary({
 
         if (sessionSeqRef.current !== sessionSeq || detailSeqRef.current.get(item.id) !== reqSeq) {
           return null;
+        }
+        if (noAnswer) {
+          scheduleTimer(() => {
+            if (detailSeqRef.current.get(item.id) !== reqSeq) return;
+            void loadItemDetailRef.current(itemsRef.current.find((m) => m.id === item.id) || item);
+          }, RETRY_MS);
         }
         if (!jfDetail && !tmdbDetail) return null;
 
@@ -321,8 +357,10 @@ export function useLibrary({
           } else {
             mergedEpisodes = jfDetail.episodes;
           }
-        } else if (tmdbDetail && tmdbDetail.episodes.length > 0) {
-          mergedEpisodes = tmdbDetail.episodes;
+        } else if (!noAnswer) {
+          mergedEpisodes = tmdbDetail?.episodes.length
+            ? tmdbDetail.episodes
+            : (item.episodes ?? []);
         }
 
         // Progress saved after this load started is newer than what it brought
@@ -372,8 +410,9 @@ export function useLibrary({
         return null;
       }
     },
-    [patchItem]
+    [patchItem, scheduleTimer]
   );
+  loadItemDetailRef.current = loadItemDetail;
 
   const deleteSeason = (item: MediaItem, seasonNum: number) => {
     if (!isAdmin) return;
