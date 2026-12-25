@@ -68,7 +68,9 @@ describe('server resilience', () => {
     const jellyfinUrl = `http://127.0.0.1:${await listen(jellyfin)}`;
     const { app, sessions } = createApp({ ...loadConfig(), jellyfinUrl, dataDir: dir });
     server = http.createServer(app);
-    attachSyncplayBridge(server, sessions);
+    attachSyncplayBridge(server, sessions, undefined, undefined, {
+      configuredServer: 'syncplay.example.com:8999',
+    });
     port = await listen(server);
     const res = await signIn('{"username":"Mika","password":"x"}');
     cookie = String(res.headers.get('set-cookie')).split(';')[0];
