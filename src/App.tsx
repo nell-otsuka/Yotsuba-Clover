@@ -858,6 +858,9 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchNow={watchItem}
                 hasExternalPlayers={Boolean(external.players)}
+                aniListConnected={currentUser.anilistConnected}
+                onAniListChanged={() => void library.refreshLibrary()}
+                onNotify={notify}
                 onPlayMpv={(it, ep, season) => watchItem(it, ep, season, true)}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
@@ -944,6 +947,7 @@ export default function App() {
                 generalSaving={general.saving}
                 onUpdateGeneral={(patch) => void general.updateSettings(patch)}
                 onChooseExternalPlayer={external.choose}
+                onLibraryChanged={() => void library.refreshLibrary()}
                 currentUser={currentUser}
                 accounts={accounts}
                 section={route.section}

@@ -14,7 +14,9 @@ import {
 } from '../services/jellyfinClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
-import { LibraryUse, readLibraries } from '../services/mediaLibraries.js';
+import { AniListHistory } from '../services/anilistHistory.js';
+import { loadLibraries } from '../services/libraryLoader.js';
+import { LibraryUse } from '../services/mediaLibraries.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
   progressPercent,
@@ -22,7 +24,7 @@ import {
   watchStateOf,
 } from '../services/watchState.js';
 import { mergeCast } from '../services/castList.js';
-import { groupBySeries, sumBytes, toGB } from '../services/seriesSize.js';
+import { sumBytes, toGB } from '../services/seriesSize.js';
 import {
   ArtworkMediaType,
   ArtworkSlot,
@@ -46,6 +48,7 @@ interface LibraryRoutesDeps {
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
   facts?: TitleFactsStore;
+  history?: AniListHistory;
   sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
@@ -519,6 +522,7 @@ export function createLibraryRoutes({
   artwork,
   addedDates,
   facts,
+  history,
   sessions,
   seerr,
   keyLoader,
@@ -682,8 +686,8 @@ export function createLibraryRoutes({
   router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
-      const [views, watchThresholds] = await Promise.all([
-        jellyfin.getUserViews(session.userId, session.jellyfinToken),
+      const [libraries, watchThresholds] = await Promise.all([
+        loadLibraries(jellyfin, session, getLibraryUses?.()),
         resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
 
@@ -699,20 +703,12 @@ export function createLibraryRoutes({
       const installedTmdbKeys = new Set<string>();
       const seasonsByItem = new Map<string, Set<number>>();
 
-      const libraries = readLibraries(views, getLibraryUses?.());
-      for (const view of libraries) {
-        if (view.use === 'hidden') continue;
-        const [jfItems, episodes] = await Promise.all([
-          jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.id),
-          view.type === 'movies'
-            ? []
-            : jellyfin.getLibraryEpisodes(session.userId, session.jellyfinToken, view.id),
-        ]);
-        const episodesBySeries = groupBySeries(episodes);
+      const shelved = await history?.fill(session, libraries);
+      for (const { library, items: jfItems, episodesBySeries } of libraries) {
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
             jfItem,
-            view.use === 'anime',
+            library.use === 'anime',
             episodesBySeries,
             watchThresholds
           );
@@ -795,6 +791,7 @@ export function createLibraryRoutes({
             item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
           return {
             ...withFacts(item, known),
+            shelved: shelved?.has(item.id) || undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };

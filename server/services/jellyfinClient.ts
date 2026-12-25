@@ -519,6 +519,24 @@ export class JellyfinClient {
     return (await res.json()) as JellyfinItemDto;
   }
 
+  /** Marks an item as seen on that date, or as not seen. */
+  async setPlayed(
+    userId: string,
+    token: string,
+    itemId: string,
+    playedAt: string | null
+  ): Promise<void> {
+    const query = playedAt ? `?datePlayed=${encodeURIComponent(playedAt)}` : '';
+    const res = await this.request(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/PlayedItems/${encodeURIComponent(itemId)}${query}`,
+      {
+        method: playedAt ? 'POST' : 'DELETE',
+        headers: { Authorization: this.authHeader(token) },
+      }
+    );
+    if (!res.ok) throw new JellyfinError(`Failed to save the mark (${res.status})`, res.status);
+  }
+
   async getSeriesEpisodes(
     userId: string,
     token: string,

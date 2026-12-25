@@ -33,6 +33,7 @@ function makeUser(overrides: Partial<UserAccount> = {}): UserAccount {
     lastSyncplayRoom: '',
     anilistConnected: false,
     anilistAutoSync: false,
+    anilistHistory: false,
     ...overrides,
   };
 }

@@ -3,6 +3,7 @@ import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { AccentId, SavedRoom, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
@@ -11,6 +12,7 @@ interface UserRoutesDeps {
   jellyfin: JellyfinClient;
   sessions: SessionStore;
   profiles: UserProfileStore;
+  anilistHistory?: AniListHistoryStore;
   keyLoader?: ServiceKeyLoader;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -128,6 +130,7 @@ export function createUserRoutes({
   jellyfin,
   sessions,
   profiles,
+  anilistHistory,
   keyLoader,
   requireAuth,
   requireAdmin,
@@ -352,6 +355,7 @@ export function createUserRoutes({
       await jellyfin.deleteUser(req.session!.jellyfinToken, userId);
       sessions.revokeUser(userId);
       profiles.deletePrefs(userId);
+      anilistHistory?.delete(userId);
       res.json({ ok: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to delete user';

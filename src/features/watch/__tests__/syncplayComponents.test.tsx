@@ -35,6 +35,7 @@ const baseUser: UserAccount = {
   lastSyncplayRoom: '',
   anilistConnected: false,
   anilistAutoSync: false,
+  anilistHistory: false,
 };
 
 const renamedMessages: SyncMessage[] = [

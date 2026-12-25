@@ -6,14 +6,21 @@ import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
+import { AniListHistoryRow } from './AniListHistoryRow';
 
 interface AniListSectionProps {
   currentUser: UserAccount;
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onLibraryChanged: () => void;
   onNotify: NotifyFn;
 }
 
-export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListSectionProps) {
+export function AniListSection({
+  currentUser,
+  onUpdateUser,
+  onLibraryChanged,
+  onNotify,
+}: AniListSectionProps) {
   const [tokenInput, setTokenInput] = useState('');
   const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -101,6 +108,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
       onUpdateUser(currentUser.id, {
         anilistConnected: false,
         anilistUsername: undefined,
+        anilistHistory: false,
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -198,6 +206,12 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
                 ariaLabel="Update Progress Automatically"
               />
             </SettingRow>
+            <AniListHistoryRow
+              currentUser={currentUser}
+              onUpdateUser={onUpdateUser}
+              onLibraryChanged={onLibraryChanged}
+              onNotify={onNotify}
+            />
           </div>
         </>
       )}

@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-25 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1098 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-25 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1121 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Only What This Host Uses:** A service in `.env` without an address is off (only Jellyfin has a default). `listServices` in `server/config.ts` is the one place that decides it, and the server sends the list when signing in. The app reads it with `useFeatures()` (`src/utils/features.ts`), so pages, buttons, settings and background jobs of a missing service are gone. `SYNCPLAY_SERVER` and `ANILIST_CLIENT_ID` work the same way. Never show or call a service without asking there first.
@@ -16,7 +16,12 @@
 - **Media Server Restarts:** no answer never means Not Installed. The library and the episode list ask again every 5 seconds (`isNoAnswer` in `useLibrary.ts`), and the player shows its spinner until then.
 - **Resume Bars:** `resumeRuntimeMin` is the length of the episode that is resumed (`resumePercent`). The usual length of a series is never used for it.
 - **Next Episode:** `resumeSeason` and `resumeEpisode` without `resumeMinutes` mean the next episode, from its beginning (`seriesWatchState` on the server, `findNextUp` in the app). A finished series comes back when a new season is installed. Missing episodes are never skipped silently: the player stops, names what is missing and offers the next installed one (`getAdjacentEpisodes`). Specials never decide where a series goes on. A file with several episodes counts for each of them.
-- **AniList Seasons:** Each season is matched by its own year (`SeasonGroup.year`), so the entry of the first season is never suggested for a later one. Later seasons are always confirmed by the user. One season can be several entries on AniList: past the end of an entry, its sequel is suggested and saved as `<key>@<first episode>` with `startsAt` (`anilistParts.ts`). Specials get no suggestion, and files without an episode number are never synced.
+- **AniList History (#505):** Settings has `Use My AniList History`, off by default and per user. What the list says was seen is marked in Jellyfin, with the date from AniList, and later downloads are marked before they are shown.
+  - `anilistHistory.ts` works while the library loads (`fill`), saves in the background, and marks each file once, so a mark the user removes stays removed. The copy of the list and the marks are in `server/data/anilist/<userId>.json`. It is read again after 5 minutes, and the library never waits longer than 2.5 seconds for it.
+  - `anilistLibraryMatch.ts` finds the entry of each season by name, by the prequels and sequels on the list, and by the day the first episode aired. Choices of the user always win. Only unsure seasons are listed in Settings.
+  - Nothing is unmarked because AniList is behind. Turning it off can take back its own marks. Paused and dropped titles stay out of Continue Watching until they are played here (`shelved`).
+  - The title page shows the entry of the open season in its details line. A click opens `AniListMatchDialog`, which shares `AniListMatch` with the player.
+- **AniList Seasons:** Each season is matched by its own year (`SeasonGroup.year`), so the entry of the first season is never suggested for a later one. A later season is only sure when AniList History matched it by date, otherwise the user confirms it. One season can be several entries on AniList: past the end of an entry, its sequel is suggested and saved as `<key>@<first episode>` with `startsAt` (`anilistParts.ts`). Specials get no suggestion, and files without an episode number are never synced.
 - **Schedule:** Shows the next three weeks of every library title, and only the next release of titles that have none in them (`pickUpcoming`), however far away. Dates come from Sonarr and Radarr. Titles they do not know, such as saved ones, use the TMDB dates in `title-facts.json` (`findUpcoming`, `mergeSchedule`). Coming Soon on the home page stays within three weeks.
 - **New Seasons:** The schedule also lists what is not monitored, when the title is in the library, so a new season shows up without a download. A season that started in the last 30 days, with the one before it installed, is `newSeason` (`findNewSeason`): admins see it under New Seasons on the Downloads page and as a dot in the menu. Nothing is downloaded by itself.
 - **Artwork Finder:** `artworkFinder.ts` searches with the original title and drops covers of other titles by id, or by year when a source answers with a long list. The picker has a search field for any other title, also for backgrounds. Search results name the title they belong to.
@@ -268,7 +273,7 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **AniList history (#505, waits for the owner's decision), then rewatching (#506).**
+- **Rewatching (#506):** started by the user or by AniList's Rewatching status, never by itself.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 

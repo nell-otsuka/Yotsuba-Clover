@@ -1,6 +1,7 @@
 import { apiFetch } from './client';
 
-export type AniListStatus = 'CURRENT' | 'PLANNING' | 'COMPLETED' | 'DROPPED' | 'PAUSED' | 'REPEATING';
+export type AniListStatus =
+  'CURRENT' | 'PLANNING' | 'COMPLETED' | 'DROPPED' | 'PAUSED' | 'REPEATING';
 
 export interface AniListMedia {
   id: number;
@@ -44,6 +45,16 @@ export interface AniListMatchQuery {
   firstEpisode?: number;
 }
 
+export interface AniListHistoryOverview {
+  isOn: boolean;
+  /** Everything marked as seen so far. */
+  marked: number;
+  /** What turning it on would mark right now. */
+  waiting: { episodes: number; titles: number };
+  /** Titles that are probably on the list, where only the user can tell. */
+  unsure: AniListMatchQuery[];
+}
+
 export interface AniListScrobbleResponse {
   ok?: boolean;
   skipped?: boolean;
@@ -76,10 +87,20 @@ export const anilistApi = {
       method: 'POST',
     }),
 
-  getMatch: (query: AniListMatchQuery) =>
+  getHistory: () => apiFetch<AniListHistoryOverview>('/api/anilist/history'),
+
+  /** `takeBack` also removes what was marked. */
+  setHistory: (isOn: boolean, takeBack = false) =>
+    apiFetch<{ ok: boolean }>('/api/anilist/history', {
+      method: 'PUT',
+      body: JSON.stringify({ isOn, takeBack }),
+    }),
+
+  /** `fromCopy` answers from the server's copy of the list, which can be a few minutes old. */
+  getMatch: (query: AniListMatchQuery, fromCopy = false) =>
     apiFetch<AniListMatchResponse>('/api/anilist/match', {
       method: 'POST',
-      body: JSON.stringify(query),
+      body: JSON.stringify({ ...query, fromCopy }),
     }),
 
   /** Saves the user's choice for a title. `null` means do not sync it. */

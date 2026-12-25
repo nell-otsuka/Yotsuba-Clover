@@ -130,6 +130,7 @@ export class UserProfileStore {
       chatSoundVolume: DEFAULT_CHAT_SOUND_VOLUME,
       anilistConnected: false,
       anilistAutoSync: true,
+      anilistHistory: false,
     };
     const merged = { ...base, ...existing };
     if (merged.preferredSubs !== 'off') {
@@ -169,11 +170,14 @@ export class UserProfileStore {
   }
 
   setAniListMatch(userId: string, key: string, match: SavedAniListMatch) {
-    const matches = this.getAniListMatches(userId);
-    if (!(key in matches) && Object.keys(matches).length >= MAX_ANILIST_MATCHES) {
+    this.setAniListMatches(userId, { [key]: match });
+  }
+
+  setAniListMatches(userId: string, added: Record<string, SavedAniListMatch>) {
+    const matches = { ...this.getAniListMatches(userId), ...added };
+    if (Object.keys(matches).length > MAX_ANILIST_MATCHES) {
       throw new Error('Too many saved AniList matches');
     }
-    matches[key] = match;
     this.updatePrefs(userId, { anilistMatches: matches });
   }
 
@@ -244,6 +248,7 @@ export class UserProfileStore {
       anilistConnected: prefs.anilistConnected,
       anilistUsername: prefs.anilistUsername,
       anilistAutoSync: prefs.anilistAutoSync,
+      anilistHistory: prefs.anilistHistory,
     };
   }
 }

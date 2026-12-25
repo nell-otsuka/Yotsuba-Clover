@@ -274,7 +274,10 @@ export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]):
 export function getContinueWatching(libraryItems: MediaItem[], limit = 3): MediaItem[] {
   const playedAt = (item: MediaItem) => Date.parse(item.lastPlayedAt || '') || 0;
   return libraryItems
-    .filter((i) => i.libraryStatus === 'ready' && Boolean(i.resumeMinutes || i.resumeEpisode))
+    .filter(
+      (i) =>
+        i.libraryStatus === 'ready' && !i.shelved && Boolean(i.resumeMinutes || i.resumeEpisode)
+    )
     .sort((a, b) => playedAt(b) - playedAt(a))
     .slice(0, limit);
 }

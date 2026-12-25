@@ -80,6 +80,7 @@ const DIALOGS = {
     '^Search artwork$',
     'type:found',
   ],
+  'title-anilist': ['/title/jf-0', '^AniList:'],
   subtitles: ['/title/jf-0', '^More actions$', 'Manage Subtitles'],
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
   language: ['/settings/general', '^Subtitle Language$'],
@@ -97,6 +98,7 @@ const DIALOGS = {
   'player-subtitle-settings': ['/watch/jf-0?s=1&e=5', '^Subtitles:', '^Subtitle Settings$'],
   'player-audio': ['/watch/jf-0?s=1&e=5', '^Audio Track'],
   'player-settings': ['/watch/jf-0?s=1&e=5', '^Playback Settings$'],
+  'anilist-off': ['/settings/anilist', '^Use My AniList History$'],
   'player-anilist': ['/watch/jf-0?s=1&e=5', '^AniList$'],
   'player-anilist-search': ['/watch/jf-0?s=1&e=5', '^AniList$', '^Change$'],
 };

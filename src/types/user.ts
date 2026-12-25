@@ -59,6 +59,8 @@ export interface UserAccount {
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
+  /** Marks what the AniList list says was seen. */
+  anilistHistory: boolean;
 }
 
 export interface WatchThresholds {

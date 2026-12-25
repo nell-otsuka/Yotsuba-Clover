@@ -1,4 +1,37 @@
-import { AniListMatchResponse, AniListMedia, AniListStatus } from '../api/anilistApi';
+import {
+  AniListHistoryOverview,
+  AniListMatchQuery,
+  AniListMatchResponse,
+  AniListMedia,
+  AniListStatus,
+} from '../api/anilistApi';
+import { MediaItem } from '../types';
+import { SeasonGroup } from './seasons';
+
+/** What the server needs to find the AniList entry of an episode. Movies count as season 1. */
+export function buildAniListQuery(
+  item: MediaItem,
+  seasonGroups: SeasonGroup[],
+  seasonNum: number,
+  episode: number
+): AniListMatchQuery {
+  const isMovie = item.format === 'anime-movie';
+  const season = isMovie ? 1 : seasonNum;
+  const group = seasonGroups.find((g) => g.seasonNum === season);
+  const legacyKey = `${item.id}:${season}`;
+  const isKnown = item.tmdbId > 0;
+  return {
+    key: isKnown ? `tmdb-${isMovie ? 'movie' : 'tv'}-${item.tmdbId}:${season}` : legacyKey,
+    legacyKey: isKnown ? legacyKey : undefined,
+    title: item.title,
+    originalTitle: item.originalTitle,
+    year: Number(group?.year || (season === 1 ? item.year : '')) || undefined,
+    isMovie,
+    season,
+    episode: isMovie ? 1 : episode,
+    firstEpisode: group?.episodes[0]?.number,
+  };
+}
 
 const STATUS_LABELS: Record<AniListStatus, string> = {
   CURRENT: 'Watching',
@@ -42,6 +75,14 @@ export function aniListEntryLabel(match: AniListMatchResponse): string {
   return `${STATUS_LABELS[match.entry.status]} · ${progress}`;
 }
 
+/** The same for a page about the title, where every state needs a word. */
+export function aniListShortLabel(match: AniListMatchResponse): string {
+  if (match.state === 'ignored') return 'Not Synced';
+  if (match.state === 'unsure') return 'Confirm Match';
+  if (match.state === 'none') return 'No Match';
+  return aniListEntryLabel(match);
+}
+
 /** What saving the current episode will do, in a few words. */
 export function aniListPlanLabel(match: AniListMatchResponse, isMovie: boolean): string {
   const plan = match.plan;
@@ -59,4 +100,18 @@ export function aniListPlanLabel(match: AniListMatchResponse, isMovie: boolean):
     return `${episode} and marked Watching`;
   }
   return episode;
+}
+
+export function countOf(n: number, one: string): string {
+  return `${n} ${one}${n === 1 ? '' : 's'}`;
+}
+
+/** What the switch does for this person, in numbers as soon as they are known. */
+export function describeHistory(overview: AniListHistoryOverview | null, isOn: boolean): string {
+  if (isOn && overview?.marked) return `${countOf(overview.marked, 'episode')} marked as seen`;
+  if (!isOn && overview?.waiting.episodes) {
+    const { episodes, titles } = overview.waiting;
+    return `Marks ${countOf(episodes, 'episode')} of ${countOf(titles, 'title')} as seen`;
+  }
+  return 'Marks what you have already seen';
 }

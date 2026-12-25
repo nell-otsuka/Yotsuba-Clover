@@ -1,4 +1,5 @@
-import { AniListMedia } from './anilistMatcher.js';
+import { ListEntry } from './anilistLibraryMatch.js';
+import { AniListMedia, normalizeTitle } from './anilistMatcher.js';
 import { AniListEntry, AniListStatus, planAniListUpdate } from './anilistProgress.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
@@ -61,6 +62,63 @@ function toMedia(raw: RawMedia): AniListMedia {
   };
 }
 
+interface RawListEntry {
+  mediaId: number;
+  status: AniListStatus;
+  progress: number | null;
+  /** Seconds since 1970. */
+  updatedAt: number | null;
+  completedAt: RawDate | null;
+  media: RawMedia & {
+    startDate: RawDate | null;
+    relations: { edges: { relationType: string; node: { id: number; type: string } }[] };
+  };
+}
+
+interface RawDate {
+  year: number | null;
+  month: number | null;
+  day: number | null;
+}
+
+/** `2021-01-08`, or undefined when the day is not known. */
+function toDay(date: RawDate | null): string | undefined {
+  if (!date?.year || !date.month || !date.day) return undefined;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.year}-${two(date.month)}-${two(date.day)}`;
+}
+
+function toListEntry(raw: RawListEntry): ListEntry {
+  const media = toMedia(raw.media);
+  const finished = toDay(raw.completedAt);
+  return {
+    id: raw.mediaId,
+    status: raw.status,
+    progress: raw.progress ?? 0,
+    // Without any date, it was some time ago
+    seenAt: finished
+      ? `${finished}T12:00:00.000Z`
+      : new Date((raw.updatedAt || 946_684_800) * 1000).toISOString(),
+    title: mediaTitle(media),
+    cover: media.cover ?? null,
+    names: [media.title.romaji, media.title.english, media.title.native, ...(media.synonyms || [])]
+      .filter((name): name is string => Boolean(name))
+      .map(normalizeTitle)
+      .filter(Boolean),
+    format: media.format,
+    episodes: media.episodes,
+    year: media.year,
+    startDate: toDay(raw.media.startDate),
+    neighbours: raw.media.relations.edges
+      .filter((e) => e.node.type === 'ANIME' && ['PREQUEL', 'SEQUEL'].includes(e.relationType))
+      .map((e) => e.node.id),
+  };
+}
+
+/** AniList splits a list into parts of at most this many entries. */
+const LIST_CHUNK = 500;
+const MAX_LIST_CHUNKS = 40;
+
 export function mediaTitle(media: AniListMedia): string {
   return media.title.english || media.title.romaji || media.title.native || `AniList ${media.id}`;
 }
@@ -70,6 +128,7 @@ export class AniListClient {
     token: string,
     query: string,
     variables: Record<string, unknown> = {},
+    timeoutMs = 15_000,
   ): Promise<T> {
     const res = await fetch(ANILIST_ENDPOINT, {
       method: 'POST',
@@ -79,7 +138,7 @@ export class AniListClient {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const rawText = await res.text();
     let json: {
@@ -118,6 +177,43 @@ export class AniListClient {
   async getViewer(token: string): Promise<AniListViewer> {
     const data = await this.gql<{ Viewer: AniListViewer }>(token, `query { Viewer { id name } }`);
     return data.Viewer;
+  }
+
+  /** The whole anime list of a user. Throws when any part of it cannot be read. */
+  async getList(token: string): Promise<ListEntry[]> {
+    const { id } = await this.getViewer(token);
+    // An entry is there once for its status and once for every custom list it is on
+    const entries = new Map<number, ListEntry>();
+    for (let chunk = 1; chunk <= MAX_LIST_CHUNKS; chunk += 1) {
+      const data = await this.gql<{
+        MediaListCollection: { hasNextChunk: boolean; lists: { entries: RawListEntry[] }[] };
+      }>(
+        token,
+        `query ($userId: Int, $chunk: Int) {
+          MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: ${LIST_CHUNK}) {
+            hasNextChunk
+            lists {
+              entries {
+                mediaId status progress updatedAt
+                completedAt { year month day }
+                media {
+                  id format episodes seasonYear startDate { year month day }
+                  title { romaji english native } synonyms coverImage { medium }
+                  relations { edges { relationType(version: 2) node { id type } } }
+                }
+              }
+            }
+          }
+        }`,
+        { userId: id, chunk },
+        30_000,
+      );
+      for (const raw of data.MediaListCollection.lists.flatMap((list) => list.entries)) {
+        entries.set(raw.mediaId, toListEntry(raw));
+      }
+      if (!data.MediaListCollection.hasNextChunk) break;
+    }
+    return [...entries.values()];
   }
 
   async searchAnime(token: string, search: string): Promise<AniListMedia[]> {

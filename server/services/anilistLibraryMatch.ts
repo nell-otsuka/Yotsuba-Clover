@@ -1,0 +1,312 @@
+import { SavedAniListMatch } from '../types.js';
+import { normalizeTitle, namesSeason } from './anilistMatcher.js';
+import { partKey } from './anilistParts.js';
+import { AniListStatus } from './anilistProgress.js';
+
+/**
+ * Finds the entries of a user's own AniList list that belong to a title in the library.
+ *
+ * Every season is its own entry on AniList, and a long season can be several. Names differ too much
+ * to tell them apart, but an entry starts on the day its first episode aired. So an entry belongs
+ * to a season when both are the same series and both start on the same day.
+ */
+
+/** One entry of the user's list, with what is needed to recognize it. */
+export interface ListEntry {
+  id: number;
+  status: AniListStatus;
+  progress: number;
+  /** When it was finished or last changed (ISO time). */
+  seenAt: string;
+  /** When it was first found paused or dropped (ISO time). */
+  shelvedAt?: string;
+  title: string;
+  cover: string | null;
+  /** Every known name, normalized. */
+  names: string[];
+  format: string | null;
+  episodes: number | null;
+  year: number | null;
+  /** The day it started, as `2021-01-08`. */
+  startDate?: string;
+  /** Entries that come right before or after it. */
+  neighbours: number[];
+}
+
+export interface LibraryEpisode {
+  itemId: string;
+  season: number;
+  number: number;
+  /** Last episode in a file that holds several. */
+  lastNumber: number;
+  airDate?: string;
+}
+
+export interface LibraryTitle {
+  /** Library id of the movie or series (`jf-<id>`). */
+  id: string;
+  /** `tmdb-tv-<id>`, or the library id when that is not known. */
+  key: string;
+  name: string;
+  originalTitle?: string;
+  year?: number;
+  airDate?: string;
+  isMovie: boolean;
+  /** A movie is its own only episode. Specials are left out. */
+  episodes: LibraryEpisode[];
+}
+
+/** The stretch of a season that one entry covers. */
+export interface MatchedPart {
+  season: number;
+  startsAt: number;
+  /** Null when the user chose not to sync it. */
+  mediaId: number | null;
+  /** Missing when the entry is not on the list. */
+  entry?: ListEntry;
+}
+
+export interface TitleMatch {
+  parts: MatchedPart[];
+  /** Seasons that probably are on the list, where only the user can tell. */
+  unsure: number[];
+  /** Sure matches that were not saved yet, by the key they are saved under. */
+  found: Record<string, SavedAniListMatch>;
+}
+
+const DAY_MS = 86_400_000;
+/** Dates differ by time zones and early showings. */
+const SAME_START_DAYS = 3;
+/** How alike two names must be when both came out on the same day. */
+const SAME_NAME_WORDS = 0.6;
+const SEASON_FORMATS = new Set(['TV', 'ONA']);
+
+function daysApart(a?: string, b?: string): number {
+  if (!a || !b) return Infinity;
+  return Math.abs(Date.parse(a) - Date.parse(b)) / DAY_MS;
+}
+
+function sharedWords(a: string, b: string): number {
+  const left = new Set(a.split(' '));
+  const right = new Set(b.split(' '));
+  const shared = [...left].filter((word) => right.has(word)).length;
+  return shared / Math.max(left.size, right.size);
+}
+
+export class AniListIndex {
+  private readonly byId: Map<number, ListEntry>;
+  private readonly byName = new Map<string, ListEntry[]>();
+
+  constructor(readonly entries: ListEntry[]) {
+    this.byId = new Map(entries.map((entry) => [entry.id, entry]));
+    for (const entry of entries) {
+      for (const name of new Set(entry.names)) {
+        const same = this.byName.get(name);
+        if (same) same.push(entry);
+        else this.byName.set(name, [entry]);
+      }
+    }
+  }
+
+  get(id: number): ListEntry | undefined {
+    return this.byId.get(id);
+  }
+
+  named(names: string[]): ListEntry[] {
+    return [...new Set(names.flatMap((name) => this.byName.get(name) ?? []))];
+  }
+
+  /** The given entries and all that follow or precede them, as far as the list knows. */
+  chain(from: ListEntry[]): Set<ListEntry> {
+    const found = new Set(from);
+    for (const entry of found) {
+      for (const id of entry.neighbours) {
+        const next = this.byId.get(id);
+        if (next) found.add(next);
+      }
+    }
+    return found;
+  }
+}
+
+function matchMovie(title: LibraryTitle, names: string[], list: AniListIndex) {
+  const movies = list.entries.filter((entry) => entry.format === 'MOVIE');
+  const sameName = list.named(names).filter((entry) => entry.format === 'MOVIE');
+  const sameYear = sameName.filter((entry) => title.year && entry.year === title.year);
+  if (sameYear.length === 1) return { entry: sameYear[0], unsure: false };
+  const sameDay = movies.filter(
+    (entry) =>
+      daysApart(entry.startDate, title.airDate) <= SAME_START_DAYS &&
+      names.some((a) => entry.names.some((b) => sharedWords(a, b) >= SAME_NAME_WORDS))
+  );
+  if (sameDay.length === 1) return { entry: sameDay[0], unsure: false };
+  return { entry: undefined, unsure: sameName.length + sameDay.length > 0 };
+}
+
+interface SeasonMatch {
+  parts: { startsAt: number; entry: ListEntry }[];
+  unsure: boolean;
+}
+
+function matchSeason(
+  title: LibraryTitle,
+  season: number,
+  names: string[],
+  list: AniListIndex,
+  used: Set<number>
+): SeasonMatch {
+  const episodes = title.episodes.filter((ep) => ep.season === season);
+  const first = episodes[0];
+  const sameName = list.named(names).filter((entry) => entry.format !== 'MOVIE');
+  const chain = list.chain(sameName);
+  const isFree = (entry: ListEntry) => !used.has(entry.id);
+
+  /** Same series, and started on the day this episode aired. */
+  const startingWith = (episode: LibraryEpisode): ListEntry[] => {
+    const found = list.entries.filter((entry) => {
+      const days = daysApart(entry.startDate, episode.airDate);
+      if (days > SAME_START_DAYS || !isFree(entry)) return false;
+      if (chain.has(entry)) return SEASON_FORMATS.has(entry.format || '');
+      // Small extras often carry the name of the series and start in the same week
+      return (
+        entry.format === 'TV' &&
+        days <= 1 &&
+        entry.names.some((known) =>
+          names.some(
+            (name) => known.startsWith(`${name} `) || sharedWords(known, name) >= SAME_NAME_WORDS
+          )
+        )
+      );
+    });
+    const nearest = Math.min(...found.map((e) => daysApart(e.startDate, episode.airDate)));
+    return found.filter((e) => daysApart(e.startDate, episode.airDate) === nearest);
+  };
+
+  /** The number the season begins with, which is not known when its first episode is missing. */
+  const startOf = (entry: ListEntry): number | undefined => {
+    if (season === 1 || first.number === 1) return 1;
+    const before = title.episodes.filter((ep) => ep.season === season - 1).at(-1);
+    if (before?.lastNumber === first.number - 1) return first.number;
+    return entry.episodes && entry.episodes < first.number ? first.number : undefined;
+  };
+
+  const parts: SeasonMatch['parts'] = [];
+  const seasonYear = season === 1 ? title.year : Number(first.airDate?.slice(0, 4)) || undefined;
+  const candidates = startingWith(first);
+  if (candidates.length === 1) {
+    const startsAt = startOf(candidates[0]);
+    if (startsAt) parts.push({ startsAt, entry: candidates[0] });
+  } else if (candidates.length === 0 && seasonYear) {
+    // Without the first episode there is no day to compare, but the name and year can be enough
+    const sameYear = (season === 1 ? sameName : [...chain]).filter(
+      (entry) =>
+        isFree(entry) &&
+        entry.year === seasonYear &&
+        (season === 1
+          ? entry.format !== 'MUSIC'
+          : SEASON_FORMATS.has(entry.format || '') &&
+            entry.names.some((name) => namesSeason(name, season)))
+    );
+    if (sameYear.length === 1) {
+      const startsAt = startOf(sameYear[0]);
+      if (startsAt) parts.push({ startsAt, entry: sameYear[0] });
+    }
+  }
+
+  // The season goes on in the next entry where the one before it ends
+  for (let last = parts.at(-1); last?.entry.episodes; last = parts.at(-1)) {
+    const startsAt: number = last.startsAt + last.entry.episodes;
+    const episode = episodes.find((ep) => ep.number === startsAt);
+    const next = episode ? startingWith(episode).filter((entry) => entry !== last?.entry) : [];
+    if (next.length !== 1 || parts.some((part) => part.entry === next[0])) break;
+    parts.push({ startsAt, entry: next[0] });
+  }
+
+  const probable = [...chain].filter(
+    (entry) =>
+      isFree(entry) &&
+      entry.status !== 'PLANNING' &&
+      SEASON_FORMATS.has(entry.format || '') &&
+      seasonYear !== undefined &&
+      entry.year !== null &&
+      Math.abs(entry.year - seasonYear) <= 1
+  );
+  return { parts, unsure: parts.length === 0 && probable.length > 0 };
+}
+
+/** Saved choices always count. The rest is filled in where there is no doubt. */
+export function matchTitle(
+  title: LibraryTitle,
+  list: AniListIndex,
+  saved: Record<string, SavedAniListMatch>
+): TitleMatch {
+  const names = [title.name, title.originalTitle]
+    .filter((name): name is string => Boolean(name?.trim()))
+    .map(normalizeTitle)
+    .filter(Boolean);
+  const result: TitleMatch = { parts: [], unsure: [], found: {} };
+  const seasons = [...new Set(title.episodes.map((ep) => ep.season))].sort((a, b) => a - b);
+  const savedParts = new Map(
+    seasons.map((season) => {
+      const key = `${title.key}:${season}`;
+      const firstKey = saved[key] ? key : `${title.id}:${season}`;
+      const parts = Object.entries(saved)
+        .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))
+        .map(([, match]) => ({ mediaId: match.mediaId, startsAt: match.startsAt ?? 1 }));
+      return [season, parts] as const;
+    })
+  );
+  const used = new Set([...savedParts.values()].flat().map((part) => part.mediaId ?? 0));
+
+  for (const season of seasons) {
+    const known = savedParts.get(season) ?? [];
+    for (const { mediaId, startsAt } of known) {
+      const entry = mediaId === null ? undefined : list.get(mediaId);
+      result.parts.push({ season, startsAt, mediaId, entry });
+    }
+    if (known.length > 0) continue;
+
+    let match: SeasonMatch;
+    if (title.isMovie) {
+      const { entry, unsure } = matchMovie(title, names, list);
+      match = { parts: entry ? [{ startsAt: 1, entry }] : [], unsure };
+    } else {
+      match = matchSeason(title, season, names, list, used);
+    }
+    if (match.unsure) result.unsure.push(season);
+    match.parts.forEach(({ startsAt, entry }, index) => {
+      used.add(entry.id);
+      result.parts.push({ season, startsAt, mediaId: entry.id, entry });
+      const key = `${title.key}:${season}`;
+      result.found[index === 0 ? key : partKey(key, startsAt)] = {
+        mediaId: entry.id,
+        localTitle: title.name,
+        season,
+        title: entry.title,
+        cover: entry.cover,
+        format: entry.format,
+        year: entry.year,
+        confirmed: false,
+        ...(startsAt > 1 ? { startsAt } : {}),
+      };
+    });
+  }
+  result.parts.sort((a, b) => a.season - b.season || a.startsAt - b.startsAt);
+  return result;
+}
+
+/** The part of the title that an episode belongs to. */
+export function partOf(parts: MatchedPart[], episode: LibraryEpisode): MatchedPart | undefined {
+  return parts
+    .filter((part) => part.season === episode.season && part.startsAt <= episode.number)
+    .at(-1);
+}
+
+/** Whether the list says that this episode was seen. */
+export function isSeen(part: MatchedPart | undefined, episode: LibraryEpisode): boolean {
+  if (!part?.entry) return false;
+  const { status, progress, episodes } = part.entry;
+  const isFinished = status === 'COMPLETED' || status === 'REPEATING';
+  const seen = isFinished ? (episodes ?? progress) : progress;
+  return episode.lastNumber < part.startsAt + seen;
+}

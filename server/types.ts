@@ -73,6 +73,8 @@ export interface UserProfilePrefs {
   /** The AniList entry this user chose or accepted per title and season, keyed `itemId:season`. */
   anilistMatches?: Record<string, SavedAniListMatch>;
   anilistAutoSync: boolean;
+  /** Marks what the AniList list says was seen. */
+  anilistHistory: boolean;
 }
 
 export interface SessionRecord {
@@ -113,6 +115,8 @@ export interface HydratedUser {
   anilistConnected: boolean;
   anilistUsername?: string;
   anilistAutoSync: boolean;
+  /** Marks what the AniList list says was seen. */
+  anilistHistory: boolean;
 }
 
 export interface JellyfinUserDto {

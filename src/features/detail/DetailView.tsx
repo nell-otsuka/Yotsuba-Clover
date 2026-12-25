@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { AniListMatchQuery } from '../../api/anilistApi';
+import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { useAniListSync } from '../../hooks/useAniListSync';
+import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
+import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
@@ -13,6 +18,14 @@ import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
 import { SeasonEpisodesPanel } from './SeasonEpisodesPanel';
+
+const NO_ANILIST_QUERY: AniListMatchQuery = {
+  key: '',
+  title: '',
+  isMovie: false,
+  season: 1,
+  episode: 1,
+};
 
 interface DetailViewProps {
   item: MediaItem;
@@ -22,6 +35,10 @@ interface DetailViewProps {
   /** Missing for people who can only look. */
   downloadActions?: DownloadActions;
   hasExternalPlayers: boolean;
+  aniListConnected: boolean;
+  /** After another AniList entry was chosen, which can change what counts as seen. */
+  onAniListChanged: () => void;
+  onNotify: NotifyFn;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
@@ -41,6 +58,9 @@ export function DetailView({
   canViewAdmin,
   downloadActions,
   hasExternalPlayers,
+  aniListConnected,
+  onAniListChanged,
+  onNotify,
   onBack,
   onOpenItem,
   onWatchNow,
@@ -56,6 +76,31 @@ export function DetailView({
   const [chosenSeason, setChosenSeason] = useState<number | null>(null);
   const activeSeason = chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = item.downloads?.filter(isOpen) ?? [];
+
+  const [aniListOpen, setAniListOpen] = useState(false);
+  const isMovie = isMovieFormat(item.format);
+  const activeGroup = seasonGroups.find((g) => g.seasonNum === activeSeason);
+  const hasAniList =
+    aniListConnected && item.category === 'anime' && (isMovie || Boolean(activeGroup?.seasonNum));
+  const aniListQuery = hasAniList
+    ? buildAniListQuery(
+        item,
+        seasonGroups,
+        activeSeason,
+        (activeSeason === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
+          activeGroup?.episodes[0]?.number ||
+          1
+      )
+    : null;
+  const aniList = useAniListSync({
+    enabled: hasAniList,
+    query: aniListQuery ?? NO_ANILIST_QUERY,
+    autoSync: false,
+    watchedPct: 0,
+    fromCopy: true,
+    onNotify,
+  });
+  const aniListLabel = aniList.match && aniListShortLabel(aniList.match);
 
   useEffect(() => setChosenSeason(null), [item.id]);
 
@@ -124,7 +169,25 @@ export function DetailView({
           />
 
           <div className="col-span-2">
-            <DetailFacts item={item} seasonGroups={seasonGroups} canViewAdmin={canViewAdmin} />
+            <DetailFacts
+              item={item}
+              seasonGroups={seasonGroups}
+              canViewAdmin={canViewAdmin}
+              aniList={
+                aniListQuery &&
+                aniListLabel && (
+                  <button
+                    type="button"
+                    onClick={() => setAniListOpen(true)}
+                    className={`underline-offset-2 transition-colors hover:text-white hover:underline ${
+                      aniList.match?.state === 'unsure' ? 'text-amber-200' : ''
+                    }`}
+                  >
+                    AniList: {aniListLabel}
+                  </button>
+                )
+              }
+            />
           </div>
 
           {downloads.length > 0 && (
@@ -154,6 +217,16 @@ export function DetailView({
       </section>
 
       <CastStrip cast={item.cast} />
+
+      <AniListMatchDialog
+        query={aniListOpen ? aniListQuery : null}
+        onClose={() => {
+          setAniListOpen(false);
+          aniList.reload();
+        }}
+        onChanged={onAniListChanged}
+        onNotify={onNotify}
+      />
 
       <MoreLikeThis
         item={item}

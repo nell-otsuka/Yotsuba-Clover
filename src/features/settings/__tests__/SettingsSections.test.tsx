@@ -82,6 +82,7 @@ const baseUser: UserAccount = {
   chatSoundVolume: 60,
   anilistConnected: false,
   anilistAutoSync: false,
+  anilistHistory: false,
 };
 
 const watcherUser: UserAccount = {
