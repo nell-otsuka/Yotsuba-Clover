@@ -48,10 +48,11 @@ export function applyWatchProgress(
   const nowIso = new Date().toISOString();
 
   if (!isSeries) {
-    if (finished || belowMinResume) {
+    if (finished || belowMinResume || item.watched) {
       return {
         ...NO_RESUME_POINT,
-        ...(finished ? { lastPlayedAt: nowIso } : {}),
+        ...(finished ? { watched: true } : {}),
+        ...(finished || item.watched ? { lastPlayedAt: nowIso } : {}),
       };
     }
     return {
@@ -74,22 +75,19 @@ export function applyWatchProgress(
     if (finished) {
       return { ...ep, watched: true, progressPct: undefined };
     }
-    if (belowMinResume) {
+    if (belowMinResume || ep.watched) {
       return { ...ep, progressPct: undefined };
     }
-    // A rewatch keeps its watched mark, like Jellyfin does
     return {
       ...ep,
       progressPct: Math.min(99, Math.max(1, Math.round(pct))),
     };
   });
 
-  // Looking something up in a watched episode does not move the resume point back to it
-  const peeking =
-    Boolean(item.episodes?.find(isTarget)?.watched) &&
-    Boolean(item.episodes?.some((ep) => ep.downloaded && !ep.watched));
+  // A watched episode stays watched, so the resume point does not move back to it
+  const alreadyWatched = Boolean(item.episodes?.find(isTarget)?.watched);
 
-  if (finished || belowMinResume || peeking) {
+  if (finished || belowMinResume || alreadyWatched) {
     const nextUp = finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
     if (nextUp) {
       return {
@@ -111,7 +109,7 @@ export function applyWatchProgress(
             { resumeMinutes: undefined, resumeRuntimeMin: undefined }
           : NO_RESUME_POINT
         : {}),
-      ...(finished || peeking ? { lastPlayedAt: nowIso } : {}),
+      ...(finished || alreadyWatched ? { lastPlayedAt: nowIso } : {}),
     };
   }
 
@@ -136,6 +134,7 @@ export function resumePercent(item: MediaItem): number {
 /** The resume point a title shows. */
 export function pickWatchFields(item: MediaItem): Partial<MediaItem> {
   return {
+    watched: item.watched,
     resumeMinutes: item.resumeMinutes,
     resumeRuntimeMin: item.resumeRuntimeMin,
     resumeSeason: item.resumeSeason,
@@ -161,6 +160,7 @@ export function keepEpisodeProgress(
 export function applySavedWatchState(item: MediaItem, saved: SavedWatchState): Partial<MediaItem> {
   const byId = new Map((saved.episodes || []).map((ep) => [ep.jellyfinEpisodeId, ep]));
   return {
+    watched: saved.watched,
     resumeMinutes: saved.resumeMinutes,
     resumeRuntimeMin: saved.resumeRuntimeMin,
     resumeSeason: saved.resumeSeason,

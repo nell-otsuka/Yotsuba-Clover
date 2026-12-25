@@ -4,6 +4,7 @@ import { apiFetch } from './client';
 export interface ItemDetailResponse {
   episodes: EpisodeItem[];
   sizeGB?: number;
+  watched?: boolean;
   resumeMinutes?: number;
   resumeRuntimeMin?: number;
   resumeSeason?: number;

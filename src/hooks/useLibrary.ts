@@ -382,6 +382,7 @@ export function useLibrary({
             ? pickWatchFields(current)
             : jfDetail
               ? {
+                  watched: jfDetail.watched,
                   resumeMinutes: jfDetail.resumeMinutes,
                   resumeRuntimeMin: jfDetail.resumeRuntimeMin,
                   resumeSeason: jfDetail.resumeSeason,
