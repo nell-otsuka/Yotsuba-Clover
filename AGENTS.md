@@ -85,7 +85,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 ## 5. Git, PR & Verification Workflow
 **Fully autonomous:** There is no manual review step. Branch, commit, push, open the PR, fix CI failures, squash-merge once CI is green, and pull `main` without asking for approval. Never merge with failing or pending checks.
 
-**Autonomous deploy:** After merging app changes, run `npm run build` on up-to-date `main`, restart the running server if backend code changed, and confirm `/api/health` responds. Do not ask first. Docs-only changes need no deploy.
+**Live first, CI after:** As soon as the local checks and the visual and behaviour checks pass, put app changes live from the branch: `npm run build`, restart the running server if backend code changed, confirm `/api/health` responds, and say right away that it can be tried. Do not ask first and never make the owner wait for CI, which only decides about merging. If CI fails, fix it on the branch and build again. The one exception is a change to how saved data is stored, which waits for green CI because going back could lose data. After the merge, build again only if `main` holds something the live build does not. Docs-only changes need no deploy.
 
 **Auto mode required:** This workflow depends on auto mode. If the session is not in auto mode, or an approval prompt blocks a step above, say so right away and ask directly for auto mode to be switched on before continuing.
 
@@ -119,7 +119,7 @@ Every session works the same way, in this order. Values in `<...>` depend on the
    - Add every new view or dialog to `PAGES`, `HOVERS` or `DIALOGS` in `run.mjs`, and its data to `server.mjs`.
 6. **Behaviour check:** Pictures do not prove touch, animation or playback. Write a throwaway script on top of `device.mjs` (`tap`, `touch`, `js`, `shot`) that does what a person would do and reads positions while it happens. The cookie `stall=1` makes the video hang, and `guest=1` shows the signed-out app. Delete the script afterwards.
 7. **Code check:** Run the four checks from step 3 above. Run the tests alone, since some of them are sensitive to a busy computer.
-8. **Ship:** PR, green CI, squash-merge, pull `main`, build, restart if the backend changed, check `/api/health`, delete the branch, update `docs/HANDOFF.md`.
+8. **Ship:** Update `docs/HANDOFF.md`, build, restart if the backend changed, check `/api/health`, and say that it is live. Then PR, green CI, squash-merge, pull `main`, delete the branch.
 9. **Report:** Show crimson pictures, before and after for visible changes, and say in short plain words what changed and what was not tested. Delete `ui-check-out/`.
 
 ### End-to-End & Throwaway Stack Verification
