@@ -32,7 +32,7 @@ export function AccountMenu({ currentUser, onOpenProfileSettings, onSignOut }: A
           {currentUser.displayName}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 max-sm:hidden ${
+          className={`h-3.5 w-3.5 text-zinc-300 transition-transform duration-150 max-sm:hidden ${
             open ? 'rotate-180' : ''
           }`}
         />

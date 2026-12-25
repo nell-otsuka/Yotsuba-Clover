@@ -132,7 +132,7 @@ export function CategoryHome({
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
       {isCollectionEmpty && loading && (
-        <div className="-mx-3.5 -mt-4 h-[452px] animate-pulse bg-white/[0.03] sm:-mx-7 sm:-mt-6 sm:h-[456px] lg:h-[clamp(440px,calc(68vh-64px),656px)]" />
+        <div className="-mx-3.5 -mt-[72px] h-[508px] animate-pulse bg-white/[0.03] sm:-mx-7 sm:-mt-[88px] sm:h-[520px] lg:h-[clamp(504px,68vh,720px)]" />
       )}
       <HeroCarousel
         slides={heroSlides}

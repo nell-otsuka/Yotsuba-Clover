@@ -56,7 +56,7 @@ export function TopBar({
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
-    <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/85 px-1.5 backdrop-blur-xl sm:h-16 sm:gap-4 sm:px-7">
+    <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/65 px-1.5 backdrop-blur-xl backdrop-saturate-150 sm:h-16 sm:gap-4 sm:px-7">
       <div className="flex min-w-0 items-center gap-0.5 sm:min-w-[100px] sm:shrink-0 sm:gap-2 lg:min-w-[120px]">
         {onOpenMobileNav && (
           <button
@@ -78,17 +78,17 @@ export function TopBar({
         <button
           onClick={onOpenSearch}
           aria-label="Search"
-          className="flex h-10 min-w-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-sm max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent sm:flex-1 text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"
+          className="flex h-10 min-w-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-sm max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent sm:flex-1 text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-zinc-200 sm:justify-between sm:px-3.5"
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <Search className="h-4 w-4 shrink-0 text-zinc-500 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
+            <Search className="h-4 w-4 shrink-0 text-zinc-400 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
             <span className="hidden truncate sm:inline">
               {canViewAdmin
                 ? 'Search Anime, Movies, TV, or Discover...'
                 : 'Search Anime, Movies, or TV...'}
             </span>
           </span>
-          <kbd className="hidden shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400 lg:inline-flex">
+          <kbd className="hidden shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300 lg:inline-flex">
             Ctrl K
           </kbd>
         </button>

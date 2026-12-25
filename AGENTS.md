@@ -71,7 +71,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Swipe to close:** On touch screens, everything that slides in or covers the page can be swiped away with `useSwipeToClose`, in the direction it came from.
   - **Say it once:** Never show the same title, status or number twice near each other, such as a card title under a tab with the same name.
   - **Player buttons are icons only:** No text or letter badges on them (such as `JP`), at any screen size. The name goes in the tooltip and `aria-label`.
-  - **Header:** Its background is always visible, also at the top of a page.
+  - **Header:** Its background is always visible, also at the top of a page. It is dark frosted glass, and the banner picture runs up behind it.
   - **Test screenshots:** Set the test account to the crimson accent before taking screenshots of the app.
 
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
