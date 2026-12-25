@@ -3,6 +3,7 @@ import { Volume2 } from 'lucide-react';
 import { ChatColorSwatches } from '../../components/ui/ChatColorPicker';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SliderBar } from '../../components/ui/SliderBar';
+import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { UserAccount } from '../../types';
@@ -115,6 +116,9 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               }}
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/25"
             />
+            <span className="text-[11px] text-zinc-500">
+              Everyone you watch with needs the same server.
+            </span>
           </label>
 
           <div className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
@@ -141,13 +145,14 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-            <span className="text-xs text-zinc-200">Ready When Joining</span>
-            <ToggleSwitch
-              checked={currentUser.syncplayAutoReady}
-              onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
-              ariaLabel="Ready When Joining"
-            />
+          <div className="rounded-xl border border-white/[0.07] bg-white/[0.02]">
+            <SettingRow title="Ready When Joining" help="Videos wait until everyone is ready">
+              <ToggleSwitch
+                checked={currentUser.syncplayAutoReady}
+                onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
+                ariaLabel="Ready When Joining"
+              />
+            </SettingRow>
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">

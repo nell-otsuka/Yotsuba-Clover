@@ -69,6 +69,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Line up and animate:** Everything in a row sits on the same middle line. Every hover effect is animated: `hover:scale-*` needs `transition-transform` or `scale` in the transition list.
   - **Lists get the screen:** On phones, a dialog scrolls as one page under its title. Never keep filters or cards fixed above a list that is left with a small strip.
   - **Swipe to close:** On touch screens, everything that slides in or covers the page can be swiped away with `useSwipeToClose`, in the direction it came from.
+  - **Settings explain themselves:** Someone who sees the app for the first time knows what a setting does from its name. If a name cannot say it, `SettingRow` gets one short line with the result for the viewer, not how it works.
   - **Say it once:** Never show the same title, status or number twice near each other, such as a card title under a tab with the same name.
   - **Player buttons are icons only:** No text or letter badges on them (such as `JP`), at any screen size. The name goes in the tooltip and `aria-label`.
   - **Header:** Its background is always visible, also at the top of a page. It is dark frosted glass. Pictures start below it, so it never hides a part of them, and only their top edge is stretched up behind it (`BannerImage`).

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { anilistApi } from '../../api/anilistApi';
 import { ApiError } from '../../api/client';
+import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
@@ -122,7 +123,7 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <p className="text-xs text-zinc-400">
-        Automatically updates your AniList progress whenever you watch an anime episode or movie.
+        Keeps your anime list on AniList up to date with what you watch here.
       </p>
 
       {!currentUser.anilistConnected ? (
@@ -187,14 +188,16 @@ export function AniListSection({ currentUser, onUpdateUser, onNotify }: AniListS
           </div>
 
           <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="text-xs text-zinc-200">Update Progress Automatically</span>
+            <SettingRow
+              title="Update Progress Automatically"
+              help="When you finish an episode or movie"
+            >
               <ToggleSwitch
                 checked={currentUser.anilistAutoSync}
                 onChange={(next) => onUpdateUser(currentUser.id, { anilistAutoSync: next })}
                 ariaLabel="Update Progress Automatically"
               />
-            </div>
+            </SettingRow>
           </div>
         </>
       )}

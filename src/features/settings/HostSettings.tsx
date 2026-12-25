@@ -33,7 +33,10 @@ export function HostSettings({ settings, choices, onUpdate }: HostSettingsProps)
   return (
     <>
       <div className="flex flex-col gap-2.5">
-        <h2 className="font-display text-base font-bold text-white">Libraries</h2>
+        <div>
+          <h2 className="font-display text-base font-bold text-white">Libraries</h2>
+          <p className="mt-0.5 text-xs text-zinc-400">Where each library shows up in the app.</p>
+        </div>
         {choices.libraries.length > 0 ? (
           <div className={LIST}>
             {choices.libraries.map((library) => (
@@ -72,11 +75,11 @@ export function HostSettings({ settings, choices, onUpdate }: HostSettingsProps)
             />
           </SettingRow>
           {features.subtitleSearch && (
-            <SettingRow title="Fix Subtitles" help="Fixes timing and replaces wrong files">
+            <SettingRow title="Fix Out-of-Sync Subtitles" help="Corrects them or finds better ones">
               <ToggleSwitch
                 checked={settings.checkSubtitles}
                 onChange={(checkSubtitles) => onUpdate({ checkSubtitles })}
-                ariaLabel="Fix Subtitles"
+                ariaLabel="Fix Out-of-Sync Subtitles"
               />
             </SettingRow>
           )}
@@ -93,7 +96,7 @@ export function HostSettings({ settings, choices, onUpdate }: HostSettingsProps)
             </SettingRow>
           )}
           {features.torrents && (
-            <SettingRow title="Keep Seeding" help="Finished torrents stay in qBittorrent">
+            <SettingRow title="Keep Seeding" help="Keeps sharing finished downloads">
               <ToggleSwitch
                 checked={settings.keepSeeding}
                 onChange={(keepSeeding) => onUpdate({ keepSeeding })}

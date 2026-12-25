@@ -94,6 +94,7 @@ const DIALOGS = {
   'player-screenshot': ['/watch/jf-0?s=1&e=5', '^Screenshot$'],
   'player-movie': ['/watch/jf-15'],
   'player-subtitles': ['/watch/jf-0?s=1&e=5', '^Subtitles:'],
+  'player-subtitle-settings': ['/watch/jf-0?s=1&e=5', '^Subtitles:', '^Subtitle Settings$'],
   'player-audio': ['/watch/jf-0?s=1&e=5', '^Audio Track'],
   'player-settings': ['/watch/jf-0?s=1&e=5', '^Playback Settings$'],
   'player-anilist': ['/watch/jf-0?s=1&e=5', '^AniList$'],
