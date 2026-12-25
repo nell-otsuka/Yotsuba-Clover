@@ -50,7 +50,8 @@ import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
-import { PlayerControls, PlayerSkipAction } from './PlayerControls';
+import { PlayerControls } from './PlayerControls';
+import { PlayerSkipAction } from './SkipButton';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
@@ -173,6 +174,9 @@ export function resolveInitialEpisode(
   return seasonGroups.length > 0 ? 1 : 0;
 }
 
+/** How long after a skip it can still be taken back. */
+const UNSKIP_SEC = 30;
+
 export function WatchView({
   item,
   currentUser,
@@ -256,7 +260,6 @@ export function WatchView({
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
-  const [segmentWake, setSegmentWake] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
@@ -273,14 +276,13 @@ export function WatchView({
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef, touch);
   const hideControlsTimerRef = useRef<number | null>(null);
-  const segmentWakeTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
   const resumeClearedRef = useRef(false);
   const skipRangesRef = useRef<SkipRanges>({});
-  const prevActiveSegmentRef = useRef<SkipKind | null>(null);
   const [lastSkip, setLastSkip] = useState<{
     kind: SkipKind;
-    startSec: number;
+    fromSec: number;
+    toSec: number;
   } | null>(null);
   const progressDirtyRef = useRef(false);
   const latestProgressRef = useRef<{
@@ -426,7 +428,6 @@ export function WatchView({
       }
       skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
       resumeClearedRef.current = false;
-      prevActiveSegmentRef.current = null;
       setLastSkip(null);
       // A seek in the last episode must not be replayed onto this one, and saved there
       setSeekRequest(null);
@@ -824,26 +825,6 @@ export function WatchView({
     }, 2500);
   }, []);
 
-  /** Briefly show controls on segment entry without interfering with cursor activity. */
-  const wakeControlsForSegment = useCallback(() => {
-    setSegmentWake(true);
-    if (segmentWakeTimerRef.current !== null) {
-      window.clearTimeout(segmentWakeTimerRef.current);
-    }
-    segmentWakeTimerRef.current = window.setTimeout(() => {
-      segmentWakeTimerRef.current = null;
-      setSegmentWake(false);
-    }, 3500);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (segmentWakeTimerRef.current !== null) {
-        window.clearTimeout(segmentWakeTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleScrub = useCallback(
     (sec: number) => {
       if (!scrubbingRef.current) {
@@ -940,25 +921,17 @@ export function WatchView({
     (kind: SkipKind, automatic = false) => {
       const range = skipRanges[kind];
       if (!range) return;
+      const from = currentPositionRef.current();
       skipStateRef.current.suppressed.add(kind);
       if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
         selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
       } else {
         handleSeek(skipTargetSec(range, durationSec), automatic);
-        if (automatic) setLastSkip({ kind, startSec: range.startSec });
+        setLastSkip({ kind, fromSec: automatic ? range.startSec : from, toSec: range.endSec });
       }
     },
     [skipRanges, outroEndsVideo, nextEpObj, player.autoNext, selectEpisode, handleSeek, durationSec]
   );
-
-  // Briefly wake player controls when entering an opening or ending so the skip button appears
-  useEffect(() => {
-    const prev = prevActiveSegmentRef.current;
-    prevActiveSegmentRef.current = activeSegment;
-    if (activeSegment && activeSegment !== prev && player.isPlaying) {
-      wakeControlsForSegment();
-    }
-  }, [activeSegment, player.isPlaying, wakeControlsForSegment]);
 
   // Auto-skip openings and endings only on natural forward playback entry (solo playback)
   useEffect(() => {
@@ -981,10 +954,7 @@ export function WatchView({
       playbackRate: player.playbackRate,
       nowMs: Date.now(),
     });
-    if (kind) {
-      skipSegment(kind, true);
-      wakeControlsForSegment();
-    }
+    if (kind) skipSegment(kind, true);
   }, [
     player.autoSkipSegments,
     player.isPlaying,
@@ -996,21 +966,13 @@ export function WatchView({
     player.currentTime,
     durationSec,
     skipSegment,
-    wakeControlsForSegment,
   ]);
-
-  // Unskip stays on offer for a few seconds after an automatic skip
-  useEffect(() => {
-    if (!lastSkip) return;
-    const id = window.setTimeout(() => setLastSkip(null), 8000);
-    return () => window.clearTimeout(id);
-  }, [lastSkip]);
 
   const unskip = useCallback(() => {
     if (!lastSkip) return;
-    markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.startSec, Date.now());
+    markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.fromSec, Date.now());
     setLastSkip(null);
-    handleSeek(lastSkip.startSec);
+    handleSeek(lastSkip.fromSec);
   }, [lastSkip, handleSeek]);
 
   const playLock = playLockReason(sync.connected, effectiveUsername, sync.isReady, sync.peers);
@@ -1031,7 +993,13 @@ export function WatchView({
     Boolean(openMenu) ||
     mouseActive ||
     isScrubbing ||
-    (!touch && (!player.isPlaying || controlsHovered || segmentWake));
+    (!touch && (!player.isPlaying || controlsHovered));
+
+  const canUnskip =
+    lastSkip !== null &&
+    !activeSegment &&
+    player.currentTime >= lastSkip.toSec - 2 &&
+    player.currentTime < lastSkip.toSec + UNSKIP_SEC;
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
     if (continueEp && hasEnded) {
@@ -1056,7 +1024,7 @@ export function WatchView({
         onClick: () => skipSegment('outro'),
       };
     }
-    if (lastSkip && !inIntro && !inOutro) {
+    if (canUnskip) {
       return {
         kind: 'unskip',
         label: 'Unskip',
@@ -1075,7 +1043,7 @@ export function WatchView({
     hasEnded,
     isMultiSeason,
     selectEpisode,
-    lastSkip,
+    canUnskip,
     skipSegment,
     unskip,
   ]);

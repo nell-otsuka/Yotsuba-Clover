@@ -47,7 +47,7 @@ interface TouchPlayerLayoutProps {
   actions: ReactNode;
   time: ReactNode;
   seekBar: ReactNode;
-  /** Skip Opening and the like, also shown while the controls are hidden. */
+  /** Skip Opening and the like. It decides itself when it shows. */
   skipButton: ReactNode;
 }
 
@@ -261,29 +261,22 @@ export function TouchPlayerLayout({
       )}
 
       <div
-        className={`absolute right-3 transition-[bottom] duration-200 landscape:right-6 ${
-          visible ? 'bottom-20' : 'bottom-4'
-        }`}
-      >
-        {skipButton}
-      </div>
-
-      <div
-        className={`absolute inset-x-0 bottom-0 px-3 transition-opacity duration-200 landscape:px-6 landscape:pb-2 ${shown}`}
+        className="pointer-events-none absolute inset-x-0 bottom-0 px-3 landscape:px-6 landscape:pb-2"
         onPointerDown={onActivity}
       >
-        <div className="flex items-center justify-between">
-          {time}
+        <div className="flex items-center gap-1">
+          <div className={`mr-auto transition-opacity duration-200 ${shown}`}>{time}</div>
+          {!scrubbing && skipButton}
           <button
             type="button"
             aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             onClick={onToggleFullscreen}
-            className="-mr-2 flex h-11 w-11 items-center justify-center text-white"
+            className={`-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-white transition-opacity duration-200 ${shown}`}
           >
             {isFullscreen ? <Minimize className="h-6 w-6" /> : <Maximize className="h-6 w-6" />}
           </button>
         </div>
-        {seekBar}
+        <div className={`transition-opacity duration-200 ${shown}`}>{seekBar}</div>
       </div>
     </div>
   );

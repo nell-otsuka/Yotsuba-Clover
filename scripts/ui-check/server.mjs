@@ -552,8 +552,10 @@ export const startServer = ({ dist, video, port = 0 }) =>
                   vttUrl: '/s.vtt',
                 },
               ],
-              intro: null,
-              outro: null,
+              // The cookie `segments=1` adds an opening and an ending
+              ...(/segments=1/.test(q.headers.cookie || '')
+                ? { intro: { startSec: 5, endSec: 20 }, outro: { startSec: 60, endSec: 75 } }
+                : { intro: null, outro: null }),
               trickplay: null,
             });
           if (p === '/api/anilist/history')

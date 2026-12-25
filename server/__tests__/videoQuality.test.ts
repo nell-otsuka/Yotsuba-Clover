@@ -11,6 +11,12 @@ describe('videoQualities', () => {
     expect(ids(640, 360, 500_000)).toEqual(['original']);
   });
 
+  it('leaves out what would not save data on a small file', () => {
+    expect(ids(1920, 1080, 1_500_000)).toEqual(['original', '360p']);
+    expect(ids(1920, 1080, 3_000_000)).toEqual(['original', '480p', '360p']);
+    expect(ids(1920, 1080)).toEqual(['original', '720p', '480p', '360p']);
+  });
+
   it('counts a wide movie by its width', () => {
     expect(ids(1920, 800, 6_000_000)).toEqual(['original', '720p', '480p', '360p']);
   });

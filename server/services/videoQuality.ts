@@ -28,8 +28,8 @@ function formatMbps(bitrate: number): string {
   return `${mbps >= 10 ? Math.round(mbps) : Math.round(mbps * 10) / 10} Mbps`;
 }
 
-/** The same size is only worth offering again when it saves a good part of the data. */
-const SAME_SIZE_SAVING = 1.5;
+/** A version is only worth offering when it saves a good part of the data. */
+const SAVING = 1.25;
 
 /** The qualities that make sense for a video: Original, then whatever is really smaller. */
 export function videoQualities(video: JellyfinMediaStreamDto | undefined): VideoQuality[] {
@@ -45,8 +45,8 @@ export function videoQualities(video: JellyfinMediaStreamDto | undefined): Video
     },
     ...STEPS.filter(
       (step) =>
-        height > step.height * 1.05 ||
-        (height > step.height * 0.95 && bitrate > step.bitrate * SAME_SIZE_SAVING)
+        height > step.height * (bitrate ? 0.95 : 1.05) &&
+        (!bitrate || bitrate > step.bitrate * SAVING)
     ).map((step) => ({
       id: step.id,
       label: step.id,

@@ -678,12 +678,12 @@ export function VideoViewport({
         )}
       </video>
 
-      {/* Subtitles: outlined white text placed across the full playback viewport including black bars */}
+      {/* Subtitles: outlined white text, as wide as the picture and at the bottom of the player */}
       {selectedSubtitle && cueLines.length > 0 && !inPip && !controlsCoverSubtitles && (
         <div
           className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
           style={{
-            width: picture.viewportWidth * 0.9,
+            width: picture.width * 0.9,
             fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight, touch),
             bottom: Math.max(
               picture.viewportHeight * 0.04,
@@ -698,7 +698,7 @@ export function VideoViewport({
           {cueLines.map((line, idx) => (
             <span
               key={idx}
-              className="whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
+              className="text-balance whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
               style={{
                 paintOrder: 'stroke fill',
                 WebkitTextStroke: '0.14em rgba(0, 0, 0, 0.92)',
