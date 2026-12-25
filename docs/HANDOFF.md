@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-25 | Latest change on `main`: `v0.5.0-alpha.4`, updates from inside the desktop app, new player page on phones, Storage on the Downloads page | Tests: 1067 | Release: `v0.5.0-alpha.4` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-25 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1098 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Only What This Host Uses:** A service in `.env` without an address is off (only Jellyfin has a default). `listServices` in `server/config.ts` is the one place that decides it, and the server sends the list when signing in. The app reads it with `useFeatures()` (`src/utils/features.ts`), so pages, buttons, settings and background jobs of a missing service are gone. `SYNCPLAY_SERVER` and `ANILIST_CLIENT_ID` work the same way. Never show or call a service without asking there first.
