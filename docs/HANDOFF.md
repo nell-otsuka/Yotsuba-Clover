@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-24 | Latest change on `main`: `v0.5.0-alpha.3`, whole-series facts, next episode, AniList seasons, new seasons, full Schedule, private data check | Tests: 1067 | Release: `v0.5.0-alpha.3` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`
+> Updated: 2026-12-25 | Latest change on `main`: `v0.5.0-alpha.3`, whole-series facts, next episode, AniList seasons, new seasons, full Schedule, private data check | Tests: 1067 | Release: `v0.5.0-alpha.3` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Subtitles Are Checked Against the Sound:** `server/services/subtitles/` compares each subtitle file with the speech in the video (`speech.ts`, `subtitleFit.ts`). `SubtitleGuard` runs a minute after the start, then every 15 minutes and after each download. A file with the wrong speed or a shift is retimed, one that belongs to another film or cut is replaced through Bazarr, and a doubtful one is left alone. Files that Bazarr did not download are never deleted, only left out of the player. Results are in `server/data/subtitle-fits.json`. A manual download that does not fit is refused. Files that only translate foreign lines are named `Foreign Lines Only` and are added to the full subtitle of the same language.
@@ -257,16 +257,14 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- All GitHub issues are currently closed (0 open issues).
-- Not tried yet: MPV with a custom skin such as uosc, and the MPV screen on Linux.
+- #477: the Linux AppImage can freeze after a jump. Building it on Ubuntu 24.04 should fix it, but drops Ubuntu 22.04 and Debian 12. The owner decides.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items
 - The Madoka Magica entry on the owner's AniList was downgraded by the old sync before #148 and has to be set back to Completed by hand on AniList.
-- Screenshot saving to a folder in the desktop app was not run by hand yet.
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - The System page is slightly wider than a phone screen.
-- Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines, without media files.
-- Install desktop `v0.4.0` on a real Windows and a real Linux computer. The Linux app was checked on Ubuntu 24.04 and Fedora in containers without a graphics card: playback, sound, seeking, fullscreen, MPV and changing servers. The Windows installer has not been run yet.
+- Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines.
+- **`v0.5.0-alpha.3` was tried from its published files:** Docker image, server download, Windows installer (GitHub's `windows-latest`), `.deb` on Ubuntu 24.04, AppImage on Fedora, and the flake on a NixOS virtual machine, where MPV also ran with the uosc skin. Signing in, playback, jumps, screenshots, MPV both ways, saved positions and reopening work. Not covered: real graphics cards and sound devices. For the page of the Windows app on GitHub's machines, set the policy `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, because the environment variable is ignored there. On Linux, `WebKitWebDriver` with `TAURI_WEBVIEW_AUTOMATION=true` drives the page.
 - The MPV screen was checked in the real Windows desktop app against a mock Jellyfin and a scripted second member. Plain Open in MPV from an older desktop app is covered by argument tests only.

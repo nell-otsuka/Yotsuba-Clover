@@ -124,6 +124,9 @@ Every session works the same way, in this order. Values in `<...>` depend on the
 ### End-to-End & Throwaway Stack Verification
 Unit tests (Vitest) cover pure logic, parsers, state machines, and mocked API routes, while CI's NixOS VMs (`nix/test.nix`, `nix/desktop-test.nix`) cover service boot, key discovery, and sign-in. Neither proves real browser interaction or media-stack timing.
 - **Test real behavior, not just mocks:** Any change touching interactive CSS/focus/hover/modal/fullscreen behavior, playback, subtitles, downloads, or real Jellyfin/*arr integration must be verified end-to-end against real running services and a real browser before shipping, not assumed working from Vitest mocks or static HTML assertions.
+- **ALWAYS test everything yourself, for real, before you call it done.** "Not tested" is not an acceptable ending for anything a throwaway can cover. Only leave out what truly needs a person or a real device (a real phone, two people in a room, the owner's own accounts), and name it.
+- **ALWAYS test in throwaways, never on the owner's computer or library:** Containers for Linux, a virtual machine for NixOS, and a GitHub Actions `windows-latest` machine on a temporary branch for Windows. Never install a release on the owner's computer to try it.
+- **Read the open test items in `docs/HANDOFF.md` first.** Test them too when the work touches them, and remove them once they pass.
 - **Use a throwaway Linux container/VM stack when testing stateful media flows:** Spin up an isolated Linux container stack (fresh Jellyfin and the relevant *arr/Bazarr/Seerr/qBittorrent containers on a dedicated throwaway network and data dir) so tests never mutate or pollute the user's live library.
 - **Silent placeholder media only:** When generating placeholder videos with `ffmpeg` for throwaway playback/subtitle/import tests, always use silent audio (`anullsrc`, never audible tones like `sine=`) and keep browser test playback muted (`video.muted = true`), closing or muting test tabs immediately after checks.
 - **Cleanup:** Tear down throwaway containers, networks, and temporary media/data directories after verification so no leftover containers or disk usage remain.
@@ -159,4 +162,7 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and pu
   1. All CI checks on `main` are green.
   2. All synchronized version files match the tag (`v<version>`).
   3. Tag and push (`git tag vX.Y.Z-alpha.N && git push origin vX.Y.Z-alpha.N`). Pre-release tags (`-alpha.*`, `-beta.*`, `-rc.*`) automatically publish as GitHub Pre-releases and tag GHCR with `:alpha`/`:beta` (updating `:latest` during `v0.*`, and leaving stable `:latest` untouched once `v1.0.0` ships).
-
+- **After publishing, install and use every published file in a throwaway.** A release is not done before all of these pass:
+  1. The Docker image and the server download start, connect to a fresh Jellyfin, sign in and list the library.
+  2. The desktop app from the Windows installer, the `.deb` (Ubuntu), the AppImage (Fedora) and the flake (NixOS) opens, connects, signs in, plays, jumps, saves a screenshot that is not empty, and remembers the server.
+  3. MPV in each of them: opens at the right time with sound and subtitles, pause and jump work both ways, the position is saved, and closing the app closes MPV.
