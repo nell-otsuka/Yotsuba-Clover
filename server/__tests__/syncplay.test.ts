@@ -115,7 +115,14 @@ describe('Syncplay bridge hardening', () => {
       new Promise<Record<string, unknown>>((resolve) => {
         ws.once('message', (data) => resolve(JSON.parse(data.toString('utf8'))));
       });
-    return { ws, nextMessage };
+    const openPage = async () => {
+      const page = new WebSocket(ws.url, {
+        headers: { cookie: `${SESSION_COOKIE}=${created.sessionId}` },
+      });
+      await new Promise((resolve) => page.once('open', resolve));
+      return page;
+    };
+    return { ws, nextMessage, openPage };
   }
 
   async function startFakeTcp(onConnect: (socket: net.Socket) => void) {
@@ -125,6 +132,40 @@ describe('Syncplay bridge hardening', () => {
     await new Promise((resolve) => tcp.once('listening', resolve));
     return (tcp.address() as AddressInfo).port;
   }
+
+  it('drops the old connection of a page that comes back, and of no other page', async () => {
+    const left: number[] = [];
+    let count = 0;
+    let onJoin = () => undefined as void;
+    const tcpPort = await startFakeTcp((sock) => {
+      const id = ++count;
+      sock.on('close', () => left.push(id));
+      sock.on('error', () => undefined);
+      sock.once('data', () => onJoin());
+    });
+    const { ws, openPage } = await startBridge(`127.0.0.1:${tcpPort}`);
+    const join = async (page: WebSocket, tabId: string) => {
+      const joined = new Promise<void>((resolve) => (onJoin = resolve));
+      page.send(
+        JSON.stringify({ type: 'join', server: `127.0.0.1:${tcpPort}`, room: 'Test', tabId })
+      );
+      await joined;
+    };
+    await join(ws, 'a');
+    const other = await openPage();
+    await join(other, 'b');
+    expect(left).toEqual([]);
+
+    const closed = new Promise((resolve) => ws.once('close', resolve));
+    const back = await openPage();
+    await join(back, 'a');
+    await closed;
+    expect(left).toEqual([1]);
+    expect(other.readyState).toBe(WebSocket.OPEN);
+    expect(back.readyState).toBe(WebSocket.OPEN);
+    other.close();
+    back.close();
+  });
 
   it('rejects malformed, null, and array server frames without crashing', async () => {
     for (const payload of ['null\r\n', '[]\r\n', 'not-json\r\n']) {

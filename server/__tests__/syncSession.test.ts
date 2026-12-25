@@ -5,7 +5,7 @@ import { SyncSession } from '../services/syncplay/syncSession.js';
 type Message = Record<string, unknown>;
 
 /** A session for "me" at 100s, paused, with a hand-moved clock and recorded messages. */
-function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity } = {}) {
+function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity; isReturn?: boolean } = {}) {
   let time = 1000;
   const toServer: Message[] = [];
   const toBrowser: Message[] = [];
@@ -19,6 +19,7 @@ function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity } 
       isReady: true,
       position: 100,
       paused: true,
+      isReturn: options.isReturn,
     },
     {
       toServer: (m) => toServer.push(m),
@@ -48,8 +49,8 @@ function setup(options: { board?: PartyBoard; identity?: () => MemberIdentity } 
 }
 
 /** Joined a room where "other" is already watching. */
-function joinedWithOther() {
-  const s = setup();
+function joinedWithOther(options: { isReturn?: boolean } = {}) {
+  const s = setup(options);
   s.session.handleServerMessage({ Hello: { username: 'me', room: { name: 'Room' } } });
   s.session.handleServerMessage({
     List: { Room: { me: { isReady: true }, other: { isReady: true } } },
@@ -77,6 +78,24 @@ describe('SyncSession', () => {
         },
       },
     });
+  });
+
+  it('goes on where you were when everyone lost the room and a new one starts at 0:00', () => {
+    const fresh = { position: 0, paused: true, doSeek: false, setBy: null };
+    const back = joinedWithOther({ isReturn: true });
+    back.state(fresh);
+    expect(back.lastState().playstate).toMatchObject({ position: 100, paused: true, doSeek: true });
+    expect(back.commands()).toEqual([]);
+
+    // Someone who joins for the first time still goes where the room is
+    const first = joinedWithOther();
+    first.state(fresh);
+    expect(first.commands()).toMatchObject([{ seek: 0, paused: true }]);
+
+    // So does someone who comes back to a room that others kept going
+    const kept = joinedWithOther({ isReturn: true });
+    kept.state({ position: 0, paused: true, doSeek: false, setBy: 'other' });
+    expect(kept.commands()).toMatchObject([{ seek: 0, paused: true }]);
   });
 
   it('writes your own play, pause and jump in your chat too', () => {

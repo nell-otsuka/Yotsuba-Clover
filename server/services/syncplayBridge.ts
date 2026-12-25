@@ -26,6 +26,9 @@ interface BrowserCommand {
   room?: string;
   password?: string;
   username?: string;
+  /** The page that joins, to replace the connection it had before. */
+  tabId?: string;
+  isReturn?: boolean;
   fileName?: string;
   message?: string;
   itemId?: string;
@@ -252,9 +255,9 @@ function parseCookieHeader(header?: string): Record<string, string> {
   return out;
 }
 
-const TEXT_FIELDS = ['server', 'room', 'password', 'username', 'message', 'fileName', 'itemId', 'label'] as const;
+const TEXT_FIELDS = ['server', 'room', 'password', 'username', 'message', 'fileName', 'itemId', 'label', 'tabId'] as const;
 const NUMBER_FIELDS = ['position', 'durationSec', 'seq', 't', 'season', 'episode'] as const;
-const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked', 'chosen'] as const;
+const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked', 'chosen', 'isReturn'] as const;
 
 /** Returns null for anything that is not a well-formed command. */
 export function parseBrowserCommand(raw: string): BrowserCommand | null {
@@ -283,6 +286,7 @@ class SyncplayConnection {
   private tlsUpgraded = false;
   private currentHost = '';
   private isAlive = true;
+  private pageKey = '';
   private readonly pingTimer: NodeJS.Timeout;
   private readonly wsLivenessTimer: NodeJS.Timeout;
 
@@ -290,6 +294,8 @@ class SyncplayConnection {
     private readonly ws: WebSocket,
     private readonly userId: string,
     private readonly board: PartyBoard,
+    /** The connection of each open page. */
+    private readonly pages: Map<string, SyncplayConnection>,
     private readonly getChatColor?: (userId: string) => string | undefined,
     private readonly getAvatarUrl?: (userId: string) => string | undefined,
     private readonly configuredServer?: string
@@ -441,8 +447,19 @@ class SyncplayConnection {
     this.attachSocketListeners(tlsSock);
   }
 
+  /** A page that lost its connection comes back before the old one is noticed to be dead. */
+  private replaceOldConnection(tabId: string) {
+    this.pageKey = `${this.userId}:${tabId}`;
+    const old = this.pages.get(this.pageKey);
+    this.pages.set(this.pageKey, this);
+    if (!old || old === this) return;
+    old.close();
+    old.ws.terminate();
+  }
+
   private join(cmd: BrowserCommand) {
     this.disconnect();
+    if (cmd.tabId) this.replaceOldConnection(cmd.tabId);
     const parsed = parseSyncplayAddress(cmd.server || '');
     if (!parsed) {
       this.sendWs({ type: 'error', message: 'Invalid Syncplay server address.' });
@@ -467,6 +484,7 @@ class SyncplayConnection {
         isReady: cmd.isReady ?? true,
         position: cmd.position ?? 0,
         paused: cmd.paused ?? true,
+        isReturn: cmd.isReturn,
       },
       {
         toServer: (m) => this.sendSyncplay(m),
@@ -587,6 +605,7 @@ class SyncplayConnection {
   close() {
     clearInterval(this.pingTimer);
     clearInterval(this.wsLivenessTimer);
+    if (this.pages.get(this.pageKey) === this) this.pages.delete(this.pageKey);
     this.disconnect();
   }
 }
@@ -602,6 +621,7 @@ export function attachSyncplayBridge(
   profiles?: UserProfileStore,
   options?: SyncplayBridgeOptions
 ) {
+  const pages = new Map<string, SyncplayConnection>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
   const getChatColor = (userId: string) => profiles?.getPrefs(userId).chatColor;
   const getAvatarUrl = (userId: string) => profiles?.getAvatarUrl(userId);
@@ -629,6 +649,7 @@ export function attachSyncplayBridge(
         ws,
         session.userId,
         board,
+        pages,
         getChatColor,
         getAvatarUrl,
         configuredServer
