@@ -176,16 +176,20 @@ export function isBlockedSyncplayIp(ip: string): boolean {
   return false;
 }
 
-export function matchesConfiguredSyncplayHost(host: string, configuredServer?: string): boolean {
+function isConfiguredSyncplayServer(host: string, port: number, configuredServer?: string): boolean {
   if (!configuredServer) return false;
   const parsed = parseSyncplayAddress(configuredServer);
   if (!parsed) return false;
-  return normalizeHost(host) === normalizeHost(parsed.host);
+  return port === parsed.port && normalizeHost(host) === normalizeHost(parsed.host);
 }
 
 /** Guards against connecting to loopback, link-local, or cloud metadata hosts unless explicitly configured. */
-export function isAllowedSyncplayHost(host: string, configuredServer?: string): boolean {
-  if (matchesConfiguredSyncplayHost(host, configuredServer)) return true;
+export function isAllowedSyncplayHost(
+  host: string,
+  configuredServer?: string,
+  port = DEFAULT_SYNCPLAY_PORT
+): boolean {
+  if (isConfiguredSyncplayServer(host, port, configuredServer)) return true;
   const normalized = normalizeHost(host);
   if (!normalized) return false;
   if (
@@ -202,9 +206,9 @@ export function isAllowedSyncplayHost(host: string, configuredServer?: string): 
   return true;
 }
 
-function createSafeLookup(configuredServer?: string): net.LookupFunction {
+function createSafeLookup(isConfigured: boolean): net.LookupFunction {
   return (hostname, options, callback) => {
-    if (matchesConfiguredSyncplayHost(hostname, configuredServer)) {
+    if (isConfigured) {
       dns.lookup(hostname, options, callback);
       return;
     }
@@ -445,7 +449,7 @@ class SyncplayConnection {
       return;
     }
     const { host, port } = parsed;
-    if (!isAllowedSyncplayHost(host, this.configuredServer)) {
+    if (!isAllowedSyncplayHost(host, this.configuredServer, port)) {
       this.sendWs({ type: 'error', message: 'This Syncplay server address is not allowed.' });
       return;
     }
@@ -490,7 +494,7 @@ class SyncplayConnection {
       }
     }, CONNECT_TIMEOUT_MS);
     const sock = net.createConnection(
-      { host, port, lookup: createSafeLookup(this.configuredServer) },
+      { host, port, lookup: createSafeLookup(isConfiguredSyncplayServer(host, port, this.configuredServer)) },
       () => {
         this.sendSyncplay({ TLS: { startTLS: 'send' } });
       }
