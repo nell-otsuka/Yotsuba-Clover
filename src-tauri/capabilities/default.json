@@ -26,6 +26,9 @@
     "allow-screenshot-settings",
     "allow-set-screenshot-saving",
     "allow-choose-screenshot-folder",
-    "allow-save-screenshot"
+    "allow-save-screenshot",
+    "allow-app-version",
+    "allow-check-for-update",
+    "allow-install-update"
   ]
 }

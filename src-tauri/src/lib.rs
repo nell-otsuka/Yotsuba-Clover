@@ -2,6 +2,7 @@ mod external_players;
 mod mpv_screen;
 mod screenshots;
 mod server_launcher;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -185,6 +186,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(nav_guard)
         .manage(ServerOrigin::default())
         .manage(mpv_screen::MpvScreen::default())
@@ -232,7 +234,10 @@ pub fn run() {
             screenshots::screenshot_settings,
             screenshots::set_screenshot_saving,
             screenshots::choose_screenshot_folder,
-            screenshots::save_screenshot
+            screenshots::save_screenshot,
+            updates::app_version,
+            updates::check_for_update,
+            updates::install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building Yotsuba Clover desktop")

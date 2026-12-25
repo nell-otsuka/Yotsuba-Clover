@@ -9,6 +9,7 @@ import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
 import { SubtitlesModal, SubtitlesModalRequest } from './components/modals/SubtitlesModal';
+import { UpdateDialog } from './components/modals/UpdateDialog';
 import { MediaImage } from './components/ui/MediaImage';
 import { ToastStack } from './components/ui/ToastStack';
 import { ViewBoundary } from './components/ui/ViewBoundary';
@@ -17,6 +18,7 @@ import { DetailView } from './features/detail/DetailView';
 import { CategoryHome } from './features/home/CategoryHome';
 import { ScheduleView } from './features/schedule/ScheduleView';
 import { useAccounts } from './hooks/useAccounts';
+import { useDesktopUpdate } from './hooks/useDesktopUpdate';
 import { useDownloads } from './hooks/useDownloads';
 import { hasEscapeHandlers } from './hooks/useEscapeKey';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
@@ -82,6 +84,7 @@ function detailHydrationKey(routeItemId: string, item: MediaItem): string {
 
 export default function App() {
   const { toasts, notify, dismiss } = useToasts();
+  const desktopUpdate = useDesktopUpdate(notify);
   const {
     accounts,
     currentUser,
@@ -889,6 +892,7 @@ export default function App() {
               />
             ) : route.kind === 'settings' ? (
               <SettingsView
+                desktopUpdate={desktopUpdate}
                 externalPlayers={external.players}
                 generalSettings={general.settings}
                 generalSaving={general.saving}
@@ -956,6 +960,8 @@ export default function App() {
       />
 
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
+
+      <UpdateDialog update={desktopUpdate} watching={route.kind === 'watch'} />
 
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </div>

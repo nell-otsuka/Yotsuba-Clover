@@ -100,7 +100,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
    - `npm run test` (Vitest)
    - `npm run build` (`tsc -b && vite build && tsc -p tsconfig.server.json`)
 4. Open a concise PR with `gh pr create`, wait for GitHub Actions CI (`Lint, Typecheck, Test & Build`) to pass, squash-merge (`gh pr merge <n> --squash --delete-branch`), and pull `main`.
-5. **Delete stale branches:** A branch is stale as soon as it is merged into `main`. Always delete merged branches both on `origin` (`--delete-branch` on merge, or `git push origin --delete <branch>`) and locally (`git branch -D <branch>` after pulling `main`), and run `git fetch --prune origin` so no merged branches linger.
+5. **Delete stale branches:** A branch is stale as soon as it is merged into `main`. Always delete merged branches both on `origin` (`--delete-branch` on merge, or `git push origin --delete <branch>`) and locally (`git branch -D <branch>` after pulling `main`), and run `git fetch --prune origin` so no merged branches linger. Keep `updates`: installed desktop apps look there for new versions.
 6. Keep `docs/HANDOFF.md` updated at the end of a work session.
 
 ### Working Setup (Follow Exactly)
@@ -165,4 +165,5 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and pu
 - **After publishing, install and use every published file in a throwaway.** A release is not done before all of these pass:
   1. The Docker image and the server download start, connect to a fresh Jellyfin, sign in and list the library.
   2. The desktop app from the Windows installer, the `.deb` (Ubuntu), the AppImage (Fedora) and the flake (NixOS) opens, connects, signs in, plays, jumps, saves a screenshot that is not empty, and remembers the server.
-  3. MPV in each of them: opens at the right time with sound and subtitles, pause and jump work both ways, the position is saved, and closing the app closes MPV.
+  3. The previous Windows installer, `.deb` and AppImage update themselves to the new version, open again and still know the server.
+  4. MPV in each of them: opens at the right time with sound and subtitles, pause and jump work both ways, the position is saved, and closing the app closes MPV.

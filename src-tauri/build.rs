@@ -15,6 +15,9 @@ fn main() {
             "set_screenshot_saving",
             "choose_screenshot_folder",
             "save_screenshot",
+            "app_version",
+            "check_for_update",
+            "install_update",
         ]),
     ))
     .expect("failed to run tauri-build");

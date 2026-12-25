@@ -75,8 +75,15 @@ jobs:
     needs: draft
     strategy:
       matrix:
-        # The oldest supported Ubuntu, so the AppImage also runs on older systems
-        platform: [windows-latest, ubuntu-22.04]
+        include:
+          - platform: windows-latest
+            bundle: nsis
+          # The AppImage brings its own media libraries, and video freezes with those of Ubuntu 22.04
+          - platform: ubuntu-24.04
+            bundle: appimage
+          # The .deb uses the libraries of the system, so an older Ubuntu keeps it working on more systems
+          - platform: ubuntu-22.04
+            bundle: deb
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout repository
@@ -110,8 +117,12 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           releaseId: ${{ needs.draft.outputs.release-id }}
+          args: --bundles ${{ matrix.bundle }} --config src-tauri/tauri.release.conf.json
+          uploadUpdaterJson: false
 
   server:
     needs: draft
@@ -191,6 +202,9 @@ jobs:
     needs: [desktop, server, docker]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Add checksums and publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -205,6 +219,14 @@ jobs:
             "Yotsuba.Clover_${version}_amd64.AppImage" "Yotsuba.Clover_${version}_amd64.deb"; do
             test -f "files/$file" || { echo "Missing $file"; exit 1; }
           done
+          mkdir update
+          sh scripts/update-manifest.sh "$version" files \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" > update/latest.json
+          # The signatures are in latest.json, nobody needs them as downloads
+          for sig in files/*.sig; do
+            gh release delete-asset "$TAG" "$(basename "$sig")" --yes --repo "$GITHUB_REPOSITORY"
+            rm "$sig"
+          done
           (cd files && sha256sum * > ../SHA256SUMS)
           cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
@@ -212,3 +234,15 @@ jobs:
             *-*) gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease ;;
             *)   gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest ;;
           esac
+
+      # Installed desktop apps read latest.json from the updates branch, which holds nothing else
+      - name: Tell the desktop apps
+        working-directory: update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b updates
+          git add latest.json
+          git -c user.name='github-actions[bot]' -c user.email='github-actions[bot]@users.noreply.github.com' \
+            commit -qm "${{ github.ref_name }}"
+          git -c credential.helper='!gh auth git-credential' push -f "https://github.com/$GITHUB_REPOSITORY.git" updates

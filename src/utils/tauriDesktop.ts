@@ -133,3 +133,27 @@ export const mpvScreen = {
   showText: (text: string) => invokeDesktop<void>('mpv_show_text', { text }),
   close: () => invokeDesktop<void>('mpv_close'),
 };
+
+export interface AppVersion {
+  version: string;
+  /** False when the system installs new versions, as on NixOS. */
+  canUpdate: boolean;
+}
+
+/** Null in the browser and in desktop apps older than the updater. */
+export async function getAppVersion(): Promise<AppVersion | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invokeDesktop<AppVersion>('app_version');
+  } catch {
+    return null;
+  }
+}
+
+export const checkForUpdate = () => invokeDesktop<string | null>('check_for_update');
+
+/** Only comes back when something went wrong: a new version reopens the app by itself. */
+export async function installUpdate(onProgress: (percent: number) => void): Promise<void> {
+  const { Channel } = await import('@tauri-apps/api/core');
+  await invokeDesktop<void>('install_update', { onProgress: new Channel<number>(onProgress) });
+}

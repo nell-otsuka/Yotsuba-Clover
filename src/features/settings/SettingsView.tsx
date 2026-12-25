@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
 import { GeneralSettings } from '../../api/settingsApi';
+import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
 import { AniListSection } from './AniListSection';
+import { DesktopAppSection } from './DesktopAppSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
@@ -22,6 +24,7 @@ interface SettingsViewProps {
   accounts: UserAccount[];
   section: SettingsSectionId;
   onSelectSection: (section: SettingsSectionId) => void;
+  desktopUpdate: DesktopUpdate;
   externalPlayers: ExternalPlayers | null;
   generalSettings: GeneralSettings;
   generalSaving: boolean;
@@ -57,6 +60,7 @@ export function SettingsView({
   accounts,
   section,
   onSelectSection,
+  desktopUpdate,
   externalPlayers,
   generalSettings,
   generalSaving,
@@ -165,6 +169,7 @@ export function SettingsView({
         {activeSection === 'playback' && isTauriRuntime() && (
           <ScreenshotSection onNotify={onNotify} />
         )}
+        {activeSection === 'playback' && <DesktopAppSection update={desktopUpdate} />}
         {activeSection === 'syncplay' && (
           <SyncplaySection
             currentUser={currentUser}
