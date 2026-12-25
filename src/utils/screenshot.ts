@@ -74,7 +74,14 @@ export async function captureVideoFrame(video: HTMLVideoElement): Promise<Blob> 
   canvas.height = height;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Screenshots Are Not Supported Here');
+  // WebKit on Linux sometimes copies nothing. A real frame is never see-through.
+  const giveUpAt = Date.now() + FRAME_WAIT_MS;
   context.drawImage(video, 0, 0, width, height);
+  while (context.getImageData(0, 0, 1, 1).data[3] === 0) {
+    if (Date.now() > giveUpAt) throw new Error('Could Not Take the Screenshot');
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+    context.drawImage(video, 0, 0, width, height);
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('Could Not Take the Screenshot'))),
