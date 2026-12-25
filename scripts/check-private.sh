@@ -22,10 +22,11 @@ text=$(tr -d '\r')
 found=$(printf '%s\n' "$text" | sed -E "s#$known#made-up#gI" | grep -aniE -e "$private")
 
 if [ -f "$root/.private-words" ]; then
-  words=$(tr -d '\r' < "$root/.private-words" | grep -v '^[[:space:]]*$')
+  # Both sides in lowercase, because grep -iF crashes in Git for Windows and then finds nothing
+  words=$(tr -d '\r' < "$root/.private-words" | grep -v '^[[:space:]]*$' | tr '[:upper:]' '[:lower:]')
   if [ -n "$words" ]; then
     found="$found
-$(printf '%s\n' "$text" | grep -aniF -e "$words")"
+$(printf '%s\n' "$text" | tr '[:upper:]' '[:lower:]' | grep -anF -e "$words")"
   fi
 fi
 
