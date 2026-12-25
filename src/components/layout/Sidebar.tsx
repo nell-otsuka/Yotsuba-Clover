@@ -14,6 +14,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
+import { useSwipeToOpen } from '../../hooks/useSwipeToOpen';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -26,6 +27,7 @@ interface SidebarProps {
   allHealthy: boolean | null;
   currentUser: UserAccount;
   mobileOpen?: boolean;
+  onOpenMobile?: () => void;
   onCloseMobile?: () => void;
 }
 
@@ -55,6 +57,7 @@ export function Sidebar({
   allHealthy,
   currentUser,
   mobileOpen = false,
+  onOpenMobile,
   onCloseMobile,
 }: SidebarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
@@ -62,11 +65,18 @@ export function Sidebar({
   const settingsActive = activeTab === 'settings';
 
   const drawerRef = useRef<HTMLElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useEscapeKey(mobileOpen, () => onCloseMobile?.());
   useSwipeToClose(
     drawerRef,
     mobileOpen,
     () => ['left'],
+    () => onCloseMobile?.()
+  );
+  useSwipeToOpen(
+    drawerRef,
+    backdropRef,
+    () => onOpenMobile?.(),
     () => onCloseMobile?.()
   );
   useScrollLock(mobileOpen);
@@ -223,6 +233,7 @@ export function Sidebar({
           aria-label="Navigation menu"
         >
           <div
+            ref={backdropRef}
             className={`absolute inset-0 bg-black/70 ${drawer.closing ? 'backdrop-exit' : 'backdrop-enter'}`}
             onClick={onCloseMobile}
           />

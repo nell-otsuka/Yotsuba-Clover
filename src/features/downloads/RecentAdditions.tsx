@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CARD_BUTTON_CLASS, PlayIcon } from '../../components/ui/CardCover';
-import { MediaImage } from '../../components/ui/MediaImage';
+import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
+import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
 import { formatSeason } from '../../utils/format';
@@ -22,47 +22,51 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
   }, []);
 
   return (
-    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <ScrollRow
+      label="Recently added"
+      className="gap-4"
+      arrowOffsetClass="top-[114px] sm:top-[126px]"
+    >
       {additions.map(({ item, title, season, episodes, addedAt }) => (
-        <li
+        <div
           key={`${title}-${season}-${addedAt}`}
-          className="group glass-panel flex items-center gap-3 rounded-2xl p-3 last:odd:col-span-full"
+          className="group relative w-[164px] shrink-0 sm:w-[168px]"
         >
           <button
+            type="button"
             onClick={() => item && onOpenItem(item)}
             disabled={!item}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
-          >
-            <MediaImage
-              src={item?.poster}
-              className="h-16 w-11 shrink-0 rounded-lg border border-white/10"
-            />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-white">{title}</span>
-              <span className="mt-0.5 block truncate text-xs text-zinc-400">
-                {season === null ? 'Movie' : `${formatSeason(season)} · ${formatEpisodes(episodes)}`}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-zinc-500">
-                {formatAgo(addedAt, now)}
-              </span>
-            </span>
-          </button>
-          {item ? (
-            <span className="card-actions shrink-0 transition-opacity duration-200">
-              <button
-                onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
-                title="Watch Now"
-                aria-label={`Watch ${title}`}
-                className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-              >
-                <PlayIcon />
-              </button>
-            </span>
-          ) : (
-            <span className="shrink-0 text-[11px] text-zinc-400">Almost ready</span>
-          )}
-        </li>
+            aria-label={`Open ${title}`}
+            className="absolute inset-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          />
+          <CardCover
+            src={item?.poster}
+            className="aspect-[2/3]"
+            actions={
+              item && (
+                <button
+                  type="button"
+                  onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
+                  title="Watch Now"
+                  aria-label={`Watch ${title}`}
+                  className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
+                >
+                  <PlayIcon />
+                </button>
+              )
+            }
+          />
+          <div className="pointer-events-none relative mt-2.5 flex flex-col gap-0.5 px-0.5">
+            <h3 className="truncate text-[13px] font-medium text-zinc-100">{title}</h3>
+            <p className="truncate text-[11px] text-zinc-400">
+              {season === null ? 'Movie' : `${formatSeason(season)} · ${formatEpisodes(episodes)}`}
+            </p>
+            <p className="text-[11px] text-zinc-500">
+              {item ? formatAgo(addedAt, now) : 'Almost ready'}
+            </p>
+          </div>
+        </div>
       ))}
-    </ul>
+    </ScrollRow>
   );
 }

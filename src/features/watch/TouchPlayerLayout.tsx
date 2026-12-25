@@ -1,5 +1,6 @@
 import { MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronsLeft,
   ChevronsRight,
   Lock,
@@ -30,6 +31,8 @@ interface TouchPlayerLayoutProps {
   scrubbing: boolean;
   isFullscreen: boolean;
   playLock: string | null;
+  /** Back to the title page. Fullscreen has its own way out. */
+  onBack: () => void;
   onTogglePlay: () => void;
   onSkipDelta: (delta: number) => void;
   onPreviousEpisode?: () => void;
@@ -62,6 +65,7 @@ export function TouchPlayerLayout({
   scrubbing,
   isFullscreen,
   playLock,
+  onBack,
   onTogglePlay,
   onSkipDelta,
   onPreviousEpisode,
@@ -135,7 +139,11 @@ export function TouchPlayerLayout({
   const hasEpisodes = Boolean(onPreviousEpisode || onNextEpisode);
 
   return (
-    <div className="absolute inset-0 z-20" onClick={(e) => e.stopPropagation()}>
+    <div
+      data-own-swipes="all"
+      className="absolute inset-0 z-20"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div
         data-testid="player-touch-surface"
         className={`absolute inset-0 touch-manipulation transition-colors duration-200 [-webkit-touch-callout:none] ${
@@ -167,14 +175,23 @@ export function TouchPlayerLayout({
         className={`absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-1.5 pt-1 transition-opacity duration-200 landscape:px-4 landscape:pt-2 ${shown} !pointer-events-none`}
         onPointerDown={onActivity}
       >
-        <div className="min-w-0 pl-2 pt-2">
-          {isFullscreen && (
-            <>
-              <p className="truncate font-display text-base font-semibold text-white">{title}</p>
-              {subtitle && <p className="truncate text-xs text-zinc-300">{subtitle}</p>}
-            </>
-          )}
-        </div>
+        {isFullscreen ? (
+          <div className="min-w-0 pl-2 pt-2">
+            <p className="truncate font-display text-base font-semibold text-white">{title}</p>
+            {subtitle && <p className="truncate text-xs text-zinc-300">{subtitle}</p>}
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-label="Back to Details"
+            onClick={onBack}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center text-white ${
+              visible ? 'pointer-events-auto' : ''
+            }`}
+          >
+            <ArrowLeft className="h-6 w-6" />
+          </button>
+        )}
         <div className={`flex shrink-0 items-center ${visible ? 'pointer-events-auto' : ''}`}>
           {actions}
         </div>

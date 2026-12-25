@@ -4,14 +4,14 @@ import { swipeCompletes } from '../utils/swipe';
 export type SwipeDirection = 'down' | 'up' | 'left' | 'right';
 
 /** Finger movement before a touch counts as a swipe or a scroll. */
-const SLOP_PX = 4;
-const SETTLE_MS = 180;
+export const SLOP_PX = 4;
+export const SETTLE_MS = 180;
 const SIGN = { down: 1, right: 1, up: -1, left: -1 } as const;
 
 const isVertical = (dir: SwipeDirection) => dir === 'down' || dir === 'up';
 
 /** Whether something between the finger and the panel still scrolls along with the finger. */
-function scrollsAlong(from: EventTarget | null, panel: HTMLElement, dir: SwipeDirection): boolean {
+export function scrollsAlong(from: EventTarget | null, panel: HTMLElement, dir: SwipeDirection): boolean {
   for (let el = from as HTMLElement | null; el; el = el.parentElement) {
     if (el.matches('[role="slider"], input[type="range"]')) return true;
     const style = getComputedStyle(el);
