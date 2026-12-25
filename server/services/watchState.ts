@@ -5,6 +5,8 @@ const TICKS_PER_MINUTE = 600_000_000;
 
 /** Where a movie or series resumes. Includes lastPlayedAt even after completion. */
 export interface WatchState {
+  /** Whether a movie was watched. A series has this on its episodes. */
+  watched?: boolean;
   resumeMinutes?: number;
   /** Length of what is resumed: the movie or that one episode. */
   resumeRuntimeMin?: number;
@@ -19,13 +21,13 @@ function positionTicks(item: JellyfinItemDto): number {
 }
 
 /**
- * A movie or episode is in progress whenever Jellyfin holds a resumable position for it, even if
- * it was watched before: that is a rewatch. When thresholds are provided, positions outside
- * Jellyfin's min/max resume thresholds or below the minimum duration are not considered in progress.
+ * A movie or episode is in progress when Jellyfin holds a resumable position for it and it was not
+ * watched yet. When thresholds are provided, positions outside Jellyfin's min/max resume thresholds
+ * or below the minimum duration are not considered in progress.
  */
 export function isInProgress(item: JellyfinItemDto, thresholds?: WatchThresholds): boolean {
   const pos = positionTicks(item);
-  if (pos <= 0) return false;
+  if (pos <= 0 || item.UserData?.Played) return false;
   if (!thresholds) return true;
   const runtime = item.RunTimeTicks || 0;
   if (runtime <= 0) return true;
@@ -65,7 +67,7 @@ function latestPlayedDate(items: JellyfinItemDto[], fallback?: string): string |
   return bestDate;
 }
 
-/** The in-progress item played most recently, or undefined. Unwatched ones go before rewatches. */
+/** The in-progress item played most recently, or undefined. */
 export function latestInProgress(
   items: JellyfinItemDto[],
   thresholds?: WatchThresholds
@@ -73,16 +75,7 @@ export function latestInProgress(
   let latest: JellyfinItemDto | undefined;
   for (const item of items) {
     if (!isInProgress(item, thresholds)) continue;
-    const rewatch = Boolean(item.UserData?.Played);
-    const latestIsRewatch = Boolean(latest?.UserData?.Played);
-    if (
-      !latest ||
-      (rewatch === latestIsRewatch
-        ? lastPlayedTime(item) > lastPlayedTime(latest)
-        : latestIsRewatch)
-    ) {
-      latest = item;
-    }
+    if (!latest || lastPlayedTime(item) > lastPlayedTime(latest)) latest = item;
   }
   return latest;
 }
@@ -107,7 +100,10 @@ export function watchStateOf(
   if (!item) return {};
   const lastPlayedAt = item.UserData?.LastPlayedDate || undefined;
   if (!isInProgress(item, thresholds)) {
-    return lastPlayedAt ? { lastPlayedAt } : {};
+    return {
+      ...(!isEpisode && item.UserData?.Played ? { watched: true } : {}),
+      ...(lastPlayedAt ? { lastPlayedAt } : {}),
+    };
   }
   return {
     resumeMinutes: Math.max(1, Math.round(positionTicks(item) / TICKS_PER_MINUTE)),
@@ -169,10 +165,7 @@ export function seriesWatchState(
   thresholds?: WatchThresholds,
   seriesItem?: JellyfinItemDto
 ): WatchState {
-  const started = latestInProgress(episodes, thresholds);
-  const allWatched = !episodes.some((ep) => isRegularEpisode(ep) && !ep.UserData?.Played);
-  // Looking something up in a watched episode is only a rewatch once the whole series was watched
-  const resumeEp = started && (!started.UserData?.Played || allWatched) ? started : undefined;
+  const resumeEp = latestInProgress(episodes, thresholds);
   const nextUp = findNextUp(episodes);
 
   if (nextUp && (!resumeEp || lastPlayedTime(nextUp.finished) > lastPlayedTime(resumeEp))) {

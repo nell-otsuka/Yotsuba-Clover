@@ -48,7 +48,7 @@ describe('watch state', () => {
         Name: 'Movie',
         UserData: { Played: true, PlaybackPositionTicks: 0 },
       } as JellyfinItemDto),
-    ).toEqual({});
+    ).toEqual({ watched: true });
     expect(
       watchStateOf({
         Id: 'm',
@@ -59,7 +59,7 @@ describe('watch state', () => {
           LastPlayedDate: '2026-12-10T12:00:00Z',
         },
       } as JellyfinItemDto),
-    ).toEqual({ lastPlayedAt: '2026-12-10T12:00:00Z' });
+    ).toEqual({ watched: true, lastPlayedAt: '2026-12-10T12:00:00Z' });
 
     const finishedSeries = [
       episode('e1', 1, { Played: true, LastPlayedDate: '2026-12-01T10:00:00Z' }),
@@ -127,20 +127,16 @@ describe('watch state', () => {
     expect(saved.lastPlayedAt).toBe('2026-12-04T10:00:00Z');
   });
 
-  it('counts a rewatch of a watched episode as in progress', () => {
-    const rewatch = episode('e1', 1, {
+  it('keeps a watched title watched when it is opened again', () => {
+    const watched = episode('e1', 1, {
       Played: true,
       PlaybackPositionTicks: 12 * MIN,
       LastPlayedDate: '2026-12-02T10:00:00Z',
     });
-    expect(seriesWatchState([rewatch])).toEqual({
-      resumeMinutes: 12,
-      resumeRuntimeMin: 24,
-      resumeSeason: 1,
-      resumeEpisode: 1,
-      lastPlayedAt: '2026-12-02T10:00:00Z',
-    });
-    expect(progressPercent(rewatch)).toBe(50);
+    const lastPlayed = { lastPlayedAt: '2026-12-02T10:00:00Z' };
+    expect(seriesWatchState([watched])).toEqual(lastPlayed);
+    expect(watchStateOf(watched)).toEqual({ ...lastPlayed, watched: true });
+    expect(progressPercent(watched)).toBeUndefined();
   });
 
   it('does not move the resume point back to a watched episode mid-series', () => {

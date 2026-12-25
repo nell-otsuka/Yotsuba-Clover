@@ -31,6 +31,7 @@ export interface EpisodeItem {
 export interface SavedWatchState {
   /** Library id of the movie or series. */
   id: string;
+  watched?: boolean;
   resumeMinutes?: number;
   resumeRuntimeMin?: number;
   resumeSeason?: number;
@@ -77,6 +78,8 @@ export interface MediaItem {
   artworkBytes?: number;
   audioLabel?: string;
   subtitleLabel?: string;
+  /** Whether a movie was watched. A series has this on its episodes. */
+  watched?: boolean;
   resumeMinutes?: number;
   /** Length of what is resumed: the movie or that one episode. */
   resumeRuntimeMin?: number;

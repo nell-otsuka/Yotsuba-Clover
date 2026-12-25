@@ -81,6 +81,7 @@ describe('applyWatchProgress', () => {
   it('clears movie resumeMinutes once finished while preserving lastPlayedAt', () => {
     expect(applyWatchProgress(baseMovie, { positionSec: 110 * 60, durationSec: 117 * 60 })).toEqual(
       {
+        watched: true,
         resumeMinutes: undefined,
         resumeSeason: undefined,
         resumeEpisode: undefined,
@@ -123,7 +124,16 @@ describe('applyWatchProgress', () => {
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
   });
 
-  it('keeps the watched mark while rewatching an episode', () => {
+  it('keeps a watched movie watched when it is opened again', () => {
+    const update = { positionSec: 40 * 60, durationSec: 120 * 60 };
+    const patch = applyWatchProgress({ ...baseMovie, watched: true }, update);
+    expect(patch.resumeMinutes).toBeUndefined();
+    expect(patch).not.toHaveProperty('watched', false);
+    const finished = applyWatchProgress(baseMovie, { ...update, positionSec: 119 * 60 });
+    expect(finished).toMatchObject({ watched: true, resumeMinutes: undefined });
+  });
+
+  it('keeps a watched episode watched when it is opened again', () => {
     const watched = {
       ...baseSeries,
       episodes: baseSeries.episodes!.map((ep) => ({ ...ep, watched: true })),
@@ -134,8 +144,8 @@ describe('applyWatchProgress', () => {
       seasonNumber: 1,
       episodeNumber: 1,
     });
-    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: 42 });
-    expect(patch).toMatchObject({ resumeEpisode: 1, resumeMinutes: 10 });
+    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
+    expect(patch.resumeMinutes).toBeUndefined();
   });
 
   it('leaves the resume point alone when a watched episode is opened mid-series', () => {
@@ -150,7 +160,7 @@ describe('applyWatchProgress', () => {
     };
     const update = { positionSec: 600, durationSec: 1440, seasonNumber: 1, episodeNumber: 1 };
     const patch = applyWatchProgress(midSeries, update);
-    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: 42 });
+    expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
     expect(patch).not.toHaveProperty('resumeEpisode');
 
     const movedBack = applyWatchProgress({ ...midSeries, resumeEpisode: 1 }, update);

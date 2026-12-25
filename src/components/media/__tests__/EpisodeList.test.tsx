@@ -57,22 +57,22 @@ describe('getEpisodeDisplayState', () => {
     });
   });
 
-  it('keeps a watched episode watched while it is seen again', () => {
-    const playingRewatch = getEpisodeDisplayState(
+  it('shows a watched episode as playing or as watched, nothing in between', () => {
+    const playing = getEpisodeDisplayState(
       createEpisode({ season: 1, number: 4, watched: true, progressPct: 35 }),
       { playingSeason: 1, playingEpisode: 4 }
     );
-    expect(playingRewatch).toEqual({
+    expect(playing).toEqual({
       state: 'playing',
       progressPct: 35,
     });
 
-    const pausedRewatch = getEpisodeDisplayState(
+    const watched = getEpisodeDisplayState(
       createEpisode({ season: 1, number: 4, watched: true, progressPct: 45 })
     );
-    expect(pausedRewatch).toEqual({
+    expect(watched).toEqual({
       state: 'watched',
-      progressPct: 45,
+      progressPct: 0,
     });
   });
 
@@ -127,7 +127,7 @@ describe('getEpisodeDisplayState', () => {
 describe('EpisodeList rendering', () => {
   const sampleEpisodes: EpisodeItem[] = [
     createEpisode({ number: 1, title: 'Pilot', watched: true, progressPct: 0 }),
-    createEpisode({ number: 2, title: 'Rewatch Ep', watched: true, progressPct: 45 }),
+    createEpisode({ number: 2, title: 'Seen Ep', watched: true, progressPct: 45 }),
     createEpisode({ number: 3, title: 'Active Ep', watched: false, progressPct: 20 }),
     createEpisode({ number: 4, title: 'Fresh Ep', watched: false, durationMin: 0 }),
     createEpisode({
@@ -168,12 +168,11 @@ describe('EpisodeList rendering', () => {
     expect(html).toContain('Episodes');
     expect(html).toContain('4/5');
     expect(html).toContain('Pilot');
-    // An episode seen again keeps its tick next to its progress
     expect(html.match(/aria-label="Watched"/g)).toHaveLength(2);
-    expect(html).toContain('Rewatch Ep');
+    expect(html).toContain('Seen Ep');
     expect(html).not.toContain('13m left');
     expect(html).toContain('19m left');
-    expect(html).toContain('style="width:45%"');
+    expect(html).not.toContain('style="width:45%"');
     expect(html).toContain('style="width:20%"');
     expect(html).toContain('Downloading 55%');
     expect(html).toContain('data-lpignore="true"');
@@ -201,7 +200,7 @@ describe('EpisodeList rendering', () => {
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-current="true"');
     expect(html).toContain('Now Playing');
-    expect(html).toContain('style="width:45%"');
+    expect(html).not.toContain('style="width:45%"');
     expect(html).toContain('style="width:64%"');
     expect(html).toContain('Airs Dec 30, 2026');
     expect(html).toContain('data-lpignore="true"');
