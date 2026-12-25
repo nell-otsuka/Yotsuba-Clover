@@ -21,6 +21,7 @@ export interface Features {
   schedule: boolean;
   downloads: boolean;
   indexers: boolean;
+  torrents: boolean;
   subtitleSearch: boolean;
   syncplay: boolean;
   anilist: boolean;
@@ -39,6 +40,7 @@ export function readFeatures(services: OptionalService[]): Features {
     schedule: has('sonarr') || has('radarr'),
     downloads: has('sonarr') || has('radarr') || has('qbit'),
     indexers: has('prowlarr'),
+    torrents: has('qbit'),
     subtitleSearch: has('bazarr'),
     syncplay: has('syncplay'),
     anilist: has('anilist'),

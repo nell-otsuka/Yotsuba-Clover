@@ -71,11 +71,11 @@ export async function arrRequest<T>(
     const txt = await res.text().catch(() => '');
     throw new Error(`${service} refused the request (${res.status}): ${readErrorMessage(txt)}`);
   }
-  // Some answers are marked as JSON but empty, such as Bazarr's 204 after starting a search
+  // Some answers are empty, such as Radarr's after deleting a movie
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   const isJson = ct.includes('application/json') || ct.includes('+json');
   const text = await res.text();
-  if (res.status === 204 || (isJson && !text.trim())) {
+  if (!text.trim()) {
     return {} as T;
   }
   if (!isJson) {

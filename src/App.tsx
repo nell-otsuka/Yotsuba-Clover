@@ -913,7 +913,7 @@ export default function App() {
                 externalPlayers={external.players}
                 generalSettings={general.settings}
                 generalSaving={general.saving}
-                onUpdateBannerRotation={(sec) => void general.updateBannerRotation(sec)}
+                onUpdateGeneral={(patch) => void general.updateSettings(patch)}
                 onChooseExternalPlayer={external.choose}
                 currentUser={currentUser}
                 accounts={accounts}

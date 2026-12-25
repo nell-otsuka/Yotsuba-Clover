@@ -17,7 +17,7 @@ describe('ArrTitles', () => {
     new ArrTitles(
       { sonarr: 'http://sonarr', radarr: 'http://radarr' },
       { getKeys: () => ({ sonarr: 'sk', radarr: 'rk' }) } as unknown as ServiceKeyLoader,
-      seerr as SeerrClient
+      { isOn: true, ...seerr } as SeerrClient
     );
 
   it('does not mark a pre-existing series matched by tvdbId as newly added', async () => {
@@ -112,6 +112,41 @@ describe('ArrTitles', () => {
     await expect(
       titles.addMovie({ tmdbId: 10, format: 'movie', title: 'Film' })
     ).rejects.toThrow(/No default media folder/);
+  });
+
+  it.each([
+    ['movie', '/films', 4],
+    ['anime-movie', '/anime-films', 7],
+  ])('puts a new %s where most of the others are when there is no Seerr', async (format, path, profile) => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          return Response.json({ id: 5 });
+        }
+        if (url.includes('tmdbId=')) return Response.json(url.includes('lookup') ? { title: 'Film' } : []);
+        if (url.endsWith('/rootfolder')) {
+          return Response.json([{ path: '/old' }, { path: '/films' }, { path: '/anime-films' }]);
+        }
+        if (url.endsWith('/qualityprofile')) return Response.json([{ id: 1 }, { id: 4 }, { id: 7 }]);
+        return Response.json([
+          { id: 1, path: '/films/A', qualityProfileId: 4 },
+          { id: 2, path: '/anime-films/B', qualityProfileId: 7 },
+        ]);
+      })
+    );
+    const titles = makeTitles({
+      isOn: false,
+      getMovieDefaults: vi.fn(async () => {
+        throw new Error('Seerr is not connected');
+      }),
+    });
+    await titles.addMovie({ tmdbId: 10, format, title: 'Film' } as never);
+    expect(posted).toEqual([
+      expect.objectContaining({ rootFolderPath: path, qualityProfileId: profile }),
+    ]);
   });
 
   it('queries Radarr by ?tmdbId= and serializes concurrent addMovie calls', async () => {

@@ -102,7 +102,10 @@ describe('DownloadRemover', () => {
     return Response.json({});
   };
 
+  let keepsSeeding = false;
+
   beforeEach(() => {
+    keepsSeeding = false;
     world = createWorld();
     onCommandRead = () => {};
     forgetRequest.mockClear();
@@ -118,7 +121,8 @@ describe('DownloadRemover', () => {
         },
       } as unknown as QbitClient,
       { deleteMediaRecordByTmdb: forgetRequest } as unknown as SeerrClient,
-      { refreshLibrary } as unknown as JellyfinClient
+      { refreshLibrary } as unknown as JellyfinClient,
+      () => keepsSeeding
     );
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -237,6 +241,13 @@ describe('DownloadRemover', () => {
     expect(forgetRequest).toHaveBeenCalledWith(1, 'tv');
   });
 
+  it('leaves finished torrents alone when they should keep seeding', async () => {
+    keepsSeeding = true;
+    await remover.deleteTitle(series);
+    expect(world.torrents).toEqual(['s1']);
+    expect(world.deletedTitles).toEqual(['series/7']);
+  });
+
   it('says so when nothing was deleted', async () => {
     world.titles = [];
     await expect(remover.deleteTitle(series)).rejects.toThrow('not in Sonarr');
@@ -308,6 +319,7 @@ describe('DownloadRemover', () => {
       } as unknown as QbitClient,
       { deleteMediaRecordByTmdb: forgetRequest } as unknown as SeerrClient,
       { refreshLibrary } as unknown as JellyfinClient,
+      () => false,
       (t) => t.tmdbId === series.tmdbId
     );
 

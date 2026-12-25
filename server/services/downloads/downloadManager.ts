@@ -20,7 +20,7 @@ import { SeasonChoice } from './releaseReader.js';
 import { ReleaseSearch, SearchState } from './releaseSearch.js';
 import { SubtitleFollower } from './subtitleFollower.js';
 import { matchFiles } from './torrentFiles.js';
-import { isOwnTorrent, TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
+import { isOwnTorrent, isSeeding, ownTags, seedingTag, TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
 
 const WATCH_MS = 3000;
 const GB = 1024 ** 3;
@@ -68,6 +68,8 @@ interface DownloadManagerDeps {
   /** Null when Bazarr is not used, so nobody looks for subtitles. */
   subtitles: SubtitleFollower | null;
   storagePath: string;
+  /** Finished torrents stay in qBittorrent until its own limits remove them. */
+  keepsSeeding: () => boolean;
   getMinSeeders: () => Promise<number>;
   refreshLibrary: () => Promise<void>;
   /** Waits for Jellyfin to index imported files so the title is truly playable when marked ready. */
@@ -580,6 +582,7 @@ export class DownloadManager {
       const chosen = matches.flatMap((m) => [...m.files.map((f) => f.index), ...m.subtitleIndexes]);
       const others = this.filesOfOthers(hash, record);
       const unwanted = files
+        .filter((f) => f.progress < 1)
         .map((f) => f.index)
         .filter((index) => !chosen.includes(index) && !others.has(index));
       await this.deps.qbit.setWanted(hash, unwanted, false);
@@ -741,11 +744,11 @@ export class DownloadManager {
         record.arrId,
         livePart.torrent,
         part.files,
-        { replacing: record.replacing, signal }
+        { replacing: record.replacing, keepFiles: this.deps.keepsSeeding(), signal }
       );
       part.imported = true;
       this.deps.store.save();
-      await this.releaseTorrent(part.hash, this.partIndexes(part), record);
+      await this.finishTorrent(part, livePart.torrent, record);
     }
     if (record.replacing && preImportIds.length > 0) {
       this.deps.onItemsReplaced?.(preImportIds);
@@ -835,6 +838,26 @@ export class DownloadManager {
     this.deps.store.save();
   }
 
+  /** What happens to a torrent once its files are in the library. */
+  private async finishTorrent(
+    part: DownloadPart,
+    torrent: QbitTorrentDto,
+    record: DownloadRecord
+  ): Promise<void> {
+    if (!this.deps.keepsSeeding()) {
+      await this.releaseTorrent(part.hash, this.partIndexes(part), record);
+      return;
+    }
+    const { qbit, store } = this.deps;
+    if (this.filesOfOthers(part.hash, record).size === 0) {
+      this.live.delete(part.hash);
+      await qbit.addTag(part.hash, seedingTag(store.ownerTag));
+      await qbit.deleteTags(ownTags(torrent, store.ownerTag));
+      await qbit.setForced(part.hash, false);
+    }
+    await qbit.start(part.hash);
+  }
+
   /** Removes a torrent, or only its own files while another season still needs the same one. */
   private async releaseTorrent(
     hash: string,
@@ -847,7 +870,18 @@ export class DownloadManager {
       return;
     }
     this.live.delete(hash);
+    const torrent = this.torrents.find((t) => t.hash.toLowerCase() === hash);
+    if (torrent && isSeeding(torrent, this.deps.store.ownerTag)) {
+      const files = await this.deps.qbit.getFiles(hash);
+      const unfinished = files.filter((f) => indexes.includes(f.index) && f.progress < 1);
+      await this.deps.qbit.setWanted(hash, unfinished.map((f) => f.index), false);
+      await this.deps.qbit.start(hash);
+      return;
+    }
     await this.deps.qbit.deleteTorrents([hash], true);
+    if (torrent) {
+      await this.deps.qbit.deleteTags(ownTags(torrent, this.deps.store.ownerTag)).catch(() => {});
+    }
   }
 
   private partIndexes(part: DownloadPart): number[] {

@@ -1,12 +1,7 @@
 import { RequestHandler, Response, Router } from 'express';
 import { BazarrClient } from '../services/bazarrClient.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
-import {
-  isValidBannerRotationSec,
-  MAX_BANNER_ROTATION_SEC,
-  MIN_BANNER_ROTATION_SEC,
-  ServerSettingsStore,
-} from '../store/serverSettingsStore.js';
+import { ServerSettingsStore } from '../store/serverSettingsStore.js';
 
 type SubtitleAccounts = Pick<
   BazarrClient,
@@ -103,14 +98,11 @@ export function createSettingsRoutes({
   });
 
   router.put('/general', requireAdmin, (req, res) => {
-    const { bannerRotationSec } = (req.body ?? {}) as { bannerRotationSec?: unknown };
-    if (!isValidBannerRotationSec(bannerRotationSec)) {
-      res.status(400).json({
-        error: `Banner rotation must be 0 (off) or between ${MIN_BANNER_ROTATION_SEC} and ${MAX_BANNER_ROTATION_SEC} seconds`,
-      });
-      return;
+    try {
+      res.json(settings.update((req.body ?? {}) as Record<string, unknown>));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Not a valid setting' });
     }
-    res.json(settings.update({ bannerRotationSec }));
   });
 
   return router;

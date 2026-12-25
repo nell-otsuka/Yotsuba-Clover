@@ -29,7 +29,7 @@ interface SettingsViewProps {
   externalPlayers: ExternalPlayers | null;
   generalSettings: GeneralSettings;
   generalSaving: boolean;
-  onUpdateBannerRotation: (seconds: number) => void;
+  onUpdateGeneral: (patch: Partial<GeneralSettings>) => void;
   onChooseExternalPlayer: () => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
@@ -66,7 +66,7 @@ export function SettingsView({
   externalPlayers,
   generalSettings,
   generalSaving,
-  onUpdateBannerRotation,
+  onUpdateGeneral,
   onChooseExternalPlayer,
   onUpdateProfile,
   onUploadAvatar,
@@ -207,7 +207,7 @@ export function SettingsView({
             isAdmin={isAdmin}
             settings={generalSettings}
             saving={generalSaving}
-            onUpdateBannerRotation={onUpdateBannerRotation}
+            onUpdate={onUpdateGeneral}
           />
         )}
         {activeSection === 'general' && isAdmin && features.subtitleSearch && (

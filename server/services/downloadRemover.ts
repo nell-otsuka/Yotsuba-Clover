@@ -78,6 +78,7 @@ export class DownloadRemover {
     private readonly qbit: QbitClient,
     private readonly seerr: SeerrClient,
     private readonly jellyfin: JellyfinClient,
+    private readonly keepsSeeding: () => boolean,
     private hasOtherActiveDownloads?: (target: RemovalTarget) => boolean
   ) {}
 
@@ -165,7 +166,7 @@ export class DownloadRemover {
       return !h || !otherHashes.has(h);
     });
     await this.removeFromQueue(scope, { ...torrents, queue: safeQueue }, { blocklist: false });
-    const safeToDelete = [...torrents.all].filter((h) => !otherHashes.has(h));
+    const safeToDelete = [...this.removable(torrents)].filter((h) => !otherHashes.has(h));
     await this.qbit.deleteTorrents(safeToDelete, true);
 
     const files = await this.listEpisodeFiles(scope);
@@ -183,10 +184,15 @@ export class DownloadRemover {
     }
     const everySeason = (scope.media.seasons ?? []).map((s) => s.seasonNumber);
     const torrents = await this.findTorrents({ ...scope, seasons: everySeason });
-    await this.qbit.deleteTorrents([...torrents.all], true);
+    await this.qbit.deleteTorrents([...this.removable(torrents)], true);
     await this.deleteMedia(scope);
     await this.forgetRequest(target);
     await this.refreshJellyfin();
+  }
+
+  /** Finished torrents stay when they should keep seeding. */
+  private removable(torrents: ScopeTorrents): Set<string> {
+    return this.keepsSeeding() ? torrents.active : torrents.all;
   }
 
   private async findScope(target: RemovalTarget, seasons: number[]): Promise<Scope | null> {

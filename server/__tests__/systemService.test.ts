@@ -55,6 +55,10 @@ function makeService(overrides?: {
     } as unknown as SeerrClient,
     {
       ping: async () => ({ ok: qbitOk, version: overrides?.qbitVersion ?? 'v5.0.3' }),
+      getTorrents: async () => {
+        if (overrides?.dlSpeed === undefined) throw new Error('offline');
+        return [{}, {}];
+      },
       getTransferInfo: async () =>
         overrides?.dlSpeed !== undefined
           ? { dl_info_speed: overrides.dlSpeed, up_info_speed: 0, connection_status: 'connected' }
@@ -100,7 +104,7 @@ describe('SystemService', () => {
           throw new Error('Seerr unreachable');
         },
       } as unknown as SeerrClient,
-      { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
+      { ping: async () => ({ ok: true }), getTorrents: async () => [{}, {}], getTransferInfo: async () => null } as unknown as QbitClient,
       {
         ensureKeys: async () => ({
           seerr: '',
@@ -141,9 +145,6 @@ describe('SystemService', () => {
             { Id: '2' },
             { Id: '3', NowPlayingItem: { Name: 'Show B' } },
           ]);
-        }
-        if (url === 'http://qbit/api/v2/torrents/info?filter=active') {
-          return Response.json([{ hash: 'a' }, { hash: 'b' }]);
         }
         if (url === 'http://sonarr/api/v3/system/status') return Response.json({ version: '4.0' });
         if (url === 'http://sonarr/api/v3/series') return Response.json([{}, {}, {}]);
@@ -440,7 +441,7 @@ describe('SystemService', () => {
             throw new SeerrError(`Seerr error (${authStatus})`, authStatus);
           },
         } as unknown as SeerrClient,
-        { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
+        { ping: async () => ({ ok: true }), getTorrents: async () => [{}, {}], getTransferInfo: async () => null } as unknown as QbitClient,
         { ensureKeys: async () => DEFAULT_KEYS } as unknown as ServiceKeyLoader,
         {
           getStatus: async () => ({ status: 'healthy', label: 'JP', detail: 'JP', canSwitch: false }),
@@ -471,7 +472,7 @@ describe('SystemService', () => {
           throw new SeerrError('Seerr error (403)', 403);
         },
       } as unknown as SeerrClient,
-      { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
+      { ping: async () => ({ ok: true }), getTorrents: async () => [{}, {}], getTransferInfo: async () => null } as unknown as QbitClient,
       { ensureKeys: async () => DEFAULT_KEYS } as unknown as ServiceKeyLoader,
       {
         getStatus: async () => ({ status: 'healthy', label: 'JP', detail: 'JP', canSwitch: false }),

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { QbitLogin } from './services/qbitClient.js';
 
 export interface ServerConfig {
   port: number;
@@ -15,6 +16,7 @@ export interface ServerConfig {
   prowlarrUrl: string;
   bazarrUrl: string;
   qbitUrl: string;
+  qbitLogin: QbitLogin;
   gluetunUrl: string;
   gluetunApiKey: string;
   syncplayServer: string;
@@ -108,6 +110,10 @@ export function loadConfig(): ServerConfig {
     prowlarrUrl: readUrl('PROWLARR_URL'),
     bazarrUrl: readUrl('BAZARR_URL'),
     qbitUrl: readUrl('QBIT_URL'),
+    qbitLogin: {
+      username: process.env.QBIT_USERNAME?.trim() || 'admin',
+      password: process.env.QBIT_PASSWORD || '',
+    },
     gluetunUrl: readUrl('GLUETUN_URL'),
     gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
     syncplayServer: (process.env.SYNCPLAY_SERVER || '').trim(),

@@ -23,14 +23,18 @@ describe('ServerSettingsStore', () => {
   it('defaults banner rotation to 8 seconds and persists updates across reloads', () => {
     const dir = makeDir();
     const first = new ServerSettingsStore(dir);
-    expect(first.get()).toEqual({ bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC });
+    expect(first.get()).toEqual({
+      bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
+      keepSeeding: false,
+    });
 
     first.update({ bannerRotationSec: 15 });
+    first.update({ keepSeeding: true });
     const reloaded = new ServerSettingsStore(dir);
-    expect(reloaded.get()).toEqual({ bannerRotationSec: 15 });
+    expect(reloaded.get()).toEqual({ bannerRotationSec: 15, keepSeeding: true });
 
     reloaded.update({ bannerRotationSec: 0 });
-    expect(new ServerSettingsStore(dir).get()).toEqual({ bannerRotationSec: 0 });
+    expect(new ServerSettingsStore(dir).get()).toEqual({ bannerRotationSec: 0, keepSeeding: true });
   });
 
   it('ignores invalid persisted values and rejects invalid updates', () => {
@@ -39,6 +43,8 @@ describe('ServerSettingsStore', () => {
     const store = new ServerSettingsStore(dir);
     expect(store.get().bannerRotationSec).toBe(DEFAULT_BANNER_ROTATION_SEC);
     expect(() => store.update({ bannerRotationSec: 99 })).toThrow();
+    expect(() => store.update({ bannerRotationSec: 12, keepSeeding: 'yes' })).toThrow();
+    expect(store.get().bannerRotationSec).toBe(DEFAULT_BANNER_ROTATION_SEC);
   });
 });
 

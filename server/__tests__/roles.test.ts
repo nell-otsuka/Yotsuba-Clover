@@ -287,13 +287,14 @@ describe('role permissions', () => {
 
     const off = await save(0);
     expect(off.status).toBe(200);
-    expect(await off.json()).toEqual({ bannerRotationSec: 0 });
+    expect(await off.json()).toEqual({ bannerRotationSec: 0, keepSeeding: false });
 
     const twelve = await save(12);
     expect(twelve.status).toBe(200);
-    expect(await twelve.json()).toEqual({ bannerRotationSec: 12 });
+    expect(await twelve.json()).toEqual({ bannerRotationSec: 12, keepSeeding: false });
     expect(await (await call('watcher', 'GET', '/api/settings/general')).json()).toEqual({
       bannerRotationSec: 12,
+      keepSeeding: false,
     });
   });
 

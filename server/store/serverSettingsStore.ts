@@ -4,13 +4,15 @@ import { readJsonFile, writeJsonFile } from './jsonFile.js';
 export interface GeneralSettings {
   /** Seconds between automatic banner slides. 0 disables rotation. */
   bannerRotationSec: number;
+  /** Finished torrents stay in qBittorrent instead of being removed after the import. */
+  keepSeeding: boolean;
 }
 
 export const DEFAULT_BANNER_ROTATION_SEC = 8;
-export const MIN_BANNER_ROTATION_SEC = 3;
-export const MAX_BANNER_ROTATION_SEC = 60;
+const MIN_BANNER_ROTATION_SEC = 3;
+const MAX_BANNER_ROTATION_SEC = 60;
 
-export function isValidBannerRotationSec(value: unknown): value is number {
+function isValidBannerRotationSec(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&
@@ -20,6 +22,7 @@ export function isValidBannerRotationSec(value: unknown): value is number {
 
 const DEFAULTS: GeneralSettings = {
   bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
+  keepSeeding: false,
 };
 
 /** Stores server-wide settings shared by every signed-in user. */
@@ -39,6 +42,7 @@ export class ServerSettingsStore {
     if (isValidBannerRotationSec(raw.bannerRotationSec)) {
       this.settings.bannerRotationSec = raw.bannerRotationSec;
     }
+    if (typeof raw.keepSeeding === 'boolean') this.settings.keepSeeding = raw.keepSeeding;
   }
 
   private save() {
@@ -49,15 +53,22 @@ export class ServerSettingsStore {
     return { ...this.settings };
   }
 
-  update(patch: Partial<GeneralSettings>): GeneralSettings {
+  /** Throws when a value makes no sense, and saves nothing then. */
+  update(patch: { [K in keyof GeneralSettings]?: unknown }): GeneralSettings {
+    const next = this.get();
     if (patch.bannerRotationSec !== undefined) {
       if (!isValidBannerRotationSec(patch.bannerRotationSec)) {
         throw new Error(
           `Banner rotation must be 0 (off) or between ${MIN_BANNER_ROTATION_SEC} and ${MAX_BANNER_ROTATION_SEC} seconds`
         );
       }
-      this.settings.bannerRotationSec = patch.bannerRotationSec;
+      next.bannerRotationSec = patch.bannerRotationSec;
     }
+    if (patch.keepSeeding !== undefined) {
+      if (typeof patch.keepSeeding !== 'boolean') throw new Error('Keep Seeding must be on or off');
+      next.keepSeeding = patch.keepSeeding;
+    }
+    this.settings = next;
     this.save();
     return this.get();
   }

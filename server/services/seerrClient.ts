@@ -467,6 +467,11 @@ export class SeerrClient {
     this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
   }
 
+  /** False when this host has no Seerr. */
+  get isOn(): boolean {
+    return Boolean(this.baseUrl);
+  }
+
   private async resolveHeaders() {
     if (!this.baseUrl) throw new Error('Seerr is not connected');
     let { seerr } = this.keyLoader.getKeys();

@@ -100,7 +100,7 @@ export class LibraryImporter {
     arrId: number,
     torrent: QbitTorrentDto,
     files: WantedFile[],
-    opts: { replacing?: boolean; signal?: AbortSignal } = {}
+    opts: { replacing?: boolean; keepFiles?: boolean; signal?: AbortSignal } = {}
   ): Promise<number[]> {
     opts.signal?.throwIfAborted();
     const name = source === 'sonarr' ? 'Sonarr' : 'Radarr';
@@ -139,7 +139,8 @@ export class LibraryImporter {
       source,
       {
         name: 'ManualImport',
-        importMode: 'auto',
+        // Sonarr and Radarr make a hard link when both folders are on the same disk
+        importMode: opts.keepFiles ? 'copy' : 'auto',
         files: pending.map(({ file, item }) => ({
           path: item.path,
           quality: item.quality,

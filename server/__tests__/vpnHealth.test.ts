@@ -54,7 +54,7 @@ describe('VPN health', () => {
       } as unknown as SeerrClient,
       {
         ping: async () => ({ ok: true }),
-        getTransferInfo: async () => null,
+        getTorrents: async () => [], getTransferInfo: async () => null,
       } as unknown as QbitClient,
       { getKeys: () => ({}), ensureKeys: async () => ({}) } as unknown as ServiceKeyLoader,
       vpn
