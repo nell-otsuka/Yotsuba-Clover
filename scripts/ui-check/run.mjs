@@ -101,6 +101,7 @@ const DIALOGS = {
   'player-audio': ['/watch/jf-0?s=1&e=5', '^Audio Track'],
   'player-settings': ['/watch/jf-0?s=1&e=5', '^Playback Settings$'],
   'anilist-off': ['/settings/anilist', '^Use My AniList History$'],
+  'player-room': ['/watch/jf-0?s=1&e=5', '^Syncplay', '^Join$'],
   'player-anilist': ['/watch/jf-0?s=1&e=5', '^AniList$'],
   'player-anilist-search': ['/watch/jf-0?s=1&e=5', '^AniList$', '^Change$'],
 };

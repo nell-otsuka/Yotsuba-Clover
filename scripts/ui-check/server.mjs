@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { WebSocketServer } from 'ws';
 
 const now = Date.now(),
   day = 864e5,
@@ -313,6 +314,22 @@ const j = (r, o) => {
   r.writeHead(200, { 'content-type': 'application/json' });
   r.end(JSON.stringify(o));
 };
+/** A room with one other person in it. */
+function openRoom(socket) {
+  const send = (message) => socket.send(JSON.stringify(message));
+  socket.on('message', (data) => {
+    const { type, room, username, fileName } = JSON.parse(data);
+    if (type !== 'join') return;
+    send({ type: 'connected', username, room });
+    const inRoom = { isReady: true, inApp: true, fileName };
+    send({
+      type: 'peers',
+      peers: [username, 'Robin'].map((name) => ({ username: name, ...inRoom })),
+    });
+    send({ type: 'chat', username: 'Robin', message: 'Ready when you are' });
+  });
+}
+
 export const startServer = ({ dist, video, port = 0 }) =>
   new Promise((done) => {
     const server = http
@@ -698,13 +715,14 @@ export const startServer = ({ dist, video, port = 0 }) =>
         });
         fs.createReadStream(f).pipe(r);
       })
-      .listen(port, '127.0.0.1', () =>
+      .listen(port, '127.0.0.1', () => {
+        new WebSocketServer({ server, path: '/api/ws/syncplay' }).on('connection', openRoom);
         done({
           url: `http://127.0.0.1:${server.address().port}`,
           close: () => {
             server.closeAllConnections();
             server.close();
           },
-        })
-      );
+        });
+      });
   });
