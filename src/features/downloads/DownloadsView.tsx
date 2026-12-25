@@ -1,10 +1,9 @@
 import { ReactNode } from 'react';
-import { Activity, AlertTriangle, HardDrive, Loader2 } from 'lucide-react';
+import { Activity, AlertTriangle, Compass, Loader2 } from 'lucide-react';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { Download, MediaItem, RecentImport } from '../../types';
 import {
-  formatGB,
   formatSpeed,
   isOpen,
   listNewSeasons,
@@ -13,13 +12,14 @@ import {
 } from '../../utils/downloads';
 import { NewSeasons } from './NewSeasons';
 import { RecentAdditions } from './RecentAdditions';
+import { Section } from './Section';
+import { StorageSection } from './StorageSection';
 
 interface DownloadsViewProps {
   items: MediaItem[];
   downloads: Download[];
   recent: RecentImport[];
   speedMBs: number | null;
-  freeGB: number | null;
   unreachable: string[];
   isLoaded: boolean;
   isServerAnswering: boolean;
@@ -30,8 +30,12 @@ interface DownloadsViewProps {
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
   onSwitchVpn?: () => void;
-  /** Missing for people who can only look. */
-  onOpenReleases?: (item: MediaItem, season: number) => void;
+  onGoToDiscover: () => void;
+  isAdmin: boolean;
+  freeSpaceGB: number;
+  totalSpaceGB: number;
+  onDeleteTitle: (item: MediaItem) => void;
+  onOpenReleases: (item: MediaItem, season?: number) => void;
 }
 
 export function DownloadsView({
@@ -39,7 +43,6 @@ export function DownloadsView({
   downloads,
   recent,
   speedMBs,
-  freeGB,
   unreachable,
   isLoaded,
   isServerAnswering,
@@ -49,12 +52,17 @@ export function DownloadsView({
   onOpenItem,
   onWatchItem,
   onSwitchVpn,
+  onGoToDiscover,
+  isAdmin,
+  freeSpaceGB,
+  totalSpaceGB,
+  onDeleteTitle,
   onOpenReleases,
 }: DownloadsViewProps) {
   const open = downloads.filter(isOpen);
   const problems = open.filter(needsAttention);
   const running = open.filter((d) => !needsAttention(d));
-  const newSeasons = onOpenReleases ? listNewSeasons(items) : [];
+  const newSeasons = isAdmin ? listNewSeasons(items) : [];
   const additions = listRecentAdditions(recent, items);
   const list = (shown: Download[]) =>
     shown.map((download) => (
@@ -96,36 +104,37 @@ export function DownloadsView({
       <Section
         title="In Progress"
         side={
-          <div className="flex items-center gap-4 text-xs tabular-nums text-zinc-400">
-            {speedMBs !== null && (
-              <span className="inline-flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5" />
-                {formatSpeed(speedMBs)}
-              </span>
-            )}
-            {freeGB !== null && (
-              <span className="inline-flex items-center gap-1.5">
-                <HardDrive className="h-3.5 w-3.5" />
-                {formatGB(freeGB)} free
-              </span>
-            )}
-          </div>
+          running.length > 0 && speedMBs !== null ? (
+            <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-zinc-400">
+              <Activity className="h-3.5 w-3.5" />
+              {formatSpeed(speedMBs)}
+            </span>
+          ) : null
         }
       >
         {running.length > 0 ? (
           list(running)
         ) : (
-          <div className="glass-panel flex items-center justify-center rounded-2xl px-6 py-16 text-sm font-medium text-zinc-200">
+          <div className="glass-panel flex min-h-[68px] items-center justify-between gap-3 rounded-2xl px-4 py-3">
             {isLoaded || !isServerAnswering ? (
-              'Nothing is downloading'
+              <>
+                <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
+                <button
+                  onClick={onGoToDiscover}
+                  className="glass-pill inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11"
+                >
+                  <Compass className="h-3.5 w-3.5 text-zinc-400" />
+                  Discover
+                </button>
+              </>
             ) : (
-              <Loader2 aria-label="Loading" className="h-5 w-5 animate-spin" />
+              <Loader2 aria-label="Loading" className="mx-auto h-5 w-5 animate-spin" />
             )}
           </div>
         )}
       </Section>
 
-      {onOpenReleases && newSeasons.length > 0 && (
+      {newSeasons.length > 0 && (
         <Section title="New Seasons">
           <NewSeasons items={newSeasons} onOpenItem={onOpenItem} onOpenReleases={onOpenReleases} />
         </Section>
@@ -140,6 +149,16 @@ export function DownloadsView({
           />
         </Section>
       )}
+
+      <StorageSection
+        isAdmin={isAdmin}
+        freeSpaceGB={freeSpaceGB}
+        totalSpaceGB={totalSpaceGB}
+        items={items}
+        onOpenReleases={onOpenReleases}
+        onDeleteTitle={onDeleteTitle}
+        onOpenItem={onOpenItem}
+      />
     </div>
   );
 }
@@ -153,27 +172,5 @@ function Notice({ children }: { children: ReactNode }) {
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
       <span>{children}</span>
     </div>
-  );
-}
-
-function Section({
-  title,
-  side,
-  children,
-}: {
-  title: string;
-  side?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-          {title}
-        </h2>
-        {side}
-      </div>
-      {children}
-    </section>
   );
 }

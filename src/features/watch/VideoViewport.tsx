@@ -564,13 +564,10 @@ export function VideoViewport({
             title={!isPlaying && playLock ? playLock : undefined}
             className="absolute inset-0 flex items-center justify-center"
           >
-            {loadingStream ? (
-              <LoadingSpinner touch={touch} />
-            ) : !isPlaying && !touch ? (
-              <BigPlayIcon playLock={playLock} />
-            ) : null}
+            {!loadingStream && !isPlaying && !touch && <BigPlayIcon playLock={playLock} />}
           </button>
         )}
+        {loadingStream && <LoadingSpinner touch={touch} />}
       </>
     );
   }
@@ -714,11 +711,7 @@ export function VideoViewport({
         </div>
       )}
 
-      {showSpinner && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <LoadingSpinner touch={touch} />
-        </div>
-      )}
+      {showSpinner && <LoadingSpinner touch={touch} />}
 
       {!isPlaying && !buffering && !loadingStream && !touch && (
         <button
@@ -751,12 +744,21 @@ function BigPlayIcon({ playLock }: { playLock: string | null }) {
   );
 }
 
+/** Above the player controls and their shade. */
 function LoadingSpinner({ touch }: { touch: boolean }) {
-  return touch ? (
-    <Loader2 className="h-10 w-10 animate-spin text-white" strokeWidth={1.75} />
-  ) : (
-    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
-      <Loader2 className="h-6 w-6 animate-spin" />
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+    >
+      {touch ? (
+        <Loader2 className="h-10 w-10 animate-spin text-white" strokeWidth={1.75} />
+      ) : (
+        <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      )}
     </div>
   );
 }

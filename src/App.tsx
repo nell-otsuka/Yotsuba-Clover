@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
+import { MoreLikeThis } from './components/media/MoreLikeThis';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { ArtworkPickerModal } from './components/modals/ArtworkPickerModal';
@@ -721,6 +722,7 @@ export default function App() {
         allHealthy={system.allHealthy}
         currentUser={currentUser}
         mobileOpen={mobileNavOpen}
+        onOpenMobile={() => setMobileNavOpen(true)}
         onCloseMobile={() => setMobileNavOpen(false)}
       />
 
@@ -757,40 +759,49 @@ export default function App() {
                 <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
               </div>
             ) : route.kind === 'watch' && watchingItem ? (
-              <WatchView
-                item={watchingItem}
-                currentUser={currentUser}
-                watchThresholds={watchThresholds}
-                initialSeason={route.season}
-                initialEpisode={route.episode}
-                onEpisodeChange={(season, episode) =>
-                  replaceRoute(
-                    { kind: 'watch', itemId: watchingItem.id, season, episode },
-                    { scrollTop: false }
-                  )
-                }
-                onBackToDetail={() => goUpTo({ kind: 'title', itemId: watchingItem.id })}
-                onWatchProgress={library.recordWatchProgress}
-                onSaveProgress={library.saveWatchProgress}
-                onOpenReleases={(it, season) => void openReleases(it, season)}
-                hasExternalPlayers={Boolean(external.players)}
-                startInMpv={
-                  watchInMpv ||
-                  Boolean(external.players?.mpv && currentUser.defaultPlayer === 'mpv')
-                }
-                onRequireMpv={external.requireMpv}
-                onLaunchExternalMpv={external.launchMpv}
-                onManageSubtitles={
-                  isAdmin
-                    ? (it, ep) =>
-                        setSubtitlesRequest({ item: it, season: ep?.season, episode: ep?.episode })
-                    : undefined
-                }
-                subtitlesVersion={subtitlesVersion}
-                onUpdateProfile={(patch) => void updateMyProfile(patch)}
-                onNotify={notify}
-                sync={sync}
-              />
+              <div className="flex flex-col gap-8 pb-16 max-md:gap-6">
+                <WatchView
+                  item={watchingItem}
+                  currentUser={currentUser}
+                  watchThresholds={watchThresholds}
+                  initialSeason={route.season}
+                  initialEpisode={route.episode}
+                  onEpisodeChange={(season, episode) =>
+                    replaceRoute(
+                      { kind: 'watch', itemId: watchingItem.id, season, episode },
+                      { scrollTop: false }
+                    )
+                  }
+                  onBackToDetail={() => goUpTo({ kind: 'title', itemId: watchingItem.id })}
+                  onWatchProgress={library.recordWatchProgress}
+                  onSaveProgress={library.saveWatchProgress}
+                  onOpenReleases={(it, season) => void openReleases(it, season)}
+                  hasExternalPlayers={Boolean(external.players)}
+                  startInMpv={
+                    watchInMpv ||
+                    Boolean(external.players?.mpv && currentUser.defaultPlayer === 'mpv')
+                  }
+                  onRequireMpv={external.requireMpv}
+                  onLaunchExternalMpv={external.launchMpv}
+                  onManageSubtitles={
+                    isAdmin
+                      ? (it, ep) =>
+                          setSubtitlesRequest({ item: it, season: ep?.season, episode: ep?.episode })
+                      : undefined
+                  }
+                  subtitlesVersion={subtitlesVersion}
+                  onUpdateProfile={(patch) => void updateMyProfile(patch)}
+                  onNotify={notify}
+                  sync={sync}
+                />
+                <MoreLikeThis
+                  item={watchingItem}
+                  allItems={items}
+                  onOpenItem={openItem}
+                  onWatchItem={watchItem}
+                  onDownload={isAdmin ? (it) => void openReleases(it) : undefined}
+                />
+              </div>
             ) : route.kind === 'title' && selectedItem ? (
               <DetailView
                 item={selectedItem}
@@ -850,7 +861,6 @@ export default function App() {
                 downloads={downloads.downloads}
                 recent={downloads.recent}
                 speedMBs={downloads.speedMBs}
-                freeGB={downloads.freeGB}
                 unreachable={downloads.unreachable}
                 isLoaded={downloads.isLoaded}
                 isServerAnswering={downloads.isServerAnswering}
@@ -859,10 +869,13 @@ export default function App() {
                 onOpenDownload={(d) => openItem(findItem(d))}
                 onOpenItem={openItem}
                 onWatchItem={watchItem}
-                onOpenReleases={
-                  isAdmin ? (item, season) => void openReleases(item, season) : undefined
-                }
+                onOpenReleases={(item, season) => void openReleases(item, season)}
                 onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
+                onGoToDiscover={() => openTab('discover')}
+                isAdmin={isAdmin}
+                freeSpaceGB={system.freeSpaceGB}
+                totalSpaceGB={system.totalSpaceGB}
+                onDeleteTitle={askDeleteTitle}
               />
             ) : route.kind === 'schedule' ? (
               <ScheduleView events={library.schedule} allItems={items} onOpenItem={openItem} />
@@ -872,17 +885,10 @@ export default function App() {
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
                 seasonsMatch={system.seasonsMatch}
-                freeSpaceGB={system.freeSpaceGB}
-                totalSpaceGB={system.totalSpaceGB}
-                readyItems={items.filter((i) => i.libraryStatus === 'ready')}
-                libraryItems={items}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
                 onMatchSeasons={system.matchSeasons}
-                onOpenReleases={(item) => void openReleases(item)}
-                onDeleteTitle={askDeleteTitle}
-                onOpenItem={openItem}
               />
             ) : route.kind === 'settings' ? (
               <SettingsView
