@@ -1215,11 +1215,7 @@ export function WatchView({
         }`}
       >
         <div
-          className={
-            effectiveTheaterMode
-              ? 'contents'
-              : 'flex flex-col gap-3.5 pointer-coarse:max-lg:contents'
-          }
+          className={effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5 max-lg:contents'}
         >
           {/* Viewport (+ optional side-by-side fullscreen Syncplay chat) */}
           <div
@@ -1594,7 +1590,12 @@ export function WatchView({
             )}
           </div>
 
-          <div className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
+          {/* In a room, the chat comes first where everything is in one column */}
+          <div
+            className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''} ${
+              hasSyncplayRail ? 'max-lg:order-last' : ''
+            }`}
+          >
             {touch ? (
               <TouchWatchInfo
                 item={item}
