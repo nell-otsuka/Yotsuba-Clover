@@ -1,7 +1,7 @@
 import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, Clock, Download, Info, Play } from 'lucide-react';
-import { MediaImage } from '../../components/ui/MediaImage';
+import { BannerImage } from '../../components/ui/BannerImage';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { RatingLabel } from '../../components/ui/RatingLabel';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
@@ -67,16 +67,11 @@ function HeroSlideCard({
       style={{ left: `${side * 100}%` }}
       className="absolute inset-y-0 flex w-full flex-col justify-end"
     >
-      <MediaImage
-        src={slide.backdrop}
-        skeleton={interactive}
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        imgClassName="h-full w-full object-cover object-[center_25%]"
-      />
+      <BannerImage src={slide.backdrop} skeleton={interactive} />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08080b] via-[#08080b]/60 via-25% to-transparent to-70% max-sm:hidden" />
       {/* Hides the picture edge on very wide screens */}
       <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-80 bg-gradient-to-l from-[#08080b] to-transparent min-[1690px]:block" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080b] via-[#08080b]/20 to-transparent max-sm:via-[#08080b]/60" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 top-14 bg-gradient-to-t from-[#08080b] via-[#08080b]/20 to-transparent max-sm:via-[#08080b]/60 sm:top-16" />
 
       <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-10 pt-6 sm:px-7 sm:pb-6 sm:pr-64 lg:max-w-3xl lg:pb-10 lg:pr-8">
         <div className="mb-3 flex flex-col items-start gap-2 text-xs sm:flex-row sm:gap-2.5 leading-5 text-zinc-300">
