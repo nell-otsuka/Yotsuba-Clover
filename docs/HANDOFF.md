@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-25 | Latest change on `main`: `v0.5.0-alpha.3`, whole-series facts, next episode, AniList seasons, new seasons, full Schedule, private data check | Tests: 1067 | Release: `v0.5.0-alpha.3` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`
+> Updated: 2026-12-25 | Latest change on `main`: `v0.5.0-alpha.4`, updates from inside the desktop app, new player page on phones, Storage on the Downloads page | Tests: 1066 | Release: `v0.5.0-alpha.4` (Alpha pre-release: server image, server download, desktop apps) | Live server: `Yotsuba-Clover-Server` running on `:5175`
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Subtitles Are Checked Against the Sound:** `server/services/subtitles/` compares each subtitle file with the speech in the video (`speech.ts`, `subtitleFit.ts`). `SubtitleGuard` runs a minute after the start, then every 15 minutes and after each download. A file with the wrong speed or a shift is retimed, one that belongs to another film or cut is replaced through Bazarr, and a doubtful one is left alone. Files that Bazarr did not download are never deleted, only left out of the player. Results are in `server/data/subtitle-fits.json`. A manual download that does not fit is refused. Files that only translate foreign lines are named `Foreign Lines Only` and are added to the full subtitle of the same language.
