@@ -29,6 +29,15 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://raw.githubusercontent.com/nell-otsuka/Yotsuba-Clover/updates/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5MTQyODk4MjNCNjBFQTkKUldTcERyWWptQ2dVbVcrRUdjb1ZIbEgySExsUE81UC82Tk9ucG50UUVhaXZRWlFOQ2FyUmNoZWwK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
