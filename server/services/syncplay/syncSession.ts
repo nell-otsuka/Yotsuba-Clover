@@ -22,6 +22,8 @@ export interface SessionSettings {
   /** Where the player is when joining. */
   position: number;
   paused: boolean;
+  /** Coming back after a refresh or a lost connection. */
+  isReturn?: boolean;
 }
 
 /** Where a session sends its messages: the Syncplay server, the browser page and the room. */
@@ -101,6 +103,8 @@ export class SyncSession {
   private serverIgnoringOnTheFly = 0;
   private browserRtt = 0;
   private commandSeq = 0;
+  /** We were in this room before, and did not hear yet where it is now. */
+  private isComingBack: boolean;
   /** Room states are only followed once we know whether anyone else is in the room. */
   private memberListKnown = false;
   /** Whether the room was paused in the last room state we followed or sent. */
@@ -121,6 +125,7 @@ export class SyncSession {
     private readonly now: () => number,
   ) {
     this.settings = { ...settings };
+    this.isComingBack = Boolean(settings.isReturn);
     this.sync = new SyncClient(() => this.settings.username, now);
     this.ping = new PingService(now);
     this.sync.updatePlayer(settings.position, settings.paused);
@@ -370,6 +375,17 @@ export class SyncSession {
       const paused = Boolean(play.paused);
       const position = Number(play.position ?? 0);
       const byOther = Boolean(play.setBy) && play.setBy !== this.settings.username;
+      if (this.isComingBack) {
+        this.isComingBack = false;
+        // Everyone lost the room at once, and a new one starts at 0:00: it goes on where we are
+        if (!byOther && position < RESTART_BELOW_SEC) {
+          this.sync.startRoom();
+          const place = this.sync.localState();
+          this.roomPaused = place?.paused ?? true;
+          this.sendState(place, true, latencyCalculation, true);
+          return;
+        }
+      }
       if (play.doSeek && byOther) this.pendingPickUntil = null;
       const prevRoomPaused = this.roomPaused;
       const pauseFlipped = prevRoomPaused !== null && paused !== prevRoomPaused;

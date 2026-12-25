@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
+import { ComponentType, useEffect, useRef } from 'react';
+import { PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import { AniListIcon } from '../../components/ui/AniListIcon';
 import { useFeatures } from '../../hooks/useFeatures';
 import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
@@ -48,14 +49,14 @@ interface SettingsViewProps {
 const NAV_ITEMS: {
   id: SettingsSectionId;
   label: string;
-  icon: typeof User;
+  icon: ComponentType<{ className?: string }>;
   adminOnly?: boolean;
   needs?: 'syncplay' | 'anilist';
 }[] = [
   { id: 'profile', label: 'Profile & Appearance', icon: User },
   { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
   { id: 'syncplay', label: 'Syncplay', icon: Users, needs: 'syncplay' },
-  { id: 'anilist', label: 'AniList', icon: Link2, needs: 'anilist' },
+  { id: 'anilist', label: 'AniList', icon: AniListIcon, needs: 'anilist' },
   { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
   { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];

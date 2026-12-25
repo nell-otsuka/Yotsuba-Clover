@@ -1,4 +1,4 @@
-import { isTouchDevice } from '../hooks/useTouchDevice';
+import { isTouchDevice } from '../hooks/useMediaQuery';
 
 /** Turns the screen on its side while the player is fullscreen. Leaving fullscreen ends it. */
 export async function lockLandscape(): Promise<void> {

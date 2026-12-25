@@ -1,7 +1,6 @@
 import { ComponentProps, ReactNode, RefObject, useEffect, useRef } from 'react';
 import {
   Camera,
-  ChevronRight,
   Lock,
   Maximize,
   MessageSquare,
@@ -13,8 +12,6 @@ import {
   Play,
   RotateCcw,
   RotateCw,
-  Sparkles,
-  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -23,14 +20,9 @@ import { SliderBar } from '../../components/ui/SliderBar';
 import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
+import { PlayerSkipAction, SkipButton } from './SkipButton';
 import { TouchPlayerLayout } from './TouchPlayerLayout';
 import { TrickplayTooltip } from './TrickplayTooltip';
-
-export interface PlayerSkipAction {
-  kind: 'intro' | 'outro' | 'unskip' | 'continue';
-  label: string;
-  onClick: () => void;
-}
 
 export interface TouchControls extends Pick<
   ComponentProps<typeof TouchPlayerLayout>,
@@ -190,9 +182,6 @@ export function PlayerControls({
   const volumeWrapRef = useRef<HTMLDivElement>(null);
   const volumeStateRef = useRef({ volume, muted, onChangeVolume });
   volumeStateRef.current = { volume, muted, onChangeVolume };
-  const lastSkipActionRef = useRef<PlayerSkipAction | null>(skipAction);
-  if (skipAction) lastSkipActionRef.current = skipAction;
-  const displayedSkip = skipAction ?? lastSkipActionRef.current;
 
   // React attaches synthetic onWheel passively, so preventDefault() is ignored;
   // bind a native non-passive listener to stop the page from scrolling.
@@ -226,26 +215,7 @@ export function PlayerControls({
     });
   }
 
-  const skipButton = displayedSkip && (
-    <button
-      type="button"
-      tabIndex={(visible || touch) && skipAction ? 0 : -1}
-      onClick={(e) => {
-        e.stopPropagation();
-        displayedSkip.onClick();
-      }}
-      className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-4 py-2 text-xs font-semibold text-white shadow-xl pointer-coarse:h-11 pointer-coarse:text-sm backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-    >
-      {displayedSkip.kind === 'intro' ? (
-        <Sparkles className="h-3.5 w-3.5" />
-      ) : displayedSkip.kind === 'outro' || displayedSkip.kind === 'continue' ? (
-        <ChevronRight className="h-3.5 w-3.5" />
-      ) : (
-        <Undo2 className="h-3.5 w-3.5" />
-      )}
-      {displayedSkip.label}
-    </button>
-  );
+  const skipButton = <SkipButton action={skipAction} controlsVisible={visible} />;
   const seekBar = (
     <SliderBar
       ariaLabel="Seek playback"
@@ -385,7 +355,7 @@ export function PlayerControls({
         }
         time={time}
         seekBar={seekBar}
-        skipButton={skipAction && skipButton}
+        skipButton={skipButton}
       />
     );
   }
@@ -396,6 +366,7 @@ export function PlayerControls({
         openMenu ? 'z-40' : 'z-20'
       }`}
     >
+      <div className="absolute bottom-24 right-5 z-10">{skipButton}</div>
       <div
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
@@ -405,16 +376,6 @@ export function PlayerControls({
           visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-        {displayedSkip && (
-          <div
-            className={`absolute bottom-24 right-5 z-10 transition-opacity duration-200 ${
-              skipAction ? 'opacity-100' : 'pointer-events-none opacity-0'
-            }`}
-          >
-            {skipButton}
-          </div>
-        )}
-
         <div className="relative z-20">{seekBar}</div>
 
         <div className="z-30 flex items-center justify-between gap-1 sm:gap-2">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
 import { playChatNotificationSound } from '../utils/chatSound';
+import { forgetRoomReturn, saveRoomReturn, takeRoomReturn } from '../utils/roomReturn';
 import {
   advanceLastSeenMessageId,
   getLatestIncomingMessageId,
@@ -62,6 +63,13 @@ const REPORT_INTERVAL_MS = 500;
 const PENDING_SEEK_GRACE_MS = 2000;
 /** How long the video may be stuck loading before the room waits for it, in milliseconds. */
 const STALL_NOTICE_MS = 1000;
+/** The server says something every two seconds, so this much silence means the link is dead. */
+const SILENCE_MS = 10_000;
+/** How long a lost room is tried again before asking the person. */
+const RETURN_FOR_MS = 2 * 60_000;
+/** A try that hangs longer than this, as on a bad mobile connection, starts over. */
+const RETURN_TRY_MS = 15_000;
+const RETURN_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000];
 
 interface UseSyncplayOptions {
   currentUser: UserAccount | null;
@@ -99,12 +107,25 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
   const [lastSeenMessageId, setLastSeenMessageId] = useState<number | null>(null);
+  /** Counts how often the open player was asked to show the room. */
+  const [showRoomRequest, setShowRoomRequest] = useState(0);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
   const wsRef = useRef<WebSocket | null>(null);
   const lastRoomRef = useRef<ExternalRoomRequest | null>(null);
+  /** Tells the server which old connection this page replaces. */
+  const tabIdRef = useRef(`${Date.now()}-${Math.random()}`);
+  /** Set from losing the room until being back in it, or leaving it. */
+  const lostAtRef = useRef<number | null>(null);
+  const returnTimerRef = useRef<number | null>(null);
+  const returnTriesRef = useRef(0);
+  const connectedAtRef = useRef(0);
+  const lastHeardRef = useRef(0);
+  /** Where the video was before a refresh, until the player is there again. */
+  const returnPositionRef = useRef(0);
+  const hasCheckedReturnRef = useRef(false);
   const intentionalCloseRef = useRef(false);
   const hadConnectedRef = useRef(false);
   const connectedRef = useRef(false);
@@ -148,7 +169,20 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     stallReportedRef.current = false;
   }, []);
 
+  const setReturnTimer = useCallback((run: (() => void) | null, delay = 0) => {
+    if (returnTimerRef.current !== null) window.clearTimeout(returnTimerRef.current);
+    returnTimerRef.current = run && window.setTimeout(run, delay);
+  }, []);
+
+  const stopReturning = useCallback(() => {
+    setReturnTimer(null);
+    returnTriesRef.current = 0;
+    lostAtRef.current = null;
+    returnPositionRef.current = 0;
+  }, [setReturnTimer]);
+
   const disconnect = useCallback(() => {
+    stopReturning();
     clearStall();
     pendingSeekRef.current = null;
     pendingCommandRef.current = null;
@@ -177,7 +211,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     setServerAddress('');
     setAssignedUsername('');
     setLastSeenMessageId(null);
-  }, [clearStall]);
+  }, [clearStall, stopReturning]);
 
   // Disconnect on sign-out, when Syncplay is disabled, or unmount
   useEffect(() => {
@@ -190,18 +224,28 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   useEffect(() => {
     return () => {
       clearStall();
+      stopReturning();
       intentionalCloseRef.current = true;
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, [clearStall]);
+  }, [clearStall, stopReturning]);
 
   // Tell the room where the player is, so it can keep everyone together
   useEffect(() => {
     if (!connected) return;
+    let lastTick = Date.now();
     const id = window.setInterval(() => {
+      const now = Date.now();
+      // After a sleep, the messages that waited come first
+      if (now - lastTick > SILENCE_MS / 2) lastHeardRef.current = now;
+      lastTick = now;
+      if (now - lastHeardRef.current > SILENCE_MS) {
+        loseRoomRef.current();
+        return;
+      }
       const binding = bindingRef.current;
       if (!binding || binding.isScrubbing?.()) return;
       const snap = binding.getPlayer();
@@ -230,6 +274,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         return;
       }
 
+      returnPositionRef.current = 0;
       setCurrentFileName(binding.fileName || '');
 
       if (!connectedRef.current) return;
@@ -261,15 +306,15 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     [clearStall, sendWs]
   );
 
-  /** Joins a room, leaving the one we are in. Works with or without an open video. */
-  const join = useCallback(
-    (room: ExternalRoomRequest) => {
+  const connect = useCallback(
+    (room: ExternalRoomRequest, isReturn: boolean) => {
       const user = userRef.current;
       if (!user || !user.syncplayEnabled) return;
       lastRoomRef.current = room;
-      if (wsRef.current) disconnect();
+      if (!isReturn) disconnect();
+      else setReturnTimer(() => loseRoomRef.current(), RETURN_TRY_MS);
       intentionalCloseRef.current = false;
-      hadConnectedRef.current = false;
+      hadConnectedRef.current = isReturn;
       setConnectionError(null);
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${window.location.host}/api/ws/syncplay`);
@@ -289,11 +334,13 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         pendingPickRef.current = null;
         clearStall();
         const active = bindingRef.current;
-        const initialReady = Boolean(user.syncplayAutoReady);
-        const snap = active ? active.getPlayer() : { position: 0, paused: true };
+        const initialReady = isReturn ? isReadyRef.current : Boolean(user.syncplayAutoReady);
+        const snap = active?.getPlayer() ?? { position: returnPositionRef.current, paused: true };
         ws.send(
           JSON.stringify({
             type: 'join',
+            tabId: tabIdRef.current,
+            isReturn,
             server: room.server,
             room: room.name,
             password: room.password || undefined,
@@ -309,6 +356,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       ws.onmessage = (evt) => {
         // A room we left may still say goodbye
         if (wsRef.current !== ws) return;
+        lastHeardRef.current = Date.now();
         try {
           const msg = JSON.parse(String(evt.data)) as {
             type: string;
@@ -328,6 +376,9 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
 
           if (msg.type === 'connected') {
             hadConnectedRef.current = true;
+            lostAtRef.current = null;
+            setReturnTimer(null);
+            connectedAtRef.current = Date.now();
             setConnecting(false);
             setConnected(true);
             setConnectionError(null);
@@ -335,12 +386,14 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             assignedUsernameRef.current = assigned;
             setAssignedUsername(assigned);
             const active = bindingRef.current;
-            const initialReady = Boolean(userRef.current?.syncplayAutoReady);
-            isReadyRef.current = initialReady;
-            setIsReady(initialReady);
-            setMessages([]);
             if (msg.room) setRoomName(msg.room);
-            pushSystem(`Joined ${msg.room || room.name}`);
+            if (!isReturn) {
+              const initialReady = Boolean(userRef.current?.syncplayAutoReady);
+              isReadyRef.current = initialReady;
+              setIsReady(initialReady);
+              setMessages([]);
+              pushSystem(`Joined ${msg.room || room.name}`);
+            }
             if (active) {
               lastAnnouncedFileRef.current = `${active.fileName}|${Math.round(active.durationSec)}`;
               lastAnnouncedPickRef.current = `${active.watching.itemId}|${active.watching.season ?? ''}|${active.watching.episode ?? ''}`;
@@ -400,18 +453,13 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             }
           } else if (msg.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
+          } else if (hadConnectedRef.current && ['error', 'disconnected'].includes(msg.type)) {
+            loseRoomRef.current();
           } else if (msg.type === 'error') {
             const errMsg = msg.message || 'Could not join the room. Try again.';
             setConnecting(false);
             setConnected(false);
             notify('Could Not Join Room', errMsg, 'warning');
-          } else if (msg.type === 'disconnected') {
-            setConnected(false);
-            setConnecting(false);
-            setPeers([]);
-            if (!intentionalCloseRef.current && hadConnectedRef.current) {
-              setConnectionError('Connection to the room was lost.');
-            }
           }
         } catch {
           // Ignore malformed frame
@@ -419,8 +467,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       };
 
       ws.onerror = () => {
-        // A room we left may still say goodbye
-        if (wsRef.current !== ws) return;
+        // A room we left may still say goodbye, and a lost one is handled when it closes
+        if (wsRef.current !== ws || hadConnectedRef.current) return;
         setConnecting(false);
         setConnected(false);
         if (!intentionalCloseRef.current) {
@@ -431,16 +479,126 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       ws.onclose = () => {
         // A room we left may still say goodbye
         if (wsRef.current !== ws) return;
+        if (hadConnectedRef.current) {
+          loseRoomRef.current();
+          return;
+        }
         setConnecting(false);
         setConnected(false);
         setPeers([]);
-        if (!intentionalCloseRef.current && hadConnectedRef.current) {
-          setConnectionError('Connection to the room was lost.');
-        }
       };
     },
-    [disconnect, clearStall, notify, pushSystem]
+    [disconnect, clearStall, setReturnTimer, notify, pushSystem]
   );
+
+  /** Joins a room, leaving the one we are in. Works with or without an open video. */
+  const join = useCallback((room: ExternalRoomRequest) => connect(room, false), [connect]);
+
+  const dropSocket = useCallback(() => {
+    const old = wsRef.current;
+    wsRef.current = null;
+    old?.close();
+  }, []);
+
+  /** The room is gone without anyone leaving it: goes back in, waiting longer after each try. */
+  const loseRoom = () => {
+    const now = Date.now();
+    dropSocket();
+    setReturnTimer(null);
+    clearStall();
+    setConnected(false);
+    setPeers([]);
+    // A room that is lost again right away is not tried any faster
+    if (connectedAtRef.current && now - connectedAtRef.current > SILENCE_MS) {
+      returnTriesRef.current = 0;
+    }
+    connectedAtRef.current = 0;
+    lostAtRef.current ??= now;
+    const room = lastRoomRef.current;
+    if (!room || now - lostAtRef.current > RETURN_FOR_MS) {
+      setConnecting(false);
+      setConnectionError('Connection to the room was lost.');
+      notify('Syncplay Disconnected', 'Could not get back into the room.', 'warning');
+      return;
+    }
+    setConnecting(true);
+    const tries = returnTriesRef.current++;
+    const delay = RETURN_DELAYS_MS[Math.min(tries, RETURN_DELAYS_MS.length - 1)];
+    setReturnTimer(() => connect(room, true), delay);
+  };
+  const loseRoomRef = useRef(loseRoom);
+  loseRoomRef.current = loseRoom;
+
+  /** Tries right now, with the full time to get back. */
+  const reconnect = useCallback(() => {
+    if (!lastRoomRef.current) return;
+    dropSocket();
+    returnTriesRef.current = 0;
+    lostAtRef.current = Date.now();
+    connect(lastRoomRef.current, true);
+  }, [connect, dropSocket]);
+
+  const leave = useCallback(() => {
+    // The chat window can leave while this tab is in the background
+    forgetRoomReturn(window.sessionStorage);
+    disconnect();
+  }, [disconnect]);
+
+  // A refresh, or a phone that dropped the page in the background, goes back into the room
+  useEffect(() => {
+    if (!currentUser || hasCheckedReturnRef.current) return;
+    hasCheckedReturnRef.current = true;
+    const saved = takeRoomReturn(window.sessionStorage, currentUser.id, Date.now());
+    if (!saved || !currentUser.syncplayEnabled) return;
+    tabIdRef.current = saved.tabId;
+    returnPositionRef.current = saved.position;
+    isReadyRef.current = saved.isReady;
+    setIsReady(saved.isReady);
+    nextMessageIdRef.current = saved.messages.at(-1)?.id ?? 0;
+    setMessages(saved.messages);
+    setLastSeenMessageId(saved.lastSeenMessageId);
+    lostAtRef.current = Date.now();
+    connect(saved.room, true);
+  }, [currentUser, connect]);
+
+  const lastSeenMessageIdRef = useRef(lastSeenMessageId);
+  lastSeenMessageIdRef.current = lastSeenMessageId;
+  useEffect(() => {
+    const save = () => {
+      const room = lastRoomRef.current;
+      const user = userRef.current;
+      if (!room || !user || (!connectedRef.current && lostAtRef.current === null)) return;
+      saveRoomReturn(window.sessionStorage, {
+        userId: user.id,
+        room,
+        tabId: tabIdRef.current,
+        isReady: isReadyRef.current,
+        position: bindingRef.current?.getPlayer().position ?? returnPositionRef.current,
+        messages: messagesRef.current,
+        lastSeenMessageId: lastSeenMessageIdRef.current,
+        at: Date.now(),
+      });
+    };
+    const returnIfLost = () => {
+      if (lostAtRef.current !== null) reconnect();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        save();
+        return;
+      }
+      forgetRoomReturn(window.sessionStorage);
+      returnIfLost();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', save);
+    window.addEventListener('online', returnIfLost);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', save);
+      window.removeEventListener('online', returnIfLost);
+    };
+  }, [reconnect]);
 
   /** The video got stuck loading, or can play again. A long stall makes the room wait. */
   const reportLoading = useCallback(
@@ -510,10 +668,6 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     [connected, sendWs, markMessagesSeen]
   );
 
-  const reconnect = useCallback(() => {
-    if (lastRoomRef.current) join(lastRoomRef.current);
-  }, [join]);
-
   const effectiveUsername = assignedUsername || currentUser?.displayName || '';
   const hasUnreadMessages =
     connected && hasUnreadIncomingMessages(messages, effectiveUsername, lastSeenMessageId);
@@ -537,7 +691,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     markMessagesSeen,
     join,
     reconnect,
-    leave: disconnect,
+    leave,
     bindPlayer,
     toggleReady,
     sendAction,
@@ -545,6 +699,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     pick,
     sendMessage,
     pushSystem,
+    showRoomRequest,
+    showRoom: () => setShowRoomRequest((n) => n + 1),
   };
 }
 

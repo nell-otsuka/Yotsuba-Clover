@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, FastForward, X } from 'lucide-react';
 import {
   pickPreferredAudioIndex,
@@ -13,7 +13,7 @@ import { ActionMenu } from '../../components/ui/ActionMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useTouchDevice } from '../../hooks/useTouchDevice';
+import { useOneColumn, usePortrait, useTouchDevice } from '../../hooks/useMediaQuery';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -50,7 +50,8 @@ import { WatchProgressUpdate } from '../../utils/watchProgress';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
-import { PlayerControls, PlayerSkipAction } from './PlayerControls';
+import { PlayerControls } from './PlayerControls';
+import { PlayerSkipAction } from './SkipButton';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
@@ -173,6 +174,9 @@ export function resolveInitialEpisode(
   return seasonGroups.length > 0 ? 1 : 0;
 }
 
+/** How long after a skip it can still be taken back. */
+const UNSKIP_SEC = 30;
+
 export function WatchView({
   item,
   currentUser,
@@ -224,6 +228,10 @@ export function WatchView({
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
+  const oneColumn = useOneColumn();
+  const portrait = usePortrait();
+  const roomRef = useRef<HTMLElement>(null);
+  const [roomCollapsed, setRoomCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
   const [endedId, setEndedId] = useState<string | null>(null);
 
@@ -252,7 +260,6 @@ export function WatchView({
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
-  const [segmentWake, setSegmentWake] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
   /** The episode is playing in MPV instead of here. */
   const [inMpv, setInMpv] = useState(startInMpv);
@@ -269,14 +276,13 @@ export function WatchView({
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef, touch);
   const hideControlsTimerRef = useRef<number | null>(null);
-  const segmentWakeTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
   const resumeClearedRef = useRef(false);
   const skipRangesRef = useRef<SkipRanges>({});
-  const prevActiveSegmentRef = useRef<SkipKind | null>(null);
   const [lastSkip, setLastSkip] = useState<{
     kind: SkipKind;
-    startSec: number;
+    fromSec: number;
+    toSec: number;
   } | null>(null);
   const progressDirtyRef = useRef(false);
   const latestProgressRef = useRef<{
@@ -422,7 +428,6 @@ export function WatchView({
       }
       skipStateRef.current = createSkipEpisodeState(playableJellyfinId ?? null);
       resumeClearedRef.current = false;
-      prevActiveSegmentRef.current = null;
       setLastSkip(null);
       // A seek in the last episode must not be replayed onto this one, and saved there
       setSeekRequest(null);
@@ -639,10 +644,27 @@ export function WatchView({
   useEffect(() => {
     if (sync.connected || sync.connecting) {
       setRailTab('syncplay');
-    } else if (hasEpisodes) {
-      setRailTab('episodes');
+    } else {
+      setRoomCollapsed(false);
+      if (hasEpisodes) setRailTab('episodes');
     }
   }, [sync.connected, sync.connecting, hasEpisodes]);
+
+  // The Syncplay button at the top leads to the room on this page
+  const { showRoomRequest } = sync;
+  const handledRoomRequestRef = useRef(showRoomRequest);
+  useEffect(() => {
+    if (handledRoomRequestRef.current === showRoomRequest) return;
+    handledRoomRequestRef.current = showRoomRequest;
+    setRailTab('syncplay');
+    setRoomCollapsed(false);
+    // On phones in portrait, the room is always on the screen
+    if (oneColumn && touch && portrait) return;
+    roomRef.current?.scrollIntoView({
+      block: oneColumn ? 'start' : 'nearest',
+      behavior: 'smooth',
+    });
+  }, [showRoomRequest, oneColumn, touch, portrait]);
 
   useEffect(() => {
     if (!sync.connected) {
@@ -655,6 +677,16 @@ export function WatchView({
     if (!player.isFullscreen) setFsChatOpen(false);
   }, [player.isFullscreen]);
 
+  // The room is fixed right under the player on phones
+  const [playerHeight, setPlayerHeight] = useState(0);
+  useEffect(() => {
+    const frame = playerRef.current;
+    if (!frame) return;
+    const observer = new ResizeObserver(() => setPlayerHeight(frame.offsetHeight));
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
   // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
   const touchFrame =
@@ -662,7 +694,11 @@ export function WatchView({
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
-    (player.isFullscreen ? fsChatOpen : hasRightRail && (!hasEpisodes || railTab === 'syncplay'));
+    (player.isFullscreen
+      ? fsChatOpen
+      : oneColumn
+        ? !roomCollapsed
+        : !hasEpisodes || railTab === 'syncplay');
 
   const popupModes = useMemo(
     () => normalizeChatPopupModes(currentUser.chatPopupModes),
@@ -789,26 +825,6 @@ export function WatchView({
     }, 2500);
   }, []);
 
-  /** Briefly show controls on segment entry without interfering with cursor activity. */
-  const wakeControlsForSegment = useCallback(() => {
-    setSegmentWake(true);
-    if (segmentWakeTimerRef.current !== null) {
-      window.clearTimeout(segmentWakeTimerRef.current);
-    }
-    segmentWakeTimerRef.current = window.setTimeout(() => {
-      segmentWakeTimerRef.current = null;
-      setSegmentWake(false);
-    }, 3500);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (segmentWakeTimerRef.current !== null) {
-        window.clearTimeout(segmentWakeTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleScrub = useCallback(
     (sec: number) => {
       if (!scrubbingRef.current) {
@@ -905,25 +921,17 @@ export function WatchView({
     (kind: SkipKind, automatic = false) => {
       const range = skipRanges[kind];
       if (!range) return;
+      const from = currentPositionRef.current();
       skipStateRef.current.suppressed.add(kind);
       if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
         selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
       } else {
         handleSeek(skipTargetSec(range, durationSec), automatic);
-        if (automatic) setLastSkip({ kind, startSec: range.startSec });
+        setLastSkip({ kind, fromSec: automatic ? range.startSec : from, toSec: range.endSec });
       }
     },
     [skipRanges, outroEndsVideo, nextEpObj, player.autoNext, selectEpisode, handleSeek, durationSec]
   );
-
-  // Briefly wake player controls when entering an opening or ending so the skip button appears
-  useEffect(() => {
-    const prev = prevActiveSegmentRef.current;
-    prevActiveSegmentRef.current = activeSegment;
-    if (activeSegment && activeSegment !== prev && player.isPlaying) {
-      wakeControlsForSegment();
-    }
-  }, [activeSegment, player.isPlaying, wakeControlsForSegment]);
 
   // Auto-skip openings and endings only on natural forward playback entry (solo playback)
   useEffect(() => {
@@ -946,10 +954,7 @@ export function WatchView({
       playbackRate: player.playbackRate,
       nowMs: Date.now(),
     });
-    if (kind) {
-      skipSegment(kind, true);
-      wakeControlsForSegment();
-    }
+    if (kind) skipSegment(kind, true);
   }, [
     player.autoSkipSegments,
     player.isPlaying,
@@ -961,21 +966,13 @@ export function WatchView({
     player.currentTime,
     durationSec,
     skipSegment,
-    wakeControlsForSegment,
   ]);
-
-  // Unskip stays on offer for a few seconds after an automatic skip
-  useEffect(() => {
-    if (!lastSkip) return;
-    const id = window.setTimeout(() => setLastSkip(null), 8000);
-    return () => window.clearTimeout(id);
-  }, [lastSkip]);
 
   const unskip = useCallback(() => {
     if (!lastSkip) return;
-    markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.startSec, Date.now());
+    markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.fromSec, Date.now());
     setLastSkip(null);
-    handleSeek(lastSkip.startSec);
+    handleSeek(lastSkip.fromSec);
   }, [lastSkip, handleSeek]);
 
   const playLock = playLockReason(sync.connected, effectiveUsername, sync.isReady, sync.peers);
@@ -996,7 +993,13 @@ export function WatchView({
     Boolean(openMenu) ||
     mouseActive ||
     isScrubbing ||
-    (!touch && (!player.isPlaying || controlsHovered || segmentWake));
+    (!touch && (!player.isPlaying || controlsHovered));
+
+  const canUnskip =
+    lastSkip !== null &&
+    !activeSegment &&
+    player.currentTime >= lastSkip.toSec - 2 &&
+    player.currentTime < lastSkip.toSec + UNSKIP_SEC;
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
     if (continueEp && hasEnded) {
@@ -1021,7 +1024,7 @@ export function WatchView({
         onClick: () => skipSegment('outro'),
       };
     }
-    if (lastSkip && !inIntro && !inOutro) {
+    if (canUnskip) {
       return {
         kind: 'unskip',
         label: 'Unskip',
@@ -1040,7 +1043,7 @@ export function WatchView({
     hasEnded,
     isMultiSeason,
     selectEpisode,
-    lastSkip,
+    canUnskip,
     skipSegment,
     unskip,
   ]);
@@ -1208,7 +1211,8 @@ export function WatchView({
           In theater mode the column dissolves: the player spans the full width and the show info
           sits next to the side pane under it. */}
       <div
-        className={`relative z-[25] grid grid-cols-1 gap-5 ${
+        style={{ '--player-height': `${playerHeight}px` } as CSSProperties}
+        className={`relative z-[25] grid grid-cols-1 gap-5 [overflow-anchor:none] ${
           hasRightRail
             ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
             : ''
@@ -1590,12 +1594,8 @@ export function WatchView({
             )}
           </div>
 
-          {/* In a room, the chat comes first where everything is in one column */}
-          <div
-            className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''} ${
-              hasSyncplayRail ? 'max-lg:order-last' : ''
-            }`}
-          >
+          {/* In one column: the room, the title, then the episodes */}
+          <div className={`min-w-0 max-lg:order-2 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
             {touch ? (
               <TouchWatchInfo
                 item={item}
@@ -1620,6 +1620,11 @@ export function WatchView({
             isAdmin={isAdmin}
             hasEpisodes={hasEpisodes}
             hasSyncplay={hasSyncplayRail}
+            stacked={oneColumn}
+            touch={touch}
+            roomCollapsed={roomCollapsed}
+            onCollapseRoom={setRoomCollapsed}
+            roomRef={roomRef}
             tab={railTab}
             onSelectTab={setRailTab}
             seasonGroups={seasonGroups}
