@@ -177,12 +177,14 @@ export class DownloadRemover {
 
   async deleteTitle(target: RemovalTarget): Promise<void> {
     const scope = await this.findScope(target, []);
-    if (scope) {
-      const everySeason = (scope.media.seasons ?? []).map((s) => s.seasonNumber);
-      const torrents = await this.findTorrents({ ...scope, seasons: everySeason });
-      await this.qbit.deleteTorrents([...torrents.all], true);
-      await this.deleteMedia(scope);
+    if (!scope) {
+      const manager = isMovieFormat(target.format) ? 'Radarr' : 'Sonarr';
+      throw new Error(`Nothing was deleted, because this title is not in ${manager}`);
     }
+    const everySeason = (scope.media.seasons ?? []).map((s) => s.seasonNumber);
+    const torrents = await this.findTorrents({ ...scope, seasons: everySeason });
+    await this.qbit.deleteTorrents([...torrents.all], true);
+    await this.deleteMedia(scope);
     await this.forgetRequest(target);
     await this.refreshJellyfin();
   }

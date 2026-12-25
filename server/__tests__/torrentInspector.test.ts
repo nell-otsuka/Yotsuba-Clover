@@ -62,7 +62,7 @@ describe('TorrentInspector', () => {
     expect(extractInfoHashFromTorrent(new TextEncoder().encode('not-a-torrent'))).toBeNull();
   });
 
-  it('deletes an existing matching torrent only when it is in the yotsuba category', async () => {
+  it('deletes an existing matching torrent only when it is its own', async () => {
     const hash = 'b'.repeat(40);
     const deleteTorrents = vi.fn(async () => undefined);
     const qbit = {
@@ -73,7 +73,7 @@ describe('TorrentInspector', () => {
       setForced: vi.fn(async () => undefined),
     } as unknown as QbitClient;
     const prowlarr = { fetchTorrent: vi.fn() } as unknown as ProwlarrClient;
-    const inspector = new TorrentInspector(prowlarr, qbit);
+    const inspector = new TorrentInspector(prowlarr, qbit, 'yotsuba-mine');
 
     await expect(
       inspector.inspect(makeResult({ infoHash: hash }), {
@@ -86,13 +86,15 @@ describe('TorrentInspector', () => {
     expect(prowlarr.fetchTorrent).not.toHaveBeenCalled();
   });
 
-  it('deletes an existing yotsuba torrent before re-adding when not shared', async () => {
+  it('deletes an earlier torrent of its own before re-adding when not shared', async () => {
     const hash = 'c'.repeat(40);
     let addedTag = '';
     const deleteTorrents = vi.fn(async () => undefined);
     const getTorrents = vi
       .fn()
-      .mockResolvedValueOnce([makeTorrent({ hash, category: TORRENT_CATEGORY })])
+      .mockResolvedValueOnce([
+        makeTorrent({ hash, category: TORRENT_CATEGORY, tags: 'yotsuba-mine-1a2b3c4d' }),
+      ])
       .mockImplementation(async () => [makeTorrent({ hash, tags: addedTag })]);
     const qbit = {
       getTorrents,
@@ -106,7 +108,7 @@ describe('TorrentInspector', () => {
     const prowlarr = {
       fetchTorrent: vi.fn(async () => ({ magnet: `magnet:?xt=urn:btih:${hash}` })),
     } as unknown as ProwlarrClient;
-    const inspector = new TorrentInspector(prowlarr, qbit);
+    const inspector = new TorrentInspector(prowlarr, qbit, 'yotsuba-mine');
 
     const inspected = await inspector.inspect(makeResult({ infoHash: hash }), {
       savePath: '/downloads',
@@ -127,7 +129,7 @@ describe('TorrentInspector', () => {
     const prowlarr = {
       fetchTorrent: vi.fn(async () => ({ file: new Blob([bytes]) })),
     } as unknown as ProwlarrClient;
-    const inspector = new TorrentInspector(prowlarr, qbit);
+    const inspector = new TorrentInspector(prowlarr, qbit, 'yotsuba-mine');
 
     await expect(
       inspector.inspect(makeResult({ infoHash: 'd'.repeat(40) }), {
@@ -164,7 +166,7 @@ describe('TorrentInspector', () => {
     const prowlarr = {
       fetchTorrent: vi.fn(async () => ({ magnet: `magnet:?xt=urn:btih:${hash}` })),
     } as unknown as ProwlarrClient;
-    const inspector = new TorrentInspector(prowlarr, qbit);
+    const inspector = new TorrentInspector(prowlarr, qbit, 'yotsuba-mine');
 
     await expect(
       inspector.inspect(makeResult(), {

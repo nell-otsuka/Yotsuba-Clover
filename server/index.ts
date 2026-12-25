@@ -115,7 +115,7 @@ export function createApp(config: ServerConfig) {
       downloadStore.temporarySeries.set(seriesId, Date.now());
       downloadStore.save();
     }),
-    inspector: new TorrentInspector(prowlarr, qbit),
+    inspector: new TorrentInspector(prowlarr, qbit, downloadStore.ownerTag),
     importer: new LibraryImporter(titles, qbit),
     remover,
     qbit,

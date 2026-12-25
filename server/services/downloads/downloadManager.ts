@@ -20,7 +20,7 @@ import { SeasonChoice } from './releaseReader.js';
 import { ReleaseSearch, SearchState } from './releaseSearch.js';
 import { SubtitleFollower } from './subtitleFollower.js';
 import { matchFiles } from './torrentFiles.js';
-import { TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
+import { isOwnTorrent, TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
 
 const WATCH_MS = 3000;
 const GB = 1024 ** 3;
@@ -875,7 +875,7 @@ export class DownloadManager {
     ) {
       const own = this.ownHashes();
       const orphans = this.torrents
-        .filter((t) => t.category === TORRENT_CATEGORY && !own.has(t.hash.toLowerCase()))
+        .filter((t) => isOwnTorrent(t, this.deps.store.ownerTag) && !own.has(t.hash.toLowerCase()))
         .map((t) => t.hash.toLowerCase());
       if (orphans.length > 0) {
         await this.deps.qbit.deleteTorrents(orphans, true).catch(() => {});

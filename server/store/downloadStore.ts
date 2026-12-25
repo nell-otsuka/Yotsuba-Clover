@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { RankedRelease } from '../services/downloads/releaseRanking.js';
 import { WantedFile } from '../services/downloads/torrentFiles.js';
@@ -68,6 +69,7 @@ export interface DownloadRecord {
 }
 
 interface SavedDownloads {
+  ownerTag: string;
   records: DownloadRecord[];
   /** Series that were only added to Sonarr to read release names, with the time of that. */
   temporarySeries: [seriesId: number, addedAt: number][];
@@ -76,6 +78,8 @@ interface SavedDownloads {
 /** Keeps running downloads and their result, so that a restart does not lose them. */
 export class DownloadStore {
   private readonly filePath: string;
+  /** Marks the torrents of this server, so that it never removes those of another one. */
+  readonly ownerTag: string;
   readonly records: Map<string, DownloadRecord>;
   readonly temporarySeries: Map<number, number>;
 
@@ -113,10 +117,15 @@ export class DownloadStore {
       }
     }
     this.temporarySeries = new Map(validTemp);
+
+    const savedTag = typeof saved?.ownerTag === 'string' ? saved.ownerTag : '';
+    this.ownerTag = savedTag || `yotsuba-${randomUUID().slice(0, 8)}`;
+    if (!savedTag) this.save();
   }
 
   save(): void {
     const data: SavedDownloads = {
+      ownerTag: this.ownerTag,
       records: [...this.records.values()],
       temporarySeries: [...this.temporarySeries],
     };
