@@ -30,7 +30,7 @@ interface User {
   jellyfinToken: string;
 }
 
-interface MatchedTitle {
+export interface MatchedTitle {
   title: LibraryTitle;
   /** The movie or episodes as Jellyfin sent them, by id. */
   items: Map<string, JellyfinItemDto>;
@@ -48,6 +48,13 @@ interface UnsureSeason {
   season: number;
   episode: number;
   firstEpisode: number;
+}
+
+/** What a loaded library looks like next to the user's list. */
+export interface FilledHistory {
+  /** Titles the user has paused or dropped, and not played since. */
+  shelved: Set<string>;
+  titles: MatchedTitle[];
 }
 
 export interface HistoryOverview {
@@ -71,7 +78,7 @@ function toEpisode(item: JellyfinItemDto): LibraryEpisode {
   };
 }
 
-function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): LibraryTitle {
+export function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): LibraryTitle {
   const isMovie = item.Type === 'Movie';
   const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
   const id = `jf-${item.Id}`;
@@ -119,6 +126,8 @@ function markUnplayed(item: JellyfinItemDto) {
 export class AniListHistory {
   private readonly reading = new Map<string, Promise<void>>();
   private readonly retryAt = new Map<string, number>();
+  /** How often an entry was changed from here, to notice a list that was read before that. */
+  private readonly writes = new Map<string, number>();
   /** Items being saved right now, so two open tabs do not save them twice. */
   private readonly saving = new Set<string>();
 
@@ -150,6 +159,7 @@ export class AniListHistory {
 
   /** Keeps the copy right after an episode was saved on AniList. */
   noteSaved(userId: string, mediaId: number, status: AniListStatus | null, progress: number) {
+    this.writes.set(userId, (this.writes.get(userId) ?? 0) + 1);
     const { entries, fetchedAt } = this.deps.store.get(userId);
     if (!fetchedAt) return;
     const isListed = entries.some((entry) => entry.id === mediaId);
@@ -174,7 +184,10 @@ export class AniListHistory {
     const running = this.reading.get(userId);
     if (running) return running;
     const read = (async () => {
+      const writes = this.writes.get(userId);
       const entries = await anilist.getList(anilistToken);
+      // Read again next time, since this can still be from before the change
+      if (this.writes.get(userId) !== writes) return;
       // Another account may have been connected in the meantime
       if (profiles.getPrefs(userId).anilistToken !== anilistToken) return;
       const now = new Date().toISOString();
@@ -334,11 +347,11 @@ export class AniListHistory {
 
   /**
    * Marks what was seen in a library that is about to be shown, so a new download is never shown
-   * as unwatched first. Returns the titles the user has paused or dropped and not played since.
+   * as unwatched first.
    */
-  async fill(user: User, libraries: LoadedLibrary[]): Promise<Set<string>> {
+  async fill(user: User, libraries: LoadedLibrary[]): Promise<FilledHistory> {
     const { userId } = user;
-    if (!this.isOn(userId)) return new Set();
+    if (!this.isOn(userId)) return { shelved: new Set(), titles: [] };
     try {
       if (Date.now() >= (this.retryAt.get(userId) ?? 0)) {
         const refreshed = this.refresh(userId).catch((err) => {
@@ -350,11 +363,11 @@ export class AniListHistory {
       this.forgetMissing(userId, libraries);
       const titles = this.matchAll(userId, libraries);
       void this.apply(user, titles);
-      return new Set(titles.filter(isShelved).map(({ title }) => title.id));
+      return { shelved: new Set(titles.filter(isShelved).map(({ title }) => title.id)), titles };
     } catch (err) {
       // The library is more important than its marks
       console.warn('[anilist] could not mark what was seen:', err);
-      return new Set();
+      return { shelved: new Set(), titles: [] };
     }
   }
 

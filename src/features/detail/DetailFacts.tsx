@@ -10,12 +10,20 @@ interface DetailFactsProps {
   item: MediaItem;
   seasonGroups: SeasonGroup[];
   canViewAdmin: boolean;
+  /** Whether it is watched again, unless AniList says so already. */
+  isRewatch?: boolean;
   /** Where the title stands on AniList. */
   aniList?: ReactNode;
 }
 
 /** What kind of title it is, in one quiet line under the buttons. */
-export function DetailFacts({ item, seasonGroups, canViewAdmin, aniList }: DetailFactsProps) {
+export function DetailFacts({
+  item,
+  seasonGroups,
+  canViewAdmin,
+  isRewatch,
+  aniList,
+}: DetailFactsProps) {
   const [studiosOpen, setStudiosOpen] = useState(false);
   const isMovie = isMovieFormat(item.format);
   const storageBytes = totalItemBytes(item);
@@ -57,6 +65,7 @@ export function DetailFacts({ item, seasonGroups, canViewAdmin, aniList }: Detai
         </span>
       ))}
       {canViewAdmin && storageBytes > 0 && <span>{formatStorageBytes(storageBytes)}</span>}
+      {isRewatch && <span>Rewatching</span>}
       {aniList}
     </MetaLine>
   );

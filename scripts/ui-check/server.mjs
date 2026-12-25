@@ -62,7 +62,8 @@ const eps = (i) =>
       airDate: iso(-400 + s * 90 + k * 7).slice(0, 10),
       still: `/art/${i * 7 + k}/w`,
       downloaded: s === 1 || k < 8 || (i === 5 && k > 9),
-      watched: s === 1 && k < 4,
+      // The third title was seen completely
+      watched: i === 2 || (s === 1 && k < 4),
       progressPct: s === 1 && k === 4 ? 46 : s === 1 && k === 3 ? 65 : undefined,
       sizeGB: 1.2,
     }))
@@ -108,6 +109,7 @@ const items = T.map(([title, category, format], i) => {
           resumeSeason: movie ? undefined : i === 5 ? 2 : 1,
           resumeEpisode: movie ? undefined : 5,
           lastPlayedAt: iso(-i / 3),
+          rewatch: i === 5 ? { seasons: [1, 2] } : undefined,
         }
       : {}),
     cast: [
@@ -355,6 +357,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
                     resumeRuntimeMin: items[i].resumeRuntimeMin,
                     resumeSeason: items[i].resumeSeason,
                     resumeEpisode: items[i].resumeEpisode,
+                    rewatch: items[i].rewatch,
                   }
                 : {}),
             });

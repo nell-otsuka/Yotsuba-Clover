@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-25 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1121 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-25 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1143 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Only What This Host Uses:** A service in `.env` without an address is off (only Jellyfin has a default). `listServices` in `server/config.ts` is the one place that decides it, and the server sends the list when signing in. The app reads it with `useFeatures()` (`src/utils/features.ts`), so pages, buttons, settings and background jobs of a missing service are gone. `SYNCPLAY_SERVER` and `ANILIST_CLIENT_ID` work the same way. Never show or call a service without asking there first.
@@ -31,7 +31,8 @@
 - **Downloads Page:** Holds everything about files: what is downloading, new seasons, Recently Added as a row of covers, and Storage with the largest titles (`StorageSection.tsx`, moved here from the System page). System only shows the services.
 - **Player Page on Touch Devices:** The way back is an arrow in the player. `TouchWatchInfo.tsx` shows the playing episode with its own description and one row that leads to the series, or the movie. More Like This (`MoreLikeThis.tsx`) is shared with the title page.
 - **Swipe to Open:** `useSwipeToOpen.ts` pulls the navigation in from the left 40% of the page on phones. The banner keeps its own swipes from 48 px on, and the player always does (`data-own-swipes`).
-- **Watched Marks:** What was watched stays watched: opening it again never puts it back in progress or in Continue Watching (`isInProgress`, `applyWatchProgress`). Watching a title again on purpose is planned in #506. In the player, the list follows the video live and ticks an episode as soon as it counts as finished.
+- **Watched Marks:** What was watched stays watched: opening it again never puts it back in progress or in Continue Watching (`isInProgress`, `applyWatchProgress`). Watching it again on purpose is a rewatch (below). In the player, the list follows the video live and ticks an episode as soon as it counts as finished.
+- **Rewatching:** Started with Rewatch on the title page (`RewatchDialog.tsx`, everything or one season) or by Rewatching on AniList, never by playing something again. It has its own progress beside the marks in Jellyfin (`server/services/rewatches.ts`, saved in `server/data/rewatches/`). It ends with the last installed episode, or with Stop Rewatch, which brings back the marks and dates from before. A Completed entry on AniList becomes Rewatching when its season is reached, then Completed again with one more rewatch. Changes AniList did not get are sent later and never counted twice, and what was changed there in the meantime wins. Plays in other Jellyfin apps count too. A short look at a seen episode in another app counts as a position, not as finished.
 - **Swipe to Close:** `useSwipeToClose.ts` lets a finger drag a panel out the way it came in: player menus, the navigation, all dialogs (`ModalShell`) and messages (`ToastStack`). Scrolling comes first. Messages drop from the top on touch devices, and the ones below glide up when one closes.
 - **Nothing Said Twice:** Settings cards no longer repeat the name of their tab, the watch page names the title only in its card (the bar above names the episode), and download progress is only on the download card of the title page.
 - **Balance Pass:** Every view and dialog was checked on six screen sizes. The header background is always visible: dark frosted glass over the stretched top edge of the picture below it (`BannerImage.tsx`). The banner slides with the finger (`HeroCarousel.tsx`, `settleSwipe`/`placeSlides`). Dropdown lists are as wide as their button (`SelectMenu.tsx`), episode rows keep their status at the same place, and rows run over the edge on touch screens (`ScrollRow.tsx`). On phones and in landscape the release picker scrolls as one page (`cramped:` variant in `index.css`). Player menus are a side card in landscape (`PlayerSheet.tsx`), and their opening animation works again. The Play button could vanish while the video was paused and loading: spinner and button now share one state (`spinnerShown` in `WatchView.tsx`).
@@ -273,7 +274,6 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- **Rewatching (#506):** started by the user or by AniList's Rewatching status, never by itself.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 

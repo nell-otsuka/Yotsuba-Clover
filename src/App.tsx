@@ -859,6 +859,8 @@ export default function App() {
                 onWatchNow={watchItem}
                 hasExternalPlayers={Boolean(external.players)}
                 aniListConnected={currentUser.anilistConnected}
+                aniListSyncs={currentUser.anilistConnected && currentUser.anilistAutoSync}
+                onChangeRewatch={library.changeRewatch}
                 onAniListChanged={() => void library.refreshLibrary()}
                 onNotify={notify}
                 onPlayMpv={(it, ep, season) => watchItem(it, ep, season, true)}

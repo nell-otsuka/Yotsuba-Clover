@@ -2,8 +2,9 @@
  * Decides how a watched episode may change a user's AniList entry.
  *
  * Yotsuba Clover only ever moves an entry forward: it never lowers progress, never turns a status
- * back (Completed stays Completed), and never touches a status the user chose such as Paused,
- * Dropped or Repeating. Anything it does not need to change is left out of the update.
+ * back (Completed stays Completed), and never touches a status the user chose such as Paused or
+ * Dropped. The one exception is a rewatch the user started, which sets a Completed entry to
+ * Rewatching. Anything it does not need to change is left out of the update.
  */
 
 export type AniListStatus =
@@ -12,6 +13,8 @@ export type AniListStatus =
 export interface AniListEntry {
   status: AniListStatus;
   progress: number;
+  /** How often it was watched again. */
+  repeat?: number;
 }
 
 export interface WatchedEpisode {
@@ -20,18 +23,24 @@ export interface WatchedEpisode {
   /** Episodes in the title according to AniList, when known. */
   totalEpisodes?: number | null;
   isMovie: boolean;
+  /** Part of a rewatch that AniList does not know yet. Then episode 0 is its start. */
+  isRewatch?: boolean;
 }
 
 /** The fields to send, or null when the entry must stay as it is. */
 export interface AniListUpdate {
   progress?: number;
-  status?: 'CURRENT' | 'COMPLETED';
+  status?: 'CURRENT' | 'COMPLETED' | 'REPEATING';
+  repeat?: number;
 }
 
 export function planAniListUpdate(
   entry: AniListEntry | null,
   watched: WatchedEpisode,
 ): AniListUpdate | null {
+  if (watched.isRewatch && watched.episode === 0) {
+    return entry?.status === 'COMPLETED' ? { progress: 0, status: 'REPEATING' } : null;
+  }
   const progress = watched.isMovie ? 1 : Math.floor(watched.episode);
   if (!Number.isFinite(progress) || progress < 1) return null;
   const total = watched.totalEpisodes && watched.totalEpisodes > 0 ? watched.totalEpisodes : null;
@@ -42,10 +51,19 @@ export function planAniListUpdate(
 
   if (!entry) return { progress, status: forwardStatus };
 
+  const seenAgain = {
+    progress,
+    status: 'COMPLETED' as const,
+    repeat: (entry.repeat ?? 0) + 1,
+  };
   const current = Math.max(0, Math.floor(entry.progress || 0));
   switch (entry.status) {
     case 'COMPLETED':
-      return null;
+      if (!watched.isRewatch) return null;
+      return finished ? seenAgain : { progress, status: 'REPEATING' };
+    case 'REPEATING':
+      if (finished) return seenAgain;
+      return progress > current ? { progress } : null;
     case 'PLANNING':
       return { progress: Math.max(progress, current), status: forwardStatus };
     case 'CURRENT':
@@ -53,7 +71,6 @@ export function planAniListUpdate(
       return finished ? { progress, status: 'COMPLETED' } : { progress };
     case 'PAUSED':
     case 'DROPPED':
-    case 'REPEATING':
       return progress > current ? { progress } : null;
     default:
       return null;

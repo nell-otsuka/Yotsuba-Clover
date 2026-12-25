@@ -100,7 +100,7 @@ describe('AniList history', () => {
   /** Opens the library like the app does, and waits until everything is saved. */
   const open = async () => {
     const libraries = await loadLibraries(jellyfin as unknown as JellyfinClient, user, {});
-    const shelved = await history.fill(user, libraries);
+    const { shelved } = await history.fill(user, libraries);
     const shown = libraries[0].episodesBySeries.get('show')!;
     const seen = shown.filter((ep) => ep.UserData?.Played).map((ep) => ep.Id);
     await new Promise((done) => setTimeout(done, 5));

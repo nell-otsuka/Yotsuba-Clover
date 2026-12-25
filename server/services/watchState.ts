@@ -1,3 +1,4 @@
+import type { Rewatches } from './rewatches.js';
 import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 
 const TICKS_PER_SECOND = 10_000_000;
@@ -14,6 +15,15 @@ export interface WatchState {
   resumeEpisode?: number;
   /** When the title or resume point was last played (ISO time), for ordering and history. */
   lastPlayedAt?: string;
+  /** Set while the title is watched again. */
+  rewatch?: { seasons: number[] };
+}
+
+/** A running rewatch, whose episodes are already shown as they are in it. */
+export interface RewatchView {
+  seasons: number[];
+  /** Where it stands in Continue Watching before anything was played. */
+  sortedAt: string;
 }
 
 function positionTicks(item: JellyfinItemDto): number {
@@ -126,6 +136,15 @@ function isRegularEpisode(episode: JellyfinItemDto): boolean {
   );
 }
 
+function orderEpisodes(episodes: JellyfinItemDto[]): JellyfinItemDto[] {
+  return episodes
+    .filter(isRegularEpisode)
+    .sort(
+      (a, b) =>
+        (a.ParentIndexNumber ?? 1) - (b.ParentIndexNumber ?? 1) || a.IndexNumber! - b.IndexNumber!
+    );
+}
+
 function follows(next: JellyfinItemDto, previous: JellyfinItemDto): boolean {
   const seasons = (next.ParentIndexNumber ?? 1) - (previous.ParentIndexNumber ?? 1);
   const isNextNumber = next.IndexNumber! <= (previous.IndexNumberEnd ?? previous.IndexNumber!) + 1;
@@ -137,12 +156,7 @@ function follows(next: JellyfinItemDto, previous: JellyfinItemDto): boolean {
 function findNextUp(
   episodes: JellyfinItemDto[]
 ): { finished: JellyfinItemDto; next: JellyfinItemDto } | undefined {
-  const ordered = episodes
-    .filter(isRegularEpisode)
-    .sort(
-      (a, b) =>
-        (a.ParentIndexNumber ?? 1) - (b.ParentIndexNumber ?? 1) || a.IndexNumber! - b.IndexNumber!
-    );
+  const ordered = orderEpisodes(episodes);
   let last = -1;
   ordered.forEach((ep, i) => {
     if (!ep.UserData?.Played) return;
@@ -185,6 +199,42 @@ export function seriesWatchState(
   return lastPlayedAt ? { lastPlayedAt } : {};
 }
 
+/** Where a rewatch goes on: like a series, but there is always a next episode. */
+function rewatchState(
+  episodes: JellyfinItemDto[],
+  sortedAt: string,
+  thresholds?: WatchThresholds
+): WatchState {
+  const state = seriesWatchState(episodes, thresholds);
+  if (state.resumeEpisode !== undefined) return state;
+  const ordered = orderEpisodes(episodes);
+  const last = ordered.map((ep) => Boolean(ep.UserData?.Played)).lastIndexOf(true);
+  const next = ordered.slice(last + 1).find((ep) => !ep.UserData?.Played);
+  return {
+    ...(next ? { resumeSeason: next.ParentIndexNumber ?? 1, resumeEpisode: next.IndexNumber } : {}),
+    lastPlayedAt: state.lastPlayedAt ?? sortedAt,
+  };
+}
+
+/** The state of a title. The seasons watched again and the others go on side by side. */
+export function titleWatchState(
+  item: JellyfinItemDto,
+  episodes: JellyfinItemDto[],
+  thresholds?: WatchThresholds,
+  view?: RewatchView
+): WatchState {
+  const rewatch = view && { seasons: view.seasons };
+  if (item.Type !== 'Series') return { ...watchStateOf(item, false, thresholds), rewatch };
+  if (!view) return seriesWatchState(episodes, thresholds, item);
+  const isAgain = (ep: JellyfinItemDto) => view.seasons.includes(ep.ParentIndexNumber ?? 1);
+  const again = rewatchState(episodes.filter(isAgain), view.sortedAt, thresholds);
+  const others = seriesWatchState(episodes.filter((ep) => !isAgain(ep)), thresholds);
+  const isOtherNewer =
+    others.resumeEpisode !== undefined &&
+    Date.parse(others.lastPlayedAt || '') > Date.parse(again.lastPlayedAt || '');
+  return { ...(isOtherNewer ? others : again), rewatch };
+}
+
 export interface SavedWatchState extends WatchState {
   /** Library id of the movie or series (`jf-<id>`). */
   id: string;
@@ -200,15 +250,25 @@ export async function readSavedWatchState(
   userId: string,
   token: string,
   itemId: string,
-  thresholds?: WatchThresholds
+  thresholds?: WatchThresholds,
+  rewatches?: Pick<Rewatches, 'view'>
 ): Promise<SavedWatchState> {
   const item = await jellyfin.getItem(userId, token, itemId);
-  if (!item.SeriesId) return { id: `jf-${item.Id}`, ...watchStateOf(item, false, thresholds) };
+  const show = (titleId: string, items: JellyfinItemDto[]) =>
+    rewatches?.view(userId, titleId, items) ?? { items, rewatch: undefined };
+  const seriesId = item.Type === 'Series' ? item.Id : item.SeriesId;
+  if (!seriesId) {
+    const { items, rewatch } = show(item.Id, [item]);
+    return { id: `jf-${item.Id}`, ...titleWatchState(items[0], [], thresholds, rewatch) };
+  }
 
-  const episodes = await jellyfin.getSeriesEpisodes(userId, token, item.SeriesId);
+  const { items: episodes, rewatch } = show(
+    seriesId,
+    await jellyfin.getSeriesEpisodes(userId, token, seriesId)
+  );
   return {
-    id: `jf-${item.SeriesId}`,
-    ...seriesWatchState(episodes, thresholds),
+    id: `jf-${seriesId}`,
+    ...titleWatchState({ Id: seriesId, Name: '', Type: 'Series' }, episodes, thresholds, rewatch),
     episodes: episodes.map((ep) => ({
       jellyfinEpisodeId: ep.Id,
       watched: Boolean(ep.UserData?.Played),

@@ -72,6 +72,8 @@ const DIALOGS = {
   'releases-movie': ['/title/jf-15', '^Pick Release'],
   'title-menu': ['/title/jf-0', '^More actions$'],
   'title-menu-saved': ['/title/jf-13', '^More actions$'],
+  rewatch: ['/title/jf-2', '^Rewatch$'],
+  'rewatch-stop': ['/title/jf-5', '^More actions$', '^Stop Rewatch$'],
   artwork: ['/title/jf-0', '^More actions$', 'Change Artwork'],
   'artwork-search': [
     '/title/jf-0',

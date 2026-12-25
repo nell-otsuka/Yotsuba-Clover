@@ -37,6 +37,7 @@ export interface SavedWatchState {
   resumeSeason?: number;
   resumeEpisode?: number;
   lastPlayedAt?: string;
+  rewatch?: { seasons: number[] };
   episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
 }
 
@@ -87,6 +88,8 @@ export interface MediaItem {
   resumeEpisode?: number;
   /** When the resume point was last played (ISO time). */
   lastPlayedAt?: string;
+  /** Set while it is watched again, with its own progress. A movie counts as season 1. */
+  rewatch?: { seasons: number[] };
   /** Paused or dropped on AniList, and not played here since. */
   shelved?: boolean;
   /** What is downloading for this title, or went wrong. */

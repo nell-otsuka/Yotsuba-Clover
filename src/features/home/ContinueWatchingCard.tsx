@@ -27,7 +27,9 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
           );
           const time = item.resumeMinutes
             ? `${formatDurationMinutes(item.resumeMinutes)}${length ? ` / ${formatDurationMinutes(length)}` : ''}`
-            : 'Next Episode';
+            : item.rewatch?.seasons.includes(season)
+              ? 'Rewatch'
+              : 'Next Episode';
           const action = item.resumeMinutes ? 'Resume' : 'Watch';
 
           return (

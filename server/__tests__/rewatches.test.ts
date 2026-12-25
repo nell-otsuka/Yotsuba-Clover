@@ -1,0 +1,437 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AniListClient } from '../services/anilistClient.js';
+import { AniListHistory } from '../services/anilistHistory.js';
+import { ListEntry } from '../services/anilistLibraryMatch.js';
+import { AniListEntry } from '../services/anilistProgress.js';
+import { JellyfinClient, JellyfinItemDto } from '../services/jellyfinClient.js';
+import { loadLibraries } from '../services/libraryLoader.js';
+import { Rewatches } from '../services/rewatches.js';
+import { titleWatchState } from '../services/watchState.js';
+import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
+import { RewatchStore } from '../store/rewatchStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
+
+const user = { userId: 'u1', jellyfinToken: 't' };
+const THRESHOLDS = { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 60 };
+const LENGTH = 1000 * 10_000_000;
+const SEEN_AT = '2023-05-01T12:00:00.000Z';
+const settle = () => new Promise((done) => setTimeout(done, 10));
+
+/** Two seasons of three episodes, all seen a while ago, and a movie. */
+class FakeJellyfin {
+  readonly data = new Map<string, NonNullable<JellyfinItemDto['UserData']>>();
+  readonly setPlayed = vi.fn(async (_u: string, _t: string, id: string, at: string | null) => {
+    this.data.set(id, at ? { Played: true, LastPlayedDate: at } : { Played: false });
+  });
+  private readonly show: JellyfinItemDto = {
+    Id: 'show',
+    Name: 'Paper Fox',
+    Type: 'Series',
+    ProductionYear: 2021,
+    ProviderIds: { Tmdb: '9' },
+  };
+  private readonly movie: JellyfinItemDto = {
+    Id: 'movie',
+    Name: 'Night Train',
+    Type: 'Movie',
+    ProductionYear: 2020,
+    ProviderIds: { Tmdb: '5' },
+    RunTimeTicks: LENGTH,
+  };
+
+  constructor() {
+    for (const id of ['s1e1', 's1e2', 's1e3', 's2e1', 's2e2', 's2e3', 'movie']) {
+      this.data.set(id, { Played: true, LastPlayedDate: '2022-01-01T00:00:00Z' });
+    }
+  }
+
+  private episode(id: string): JellyfinItemDto {
+    const [season, number] = id.match(/\d/g)!.map(Number);
+    return {
+      Id: id,
+      Name: id,
+      Type: 'Episode',
+      SeriesId: 'show',
+      ParentIndexNumber: season,
+      IndexNumber: number,
+      PremiereDate: `202${season}-01-0${number}T00:00:00Z`,
+      RunTimeTicks: LENGTH,
+      UserData: { ...this.data.get(id) },
+    };
+  }
+
+  getSeriesEpisodes = async () =>
+    [...this.data.keys()].filter((id) => id !== 'movie').map((id) => this.episode(id));
+  getItem = async (_u: string, _t: string, id: string) =>
+    id === 'show'
+      ? this.show
+      : id === 'movie'
+        ? { ...this.movie, UserData: { ...this.data.get(id) } }
+        : this.episode(id);
+  getUserViews = async () => [{ Id: 'l', Name: 'Anime', CollectionType: undefined }];
+  getLibraryItems = async () => [this.show, await this.getItem('', '', 'movie')];
+  getLibraryEpisodes = () => this.getSeriesEpisodes();
+}
+
+/** Answers like AniList, with a list that can be changed there too. */
+class FakeAniList {
+  isDown = false;
+  loseAnswer = false;
+  readonly list = new Map<number, AniListEntry>();
+  readonly saved: Record<string, unknown>[] = [];
+
+  fetch = async (_url: unknown, init?: RequestInit) => {
+    if (this.isDown) throw new Error('down');
+    const { query, variables } = JSON.parse(String(init?.body));
+    const id = variables.mediaId as number;
+    if (query.includes('SaveMediaListEntry')) {
+      this.saved.push(variables);
+      const { progress, status, repeat } = variables;
+      const old = this.list.get(id) ?? { status: 'CURRENT', progress: 0 };
+      this.list.set(id, {
+        status: status ?? old.status,
+        progress: progress ?? old.progress,
+        repeat: repeat ?? old.repeat,
+      });
+      if (this.loseAnswer) throw new Error('lost');
+      return Response.json({ data: { SaveMediaListEntry: this.list.get(id) } });
+    }
+    return Response.json({
+      data: {
+        Media: {
+          id,
+          format: id === 3 ? 'MOVIE' : 'TV',
+          episodes: id === 3 ? 1 : 3,
+          title: { romaji: `Entry ${id}` },
+          coverImage: null,
+          mediaListEntry: this.list.get(id) ?? null,
+        },
+      },
+    });
+  };
+}
+
+describe('watching again', () => {
+  let dir: string;
+  let jellyfin: FakeJellyfin;
+  let online: FakeAniList;
+  let profiles: UserProfileStore;
+  let store: RewatchStore;
+  let copies: AniListHistoryStore;
+  let history: AniListHistory;
+  let rewatches: Rewatches;
+
+  const build = () => {
+    const anilist = new AniListClient();
+    store = new RewatchStore(dir);
+    const client = jellyfin as unknown as JellyfinClient;
+    history = new AniListHistory({
+      anilist: {
+        getList: async () =>
+          [...online.list].map(([id, entry]): ListEntry => ({
+            id,
+            ...entry,
+            title: `Entry ${id}`,
+            names: [],
+            episodes: id === 3 ? 1 : 3,
+            format: 'TV',
+            year: 2021,
+            seenAt: SEEN_AT,
+            cover: null,
+            neighbours: [],
+          })),
+      },
+      jellyfin: client,
+      profiles,
+      store: copies,
+      getLibraryUses: () => ({ l: 'anime' }),
+    });
+    rewatches = new Rewatches({ jellyfin: client, anilist, profiles, history, store });
+  };
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rewatches-'));
+    jellyfin = new FakeJellyfin();
+    online = new FakeAniList();
+    vi.stubGlobal('fetch', online.fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    copies = new AniListHistoryStore(dir);
+    build();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const connect = (patch = {}) => {
+    profiles.updatePrefs('u1', {
+      anilistConnected: true,
+      anilistToken: 'tok',
+      anilistUsername: 'mika',
+      anilistAutoSync: true,
+      anilistHistory: true,
+      ...patch,
+    });
+    const match = { localTitle: '', season: 1, confirmed: true };
+    profiles.setAniListMatch('u1', 'tmdb-tv-9:1', { ...match, mediaId: 1 });
+    profiles.setAniListMatch('u1', 'tmdb-tv-9:2', { ...match, mediaId: 2, season: 2 });
+    profiles.setAniListMatch('u1', 'tmdb-movie-5:1', { ...match, mediaId: 3 });
+    for (const id of [1, 2]) online.list.set(id, { status: 'COMPLETED', progress: 3, repeat: 1 });
+    online.list.set(3, { status: 'COMPLETED', progress: 1, repeat: 0 });
+  };
+
+  /** Opens the library, after AniList was read again. */
+  const open = async () => {
+    copies.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+    const libraries = await loadLibraries(jellyfin as unknown as JellyfinClient, user, {
+      l: 'anime',
+    });
+    const { titles } = await history.fill(user, libraries);
+    const running = rewatches.fill(user, libraries, titles);
+    await settle();
+    const { items, episodesBySeries } = libraries[0];
+    return Object.fromEntries(
+      items.map((item) => [
+        item.Id,
+        titleWatchState(
+          item,
+          episodesBySeries.get(item.Id) ?? [],
+          THRESHOLDS,
+          running.get(item.Id)
+        ),
+      ])
+    );
+  };
+  const play = async (id: string, percent = 100) => {
+    await rewatches.recordPlay(user, id, (LENGTH * percent) / 100, THRESHOLDS);
+    await settle();
+  };
+  /** Plays an episode to the end, like the player does. */
+  const finish = async (id: string, seasonKey: string, mediaId: number, episode: number) => {
+    await play(id);
+    return rewatches.saveEpisode('u1', seasonKey, mediaId, episode);
+  };
+  const isRunning = () => Object.keys(store.get('u1').running).length > 0;
+
+  it('never starts by playing something that was seen', async () => {
+    connect();
+    await play('s1e1');
+    expect(await rewatches.saveEpisode('u1', 'tmdb-tv-9:1', 1, 1)).toBeNull();
+    expect((await open()).show.rewatch).toBeUndefined();
+    expect(online.saved).toEqual([]);
+  });
+
+  it('has its own progress and leaves the marks in Jellyfin alone', async () => {
+    await rewatches.start(user, 'show', [1]);
+    expect((await open()).show).toMatchObject({
+      resumeSeason: 1,
+      resumeEpisode: 1,
+      rewatch: { seasons: [1] },
+    });
+    await play('s1e1', 50);
+    expect((await open()).show).toMatchObject({ resumeEpisode: 1, resumeMinutes: 8 });
+    await play('s1e1');
+    expect((await open()).show).toMatchObject({ resumeSeason: 1, resumeEpisode: 2 });
+    expect(jellyfin.setPlayed).not.toHaveBeenCalled();
+    expect(jellyfin.data.get('s1e2')?.Played).toBe(true);
+  });
+
+  it('is still there after a restart', async () => {
+    await rewatches.start(user, 'show', [1]);
+    await play('s1e1');
+    build();
+    expect((await open()).show).toMatchObject({ resumeEpisode: 2, rewatch: { seasons: [1] } });
+  });
+
+  it('ends with the last episode, also when one was skipped', async () => {
+    await rewatches.start(user, 'show', [1]);
+    await play('s1e1');
+    await play('s1e3');
+    expect(isRunning()).toBe(false);
+    expect((await open()).show.resumeEpisode).toBeUndefined();
+  });
+
+  it('goes on in the next season', async () => {
+    await rewatches.start(user, 'show');
+    for (const id of ['s1e1', 's1e2', 's1e3']) await play(id);
+    expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 1 });
+  });
+
+  it('goes on next to a newer season that is still being watched', async () => {
+    jellyfin.data.set('s2e3', { Played: false });
+    await rewatches.start(user, 'show', [1]);
+    await play('s1e1');
+    expect((await open()).show).toMatchObject({ resumeSeason: 1, resumeEpisode: 2 });
+    const later = new Date(Date.now() + 60_000).toISOString();
+    jellyfin.data.set('s2e2', { Played: true, LastPlayedDate: later });
+    expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 3 });
+  });
+
+  it('brings back exactly what was seen when it is stopped', async () => {
+    jellyfin.data.set('s1e3', { Played: false });
+    const before = (await open()).show;
+    await rewatches.start(user, 'show', [1]);
+    // Another app can take a mark away, and playing changes the date
+    jellyfin.data.set('s1e1', { Played: false, PlaybackPositionTicks: 5 });
+    jellyfin.data.set('s1e2', { Played: true, LastPlayedDate: new Date().toISOString() });
+    await rewatches.stop(user, 'show');
+    expect(jellyfin.setPlayed.mock.calls.map((call) => call.slice(2))).toEqual([
+      ['s1e1', '2022-01-01T00:00:00Z'],
+      ['s1e2', '2022-01-01T00:00:00Z'],
+    ]);
+    expect((await open()).show).toEqual(before);
+  });
+
+  it('follows another Jellyfin app', async () => {
+    connect();
+    await rewatches.start(user, 'show', [1]);
+    const later = new Date(Date.now() + 120_000).toISOString();
+    // Only looked into
+    jellyfin.data.set('s1e1', {
+      Played: true,
+      LastPlayedDate: later,
+      PlaybackPositionTicks: LENGTH / 2,
+    });
+    expect((await open()).show).toMatchObject({ resumeEpisode: 1, resumeMinutes: 8 });
+    jellyfin.data.set('s1e1', { Played: true, LastPlayedDate: later });
+    expect((await open()).show).toMatchObject({ resumeEpisode: 2 });
+    expect(online.list.get(1)).toMatchObject({ status: 'REPEATING', progress: 1 });
+  });
+
+  it('watches a movie again', async () => {
+    connect();
+    await rewatches.start(user, 'movie');
+    expect((await open()).movie).toMatchObject({ rewatch: { seasons: [1] } });
+    expect((await open()).movie.watched).toBeUndefined();
+    await finish('movie', 'tmdb-movie-5:1', 3, 1);
+    expect(online.list.get(3)).toEqual({ status: 'COMPLETED', progress: 1, repeat: 1 });
+    expect((await open()).movie).toMatchObject({ watched: true });
+    expect(isRunning()).toBe(false);
+  });
+
+  describe('with AniList', () => {
+    beforeEach(() => connect());
+
+    it('sets each season to Rewatching when it is reached, and counts it once', async () => {
+      await rewatches.start(user, 'show');
+      expect(online.list.get(1)).toEqual({ status: 'REPEATING', progress: 0, repeat: 1 });
+      expect(online.list.get(2)?.status).toBe('COMPLETED');
+      await finish('s1e1', 'tmdb-tv-9:1', 1, 1);
+      expect(online.list.get(1)).toMatchObject({ status: 'REPEATING', progress: 1 });
+      await finish('s1e2', 'tmdb-tv-9:1', 1, 2);
+      await finish('s1e3', 'tmdb-tv-9:1', 1, 3);
+      await rewatches.saveEpisode('u1', 'tmdb-tv-9:1', 1, 3);
+      expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 2 });
+      await finish('s2e1', 'tmdb-tv-9:2', 2, 1);
+      expect(online.list.get(2)).toMatchObject({ status: 'REPEATING', progress: 1 });
+      expect(isRunning()).toBe(true);
+    });
+
+    it('goes back to Completed without counting when it is stopped', async () => {
+      await rewatches.start(user, 'show', [1]);
+      await finish('s1e1', 'tmdb-tv-9:1', 1, 1);
+      await rewatches.stop(user, 'show');
+      expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 1 });
+      expect((await open()).show.rewatch).toBeUndefined();
+      expect(store.get('u1').entries).toEqual({});
+    });
+
+    it('starts at the same episode when AniList says Rewatching', async () => {
+      await open();
+      online.list.set(2, { status: 'REPEATING', progress: 1, repeat: 1 });
+      expect((await open()).show).toMatchObject({
+        resumeSeason: 2,
+        resumeEpisode: 2,
+        lastPlayedAt: SEEN_AT,
+        rewatch: { seasons: [2] },
+      });
+      await finish('s2e2', 'tmdb-tv-9:2', 2, 2);
+      expect(online.list.get(2)).toEqual({ status: 'REPEATING', progress: 2, repeat: 1 });
+    });
+
+    it('goes on and ends like it did on AniList', async () => {
+      await rewatches.start(user, 'show', [1]);
+      online.list.set(1, { status: 'REPEATING', progress: 2, repeat: 1 });
+      expect((await open()).show).toMatchObject({ resumeEpisode: 3 });
+      online.list.set(1, { status: 'COMPLETED', progress: 3, repeat: 2 });
+      expect((await open()).show.rewatch).toBeUndefined();
+      expect(online.list.get(1)?.repeat).toBe(2);
+    });
+
+    it('does not follow AniList without the history switch', async () => {
+      profiles.updatePrefs('u1', { anilistHistory: false });
+      online.list.set(1, { status: 'REPEATING', progress: 1 });
+      expect((await open()).show.rewatch).toBeUndefined();
+    });
+
+    it('sends nothing without automatic updates, and does not come back after stopping', async () => {
+      profiles.updatePrefs('u1', { anilistAutoSync: false });
+      online.list.set(1, { status: 'REPEATING', progress: 1, repeat: 0 });
+      expect((await open()).show.rewatch).toEqual({ seasons: [1] });
+      await rewatches.stop(user, 'show');
+      expect((await open()).show.rewatch).toBeUndefined();
+      expect(online.saved).toEqual([]);
+      // A new rewatch on AniList counts again
+      online.list.set(1, { status: 'COMPLETED', progress: 3 });
+      await open();
+      online.list.set(1, { status: 'REPEATING', progress: 0 });
+      expect((await open()).show.rewatch).toEqual({ seasons: [1] });
+    });
+
+    it('saves everything later when AniList was not reached', async () => {
+      online.isDown = true;
+      await rewatches.start(user, 'movie');
+      await play('movie');
+      expect(isRunning()).toBe(false);
+      online.isDown = false;
+      build();
+      await open();
+      expect(online.list.get(3)).toEqual({ status: 'COMPLETED', progress: 1, repeat: 1 });
+      expect(store.get('u1').entries).toEqual({});
+    });
+
+    it('does not count twice when only the answer was lost', async () => {
+      await rewatches.start(user, 'show', [1]);
+      online.loseAnswer = true;
+      await play('s1e3');
+      await rewatches.saveEpisode('u1', 'tmdb-tv-9:1', 1, 3).catch(() => undefined);
+      online.loseAnswer = false;
+      await rewatches.saveEpisode('u1', 'tmdb-tv-9:1', 1, 3);
+      expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 2 });
+    });
+
+    it('takes back a start whose answer was lost', async () => {
+      online.loseAnswer = true;
+      await rewatches.start(user, 'show', [1]).catch(() => undefined);
+      online.loseAnswer = false;
+      expect(online.list.get(1)?.status).toBe('REPEATING');
+      build();
+      await rewatches.stop(user, 'show');
+      expect(online.list.get(1)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 1 });
+    });
+
+    it('leaves an entry alone that was changed on AniList in the meantime', async () => {
+      await rewatches.start(user, 'show', [1]);
+      online.list.set(1, { status: 'DROPPED', progress: 2 });
+      await finish('s1e1', 'tmdb-tv-9:1', 1, 1);
+      expect(online.list.get(1)).toEqual({ status: 'DROPPED', progress: 2 });
+    });
+
+    it('starts over here only when the title was not finished on AniList', async () => {
+      online.list.set(1, { status: 'CURRENT', progress: 2 });
+      await rewatches.start(user, 'show', [1]);
+      await finish('s1e1', 'tmdb-tv-9:1', 1, 1);
+      expect(online.saved).toEqual([]);
+      await finish('s1e2', 'tmdb-tv-9:1', 1, 2);
+      await finish('s1e3', 'tmdb-tv-9:1', 1, 3);
+      expect(online.list.get(1)).toMatchObject({ status: 'COMPLETED', progress: 3 });
+      expect(online.list.get(1)?.repeat).toBeUndefined();
+    });
+  });
+});
