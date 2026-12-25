@@ -2,7 +2,7 @@ import { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
 import { formatEpisodes, formatGB, formatSeasons, isInSeason } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
-export type SubtitleFilter = 'all' | 'english';
+export type SubtitleFilter = 'all' | 'wanted';
 export type ContentFilter = 'all' | 'whole' | 'single';
 export type ReleaseSort = 'seeders' | 'size';
 
@@ -23,7 +23,6 @@ export const NO_FILTERS: ReleaseFilters = {
 const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
   dubbed: 'Dub only',
   burnedIn: 'Subtitles in the picture',
-  noEnglishSubtitles: 'No English subtitles',
   fewSeeders: 'Few seeders',
   tooBig: 'Not enough space',
   unconfirmed: 'Season not certain',
@@ -33,7 +32,7 @@ export function filterReleases(releases: Release[], filters: ReleaseFilters): Re
   const shown = releases.filter(
     (r) =>
       (filters.quality === 'all' || r.resolution === Number(filters.quality)) &&
-      (filters.subtitles === 'all' || r.subtitles === 'english') &&
+      (filters.subtitles === 'all' || r.subtitles === 'wanted') &&
       (filters.content === 'all' || (r.episodes === null) === (filters.content === 'whole'))
   );
   if (filters.sort === 'size') return shown.sort((a, b) => a.needsGB - b.needsGB);
@@ -98,18 +97,24 @@ export function describeContent({ seasons, episodes }: Release): string {
   return episodes ? formatEpisodes(episodes) : 'Whole season';
 }
 
-/** Missing English subtitles are listed as a problem. */
-export function describeLanguage({ audio, subtitles }: Release, needsSubtitles: boolean): string[] {
+/** Missing subtitles are listed as a problem. */
+export function describeLanguage(
+  { audio, subtitles }: Release,
+  needsSubtitles: boolean,
+  language: string
+): string[] {
   const facts: string[] = [];
   if (audio === 'original') facts.push('Original audio');
   if (audio === 'dual') facts.push('Original audio and dub');
-  if (needsSubtitles && subtitles === 'english') facts.push('English subtitles');
+  if (needsSubtitles && subtitles === 'wanted') facts.push(`${language} subtitles`);
   if (needsSubtitles && subtitles === 'unknown') facts.push('Subtitles not known');
   return facts;
 }
 
-export function listProblems(release: Release): string[] {
-  return release.problems.flatMap((p) => PROBLEM_LABELS[p] ?? []);
+export function listProblems(release: Release, language: string): string[] {
+  return release.problems.flatMap((p) =>
+    p === 'noSubtitles' ? `No ${language} subtitles` : (PROBLEM_LABELS[p] ?? [])
+  );
 }
 
 export function getInstalledSizeGB(item: MediaItem, season: SeasonChoice): number | null {

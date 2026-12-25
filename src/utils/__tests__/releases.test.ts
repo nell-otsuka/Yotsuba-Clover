@@ -74,7 +74,7 @@ describe('filterReleases', () => {
 
   it('filters by quality, subtitles and content', () => {
     expect(ids(filterReleases(releases, { ...NO_FILTERS, quality: '2160' }))).toEqual(['foreign']);
-    expect(ids(filterReleases(releases, { ...NO_FILTERS, subtitles: 'english' }))).toEqual([
+    expect(ids(filterReleases(releases, { ...NO_FILTERS, subtitles: 'wanted' }))).toEqual([
       'episode',
       'season',
     ]);
@@ -109,13 +109,13 @@ describe('release texts', () => {
   });
 
   it('leaves subtitles out when the original language is English', () => {
-    expect(describeLanguage(season, true)).toEqual(['Original audio', 'English subtitles']);
-    expect(describeLanguage(season, false)).toEqual(['Original audio']);
+    expect(describeLanguage(season, true, 'English')).toEqual(['Original audio', 'English subtitles']);
+    expect(describeLanguage(season, false, 'English')).toEqual(['Original audio']);
   });
 
   it('does not repeat as a problem what the row says already', () => {
-    const release = createRelease({ problems: ['quality', 'noEnglishSubtitles', 'fewSeeders'] });
-    expect(listProblems(release)).toEqual(['No English subtitles', 'Few seeders']);
+    const release = createRelease({ problems: ['quality', 'noSubtitles', 'fewSeeders'] });
+    expect(listProblems(release, 'English')).toEqual(['No English subtitles', 'Few seeders']);
   });
 });
 

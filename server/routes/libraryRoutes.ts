@@ -9,12 +9,12 @@ import {
   JellyfinClient,
   JellyfinError,
   JellyfinItemDto,
-  JellyfinViewDto,
   resolveWatchThresholds,
   WatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
+import { LibraryUse, readLibraries } from '../services/mediaLibraries.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
   progressPercent,
@@ -49,6 +49,8 @@ interface LibraryRoutesDeps {
   sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
+  /** What an admin chose for the libraries, by their id. */
+  getLibraryUses?: () => Record<string, LibraryUse>;
   isReplacementActive?: (mediaType: AddedDateMediaType, tmdbId: number) => boolean;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -389,41 +391,21 @@ function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: stri
 
 const TICKS_PER_MINUTE = 600_000_000;
 
-export function classifyView(view: JellyfinViewDto): {
-  category: CategoryTab;
-  defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
-} | null {
-  const n = view.Name.toLowerCase();
-  if (n.includes('anime') && (n.includes('movie') || n.includes('film'))) {
-    return { category: 'anime', defaultFormat: 'anime-movie' };
-  }
-  if (n.includes('anime')) {
-    return { category: 'anime', defaultFormat: 'anime-series' };
-  }
-  if (n.includes('movie') || n.includes('film') || view.CollectionType === 'movies') {
-    return { category: 'movies', defaultFormat: 'movie' };
-  }
-  if (n.includes('tv') || n.includes('show') || n.includes('series') || view.CollectionType === 'tvshows') {
-    return { category: 'tv', defaultFormat: 'tv' };
-  }
-  return null;
-}
-
 export function mapJellyfinItem(
   item: JellyfinItemDto,
-  category: CategoryTab,
-  defaultFormat: 'anime-series' | 'anime-movie' | 'movie' | 'tv',
+  isAnime: boolean,
   episodesBySeries: Map<string, JellyfinItemDto[]>,
   watchThresholds?: WatchThresholds
 ) {
-  const format =
-    category === 'anime'
-      ? item.Type === 'Movie'
-        ? 'anime-movie'
-        : 'anime-series'
-      : item.Type === 'Movie'
+  const isMovie = item.Type === 'Movie';
+  const category: CategoryTab = isAnime ? 'anime' : isMovie ? 'movies' : 'tv';
+  const format: CatalogMediaEntry['format'] = isAnime
+    ? isMovie
+      ? 'anime-movie'
+      : 'anime-series'
+    : isMovie
       ? 'movie'
-      : defaultFormat;
+      : 'tv';
 
   const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
   const runtimeMin = item.RunTimeTicks
@@ -540,6 +522,7 @@ export function createLibraryRoutes({
   sessions,
   seerr,
   keyLoader,
+  getLibraryUses,
   isReplacementActive,
   requireAuth,
   requireAdmin,
@@ -716,25 +699,20 @@ export function createLibraryRoutes({
       const installedTmdbKeys = new Set<string>();
       const seasonsByItem = new Map<string, Set<number>>();
 
-      for (const view of views) {
-        const mapped = classifyView(view);
-        if (!mapped) continue;
-        const isMovieView =
-          view.CollectionType === 'movies' ||
-          mapped.defaultFormat === 'movie' ||
-          mapped.defaultFormat === 'anime-movie';
+      const libraries = readLibraries(views, getLibraryUses?.());
+      for (const view of libraries) {
+        if (view.use === 'hidden') continue;
         const [jfItems, episodes] = await Promise.all([
-          jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.Id),
-          isMovieView
+          jellyfin.getLibraryItems(session.userId, session.jellyfinToken, view.id),
+          view.type === 'movies'
             ? []
-            : jellyfin.getLibraryEpisodes(session.userId, session.jellyfinToken, view.Id),
+            : jellyfin.getLibraryEpisodes(session.userId, session.jellyfinToken, view.id),
         ]);
         const episodesBySeries = groupBySeries(episodes);
         for (const jfItem of jfItems) {
           const item = mapJellyfinItem(
             jfItem,
-            mapped.category,
-            mapped.defaultFormat,
+            view.use === 'anime',
             episodesBySeries,
             watchThresholds
           );

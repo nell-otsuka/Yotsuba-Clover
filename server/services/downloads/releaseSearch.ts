@@ -54,7 +54,7 @@ export class ReleaseSearch {
       return described;
     });
     const [indexers, info] = await Promise.all([this.prowlarr.getIndexers(), describePromise]);
-    if (indexers.length === 0) throw new Error('No sites are set up in Prowlarr');
+    if (indexers.length === 0) throw new Error('No torrent sites are set up in Prowlarr');
 
     const found = new Map<string, FoundRelease>();
     const seen = new Set<string>();

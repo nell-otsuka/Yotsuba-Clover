@@ -49,7 +49,7 @@ export const createRelease = (patch: Partial<Release> = {}): Release => ({
   source: 'Blu-ray',
   group: 'Group',
   audio: 'original',
-  subtitles: 'english',
+  subtitles: 'wanted',
   seasons: [1],
   episodes: null,
   problems: [],

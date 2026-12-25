@@ -31,8 +31,10 @@ import { LibraryImporter } from './services/downloads/libraryImporter.js';
 import { ProwlarrClient } from './services/downloads/prowlarrClient.js';
 import { ReleaseSearch } from './services/downloads/releaseSearch.js';
 import { SubtitleFollower } from './services/downloads/subtitleFollower.js';
+import { StorageSpace } from './services/storageSpace.js';
 import { SubtitleGuard } from './services/subtitles/subtitleGuard.js';
 import { TorrentInspector } from './services/downloads/torrentInspector.js';
+import { createHostInfoReader } from './services/hostInfo.js';
 import { ImportWatcher } from './services/importWatcher.js';
 import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
@@ -62,6 +64,8 @@ export function createApp(config: ServerConfig) {
   app.use(cookieParser());
 
   const services = listServices(config);
+  const serverSettings = new ServerSettingsStore(config.dataDir);
+  const arrUrls = { sonarr: config.sonarrUrl, radarr: config.radarrUrl };
   const jellyfin = new JellyfinClient(config.jellyfinUrl);
   const keyLoader = new ServiceKeyLoader(
     config.homeserverRoot,
@@ -80,13 +84,15 @@ export function createApp(config: ServerConfig) {
     keyLoader
   );
   const vpn = new VpnService({
-    dockerComposeProject: config.dockerComposeProject,
+    gluetunContainer: config.gluetunContainer,
+    qbitContainer: config.qbitContainer,
     gluetunUrl: config.gluetunUrl,
     gluetunApiKey: config.gluetunApiKey,
   });
+  const space = new StorageSpace(config.storagePath, arrUrls, keyLoader);
   const system = new SystemService(
     {
-      storagePath: config.storagePath,
+      readSpace: () => space.read(),
       seerrUrl: config.seerrUrl,
       qbitUrl: config.qbitUrl,
       sonarrUrl: config.sonarrUrl,
@@ -102,9 +108,9 @@ export function createApp(config: ServerConfig) {
     vpn
   );
 
-  const serverSettings = new ServerSettingsStore(config.dataDir);
   const keepsSeeding = () => serverSettings.get().keepSeeding;
-  const arrUrls = { sonarr: config.sonarrUrl, radarr: config.radarrUrl };
+  const getLibraryUses = () => serverSettings.get().libraries;
+  const getSubtitleLanguage = () => serverSettings.get().subtitleLanguage;
   const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin, keepsSeeding);
   const importWatcher = new ImportWatcher(
     arrUrls,
@@ -112,8 +118,8 @@ export function createApp(config: ServerConfig) {
     jellyfin
   );
 
-  const bazarr = new BazarrClient(config.bazarrUrl, keyLoader);
-  const titles = new ArrTitles(arrUrls, keyLoader, seerr);
+  const bazarr = new BazarrClient(config.bazarrUrl, keyLoader, getSubtitleLanguage);
+  const titles = new ArrTitles(arrUrls, keyLoader, seerr, getSubtitleLanguage);
   const prowlarr = new ProwlarrClient(config.prowlarrUrl, keyLoader);
   const downloadStore = new DownloadStore(config.dataDir);
   const downloads = new DownloadManager({
@@ -130,7 +136,8 @@ export function createApp(config: ServerConfig) {
     subtitles: config.bazarrUrl
       ? new SubtitleFollower(bazarr, () => void subtitleGuard.sweep())
       : null,
-    storagePath: config.storagePath,
+    readSpace: () => space.read(),
+    getQuality: () => serverSettings.get().quality,
     keepsSeeding,
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
@@ -159,6 +166,7 @@ export function createApp(config: ServerConfig) {
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const subtitleFits = new SubtitleFitStore(config.dataDir);
   const subtitleGuard = new SubtitleGuard({
+    isOn: () => serverSettings.get().checkSubtitles,
     bazarr,
     jellyfin,
     keyLoader,
@@ -175,7 +183,13 @@ export function createApp(config: ServerConfig) {
   );
 
   app.use('/api/health', createHealthRoutes(jellyfin));
-  app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, services }));
+  app.use('/api/auth', createAuthRoutes({
+      jellyfin,
+      sessions,
+      profiles,
+      keyLoader,
+      readHost: createHostInfoReader(services, jellyfin, serverSettings),
+    }));
   app.use(
     '/api/users',
     createUserRoutes({
@@ -199,6 +213,7 @@ export function createApp(config: ServerConfig) {
       sessions,
       seerr,
       keyLoader,
+      getLibraryUses,
       isReplacementActive: (mediaType, tmdbId) => downloads.isReplacing(mediaType, tmdbId),
       requireAuth,
       requireAdmin,
@@ -212,6 +227,7 @@ export function createApp(config: ServerConfig) {
       subtitleVisibility,
       subtitleFits,
       keyLoader,
+      getSubtitleLanguage,
       requireAuth,
     })
   );
@@ -229,7 +245,7 @@ export function createApp(config: ServerConfig) {
   );
   app.use(
     '/api/discover',
-    createDiscoverRoutes({ seerr, jellyfin, catalog, requireAdminOrMod })
+    createDiscoverRoutes({ seerr, jellyfin, catalog, getLibraryUses, requireAdminOrMod })
   );
   app.use(
     '/api/downloads',
@@ -259,6 +275,7 @@ export function createApp(config: ServerConfig) {
     '/api/settings',
     createSettingsRoutes({
       settings: serverSettings,
+      jellyfin,
       bazarr,
       openSubtitlesApiKey: config.openSubtitlesApiKey,
       requireAuth,

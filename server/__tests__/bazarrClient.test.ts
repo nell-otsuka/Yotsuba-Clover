@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('BazarrClient.replaceEnglish', () => {
+describe('BazarrClient.replaceSubtitle', () => {
   it('blacklists the file on disk with the provider and id from history and detects a new subtitle', async () => {
     const nextPath = '/data/media/movies/Taxi Driver (1976)/Taxi Driver (1976) Replacement.en.srt';
     const calls: { method: string; url: URL }[] = [];
@@ -86,7 +86,7 @@ describe('BazarrClient.replaceEnglish', () => {
       })
     );
 
-    expect(await new BazarrClient('http://bazarr', keys).replaceEnglish('radarr', 6)).toBe(true);
+    expect(await new BazarrClient('http://bazarr', keys).replaceSubtitle('radarr', 6)).toBe(true);
 
     const post = calls.find((c) => c.method === 'POST');
     expect(post?.url.pathname).toBe('/api/movies/blacklist');
@@ -114,7 +114,7 @@ describe('BazarrClient.replaceEnglish', () => {
       },
     });
 
-    expect(await new BazarrClient('http://bazarr', keys).replaceEnglish('radarr', 6)).toBe(false);
+    expect(await new BazarrClient('http://bazarr', keys).replaceSubtitle('radarr', 6)).toBe(false);
   });
 
   it('finds the episode and its own history', async () => {
@@ -136,7 +136,7 @@ describe('BazarrClient.replaceEnglish', () => {
       },
     });
 
-    await new BazarrClient('http://bazarr', keys).replaceEnglish('sonarr', 3, {
+    await new BazarrClient('http://bazarr', keys).replaceSubtitle('sonarr', 3, {
       season: 1,
       episode: 2,
     });
@@ -154,7 +154,7 @@ describe('BazarrClient.replaceEnglish', () => {
   it('refuses an embedded subtitle, which Bazarr did not download', async () => {
     answer({ movies: { data: [{ subtitles: [{ code2: 'en', path: null }] }] } });
     await expect(
-      new BazarrClient('http://bazarr', keys).replaceEnglish('radarr', 6),
+      new BazarrClient('http://bazarr', keys).replaceSubtitle('radarr', 6),
     ).rejects.toThrow('There is no downloaded English subtitle');
   });
 });
@@ -192,10 +192,10 @@ describe('BazarrClient OpenSubtitles throttle reset', () => {
   });
 });
 
-describe('BazarrClient.hasEnglishSubtitles', () => {
+describe('BazarrClient.hasSubtitles', () => {
   it('returns false for empty Sonarr episodeIds instead of vacuously returning true', async () => {
     const calls = answer({ episodes: { data: [] } });
-    expect(await new BazarrClient('http://bazarr', keys).hasEnglishSubtitles('sonarr', 10, [])).toBe(
+    expect(await new BazarrClient('http://bazarr', keys).hasSubtitles('sonarr', 10, [])).toBe(
       false
     );
     expect(calls).toHaveLength(0);

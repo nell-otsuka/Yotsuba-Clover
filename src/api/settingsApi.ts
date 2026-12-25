@@ -3,6 +3,28 @@ import { apiFetch } from './client';
 export interface GeneralSettings {
   bannerRotationSec: number;
   keepSeeding: boolean;
+  /** Two letters. */
+  subtitleLanguage: string;
+  quality: 2160 | 1080 | 720;
+  checkSubtitles: boolean;
+  libraries: Record<string, LibraryUse>;
+  setupDone: boolean;
+}
+
+/** `normal` follows the type of the library in Jellyfin. */
+export type LibraryUse = 'normal' | 'anime' | 'hidden';
+
+export interface MediaLibrary {
+  id: string;
+  name: string;
+  type: 'movies' | 'tv' | 'mixed';
+  use: LibraryUse;
+}
+
+/** What an admin can choose from. */
+export interface HostChoices {
+  languages: { code: string; name: string }[];
+  libraries: MediaLibrary[];
 }
 
 export interface SubtitleAccount {
@@ -15,6 +37,7 @@ export interface SubtitleAccount {
 
 export const settingsApi = {
   getGeneral: () => apiFetch<GeneralSettings>('/api/settings/general'),
+  getChoices: () => apiFetch<HostChoices>('/api/settings/choices'),
   updateGeneral: (patch: Partial<GeneralSettings>) =>
     apiFetch<GeneralSettings>('/api/settings/general', {
       method: 'PUT',

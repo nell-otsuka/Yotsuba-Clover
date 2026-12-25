@@ -126,9 +126,11 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to `ghcr.io/nell-
 ```bash
 cp .env.example .env
 cp docker-compose.example.yml docker-compose.yml
-# Set JELLYFIN_URL and the services you use in .env, and the lines marked CHANGE in docker-compose.yml
+# Set JELLYFIN_URL and the services you use in .env, and the line marked CHANGE in docker-compose.yml
 docker compose up -d
 ```
+
+Then open `http://<your computer>:5175` and sign in with a Jellyfin admin account. The first time, it asks which library is which, the subtitle language and the download quality. All of it can be changed later in Settings -> General.
 
 ### NixOS
 
@@ -187,7 +189,8 @@ All variables are documented in [`.env.example`](.env.example).
 | `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank (redirect: `https://anilist.co/api/v2/oauth/pin`) |
 | `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
 | `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |
-| `STORAGE_PATH` | `HOMESERVER_ROOT` | Path or mount point used for host storage reporting |
+| `GLUETUN_CONTAINER` / `QBIT_CONTAINER` | `<project>-gluetun-1` / `<project>-qbittorrent-1` | Containers restarted by Switch VPN Node |
+| `STORAGE_PATH` | - | Folder or drive for the free space. Sonarr and Radarr are asked when blank |
 | `YOTSUBA_DATA_DIR` | `server/data` | Persistent data directory (profiles, artwork, subtitle visibility, state) |
 
 </details>

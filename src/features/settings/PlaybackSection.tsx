@@ -27,7 +27,7 @@ export function PlaybackSection({
             <ToggleSwitch
               checked={currentUser.preferredSubs !== 'off'}
               onChange={(next) =>
-                onUpdateUser(currentUser.id, { preferredSubs: next ? 'always-en' : 'off' })
+                onUpdateUser(currentUser.id, { preferredSubs: next ? 'on' : 'off' })
               }
               ariaLabel="Subtitles by Default"
             />

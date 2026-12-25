@@ -1,4 +1,5 @@
 import { AlertTriangle, ArrowLeftRight, Download, HardDrive, Sparkles } from 'lucide-react';
+import { useFeatures } from '../../hooks/useFeatures';
 import { Release, SeasonChoice } from '../../types';
 import { formatGB } from '../../utils/downloads';
 import {
@@ -39,9 +40,11 @@ export function ReleaseRow({
 }: ReleaseRowProps) {
   const actionLabel = getReleaseActionLabel(isDownloading, isReplacing);
   const actionVerb = isReplacing ? 'Replace' : 'Download';
-  const facts = [describeContent(release), ...describeLanguage(release, needsSubtitles)].filter(
-    Boolean
-  );
+  const language = useFeatures().subtitleLanguage.name;
+  const facts = [
+    describeContent(release),
+    ...describeLanguage(release, needsSubtitles, language),
+  ].filter(Boolean);
   const origin = [
     release.group,
     release.indexer,
@@ -50,7 +53,7 @@ export function ReleaseRow({
     .filter(Boolean)
     .join(' · ');
 
-  const problems = listProblems(release);
+  const problems = listProblems(release, language);
   const isPart = isPartOfPack(release, season);
   const hasNotes = isPart || Boolean(note) || problems.length > 0;
 

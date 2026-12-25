@@ -68,7 +68,7 @@ export type ReleaseProblem =
   | 'quality'
   | 'dubbed'
   | 'burnedIn'
-  | 'noEnglishSubtitles'
+  | 'noSubtitles'
   | 'unknownSubtitles'
   | 'fewSeeders'
   | 'tooBig'
@@ -89,7 +89,7 @@ export interface Release {
   source: string | null;
   group: string | null;
   audio: 'original' | 'dual' | 'dubbed' | 'unknown';
-  subtitles: 'english' | 'other' | 'none' | 'unknown';
+  subtitles: 'wanted' | 'other' | 'none' | 'unknown';
   /** Empty for movies. */
   seasons: number[];
   /** Null when it holds whole seasons. */
@@ -103,7 +103,7 @@ export interface ReleaseSearchState {
   choiceIds: string[];
   /** Releases that would be fit too, if there was enough free space. */
   needSpaceIds: string[];
-  /** False when the original language is English anyway. */
+  /** False when the original language is the chosen subtitle language. */
   needsSubtitles: boolean;
   sites: { name: string; state: 'searching' | 'done' | 'failed' }[];
   finished: boolean;

@@ -89,14 +89,14 @@ export function getProgress({ step, progressPct }: Download): number | undefined
   return step === 'waiting' || step === 'downloading' ? progressPct : undefined;
 }
 
-export function describeStep(download: Download): string {
+export function describeStep(download: Download, language: string): string {
   if (download.isStuck) return 'Stuck';
   if (download.step === 'ready' && download.subtitles === 'missing')
-    return 'No English subtitles yet';
+    return `No ${language} subtitles yet`;
   if (download.step === 'ready' && download.subtitles === 'searching') {
     return download.replacing
-      ? 'Release replaced, looking for English subtitles'
-      : 'Ready to watch, looking for English subtitles';
+      ? `Release replaced, looking for ${language} subtitles`
+      : `Ready to watch, looking for ${language} subtitles`;
   }
   const isActive = download.step === 'waiting' || download.step === 'downloading';
   const labels = download.replacing ? REPLACING_STEP_LABELS : STEP_LABELS;

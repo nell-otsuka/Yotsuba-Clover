@@ -36,6 +36,8 @@ export interface ExternalLaunchRequest {
   startSec: number;
   isAnime?: boolean;
   subtitlesOff?: boolean;
+  /** Every code of the chosen subtitle language, separated by commas. */
+  subtitleLanguages?: string;
 }
 
 export async function getExternalPlayers(): Promise<ExternalPlayers | null> {
@@ -103,6 +105,8 @@ export interface MpvOpenRequest {
   paused?: boolean;
   isAnime?: boolean;
   subtitlesOff?: boolean;
+  /** Every code of the chosen subtitle language, separated by commas. */
+  subtitleLanguages?: string;
 }
 
 export interface MpvState {

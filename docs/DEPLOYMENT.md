@@ -2,7 +2,7 @@
 
 Four ways to keep Yotsuba Clover running: [NixOS](#nixos), [Linux with systemd](#linux-with-systemd), [Docker Compose](#docker-compose), or [Windows Task Scheduler](#windows-with-task-scheduler).
 
-Linux and Windows need the server files and a `.env` file first. Download `yotsuba-clover-server-<version>.tar.gz` from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases/latest). It is ready to run and only needs Node.js 22:
+Linux and Windows need the server files and a `.env` file first. Download `yotsuba-clover-server-<version>.tar.gz` from the newest entry in [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases). It is ready to run and only needs Node.js 22:
 
 ```bash
 tar -xzf yotsuba-clover-server-*.tar.gz
@@ -14,6 +14,16 @@ cp .env.example .env    # Set JELLYFIN_URL and the services you use
 To build from source instead, run `git clone https://github.com/nell-otsuka/Yotsuba-Clover.git`, then `npm ci` and `npm run build` in the folder.
 
 Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `"ok":true` and `"jellyfin":"connected"`.
+
+## First start
+
+Open `http://<your computer>:5175` and sign in with a Jellyfin admin account. A setup page asks for:
+
+- **Libraries:** movie and TV libraries are found by their type, whatever they are called. Choose `Anime` for the ones with anime, and `Hidden` for the ones that should not show up.
+- **Subtitle Language:** used in the player, for releases and for missing subtitles.
+- **Download Quality** and **Keep Seeding**, when the services for downloads are set.
+
+It also shows which services are on. Only services with an address in `.env` are used, and the app hides what the others are needed for. Everything can be changed later in Settings -> General.
 
 **Using Seerr?** Sign in as an admin and open the System page. If it says that the seasons do not match Sonarr, press **Use Sonarr Seasons**. It changes the metadata provider for series and anime in Seerr to TVDB, the numbering Sonarr uses. You can also change it in Seerr under Settings -> Metadata Providers.
 
@@ -63,7 +73,6 @@ services.yotsuba-clover = {
   settings = {
     JELLYFIN_URL = "http://192.168.1.20:8096";
     SONARR_URL = "http://192.168.1.20:8989";
-    STORAGE_PATH = "/mnt/media"; # Folder for the free space display
   };
   environmentFile = "/etc/yotsuba-clover.env";
 };
@@ -130,15 +139,15 @@ journalctl -u yotsuba-clover -f    # Logs
 
 If Node.js was installed with a version manager, replace `/usr/bin/env node` with the full path to `node`.
 
-To update:
+To update, unpack the new download over the old files. Your `.env` and `server/data` stay as they are:
 
 ```bash
-cd /opt/yotsuba-clover
-sudo -u yotsuba git pull
-sudo -u yotsuba npm ci
-sudo -u yotsuba npm run build
+sudo tar -xzf yotsuba-clover-server-*.tar.gz -C /opt/yotsuba-clover --strip-components=1
+sudo chown -R yotsuba: /opt/yotsuba-clover
 sudo systemctl restart yotsuba-clover
 ```
+
+When you built from source, run this in the folder instead: `sudo -u yotsuba git pull`, then `npm ci` and `npm run build` in the same way, and restart the service.
 
 ### VPN status and API keys on Linux
 The `yotsuba` user has no access to Docker, so set these in `.env`:
@@ -162,7 +171,7 @@ docker compose up -d
 
 The image `ghcr.io/nell-otsuka/yotsuba-clover` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
 
-Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. In `.env`, use the names of the services in your own stack, for example `JELLYFIN_URL=http://jellyfin:8096` and `SONARR_URL=http://sonarr:8989`. If qBittorrent runs through Gluetun, use the name of Gluetun: `QBIT_URL=http://gluetun:8080`. Leave out the services you do not use, and the app hides what needs them.
+Edit the line marked `CHANGE` in `docker-compose.yml` before starting. In `.env`, use the names of the services in your own stack, for example `JELLYFIN_URL=http://jellyfin:8096` and `SONARR_URL=http://sonarr:8989`. If qBittorrent runs through Gluetun, use the name of Gluetun: `QBIT_URL=http://gluetun:8080`. Leave out the services you do not use, and the app hides what needs them.
 
 - **API keys:** set the key of each service you use, and `JELLYFIN_API_KEY`, in `.env`. A container cannot look them up by itself.
 - **Data:** accounts, sessions and the catalog are kept in the `yotsuba-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
@@ -177,7 +186,7 @@ Yotsuba Clover never needs the Docker socket itself. The optional `docker-proxy`
 docker compose --profile vpn-switch up -d
 ```
 
-`DOCKER_COMPOSE_PROJECT` in `.env` must be the project name of your media stack, so that the containers are called `<project>-gluetun-1` and `<project>-qbittorrent-1`. Without the proxy everything else works and the button is hidden.
+`DOCKER_COMPOSE_PROJECT` in `.env` must be the project name of your media stack, so that the containers are called `<project>-gluetun-1` and `<project>-qbittorrent-1`. If yours have other names, set them as `GLUETUN_CONTAINER` and `QBIT_CONTAINER`. Without the proxy everything else works and the button is hidden.
 
 Keep `CONTAINERS: 0` in the proxy settings. Together with `POST: 1` it would allow new containers to be created, which gives full control of the host. The proxy can stop any container, so keep it on its internal network and never publish its port.
 
@@ -210,34 +219,64 @@ Stop-Process -Id (Get-NetTCPConnection -LocalPort 5175 -State Listen).OwningProc
 
 To keep the server off, run `Disable-ScheduledTask -TaskName 'Yotsuba-Clover'` before stopping the process.
 
+## Behind a reverse proxy
+
+Use a whole host name such as `yotsuba.example.com`, since a path like `example.com/yotsuba` does not work. The proxy must pass WebSockets on, or watching together does not work. With Caddy, this is all it takes:
+
+```
+yotsuba.example.com {
+  reverse_proxy 127.0.0.1:5175
+}
+```
+
+With nginx, pass WebSockets on yourself and do not hold back the video:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:5175;
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_buffering off;
+  client_max_body_size 20m;
+}
+```
+
+Browsers install the app on a phone, copy screenshots and cast only over `https`.
+
 ## Download settings
 
-Downloads need Prowlarr, qBittorrent, Seerr, and Sonarr (series) or Radarr (movies). Set them up once:
+Downloads need Prowlarr with a torrent site, qBittorrent, and Sonarr (series) or Radarr (movies). Usenet is not supported. Seerr is optional. Set them up once:
 
-- **Folders and quality profiles:** choose the defaults for series, anime and movies in Seerr under Settings -> Services. New titles are added with them.
-- **Shared folder:** Sonarr and Radarr must see the download folder of qBittorrent under the same path, and it should be on the same disk as the library.
+- **Folders and quality profiles:** choose the defaults for series, anime and movies in Seerr under Settings -> Services. New titles are added with them. Without Seerr, they go where most of your other titles are.
+- **qBittorrent login:** set `QBIT_USERNAME` and `QBIT_PASSWORD` in `.env`, or allow the address of Yotsuba Clover without a login in qBittorrent under Options -> WebUI.
+- **Shared folder:** Sonarr and Radarr must see the download folder of qBittorrent under the same path, for example `/data/torrents` in all of them. It should be on the same disk as the library, so that files are linked instead of copied when torrents keep seeding.
 - **Subtitle files:** in Sonarr and Radarr, turn on Settings -> Media Management -> Import Extra Files and enter `srt,ass`.
 - **Minimum seeders:** set it in Prowlarr on your torrent indexers or app profile. Automatic downloads read that value.
 
-Download opens Pick Release, which lists every release of the title. Its Best choice is the most seeded release with 1080p, the original audio and English subtitles that fits on the disk; releases over 10 GB per episode or 40 GB per movie only come first when nothing else exists. For a season that is still airing, Pick Release shows one aired episode at a time.
+Download opens Pick Release, which lists every release of the title. Its Best choice is the most seeded release in your quality, with the original audio and subtitles in your language, that fits on the disk. For a season that is still airing, Pick Release shows one aired episode at a time.
 
 ### New episodes
 
-Sonarr and Radarr download new episodes and movies by themselves when they come out, with their own rules. To get the same result there:
+Sonarr and Radarr download new episodes and movies by themselves when they come out, with their own rules. To get the same result there, for example with 1080p and English subtitles:
 
 1. **Quality:** in the quality profile, allow only `WEB 1080p` and `Bluray-1080p`.
 2. **Original audio:** add a custom format with the condition Language: Original, and give it a high score in the profile.
 3. **Dub only:** add a custom format for release names with `Dubbed` or `English Dub`, and give it a score of `-10000`.
 4. **English subtitles:** add a custom format for release names with `Spanish`, `VOSTFR` or `Legendado`, and give it a negative score.
 
-Sonarr cannot read the subtitles inside a file. Set an English language profile in Bazarr so that it finds missing ones afterwards.
+Sonarr cannot read the subtitles inside a file. Set a language profile in Bazarr so that it finds missing ones afterwards.
 
 ### Subtitles
 
-Bazarr downloads missing English subtitles. A subtitle made for another release of the same movie can run seconds early or late, so set Bazarr up like this:
+Bazarr downloads missing subtitles. A subtitle made for another release of the same movie can run seconds early or late, so set Bazarr up like this:
 
-- **Language profile:** English, used for series, anime and movies.
+- **Language profile:** the same language as in Yotsuba Clover, used for series, anime and movies.
 - **Subtitle sync:** turn on Settings -> Subtitles -> Automatic Subtitles Synchronization. Bazarr then lines up every new subtitle with the audio.
 - **Providers:** add OpenSubtitles.com with your own account. It knows which release a subtitle belongs to, which gives better matches than sites that only go by title. YIFY Subtitles alone often picks subtitles made for other releases.
+
+Yotsuba Clover compares every subtitle file with the sound, corrects its timing and replaces files that belong to another release. Turn off Fix Subtitles in Settings -> General when nothing should change your files.
 
 In the player, an admin can use Replace Subtitle in the subtitle menu when a downloaded subtitle does not fit. Bazarr then blacklists it, so it is never picked again, and downloads another one. Subtitles inside the video file cannot be replaced this way.

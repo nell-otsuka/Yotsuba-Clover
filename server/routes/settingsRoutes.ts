@@ -1,7 +1,11 @@
 import { RequestHandler, Response, Router } from 'express';
+import { AuthenticatedRequest } from '../middleware/auth.js';
 import { BazarrClient } from '../services/bazarrClient.js';
+import { JellyfinClient } from '../services/jellyfinClient.js';
+import { readLibraries } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
 import { ServerSettingsStore } from '../store/serverSettingsStore.js';
+import { LANGUAGES } from '../utils/languages.js';
 
 type SubtitleAccounts = Pick<
   BazarrClient,
@@ -15,6 +19,7 @@ interface SettingsRoutesDeps {
   openSubtitlesApiKey: string;
   /** Where the login check goes; only tests change it. */
   openSubtitlesApi?: string;
+  jellyfin?: Pick<JellyfinClient, 'getUserViews'>;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -30,6 +35,7 @@ export function createSettingsRoutes({
   bazarr,
   openSubtitlesApiKey,
   openSubtitlesApi,
+  jellyfin,
   requireAuth,
   requireAdmin,
 }: SettingsRoutesDeps): Router {
@@ -91,6 +97,16 @@ export function createSettingsRoutes({
     } catch (err) {
       failed(res, err);
     }
+  });
+
+  /** What an admin can choose from. */
+  router.get('/choices', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const { userId, jellyfinToken } = req.session!;
+    const views = (await jellyfin?.getUserViews(userId, jellyfinToken).catch(() => [])) ?? [];
+    res.json({
+      languages: LANGUAGES,
+      libraries: readLibraries(views, settings.get().libraries),
+    });
   });
 
   router.get('/general', requireAuth, (_req, res) => {

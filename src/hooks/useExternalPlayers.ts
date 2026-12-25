@@ -17,6 +17,7 @@ const errorText = (err: unknown) =>
 export function useExternalPlayers(
   notify: NotifyFn,
   currentUser: UserAccount | null,
+  subtitleLanguages: string,
   onNeedsSetup: () => void
 ) {
   const [players, setPlayers] = useState<ExternalPlayers | null>(null);
@@ -90,6 +91,7 @@ export function useExternalPlayers(
         startSec: resolvedStartSec,
         isAnime: item.category === 'anime',
         subtitlesOff: currentUser.preferredSubs === 'off',
+        subtitleLanguages,
       });
       notify('Opened in MPV', title, 'success');
     } catch (err) {

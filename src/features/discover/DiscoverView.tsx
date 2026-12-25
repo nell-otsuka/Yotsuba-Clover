@@ -7,6 +7,8 @@ import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
+import { useFeatures } from '../../hooks/useFeatures';
+import { CATEGORY_LABELS } from '../../utils/categories';
 import { attachDownloads } from '../../utils/downloads';
 import {
   defaultDiscoverSortDir,
@@ -33,13 +35,6 @@ interface DiscoverViewProps {
   onDownload: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
 }
-
-const DISCOVER_TABS: { id: DiscoverTab; label: string }[] = [
-  { id: 'all', label: 'Trending' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'movies', label: 'Movies' },
-  { id: 'tv', label: 'TV Shows' },
-];
 
 const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
   { value: 'newest', label: 'Release Date' },
@@ -74,6 +69,7 @@ export function DiscoverView({
   onDownload,
   onToggleInCatalog,
 }: DiscoverViewProps) {
+  const { categories } = useFeatures();
   const {
     tab: activeTab,
     genre: selectedGenre,
@@ -342,7 +338,10 @@ export function DiscoverView({
     <div ref={gridTopRef} className="flex flex-col gap-5 pb-14">
       <div className="flex flex-col gap-3">
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
-          tabs={DISCOVER_TABS}
+          tabs={[
+            { id: 'all', label: 'Trending' },
+            ...categories.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
+          ]}
           activeTab={activeTab}
           onSelectTab={(nextTab) => {
             clearLocalSearch();

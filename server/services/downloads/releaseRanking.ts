@@ -8,7 +8,7 @@ export type ReleaseProblem =
   | 'quality'
   | 'dubbed'
   | 'burnedIn'
-  | 'noEnglishSubtitles'
+  | 'noSubtitles'
   | 'unknownSubtitles'
   | 'fewSeeders'
   | 'tooBig'
@@ -21,7 +21,10 @@ const BLOCKING: ReleaseProblem[] = ['quality', 'dubbed', 'burnedIn', 'fewSeeders
 export interface RankingContext {
   season: SeasonChoice;
   episodes: ArrEpisode[];
-  originalEnglish: boolean;
+  /** The original language is the chosen subtitle language, so nobody needs subtitles. */
+  inOwnLanguage: boolean;
+  /** The resolution the Best release must have. */
+  quality: number;
   /** Null when the disk cannot be read. */
   freeGB: number | null;
   minSeeders: number;
@@ -68,12 +71,12 @@ function isBlocking(problem: ReleaseProblem): boolean {
 function describe(release: Release, context: RankingContext): RankedRelease {
   const needsGB = shareOfSeason(release, context);
   const problems: ReleaseProblem[] = [];
-  if (release.resolution !== 1080) problems.push('quality');
+  if (release.resolution !== context.quality) problems.push('quality');
   if (release.audio === 'dubbed') problems.push('dubbed');
   if (release.burnedIn) problems.push('burnedIn');
-  if (!context.originalEnglish) {
+  if (!context.inOwnLanguage) {
     if (release.subtitles === 'unknown') problems.push('unknownSubtitles');
-    else if (release.subtitles !== 'english') problems.push('noEnglishSubtitles');
+    else if (release.subtitles !== 'wanted') problems.push('noSubtitles');
   }
   if (release.seeders < context.minSeeders) problems.push('fewSeeders');
   if (context.freeGB !== null && needsGB + DISK_RESERVE_GB > context.freeGB) problems.push('tooBig');
@@ -96,7 +99,7 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
   const keys = (r: RankedRelease) => [
     r.problems.includes('quality') || r.problems.includes('dubbed') ? 0 : 1,
     r.burnedIn ? 0 : 1,
-    context.originalEnglish ? 0 : { english: 3, unknown: 2, none: 1, other: 1 }[r.subtitles],
+    context.inOwnLanguage ? 0 : { wanted: 3, unknown: 2, none: 1, other: 1 }[r.subtitles],
     r.episodes === null ? 1 : 0,
     r.problems.includes('fewSeeders') ? 0 : 1,
     r.seeders,

@@ -32,13 +32,6 @@ const CATEGORY_META: Record<CategoryTab, { label: string; bar: string; dot: stri
   tv: { label: 'TV', bar: 'bg-emerald-400', dot: 'bg-emerald-400' },
 };
 
-const CATEGORY_PILLS: { id: StorageCategoryFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'movies', label: 'Movies' },
-  { id: 'tv', label: 'TV' },
-];
-
 const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'largest', label: 'Largest' },
   { value: 'smallest', label: 'Smallest' },
@@ -80,6 +73,10 @@ export function StorageSection({
   onOpenItem,
 }: StorageSectionProps) {
   const features = useFeatures();
+  const pills: { id: StorageCategoryFilter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    ...features.categories.map((id) => ({ id, label: CATEGORY_META[id].label })),
+  ];
   const [categoryFilter, setCategoryFilter] = useState<StorageCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<StorageSortMode>('largest');
@@ -136,11 +133,11 @@ export function StorageSection({
           <span className="text-zinc-400">
             <span className="text-zinc-200">{mediaReadout}</span> media
           </span>
-          <span className={storageStyles.readout}>
-            {hasDiskMetrics
-              ? `${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`
-              : 'Disk space unavailable'}
-          </span>
+          {hasDiskMetrics && (
+            <span className={storageStyles.readout}>
+              {`${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`}
+            </span>
+          )}
         </div>
       }
     >
@@ -201,8 +198,8 @@ export function StorageSection({
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="grid w-full grid-cols-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-              {CATEGORY_PILLS.map((pill) => {
+            <div className="grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+              {pills.map((pill) => {
                 const active = categoryFilter === pill.id;
                 return (
                   <button

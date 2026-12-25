@@ -5,12 +5,14 @@ import { ApiError } from '../api/client';
 import { libraryApi } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
+  CategoryTab,
   DEFAULT_WATCH_THRESHOLDS,
   MediaItem,
   ScheduleEvent,
   UserAccount,
   WatchThresholds,
 } from '../types';
+import { fitEvents, fitItems } from '../utils/categories';
 import { isMovieFormat } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import {
@@ -29,6 +31,8 @@ interface UseLibraryOptions {
   onRefreshSystem?: () => void;
   currentUser: UserAccount | null;
   watchThresholds?: WatchThresholds;
+  /** Categories that have a library. */
+  categories: CategoryTab[];
   onItemMutated?: (
     target: { id: string; tmdbId: number; mediaType: 'movie' | 'tv' },
     patch: Partial<MediaItem>
@@ -139,6 +143,7 @@ export function useLibrary({
   onRefreshSystem,
   currentUser,
   watchThresholds = DEFAULT_WATCH_THRESHOLDS,
+  categories,
   onItemMutated,
 }: UseLibraryOptions) {
   const userId = currentUser?.id ?? null;
@@ -543,10 +548,14 @@ export function useLibrary({
     [patchItem]
   );
 
-  const librarySchedule = useMemo(() => mergeSchedule(schedule, items), [schedule, items]);
+  const shownItems = useMemo(() => fitItems(items, categories), [items, categories]);
+  const librarySchedule = useMemo(
+    () => mergeSchedule(fitEvents(schedule, categories), shownItems),
+    [schedule, shownItems, categories]
+  );
 
   return {
-    items,
+    items: shownItems,
     libraryLoaded,
     schedule: librarySchedule,
     refreshLibrary,

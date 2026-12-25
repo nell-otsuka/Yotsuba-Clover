@@ -16,6 +16,7 @@ export interface MpvScreenOptions {
   inRoom: boolean;
   isAnime?: boolean;
   subtitlesOff?: boolean;
+  subtitleLanguages?: string;
   isPlaying: boolean;
   /** The playback speed selected while watching alone. */
   playbackRate?: number;
@@ -104,6 +105,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
         isPlaying,
         isAnime,
         subtitlesOff,
+        subtitleLanguages,
         mediaSourceId,
         roomSpeed,
         playbackRate,
@@ -126,6 +128,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
         paused: initialPaused,
         isAnime,
         subtitlesOff,
+        subtitleLanguages,
       });
       if (cancelled) {
         if (!mountedRef.current) {

@@ -24,10 +24,12 @@ interface SubtitleGuardDeps {
   keyLoader: ServiceKeyLoader;
   fits: SubtitleFitStore;
   pollMs?: number;
+  /** False when an admin turned the check off. */
+  isOn?: () => boolean;
 }
 
 export function subtitleFileKey(file: Pick<SubtitleFile, 'path'>): string {
-  return `ext:${path.posix.basename(file.path).toLowerCase()}`;
+  return `ext:${path.posix.basename(file.path.replace(/\\/g, '/')).toLowerCase()}`;
 }
 
 function videoStem(filePath: string): string {
@@ -88,7 +90,7 @@ export class SubtitleGuard {
 
   /** Checks every subtitle file that is new or was replaced. */
   sweep(): Promise<void> {
-    if (this.sweepQueued) return Promise.resolve();
+    if (this.sweepQueued || this.deps.isOn?.() === false) return Promise.resolve();
     this.sweepQueued = true;
     return this.enqueue(async () => {
       this.sweepQueued = false;

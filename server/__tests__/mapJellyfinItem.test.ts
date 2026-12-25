@@ -12,7 +12,7 @@ describe('mapJellyfinItem', () => {
       Status: 'Continuing',
     };
 
-    const mapped = mapJellyfinItem(raw, 'anime', 'anime-series', new Map());
+    const mapped = mapJellyfinItem(raw, true, new Map());
 
     expect(mapped.overview).toBe('');
     expect(mapped.genres).toEqual([]);
@@ -30,7 +30,7 @@ describe('mapJellyfinItem', () => {
       Studios: [{ Name: '  Madhouse  ' }, { Name: '' }, { Name: 'Madhouse' }, { Name: 'Toho' }],
     };
 
-    const mapped = mapJellyfinItem(raw, 'anime', 'anime-series', new Map());
+    const mapped = mapJellyfinItem(raw, true, new Map());
 
     expect(mapped.overview).toBe('A real synopsis.');
     expect(mapped.genres).toEqual(['Drama', 'Fantasy']);

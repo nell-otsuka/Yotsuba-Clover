@@ -1,3 +1,4 @@
+import { readDiskSpace } from '../utils/diskSpace.js';
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JellyfinClient } from '../services/jellyfinClient.js';
@@ -35,10 +36,10 @@ describe('VPN health', () => {
   const vpnCard = async () => (await service.getStatus()).services.find((s) => s.id === 'gluetun');
 
   beforeEach(() => {
-    vpn = new VpnService({ dockerComposeProject: 'test', gluetunUrl: '', gluetunApiKey: '' });
+    vpn = new VpnService({ gluetunContainer: 'test-gluetun-1', qbitContainer: 'test-qbittorrent-1', gluetunUrl: '', gluetunApiKey: '' });
     service = new SystemService(
       {
-        storagePath: '.',
+        readSpace: () => readDiskSpace('.'),
         seerrUrl: '',
         qbitUrl: '',
         sonarrUrl: '',
@@ -117,7 +118,7 @@ describe('VPN health', () => {
   describe('with the address of the VPN service', () => {
     const createDirect = () =>
       new VpnService({
-        dockerComposeProject: 'test',
+        gluetunContainer: 'test-gluetun-1', qbitContainer: 'test-qbittorrent-1',
         gluetunUrl: 'http://gluetun:8000',
         gluetunApiKey: 'secret',
       });

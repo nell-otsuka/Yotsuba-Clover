@@ -1,4 +1,4 @@
-import { readDiskSpace } from '../utils/diskSpace.js';
+import { DiskSpace } from '../utils/diskSpace.js';
 import { JellyfinClient } from './jellyfinClient.js';
 import { QbitClient } from './qbitClient.js';
 import { SeerrClient, SeerrError } from './seerrClient.js';
@@ -154,7 +154,7 @@ export class SystemService {
 
   constructor(
     private readonly opts: {
-      storagePath: string;
+      readSpace: () => DiskSpace | null;
       seerrUrl: string;
       qbitUrl: string;
       sonarrUrl: string;
@@ -252,7 +252,7 @@ export class SystemService {
   }
 
   getDiskSpace(): { freeSpaceGB: number; totalSpaceGB: number } {
-    const space = readDiskSpace(this.opts.storagePath);
+    const space = this.opts.readSpace();
     if (!space) return { freeSpaceGB: 0, totalSpaceGB: 0 };
     return {
       freeSpaceGB: Number((space.freeBytes / 1024 ** 3).toFixed(1)),

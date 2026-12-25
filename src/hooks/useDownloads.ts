@@ -8,7 +8,7 @@ import {
   RecentImport,
   SeasonChoice,
 } from '../types';
-import { describeStep, formatSeasons, isRunning } from '../utils/downloads';
+import { formatSeasons, isRunning } from '../utils/downloads';
 import { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -88,7 +88,7 @@ export function useDownloads({
           notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', nameOf(d), 'success');
         }
         if (d.step === 'failed') {
-          notify(describeStep(d), [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
+          notify(d.replacing ? 'Replacement Failed' : 'Download Failed', [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
         }
       }
       const isGone = hasUnannouncedGone(before, nextSteps, suppressedGoneIdsRef.current);

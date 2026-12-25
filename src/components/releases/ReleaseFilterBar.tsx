@@ -1,3 +1,4 @@
+import { useFeatures } from '../../hooks/useFeatures';
 import { ReleaseFilters } from '../../utils/releases';
 import { SelectMenu } from '../ui/SelectMenu';
 
@@ -14,6 +15,7 @@ export function ReleaseFilterBar({
   needsSubtitles,
   onChange,
 }: ReleaseFilterBarProps) {
+  const language = useFeatures().subtitleLanguage.name;
   const count = 2 + Number(needsSubtitles) + Number(isSeries);
   return (
     <div
@@ -40,7 +42,7 @@ export function ReleaseFilterBar({
           value={filters.subtitles}
           options={[
             { value: 'all', label: 'Any Subtitles' },
-            { value: 'english', label: 'English Subtitles' },
+            { value: 'wanted', label: `${language} Subtitles` },
           ]}
           onChange={(subtitles) => onChange({ ...filters, subtitles })}
         />

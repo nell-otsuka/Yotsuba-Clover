@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, getLanguage, isLanguage } from '../utils/languages.js';
 import { arrRequest, ArrSource, fetchFrom } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { Timing } from './subtitles/subtitleFit.js';
@@ -84,15 +85,15 @@ interface BazarrHistoryEvent {
 
 function findMatchingDownloadEvent(
   events: BazarrHistoryEvent[],
-  subtitlePath: string
+  subtitlePath: string,
+  isWanted: (language: BazarrHistoryEvent['language']) => boolean
 ): BazarrHistoryEvent | undefined {
   const candidates = events.filter(
     (e) =>
       e.action !== 0 &&
       Boolean(e.provider) &&
       Boolean(e.subs_id) &&
-      e.language?.code2 === 'en' &&
-      !e.language.forced
+      isWanted(e.language)
   );
   return (
     candidates.find((e) => e.subtitles_path && e.subtitles_path === subtitlePath) ?? candidates[0]
@@ -122,11 +123,17 @@ export interface EpisodeNumber {
 export class BazarrClient {
   constructor(
     private readonly baseUrl: string,
-    private readonly keyLoader: ServiceKeyLoader
+    private readonly keyLoader: ServiceKeyLoader,
+    private readonly getLanguageCode: () => string = () => DEFAULT_LANGUAGE
   ) {}
 
-  /** True once every episode, or the movie, has full English subtitles. */
-  async hasEnglishSubtitles(
+  /** Full subtitles in the chosen language, not only signs or foreign lines. */
+  private isWanted(subtitle?: { code2?: string; forced?: boolean } | null): boolean {
+    return !subtitle?.forced && isLanguage(subtitle?.code2, this.getLanguageCode());
+  }
+
+  /** True once every episode, or the movie, has full subtitles in the chosen language. */
+  async hasSubtitles(
     source: ArrSource,
     arrId: number,
     episodeIds: number[]
@@ -137,7 +144,7 @@ export class BazarrClient {
     const videos =
       source === 'sonarr' ? data.filter((v) => episodeIds.includes(v.sonarrEpisodeId ?? -1)) : data;
     const isComplete = source === 'radarr' ? videos.length > 0 : videos.length === episodeIds.length;
-    return isComplete && videos.every((v) => v.subtitles?.some((s) => s.code2 === 'en' && !s.forced));
+    return isComplete && videos.every((v) => v.subtitles?.some((s) => this.isWanted(s)));
   }
 
   async searchMissing(source: ArrSource, arrId: number): Promise<void> {
@@ -146,25 +153,25 @@ export class BazarrClient {
   }
 
   /**
-   * Blacklists the English subtitle Bazarr downloaded, so the same file is never picked again,
+   * Blacklists the subtitle Bazarr downloaded, so the same file is never picked again,
    * and lets Bazarr search for another one. True when Bazarr found a new subtitle.
    */
-  async replaceEnglish(
+  async replaceSubtitle(
     source: ArrSource,
     arrId: number,
     episode?: EpisodeNumber
   ): Promise<boolean> {
     const video = await this.findVideo(source, arrId, episode);
-    const subtitle = video?.subtitles?.find((s) => s.code2 === 'en' && !s.forced && s.path);
-    if (!video || !subtitle?.path) throw new Error('There is no downloaded English subtitle');
+    const subtitle = video?.subtitles?.find((s) => this.isWanted(s) && s.path);
+    if (!video || !subtitle?.path) throw new Error(`There is no downloaded ${getLanguage(this.getLanguageCode()).name} subtitle`);
 
     const historyPath =
       source === 'sonarr'
         ? `episodes/history?episodeid=${video.sonarrEpisodeId}`
         : `movies/history?radarrid=${arrId}`;
     const { data: events } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
-    // Match exact disk path when present in history; otherwise take the newest English download
-    const download = findMatchingDownloadEvent(events || [], subtitle.path);
+    // Match exact disk path when present in history; otherwise take the newest download
+    const download = findMatchingDownloadEvent(events || [], subtitle.path, (l) => this.isWanted(l));
     if (!download?.provider || !download.subs_id) {
       throw new Error('This subtitle was not downloaded by Bazarr');
     }
@@ -172,7 +179,7 @@ export class BazarrClient {
     const params = new URLSearchParams({
       provider: download.provider,
       subs_id: download.subs_id,
-      language: 'en',
+      language: subtitle.code2 ?? this.getLanguageCode(),
       subtitles_path: subtitle.path,
     });
     if (source === 'sonarr') {
@@ -186,13 +193,13 @@ export class BazarrClient {
     await this.request(`${blacklist}?${params}`, 'POST', 180_000);
 
     const after = await this.findVideo(source, arrId, episode);
-    const afterSub = after?.subtitles?.find((s) => s.code2 === 'en' && !s.forced && s.path);
+    const afterSub = after?.subtitles?.find((s) => this.isWanted(s) && s.path);
     if (!afterSub?.path) return false;
     if (afterSub.path !== subtitle.path) return true;
 
     // Same file path on disk: verify history shows a different subtitle download
     const { data: afterEvents } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
-    const afterDownload = findMatchingDownloadEvent(afterEvents || [], afterSub.path);
+    const afterDownload = findMatchingDownloadEvent(afterEvents || [], afterSub.path, (l) => this.isWanted(l));
     if (!afterDownload?.provider || !afterDownload.subs_id) return false;
     return (
       afterDownload.provider !== download.provider || afterDownload.subs_id !== download.subs_id

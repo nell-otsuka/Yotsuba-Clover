@@ -24,7 +24,8 @@ export function createInfo(change: Partial<TitleInfo> = {}): TitleInfo {
     title: 'Monogatari',
     year: 2009,
     anime: true,
-    originalEnglish: false,
+    inOwnLanguage: false,
+      subtitleLanguage: 'en',
     names: [
       { title: 'Monogatari', season: null },
       { title: 'Bakemonogatari', season: 1 },
@@ -50,7 +51,7 @@ export function createRelease(change: Partial<Release> = {}): Release {
     source: 'Blu-ray',
     group: 'Group',
     audio: 'original',
-    subtitles: 'english',
+    subtitles: 'wanted',
     burnedIn: false,
     seasons: [1],
     episodes: null,

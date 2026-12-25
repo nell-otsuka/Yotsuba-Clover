@@ -1,10 +1,11 @@
-import { GeneralSettings } from '../../api/settingsApi';
-import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { useFeatures } from '../../hooks/useFeatures';
+import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import { HostSettings } from './HostSettings';
 
 interface GeneralSettingsSectionProps {
   isAdmin: boolean;
   settings: GeneralSettings;
+  /** Null while they load. */
+  choices: HostChoices | null;
   saving: boolean;
   onUpdate: (patch: Partial<GeneralSettings>) => void;
 }
@@ -21,12 +22,12 @@ const ROTATION_OPTIONS = [
 export function GeneralSettingsSection({
   isAdmin,
   settings,
+  choices,
   saving,
   onUpdate,
 }: GeneralSettingsSectionProps) {
-  const { torrents } = useFeatures();
   return (
-    <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
+    <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
       <div className="flex flex-col gap-2.5">
         <div>
           <h2 className="font-display text-base font-bold text-white">Banner Rotation</h2>
@@ -59,21 +60,8 @@ export function GeneralSettingsSection({
         </div>
       </div>
 
-      {torrents && (
-        <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
-          <div>
-            <h2 className="font-display text-base font-bold text-white">Keep Seeding</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Finished torrents stay in qBittorrent until its own limits remove them.
-            </p>
-          </div>
-          <ToggleSwitch
-            checked={settings.keepSeeding}
-            disabled={!isAdmin || saving}
-            onChange={(keepSeeding) => onUpdate({ keepSeeding })}
-            ariaLabel="Keep Seeding"
-          />
-        </div>
+      {isAdmin && choices && (
+        <HostSettings settings={settings} choices={choices} onUpdate={onUpdate} />
       )}
     </section>
   );

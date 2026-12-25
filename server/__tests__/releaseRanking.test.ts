@@ -6,7 +6,8 @@ import { createEpisodes, createRelease } from './helpers/downloads.js';
 const context: RankingContext = {
   season: 1,
   episodes: createEpisodes([10, 10]),
-  originalEnglish: false,
+  inOwnLanguage: false,
+  quality: 1080,
   freeGB: 100,
   minSeeders: 3,
 };
@@ -33,11 +34,11 @@ describe('rankReleases', () => {
     expect(rank([other, { id: 'english' }]).choiceIds[0]).toBe('english');
     const alone = rank([other]);
     expect(alone.choiceIds[0]).toBe('other');
-    expect(alone.releases[0].problems).toContain('noEnglishSubtitles');
+    expect(alone.releases[0].problems).toContain('noSubtitles');
   });
 
   it('does not ask for subtitles when the original language is English', () => {
-    const { releases } = rank([{ subtitles: 'unknown' }], { originalEnglish: true });
+    const { releases } = rank([{ subtitles: 'unknown' }], { inOwnLanguage: true });
     expect(releases[0].problems).toEqual([]);
   });
 
@@ -50,6 +51,12 @@ describe('rankReleases', () => {
     expect(releases.map((r) => r.id)).toEqual(['web', 'bluray', 'episode']);
   });
 
+  it('goes by the quality the admin chose', () => {
+    const releases = [{ id: 'small', resolution: 720 }, { id: 'usual' }] as const;
+    expect(rank([...releases], { quality: 720 }).choiceIds[0]).toBe('small');
+    expect(rank([...releases]).choiceIds[0]).toBe('usual');
+  });
+
   it('picks the most seeded release that fits on disk', () => {
     const { releases, choiceIds } = rank(
       [
@@ -57,7 +64,7 @@ describe('rankReleases', () => {
         { id: 'reward', sizeGB: 29, seeders: 29 },
         { id: 'psa', sizeGB: 5.7, seeders: 898 },
       ],
-      { freeGB: 49, originalEnglish: true }
+      { freeGB: 49, inOwnLanguage: true }
     );
     expect(releases.map((r) => r.id)).toEqual(['psa', 'remux', 'reward']);
     expect(choiceIds).toEqual(['psa', 'reward']);

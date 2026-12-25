@@ -1,4 +1,4 @@
-# Copy to docker-compose.yml, adjust the lines marked CHANGE, then run:
+# Copy to docker-compose.yml, adjust the line marked CHANGE, then run:
 #   docker compose up -d
 # See docs/DEPLOYMENT.md for details.
 
@@ -14,10 +14,8 @@ services:
       HOST: 0.0.0.0
       PORT: 5175
       YOTSUBA_DATA_DIR: /data
-      STORAGE_PATH: /media
     volumes:
       - yotsuba-data:/data
-      - /path/to/media:/media:ro # CHANGE: used for the free space display
     networks:
       - media
       - docker-proxy

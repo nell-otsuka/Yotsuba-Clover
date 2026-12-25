@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-use crate::external_players::{leave_bundle, mpv_args, mpv_program, stream_url};
+use crate::external_players::{leave_bundle, mpv_args, mpv_program, stream_url, subtitle_codes};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(3);
@@ -256,6 +256,8 @@ pub struct OpenRequest {
     is_anime: bool,
     #[serde(default)]
     subtitles_off: bool,
+    #[serde(default)]
+    subtitle_languages: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -319,6 +321,7 @@ fn screen_args(url: &str, pipe: &str, request: &OpenRequest) -> Vec<String> {
         request.start_sec,
         request.is_anime,
         request.subtitles_off,
+        request.subtitle_languages.as_deref(),
     ));
     args
 }
@@ -387,6 +390,10 @@ fn reuse_properties(request: &OpenRequest) -> Vec<(&'static str, Value)> {
         (
             "sub-visibility",
             json!(if request.subtitles_off { "no" } else { "yes" }),
+        ),
+        (
+            "slang",
+            json!(subtitle_codes(request.subtitle_languages.as_deref())),
         ),
         (
             "alang",
@@ -632,6 +639,7 @@ mod tests {
             paused: None,
             is_anime: true,
             subtitles_off: false,
+            subtitle_languages: None,
         }
     }
 

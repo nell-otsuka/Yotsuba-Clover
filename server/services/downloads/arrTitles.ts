@@ -1,4 +1,5 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
+import { DEFAULT_LANGUAGE, getLanguage } from '../../utils/languages.js';
 import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
 import { SeerrClient } from '../seerrClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
@@ -32,7 +33,9 @@ export interface TitleInfo {
   title: string;
   year: number;
   anime: boolean;
-  originalEnglish: boolean;
+  /** The original language is the chosen subtitle language, so nobody needs subtitles. */
+  inOwnLanguage: boolean;
+  subtitleLanguage: string;
   names: KnownTitle[];
   /** The main title and, for anime, the romanized one. */
   searchNames: string[];
@@ -100,7 +103,8 @@ export class ArrTitles {
   constructor(
     private readonly urls: Record<ArrSource, string>,
     private readonly keyLoader: ServiceKeyLoader,
-    private readonly seerr: SeerrClient
+    private readonly seerr: SeerrClient,
+    private readonly getSubtitleLanguage: () => string = () => DEFAULT_LANGUAGE
   ) {}
 
   /** Which of the two this host uses. */
@@ -131,6 +135,13 @@ export class ArrTitles {
     return isMovieFormat(target.format) ? this.describeMovie(target) : this.describeSeries(target);
   }
 
+  private describeLanguage(record: ArrRecord) {
+    const subtitleLanguage = this.getSubtitleLanguage();
+    // Sonarr and Radarr can add a country: "Portuguese (Brazil)"
+    const [original] = (record.originalLanguage?.name ?? '').split(' (');
+    return { subtitleLanguage, inOwnLanguage: original === getLanguage(subtitleLanguage).name };
+  }
+
   private async describeMovie(target: DownloadTarget): Promise<TitleInfo> {
     const [movie, existing] = await Promise.all([
       this.request<ArrRecord>('radarr', `movie/lookup/tmdb?tmdbId=${target.tmdbId}`),
@@ -152,7 +163,7 @@ export class ArrTitles {
       title: movie.title,
       year: movie.year,
       anime,
-      originalEnglish: movie.originalLanguage?.name === 'English',
+      ...this.describeLanguage(movie),
       names: uniqueTitles(names.map((title) => ({ title: title ?? '', season: null }))),
       searchNames: [movie.title, ...romanized],
       arrId: existing?.id,
@@ -193,7 +204,7 @@ export class ArrTitles {
       title: series.title,
       year: series.year,
       anime,
-      originalEnglish: series.originalLanguage?.name === 'English',
+      ...this.describeLanguage(series),
       names: uniqueTitles(names),
       searchNames: anime && second ? [series.title, second.title] : [series.title],
       arrId,

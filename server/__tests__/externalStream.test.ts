@@ -196,7 +196,7 @@ describe('playbackRoutes helpers and hardening', () => {
       { language: 'eng', label: 'English', codec: 'srt', isSignsOrForced: false },
       { language: 'eng', label: 'English', codec: 'ass', isSignsOrForced: false },
     ];
-    const sorted = [...tracks].sort((a, b) => subtitleTrackRank(a) - subtitleTrackRank(b));
+    const sorted = [...tracks].sort((a, b) => subtitleTrackRank(a, 'en') - subtitleTrackRank(b, 'en'));
     expect(sorted.map((t) => `${t.language}:${t.label}:${t.codec}`)).toEqual([
       'eng:English:ass',
       'eng:English:srt',

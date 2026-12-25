@@ -16,6 +16,7 @@ import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DetailView } from './features/detail/DetailView';
 import { CategoryHome } from './features/home/CategoryHome';
+import { SetupScreen } from './features/setup/SetupScreen';
 import { ScheduleView } from './features/schedule/ScheduleView';
 import { useAccounts } from './hooks/useAccounts';
 import { useDesktopUpdate } from './hooks/useDesktopUpdate';
@@ -50,7 +51,7 @@ import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
 import {
   canAccessRoute,
-  DEFAULT_ROUTE,
+  homeRoute,
   isEditableElement,
   parseTmdbItemId,
   resolveRouteItem,
@@ -91,7 +92,8 @@ export default function App() {
     accounts,
     currentUser,
     watchThresholds,
-    services,
+    host,
+    refreshHost,
     isAdmin,
     canViewAdmin,
     authLoading,
@@ -106,7 +108,7 @@ export default function App() {
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
-  const features = useMemo(() => readFeatures(services), [services]);
+  const features = useMemo(() => readFeatures(host), [host]);
 
   const {
     route,
@@ -255,12 +257,16 @@ export default function App() {
 
   const refreshLibraryRef = useRef<(() => Promise<MediaItem[] | null>) | null>(null);
   const system = useSystemState(notify, currentUser, () => void refreshLibraryRef.current?.());
-  const general = useGeneralSettings(currentUser, notify);
+  const general = useGeneralSettings(currentUser, notify, () => {
+    void refreshHost().catch(() => {});
+    void refreshLibraryRef.current?.();
+  });
   const library = useLibrary({
     notify,
     onRefreshSystem: () => void system.refreshSystem(),
     currentUser,
     watchThresholds,
+    categories: host.categories,
     onItemMutated: (target, patch) => {
       setOpenedExternalItem((prev) =>
         prev &&
@@ -367,25 +373,28 @@ export default function App() {
 
   const activeTab = routeToActiveTab(route, resolvedItem?.category);
 
+  // The first setup decides which categories exist, so no page is chosen before it
+  const needsSetup = isAdmin && !host.setupDone;
+
   // Canonicalize non-canonical initial URLs once signed in (preserves shared links while signed out)
   const canonicalizedRef = useRef(false);
   useEffect(() => {
-    if (!currentUser || canonicalizedRef.current) return;
+    if (!currentUser || needsSetup || canonicalizedRef.current) return;
     canonicalizedRef.current = true;
     if (!canAccessRoute(route, canViewAdmin, features)) {
-      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+      replaceRoute(homeRoute(features), { scrollTop: true });
     } else if (!isInitialCanonical) {
       replaceRoute(route);
     }
-  }, [currentUser, canViewAdmin, features, route, isInitialCanonical, replaceRoute]);
+  }, [currentUser, needsSetup, canViewAdmin, features, route, isInitialCanonical, replaceRoute]);
 
   // Redirect away from unauthorized routes whenever signed in
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || needsSetup) return;
     if (!canAccessRoute(route, canViewAdmin, features)) {
-      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+      replaceRoute(homeRoute(features), { scrollTop: true });
     }
-  }, [currentUser, canViewAdmin, features, route, replaceRoute]);
+  }, [currentUser, needsSetup, canViewAdmin, features, route, replaceRoute]);
 
   const { libraryLoaded, loadItemDetail } = library;
 
@@ -438,7 +447,7 @@ export default function App() {
         ? parseTmdbItemId(routeItemId)
         : null;
     if (!tmdb) {
-      replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+      replaceRoute(homeRoute(features), { scrollTop: true });
       return;
     }
 
@@ -477,7 +486,7 @@ export default function App() {
         setOpenedExternalItem(hydrated);
       })
       .catch(() => {
-        if (!cancelled) replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+        if (!cancelled) replaceRoute(homeRoute(features), { scrollTop: true });
       })
       .finally(() => {
         if (!cancelled) setResolvingTitleId(null);
@@ -579,7 +588,12 @@ export default function App() {
     pushRoute({ kind: 'settings', section });
   };
 
-  const external = useExternalPlayers(notify, currentUser, () => openSettingsAt('playback'));
+  const external = useExternalPlayers(
+    notify,
+    currentUser,
+    features.subtitleLanguage.codes.join(','),
+    () => openSettingsAt('playback')
+  );
 
   const openItem = (item: MediaItem) => {
     setOpenedExternalItem(item);
@@ -699,6 +713,20 @@ export default function App() {
     return <LoginScreen onLogin={handleLogin} />;
   }
 
+  if (needsSetup) {
+    return (
+      <FeaturesContext.Provider value={features}>
+        <SetupScreen
+          settings={general.settings}
+          choices={general.choices}
+          saving={general.saving}
+          onUpdate={(patch) => void general.updateSettings(patch)}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismiss} />
+      </FeaturesContext.Provider>
+    );
+  }
+
   const waitingForRouteItem =
     routeItemId !== null &&
     !resolvedItem &&
@@ -765,7 +793,7 @@ export default function App() {
             sync.leave();
             void signOut();
             setOpenedExternalItem(null);
-            replaceRoute(DEFAULT_ROUTE, { scrollTop: true });
+            replaceRoute(homeRoute(features), { scrollTop: true });
           }}
         />
 
@@ -912,6 +940,7 @@ export default function App() {
                 desktopUpdate={desktopUpdate}
                 externalPlayers={external.players}
                 generalSettings={general.settings}
+                hostChoices={general.choices}
                 generalSaving={general.saving}
                 onUpdateGeneral={(patch) => void general.updateSettings(patch)}
                 onChooseExternalPlayer={external.choose}

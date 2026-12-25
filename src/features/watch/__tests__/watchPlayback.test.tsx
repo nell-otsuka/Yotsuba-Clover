@@ -83,13 +83,13 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
       },
     ];
 
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en')).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en', undefined, true)).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'always-en', undefined, false)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on')).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on', undefined, true)).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on', undefined, false)).toBe(2);
     expect(resolveRefreshedSubtitleIndex(null, tracks, 'off', undefined, false)).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(2, tracks, 'always-en')).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(3, tracks, 'always-en')).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(9, tracks, 'always-en')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(2, tracks, 'on')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(3, tracks, 'on')).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(9, tracks, 'on')).toBe(2);
     expect(resolveRefreshedSubtitleIndex(3, tracks, 'off')).toBeNull();
 
     const shifted: PlaybackSubtitleTrack[] = [
@@ -112,8 +112,8 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
         vttUrl: '/sub/1.vtt?k=ext%3Aold.en.srt',
       },
     ];
-    expect(resolveRefreshedSubtitleIndex(0, shifted, 'always-en', 'ext:old.en.srt')).toBe(1);
-    expect(resolveRefreshedSubtitleIndex(0, shifted, 'always-en', 'ext:deleted.srt')).toBe(0);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 'on', 'ext:old.en.srt')).toBe(1);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 'on', 'ext:deleted.srt')).toBe(0);
     expect(resolveRefreshedSubtitleIndex(0, shifted, 'off', 'ext:deleted.srt')).toBeNull();
   });
 

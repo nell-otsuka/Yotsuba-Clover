@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { OptionalService } from '../config.js';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import {
   DEFAULT_WATCH_THRESHOLDS,
@@ -8,6 +7,7 @@ import {
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import { HostInfoReader } from '../services/hostInfo.js';
 import { SignInGuard } from '../services/signInGuard.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -17,8 +17,7 @@ interface AuthRoutesDeps {
   sessions: SessionStore;
   profiles: UserProfileStore;
   keyLoader?: ServiceKeyLoader;
-  /** Optional services this host uses, so the app hides the rest. */
-  services: OptionalService[];
+  readHost: HostInfoReader;
 }
 
 export function createAuthRoutes({
@@ -26,7 +25,7 @@ export function createAuthRoutes({
   sessions,
   profiles,
   keyLoader,
-  services,
+  readHost,
 }: AuthRoutesDeps): Router {
   const router = Router();
   const signInGuard = new SignInGuard();
@@ -40,12 +39,13 @@ export function createAuthRoutes({
     }
 
     try {
-      const [jfUser, watchThresholds] = await Promise.all([
+      const [jfUser, watchThresholds, host] = await Promise.all([
         jellyfin.getUser(session.userId, session.jellyfinToken),
         resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
+        readHost(session.userId, session.jellyfinToken),
       ]);
       sessions.updateUserAdminFlag(session.userId, Boolean(jfUser.Policy?.IsAdministrator));
-      res.json({ user: profiles.hydrate(jfUser), watchThresholds, services });
+      res.json({ user: profiles.hydrate(jfUser), watchThresholds, host });
     } catch (err) {
       if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
         sessions.revoke(sid);
@@ -61,7 +61,7 @@ export function createAuthRoutes({
           Policy: { IsAdministrator: session.isAdmin },
         }),
         watchThresholds: { ...DEFAULT_WATCH_THRESHOLDS },
-        services,
+        host: await readHost(session.userId, session.jellyfinToken),
       });
     }
   });
@@ -102,8 +102,11 @@ export function createAuthRoutes({
         maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
       });
 
-      const watchThresholds = await resolveWatchThresholds(jellyfin, keyLoader, auth.AccessToken);
-      res.json({ user: profiles.hydrate(auth.User), watchThresholds, services });
+      const [watchThresholds, host] = await Promise.all([
+        resolveWatchThresholds(jellyfin, keyLoader, auth.AccessToken),
+        readHost(auth.User.Id, auth.AccessToken),
+      ]);
+      res.json({ user: profiles.hydrate(auth.User), watchThresholds, host });
     } catch (err) {
       if (err instanceof JellyfinError) {
         if (err.status === 401 || err.status === 403) {

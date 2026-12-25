@@ -91,7 +91,7 @@ describe('StorageSection', () => {
 
   it('handles unavailable disk metrics gracefully while keeping storage manager rows and raw media total', () => {
     const html = renderView({ totalSpaceGB: 0, freeSpaceGB: 0 });
-    expect(html).toContain('Disk space unavailable');
+    expect(html).not.toContain('free /');
     expect(html).toContain('60.6 GB');
     expect(html).toContain('Frieren');
     expect(html).toContain('Pick Release');

@@ -22,6 +22,7 @@ import {
   subtitleTrackKey,
   SubtitleVisibilityStore,
 } from '../store/subtitleVisibilityStore.js';
+import { DEFAULT_LANGUAGE, getLanguage, isLanguage } from '../utils/languages.js';
 
 interface PlaybackRoutesDeps {
   jellyfin: JellyfinClient;
@@ -29,6 +30,7 @@ interface PlaybackRoutesDeps {
   subtitleVisibility?: SubtitleVisibilityStore;
   subtitleFits?: SubtitleFitStore;
   keyLoader?: ServiceKeyLoader;
+  getSubtitleLanguage?: () => string;
   requireAuth: RequestHandler;
 }
 
@@ -86,7 +88,7 @@ export function isSafeHlsSubPath(subPath: string): boolean {
 
 /**
  * Ranks subtitle tracks so the server returns the preferred order:
- * English full dialogue > English SDH > English signs/songs > other languages,
+ * full dialogue in the chosen language > SDH > signs/songs > other languages,
  * with ASS/SSA preferred over SRT/VTT within each tier.
  */
 export function subtitleTrackRank(t: {
@@ -94,8 +96,9 @@ export function subtitleTrackRank(t: {
   label: string;
   codec: string;
   isSignsOrForced?: boolean;
-}): number {
-  const isEn = /^(en|eng)/i.test(t.language) || /english/i.test(t.label);
+}, wanted: string): number {
+  const isWanted =
+    isLanguage(t.language, wanted) || t.label.toLowerCase().includes(getLanguage(wanted).name.toLowerCase());
   const isSigns = Boolean(t.isSignsOrForced) || /forced|signs|songs|lyrics/i.test(t.label);
   const isSdh = /\bsdh\b/i.test(t.label);
   const codec = t.codec.toLowerCase();
@@ -105,7 +108,7 @@ export function subtitleTrackRank(t: {
       : codec === 'subrip' || codec === 'srt' || codec === 'vtt'
         ? 1
         : 2;
-  const langTier = isEn ? 0 : 1;
+  const langTier = isWanted ? 0 : 1;
   const kindTier = !isSigns && !isSdh ? 0 : !isSigns ? 1 : 2;
   return langTier * 100 + kindTier * 10 + codecRank;
 }
@@ -179,6 +182,7 @@ export function createPlaybackRoutes({
   subtitleVisibility,
   subtitleFits,
   keyLoader,
+  getSubtitleLanguage = () => DEFAULT_LANGUAGE,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
@@ -261,10 +265,11 @@ export function createPlaybackRoutes({
       );
       for (const t of fullTracks) t.vttUrl += `&foreign=${foreignLines?.index}`;
 
+      const wanted = getSubtitleLanguage();
       const subtitleTracks = rawSubTracks
         // Already part of the full subtitle, so it is not offered a second time
         .filter((t) => t !== foreignLines || !fullTracks.some((full) => !full.hidden))
-        .sort((a, b) => subtitleTrackRank(a) - subtitleTrackRank(b));
+        .sort((a, b) => subtitleTrackRank(a, wanted) - subtitleTrackRank(b, wanted));
 
       const defaultAudioIdx =
         audioTracks.find((a) => a.isDefault)?.index ?? audioTracks[0]?.index;

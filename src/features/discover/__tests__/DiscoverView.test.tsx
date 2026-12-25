@@ -43,6 +43,11 @@ vi.mock('react', async () => {
   };
 });
 
+vi.mock('../../../hooks/useFeatures', async () => {
+  const { FULL_HOST, readFeatures } = await import('../../../utils/features');
+  return { useFeatures: () => readFeatures(FULL_HOST) };
+});
+
 import { DiscoverView } from '../DiscoverView';
 
 function collectElements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {

@@ -1,11 +1,10 @@
 import { UserAccount, UserRole, WatchThresholds } from '../types';
-import { OptionalService } from '../utils/features';
+import { HostInfo } from '../utils/features';
 import { apiFetch } from './client';
 
 interface SessionInfo {
   watchThresholds?: WatchThresholds;
-  /** Optional services this host uses. */
-  services?: OptionalService[];
+  host?: HostInfo;
 }
 
 export const authApi = {

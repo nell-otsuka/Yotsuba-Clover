@@ -4,6 +4,7 @@ import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../ui/CardCover';
 import { MetaLine } from '../ui/MetaLine';
 import { ScrollRow } from '../ui/ScrollRow';
 import { SelectMenu } from '../ui/SelectMenu';
+import { useFeatures } from '../../hooks/useFeatures';
 import { EpisodeItem, MediaItem } from '../../types';
 import {
   describeStep,
@@ -47,6 +48,7 @@ export function EpisodeList({
   headerActions,
   todayIso,
 }: EpisodeListProps) {
+  const language = useFeatures().subtitleLanguage.name;
   const titleKey = `${item.id}:${item.format}:${item.tmdbId}`;
   const [filterState, setFilterState] = useState<{ titleKey: string; query: string }>({
     titleKey,
@@ -141,7 +143,7 @@ export function EpisodeList({
       {running.length > 1 &&
         download.episodes.length > 0 &&
         `${formatEpisodes(download.episodes.map((e) => e.number))}: `}
-      {describeStep(download)}
+      {describeStep(download, language)}
       {getProgress(download) !== undefined && ` · ${getProgress(download)}%`}
     </p>
   ));

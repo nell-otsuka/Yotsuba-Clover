@@ -61,7 +61,7 @@ export interface DownloadRecord {
   parts: DownloadPart[];
   /** What went wrong. */
   reason?: string;
-  /** False for English-original titles where English subtitles are not required. */
+  /** False when the original language is the chosen subtitle language. */
   needsSubtitles?: boolean;
   subtitles?: SubtitleState;
   /** True when replacing an already-installed movie or season release. */
