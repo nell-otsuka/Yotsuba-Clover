@@ -66,6 +66,7 @@ describe('Syncplay helpers', () => {
 
     // Explicitly configured SYNCPLAY_SERVER continues to work (including loopback, LAN, Tailscale)
     expect(isAllowedSyncplayHost('127.0.0.1', '127.0.0.1:8999')).toBe(true);
+    expect(isAllowedSyncplayHost('127.0.0.1', '127.0.0.1:8999', 8096)).toBe(false);
     expect(isAllowedSyncplayHost('100.88.12.34', '100.88.12.34:8999')).toBe(true);
     expect(isAllowedSyncplayHost('192.168.1.20', '192.168.1.20:8999')).toBe(true);
     expect(isAllowedSyncplayHost('169.254.169.254', '100.88.12.34:8999')).toBe(false);
