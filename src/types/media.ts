@@ -87,6 +87,8 @@ export interface MediaItem {
   resumeEpisode?: number;
   /** When the resume point was last played (ISO time). */
   lastPlayedAt?: string;
+  /** Paused or dropped on AniList, and not played here since. */
+  shelved?: boolean;
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];

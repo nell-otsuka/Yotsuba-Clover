@@ -40,6 +40,8 @@ interface SettingsViewProps {
   onChangeUserRole: (userId: string, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (userId: string) => void;
+  /** After something changed what counts as seen. */
+  onLibraryChanged: () => void;
   onNotify: NotifyFn;
 }
 
@@ -78,6 +80,7 @@ export function SettingsView({
   onChangeUserRole,
   onResetUserPassword,
   onDeleteUser,
+  onLibraryChanged,
   onNotify,
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === 'admin';
@@ -190,6 +193,7 @@ export function SettingsView({
           <AniListSection
             currentUser={currentUser}
             onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
+            onLibraryChanged={onLibraryChanged}
             onNotify={onNotify}
           />
         )}

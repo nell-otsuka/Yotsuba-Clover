@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AniListMatchResponse } from '../../api/anilistApi';
-import { aniListDetails, aniListEntryLabel, aniListPlanLabel } from '../anilist';
+import {
+  aniListDetails,
+  aniListEntryLabel,
+  aniListPlanLabel,
+  describeHistory,
+} from '../anilist';
 
 const media = { id: 1, format: 'TV', episodes: 12, year: 2011, title: { english: 'Madoka' } };
 const match = (rest: Partial<AniListMatchResponse>): AniListMatchResponse => ({
@@ -8,6 +13,18 @@ const match = (rest: Partial<AniListMatchResponse>): AniListMatchResponse => ({
   partKey: 'tmdb-tv-1:1',
   media,
   ...rest,
+});
+
+describe('AniList history text', () => {
+  const overview = { isOn: false, marked: 0, waiting: { episodes: 0, titles: 0 }, unsure: [] };
+
+  it('says what happens in numbers once they are known', () => {
+    const waiting = { ...overview, waiting: { episodes: 312, titles: 24 } };
+    expect(describeHistory(null, false)).toBe('Marks what you have already seen');
+    expect(describeHistory(overview, true)).toBe('Marks what you have already seen');
+    expect(describeHistory(waiting, false)).toBe('Marks 312 episodes of 24 titles as seen');
+    expect(describeHistory({ ...overview, marked: 1 }, true)).toBe('1 episode marked as seen');
+  });
 });
 
 describe('AniList labels', () => {

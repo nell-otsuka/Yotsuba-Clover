@@ -1,0 +1,449 @@
+import { AniListHistoryStore, HistoryMark } from '../store/anilistHistoryStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
+import { AniListClient } from './anilistClient.js';
+import {
+  AniListIndex,
+  isSeen,
+  LibraryEpisode,
+  LibraryTitle,
+  ListEntry,
+  matchTitle,
+  partOf,
+  TitleMatch,
+} from './anilistLibraryMatch.js';
+import { AniListStatus } from './anilistProgress.js';
+import { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
+import { loadLibraries, LoadedLibrary } from './libraryLoader.js';
+import { LibraryUse } from './mediaLibraries.js';
+
+/** The list is read again when it is older than this. */
+const LIST_MAX_AGE_MS = 5 * 60_000;
+/** After a failure, AniList gets this much time to recover. */
+const LIST_RETRY_MS = 60_000;
+/** The library does not wait longer than this for AniList. */
+const LIST_WAIT_MS = 2_500;
+const MARKS_AT_ONCE = 6;
+const SHELVED = new Set(['PAUSED', 'DROPPED']);
+
+interface User {
+  userId: string;
+  jellyfinToken: string;
+}
+
+interface MatchedTitle {
+  title: LibraryTitle;
+  /** The movie or episodes as Jellyfin sent them, by id. */
+  items: Map<string, JellyfinItemDto>;
+  match: TitleMatch;
+}
+
+/** What the app needs to let the user choose the entry. */
+interface UnsureSeason {
+  key: string;
+  legacyKey?: string;
+  title: string;
+  originalTitle?: string;
+  year?: number;
+  isMovie: boolean;
+  season: number;
+  episode: number;
+  firstEpisode: number;
+}
+
+export interface HistoryOverview {
+  isOn: boolean;
+  /** Everything marked so far. */
+  marked: number;
+  /** What turning it on would mark right now. */
+  waiting: { episodes: number; titles: number };
+  /** Titles that are probably on the list, where only the user can tell. */
+  unsure: UnsureSeason[];
+}
+
+function toEpisode(item: JellyfinItemDto): LibraryEpisode {
+  const number = item.IndexNumber ?? 0;
+  return {
+    itemId: item.Id,
+    season: item.ParentIndexNumber ?? 1,
+    number,
+    lastNumber: Math.max(number, item.IndexNumberEnd ?? number),
+    airDate: item.PremiereDate?.slice(0, 10),
+  };
+}
+
+function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): LibraryTitle {
+  const isMovie = item.Type === 'Movie';
+  const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
+  const id = `jf-${item.Id}`;
+  const airDate = item.PremiereDate?.slice(0, 10);
+  return {
+    id,
+    key: tmdbId > 0 ? `tmdb-${isMovie ? 'movie' : 'tv'}-${tmdbId}` : id,
+    name: item.Name,
+    originalTitle: item.OriginalTitle,
+    year: item.ProductionYear,
+    airDate,
+    isMovie,
+    episodes: isMovie
+      ? [{ itemId: item.Id, season: 1, number: 1, lastNumber: 1, airDate }]
+      : episodes
+          .filter((ep) => ep.LocationType !== 'Virtual' && ep.IndexNumber && ep.ParentIndexNumber !== 0)
+          .map(toEpisode)
+          .sort((a, b) => a.season - b.season || a.number - b.number),
+  };
+}
+
+/** Jellyfin keeps more digits, so dates are compared by the second. */
+function isSameTime(a: string | undefined, b: string): boolean {
+  return Boolean(a) && Math.abs(Date.parse(a!) - Date.parse(b)) < 1000;
+}
+
+function markPlayed(item: JellyfinItemDto, at: string) {
+  item.UserData = {
+    ...item.UserData,
+    Played: true,
+    PlaybackPositionTicks: 0,
+    LastPlayedDate: at,
+  };
+}
+
+function markUnplayed(item: JellyfinItemDto) {
+  item.UserData = { ...item.UserData, Played: false, PlaybackPositionTicks: 0 };
+  delete item.UserData.LastPlayedDate;
+}
+
+/**
+ * Marks what a user has already seen according to AniList. Every item is marked once: whoever
+ * unmarks it afterwards keeps it that way. Nothing is ever sent back to AniList from here.
+ */
+export class AniListHistory {
+  private readonly reading = new Map<string, Promise<void>>();
+  private readonly retryAt = new Map<string, number>();
+  /** Items being saved right now, so two open tabs do not save them twice. */
+  private readonly saving = new Set<string>();
+
+  constructor(
+    private readonly deps: {
+      anilist: Pick<AniListClient, 'getList'>;
+      jellyfin: JellyfinClient;
+      profiles: UserProfileStore;
+      store: AniListHistoryStore;
+      getLibraryUses?: () => Record<string, LibraryUse>;
+    }
+  ) {}
+
+  isOn(userId: string): boolean {
+    const prefs = this.deps.profiles.getPrefs(userId);
+    return prefs.anilistHistory && prefs.anilistConnected && Boolean(prefs.anilistToken);
+  }
+
+  /** For another AniList account, or none. What was marked stays. */
+  forgetList(userId: string): void {
+    this.deps.store.forgetList(userId);
+  }
+
+  /** The user's list, at most a few minutes old. */
+  async readList(userId: string): Promise<ListEntry[]> {
+    await this.refresh(userId);
+    return this.deps.store.get(userId).entries;
+  }
+
+  /** Keeps the copy right after an episode was saved on AniList. */
+  noteSaved(userId: string, mediaId: number, status: AniListStatus | null, progress: number) {
+    const { entries, fetchedAt } = this.deps.store.get(userId);
+    if (!fetchedAt) return;
+    const isListed = entries.some((entry) => entry.id === mediaId);
+    this.deps.store.update(userId, {
+      entries: entries.map((entry) =>
+        entry.id === mediaId ? { ...entry, progress, status: status ?? entry.status } : entry
+      ),
+      // A title that was just added is not in the copy yet
+      ...(isListed ? {} : { fetchedAt: undefined }),
+    });
+  }
+
+  /** Reads the list again when the copy is old. Rejects when AniList cannot be read. */
+  private refresh(userId: string): Promise<void> {
+    const { profiles, store, anilist } = this.deps;
+    const { anilistToken, anilistUsername } = profiles.getPrefs(userId);
+    const copy = store.get(userId);
+    const isMine = copy.username === anilistUsername;
+    const age = Date.now() - Date.parse(copy.fetchedAt || '');
+    if (!anilistToken || (isMine && age < LIST_MAX_AGE_MS)) return Promise.resolve();
+
+    const running = this.reading.get(userId);
+    if (running) return running;
+    const read = (async () => {
+      const entries = await anilist.getList(anilistToken);
+      // Another account may have been connected in the meantime
+      if (profiles.getPrefs(userId).anilistToken !== anilistToken) return;
+      const now = new Date().toISOString();
+      const before = new Map((isMine ? copy.entries : []).map((entry) => [entry.id, entry]));
+      for (const entry of entries) {
+        if (SHELVED.has(entry.status)) entry.shelvedAt = before.get(entry.id)?.shelvedAt ?? now;
+      }
+      store.update(userId, { username: anilistUsername, fetchedAt: now, entries });
+    })().finally(() => this.reading.delete(userId));
+    this.reading.set(userId, read);
+    return read;
+  }
+
+  private matchAll(userId: string, libraries: LoadedLibrary[]): MatchedTitle[] {
+    const list = new AniListIndex(this.deps.store.get(userId).entries);
+    const saved = this.deps.profiles.getAniListMatches(userId);
+    return libraries
+      .filter(({ library }) => library.use === 'anime')
+      .flatMap(({ items, episodesBySeries }) =>
+        items.map((item) => {
+          const episodes = item.Type === 'Movie' ? [item] : (episodesBySeries.get(item.Id) ?? []);
+          const title = toTitle(item, episodes);
+          return {
+            title,
+            items: new Map(episodes.map((ep) => [ep.Id, ep])),
+            match: matchTitle(title, list, saved),
+          };
+        })
+      );
+  }
+
+  /** What has to be marked now, by Jellyfin item id. */
+  private findUnmarked(userId: string, titles: MatchedTitle[]) {
+    const { marks } = this.deps.store.get(userId);
+    const now = Date.now();
+    return titles.flatMap(({ title, items, match }) =>
+      title.episodes.flatMap((episode) => {
+        const item = items.get(episode.itemId);
+        const part = partOf(match.parts, episode);
+        if (!item || !part?.entry || item.UserData?.Played || marks[episode.itemId]) return [];
+        if (!isSeen(part, episode)) return [];
+        // An episode that was started here later keeps that date, and with it its place in the app
+        const playedHere = Date.parse(item.UserData?.LastPlayedDate || '') || 0;
+        const at = new Date(
+          Math.min(now, Math.max(playedHere, Date.parse(part.entry.seenAt)))
+        ).toISOString();
+        return [{ item, titleId: title.id, mark: { mediaId: part.entry.id, at } }];
+      })
+    );
+  }
+
+  /** Marks that came from an entry the user has replaced since. */
+  private findOutdated(userId: string, titles: MatchedTitle[]) {
+    const { marks } = this.deps.store.get(userId);
+    return titles.flatMap(({ title, items, match }) =>
+      title.episodes.flatMap((episode) => {
+        const mark = marks[episode.itemId];
+        const item = items.get(episode.itemId);
+        const part = partOf(match.parts, episode);
+        if (!mark || !item || !part || part.mediaId === mark.mediaId) return [];
+        return [{ item, mark, isStillSeen: isSeen(part, episode), mediaId: part.mediaId }];
+      })
+    );
+  }
+
+  /** Saves in Jellyfin, a few at a time. What fails is tried again with the next library load. */
+  private async saveAll<T extends { item: JellyfinItemDto }>(
+    user: User,
+    changes: T[],
+    playedAt: (change: T) => string | null,
+    onSaved: (saved: T[]) => void
+  ): Promise<void> {
+    const keyOf = ({ item }: T) => `${user.userId}:${item.Id}`;
+    const queue = changes.filter((change) => !this.saving.has(keyOf(change)));
+    queue.forEach((change) => this.saving.add(keyOf(change)));
+    const saved: T[] = [];
+    let failure: unknown;
+    const work = async () => {
+      for (let change = queue.shift(); change; change = queue.shift()) {
+        try {
+          await this.deps.jellyfin.setPlayed(
+            user.userId,
+            user.jellyfinToken,
+            change.item.Id,
+            playedAt(change)
+          );
+          saved.push(change);
+        } catch (err) {
+          failure = err;
+        } finally {
+          this.saving.delete(keyOf(change));
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: MARKS_AT_ONCE }, work));
+    if (saved.length > 0) onSaved(saved);
+    if (failure) console.warn('[anilist] could not save every mark in Jellyfin:', failure);
+  }
+
+  private updateMarks(userId: string, change: (marks: Record<string, HistoryMark>) => void) {
+    const marks = { ...this.deps.store.get(userId).marks };
+    change(marks);
+    this.deps.store.update(userId, { marks });
+  }
+
+  /** Changes the loaded items right away and returns the saving in Jellyfin. */
+  private apply(user: User, titles: MatchedTitle[]): Promise<void> {
+    const { userId } = user;
+    const found = Object.assign({}, ...titles.map(({ match }) => match.found));
+    if (Object.keys(found).length > 0) this.deps.profiles.setAniListMatches(userId, found);
+
+    const outdated = this.findOutdated(userId, titles);
+    // Something played here since then stays as it is
+    const removed = outdated.filter(
+      ({ item, mark, isStillSeen }) =>
+        !isStillSeen && isSameTime(item.UserData?.LastPlayedDate, mark.at)
+    );
+    const isRemoved = new Set(removed.map(({ item }) => item.Id));
+    const kept = outdated.filter(({ item }) => !isRemoved.has(item.Id));
+    if (kept.length > 0) {
+      this.updateMarks(userId, (marks) => {
+        for (const { item, mark, isStillSeen, mediaId } of kept) {
+          if (isStillSeen && mediaId !== null) marks[item.Id] = { ...mark, mediaId };
+          else delete marks[item.Id];
+        }
+      });
+    }
+    const added = this.findUnmarked(userId, titles);
+    removed.forEach(({ item }) => markUnplayed(item));
+    added.forEach(({ item, mark }) => markPlayed(item, mark.at));
+
+    return Promise.all([
+      this.saveAll(user, removed, () => null, (saved) =>
+        this.updateMarks(userId, (marks) => saved.forEach(({ item }) => delete marks[item.Id]))
+      ),
+      this.saveAll(user, added, ({ mark }) => mark.at, (saved) =>
+        this.updateMarks(userId, (marks) =>
+          saved.forEach(({ item, mark }) => (marks[item.Id] = mark))
+        )
+      ),
+    ]).then(() => undefined);
+  }
+
+  /** Forgets marks of files that are gone, so the same title is marked again when it returns. */
+  private forgetMissing(userId: string, libraries: LoadedLibrary[]) {
+    const { marks } = this.deps.store.get(userId);
+    const present = new Set(
+      libraries.flatMap(({ items, episodesBySeries }) => [
+        ...items.map((item) => item.Id),
+        ...[...episodesBySeries.values()].flat().map((episode) => episode.Id),
+      ])
+    );
+    const missing = Object.keys(marks).filter((id) => !present.has(id));
+    if (present.size === 0 || missing.length === 0) return;
+    this.updateMarks(userId, (next) => missing.forEach((id) => delete next[id]));
+  }
+
+  /**
+   * Marks what was seen in a library that is about to be shown, so a new download is never shown
+   * as unwatched first. Returns the titles the user has paused or dropped and not played since.
+   */
+  async fill(user: User, libraries: LoadedLibrary[]): Promise<Set<string>> {
+    const { userId } = user;
+    if (!this.isOn(userId)) return new Set();
+    try {
+      if (Date.now() >= (this.retryAt.get(userId) ?? 0)) {
+        const refreshed = this.refresh(userId).catch((err) => {
+          this.retryAt.set(userId, Date.now() + LIST_RETRY_MS);
+          console.warn('[anilist] could not read the list, using the last copy:', err);
+        });
+        await Promise.race([refreshed, new Promise((done) => setTimeout(done, LIST_WAIT_MS))]);
+      }
+      this.forgetMissing(userId, libraries);
+      const titles = this.matchAll(userId, libraries);
+      void this.apply(user, titles);
+      return new Set(titles.filter(isShelved).map(({ title }) => title.id));
+    } catch (err) {
+      // The library is more important than its marks
+      console.warn('[anilist] could not mark what was seen:', err);
+      return new Set();
+    }
+  }
+
+  private loadAnime(user: User): Promise<LoadedLibrary[]> {
+    return loadLibraries(
+      this.deps.jellyfin,
+      user,
+      this.deps.getLibraryUses?.(),
+      (library) => library.use === 'anime'
+    );
+  }
+
+  /** What is marked and what would be. Changes nothing. */
+  async getOverview(user: User): Promise<HistoryOverview> {
+    const [libraries] = await Promise.all([this.loadAnime(user), this.refresh(user.userId)]);
+    const titles = this.matchAll(user.userId, libraries);
+    const waiting = this.findUnmarked(user.userId, titles);
+    return {
+      isOn: this.isOn(user.userId),
+      marked: Object.keys(this.deps.store.get(user.userId).marks).length,
+      waiting: {
+        episodes: waiting.length,
+        titles: new Set(waiting.map(({ titleId }) => titleId)).size,
+      },
+      unsure: titles.flatMap(({ title, items, match }) =>
+        match.unsure
+          .filter((season) =>
+            title.episodes.some(
+              (ep) => ep.season === season && !items.get(ep.itemId)?.UserData?.Played
+            )
+          )
+          .map((season) => describeSeason(title, season))
+      ),
+    };
+  }
+
+  async turnOn(user: User): Promise<void> {
+    const [libraries] = await Promise.all([this.loadAnime(user), this.refresh(user.userId)]);
+    this.deps.profiles.updatePrefs(user.userId, { anilistHistory: true });
+    await this.apply(user, this.matchAll(user.userId, libraries));
+  }
+
+  /** Stops marking, and takes back what was marked when the user wants that. */
+  async turnOff(user: User, takeBack: boolean): Promise<void> {
+    const { userId } = user;
+    this.deps.profiles.updatePrefs(userId, { anilistHistory: false });
+    if (!takeBack) return;
+    const { marks } = this.deps.store.get(userId);
+    const items = (await this.loadAnime(user)).flatMap(({ items: titles, episodesBySeries }) => [
+      ...titles,
+      ...[...episodesBySeries.values()].flat(),
+    ]);
+    const isUntouched = (item: JellyfinItemDto) =>
+      Boolean(marks[item.Id]) && isSameTime(item.UserData?.LastPlayedDate, marks[item.Id].at);
+    const kept = new Set(items.filter((item) => !isUntouched(item)).map((item) => item.Id));
+    this.updateMarks(userId, (next) => kept.forEach((id) => delete next[id]));
+    await this.saveAll(
+      user,
+      items.filter(isUntouched).map((item) => ({ item })),
+      () => null,
+      (saved) =>
+        this.updateMarks(userId, (next) => saved.forEach(({ item }) => delete next[item.Id]))
+    );
+  }
+}
+
+function describeSeason(title: LibraryTitle, season: number): UnsureSeason {
+  const first = title.episodes.find((ep) => ep.season === season);
+  const seasonYear = Number(first?.airDate?.slice(0, 4)) || undefined;
+  return {
+    key: `${title.key}:${season}`,
+    ...(title.key === title.id ? {} : { legacyKey: `${title.id}:${season}` }),
+    title: title.name,
+    originalTitle: title.originalTitle,
+    year: season === 1 ? (title.year ?? seasonYear) : seasonYear,
+    isMovie: title.isMovie,
+    season,
+    episode: first?.number ?? 1,
+    firstEpisode: first?.number ?? 1,
+  };
+}
+
+/** Paused or dropped on AniList, and not played here since. */
+function isShelved({ title, items, match }: MatchedTitle): boolean {
+  const started = match.parts.filter(({ entry }) => entry && entry.status !== 'PLANNING');
+  const shelvedAt = started.at(-1)?.entry?.shelvedAt;
+  if (!shelvedAt) return false;
+  return title.episodes.every(
+    ({ itemId }) =>
+      (Date.parse(items.get(itemId)?.UserData?.LastPlayedDate || '') || 0) <= Date.parse(shelvedAt)
+  );
+}

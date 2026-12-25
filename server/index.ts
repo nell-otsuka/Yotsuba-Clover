@@ -21,6 +21,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
+import { AniListHistory } from './services/anilistHistory.js';
 import { ArrClient } from './services/arrClient.js';
 import { BazarrClient } from './services/bazarrClient.js';
 import { DownloadRemover } from './services/downloadRemover.js';
@@ -45,6 +46,7 @@ import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
 import { AddedDateStore } from './store/addedDateStore.js';
+import { AniListHistoryStore } from './store/anilistHistoryStore.js';
 import { ArtworkStore } from './store/artworkStore.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
@@ -175,6 +177,14 @@ export function createApp(config: ServerConfig) {
   const profiles = new UserProfileStore(config.dataDir, {
     syncplayServer: config.syncplayServer,
   });
+  const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
+  const anilistHistory = new AniListHistory({
+    anilist,
+    jellyfin,
+    profiles,
+    store: anilistHistoryStore,
+    getLibraryUses,
+  });
   const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
@@ -196,6 +206,7 @@ export function createApp(config: ServerConfig) {
       jellyfin,
       sessions,
       profiles,
+      anilistHistory: anilistHistoryStore,
       keyLoader,
       requireAuth,
       requireAdmin,
@@ -210,6 +221,7 @@ export function createApp(config: ServerConfig) {
       artwork,
       addedDates,
       facts: titleFacts,
+      history: anilistHistory,
       sessions,
       seerr,
       keyLoader,
@@ -291,6 +303,7 @@ export function createApp(config: ServerConfig) {
     createAniListRoutes({
       anilist,
       profiles,
+      history: anilistHistory,
       requireAuth,
       anilistClientId: config.anilistClientId,
     })

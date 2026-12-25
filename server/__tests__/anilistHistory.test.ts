@@ -1,0 +1,235 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AniListHistory } from '../services/anilistHistory.js';
+import { ListEntry } from '../services/anilistLibraryMatch.js';
+import { JellyfinClient, JellyfinItemDto } from '../services/jellyfinClient.js';
+import { loadLibraries } from '../services/libraryLoader.js';
+import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
+
+const user = { userId: 'u1', jellyfinToken: 't' };
+const SEEN_AT = '2023-05-01T12:00:00.000Z';
+
+const listed = (patch: Partial<ListEntry> = {}): ListEntry => ({
+  id: 1,
+  title: 'Paper Fox',
+  names: ['paper fox'],
+  status: 'CURRENT',
+  progress: 2,
+  episodes: 12,
+  format: 'TV',
+  year: 2021,
+  startDate: '2021-01-08',
+  seenAt: SEEN_AT,
+  cover: null,
+  neighbours: [],
+  ...patch,
+});
+
+/** Keeps marks like Jellyfin does. */
+class FakeJellyfin {
+  readonly data = new Map<string, NonNullable<JellyfinItemDto['UserData']>>();
+  episodes = ['e1', 'e2', 'e3'];
+  readonly setPlayed = vi.fn(async (_u: string, _t: string, id: string, at: string | null) => {
+    this.data.set(id, at ? { Played: true, LastPlayedDate: at } : { Played: false });
+  });
+  getUserViews = async () => [{ Id: 'l', Name: 'Anime', CollectionType: 'tvshows' }];
+  getLibraryItems = async () => [
+    {
+      Id: 'show',
+      Name: 'Paper Fox',
+      Type: 'Series',
+      ProductionYear: 2021,
+      ProviderIds: { Tmdb: '9' },
+    },
+  ];
+  getLibraryEpisodes = async () =>
+    this.episodes.map((id) => ({
+      Id: id,
+      Name: id,
+      Type: 'Episode',
+      SeriesId: 'show',
+      ParentIndexNumber: 1,
+      IndexNumber: Number(id.match(/\d/)![0]),
+      PremiereDate: `2021-01-${String(1 + 7 * Number(id.match(/\d/)![0])).padStart(2, '0')}T00:00:00Z`,
+      UserData: { ...this.data.get(id) },
+    }));
+  played = () =>
+    [...this.data]
+      .filter(([, d]) => d.Played)
+      .map(([id]) => id)
+      .sort();
+}
+
+describe('AniList history', () => {
+  let dir: string;
+  let jellyfin: FakeJellyfin;
+  let profiles: UserProfileStore;
+  let store: AniListHistoryStore;
+  let list: ListEntry[];
+  let getList: ReturnType<typeof vi.fn<() => Promise<ListEntry[]>>>;
+  let history: AniListHistory;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anilist-history-'));
+    jellyfin = new FakeJellyfin();
+    profiles = new UserProfileStore(dir, { syncplayServer: '' });
+    profiles.updatePrefs('u1', {
+      anilistConnected: true,
+      anilistToken: 'tok',
+      anilistUsername: 'mika',
+    });
+    store = new AniListHistoryStore(dir);
+    list = [listed()];
+    getList = vi.fn(async () => structuredClone(list));
+    history = new AniListHistory({
+      anilist: { getList },
+      jellyfin: jellyfin as unknown as JellyfinClient,
+      profiles,
+      store,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Opens the library like the app does, and waits until everything is saved. */
+  const open = async () => {
+    const libraries = await loadLibraries(jellyfin as unknown as JellyfinClient, user, {});
+    const shelved = await history.fill(user, libraries);
+    const shown = libraries[0].episodesBySeries.get('show')!;
+    const seen = shown.filter((ep) => ep.UserData?.Played).map((ep) => ep.Id);
+    await new Promise((done) => setTimeout(done, 5));
+    return { seen, shelved };
+  };
+  const listChanges = (patch: Partial<ListEntry>) => {
+    list = [listed(patch)];
+    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+  };
+
+  it('changes nothing until it is turned on, and says what it would do', async () => {
+    expect((await open()).seen).toEqual([]);
+    expect(getList).not.toHaveBeenCalled();
+    expect(await history.getOverview(user)).toEqual({
+      isOn: false,
+      marked: 0,
+      waiting: { episodes: 2, titles: 1 },
+      unsure: [],
+    });
+    expect(jellyfin.setPlayed).not.toHaveBeenCalled();
+  });
+
+  it('marks with the date from AniList, also an episode in progress', async () => {
+    jellyfin.data.set('e2', { PlaybackPositionTicks: 5000 });
+    await history.turnOn(user);
+    expect(jellyfin.played()).toEqual(['e1', 'e2']);
+    expect(jellyfin.data.get('e2')?.LastPlayedDate).toBe(SEEN_AT);
+    expect(await history.getOverview(user)).toMatchObject({ isOn: true, marked: 2 });
+  });
+
+  it('shows a later download as seen the first time it appears', async () => {
+    jellyfin.episodes = ['e1'];
+    await history.turnOn(user);
+    jellyfin.episodes = ['e1', 'e2', 'e3'];
+    expect((await open()).seen).toEqual(['e1', 'e2']);
+    expect(jellyfin.played()).toEqual(['e1', 'e2']);
+  });
+
+  it('leaves an episode alone that was unmarked afterwards', async () => {
+    await history.turnOn(user);
+    jellyfin.data.set('e1', { Played: false });
+    expect((await open()).seen).toEqual(['e2']);
+  });
+
+  it('marks a title again that was deleted and downloaded again', async () => {
+    await history.turnOn(user);
+    jellyfin.episodes = ['e3'];
+    await open();
+    jellyfin.data.clear();
+    jellyfin.episodes = ['e1', 'e2', 'e3'];
+    expect((await open()).seen).toEqual(['e1', 'e2']);
+  });
+
+  it('never takes away what was seen here when the list is behind', async () => {
+    jellyfin.data.set('e3', { Played: true, LastPlayedDate: '2024-01-01T00:00:00Z' });
+    await history.turnOn(user);
+    listChanges({ progress: 0, status: 'PLANNING' });
+    expect((await open()).seen).toEqual(['e1', 'e2', 'e3']);
+  });
+
+  it('takes back its own marks only, and only when asked', async () => {
+    jellyfin.data.set('e3', { Played: true, LastPlayedDate: '2024-01-01T00:00:00Z' });
+    await history.turnOn(user);
+    await history.turnOff(user, false);
+    expect(jellyfin.played()).toEqual(['e1', 'e2', 'e3']);
+    // Played here in the meantime, so it is no longer a mark from AniList
+    jellyfin.data.set('e2', { Played: true, LastPlayedDate: '2025-01-01T00:00:00Z' });
+    await history.turnOff(user, true);
+    expect(jellyfin.played()).toEqual(['e2', 'e3']);
+    expect((await history.getOverview(user)).marked).toBe(0);
+  });
+
+  it('corrects its marks when the user chooses another entry', async () => {
+    await history.turnOn(user);
+    list = [listed(), listed({ id: 2, title: 'Other', names: ['other'], progress: 1 })];
+    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+    profiles.setAniListMatch('u1', 'tmdb-tv-9:1', {
+      mediaId: 2,
+      localTitle: 'Paper Fox',
+      season: 1,
+      confirmed: true,
+    });
+    expect((await open()).seen).toEqual(['e1']);
+    expect(jellyfin.played()).toEqual(['e1']);
+  });
+
+  it('keeps paused titles out of Continue Watching until they are played here', async () => {
+    list = [listed({ status: 'PAUSED' })];
+    await history.turnOn(user);
+    expect([...(await open()).shelved]).toEqual(['jf-show']);
+    await new Promise((done) => setTimeout(done, 5));
+    jellyfin.data.set('e3', {
+      PlaybackPositionTicks: 5000,
+      LastPlayedDate: new Date().toISOString(),
+    });
+    listChanges({ status: 'PAUSED', progress: 3 });
+    expect((await open()).shelved.size).toBe(0);
+  });
+
+  it('uses the last copy while AniList does not answer, without asking all the time', async () => {
+    await history.turnOn(user);
+    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    getList.mockRejectedValue(new Error('down'));
+    jellyfin.episodes = ['e1', 'e2b'];
+    expect((await open()).seen).toEqual(['e1', 'e2b']);
+    await open();
+    expect(getList).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the library with the last copy when AniList hangs', async () => {
+    await history.turnOn(user);
+    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+    getList.mockReturnValue(new Promise(() => undefined));
+    jellyfin.episodes = ['e1', 'e2b'];
+    const start = Date.now();
+    expect((await open()).seen).toEqual(['e1', 'e2b']);
+    expect(Date.now() - start).toBeLessThan(4000);
+  });
+
+  it('does not use the list of another account', async () => {
+    await history.turnOn(user);
+    profiles.updatePrefs('u1', { anilistToken: 'tok2', anilistUsername: 'noa' });
+    history.forgetList('u1');
+    list = [];
+    jellyfin.episodes = ['e1', 'e2', 'e3'];
+    jellyfin.data.clear();
+    await open();
+    expect(store.get('u1').entries).toEqual([]);
+    expect(getList).toHaveBeenCalledTimes(2);
+  });
+});

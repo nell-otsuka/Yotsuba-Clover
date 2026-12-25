@@ -29,6 +29,7 @@ const connectedUser: UserAccount = {
   anilistConnected: true,
   anilistUsername: 'mika',
   anilistAutoSync: true,
+  anilistHistory: false,
 };
 
 describe('AniListSection and threshold integration', () => {
@@ -37,6 +38,7 @@ describe('AniListSection and threshold integration', () => {
       <AniListSection
         currentUser={connectedUser}
         onUpdateUser={() => {}}
+        onLibraryChanged={() => {}}
         onNotify={() => {}}
       />
     );

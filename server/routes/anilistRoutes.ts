@@ -1,6 +1,7 @@
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
+import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, MatchQuery, pickAniListMatch } from '../services/anilistMatcher.js';
 import { findSavedPart, firstEpisodeOf, partKey } from '../services/anilistParts.js';
 import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
@@ -79,6 +80,7 @@ function savedFrom(
 interface AniListRoutesDeps {
   anilist: AniListClient;
   profiles: UserProfileStore;
+  history: AniListHistory;
   requireAuth: RequestHandler;
   anilistClientId?: string;
 }
@@ -86,6 +88,7 @@ interface AniListRoutesDeps {
 export function createAniListRoutes({
   anilist,
   profiles,
+  history,
   requireAuth,
   anilistClientId = '',
 }: AniListRoutesDeps): Router {
@@ -114,6 +117,9 @@ export function createAniListRoutes({
 
     try {
       const viewer = await anilist.getViewer(cleanToken);
+      if (profiles.getPrefs(session.userId).anilistUsername !== viewer.name) {
+        history.forgetList(session.userId);
+      }
       profiles.updatePrefs(session.userId, {
         anilistConnected: true,
         anilistUsername: viewer.name,
@@ -132,7 +138,9 @@ export function createAniListRoutes({
       anilistConnected: false,
       anilistUsername: undefined,
       anilistToken: undefined,
+      anilistHistory: undefined,
     });
+    history.forgetList(session.userId);
     res.json({ ok: true });
   });
 
@@ -166,6 +174,32 @@ export function createAniListRoutes({
     res.status(502).json({ error: err instanceof Error ? err.message : fallback });
   };
 
+  // What was marked as seen from the user's list, and what would be
+  router.get('/history', requireAuth, async (req: AuthenticatedRequest, res) => {
+    if (!tokenFor(req, res)) return;
+    try {
+      res.json(await history.getOverview(req.session!));
+    } catch (err) {
+      handleAniListError(req, res, err, 'AniList is unavailable');
+    }
+  });
+
+  router.put('/history', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const { isOn, takeBack } = req.body as { isOn?: unknown; takeBack?: unknown };
+    if (typeof isOn !== 'boolean') {
+      res.status(400).json({ error: 'Invalid choice' });
+      return;
+    }
+    if (isOn && !tokenFor(req, res)) return;
+    try {
+      if (isOn) await history.turnOn(req.session!);
+      else await history.turnOff(req.session!, takeBack === true);
+      res.json({ ok: true });
+    } catch (err) {
+      handleAniListError(req, res, err, 'AniList is unavailable');
+    }
+  });
+
   // What the user's AniList entry for this title and season is, and what watching would change
   router.post('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
     const token = tokenFor(req, res);
@@ -189,6 +223,28 @@ export function createAniListRoutes({
       if (saved?.mediaId === null) {
         res.json({ state: 'ignored', partKey: key } satisfies MatchResponse);
         return;
+      }
+
+      // Pages that only show the entry use the copy of the list, since AniList limits requests
+      if (saved?.mediaId && part && req.body.fromCopy === true) {
+        const entry = (await history.readList(userId)).find(({ id }) => id === saved.mediaId);
+        const episodes = entry?.episodes ?? null;
+        if (query.isMovie || !episodes || query.episode < part.startsAt + episodes) {
+          res.json({
+            state: saved.confirmed ? 'confirmed' : 'auto',
+            partKey: key,
+            media: {
+              id: saved.mediaId,
+              format: saved.format ?? null,
+              episodes,
+              year: saved.year ?? null,
+              title: { english: saved.title },
+              cover: saved.cover ?? null,
+            },
+            entry: entry ? { status: entry.status, progress: entry.progress } : null,
+          } satisfies MatchResponse);
+          return;
+        }
       }
 
       let mediaId = saved?.mediaId ?? null;
@@ -355,6 +411,7 @@ export function createAniListRoutes({
         episode: epNum - part.startsAt + 1,
         isMovie: Boolean(isMovie),
       });
+      history.noteSaved(userId, mediaId, result.status, result.progress);
       res.json({ ok: true, result });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList scrobble failed');

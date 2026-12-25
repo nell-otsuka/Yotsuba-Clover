@@ -21,6 +21,7 @@ import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
 import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } from '../../types';
+import { buildAniListQuery } from '../../utils/anilist';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import { formatEpisodeCode, formatSeason, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
@@ -723,30 +724,13 @@ export function WatchView({
   }, [countsAsFinished]);
   const anilistThresholdPct = watchThresholds.maxResumePct;
   const isAnimeMovie = item.format === 'anime-movie';
-  const anilistSeason = isAnimeMovie ? 1 : playingSeason;
-  const anilistGroup = seasonGroups.find((g) => g.seasonNum === anilistSeason);
-  const anilistLegacyKey = `${item.id}:${anilistSeason}`;
-  const anilistKey =
-    item.tmdbId > 0
-      ? `tmdb-${isAnimeMovie ? 'movie' : 'tv'}-${item.tmdbId}:${anilistSeason}`
-      : anilistLegacyKey;
   const anilist = useAniListSync({
     // An episode without a number could be any of them
     enabled:
       item.category === 'anime' &&
       currentUser.anilistConnected &&
       (isAnimeMovie || Boolean(currentEpisode && !currentEpisode.unnumbered)),
-    query: {
-      key: anilistKey,
-      legacyKey: anilistKey !== anilistLegacyKey ? anilistLegacyKey : undefined,
-      title: item.title,
-      originalTitle: item.originalTitle,
-      year: Number(anilistGroup?.year || (anilistSeason === 1 ? item.year : '')) || undefined,
-      isMovie: isAnimeMovie,
-      season: anilistSeason,
-      episode: isAnimeMovie ? 1 : (currentEpisode?.number ?? 1),
-      firstEpisode: anilistGroup?.episodes[0]?.number,
-    },
+    query: buildAniListQuery(item, seasonGroups, playingSeason, currentEpisode?.number ?? 1),
     autoSync: currentUser.anilistAutoSync,
     thresholdPct: anilistThresholdPct,
     watchedPct,

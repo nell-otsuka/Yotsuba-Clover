@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Larger text and buttons: on touch screens, and in a dialog marked with this class. */
+@custom-variant roomy {
+  @media (pointer: coarse) {
+    @slot;
+  }
+  .roomy & {
+    @slot;
+  }
+}
+
 /* Phones held either way: too narrow, or too low, to keep a fixed top part above a list */
 @custom-variant cramped {
   @media (max-width: 639px), (max-height: 599px) {

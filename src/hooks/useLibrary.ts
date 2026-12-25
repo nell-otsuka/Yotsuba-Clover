@@ -520,7 +520,7 @@ export function useLibrary({
   const recordWatchProgress = useCallback(
     (item: MediaItem, update: WatchProgressUpdate) => {
       watchGuardRef.current.changed(item.id);
-      patchItem(item, applyWatchProgress(item, update, watchThresholds));
+      patchItem(item, { ...applyWatchProgress(item, update, watchThresholds), shelved: undefined });
     },
     [patchItem, watchThresholds]
   );

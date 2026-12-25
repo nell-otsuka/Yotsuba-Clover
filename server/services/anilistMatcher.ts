@@ -56,7 +56,7 @@ function rightKind(media: AniListMedia, isMovie: boolean): boolean {
 const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
 
 /** Whether a name says which season it is, like `Title 2nd Season` or `Title II`. */
-function namesSeason(name: string, season: number): boolean {
+export function namesSeason(name: string, season: number): boolean {
   const roman = ROMAN[season] ? `|${ROMAN[season]}` : '';
   return new RegExp(
     `\\b(season ${season}|${season}(st|nd|rd|th) season)\\b| (${season}${roman})$`

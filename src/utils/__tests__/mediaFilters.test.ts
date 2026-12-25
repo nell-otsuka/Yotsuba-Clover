@@ -305,6 +305,7 @@ describe('media filtering utilities', () => {
     const watching = createItem({ tmdbId: 10, category: 'anime', resumeMinutes: 14 });
     expect(getContinueWatching([installed, watching, saved])).toEqual([watching]);
     expect(getContinueWatching([installed, saved])).toEqual([]);
+    expect(getContinueWatching([{ ...watching, shelved: true }])).toEqual([]);
   });
 
   it('lists Continue Watching by last played, newest first', () => {

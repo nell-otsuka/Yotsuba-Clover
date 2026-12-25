@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Film, Tv2 } from 'lucide-react';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { MediaItem } from '../../types';
@@ -10,10 +10,12 @@ interface DetailFactsProps {
   item: MediaItem;
   seasonGroups: SeasonGroup[];
   canViewAdmin: boolean;
+  /** Where the title stands on AniList. */
+  aniList?: ReactNode;
 }
 
 /** What kind of title it is, in one quiet line under the buttons. */
-export function DetailFacts({ item, seasonGroups, canViewAdmin }: DetailFactsProps) {
+export function DetailFacts({ item, seasonGroups, canViewAdmin, aniList }: DetailFactsProps) {
   const [studiosOpen, setStudiosOpen] = useState(false);
   const isMovie = isMovieFormat(item.format);
   const storageBytes = totalItemBytes(item);
@@ -55,6 +57,7 @@ export function DetailFacts({ item, seasonGroups, canViewAdmin }: DetailFactsPro
         </span>
       ))}
       {canViewAdmin && storageBytes > 0 && <span>{formatStorageBytes(storageBytes)}</span>}
+      {aniList}
     </MetaLine>
   );
 }

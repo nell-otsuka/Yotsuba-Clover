@@ -154,6 +154,7 @@ const user = (id, username, role, extra = {}) => ({
   anilistConnected: true,
   anilistUsername: 'mika',
   anilistAutoSync: true,
+  anilistHistory: true,
   ...extra,
 });
 const me = user('u1', 'Mika', 'admin');
@@ -532,6 +533,19 @@ export const startServer = ({ dist, video, port = 0 }) =>
               outro: null,
               trickplay: null,
             });
+          if (p === '/api/anilist/history')
+            return j(r, {
+              isOn: true,
+              marked: 312,
+              waiting: { episodes: 0, titles: 0 },
+              unsure: [2, 3].map((season) => ({
+                key: `tmdb-tv-9001:${season}`,
+                title: T[1][0],
+                isMovie: false,
+                season,
+                episode: 1,
+              })),
+            });
           if (p === '/api/anilist/match')
             return j(r, {
               state: 'auto',
@@ -544,7 +558,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 title: { english: 'Lanterns of the Quiet Sea' },
                 cover: '/art/0/p',
               },
-              entry: null,
+              entry: { status: 'CURRENT', progress: 4 },
               plan: { progress: 5, status: 'CURRENT' },
             });
           if (p === '/api/anilist/search')

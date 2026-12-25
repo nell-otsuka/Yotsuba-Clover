@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createAniListRoutes } from '../routes/anilistRoutes.js';
 import { AniListApiError, AniListClient } from '../services/anilistClient.js';
+import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia } from '../services/anilistMatcher.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
@@ -86,6 +87,7 @@ describe('AniList routes', () => {
       createAniListRoutes({
         anilist: anilist as unknown as AniListClient,
         profiles,
+        history: { noteSaved: () => {}, forgetList: () => {} } as unknown as AniListHistory,
         requireAuth,
       }),
     );

@@ -76,6 +76,7 @@ Yotsuba Clover runs as a self-hosted server in front of **Jellyfin** and optiona
         <li>Seerr discovery and requests + Prowlarr interactive release picker</li>
         <li>Unified qBittorrent, Sonarr, and Radarr queue, schedule, and release replacement</li>
         <li>Per-user AniList OAuth2 linking and episode progress sync</li>
+        <li>Marks what your AniList says you have seen, also for later downloads</li>
         <li>Jellyfin-backed Admin / Moderator / Watcher roles, container health, storage breakdown, and Gluetun VPN node switching</li>
       </ul>
     </td>

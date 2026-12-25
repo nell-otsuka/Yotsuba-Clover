@@ -12,7 +12,11 @@ interface AniListSyncOptions {
   thresholdPct?: number;
   /** How much of the current episode has been watched, in percent. */
   watchedPct: number;
+  /** For pages that only show the entry. */
+  fromCopy?: boolean;
   onNotify: NotifyFn;
+  /** After the user chose another entry. */
+  onChanged?: () => void;
   /** Fired once when AniList reports the account is expired or disconnected. */
   onDisconnected?: () => void;
 }
@@ -90,7 +94,9 @@ export function useAniListSync({
   autoSync,
   thresholdPct = DEFAULT_WATCH_THRESHOLDS.maxResumePct,
   watchedPct,
+  fromCopy = false,
   onNotify,
+  onChanged,
   onDisconnected,
 }: AniListSyncOptions) {
   const [matchEntry, setMatchEntry] = useState<{
@@ -110,6 +116,8 @@ export function useAniListSync({
   queryRef.current = query;
   const onDisconnectedRef = useRef(onDisconnected);
   onDisconnectedRef.current = onDisconnected;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
 
   const { key, episode } = query;
   const episodeKey = `${key}:${episode}`;
@@ -145,7 +153,7 @@ export function useAniListSync({
     setLoading(true);
     setError(null);
     try {
-      const next = await anilistApi.getMatch(q);
+      const next = await anilistApi.getMatch(q, fromCopy);
       if (id === requestRef.current) {
         setDisconnected(false);
         setMatchEntry({ key: targetKey, data: next });
@@ -158,7 +166,7 @@ export function useAniListSync({
     } finally {
       if (id === requestRef.current) setLoading(false);
     }
-  }, [handleDisconnect]);
+  }, [handleDisconnect, fromCopy]);
 
   useEffect(() => {
     if (!enabled) {
@@ -208,7 +216,7 @@ export function useAniListSync({
           onNotify(
             res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
             `${res.result.title} · Episode ${res.result.progress}`,
-            res.result.changed ? 'success' : 'neutral',
+            res.result.changed ? 'success' : 'neutral'
           );
         }
         if (res.result?.changed) void reload();
@@ -220,7 +228,7 @@ export function useAniListSync({
           onNotify(
             'Could Not Update AniList',
             err instanceof Error ? err.message : 'Could not update AniList',
-            'warning',
+            'warning'
           );
         }
       } finally {
@@ -228,7 +236,7 @@ export function useAniListSync({
         if (gen === generationRef.current) setBusy(false);
       }
     },
-    [handleDisconnect, onNotify, reload],
+    [handleDisconnect, onNotify, reload]
   );
 
   useEffect(() => {
@@ -256,20 +264,21 @@ export function useAniListSync({
       setBusy(true);
       try {
         await anilistApi.setMatch(queryRef.current, mediaId, partKey);
+        onChangedRef.current?.();
         await reload();
       } catch (err) {
         if (!handleDisconnect(err)) {
           onNotify(
             'Could Not Save AniList Match',
             err instanceof Error ? err.message : 'AniList is unavailable',
-            'warning',
+            'warning'
           );
         }
       } finally {
         setBusy(false);
       }
     },
-    [handleDisconnect, onNotify, reload],
+    [handleDisconnect, onNotify, reload]
   );
 
   const forget = useCallback(() => {
@@ -282,7 +291,10 @@ export function useAniListSync({
     setMatchEntry(null);
     void anilistApi
       .removeMatch(partKey, partKey === firstKey ? legacyKey : undefined)
-      .then(reload)
+      .then(() => {
+        onChangedRef.current?.();
+        return reload();
+      })
       .catch((err) => {
         handleDisconnect(err);
       });
@@ -297,7 +309,7 @@ export function useAniListSync({
         throw err;
       }
     },
-    [handleDisconnect],
+    [handleDisconnect]
   );
 
   return {
@@ -310,6 +322,7 @@ export function useAniListSync({
     synced: Boolean(currentSyncKey && syncedKey === currentSyncKey),
     canSync,
     thresholdReached,
+    reload: () => void reload(),
     syncNow: () => void syncNow(true),
     choose: (mediaId: number | null) => void choose(mediaId),
     /** Drops the saved choice so the title is matched again. */
