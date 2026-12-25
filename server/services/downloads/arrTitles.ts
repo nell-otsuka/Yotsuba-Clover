@@ -74,6 +74,23 @@ export interface ParsedRelease {
   customFormatScore?: number;
 }
 
+function guessFolder(
+  folders: { path: string }[],
+  profiles: { id: number }[],
+  titles: ArrRecord[],
+  anime: boolean
+): { rootFolderPath: string; qualityProfileId: number } {
+  const isIn = (folder: string) => titles.filter((t) => t.path?.startsWith(folder));
+  const fitting = folders.filter((f) => /anime/i.test(f.path) === anime);
+  const [{ path }] = (fitting.length > 0 ? fitting : [...folders]).sort(
+    (a, b) => isIn(b.path).length - isIn(a.path).length
+  );
+  const used = isIn(path).map((t) => t.qualityProfileId);
+  const uses = (id: number) => used.filter((u) => u === id).length;
+  const [profile] = [...profiles].sort((a, b) => uses(b.id) - uses(a.id));
+  return { rootFolderPath: path, qualityProfileId: profile.id };
+}
+
 /** Adds titles to Sonarr and Radarr without monitoring them, and tells what they know about them. */
 export class ArrTitles {
   /** Two seasons of a new series can start at the same time. */
@@ -298,7 +315,10 @@ export class ArrTitles {
     });
   }
 
-  /** Seerr knows one movie folder. Anime movies go to the folder with "anime" in its name, if any. */
+  /**
+   * Without Seerr, new titles go where most of the others are. Seerr knows one movie folder, so
+   * anime movies go to the folder with "anime" in its name, if any.
+   */
   private async chooseFolder(
     source: ArrSource,
     anime: boolean,
@@ -311,6 +331,9 @@ export class ArrTitles {
       this.request<ArrRecord[]>(source, source === 'radarr' ? 'movie' : 'series'),
     ]);
     const isAnime = (text: string) => /anime/i.test(text);
+    if (!this.seerr.isOn && folders.length > 0 && profiles.length > 0) {
+      return guessFolder(folders, profiles, titles, anime);
+    }
     const animeFolder = anime && source === 'radarr' ? folders.find((f) => isAnime(f.path)) : undefined;
     const wanted = defaults?.rootFolderPath
       ? folders.find((f) => samePath(f.path, defaults.rootFolderPath))

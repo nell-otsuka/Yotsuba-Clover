@@ -51,6 +51,8 @@ describe('DownloadManager', () => {
   const parse = vi.fn(async () => ({}));
   const arrRequest = vi.fn();
 
+  let keepsSeeding = false;
+
   const createManager = () => {
     const titles = { parse, removeUnused, addMovie, request: arrRequest } as unknown as ArrTitles;
     const search = async () => ({
@@ -117,6 +119,15 @@ describe('DownloadManager', () => {
           torrents.get(hash)!.state = 'downloading';
         },
         stop: async () => undefined,
+        setForced: async () => undefined,
+        addTag: async (hash: string, tag: string) => {
+          torrents.get(hash)!.tags = `${torrents.get(hash)!.tags ?? ''},${tag}`;
+        },
+        deleteTags: async (tags: string[]) => {
+          for (const t of torrents.values()) {
+            t.tags = (t.tags ?? '').split(',').filter((tag) => !tags.includes(tag)).join(',');
+          }
+        },
         deleteTorrents: async (hashes: string[]) => {
           await deleteTorrentsImpl(hashes);
           hashes.forEach((h) => torrents.delete(h));
@@ -124,6 +135,7 @@ describe('DownloadManager', () => {
       },
       subtitles: { follow: followSubtitles },
       storagePath: dir,
+      keepsSeeding: () => keepsSeeding,
       getMinSeeders: async () => 3,
       refreshLibrary: async () => undefined,
       waitForLibrary,
@@ -151,6 +163,7 @@ describe('DownloadManager', () => {
     contents = { good: season1, second: season1, big: [...season1, ...season2] };
     torrents = new Map();
     isQbitDown = false;
+    keepsSeeding = false;
     importFiles.mockReset().mockResolvedValue([1, 2, 3]);
     removerCancel.mockReset().mockResolvedValue(undefined);
     setActiveDownloadChecker.mockReset();
@@ -189,6 +202,27 @@ describe('DownloadManager', () => {
     expect(waitForLibrary).toHaveBeenCalledTimes(1);
     expect(torrents.size).toBe(0);
     await vi.waitFor(() => expect(record().subtitles).toBe('found'));
+  });
+
+  it('leaves a finished torrent in qBittorrent when it should keep seeding', async () => {
+    keepsSeeding = true;
+    await manager.start(target, 1, 'good');
+    await reach('waiting');
+    const { ownerTag } = (manager as unknown as { deps: ManagerDeps }).deps.store;
+    torrents.get('good')!.tags = `${ownerTag}-1a2b3c4d`;
+    startImpl.mockClear();
+    await finish('good');
+    await reach('ready');
+
+    expect(importFiles.mock.calls[0][4]).toMatchObject({ keepFiles: true });
+    expect(torrents.get('good')!.tags).toBe(`seeding-${ownerTag}`);
+    expect(startImpl).toHaveBeenCalledWith('good');
+
+    // Not even once nothing here needs it any more
+    manager = createManager();
+    await look();
+    expect(torrents.has('good')).toBe(true);
+    expect(deleteTorrentsImpl).not.toHaveBeenCalled();
   });
 
   it('stays in importing until Jellyfin finishes indexing the imported files', async () => {

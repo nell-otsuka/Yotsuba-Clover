@@ -68,7 +68,7 @@ export function createApp(config: ServerConfig) {
     config.dockerComposeProject,
     (service) => service === 'jellyfin' || services.includes(service)
   );
-  const qbit = new QbitClient(config.qbitUrl);
+  const qbit = new QbitClient(config.qbitUrl, config.qbitLogin);
   const seerr = new SeerrClient(config.seerrUrl, keyLoader);
   const anilist = new AniListClient();
   const arr = new ArrClient(
@@ -102,8 +102,10 @@ export function createApp(config: ServerConfig) {
     vpn
   );
 
+  const serverSettings = new ServerSettingsStore(config.dataDir);
+  const keepsSeeding = () => serverSettings.get().keepSeeding;
   const arrUrls = { sonarr: config.sonarrUrl, radarr: config.radarrUrl };
-  const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);
+  const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin, keepsSeeding);
   const importWatcher = new ImportWatcher(
     arrUrls,
     keyLoader,
@@ -129,6 +131,7 @@ export function createApp(config: ServerConfig) {
       ? new SubtitleFollower(bazarr, () => void subtitleGuard.sweep())
       : null,
     storagePath: config.storagePath,
+    keepsSeeding,
     getMinSeeders: async () =>
       (await prowlarr.getConfiguredMinSeeders().catch(() => null)) ?? DEFAULT_MIN_SEEDERS,
     refreshLibrary: async () => {
@@ -153,7 +156,6 @@ export function createApp(config: ServerConfig) {
   const artwork = new ArtworkStore(config.dataDir);
   const addedDates = new AddedDateStore(config.dataDir);
   const titleFacts = new TitleFactsStore(config.dataDir, seerr);
-  const serverSettings = new ServerSettingsStore(config.dataDir);
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const subtitleFits = new SubtitleFitStore(config.dataDir);
   const subtitleGuard = new SubtitleGuard({

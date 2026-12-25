@@ -34,20 +34,72 @@ export interface QbitTransferInfoDto {
   connection_status: string;
 }
 
-export class QbitClient {
-  constructor(private readonly baseUrl: string) {}
+export interface QbitLogin {
+  username: string;
+  password: string;
+}
 
-  private request(path: string, init: RequestInit = {}): Promise<Response> {
+/** Older versions than 5.0 use other names. */
+const OLD_ACTIONS: Record<string, string> = { start: 'resume', stop: 'pause' };
+
+export class QbitClient {
+  private cookie = '';
+  private signingIn: Promise<void> | null = null;
+  private loginError = '';
+
+  constructor(
+    private readonly baseUrl: string,
+    private readonly login: QbitLogin = { username: '', password: '' }
+  ) {}
+
+  private send(path: string, init: RequestInit): Promise<Response> {
     return fetchFrom('qBittorrent', `${this.baseUrl}${path}`, {
       signal: AbortSignal.timeout(10_000),
       ...init,
+      headers: this.cookie ? { Cookie: this.cookie } : {},
     });
   }
 
-  async getTorrents(): Promise<QbitTorrentDto[]> {
+  private async request(path: string, init: RequestInit = {}): Promise<Response> {
+    const usedCookie = this.cookie;
+    const res = await this.send(path, init);
+    if (res.status !== 401 && res.status !== 403) return res;
+    // Another request may have signed in again already
+    if (this.cookie === usedCookie) {
+      this.signingIn ??= this.signIn().finally(() => {
+        this.signingIn = null;
+      });
+      await this.signingIn;
+    }
+    return this.send(path, init);
+  }
+
+  private async signIn(): Promise<void> {
+    // qBittorrent blocks an address after a few wrong logins, so a refused one is never tried again
+    if (this.loginError) throw new Error(this.loginError);
+    if (!this.login.password) throw new Error('qBittorrent needs a username and password');
+    this.cookie = '';
+    const res = await this.send('/api/v2/auth/login', {
+      method: 'POST',
+      body: new URLSearchParams({ ...this.login }),
+    });
+    const answer = await res.text().catch(() => '');
+    if (res.status === 401 || /^fails/i.test(answer)) {
+      this.loginError = 'qBittorrent refused the username or password';
+      throw new Error(this.loginError);
+    }
+    if (res.status === 403) throw new Error('qBittorrent blocks this server after wrong logins');
+    if (!res.ok) throw new Error(`qBittorrent did not sign in (${res.status})`);
+    this.cookie = res.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0])
+      .join('; ');
+  }
+
+  async getTorrents(filter: 'all' | 'active' = 'all'): Promise<QbitTorrentDto[]> {
     // Without qBittorrent there are no torrents, and everything else still works
     if (!this.baseUrl) return [];
-    const res = await this.request('/api/v2/torrents/info?filter=all');
+    const res = await this.request(`/api/v2/torrents/info?filter=${filter}`);
     if (!res.ok) throw new Error(`qBittorrent did not answer (${res.status})`);
     return (await res.json()) as QbitTorrentDto[];
   }
@@ -88,7 +140,8 @@ export class QbitClient {
     form.set('stopCondition', 'MetadataReceived');
     const res = await this.request('/api/v2/torrents/add', { method: 'POST', body: form });
     const answer = await res.text().catch(() => '');
-    if (!res.ok || /^fails/i.test(answer)) throw new Error('qBittorrent did not accept the torrent');
+    if (!res.ok || /^fails/i.test(answer))
+      throw new Error('qBittorrent did not accept the torrent');
   }
 
   /** Skips the limit of active downloads, so that the list of files never has to wait. */
@@ -109,11 +162,23 @@ export class QbitClient {
     return this.change('stop', { hashes: hash });
   }
 
+  addTag(hash: string, tag: string): Promise<void> {
+    return this.change('addTags', { hashes: hash, tags: tag });
+  }
+
+  /** Also removes the tags from qBittorrent's list, since each one belongs to a single torrent. */
+  async deleteTags(tags: string[]): Promise<void> {
+    if (tags.length > 0) await this.change('deleteTags', { tags: tags.join(',') });
+  }
+
   private async change(action: string, values: Record<string, string>): Promise<void> {
-    const res = await this.request(`/api/v2/torrents/${action}`, {
-      method: 'POST',
-      body: new URLSearchParams(values),
-    });
+    const post = (name: string) =>
+      this.request(`/api/v2/torrents/${name}`, {
+        method: 'POST',
+        body: new URLSearchParams(values),
+      });
+    let res = await post(action);
+    if (res.status === 404 && OLD_ACTIONS[action]) res = await post(OLD_ACTIONS[action]);
     if (!res.ok) throw new Error(`qBittorrent refused the change (${action}, ${res.status})`);
   }
 
@@ -143,13 +208,13 @@ export class QbitClient {
     }
   }
 
-  async ping(): Promise<{ ok: boolean; version?: string }> {
+  async ping(): Promise<{ ok: boolean; version?: string; error?: string }> {
     try {
       const res = await this.request('/api/v2/app/version');
-      if (!res.ok) return { ok: false };
+      if (!res.ok) return { ok: false, error: `qBittorrent did not answer (${res.status})` };
       return { ok: true, version: (await res.text()).trim() };
-    } catch {
-      return { ok: false };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : undefined };
     }
   }
 }

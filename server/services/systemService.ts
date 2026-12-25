@@ -333,16 +333,16 @@ export class SystemService {
     const [ping, transfer, active] = await Promise.all([
       this.qbit.ping(),
       this.qbit.getTransferInfo(),
-      fetchJsonTimed<unknown[]>(`${url}/api/v2/torrents/info?filter=active`),
+      this.qbit.getTorrents('active').catch(() => null),
     ]);
     const details = [ping.version || 'WebUI'];
-    if (Array.isArray(active)) details.push(`${active.length} active`);
+    if (active) details.push(`${active.length} active`);
     return {
       id: 'qbit',
       name: 'qBittorrent',
       role: 'Torrent Client',
       status: ping.ok ? 'healthy' : 'warning',
-      detail: ping.ok ? details.join(' · ') : `Unreachable on ${hostOf(url)}`,
+      detail: ping.ok ? details.join(' · ') : ping.error || `Unreachable on ${hostOf(url)}`,
       metricLabel: ping.ok ? 'Transfer' : 'Status',
       metric: ping.ok ? formatBytesPerSec(transfer?.dl_info_speed ?? 0) : 'Offline',
       url,

@@ -16,12 +16,23 @@ export interface InspectedTorrent {
   files: QbitFileDto[];
 }
 
+export function ownTags(torrent: { tags: string }, ownerTag: string): string[] {
+  return torrent.tags
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t.startsWith(`${ownerTag}-`));
+}
+
 /** Another Yotsuba Clover may use the same qBittorrent, so the category alone is not enough. */
 export function isOwnTorrent(torrent: { category: string; tags: string }, ownerTag: string): boolean {
-  return (
-    torrent.category === TORRENT_CATEGORY &&
-    torrent.tags.split(',').some((t) => t.trim().startsWith(`${ownerTag}-`))
-  );
+  return torrent.category === TORRENT_CATEGORY && ownTags(torrent, ownerTag).length > 0;
+}
+
+/** Marks finished torrents that stay in qBittorrent. They are never deleted from here again. */
+export const seedingTag = (ownerTag: string) => `seeding-${ownerTag}`;
+
+export function isSeeding(torrent: { tags: string }, ownerTag: string): boolean {
+  return hasTag(torrent.tags, seedingTag(ownerTag));
 }
 
 function hasTag(tags: string, target: string): boolean {
@@ -195,7 +206,8 @@ export class TorrentInspector {
   ): Promise<InspectedTorrent | null> {
     const existing = (await this.qbit.getTorrents()).find((t) => t.hash.toLowerCase() === expected);
     if (!existing) return null;
-    if (opts.isShared(expected)) {
+    // Files that are missing are added to it, and those that are there are copied again
+    if (opts.isShared(expected) || isSeeding(existing, this.ownerTag)) {
       return { hash: expected, files: await this.waitForFiles(expected, opts.signal) };
     }
     // What is left of an earlier download of the same release. The library has its own files.

@@ -181,6 +181,7 @@ All variables are documented in [`.env.example`](.env.example).
 | `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL (required) |
 | `PORT` / `HOST` | `5175` / `0.0.0.0` | Listen port and bind address |
 | `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | - | Addresses of optional services, with matching `*_API_KEY` values. A service without an address is off |
+| `QBIT_USERNAME` / `QBIT_PASSWORD` | `admin` / - | Only needed when qBittorrent asks for a login |
 | `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
 | `SYNCPLAY_SERVER` | - | Syncplay server for watch parties, for example the public `syncplay.pl:8999`. Off when blank |
 | `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank (redirect: `https://anilist.co/api/v2/oauth/pin`) |

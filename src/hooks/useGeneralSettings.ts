@@ -5,6 +5,7 @@ import { NotifyFn } from './useToasts';
 
 const DEFAULT_SETTINGS: GeneralSettings = {
   bannerRotationSec: 8,
+  keepSeeding: false,
 };
 
 export function useGeneralSettings(currentUser: UserAccount | null, notify: NotifyFn) {
@@ -30,11 +31,11 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
     };
   }, [userId]);
 
-  const updateBannerRotation = useCallback(
-    async (bannerRotationSec: number): Promise<boolean> => {
+  const updateSettings = useCallback(
+    async (patch: Partial<GeneralSettings>): Promise<boolean> => {
       setSaving(true);
       try {
-        const next = await settingsApi.updateGeneral({ bannerRotationSec });
+        const next = await settingsApi.updateGeneral(patch);
         setSettings(next);
         return true;
       } catch (err) {
@@ -51,5 +52,5 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
     [notify]
   );
 
-  return { settings, saving, updateBannerRotation };
+  return { settings, saving, updateSettings };
 }

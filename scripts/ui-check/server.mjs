@@ -453,7 +453,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               allHealthy: false,
               seasonsMatch: true,
             });
-          if (p === '/api/settings/general') return j(r, { bannerRotationSec: 0 });
+          if (p === '/api/settings/general') return j(r, { bannerRotationSec: 0, keepSeeding: true });
           if (p === '/api/settings/subtitles')
             return j(r, { username: 'mika', status: 'on', checksLogin: true });
           if (p === '/api/anilist/config')
