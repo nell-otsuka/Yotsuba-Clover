@@ -346,9 +346,9 @@ export function HeroCarousel({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      className="relative -mx-3.5 -mt-4 touch-pan-y overflow-hidden bg-[#08080b] sm:-mx-7 sm:-mt-6"
+      className="relative -mx-3.5 -mt-[72px] touch-pan-y overflow-hidden bg-[#08080b] sm:-mx-7 sm:-mt-[88px]"
     >
-      <div className="relative h-[452px] w-full overflow-hidden sm:h-[456px] lg:h-[clamp(440px,calc(68vh-64px),656px)]">
+      <div className="relative h-[508px] w-full overflow-hidden sm:h-[520px] lg:h-[clamp(504px,68vh,720px)]">
         <div ref={trackRef} className="absolute inset-0 will-change-transform">
           {placed.map(({ index: i, side }) => (
             <HeroSlideCard
