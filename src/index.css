@@ -455,6 +455,11 @@ body:has(.window-fullscreen) .app-chrome {
 .nav-drawer.is-closing .nav-drawer-panel {
   animation: yotsuba-drawer-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
+/* Pulled in by a finger: already in place, so only closing is animated */
+.nav-drawer[data-pulled]:not(.is-closing) :is(.nav-drawer-panel, .backdrop-enter),
+.nav-drawer[data-pulled='back'] .backdrop-exit {
+  animation: none;
+}
 @keyframes yotsuba-drawer-in {
   from {
     transform: translateX(-100%);
