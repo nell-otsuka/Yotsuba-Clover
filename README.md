@@ -146,8 +146,10 @@ Services running on the same NixOS host are detected automatically. See [docs/DE
 Download an installer from [Releases](https://github.com/nell-otsuka/Yotsuba-Clover/releases) or run via Nix:
 
 - **Windows:** `Yotsuba.Clover_<version>_x64-setup.exe`
-- **Linux:** `Yotsuba.Clover_<version>_amd64.AppImage` or `.deb`
+- **Linux:** `Yotsuba.Clover_<version>_amd64.AppImage` (Ubuntu 24.04, Fedora 40 or newer) or `.deb` (Ubuntu 22.04, Debian 12 or newer)
 - **Nix:** `nix run github:nell-otsuka/Yotsuba-Clover`
+
+The app asks when a new version is ready and installs it. With Nix, update the flake instead.
 
 <details>
 <summary><strong>Run from source (Node.js 22+)</strong></summary>

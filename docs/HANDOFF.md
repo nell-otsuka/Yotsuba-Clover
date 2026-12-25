@@ -244,6 +244,10 @@
 - **PR #174 (#173):** "A better version needs X GB, Y GB is free." is back, as a line on the Best choice card (`describeMissingSpace`).
 
 ## Desktop Releases
+- **The app updates itself** from `v0.5.0-alpha.4` on (`src-tauri/src/updates.rs`, `useDesktopUpdate.ts`, `UpdateDialog.tsx`). It reads `latest.json` from the `updates` branch, which `release.yml` overwrites after publishing. **Never delete that branch.** Older apps have to be installed by hand once.
+  - Updates are signed with the GitHub secret `TAURI_SIGNING_PRIVATE_KEY`. The owner holds the only copy of the key. A new key would stop every installed app from updating.
+  - Off for Nix (`bundle_type()` is empty there), since the system installs new versions.
+- **Linux files:** the AppImage is built on Ubuntu 24.04, because video froze after jumps with the media libraries of 22.04 (#477). The `.deb` uses the libraries of the system and stays on 22.04, so it still installs there and on Debian 12.
 - Follow `AGENTS.md` Section 6 (`Versioning & Releases`): set the SemVer version (currently `0.Y.0-alpha.N` pre-releases until beta) in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, merge, then push a matching `v*` tag. `.github/workflows/release.yml` builds and publishes the pre-release automatically.
 - `v0.4.0` (marked `Alpha` pre-release) was installed from the published files on a throwaway setup: the image through the documented Compose steps and the download in a clean Node.js 22 container both signed in to a fresh Jellyfin, and all checksums matched. The `arm64` image was not started (this host cannot run ARM containers), but its build ran commands inside it.
 
@@ -257,7 +261,6 @@
 - **Tests:** `server/__tests__/roles.test.ts`.
 
 ## Next Up (Tracked in GitHub Issues)
-- #477: the Linux AppImage can freeze after a jump. Building it on Ubuntu 24.04 should fix it, but drops Ubuntu 22.04 and Debian 12. The owner decides.
 - Testing the desktop app from a script: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and drive the page over that port.
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
