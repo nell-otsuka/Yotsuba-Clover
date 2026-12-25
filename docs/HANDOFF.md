@@ -9,6 +9,7 @@
 - **Password Guessing:** `signInGuard.ts` pauses signing in to a name after 10 wrong tries, until 15 minutes after the first one. It counts per name, because behind a reverse proxy every visitor can have the same address. Open sessions are not affected.
 - **Whole Series, Not Files:** `episodesCount` and `seasonsCount` always describe the whole title and come from TMDB (`countReleased`: every season that has started). What is on the disk is `installedEpisodes`. `titleFactsStore.ts` keeps the facts of every library title in `server/data/title-facts.json` and refreshes them in the background, so lists and title pages agree. Without TMDB data, no count is shown. `Installed` in a season menu means that no aired episode is missing (`describeInstalled`).
 - **Ratings:** Always the TMDB score (`readRating`), hidden below 10 votes. `RatingLabel.tsx` names the source on the banner and title page. Jellyfin's own score is only used for titles without TMDB data.
+- **Private Syncplay Server:** `SYNCPLAY_SERVER` may be on the same computer or private network. Only that exact address and port is trusted (`isConfiguredSyncplayServer`), every other local address stays blocked.
 - **Resume Bars:** `resumeRuntimeMin` is the length of the episode that is resumed (`resumePercent`). The usual length of a series is never used for it.
 - **Next Episode:** `resumeSeason` and `resumeEpisode` without `resumeMinutes` mean the next episode, from its beginning (`seriesWatchState` on the server, `findNextUp` in the app). A finished series comes back when a new season is installed. Missing episodes are never skipped silently: the player stops, names what is missing and offers the next installed one (`getAdjacentEpisodes`). Specials never decide where a series goes on. A file with several episodes counts for each of them.
 - **AniList Seasons:** Each season is matched by its own year (`SeasonGroup.year`), so the entry of the first season is never suggested for a later one. Later seasons are always confirmed by the user. One season can be several entries on AniList: past the end of an entry, its sequel is suggested and saved as `<key>@<first episode>` with `startsAt` (`anilistParts.ts`). Specials get no suggestion, and files without an episode number are never synced.
@@ -135,7 +136,7 @@
   - Series sizes come from one episode query per library (`server/services/seriesSize.ts`), so System > Largest Media is complete.
   - Watch Party chat is left aligned with avatar, name and time (`src/utils/chat.ts`). The bridge maps chat names to signed-in users (`server/services/chatNames.ts`).
   - Series Resume buttons show the time, like "Resume Episode 3 (14m)".
-- Bazarr: automatic subtitle sync is on (`subsync.use_subsync`). The Taxi Driver subtitle was synced (it was 4.1 s early); Rocky was already in time. OpenSubtitles.com is not added yet: the owner creates the account and enters it in Bazarr.
+- Bazarr: automatic subtitle sync is on (`subsync.use_subsync`). OpenSubtitles.com is not added yet: the owner creates the account and enters it in Bazarr.
 - External players need desktop `v0.2.0` or newer. Version `0.1.0` hides those options.
 
 ## Shipped Since the Last Handoff
@@ -268,9 +269,8 @@
 - Add OpenSubtitles.com in Bazarr once the owner has an account, then try Replace Subtitle on a title whose subtitle is wrong.
 
 ## Small Verification / Cleanup Items
-- The Madoka Magica entry on the owner's AniList was downgraded by the old sync before #148 and has to be set back to Completed by hand on AniList.
 - Try the Linux guide on a real Linux host with a real media stack. So far it was checked in containers on Windows, with real Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent but a mock VPN and no graphics card.
 - The System page is slightly wider than a phone screen.
 - Try the NixOS guide on a real NixOS computer. So far it was only checked in virtual machines.
-- **`v0.5.0-alpha.3` was tried from its published files:** Docker image, server download, Windows installer (GitHub's `windows-latest`), `.deb` on Ubuntu 24.04, AppImage on Fedora, and the flake on a NixOS virtual machine, where MPV also ran with the uosc skin. Signing in, playback, jumps, screenshots, MPV both ways, saved positions and reopening work. Not covered: real graphics cards and sound devices. For the page of the Windows app on GitHub's machines, set the policy `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, because the environment variable is ignored there. On Linux, `WebKitWebDriver` with `TAURI_WEBVIEW_AUTOMATION=true` drives the page.
+- **`v0.5.0-alpha.4` was tried from its published files**, with a real update from a test build one version lower: Docker image, server download, Windows installer (GitHub's `windows-latest`), `.deb` on Ubuntu 24.04, AppImage on Fedora, and the flake (alpha.3) on a NixOS virtual machine, where MPV also ran with the uosc skin. Signing in, playback, jumps, screenshots, MPV both ways, saved positions and reopening work. Not covered: real graphics cards and sound devices. For the page of the Windows app on GitHub's machines, set the policy `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments`, because the environment variable is ignored there. On Linux, `WebKitWebDriver` with `TAURI_WEBVIEW_AUTOMATION=true` drives the page.
 - The MPV screen was checked in the real Windows desktop app against a mock Jellyfin and a scripted second member. Plain Open in MPV from an older desktop app is covered by argument tests only.
