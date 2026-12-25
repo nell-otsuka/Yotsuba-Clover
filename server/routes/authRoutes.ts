@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { OptionalService } from '../config.js';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import {
   DEFAULT_WATCH_THRESHOLDS,
@@ -16,6 +17,8 @@ interface AuthRoutesDeps {
   sessions: SessionStore;
   profiles: UserProfileStore;
   keyLoader?: ServiceKeyLoader;
+  /** Optional services this host uses, so the app hides the rest. */
+  services: OptionalService[];
 }
 
 export function createAuthRoutes({
@@ -23,6 +26,7 @@ export function createAuthRoutes({
   sessions,
   profiles,
   keyLoader,
+  services,
 }: AuthRoutesDeps): Router {
   const router = Router();
   const signInGuard = new SignInGuard();
@@ -41,7 +45,7 @@ export function createAuthRoutes({
         resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
       ]);
       sessions.updateUserAdminFlag(session.userId, Boolean(jfUser.Policy?.IsAdministrator));
-      res.json({ user: profiles.hydrate(jfUser), watchThresholds });
+      res.json({ user: profiles.hydrate(jfUser), watchThresholds, services });
     } catch (err) {
       if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
         sessions.revoke(sid);
@@ -57,6 +61,7 @@ export function createAuthRoutes({
           Policy: { IsAdministrator: session.isAdmin },
         }),
         watchThresholds: { ...DEFAULT_WATCH_THRESHOLDS },
+        services,
       });
     }
   });
@@ -98,7 +103,7 @@ export function createAuthRoutes({
       });
 
       const watchThresholds = await resolveWatchThresholds(jellyfin, keyLoader, auth.AccessToken);
-      res.json({ user: profiles.hydrate(auth.User), watchThresholds });
+      res.json({ user: profiles.hydrate(auth.User), watchThresholds, services });
     } catch (err) {
       if (err instanceof JellyfinError) {
         if (err.status === 401 || err.status === 403) {

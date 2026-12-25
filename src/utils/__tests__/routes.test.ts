@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_SERVICES, readFeatures } from '../features';
 import {
   AppRoute,
   canAccessRoute,
@@ -192,6 +193,22 @@ describe('parseRoute & formatRoute', () => {
 });
 
 describe('canAccessRoute', () => {
+  const everything = readFeatures(ALL_SERVICES);
+
+  it('closes the pages of services this host does not use', () => {
+    const jellyfinOnly = readFeatures([]);
+    const closed: AppRoute[] = [
+      { kind: 'discover', query: DEFAULT_DISCOVER_QUERY },
+      { kind: 'downloads' },
+      { kind: 'schedule' },
+      { kind: 'settings', section: 'syncplay' },
+      { kind: 'settings', section: 'anilist' },
+    ];
+    for (const r of closed) expect(canAccessRoute(r, true, jellyfinOnly)).toBe(false);
+    expect(canAccessRoute({ kind: 'system' }, true, jellyfinOnly)).toBe(true);
+    expect(canAccessRoute(DEFAULT_ROUTE, true, jellyfinOnly)).toBe(true);
+  });
+
   it('allows admins and moderators everywhere', () => {
     const adminRoutes: AppRoute[] = [
       { kind: 'discover', query: DEFAULT_DISCOVER_QUERY },
@@ -201,19 +218,21 @@ describe('canAccessRoute', () => {
       { kind: 'settings', section: 'general' },
     ];
     for (const r of adminRoutes) {
-      expect(canAccessRoute(r, true)).toBe(true);
+      expect(canAccessRoute(r, true, everything)).toBe(true);
     }
   });
 
   it('blocks watchers from admin pages and admin settings sections', () => {
-    expect(canAccessRoute({ kind: 'discover', query: DEFAULT_DISCOVER_QUERY }, false)).toBe(false);
-    expect(canAccessRoute({ kind: 'downloads' }, false)).toBe(false);
-    expect(canAccessRoute({ kind: 'system' }, false)).toBe(false);
-    expect(canAccessRoute({ kind: 'settings', section: 'users' }, false)).toBe(false);
-    expect(canAccessRoute({ kind: 'settings', section: 'general' }, false)).toBe(false);
-    expect(canAccessRoute({ kind: 'settings', section: 'profile' }, false)).toBe(true);
-    expect(canAccessRoute({ kind: 'schedule' }, false)).toBe(true);
-    expect(canAccessRoute(DEFAULT_ROUTE, false)).toBe(true);
+    expect(
+      canAccessRoute({ kind: 'discover', query: DEFAULT_DISCOVER_QUERY }, false, everything)
+    ).toBe(false);
+    expect(canAccessRoute({ kind: 'downloads' }, false, everything)).toBe(false);
+    expect(canAccessRoute({ kind: 'system' }, false, everything)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'users' }, false, everything)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'general' }, false, everything)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'profile' }, false, everything)).toBe(true);
+    expect(canAccessRoute({ kind: 'schedule' }, false, everything)).toBe(true);
+    expect(canAccessRoute(DEFAULT_ROUTE, false, everything)).toBe(true);
   });
 });
 

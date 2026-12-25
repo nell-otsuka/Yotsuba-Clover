@@ -1,5 +1,6 @@
 import { EpisodeList } from '../../components/media/EpisodeList';
 import { MediaItem } from '../../types';
+import { useFeatures } from '../../hooks/useFeatures';
 import { isEpisodeDownloading, listSeasonDownloads } from '../../utils/downloads';
 import { SeasonGroup } from '../../utils/seasons';
 
@@ -28,6 +29,8 @@ export function WatchEpisodeSidebar({
   onSelectEpisode,
   onOpenReleases,
 }: WatchEpisodeSidebarProps) {
+  const features = useFeatures();
+  const canDownload = isAdmin && features.canDownload(item.format);
   const browsingGroup = seasonGroups.find((g) => g.seasonNum === browsingSeason) || seasonGroups[0];
 
   if (!browsingGroup) return null;
@@ -44,11 +47,11 @@ export function WatchEpisodeSidebar({
       playingEpisode={playingEpisode}
       playingPct={playingPct}
       onSelectSeason={onSelectBrowsingSeason}
-      isEpisodeInteractive={(ep, epDownloading) => ep.downloaded || (isAdmin && !epDownloading)}
+      isEpisodeInteractive={(ep, epDownloading) => ep.downloaded || (canDownload && !epDownloading)}
       onSelectEpisode={(ep, seasonNum) => {
         if (ep.downloaded) {
           onSelectEpisode(ep.number, seasonNum);
-        } else if (isAdmin && !isEpisodeDownloading(running, ep.number)) {
+        } else if (canDownload && !isEpisodeDownloading(running, ep.number)) {
           onOpenReleases(item, seasonNum);
         }
       }}

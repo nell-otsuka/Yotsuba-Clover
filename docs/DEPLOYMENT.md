@@ -8,7 +8,7 @@ Linux and Windows need the server files and a `.env` file first. Download `yotsu
 tar -xzf yotsuba-clover-server-*.tar.gz
 mv yotsuba-clover-server-*/ Yotsuba-Clover
 cd Yotsuba-Clover
-cp .env.example .env    # Set JELLYFIN_URL and any optional services
+cp .env.example .env    # Set JELLYFIN_URL and the services you use
 ```
 
 To build from source instead, run `git clone https://github.com/nell-otsuka/Yotsuba-Clover.git`, then `npm ci` and `npm run build` in the folder.
@@ -155,16 +155,16 @@ Nothing needs to be built. Get [`docker-compose.example.yml`](../docker-compose.
 
 ```bash
 mv docker-compose.example.yml docker-compose.yml
-mv .env.example .env               # Add API keys here, or leave them blank
+mv .env.example .env               # Set the addresses and API keys of your services
 docker network ls                  # Find the network of your media stack
 docker compose up -d
 ```
 
 The image `ghcr.io/nell-otsuka/yotsuba-clover` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
 
-Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. The service names in it (`jellyfin`, `sonarr` and so on) must match your own stack. Remove the lines for services you do not use.
+Edit the lines marked `CHANGE` in `docker-compose.yml` before starting. In `.env`, use the names of the services in your own stack, for example `JELLYFIN_URL=http://jellyfin:8096` and `SONARR_URL=http://sonarr:8989`. If qBittorrent runs through Gluetun, use the name of Gluetun: `QBIT_URL=http://gluetun:8080`. Leave out the services you do not use, and the app hides what needs them.
 
-- **API keys:** set them in `.env`.
+- **API keys:** set the key of each service you use, and `JELLYFIN_API_KEY`, in `.env`. A container cannot look them up by itself.
 - **Data:** accounts, sessions and the catalog are kept in the `yotsuba-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
 - **System page links:** they open the same port on the address you use for Yotsuba Clover, so publish the ports of the services you want to open from there.
 - **Update:** `docker compose pull`, then `docker compose up -d`.

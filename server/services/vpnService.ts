@@ -34,7 +34,7 @@ const OFFLINE = {
 const NOT_CHECKED = {
   status: 'unknown',
   label: 'VPN Not Checked',
-  detail: 'VPN status is not available',
+  detail: 'Docker does not answer',
 } as const;
 
 function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
@@ -51,11 +51,13 @@ function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
 /** Reads the VPN state from Gluetun's control server, directly when its URL is set or through Docker. */
 export class VpnService {
   private switching: Promise<{ vpnNode: string }> | null = null;
+  private hasContainer = false;
   private dockerAvailableCache: { value: boolean; checkedAt: number } | null = null;
 
   constructor(private readonly opts: VpnOptions) {}
 
-  async getStatus(): Promise<VpnStatus> {
+  /** Null when this host has no Gluetun. */
+  async getStatus(): Promise<VpnStatus | null> {
     return this.opts.gluetunUrl ? this.checkOverHttp() : this.checkThroughDocker();
   }
 
@@ -83,7 +85,7 @@ export class VpnService {
     // The tunnel takes a few seconds to come back after the restart
     for (let attempt = 0; attempt < RECONNECT_ATTEMPTS; attempt++) {
       const vpn = await this.getStatus();
-      if (vpn.status === 'healthy') return { vpnNode: vpn.label };
+      if (vpn?.status === 'healthy') return { vpnNode: vpn.label };
       await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
     }
     throw new Error('The VPN has not reconnected yet');
@@ -123,7 +125,7 @@ export class VpnService {
     return { ...vpn, canSwitch };
   }
 
-  private async checkThroughDocker(): Promise<VpnStatus> {
+  private async checkThroughDocker(): Promise<VpnStatus | null> {
     try {
       const body = await this.docker([
         'exec',
@@ -132,11 +134,15 @@ export class VpnService {
         '-qO-',
         `${LOCAL_CONTROL_SERVER}${PUBLIC_IP_PATH}`,
       ]);
+      this.hasContainer = true;
       return { ...describeAddress(body), canSwitch: true };
     } catch (err) {
-      return isDockerUnreachable(err)
-        ? { ...NOT_CHECKED, canSwitch: false }
-        : { ...OFFLINE, canSwitch: !/no such container/i.test(String(err)) };
+      if (/no such container/i.test(String(err))) {
+        this.hasContainer = false;
+        return null;
+      }
+      if (!isDockerUnreachable(err)) return { ...OFFLINE, canSwitch: true };
+      return this.hasContainer ? { ...NOT_CHECKED, canSwitch: false } : null;
     }
   }
 }

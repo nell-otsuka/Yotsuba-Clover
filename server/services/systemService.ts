@@ -3,6 +3,7 @@ import { JellyfinClient } from './jellyfinClient.js';
 import { QbitClient } from './qbitClient.js';
 import { SeerrClient, SeerrError } from './seerrClient.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import { probeSyncplay } from './syncplay/probe.js';
 import { VpnService } from './vpnService.js';
 
 export interface LiveServiceHealth {
@@ -18,7 +19,8 @@ export interface LiveServiceHealth {
 
 export interface LiveSystemStatus {
   services: LiveServiceHealth[];
-  vpnNode: string;
+  /** Null when this host has no VPN. */
+  vpnNode: string | null;
   canSwitchVpn: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
@@ -78,6 +80,11 @@ async function probeHttp(
   }
 }
 
+/** Services that are off are not asked. */
+function whenOn<T>(address: string, ask: () => Promise<T>): Promise<T | null> {
+  return address ? ask() : Promise.resolve(null);
+}
+
 async function fetchJsonTimed<T>(
   url: string,
   headers?: Record<string, string>
@@ -116,7 +123,7 @@ function formatIndexerNames(names: string[]): string {
 }
 
 const VPN_METRICS = {
-  healthy: { metricLabel: 'Tunnel', metric: 'WireGuard' },
+  healthy: { metricLabel: 'Status', metric: 'Connected' },
   warning: { metricLabel: 'Status', metric: 'Offline' },
   unknown: { metricLabel: 'Status', metric: 'Not Checked' },
 };
@@ -154,6 +161,7 @@ export class SystemService {
       radarrUrl: string;
       prowlarrUrl: string;
       bazarrUrl: string;
+      syncplayServer: string;
     },
     private readonly jellyfin: JellyfinClient,
     private readonly seerr: SeerrClient,
@@ -255,233 +263,248 @@ export class SystemService {
   async getStatus(): Promise<LiveSystemStatus> {
     const keys = await this.keyLoader.ensureKeys();
     const disk = this.getDiskSpace();
-    const jfBaseUrl = this.jellyfin.getBaseUrl();
-    let seerrAuthError = false;
+    const [jellyfin, vpn, qbit, sonarr, radarr, prowlarr, bazarr, seerr, syncplay] =
+      await Promise.all([
+        this.checkJellyfin(keys.jellyfin),
+        this.vpn.getStatus(),
+        whenOn(this.opts.qbitUrl, () => this.checkQbit()),
+        whenOn(this.opts.sonarrUrl, () => this.checkSonarr(keys.sonarr)),
+        whenOn(this.opts.radarrUrl, () => this.checkRadarr(keys.radarr)),
+        whenOn(this.opts.prowlarrUrl, () => this.checkProwlarr(keys.prowlarr)),
+        whenOn(this.opts.bazarrUrl, () => this.checkBazarr(keys.bazarr)),
+        whenOn(this.opts.seerrUrl, () => this.checkSeerr()),
+        whenOn(this.opts.syncplayServer, () => this.checkSyncplay()),
+      ]);
 
-    const [
-      jfPing,
-      jfMetric,
-      seerrPingTimed,
-      qbitPing,
-      qbitTransfer,
-      qbitActiveCount,
+    const gluetun: LiveServiceHealth | null = vpn && {
+      id: 'gluetun',
+      name: 'Gluetun',
+      role: 'VPN',
+      status: vpn.status,
+      detail: vpn.detail,
+      ...VPN_METRICS[vpn.status],
+    };
+    const services = [
+      jellyfin,
+      gluetun,
+      qbit,
       sonarr,
-      sonarrSeriesCount,
       radarr,
-      radarrMovieCount,
       prowlarr,
-      prowlarrIndexers,
       bazarr,
-      bazarrProviders,
-      vpn,
-      seasonsMatch,
-    ] = await Promise.all([
+      seerr?.card ?? null,
+      syncplay,
+    ].filter((service) => service !== null);
+
+    return {
+      services,
+      vpnNode: vpn?.label ?? null,
+      canSwitchVpn: vpn?.canSwitch ?? false,
+      freeSpaceGB: disk.freeSpaceGB,
+      totalSpaceGB: disk.totalSpaceGB,
+      allHealthy: services.every((s) => s.status === 'healthy'),
+      seasonsMatch: !sonarr || (seerr?.seasonsMatch ?? true),
+    };
+  }
+
+  private async checkJellyfin(apiKey: string): Promise<LiveServiceHealth> {
+    const url = this.jellyfin.getBaseUrl();
+    const [{ value: ok, latencyMs }, metric] = await Promise.all([
       timedCall(() => this.jellyfin.ping()),
-      this.fetchJellyfinMetric(jfBaseUrl, keys.jellyfin),
-      timedCall(() => this.seerr.ping()),
+      this.fetchJellyfinMetric(url, apiKey),
+    ]);
+    return {
+      id: 'jellyfin',
+      name: 'Jellyfin',
+      role: 'Media Engine',
+      status: ok ? 'healthy' : 'warning',
+      detail: ok
+        ? `${hostOf(url)} · Direct Play + HLS (${latencyMs}ms)`
+        : `Unreachable on ${hostOf(url)}`,
+      ...(ok
+        ? metric || { metricLabel: 'Response', metric: `${latencyMs}ms` }
+        : { metricLabel: 'Status', metric: 'Offline' }),
+      url,
+    };
+  }
+
+  private async checkQbit(): Promise<LiveServiceHealth> {
+    const url = this.opts.qbitUrl;
+    const [ping, transfer, active] = await Promise.all([
       this.qbit.ping(),
       this.qbit.getTransferInfo(),
-      this.opts.qbitUrl
-        ? fetchJsonTimed<unknown[]>(`${this.opts.qbitUrl}/api/v2/torrents/info?filter=active`).then(
-            (list) => (Array.isArray(list) ? list.length : null)
-          )
-        : Promise.resolve(null),
-      probeHttp(`${this.opts.sonarrUrl}/api/v3/system/status`, { 'X-Api-Key': keys.sonarr }),
-      this.opts.sonarrUrl
-        ? this.getCachedMetric('sonarr-series', async () => {
-            const list = await fetchJsonTimed<unknown[]>(`${this.opts.sonarrUrl}/api/v3/series`, {
-              'X-Api-Key': keys.sonarr,
-            });
-            return Array.isArray(list) ? list.length : null;
-          })
-        : Promise.resolve(null),
-      probeHttp(`${this.opts.radarrUrl}/api/v3/system/status`, { 'X-Api-Key': keys.radarr }),
-      this.opts.radarrUrl
-        ? this.getCachedMetric('radarr-movies', async () => {
-            const list = await fetchJsonTimed<unknown[]>(`${this.opts.radarrUrl}/api/v3/movie`, {
-              'X-Api-Key': keys.radarr,
-            });
-            return Array.isArray(list) ? list.length : null;
-          })
-        : Promise.resolve(null),
-      probeHttp(`${this.opts.prowlarrUrl}/api/v1/system/status`, {
-        'X-Api-Key': keys.prowlarr,
+      fetchJsonTimed<unknown[]>(`${url}/api/v2/torrents/info?filter=active`),
+    ]);
+    const details = [ping.version || 'WebUI'];
+    if (Array.isArray(active)) details.push(`${active.length} active`);
+    return {
+      id: 'qbit',
+      name: 'qBittorrent',
+      role: 'Torrent Client',
+      status: ping.ok ? 'healthy' : 'warning',
+      detail: ping.ok ? details.join(' · ') : `Unreachable on ${hostOf(url)}`,
+      metricLabel: ping.ok ? 'Transfer' : 'Status',
+      metric: ping.ok ? formatBytesPerSec(transfer?.dl_info_speed ?? 0) : 'Offline',
+      url,
+    };
+  }
+
+  private async checkSonarr(apiKey: string): Promise<LiveServiceHealth> {
+    const { probe, count } = await this.checkArr(this.opts.sonarrUrl, 'series', apiKey);
+    return {
+      id: 'sonarr',
+      name: 'Sonarr',
+      role: 'Series Automation',
+      status: probe.ok ? 'healthy' : 'warning',
+      detail: probeDetail(this.opts.sonarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
+      ...(count !== null
+        ? probeFooter(probe, 'Series', String(count))
+        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      url: this.opts.sonarrUrl,
+    };
+  }
+
+  private async checkRadarr(apiKey: string): Promise<LiveServiceHealth> {
+    const { probe, count } = await this.checkArr(this.opts.radarrUrl, 'movie', apiKey);
+    return {
+      id: 'radarr',
+      name: 'Radarr',
+      role: 'Movie Automation',
+      status: probe.ok ? 'healthy' : 'warning',
+      detail: probeDetail(this.opts.radarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
+      ...(count !== null
+        ? probeFooter(probe, 'Movies', String(count))
+        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      url: this.opts.radarrUrl,
+    };
+  }
+
+  private async checkArr(
+    url: string,
+    list: 'series' | 'movie',
+    apiKey: string
+  ): Promise<{ probe: HttpProbeResult; count: number | null }> {
+    const headers = { 'X-Api-Key': apiKey };
+    const [probe, count] = await Promise.all([
+      probeHttp(`${url}/api/v3/system/status`, headers),
+      this.getCachedMetric(`arr-${list}`, async () => {
+        const titles = await fetchJsonTimed<unknown[]>(`${url}/api/v3/${list}`, headers);
+        return Array.isArray(titles) ? titles.length : null;
       }),
-      this.opts.prowlarrUrl
-        ? this.getCachedMetric('prowlarr-indexers', async () => {
-            const list = await fetchJsonTimed<ProwlarrIndexerResponse[]>(
-              `${this.opts.prowlarrUrl}/api/v1/indexer`,
-              { 'X-Api-Key': keys.prowlarr }
-            );
-            if (!Array.isArray(list)) return null;
-            return list
-              .filter((i): i is { name: string; enable: true } => Boolean(i?.enable && i.name?.trim()))
-              .map((i) => i.name.trim());
-          })
-        : Promise.resolve(null),
-      probeHttp(`${this.opts.bazarrUrl}/api/system/status`, { 'X-API-KEY': keys.bazarr }),
-      this.opts.bazarrUrl
-        ? this.getCachedMetric('bazarr-providers', () =>
-            this.fetchBazarrProviderSummary(this.opts.bazarrUrl, keys.bazarr)
-          )
-        : Promise.resolve(null),
-      this.vpn.getStatus(),
+    ]);
+    return { probe, count };
+  }
+
+  private async checkProwlarr(apiKey: string): Promise<LiveServiceHealth> {
+    const url = this.opts.prowlarrUrl;
+    const headers = { 'X-Api-Key': apiKey };
+    const [probe, indexers] = await Promise.all([
+      probeHttp(`${url}/api/v1/system/status`, headers),
+      this.getCachedMetric('prowlarr-indexers', async () => {
+        const list = await fetchJsonTimed<ProwlarrIndexerResponse[]>(
+          `${url}/api/v1/indexer`,
+          headers
+        );
+        if (!Array.isArray(list)) return null;
+        return list
+          .filter((i): i is { name: string; enable: true } => Boolean(i?.enable && i.name?.trim()))
+          .map((i) => i.name.trim());
+      }),
+    ]);
+    const okDetail =
+      indexers === null
+        ? 'API v1 healthy'
+        : indexers.length === 0
+          ? 'No indexers enabled'
+          : formatIndexerNames(indexers);
+    return {
+      id: 'prowlarr',
+      name: 'Prowlarr',
+      role: 'Indexer Manager',
+      status: probe.ok ? 'healthy' : 'warning',
+      detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
+      ...(indexers !== null
+        ? probeFooter(probe, 'Indexers', `${indexers.length} active`)
+        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      url,
+    };
+  }
+
+  private async checkBazarr(apiKey: string): Promise<LiveServiceHealth> {
+    const url = this.opts.bazarrUrl;
+    const [probe, providers] = await Promise.all([
+      probeHttp(`${url}/api/system/status`, { 'X-API-KEY': apiKey }),
+      this.getCachedMetric('bazarr-providers', () => this.fetchBazarrProviderSummary(url, apiKey)),
+    ]);
+    const okDetail =
+      providers === null
+        ? 'API healthy'
+        : providers.total === 0
+          ? 'No subtitle providers enabled'
+          : providers.healthy === providers.total
+            ? `All ${providers.total} providers healthy`
+            : `${providers.total - providers.healthy} throttled or error`;
+    return {
+      id: 'bazarr',
+      name: 'Bazarr',
+      role: 'Subtitles',
+      status: probe.ok ? 'healthy' : 'warning',
+      detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
+      ...(providers !== null
+        ? probeFooter(probe, 'Providers', `${providers.healthy} / ${providers.total} active`)
+        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      url,
+    };
+  }
+
+  private async checkSeerr(): Promise<{ card: LiveServiceHealth; seasonsMatch: boolean }> {
+    const url = this.opts.seerrUrl;
+    let keyRejected = false;
+    const [{ value: ping, latencyMs }, seasonsMatch] = await Promise.all([
+      timedCall(() => this.seerr.ping()),
+      // Only an answer from Seerr can say that the seasons differ
       this.seerr.hasSonarrSeasons().catch(async (err: unknown) => {
         const status =
           err instanceof SeerrError ? err.status : (err as { status?: unknown } | null)?.status;
         if (status === 401 || status === 403) {
-          const initialized = await this.seerr.isInitialized?.();
-          if (initialized === false) return true;
-          seerrAuthError = true;
+          keyRejected = (await this.seerr.isInitialized?.()) !== false;
         }
-        return false;
+        return true;
       }),
     ]);
-
-    const jfOk = jfPing.value;
-    const seerrPing = seerrPingTimed.value;
-    const seerrProbe: HttpProbeResult = {
-      ok: seerrPing.ok && !seerrAuthError,
-      authError: seerrPing.ok && seerrAuthError,
-      latencyMs: seerrPingTimed.latencyMs,
+    const probe: HttpProbeResult = {
+      ok: ping.ok && !keyRejected,
+      authError: ping.ok && keyRejected,
+      latencyMs,
     };
-    const dlSpeedLabel = qbitTransfer ? formatBytesPerSec(qbitTransfer.dl_info_speed) : '0 KB/s';
-
-    const qbitDetailParts = [qbitPing.version || 'WebUI'];
-    if (qbitActiveCount !== null) qbitDetailParts.push(`${qbitActiveCount} active`);
-    if (vpn.status === 'healthy') qbitDetailParts.push('Tunnelled through Gluetun');
-
-    const sonarrFooter =
-      sonarrSeriesCount !== null
-        ? probeFooter(sonarr, 'Series', String(sonarrSeriesCount))
-        : probeFooter(sonarr, 'Response', `${sonarr.latencyMs}ms`);
-
-    const radarrFooter =
-      radarrMovieCount !== null
-        ? probeFooter(radarr, 'Movies', String(radarrMovieCount))
-        : probeFooter(radarr, 'Response', `${radarr.latencyMs}ms`);
-
-    const prowlarrFooter =
-      prowlarrIndexers !== null
-        ? probeFooter(prowlarr, 'Indexers', `${prowlarrIndexers.length} active`)
-        : probeFooter(prowlarr, 'Response', `${prowlarr.latencyMs}ms`);
-    const prowlarrOkDetail =
-      prowlarrIndexers === null
-        ? `API v1 healthy (${prowlarr.latencyMs}ms)`
-        : prowlarrIndexers.length === 0
-          ? `No indexers enabled (${prowlarr.latencyMs}ms)`
-          : `${formatIndexerNames(prowlarrIndexers)} (${prowlarr.latencyMs}ms)`;
-
-    const bazarrFooter =
-      bazarrProviders !== null
-        ? probeFooter(bazarr, 'Providers', `${bazarrProviders.healthy} / ${bazarrProviders.total} active`)
-        : probeFooter(bazarr, 'Response', `${bazarr.latencyMs}ms`);
-    const bazarrOkDetail =
-      bazarrProviders === null
-        ? `API healthy (${bazarr.latencyMs}ms)`
-        : bazarrProviders.total === 0
-          ? `No subtitle providers enabled (${bazarr.latencyMs}ms)`
-          : bazarrProviders.healthy === bazarrProviders.total
-            ? `All ${bazarrProviders.total} providers healthy (${bazarr.latencyMs}ms)`
-            : `${bazarrProviders.total - bazarrProviders.healthy} throttled or error (${bazarr.latencyMs}ms)`;
-
-    const jfFooter = jfOk
-      ? jfMetric || { metricLabel: 'Response', metric: `${jfPing.latencyMs}ms` }
-      : { metricLabel: 'Status', metric: 'Offline' };
-
-    const vpnFooter = VPN_METRICS[vpn.status];
-
-    const services: LiveServiceHealth[] = [
-      {
-        id: 'jellyfin',
-        name: 'Jellyfin',
-        role: 'Media Engine',
-        status: jfOk ? 'healthy' : 'warning',
-        detail: jfOk
-          ? `${hostOf(jfBaseUrl)} · Direct Play + HLS (${jfPing.latencyMs}ms)`
-          : `Unreachable on ${hostOf(jfBaseUrl)}`,
-        ...jfFooter,
-        url: jfBaseUrl,
-      },
-      {
-        id: 'gluetun',
-        name: 'Gluetun VPN',
-        role: 'ProtonVPN WireGuard',
-        status: vpn.status,
-        detail: vpn.detail,
-        ...vpnFooter,
-      },
-      {
-        id: 'qbit',
-        name: 'qBittorrent',
-        role: 'Torrent Client',
-        status: qbitPing.ok ? 'healthy' : 'warning',
-        detail: qbitPing.ok
-          ? qbitDetailParts.join(' · ')
-          : `Unreachable on ${hostOf(this.opts.qbitUrl)}`,
-        metricLabel: qbitPing.ok ? 'Transfer' : 'Status',
-        metric: qbitPing.ok ? dlSpeedLabel : 'Offline',
-        url: this.opts.qbitUrl,
-      },
-      {
-        id: 'sonarr',
-        name: 'Sonarr',
-        role: 'Anime & TV Automation',
-        status: sonarr.ok ? 'healthy' : 'warning',
-        detail: probeDetail(this.opts.sonarrUrl, sonarr, `API v3 healthy (${sonarr.latencyMs}ms)`),
-        ...sonarrFooter,
-        url: this.opts.sonarrUrl,
-      },
-      {
-        id: 'radarr',
-        name: 'Radarr',
-        role: 'Movies & Anime Movies',
-        status: radarr.ok ? 'healthy' : 'warning',
-        detail: probeDetail(this.opts.radarrUrl, radarr, `API v3 healthy (${radarr.latencyMs}ms)`),
-        ...radarrFooter,
-        url: this.opts.radarrUrl,
-      },
-      {
-        id: 'prowlarr',
-        name: 'Prowlarr',
-        role: 'Indexer Manager',
-        status: prowlarr.ok ? 'healthy' : 'warning',
-        detail: probeDetail(this.opts.prowlarrUrl, prowlarr, prowlarrOkDetail),
-        ...prowlarrFooter,
-        url: this.opts.prowlarrUrl,
-      },
-      {
-        id: 'bazarr',
-        name: 'Bazarr',
-        role: 'Auto EN Subtitles',
-        status: bazarr.ok ? 'healthy' : 'warning',
-        detail: probeDetail(this.opts.bazarrUrl, bazarr, bazarrOkDetail),
-        ...bazarrFooter,
-        url: this.opts.bazarrUrl,
-      },
-      {
+    return {
+      seasonsMatch,
+      card: {
         id: 'seerr',
         name: 'Seerr',
-        role: 'TMDB Discover & Requests',
-        status: seerrProbe.ok ? 'healthy' : 'warning',
-        detail: probeDetail(
-          this.opts.seerrUrl,
-          seerrProbe,
-          `v${seerrPing.version || 'latest'} · Live TMDB metadata`
-        ),
-        ...probeFooter(seerrProbe, 'Response', `${seerrPingTimed.latencyMs}ms`),
-        url: this.opts.seerrUrl,
+        role: 'Discover & Requests',
+        status: probe.ok ? 'healthy' : 'warning',
+        detail: probeDetail(url, probe, `v${ping.version || 'latest'} · Live TMDB metadata`),
+        ...probeFooter(probe, 'Response', `${latencyMs}ms`),
+        url,
       },
-    ];
+    };
+  }
 
+  private async checkSyncplay(): Promise<LiveServiceHealth> {
+    const address = this.opts.syncplayServer;
+    const answer = await this.getCachedMetric('syncplay', async () => {
+      const probe = await probeSyncplay(address);
+      return probe.ok ? probe : null;
+    });
     return {
-      services,
-      vpnNode: vpn.label,
-      canSwitchVpn: vpn.canSwitch,
-      freeSpaceGB: disk.freeSpaceGB,
-      totalSpaceGB: disk.totalSpaceGB,
-      allHealthy: services.every((s) => s.status === 'healthy'),
-      seasonsMatch,
+      id: 'syncplay',
+      name: 'Syncplay',
+      role: 'Watch Together',
+      status: answer ? 'healthy' : 'warning',
+      detail: answer ? address : `Unreachable on ${address}`,
+      metricLabel: answer ? 'Response' : 'Status',
+      metric: answer ? `${answer.latencyMs}ms` : 'Offline',
     };
   }
 }

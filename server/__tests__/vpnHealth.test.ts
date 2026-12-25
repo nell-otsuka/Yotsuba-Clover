@@ -16,7 +16,12 @@ const CONNECTED = JSON.stringify({ public_ip: '203.0.113.7', city: 'Oslo', count
 
 /** Answers VPN lookups in order, repeating the last reply. Restarts always succeed. */
 function vpnReplies(...replies: Reply[]) {
-  vi.mocked(execFile).mockImplementation(((_cmd: string, args: string[], _o: unknown, cb: Callback) => {
+  vi.mocked(execFile).mockImplementation(((
+    _cmd: string,
+    args: string[],
+    _o: unknown,
+    cb: Callback
+  ) => {
     if (args[0] === 'restart' || args[0] === 'version') return cb(null, { stdout: '' });
     const reply = replies.length > 1 ? replies.shift()! : replies[0];
     if (reply instanceof Error) cb(reply);
@@ -25,27 +30,39 @@ function vpnReplies(...replies: Reply[]) {
 }
 
 describe('VPN health', () => {
-  const vpn = new VpnService({ dockerComposeProject: 'test', gluetunUrl: '', gluetunApiKey: '' });
-  const service = new SystemService(
-    {
-      storagePath: '.',
-      seerrUrl: '',
-      qbitUrl: '',
-      sonarrUrl: '',
-      radarrUrl: '',
-      prowlarrUrl: '',
-      bazarrUrl: '',
-    },
-    { ping: async () => true, getBaseUrl: () => '' } as unknown as JellyfinClient,
-    { ping: async () => ({ ok: true }), hasSonarrSeasons: async () => true } as unknown as SeerrClient,
-    { ping: async () => ({ ok: true }), getTransferInfo: async () => null } as unknown as QbitClient,
-    { getKeys: () => ({}), ensureKeys: async () => ({}) } as unknown as ServiceKeyLoader,
-    vpn
-  );
+  let vpn: VpnService;
+  let service: SystemService;
   const vpnCard = async () => (await service.getStatus()).services.find((s) => s.id === 'gluetun');
 
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    vpn = new VpnService({ dockerComposeProject: 'test', gluetunUrl: '', gluetunApiKey: '' });
+    service = new SystemService(
+      {
+        storagePath: '.',
+        seerrUrl: '',
+        qbitUrl: '',
+        sonarrUrl: '',
+        radarrUrl: '',
+        prowlarrUrl: '',
+        bazarrUrl: '',
+        syncplayServer: '',
+      },
+      { ping: async () => true, getBaseUrl: () => '' } as unknown as JellyfinClient,
+      {
+        ping: async () => ({ ok: true }),
+        hasSonarrSeasons: async () => true,
+      } as unknown as SeerrClient,
+      {
+        ping: async () => ({ ok: true }),
+        getTransferInfo: async () => null,
+      } as unknown as QbitClient,
+      { getKeys: () => ({}), ensureKeys: async () => ({}) } as unknown as ServiceKeyLoader,
+      vpn
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}'))
+    );
   });
 
   afterEach(() => {
@@ -55,7 +72,7 @@ describe('VPN health', () => {
 
   it('is healthy when the VPN reports a public address', async () => {
     vpnReplies(CONNECTED);
-    expect(await vpnCard()).toMatchObject({ status: 'healthy', metric: 'WireGuard' });
+    expect(await vpnCard()).toMatchObject({ status: 'healthy', metric: 'Connected' });
     expect((await service.getStatus()).allHealthy).toBe(true);
   });
 
@@ -69,19 +86,32 @@ describe('VPN health', () => {
   });
 
   it.each([
-    ['Docker is not installed', Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' })],
-    ['Docker refuses access', new Error('permission denied while trying to connect to the docker API')],
+    [
+      'Docker is not installed',
+      Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }),
+    ],
+    [
+      'Docker refuses access',
+      new Error('permission denied while trying to connect to the docker API'),
+    ],
     ['a proxy blocks the check', new Error('<h1>403 Forbidden</h1>')],
-  ])('does not report a problem when %s', async (_name, reply) => {
+  ])('knows of no VPN when %s', async (_name, reply) => {
     vpnReplies(reply);
     const status = await service.getStatus();
-    expect(status.services.find((s) => s.id === 'gluetun')).toMatchObject({ status: 'unknown' });
-    expect(status).toMatchObject({ allHealthy: false, canSwitchVpn: false });
+    expect(status.services.find((s) => s.id === 'gluetun')).toBeUndefined();
+    expect(status).toMatchObject({ allHealthy: true, canSwitchVpn: false, vpnNode: null });
   });
 
-  it('offers no switch when the VPN container does not exist', async () => {
+  it('keeps a VPN it has seen in the list while Docker does not answer', async () => {
+    vpnReplies(CONNECTED);
+    await service.getStatus();
+    vpnReplies(Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }));
+    expect(await vpnCard()).toMatchObject({ status: 'unknown' });
+  });
+
+  it('knows of no VPN when the container does not exist', async () => {
     vpnReplies(new Error('No such container: test-gluetun-1'));
-    expect(await vpn.getStatus()).toMatchObject({ status: 'warning', canSwitch: false });
+    expect(await vpn.getStatus()).toBeNull();
   });
 
   describe('with the address of the VPN service', () => {
@@ -93,8 +123,15 @@ describe('VPN health', () => {
       });
 
     it('is checked without Docker', async () => {
-      vi.mocked(execFile).mockImplementation(((_c: string, _a: string[], _o: unknown, cb: Callback) =>
-        cb(Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }))) as unknown as typeof execFile);
+      vi.mocked(execFile).mockImplementation(((
+        _c: string,
+        _a: string[],
+        _o: unknown,
+        cb: Callback
+      ) =>
+        cb(
+          Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' })
+        )) as unknown as typeof execFile);
       const fetchMock = vi.fn(async () => new Response(CONNECTED));
       vi.stubGlobal('fetch', fetchMock);
       const direct = createDirect();
@@ -110,8 +147,14 @@ describe('VPN health', () => {
 
     it('warns when the service does not answer or refuses the key', async () => {
       vpnReplies('');
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('Unauthorized', { status: 401 })));
-      expect(await createDirect().getStatus()).toMatchObject({ status: 'warning', canSwitch: true });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('Unauthorized', { status: 401 }))
+      );
+      expect(await createDirect().getStatus()).toMatchObject({
+        status: 'warning',
+        canSwitch: true,
+      });
     });
   });
 
@@ -126,16 +169,28 @@ describe('VPN health', () => {
     vi.mocked(execFile).mockClear();
     const [a, b] = await Promise.all([vpn.switchNode(), vpn.switchNode()]);
     expect(a).toEqual(b);
-    const restarts = vi.mocked(execFile).mock.calls.map((c) => c[1]).filter((a) => a?.[0] === 'restart');
-    expect(restarts).toEqual([['restart', 'test-gluetun-1'], ['restart', 'test-qbittorrent-1']]);
+    const restarts = vi
+      .mocked(execFile)
+      .mock.calls.map((c) => c[1])
+      .filter((a) => a?.[0] === 'restart');
+    expect(restarts).toEqual([
+      ['restart', 'test-gluetun-1'],
+      ['restart', 'test-qbittorrent-1'],
+    ]);
   });
 
   it('restarts the VPN before the torrent client', async () => {
     vpnReplies(CONNECTED);
     vi.mocked(execFile).mockClear();
     await vpn.switchNode();
-    const restarts = vi.mocked(execFile).mock.calls.map((c) => c[1]).filter((a) => a?.[0] === 'restart');
-    expect(restarts).toEqual([['restart', 'test-gluetun-1'], ['restart', 'test-qbittorrent-1']]);
+    const restarts = vi
+      .mocked(execFile)
+      .mock.calls.map((c) => c[1])
+      .filter((a) => a?.[0] === 'restart');
+    expect(restarts).toEqual([
+      ['restart', 'test-gluetun-1'],
+      ['restart', 'test-qbittorrent-1'],
+    ]);
   });
 
   it('waits for the tunnel to return after switching', async () => {

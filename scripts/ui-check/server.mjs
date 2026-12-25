@@ -225,6 +225,7 @@ const svc = [
   ['qbittorrent', 'qBittorrent', 'Downloads', 'Speed', '27.6 MB/s'],
   ['seerr', 'Seerr', 'Discovery', 'Requests', '3'],
   ['gluetun', 'Gluetun', 'VPN', 'Exit', 'Zurich'],
+  ['syncplay', 'Syncplay', 'Watch Together', 'Response', '24ms'],
 ].map(([id, name, role, metricLabel, metric]) => ({
   id,
   name,

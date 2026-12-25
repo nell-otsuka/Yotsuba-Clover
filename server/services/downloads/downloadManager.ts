@@ -65,7 +65,8 @@ interface DownloadManagerDeps {
   importer: LibraryImporter;
   remover: DownloadRemover;
   qbit: QbitClient;
-  subtitles: SubtitleFollower;
+  /** Null when Bazarr is not used, so nobody looks for subtitles. */
+  subtitles: SubtitleFollower | null;
   storagePath: string;
   getMinSeeders: () => Promise<number>;
   refreshLibrary: () => Promise<void>;
@@ -776,7 +777,8 @@ export class DownloadManager {
   }
 
   private followSubtitles(record: DownloadRecord): void {
-    if (record.step !== 'ready' || !record.arrId) return;
+    const { subtitles } = this.deps;
+    if (!subtitles || record.step !== 'ready' || !record.arrId) return;
     const prior = this.tasks.get(record.id);
     if (prior) {
       prior.controller.abort();
@@ -787,7 +789,7 @@ export class DownloadManager {
     this.deps.store.save();
     this.perform(record, async (signal) => {
       try {
-        const found = await this.deps.subtitles.follow(
+        const found = await subtitles.follow(
           isMovieFormat(record.target.format) ? 'radarr' : 'sonarr',
           arrId,
           record.parts.flatMap((p) => p.files.flatMap((f) => f.episodeIds)),

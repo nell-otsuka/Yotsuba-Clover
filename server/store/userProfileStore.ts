@@ -232,7 +232,7 @@ export class UserProfileStore {
       autoSkipSegments: prefs.autoSkipSegments,
       autoNext: prefs.autoNext,
       seekThumbnails: prefs.seekThumbnails,
-      syncplayEnabled: prefs.syncplayEnabled,
+      syncplayEnabled: Boolean(this.defaults.syncplayServer) && prefs.syncplayEnabled,
       syncplayServer: prefs.syncplayServer,
       syncplayAutoReady: prefs.syncplayAutoReady,
       chatColor: prefs.chatColor,

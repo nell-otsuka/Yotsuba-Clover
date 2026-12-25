@@ -63,8 +63,19 @@ export class ServiceKeyLoader {
 
   constructor(
     private readonly homeserverRoot: string,
-    private readonly dockerComposeProject = 'homeserver'
+    private readonly dockerComposeProject = 'homeserver',
+    /** Keys of services that are off are never looked for. */
+    private readonly isOn: (service: keyof ServiceApiKeys) => boolean = () => true
   ) {}
+
+  /** Jellyfin's own key can only be found through Seerr. */
+  private isMissing(keys: ServiceApiKeys, service: keyof ServiceApiKeys): boolean {
+    return !keys[service] && this.isOn(service === 'jellyfin' ? 'seerr' : service);
+  }
+
+  private isComplete(keys: ServiceApiKeys): boolean {
+    return (Object.keys(keys) as (keyof ServiceApiKeys)[]).every((s) => !this.isMissing(keys, s));
+  }
 
   private container(service: string): string {
     return `${this.dockerComposeProject}-${service}-1`;
@@ -72,8 +83,7 @@ export class ServiceKeyLoader {
 
   private isStale(now = Date.now()): boolean {
     if (!this.cache) return true;
-    const hasMissing = Object.values(this.cache).some((key) => !key);
-    const ttl = hasMissing ? MISSING_KEY_RETRY_TTL_MS : FULL_CACHE_TTL_MS;
+    const ttl = this.isComplete(this.cache) ? FULL_CACHE_TTL_MS : MISSING_KEY_RETRY_TTL_MS;
     return now - this.loadedAt >= ttl;
   }
 
@@ -141,7 +151,14 @@ export class ServiceKeyLoader {
         )
       );
 
-    return { seerr, jellyfin, sonarr, radarr, prowlarr, bazarr };
+    return {
+      seerr: this.isOn('seerr') ? seerr : '',
+      jellyfin,
+      sonarr: this.isOn('sonarr') ? sonarr : '',
+      radarr: this.isOn('radarr') ? radarr : '',
+      prowlarr: this.isOn('prowlarr') ? prowlarr : '',
+      bazarr: this.isOn('bazarr') ? bazarr : '',
+    };
   }
 
   private async refreshWithDocker(base: ServiceApiKeys): Promise<ServiceApiKeys> {
@@ -149,7 +166,7 @@ export class ServiceKeyLoader {
     const prev = this.cache;
     const next: ServiceApiKeys = { ...base };
 
-    if (!next.seerr || !next.jellyfin) {
+    if (this.isMissing(next, 'seerr') || this.isMissing(next, 'jellyfin')) {
       const seerrRaw = await this.readDocker('seerr', '/app/config/settings.json');
       if (seerrRaw) {
         const parsed = parseSeerrSettings(seerrRaw);
@@ -158,19 +175,19 @@ export class ServiceKeyLoader {
       }
     }
 
-    if (!next.sonarr) {
+    if (this.isMissing(next, 'sonarr')) {
       next.sonarr = extractXmlApiKey(await this.readDocker('sonarr', '/config/config.xml'));
     }
 
-    if (!next.radarr) {
+    if (this.isMissing(next, 'radarr')) {
       next.radarr = extractXmlApiKey(await this.readDocker('radarr', '/config/config.xml'));
     }
 
-    if (!next.prowlarr) {
+    if (this.isMissing(next, 'prowlarr')) {
       next.prowlarr = extractXmlApiKey(await this.readDocker('prowlarr', '/config/config.xml'));
     }
 
-    if (!next.bazarr) {
+    if (this.isMissing(next, 'bazarr')) {
       next.bazarr = extractYamlApiKey(
         await this.readDocker('bazarr', '/config/config/config.yaml')
       );
@@ -192,7 +209,7 @@ export class ServiceKeyLoader {
     if (!forceRefresh && this.cache && !this.isStale()) return Promise.resolve(this.cache);
 
     const syncKeys = this.loadSync();
-    if (Object.values(syncKeys).every(Boolean)) {
+    if (this.isComplete(syncKeys)) {
       this.cache = syncKeys;
       this.loadedAt = Date.now();
       return Promise.resolve(syncKeys);
@@ -209,7 +226,7 @@ export class ServiceKeyLoader {
 
     if (!this.cache || forceRefresh) {
       const syncKeys = this.loadSync();
-      if (Object.values(syncKeys).every(Boolean)) {
+      if (this.isComplete(syncKeys)) {
         this.cache = syncKeys;
         this.loadedAt = Date.now();
         return syncKeys;

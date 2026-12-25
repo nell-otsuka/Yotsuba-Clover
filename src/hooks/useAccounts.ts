@@ -4,6 +4,7 @@ import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
+import { ALL_SERVICES, OptionalService } from '../utils/features';
 import { NotifyFn } from './useToasts';
 
 export function mergeConfirmedProfileFields(
@@ -52,6 +53,7 @@ export function canApplyAvatarUpdate(
 export function useAccounts(notify: NotifyFn) {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [watchThresholds, setWatchThresholds] = useState<WatchThresholds>(DEFAULT_WATCH_THRESHOLDS);
+  const [services, setServices] = useState<OptionalService[]>(ALL_SERVICES);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
   const sessionSeqRef = useRef(0);
@@ -100,12 +102,13 @@ export function useAccounts(notify: NotifyFn) {
     const initialSessionSeq = sessionSeqRef.current;
     (async () => {
       try {
-        const { user, watchThresholds: thresholds } = await authApi.getMe();
+        const { user, watchThresholds: thresholds, services: used } = await authApi.getMe();
         if (!active || sessionSeqRef.current !== initialSessionSeq) return;
         lastConfirmedUserRef.current = user;
         currentUserRef.current = user;
         setCurrentUser(user);
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
+        setServices(used ?? ALL_SERVICES);
         if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
         }
@@ -121,7 +124,11 @@ export function useAccounts(notify: NotifyFn) {
   }, [refreshAdminUsers]);
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
-    const { user, watchThresholds: thresholds } = await authApi.login(username, password);
+    const {
+      user,
+      watchThresholds: thresholds,
+      services: used,
+    } = await authApi.login(username, password);
     sessionSeqRef.current += 1;
     profileSeqRef.current += 1;
     avatarSeqRef.current += 1;
@@ -130,6 +137,7 @@ export function useAccounts(notify: NotifyFn) {
     currentUserRef.current = user;
     setCurrentUser(user);
     setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
+    setServices(used ?? ALL_SERVICES);
     if (canViewAdminPages(user.role)) {
       await refreshAdminUsers();
     } else {
@@ -390,6 +398,7 @@ export function useAccounts(notify: NotifyFn) {
     accounts,
     currentUser,
     watchThresholds,
+    services,
     isAdmin,
     canViewAdmin,
     authLoading,

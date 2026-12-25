@@ -3,7 +3,7 @@ import { apiFetch } from './client';
 
 export interface LiveSystemStatus {
   services: ServiceHealth[];
-  vpnNode: string;
+  vpnNode: string | null;
   canSwitchVpn: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
@@ -55,10 +55,8 @@ export const systemApi = {
   getStatus: () => apiFetch<LiveSystemStatus>('/api/system/status'),
   switchVpn: () =>
     apiFetch<{ ok: boolean; vpnNode: string }>('/api/system/vpn/switch', { method: 'POST' }),
-  scanJellyfin: () =>
-    apiFetch<{ ok: boolean }>('/api/system/jellyfin/scan', { method: 'POST' }),
-  syncProwlarr: () =>
-    apiFetch<{ ok: boolean }>('/api/system/prowlarr/sync', { method: 'POST' }),
+  scanJellyfin: () => apiFetch<{ ok: boolean }>('/api/system/jellyfin/scan', { method: 'POST' }),
+  syncProwlarr: () => apiFetch<{ ok: boolean }>('/api/system/prowlarr/sync', { method: 'POST' }),
   useSonarrSeasons: () =>
     apiFetch<{ ok: boolean }>('/api/system/seerr/seasons', { method: 'POST' }),
 };

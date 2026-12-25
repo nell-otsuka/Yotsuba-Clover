@@ -1,11 +1,18 @@
 import { UserAccount, UserRole, WatchThresholds } from '../types';
+import { OptionalService } from '../utils/features';
 import { apiFetch } from './client';
 
+interface SessionInfo {
+  watchThresholds?: WatchThresholds;
+  /** Optional services this host uses. */
+  services?: OptionalService[];
+}
+
 export const authApi = {
-  getMe: () => apiFetch<{ user: UserAccount | null; watchThresholds?: WatchThresholds }>('/api/auth/me'),
+  getMe: () => apiFetch<{ user: UserAccount | null } & SessionInfo>('/api/auth/me'),
 
   login: (username: string, password: string) =>
-    apiFetch<{ user: UserAccount; watchThresholds?: WatchThresholds }>('/api/auth/login', {
+    apiFetch<{ user: UserAccount } & SessionInfo>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),

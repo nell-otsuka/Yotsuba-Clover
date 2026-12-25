@@ -86,6 +86,11 @@ export class ArrTitles {
     private readonly seerr: SeerrClient
   ) {}
 
+  /** Which of the two this host uses. */
+  get sources(): ArrSource[] {
+    return (['sonarr', 'radarr'] as const).filter((source) => this.urls[source]);
+  }
+
   request<T = unknown>(
     source: ArrSource,
     path: string,

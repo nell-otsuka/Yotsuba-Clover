@@ -21,6 +21,7 @@ import {
 } from '../../api/subtitlesApi';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { formatSeason, isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
@@ -220,6 +221,7 @@ function SubtitlesManager({
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
 }) {
+  const { subtitleSearch } = useFeatures();
   const isMovie = isMovieFormat(item.format);
   const seasons = useMemo(
     () => groupEpisodesBySeason(item.episodes).filter((g) => g.downloadedCount > 0),
@@ -401,8 +403,8 @@ function SubtitlesManager({
   useEffect(() => {
     setLanguageFilter('all');
     void loadState();
-    void runSearch();
-  }, [loadState, runSearch]);
+    if (subtitleSearch) void runSearch();
+  }, [loadState, runSearch, subtitleSearch]);
 
   useEffect(() => {
     if (scope !== 'episode') {
@@ -642,7 +644,7 @@ function SubtitlesManager({
         )}
       </header>
 
-      {scope === 'episode' && (
+      {scope === 'episode' && subtitleSearch && (
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
             {providers.length > 0 ? (
@@ -730,7 +732,7 @@ function SubtitlesManager({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2.5">
-                        {track.isExternal && track.path && (
+                        {subtitleSearch && track.isExternal && track.path && (
                           <button
                             type="button"
                             disabled={deletingKey === track.trackKey}
@@ -759,113 +761,117 @@ function SubtitlesManager({
               )}
             </section>
 
-            <section className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Available Subtitles {!searching && `(${filteredResults.length})`}
-                </h3>
-                {languages.length > 1 && (
-                  <SelectMenu
-                    ariaLabel="Filter subtitle language"
-                    value={languageFilter}
-                    options={[
-                      { value: 'all', label: 'All languages' },
-                      ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
-                    ]}
-                    onChange={setLanguageFilter}
-                  />
-                )}
-              </div>
-
-              {searchError && (
-                <p
-                  role="alert"
-                  className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-                >
-                  {searchError}
-                </p>
-              )}
-
-              {searching ? (
-                <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Searching subtitle providers...
+            {subtitleSearch && (
+              <section className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    Available Subtitles {!searching && `(${filteredResults.length})`}
+                  </h3>
+                  {languages.length > 1 && (
+                    <SelectMenu
+                      ariaLabel="Filter subtitle language"
+                      value={languageFilter}
+                      options={[
+                        { value: 'all', label: 'All languages' },
+                        ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
+                      ]}
+                      onChange={setLanguageFilter}
+                    />
+                  )}
                 </div>
-              ) : filteredResults.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] py-10 text-center text-zinc-400">
-                  <Subtitles className="h-6 w-6 text-zinc-600" />
-                  <p className="text-xs font-medium text-zinc-300">No subtitles found</p>
-                  <p className="text-[11px] text-zinc-500">
-                    Check the provider statuses above for rate limits or errors.
+
+                {searchError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                  >
+                    {searchError}
                   </p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {filteredResults.map((cand) => {
-                    const isBusy = downloadingId === cand.id;
-                    return (
-                      <div
-                        key={cand.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
-                              {cand.score}%
-                            </span>
-                            <span className="font-medium uppercase text-zinc-200">
-                              {cand.language}
-                            </span>
-                            <span className="text-zinc-400">{cand.provider}</span>
-                            {cand.hi && (
-                              <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                HI
-                              </span>
-                            )}
-                            {cand.forced && (
-                              <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                Forced
-                              </span>
-                            )}
-                            {cand.uploader && (
-                              <span className="truncate text-[11px] text-zinc-500">
-                                {cand.uploader}
-                              </span>
-                            )}
-                          </div>
-                          <p
-                            title={cand.releaseInfo}
-                            className="mt-1 truncate font-mono text-[11px] text-zinc-400"
-                          >
-                            {cand.releaseInfo}
-                          </p>
-                        </div>
+                )}
 
-                        <button
-                          type="button"
-                          disabled={Boolean(downloadingId) || cand.wrong}
-                          onClick={() => void handleDownload(cand)}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/10 disabled:opacity-50"
+                {searching ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Searching subtitle providers...
+                  </div>
+                ) : filteredResults.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] py-10 text-center text-zinc-400">
+                    <Subtitles className="h-6 w-6 text-zinc-600" />
+                    <p className="text-xs font-medium text-zinc-300">No subtitles found</p>
+                    <p className="text-[11px] text-zinc-500">
+                      Check the provider statuses above for rate limits or errors.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {filteredResults.map((cand) => {
+                      const isBusy = downloadingId === cand.id;
+                      return (
+                        <div
+                          key={cand.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5"
                         >
-                          {isBusy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            !cand.wrong && <Download className="h-3.5 w-3.5" />
-                          )}
-                          {isBusy ? 'Checking...' : cand.wrong ? 'Does Not Fit' : 'Download'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
+                                {cand.score}%
+                              </span>
+                              <span className="font-medium uppercase text-zinc-200">
+                                {cand.language}
+                              </span>
+                              <span className="text-zinc-400">{cand.provider}</span>
+                              {cand.hi && (
+                                <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                  HI
+                                </span>
+                              )}
+                              {cand.forced && (
+                                <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                  Forced
+                                </span>
+                              )}
+                              {cand.uploader && (
+                                <span className="truncate text-[11px] text-zinc-500">
+                                  {cand.uploader}
+                                </span>
+                              )}
+                            </div>
+                            <p
+                              title={cand.releaseInfo}
+                              className="mt-1 truncate font-mono text-[11px] text-zinc-400"
+                            >
+                              {cand.releaseInfo}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingId) || cand.wrong}
+                            onClick={() => void handleDownload(cand)}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/10 disabled:opacity-50"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              !cand.wrong && <Download className="h-3.5 w-3.5" />
+                            )}
+                            {isBusy ? 'Checking...' : cand.wrong ? 'Does Not Fit' : 'Download'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
           </>
         ) : (
           <section className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                {scope === 'season' ? `${formatSeason(season ?? 1)} Subtitles` : 'All Seasons Subtitles'}
+                {scope === 'season'
+                  ? `${formatSeason(season ?? 1)} Subtitles`
+                  : 'All Seasons Subtitles'}
               </h3>
               {seriesState && !loadingSeriesState && (
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">

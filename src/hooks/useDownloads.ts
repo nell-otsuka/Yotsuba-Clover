@@ -7,10 +7,8 @@ import {
   MediaItem,
   RecentImport,
   SeasonChoice,
-  UserAccount,
 } from '../types';
 import { describeStep, formatSeasons, isRunning } from '../utils/downloads';
-import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -20,7 +18,7 @@ const NOTHING: DownloadOverview = { downloads: [], speedMBs: null, freeGB: null,
 
 interface UseDownloadsOptions {
   notify: NotifyFn;
-  currentUser: UserAccount | null;
+  canView: boolean;
   onFinished: () => void;
   /** Called when a season or movie is downloading already. */
   onAlreadyRunning: (replace: () => void) => void;
@@ -48,11 +46,10 @@ export function hasUnannouncedGone(
 
 export function useDownloads({
   notify,
-  currentUser,
+  canView,
   onFinished,
   onAlreadyRunning,
 }: UseDownloadsOptions) {
-  const canView = canViewAdminPages(currentUser?.role);
   const [overview, setOverview] = useState<DownloadOverview | null>(null);
   const [recent, setRecent] = useState<RecentImport[]>([]);
   const [isServerAnswering, setIsServerAnswering] = useState(true);

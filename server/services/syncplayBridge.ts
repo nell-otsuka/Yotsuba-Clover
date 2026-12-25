@@ -611,7 +611,7 @@ export function attachSyncplayBridge(
     // Nothing else listens for errors on this socket, and an unhandled one stops the server
     socket.on('error', () => socket.destroy());
     const url = req.url || '';
-    if (!url.startsWith('/api/ws/syncplay')) {
+    if (!configuredServer || !url.startsWith('/api/ws/syncplay')) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return;
     }

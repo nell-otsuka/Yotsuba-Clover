@@ -4,6 +4,7 @@ import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
+import { useFeatures } from '../../hooks/useFeatures';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import {
   defaultCollectionSortDir,
@@ -63,6 +64,7 @@ export function CategoryHome({
   onGoToDiscover,
   onGoToSchedule,
 }: CategoryHomeProps) {
+  const { discover } = useFeatures();
   const [heroState, setHeroState] = useState<{ category: CategoryTab; index: number }>({
     category,
     index: 0,
@@ -187,7 +189,7 @@ export function CategoryHome({
           ) : (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
               <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
-              {canViewAdmin && (
+              {canViewAdmin && discover && (
                 <div className="mt-4">
                   <button
                     onClick={onGoToDiscover}

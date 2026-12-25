@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { useFeatures } from '../../hooks/useFeatures';
 import { CategoryTab, MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import {
@@ -78,6 +79,7 @@ export function StorageSection({
   onDeleteTitle,
   onOpenItem,
 }: StorageSectionProps) {
+  const features = useFeatures();
   const [categoryFilter, setCategoryFilter] = useState<StorageCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<StorageSortMode>('largest');
@@ -328,22 +330,26 @@ export function StorageSection({
 
                       {isAdmin && (
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenReleases(item)}
-                            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
-                          >
-                            <Download className="h-3 w-3 text-zinc-400" />
-                            Pick Release
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteTitle(item)}
-                            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Delete Files
-                          </button>
+                          {features.canDownload(item.format) && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenReleases(item)}
+                              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
+                            >
+                              <Download className="h-3 w-3 text-zinc-400" />
+                              Pick Release
+                            </button>
+                          )}
+                          {features.canDelete(item.format) && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteTitle(item)}
+                              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete Files
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

@@ -118,7 +118,7 @@ export class DownloadOverviewReader {
   async read(): Promise<DownloadOverview> {
     const unreachable: string[] = [];
     const others = await Promise.all(
-      (['sonarr', 'radarr'] as const).map((source) =>
+      this.titles.sources.map((source) =>
         this.readOthers(source).catch(() => {
           unreachable.push(SERVICE_NAMES[source]);
           return [];
@@ -140,8 +140,9 @@ export class DownloadOverviewReader {
 
   /** The latest additions to the library, one entry for each season or movie. */
   async readRecent(): Promise<RecentImport[]> {
+    if (this.titles.sources.length === 0) return [];
     const lists = await Promise.allSettled(
-      (['sonarr', 'radarr'] as const).map(async (source) => {
+      this.titles.sources.map(async (source) => {
         const include = source === 'sonarr' ? 'includeSeries=true&includeEpisode=true' : 'includeMovie=true';
         const { records = [] } = await this.titles.request<{ records?: HistoryRecord[] }>(
           source,

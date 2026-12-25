@@ -22,6 +22,35 @@ export interface ServerConfig {
   openSubtitlesApiKey: string;
 }
 
+/** Services a host can leave out. One without an address is off, and the app hides what needs it. */
+export type OptionalService =
+  | 'seerr'
+  | 'sonarr'
+  | 'radarr'
+  | 'prowlarr'
+  | 'bazarr'
+  | 'qbit'
+  | 'syncplay'
+  | 'anilist';
+
+export function listServices(config: ServerConfig): OptionalService[] {
+  const settings: Record<OptionalService, string> = {
+    seerr: config.seerrUrl,
+    sonarr: config.sonarrUrl,
+    radarr: config.radarrUrl,
+    prowlarr: config.prowlarrUrl,
+    bazarr: config.bazarrUrl,
+    qbit: config.qbitUrl,
+    syncplay: config.syncplayServer,
+    anilist: config.anilistClientId,
+  };
+  return (Object.keys(settings) as OptionalService[]).filter((service) => settings[service]);
+}
+
+function readUrl(name: string): string {
+  return (process.env[name] || '').trim().replace(/\/+$/, '');
+}
+
 /** Zero-dependency .env loader (does not overwrite existing environment variables). */
 export function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): void {
   try {
@@ -72,16 +101,16 @@ export function loadConfig(): ServerConfig {
     storagePath,
     dockerComposeProject,
     dataDir,
-    jellyfinUrl: (process.env.JELLYFIN_URL || 'http://127.0.0.1:8096').replace(/\/+$/, ''),
-    seerrUrl: (process.env.SEERR_URL || 'http://127.0.0.1:5055').replace(/\/+$/, ''),
-    sonarrUrl: (process.env.SONARR_URL || 'http://127.0.0.1:8989').replace(/\/+$/, ''),
-    radarrUrl: (process.env.RADARR_URL || 'http://127.0.0.1:7878').replace(/\/+$/, ''),
-    prowlarrUrl: (process.env.PROWLARR_URL || 'http://127.0.0.1:9696').replace(/\/+$/, ''),
-    bazarrUrl: (process.env.BAZARR_URL || 'http://127.0.0.1:6767').replace(/\/+$/, ''),
-    qbitUrl: (process.env.QBIT_URL || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
-    gluetunUrl: (process.env.GLUETUN_URL || '').trim().replace(/\/+$/, ''),
+    jellyfinUrl: readUrl('JELLYFIN_URL') || 'http://127.0.0.1:8096',
+    seerrUrl: readUrl('SEERR_URL'),
+    sonarrUrl: readUrl('SONARR_URL'),
+    radarrUrl: readUrl('RADARR_URL'),
+    prowlarrUrl: readUrl('PROWLARR_URL'),
+    bazarrUrl: readUrl('BAZARR_URL'),
+    qbitUrl: readUrl('QBIT_URL'),
+    gluetunUrl: readUrl('GLUETUN_URL'),
     gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
-    syncplayServer: process.env.SYNCPLAY_SERVER || 'syncplay.pl:8999',
+    syncplayServer: (process.env.SYNCPLAY_SERVER || '').trim(),
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
     openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
   };

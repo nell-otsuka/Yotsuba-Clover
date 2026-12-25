@@ -9,6 +9,7 @@ import {
   Subtitles,
 } from 'lucide-react';
 import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatResumeCta, isMovieFormat } from '../../utils/format';
@@ -43,6 +44,8 @@ export function DetailActionBar({
   onFetchSubtitles,
   onToggleInCatalog,
 }: DetailActionBarProps) {
+  const features = useFeatures();
+  const canDownload = isAdmin && features.canDownload(item.format);
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
 
@@ -68,12 +71,14 @@ export function DetailActionBar({
         icon: Subtitles,
         onSelect: () => onFetchSubtitles(item),
       });
-      readyActions.push({
-        label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
-        icon: Trash2,
-        isDangerous: true,
-        onSelect: () => onDeleteTitle(item),
-      });
+      if (features.canDelete(item.format)) {
+        readyActions.push({
+          label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
+          icon: Trash2,
+          isDangerous: true,
+          onSelect: () => onDeleteTitle(item),
+        });
+      }
     }
 
     return (
@@ -97,7 +102,7 @@ export function DetailActionBar({
           </div>
         )}
 
-        {isAdmin && (
+        {canDownload && (
           <button
             onClick={() => onOpenReleases(item)}
             aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
@@ -128,7 +133,7 @@ export function DetailActionBar({
   const download = summarizeDownloads(item.downloads);
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
-  const isUnreleased = isUnreleasedTitle(item);
+  const canPick = canDownload && !isUnreleasedTitle(item);
   const savedActions: MenuAction[] =
     onOpenArtwork && item.inWatchlist && item.tmdbId > 0
       ? [{ label: 'Change Artwork', icon: ImageIcon, onSelect: () => onOpenArtwork(item) }]
@@ -136,7 +141,7 @@ export function DetailActionBar({
 
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
-      {!isUnreleased && (
+      {canPick && (
         <button
           onClick={() => onOpenReleases(item)}
           className="bg-accent text-accent-fg inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center shadow-lg transition-colors"
@@ -149,7 +154,7 @@ export function DetailActionBar({
         onClick={() => onToggleInCatalog(item)}
         aria-label={item.inWatchlist ? 'In Library' : 'Add to Library'}
         className={
-          isUnreleased
+          !canPick
             ? `inline-flex h-11 items-center gap-2 rounded-xl border px-5 transition-colors max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center ${
                 item.inWatchlist
                   ? 'border-white/25 bg-white/15 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:bg-white/20'
@@ -163,9 +168,9 @@ export function DetailActionBar({
         }
       >
         <Bookmark
-          className={`${isUnreleased ? 'h-4 w-4' : 'h-3.5 w-3.5 max-sm:h-4 max-sm:w-4'} ${item.inWatchlist ? 'fill-current' : ''}`}
+          className={`${canPick ? 'h-3.5 w-3.5 max-sm:h-4 max-sm:w-4' : 'h-4 w-4'} ${item.inWatchlist ? 'fill-current' : ''}`}
         />
-        <span className={isUnreleased ? '' : 'max-sm:hidden'}>
+        <span className={canPick ? 'max-sm:hidden' : ''}>
           {item.inWatchlist ? 'In Library' : 'Add to Library'}
         </span>
       </button>

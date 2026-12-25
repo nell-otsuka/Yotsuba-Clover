@@ -24,7 +24,7 @@ describe('summarizeServices', () => {
   it('leaves out services that could not be checked', () => {
     expect(summarizeServices(services('healthy', 'unknown'))).toEqual({
       tone: 'healthy',
-      label: 'All 1 Healthy',
+      label: 'Healthy',
     });
     expect(summarizeServices(services('warning', 'unknown')).label).toBe('0 / 1 Healthy');
     expect(summarizeServices(services('unknown')).tone).toBe('checking');

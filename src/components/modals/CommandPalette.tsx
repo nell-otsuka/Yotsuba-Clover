@@ -11,6 +11,7 @@ import {
 import { Search, X } from 'lucide-react';
 import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
 import { usePresence } from '../../hooks/usePresence';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { withLibraryTitles } from '../../utils/mediaFilters';
@@ -44,6 +45,8 @@ export function CommandPalette({
   onClose,
   onOpenItem,
 }: CommandPaletteProps) {
+  const { discover: hasDiscover } = useFeatures();
+  const canDiscover = canViewAdmin && hasDiscover;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,7 +81,7 @@ export function CommandPalette({
       .slice(0, 10);
   }, [searchableItems, query]);
 
-  const discover = useDiscoverSearch(query, canViewAdmin && open);
+  const discover = useDiscoverSearch(query, canDiscover && open);
   const discoverMatches = withLibraryTitles(discover.items, items)
     .filter((item) => !libraryMatches.some((match) => match.id === item.id))
     .slice(0, 10);
@@ -148,7 +151,7 @@ export function CommandPalette({
           }}
           onKeyDown={handleKeyDown}
           placeholder={
-            canViewAdmin ? 'Search your library and Discover...' : 'Search your library...'
+            canDiscover ? 'Search your library and Discover...' : 'Search your library...'
           }
           className="min-w-0 flex-1 text-ellipsis bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
         />
