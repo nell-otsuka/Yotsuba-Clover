@@ -327,6 +327,9 @@ function openRoom(socket) {
       peers: [username, 'Robin'].map((name) => ({ username: name, ...inRoom })),
     });
     send({ type: 'chat', username: 'Robin', message: 'Ready when you are' });
+    // Silence would mean the connection is dead
+    const beat = setInterval(() => send({ type: 'pong' }), 2000);
+    socket.on('close', () => clearInterval(beat));
   });
 }
 

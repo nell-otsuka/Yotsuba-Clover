@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import { SavedRoom, SyncMessage, UserAccount } from '../../types';
 import { SyncplayChat } from './SyncplayChat';
@@ -22,6 +22,10 @@ interface SyncplayPanelProps {
   onToggleReady: () => void;
   onSendMessage: (text: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
+  /** Only set where the room can shrink to its top row. */
+  collapsed?: boolean;
+  onCollapse?: (collapsed: boolean) => void;
+  hasUnread?: boolean;
 }
 
 export function SyncplayPanel({
@@ -42,7 +46,19 @@ export function SyncplayPanel({
   onToggleReady,
   onSendMessage,
   onChangeChatColor,
+  collapsed,
+  onCollapse,
+  hasUnread = false,
 }: SyncplayPanelProps) {
+  if (!connected && connecting && collapsed) {
+    return (
+      <div className="flex flex-1 items-center gap-2.5 px-3.5 text-xs font-semibold text-white">
+        <Loader2 className="h-4 w-4 animate-spin text-zinc-300" />
+        <span className="truncate">Joining {roomName}...</span>
+      </div>
+    );
+  }
+
   if (!connected && connecting) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -78,16 +94,37 @@ export function SyncplayPanel({
         onToggleReady={onToggleReady}
         onLeave={onLeave}
         onSaveRooms={onSaveRooms}
+        trailing={
+          collapsed !== undefined && (
+            <button
+              type="button"
+              onClick={() => onCollapse?.(!collapsed)}
+              title={collapsed ? 'Show Chat' : 'Hide Chat'}
+              aria-label={collapsed ? 'Show Chat' : 'Hide Chat'}
+              aria-expanded={!collapsed}
+              className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}
+              />
+              {collapsed && hasUnread && (
+                <span className="bg-accent absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-[#0c0c12]" />
+              )}
+            </button>
+          )
+        }
       />
 
-      <SyncplayChat
-        messages={messages}
-        currentUser={currentUser}
-        assignedUsername={myUsername}
-        unreadDividerMessageId={unreadDividerMessageId}
-        onSendMessage={onSendMessage}
-        onChangeChatColor={onChangeChatColor}
-      />
+      <div inert={collapsed} className="flex min-h-0 flex-1 flex-col">
+        <SyncplayChat
+          messages={messages}
+          currentUser={currentUser}
+          assignedUsername={myUsername}
+          unreadDividerMessageId={unreadDividerMessageId}
+          onSendMessage={onSendMessage}
+          onChangeChatColor={onChangeChatColor}
+        />
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, FastForward, X } from 'lucide-react';
 import {
   pickPreferredAudioIndex,
@@ -13,7 +13,7 @@ import { ActionMenu } from '../../components/ui/ActionMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useTouchDevice } from '../../hooks/useTouchDevice';
+import { useOneColumn, usePortrait, useTouchDevice } from '../../hooks/useMediaQuery';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -224,6 +224,10 @@ export function WatchView({
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
+  const oneColumn = useOneColumn();
+  const portrait = usePortrait();
+  const roomRef = useRef<HTMLElement>(null);
+  const [roomCollapsed, setRoomCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
   const [endedId, setEndedId] = useState<string | null>(null);
 
@@ -639,10 +643,27 @@ export function WatchView({
   useEffect(() => {
     if (sync.connected || sync.connecting) {
       setRailTab('syncplay');
-    } else if (hasEpisodes) {
-      setRailTab('episodes');
+    } else {
+      setRoomCollapsed(false);
+      if (hasEpisodes) setRailTab('episodes');
     }
   }, [sync.connected, sync.connecting, hasEpisodes]);
+
+  // The Syncplay button at the top leads to the room on this page
+  const { showRoomRequest } = sync;
+  const handledRoomRequestRef = useRef(showRoomRequest);
+  useEffect(() => {
+    if (handledRoomRequestRef.current === showRoomRequest) return;
+    handledRoomRequestRef.current = showRoomRequest;
+    setRailTab('syncplay');
+    setRoomCollapsed(false);
+    // On phones in portrait, the room is always on the screen
+    if (oneColumn && touch && portrait) return;
+    roomRef.current?.scrollIntoView({
+      block: oneColumn ? 'start' : 'nearest',
+      behavior: 'smooth',
+    });
+  }, [showRoomRequest, oneColumn, touch, portrait]);
 
   useEffect(() => {
     if (!sync.connected) {
@@ -655,6 +676,16 @@ export function WatchView({
     if (!player.isFullscreen) setFsChatOpen(false);
   }, [player.isFullscreen]);
 
+  // The room is fixed right under the player on phones
+  const [playerHeight, setPlayerHeight] = useState(0);
+  useEffect(() => {
+    const frame = playerRef.current;
+    if (!frame) return;
+    const observer = new ResizeObserver(() => setPlayerHeight(frame.offsetHeight));
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
   const effectiveTheaterMode = !hasRightRail || player.theaterMode;
   // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
   const touchFrame =
@@ -662,7 +693,11 @@ export function WatchView({
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
-    (player.isFullscreen ? fsChatOpen : hasRightRail && (!hasEpisodes || railTab === 'syncplay'));
+    (player.isFullscreen
+      ? fsChatOpen
+      : oneColumn
+        ? !roomCollapsed
+        : !hasEpisodes || railTab === 'syncplay');
 
   const popupModes = useMemo(
     () => normalizeChatPopupModes(currentUser.chatPopupModes),
@@ -1208,7 +1243,8 @@ export function WatchView({
           In theater mode the column dissolves: the player spans the full width and the show info
           sits next to the side pane under it. */}
       <div
-        className={`relative z-[25] grid grid-cols-1 gap-5 ${
+        style={{ '--player-height': `${playerHeight}px` } as CSSProperties}
+        className={`relative z-[25] grid grid-cols-1 gap-5 [overflow-anchor:none] ${
           hasRightRail
             ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
             : ''
@@ -1590,12 +1626,8 @@ export function WatchView({
             )}
           </div>
 
-          {/* In a room, the chat comes first where everything is in one column */}
-          <div
-            className={`min-w-0 ${effectiveTheaterMode ? 'md:self-start' : ''} ${
-              hasSyncplayRail ? 'max-lg:order-last' : ''
-            }`}
-          >
+          {/* In one column: the room, the title, then the episodes */}
+          <div className={`min-w-0 max-lg:order-2 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
             {touch ? (
               <TouchWatchInfo
                 item={item}
@@ -1620,6 +1652,11 @@ export function WatchView({
             isAdmin={isAdmin}
             hasEpisodes={hasEpisodes}
             hasSyncplay={hasSyncplayRail}
+            stacked={oneColumn}
+            touch={touch}
+            roomCollapsed={roomCollapsed}
+            onCollapseRoom={setRoomCollapsed}
+            roomRef={roomRef}
             tab={railTab}
             onSelectTab={setRailTab}
             seasonGroups={seasonGroups}

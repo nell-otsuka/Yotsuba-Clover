@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ListChecks } from 'lucide-react';
+import { AniListIcon } from '../../components/ui/AniListIcon';
 import { AniListMatch } from '../../components/anilist/AniListMatch';
 import { useAniListSync } from '../../hooks/useAniListSync';
-import { useTouchDevice } from '../../hooks/useTouchDevice';
+import { useTouchDevice } from '../../hooks/useMediaQuery';
 import { PlayerSheet } from './PlayerSheet';
 
 interface AniListPanelProps {
@@ -56,7 +56,7 @@ export function AniListPanel({
           aria-label="AniList"
           className="relative flex h-11 w-11 items-center justify-center text-zinc-200"
         >
-          <ListChecks className="h-6 w-6" />
+          <AniListIcon className="h-6 w-6" />
           {needsUser && (
             <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-300 ring-2 ring-black/80" />
           )}

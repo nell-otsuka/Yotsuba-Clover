@@ -111,13 +111,16 @@ export function SyncplayRoomHeader({
         </div>
       </div>
 
-      <SyncplayPeople
-        currentUser={currentUser}
-        assignedUsername={myUsername}
-        isReady={isReady}
-        others={others}
-        currentFileName={currentFileName}
-      />
+      {/* While typing on a phone, the messages need the room more */}
+      <div className="group-data-[collapsed=true]/room:invisible [@media(max-height:32rem)_and_(orientation:portrait)]:hidden">
+        <SyncplayPeople
+          currentUser={currentUser}
+          assignedUsername={myUsername}
+          isReady={isReady}
+          others={others}
+          currentFileName={currentFileName}
+        />
+      </div>
     </div>
   );
 }

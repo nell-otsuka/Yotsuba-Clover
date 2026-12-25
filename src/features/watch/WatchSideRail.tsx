@@ -1,7 +1,9 @@
+import { ReactNode, RefObject } from 'react';
 import { Users } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { MediaItem, SavedRoom, UserAccount } from '../../types';
 import { SeasonGroup } from '../../utils/seasons';
+import { StackedRoom } from './StackedRoom';
 import { SyncplayPanel } from './SyncplayPanel';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';
 
@@ -13,6 +15,14 @@ interface WatchSideRailProps {
   isAdmin: boolean;
   hasEpisodes: boolean;
   hasSyncplay: boolean;
+  /** Under the player: both get their own box, with the title between them. */
+  stacked: boolean;
+  touch: boolean;
+  /** Under the player, the room can shrink to its top row. */
+  roomCollapsed: boolean;
+  onCollapseRoom: (collapsed: boolean) => void;
+  /** The box that holds the room. */
+  roomRef: RefObject<HTMLElement | null>;
   tab: WatchRailTab;
   onSelectTab: (tab: WatchRailTab) => void;
   seasonGroups: SeasonGroup[];
@@ -38,6 +48,11 @@ export function WatchSideRail({
   isAdmin,
   hasEpisodes,
   hasSyncplay,
+  stacked,
+  touch,
+  roomCollapsed,
+  onCollapseRoom,
+  roomRef,
   tab,
   onSelectTab,
   seasonGroups,
@@ -55,10 +70,78 @@ export function WatchSideRail({
   onChangeChatColor,
   onSaveRooms,
 }: WatchSideRailProps) {
-  const showEpisodes = hasEpisodes && (!hasSyncplay || tab === 'episodes');
+  const episodes = (
+    <WatchEpisodeSidebar
+      item={item}
+      seasonGroups={seasonGroups}
+      browsingSeason={browsingSeason}
+      playingSeason={playingSeason}
+      playingEpisode={playingEpisode}
+      playingPct={playingPct}
+      isAdmin={isAdmin}
+      onSelectBrowsingSeason={onSelectBrowsingSeason}
+      onSelectEpisode={onSelectEpisode}
+      onOpenReleases={onOpenReleases}
+    />
+  );
+  const episodesHeading = (
+    <div className="border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
+      Episodes ({item.episodes?.length})
+    </div>
+  );
+  const room = (
+    <SyncplayPanel
+      currentUser={currentUser}
+      myUsername={sync.assignedUsername}
+      currentFileName={syncFileName}
+      connected={sync.connected}
+      connecting={sync.connecting}
+      roomName={sync.roomName}
+      serverAddress={sync.serverAddress}
+      needsPassword={sync.needsPassword}
+      isReady={sync.isReady}
+      peers={sync.peers}
+      messages={sync.messages}
+      unreadDividerMessageId={unreadDividerMessageId}
+      onLeave={sync.leave}
+      onSaveRooms={onSaveRooms}
+      onToggleReady={sync.toggleReady}
+      onSendMessage={(text) => {
+        onClearUnreadDivider?.();
+        sync.sendMessage(text);
+      }}
+      onChangeChatColor={onChangeChatColor}
+      collapsed={stacked ? roomCollapsed : undefined}
+      onCollapse={onCollapseRoom}
+      hasUnread={sync.hasUnreadMessages}
+    />
+  );
+
+  if (stacked) {
+    return (
+      <>
+        {hasSyncplay && (
+          <StackedRoom
+            boxRef={roomRef}
+            touch={touch}
+            collapsed={roomCollapsed}
+            onCollapse={() => onCollapseRoom(true)}
+          >
+            {room}
+          </StackedRoom>
+        )}
+        {hasEpisodes && (
+          <RailBox className="order-3">
+            {episodesHeading}
+            {episodes}
+          </RailBox>
+        )}
+      </>
+    );
+  }
 
   return (
-    <aside className="glass-panel relative z-10 flex h-[420px] max-h-[65dvh] flex-col overflow-hidden rounded-2xl lg:h-[540px] lg:max-h-none xl:h-[620px]">
+    <RailBox boxRef={roomRef}>
       {hasEpisodes && hasSyncplay ? (
         <div className="m-2 flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
           <button
@@ -83,9 +166,7 @@ export function WatchSideRail({
           </button>
         </div>
       ) : hasEpisodes ? (
-        <div className="border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
-          Episodes ({item.episodes?.length})
-        </div>
+        episodesHeading
       ) : (
         <div className="flex items-center gap-1.5 border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
           <Users className="h-3.5 w-3.5 text-zinc-400" />
@@ -93,43 +174,26 @@ export function WatchSideRail({
         </div>
       )}
 
-      {showEpisodes ? (
-        <WatchEpisodeSidebar
-          item={item}
-          seasonGroups={seasonGroups}
-          browsingSeason={browsingSeason}
-          playingSeason={playingSeason}
-          playingEpisode={playingEpisode}
-          playingPct={playingPct}
-          isAdmin={isAdmin}
-          onSelectBrowsingSeason={onSelectBrowsingSeason}
-          onSelectEpisode={onSelectEpisode}
-          onOpenReleases={onOpenReleases}
-        />
-      ) : (
-        <SyncplayPanel
-          currentUser={currentUser}
-          myUsername={sync.assignedUsername}
-          currentFileName={syncFileName}
-          connected={sync.connected}
-          connecting={sync.connecting}
-          roomName={sync.roomName}
-          serverAddress={sync.serverAddress}
-          needsPassword={sync.needsPassword}
-          isReady={sync.isReady}
-          peers={sync.peers}
-          messages={sync.messages}
-          unreadDividerMessageId={unreadDividerMessageId}
-          onLeave={sync.leave}
-          onSaveRooms={onSaveRooms}
-          onToggleReady={sync.toggleReady}
-          onSendMessage={(text) => {
-            onClearUnreadDivider?.();
-            sync.sendMessage(text);
-          }}
-          onChangeChatColor={onChangeChatColor}
-        />
-      )}
+      {hasEpisodes && (!hasSyncplay || tab === 'episodes') ? episodes : room}
+    </RailBox>
+  );
+}
+
+function RailBox({
+  boxRef,
+  className = '',
+  children,
+}: {
+  boxRef?: RefObject<HTMLElement | null>;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <aside
+      ref={boxRef}
+      className={`glass-panel relative z-10 flex h-[420px] max-h-[65dvh] scroll-mt-20 flex-col overflow-hidden rounded-2xl lg:h-[540px] lg:max-h-none xl:h-[620px] ${className}`}
+    >
+      {children}
     </aside>
   );
 }

@@ -102,6 +102,7 @@ const DIALOGS = {
   'player-settings': ['/watch/jf-0?s=1&e=5', '^Playback Settings$'],
   'anilist-off': ['/settings/anilist', '^Use My AniList History$'],
   'player-room': ['/watch/jf-0?s=1&e=5', '^Syncplay', '^Join$'],
+  'player-room-hidden': ['/watch/jf-0?s=1&e=5', '^Syncplay', '^Join$', '^Hide Chat$'],
   'player-anilist': ['/watch/jf-0?s=1&e=5', '^AniList$'],
   'player-anilist-search': ['/watch/jf-0?s=1&e=5', '^AniList$', '^Change$'],
 };
@@ -147,6 +148,7 @@ async function check(size, part) {
   }
   for (const [name, [url, ...taps]] of Object.entries(DIALOGS)) {
     if (part !== 'dialogs' || !wanted(name) || (name === 'navigation' && page.w >= 640)) continue;
+    if (name === 'player-room-hidden' && page.w >= 1024) continue;
     await page.go(url, name.startsWith('player') ? 1800 : 900);
     if (name.startsWith('player')) {
       await page.js(`document.querySelector('video')?.pause()`);
@@ -156,6 +158,8 @@ async function check(size, part) {
       await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap));
     await sleep(400);
     await look(name);
+    // The page would go back into the room by itself
+    if (name.startsWith('player-room')) await page.tap('^Leave room$');
   }
   if (part === 'dialogs' && wanted('setup')) {
     await page.go('/?setup=1');

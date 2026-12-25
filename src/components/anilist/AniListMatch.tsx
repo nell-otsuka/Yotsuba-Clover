@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
 import { AniListMedia } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
-import { useTouchDevice } from '../../hooks/useTouchDevice';
+import { useTouchDevice } from '../../hooks/useMediaQuery';
 import {
   aniListDetails,
   aniListEntryLabel,

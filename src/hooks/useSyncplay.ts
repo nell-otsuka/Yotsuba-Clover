@@ -107,6 +107,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [peers, setPeers] = useState<SyncplayPeerInfo[]>([]);
   const [messages, setMessages] = useState<SyncMessage[]>([]);
   const [lastSeenMessageId, setLastSeenMessageId] = useState<number | null>(null);
+  /** Counts how often the open player was asked to show the room. */
+  const [showRoomRequest, setShowRoomRequest] = useState(0);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -697,6 +699,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     pick,
     sendMessage,
     pushSystem,
+    showRoomRequest,
+    showRoom: () => setShowRoomRequest((n) => n + 1),
   };
 }
 

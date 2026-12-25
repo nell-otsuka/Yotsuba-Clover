@@ -3,7 +3,7 @@ import { AudioLines, ChevronLeft, Settings, SlidersHorizontal, Subtitles } from 
 import { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { useTouchDevice } from '../../hooks/useTouchDevice';
+import { useTouchDevice } from '../../hooks/useMediaQuery';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
 import { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';

@@ -38,7 +38,10 @@ export function WatchPartiesMenu({
   onSaveRooms,
   onChangeChatColor,
 }: WatchPartiesMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(false);
+  // The player page shows the room itself
+  const isOnPage = inPlayer && (sync.connected || sync.connecting);
+  const open = isOpen && !isOnPage;
   const [joinFormOpen, setJoinFormOpen] = useState(false);
   /** The saved room whose password the form asks for. */
   const [lockedRoom, setLockedRoom] = useState<SavedRoom | null>(null);
@@ -89,6 +92,11 @@ export function WatchPartiesMenu({
     effectiveUsername,
   ]);
 
+  // Leaving the room on the page does not open the menu again
+  useEffect(() => {
+    if (isOnPage) setOpen(false);
+  }, [isOnPage]);
+
   const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
   const allSaved = currentUser.savedSyncplayRooms ?? [];
@@ -101,7 +109,8 @@ export function WatchPartiesMenu({
     <div ref={menuRef} className="relative shrink-0">
       <button
         onClick={() => {
-          if (open) closeMenu();
+          if (isOnPage) sync.showRoom();
+          else if (open) closeMenu();
           else setOpen(true);
         }}
         title={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
@@ -155,11 +164,9 @@ export function WatchPartiesMenu({
               onLeave={sync.leave}
               onSaveRooms={onSaveRooms}
             />
-            {!inPlayer && (
-              <div className="border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
-                Open any video to watch in sync.
-              </div>
-            )}
+            <div className="border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
+              Open any video to watch in sync.
+            </div>
             <div className="flex h-56 flex-col">
               <SyncplayChat
                 messages={sync.messages}

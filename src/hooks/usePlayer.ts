@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { lockLandscape, onPhoneTurned } from '../utils/phoneOrientation';
-import { isTouchDevice } from './useTouchDevice';
+import { isTouchDevice } from './useMediaQuery';
 import { MediaItem, UserAccount } from '../types';
 import {
   clampVolume,
