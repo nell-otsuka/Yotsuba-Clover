@@ -82,6 +82,7 @@ const DIALOGS = {
   ],
   subtitles: ['/title/jf-0', '^More actions$', 'Manage Subtitles'],
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
+  language: ['/settings/general', '^Subtitle Language$'],
   genres: ['/anime', '^Filter by genre$'],
   sort: ['/anime', '^Sort'],
   search: ['/anime', '^Search'],
@@ -149,6 +150,12 @@ async function check(size, part) {
       await (tap.startsWith('type:') ? page.type(tap.slice(5)) : page.tap(tap));
     await sleep(400);
     await look(name);
+  }
+  if (part === 'dialogs' && wanted('setup')) {
+    await page.go('/?setup=1');
+    await look('setup');
+    await page.js(`scrollTo(0, 9999)`);
+    await look('setup-end');
   }
   if (part === 'dialogs' && wanted('login')) {
     await page.js(`document.cookie='guest=1;path=/'`);

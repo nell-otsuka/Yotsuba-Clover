@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { useFeatures } from '../../hooks/useFeatures';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
+import { CATEGORY_LABELS } from '../../utils/categories';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
 import { findScheduleMediaItem } from '../../utils/schedule';
+
+const ICONS = { anime: Sparkles, movies: Film, tv: Tv };
 
 interface ScheduleViewProps {
   events: ScheduleEvent[];
@@ -12,6 +16,11 @@ interface ScheduleViewProps {
 }
 
 export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps) {
+  const { categories } = useFeatures();
+  const tabs: { id: 'all' | CategoryTab; label: string; icon: typeof Calendar }[] = [
+    { id: 'all', label: 'All Upcoming', icon: Calendar },
+    ...categories.map((id) => ({ id, label: CATEGORY_LABELS[id], icon: ICONS[id] })),
+  ];
   const [filter, setFilter] = useState<'all' | CategoryTab>('all');
   const visible = useMemo(() => {
     const filtered = filter === 'all' ? events : events.filter((e) => e.category === filter);
@@ -38,30 +47,25 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
 
   return (
     <div className="flex flex-col gap-5 pb-14">
-      <div className="grid auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-fit">
-        {(
-          [
-            { id: 'all', label: 'All Upcoming', icon: Calendar },
-            { id: 'anime', label: 'Anime', icon: Sparkles },
-            { id: 'movies', label: 'Movies', icon: Film },
-            { id: 'tv', label: 'TV Shows', icon: Tv },
-          ] as const
-        ).map((f) => {
-          const Icon = f.icon;
-          return (
-            <button
-              key={f.id}
-              onClick={() => setFilter(f.id)}
-              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
-                filter === f.id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 max-sm:hidden" />
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
+      {tabs.length > 2 && (
+        <div className="grid auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-fit">
+          {tabs.map((f) => {
+            const Icon = f.icon;
+            return (
+              <button
+                key={f.id}
+                onClick={() => setFilter(f.id)}
+                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
+                  filter === f.id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 max-sm:hidden" />
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-col gap-6">
         {visible.length === 0 ? (

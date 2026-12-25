@@ -5,7 +5,7 @@ import { BazarrClient } from '../bazarrClient.js';
 const SEARCH_MS = 15 * 60_000;
 const POLL_MS = 30_000;
 
-/** Waits for English subtitles after a download, and lets Bazarr look for them when needed. */
+/** Waits for subtitles after a download, and lets Bazarr look for them when needed. */
 export class SubtitleFollower {
   constructor(
     private readonly bazarr: BazarrClient,
@@ -18,12 +18,12 @@ export class SubtitleFollower {
     episodeIds: number[],
     signal: AbortSignal
   ): Promise<boolean> {
-    const found = await this.waitForEnglish(source, arrId, episodeIds, signal);
+    const found = await this.waitForSubtitles(source, arrId, episodeIds, signal);
     if (found) this.onFound();
     return found;
   }
 
-  private async waitForEnglish(
+  private async waitForSubtitles(
     source: ArrSource,
     arrId: number,
     episodeIds: number[],
@@ -33,7 +33,7 @@ export class SubtitleFollower {
     let lastCheckOk = false;
     const isComplete = async (): Promise<boolean> => {
       try {
-        const result = await this.bazarr.hasEnglishSubtitles(source, arrId, episodeIds);
+        const result = await this.bazarr.hasSubtitles(source, arrId, episodeIds);
         lastCheckOk = true;
         return result;
       } catch (err) {

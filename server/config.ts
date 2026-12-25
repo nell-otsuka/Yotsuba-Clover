@@ -6,6 +6,7 @@ export interface ServerConfig {
   port: number;
   host: string;
   homeserverRoot: string;
+  /** Blank when Sonarr and Radarr should tell the free space. */
   storagePath: string;
   dockerComposeProject: string;
   dataDir: string;
@@ -19,6 +20,8 @@ export interface ServerConfig {
   qbitLogin: QbitLogin;
   gluetunUrl: string;
   gluetunApiKey: string;
+  gluetunContainer: string;
+  qbitContainer: string;
   syncplayServer: string;
   anilistClientId: string;
   openSubtitlesApiKey: string;
@@ -90,7 +93,7 @@ export function loadConfig(): ServerConfig {
   }
 
   const homeserverRoot = process.env.HOMESERVER_ROOT || process.cwd();
-  const storagePath = process.env.STORAGE_PATH || homeserverRoot;
+  const storagePath = process.env.STORAGE_PATH || '';
   const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
   const dataDir = path.resolve(
     process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data')
@@ -116,6 +119,8 @@ export function loadConfig(): ServerConfig {
     },
     gluetunUrl: readUrl('GLUETUN_URL'),
     gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
+    gluetunContainer: process.env.GLUETUN_CONTAINER?.trim() || `${dockerComposeProject}-gluetun-1`,
+    qbitContainer: process.env.QBIT_CONTAINER?.trim() || `${dockerComposeProject}-qbittorrent-1`,
     syncplayServer: (process.env.SYNCPLAY_SERVER || '').trim(),
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
     openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),

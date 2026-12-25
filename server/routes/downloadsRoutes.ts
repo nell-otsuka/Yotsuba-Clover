@@ -291,7 +291,7 @@ export function createDownloadsRoutes({
         Number.isInteger(episode) &&
         episode > 0;
       if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
-      const replaced = await bazarr.replaceEnglish(
+      const replaced = await bazarr.replaceSubtitle(
         source,
         found.id,
         isEpisode ? { season, episode } : undefined

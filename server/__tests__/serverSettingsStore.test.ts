@@ -26,15 +26,41 @@ describe('ServerSettingsStore', () => {
     expect(first.get()).toEqual({
       bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
       keepSeeding: false,
+      subtitleLanguage: 'en',
+      quality: 1080,
+      checkSubtitles: true,
+      libraries: {},
+      setupDone: false,
     });
 
     first.update({ bannerRotationSec: 15 });
     first.update({ keepSeeding: true });
     const reloaded = new ServerSettingsStore(dir);
-    expect(reloaded.get()).toEqual({ bannerRotationSec: 15, keepSeeding: true });
+    expect(reloaded.get()).toMatchObject({ bannerRotationSec: 15, keepSeeding: true });
 
     reloaded.update({ bannerRotationSec: 0 });
-    expect(new ServerSettingsStore(dir).get()).toEqual({ bannerRotationSec: 0, keepSeeding: true });
+    expect(new ServerSettingsStore(dir).get()).toMatchObject({ bannerRotationSec: 0, keepSeeding: true });
+  });
+
+  it('asks for the first setup only on a new server', () => {
+    const fresh = makeDir();
+    const store = new ServerSettingsStore(fresh);
+    store.update({ libraries: { a: 'anime' } });
+    expect(new ServerSettingsStore(fresh).get().setupDone).toBe(false);
+    store.update({ setupDone: true });
+    expect(new ServerSettingsStore(fresh).get().setupDone).toBe(true);
+
+    const used = makeDir();
+    fs.writeFileSync(path.join(used, 'users.json'), '{}');
+    expect(new ServerSettingsStore(used).get().setupDone).toBe(true);
+  });
+
+  it('refuses values that are not in the lists', () => {
+    const store = new ServerSettingsStore(makeDir());
+    expect(() => store.update({ quality: 1081 })).toThrow();
+    expect(() => store.update({ subtitleLanguage: 'xx' })).toThrow();
+    expect(() => store.update({ libraries: { a: 'other' } })).toThrow();
+    expect(store.get().quality).toBe(1080);
   });
 
   it('ignores invalid persisted values and rejects invalid updates', () => {

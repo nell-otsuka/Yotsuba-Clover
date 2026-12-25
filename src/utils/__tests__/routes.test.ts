@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SERVICES, readFeatures } from '../features';
+import { FULL_HOST, readFeatures } from '../features';
 import {
   AppRoute,
   canAccessRoute,
@@ -193,10 +193,10 @@ describe('parseRoute & formatRoute', () => {
 });
 
 describe('canAccessRoute', () => {
-  const everything = readFeatures(ALL_SERVICES);
+  const everything = readFeatures(FULL_HOST);
 
   it('closes the pages of services this host does not use', () => {
-    const jellyfinOnly = readFeatures([]);
+    const jellyfinOnly = readFeatures({ ...FULL_HOST, services: [] });
     const closed: AppRoute[] = [
       { kind: 'discover', query: DEFAULT_DISCOVER_QUERY },
       { kind: 'downloads' },

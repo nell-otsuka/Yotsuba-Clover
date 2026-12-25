@@ -27,7 +27,7 @@ const ACCENTS: readonly AccentId[] = [
   'violet',
 ];
 const DEFAULT_PLAYERS = ['web', 'mpv'] as const;
-const PREFERRED_SUBS = ['always-en', 'off'] as const;
+const PREFERRED_SUBS = ['on', 'off'] as const;
 const SUBTITLE_SIZES: readonly SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_DISPLAY_NAME_LEN = 64;

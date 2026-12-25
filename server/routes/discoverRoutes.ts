@@ -10,12 +10,13 @@ import {
   SortDirection,
 } from '../services/seerrClient.js';
 import { catalogMediaType, CatalogStore, tmdbMediaKey } from '../store/catalogStore.js';
-import { classifyView } from './libraryRoutes.js';
+import { LibraryUse, readLibraries } from '../services/mediaLibraries.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
   jellyfin?: JellyfinClient;
   catalog?: CatalogStore;
+  getLibraryUses?: () => Record<string, LibraryUse>;
   requireAdminOrMod: RequestHandler;
 }
 
@@ -25,6 +26,7 @@ export function createDiscoverRoutes({
   seerr,
   jellyfin,
   catalog,
+  getLibraryUses,
   requireAdminOrMod,
 }: DiscoverRoutesDeps): Router {
   const router = Router();
@@ -48,14 +50,14 @@ export function createDiscoverRoutes({
       } else {
         try {
           const views = await jellyfin.getUserViews(session.userId, session.jellyfinToken);
-          const mediaViews = views.filter((view) => Boolean(classifyView(view)));
+          const mediaViews = readLibraries(views, getLibraryUses?.());
           const fresh = new Set<string>();
           await Promise.all(
             mediaViews.map(async (view) => {
               const items = await jellyfin.getLibraryItems(
                 session.userId,
                 session.jellyfinToken,
-                view.Id
+                view.id
               );
               for (const item of items) {
                 const tmdbId = Number(item.ProviderIds?.Tmdb || 0);

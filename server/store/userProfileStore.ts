@@ -113,7 +113,7 @@ export class UserProfileStore {
       accent: 'white',
       detailBackdrop: true,
       defaultPlayer: 'web',
-      preferredSubs: 'always-en',
+      preferredSubs: 'on',
       subtitleSize: 'normal',
       subtitleHonorifics: true,
       subtitleSoundDescriptions: true,
@@ -133,7 +133,7 @@ export class UserProfileStore {
     };
     const merged = { ...base, ...existing };
     if (merged.preferredSubs !== 'off') {
-      merged.preferredSubs = 'always-en';
+      merged.preferredSubs = 'on';
     }
     if (!SUBTITLE_SIZES.includes(merged.subtitleSize)) merged.subtitleSize = 'normal';
     merged.subtitleHonorifics = merged.subtitleHonorifics !== false;

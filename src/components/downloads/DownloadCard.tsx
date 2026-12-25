@@ -13,6 +13,7 @@ import {
   needsAttention,
 } from '../../utils/downloads';
 import { ActionMenu } from '../ui/ActionMenu';
+import { useFeatures } from '../../hooks/useFeatures';
 import { MediaImage } from '../ui/MediaImage';
 import { DownloadActions, listActions } from './downloadActions';
 import { EpisodeProgressList } from './EpisodeProgressList';
@@ -26,6 +27,7 @@ interface DownloadCardProps {
 }
 
 export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
+  const language = useFeatures().subtitleLanguage.name;
   const { season, episodes, release, releaseCount } = download;
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const episodeListId = useId();
@@ -103,7 +105,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
                 )
               )}
               <span className="tabular-nums">
-                {describeStep(download)}
+                {describeStep(download, language)}
                 {progressPct !== undefined && ` · ${progressPct}%`}
               </span>
             </div>

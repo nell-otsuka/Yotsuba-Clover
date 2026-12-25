@@ -17,6 +17,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { useSwipeToOpen } from '../../hooks/useSwipeToOpen';
 import { NavTab, UserAccount } from '../../types';
+import { CATEGORY_LABELS } from '../../utils/categories';
 import { canViewAdminPages } from '../../utils/roles';
 import { BrandIcon } from '../ui/BrandIcon';
 
@@ -32,11 +33,7 @@ interface SidebarProps {
   onCloseMobile?: () => void;
 }
 
-const PRIMARY_TABS: { id: NavTab; label: string; icon: typeof Sparkles }[] = [
-  { id: 'anime', label: 'Anime', icon: Sparkles },
-  { id: 'movies', label: 'Movies', icon: Film },
-  { id: 'tv', label: 'TV Shows', icon: Tv },
-];
+const CATEGORY_ICONS = { anime: Sparkles, movies: Film, tv: Tv };
 
 const UTILITY_TABS: {
   id: NavTab;
@@ -64,6 +61,11 @@ export function Sidebar({
 }: SidebarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const features = useFeatures();
+  const primaryTabs = features.categories.map((id) => ({
+    id,
+    label: CATEGORY_LABELS[id],
+    icon: CATEGORY_ICONS[id],
+  }));
   const visibleUtilityTabs = UTILITY_TABS.filter(
     (t) => (!t.adminOnly || canViewAdmin) && (!t.needs || features[t.needs])
   );
@@ -125,7 +127,7 @@ export function Sidebar({
           <div className="flex flex-col gap-2 px-2.5 pt-4">
             <button
               type="button"
-              onClick={() => onSelect('anime')}
+              onClick={() => onSelect(features.categories[0])}
               className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
             >
               <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
@@ -137,7 +139,7 @@ export function Sidebar({
             </button>
 
             <div className="flex flex-col gap-1">
-              {PRIMARY_TABS.map((t) => {
+              {primaryTabs.map((t) => {
                 const Icon = t.icon;
                 const active = activeTab === t.id;
                 return (
@@ -249,7 +251,7 @@ export function Sidebar({
             <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-1.5">
               <button
                 type="button"
-                onClick={() => handleSelect('anime')}
+                onClick={() => handleSelect(features.categories[0])}
                 className="flex items-center gap-2.5 text-left"
               >
                 <BrandIcon className="text-accent h-[22px] w-[22px]" />
@@ -272,7 +274,7 @@ export function Sidebar({
               className="flex flex-1 flex-col justify-between overflow-y-auto p-3"
             >
               <div className="flex flex-col gap-1">
-                {PRIMARY_TABS.map((t) => {
+                {primaryTabs.map((t) => {
                   const Icon = t.icon;
                   const active = activeTab === t.id;
                   return (

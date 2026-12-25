@@ -1,3 +1,4 @@
+import { readDiskSpace } from '../utils/diskSpace.js';
 import net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JellyfinClient } from '../services/jellyfinClient.js';
@@ -8,7 +9,7 @@ import { SystemService } from '../services/systemService.js';
 import { VpnService } from '../services/vpnService.js';
 
 const DEFAULT_OPTS = {
-  storagePath: '.',
+  readSpace: () => readDiskSpace('.'),
   seerrUrl: 'http://seerr',
   qbitUrl: 'http://qbit',
   sonarrUrl: 'http://sonarr',
@@ -410,7 +411,7 @@ describe('SystemService', () => {
   it('returns zero disk space instead of falling back to cwd when storagePath does not exist', () => {
     const service = new SystemService(
       {
-        storagePath: './definitely-missing-storage-path-xyz',
+        readSpace: () => readDiskSpace('./definitely-missing-storage-path-xyz'),
         seerrUrl: '',
         qbitUrl: '',
         sonarrUrl: '',

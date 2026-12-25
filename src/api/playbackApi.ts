@@ -188,7 +188,7 @@ export function pickPreferredAudioIndex(
 
 export function pickPreferredSubtitleIndex(
   tracks: PlaybackSubtitleTrack[],
-  preference: 'always-en' | 'off'
+  preference: 'on' | 'off'
 ): number | null {
   if (preference === 'off') return null;
   return tracks.find((t) => !t.hidden)?.index ?? null;

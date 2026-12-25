@@ -10,6 +10,7 @@ import {
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
 import { ActionMenu } from '../../components/ui/ActionMenu';
+import { useFeatures } from '../../hooks/useFeatures';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useTouchDevice } from '../../hooks/useTouchDevice';
@@ -106,7 +107,7 @@ export function shouldAcceptMediaEvent(
 export function resolveRefreshedSubtitleIndex(
   prevSubIdx: number | null,
   subtitleTracks: PlaybackSubtitleTrack[],
-  preferredSubs: 'always-en' | 'off',
+  preferredSubs: 'on' | 'off',
   prevTrackKey?: string,
   prevHadVisibleTracks?: boolean
 ): number | null {
@@ -192,6 +193,7 @@ export function WatchView({
   onNotify,
   sync,
 }: WatchViewProps) {
+  const { subtitleLanguage } = useFeatures();
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
@@ -1272,6 +1274,7 @@ export function WatchView({
                   inRoom={sync.connected}
                   isAnime={item.category === 'anime'}
                   subtitlesOff={currentUser.preferredSubs === 'off'}
+                  subtitleLanguages={subtitleLanguage.codes.join(',')}
                   isPlaying={player.isPlaying}
                   playbackRate={player.playbackRate}
                   roomSpeed={inWatchParty ? syncRate : null}

@@ -6,7 +6,7 @@ import {
   DownloadStore,
   SavedReleaseRef,
 } from '../../store/downloadStore.js';
-import { readDiskSpace } from '../../utils/diskSpace.js';
+import { DiskSpace } from '../../utils/diskSpace.js';
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { isMovieFormat, UnreachableError } from '../arrRequest.js';
 import { DownloadRemover } from '../downloadRemover.js';
@@ -67,7 +67,10 @@ interface DownloadManagerDeps {
   qbit: QbitClient;
   /** Null when Bazarr is not used, so nobody looks for subtitles. */
   subtitles: SubtitleFollower | null;
-  storagePath: string;
+  /** Null when nobody knows how much is free. */
+  readSpace: () => DiskSpace | null;
+  /** The resolution the Best release must have. */
+  getQuality: () => number;
   /** Finished torrents stay in qBittorrent until its own limits remove them. */
   keepsSeeding: () => boolean;
   getMinSeeders: () => Promise<number>;
@@ -139,7 +142,7 @@ export class DownloadManager {
 
   /** Space that is left once everything that is downloading has finished. */
   freeGB(): number | null {
-    const disk = readDiskSpace(this.deps.storagePath);
+    const disk = this.deps.readSpace();
     if (!disk) return null;
     const own = this.ownHashes();
     const seen = new Set<string>();
@@ -178,7 +181,7 @@ export class DownloadManager {
     const ranked = (state: SearchState, info: TitleInfo) => ({
       ...state,
       ...this.rank(state, info, season, minSeeders),
-      needsSubtitles: !info.originalEnglish,
+      needsSubtitles: !info.inOwnLanguage,
     });
     const { info, ...state } = await this.deps.search.search(target, season, {
       signal: opts.signal,
@@ -431,7 +434,7 @@ export class DownloadManager {
     if (!release) throw new Error(NOT_LISTED);
 
     record.arrId = info.arrId;
-    record.needsSubtitles = !info.originalEnglish;
+    record.needsSubtitles = !info.inOwnLanguage;
     const taken = await this.take(record, release, info, signal, fallbackResult);
     if ('refusal' in taken) throw new Error(taken.refusal);
     signal.throwIfAborted();
@@ -449,7 +452,8 @@ export class DownloadManager {
     return rankReleases(state.releases, {
       season,
       episodes: info.episodes,
-      originalEnglish: info.originalEnglish,
+      inOwnLanguage: info.inOwnLanguage,
+      quality: this.deps.getQuality(),
       freeGB: this.freeGB(),
       minSeeders,
     });

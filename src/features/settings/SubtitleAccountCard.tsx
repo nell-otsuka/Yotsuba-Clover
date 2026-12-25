@@ -38,7 +38,7 @@ export function SubtitleAccountCard() {
         <div>
           <h2 className="font-display text-base font-bold text-white">Subtitles</h2>
           <p className="mt-0.5 text-xs text-zinc-400">
-            An OpenSubtitles.com account finds English subtitles for more titles.
+            An OpenSubtitles.com account finds subtitles for more titles.
           </p>
         </div>
         {status && (

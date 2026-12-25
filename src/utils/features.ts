@@ -1,4 +1,5 @@
-import { MediaItem } from '../types';
+import { CategoryTab, MediaItem } from '../types';
+import { CATEGORIES } from './categories';
 import { isMovieFormat } from './format';
 
 /** Services a host can leave out. The server only names the ones it uses. */
@@ -16,7 +17,35 @@ export const ALL_SERVICES: OptionalService[] = [
   'anilist',
 ];
 
-export interface Features {
+export const SERVICE_NAMES: Record<OptionalService, string> = {
+  seerr: 'Seerr',
+  sonarr: 'Sonarr',
+  radarr: 'Radarr',
+  prowlarr: 'Prowlarr',
+  bazarr: 'Bazarr',
+  qbit: 'qBittorrent',
+  syncplay: 'Syncplay',
+  anilist: 'AniList',
+};
+
+/** What this host has and wants, as told by the server. */
+export interface HostInfo {
+  services: OptionalService[];
+  /** Categories that have a library. */
+  categories: CategoryTab[];
+  subtitleLanguage: { code: string; name: string; codes: string[] };
+  /** False until an admin has been through the first setup. */
+  setupDone: boolean;
+}
+
+export const FULL_HOST: HostInfo = {
+  services: ALL_SERVICES,
+  categories: CATEGORIES,
+  subtitleLanguage: { code: 'en', name: 'English', codes: ['en', 'eng'] },
+  setupDone: true,
+};
+
+export interface Features extends HostInfo {
   discover: boolean;
   schedule: boolean;
   downloads: boolean;
@@ -31,11 +60,13 @@ export interface Features {
   canDelete: (format: MediaItem['format']) => boolean;
 }
 
-/** What the app can do with the services of this host. */
-export function readFeatures(services: OptionalService[]): Features {
+/** What the app can do on this host. */
+export function readFeatures(host: HostInfo): Features {
+  const { services } = host;
   const has = (service: OptionalService) => services.includes(service);
   const manages = (format: MediaItem['format']) => has(isMovieFormat(format) ? 'radarr' : 'sonarr');
   return {
+    ...host,
     discover: has('seerr'),
     schedule: has('sonarr') || has('radarr'),
     downloads: has('sonarr') || has('radarr') || has('qbit'),

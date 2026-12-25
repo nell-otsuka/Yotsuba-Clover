@@ -11,7 +11,7 @@ import { hasMismatchedSeriesYear, readRelease, Release } from '../services/downl
 import { createEpisodes, createInfo } from './helpers/downloads.js';
 
 interface Recorded {
-  info: Pick<TitleInfo, 'source' | 'year' | 'anime' | 'originalEnglish'> & {
+  info: Pick<TitleInfo, 'source' | 'year' | 'anime' | 'inOwnLanguage' | 'subtitleLanguage'> & {
     names: [string, number | null][];
     /** Number of episodes in each season. */
     seasons: number[];
@@ -130,7 +130,8 @@ describe('release names', () => {
       title: 'The Twilight Zone',
       year: 1959,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title: 'The Twilight Zone', season: null }],
       searchNames: ['The Twilight Zone'],
       episodes: [
@@ -157,7 +158,8 @@ describe('release names', () => {
       title: 'The Menu',
       year: 2022,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title: 'The Menu', season: null }],
       episodes: [],
     });
@@ -188,7 +190,8 @@ describe('release names', () => {
       title: 'Trailer Park Boys',
       year: 2001,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title: 'Trailer Park Boys', season: null }],
       episodes: createEpisodes([6]),
     });
@@ -212,7 +215,8 @@ describe('release names', () => {
       title: 'Special Ops: Lioness',
       year: 2023,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title: 'Special Ops: Lioness', season: null }],
       episodes: createEpisodes([8]),
     });
@@ -229,7 +233,8 @@ describe('release names', () => {
       title: 'Interview with the Vampire',
       year: 2022,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title: 'Interview with the Vampire', season: null }],
       episodes: createEpisodes([7]),
     });
@@ -360,7 +365,8 @@ describe('release names', () => {
       title,
       year,
       anime: false,
-      originalEnglish: true,
+      inOwnLanguage: true,
+      subtitleLanguage: 'en',
       names: [{ title, season: null }],
       episodes: [],
     });

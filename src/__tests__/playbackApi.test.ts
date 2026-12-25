@@ -62,7 +62,7 @@ describe('playbackApi helpers', () => {
         vttUrl: '/vtt/3',
       },
     ];
-    expect(pickPreferredSubtitleIndex(subs, 'always-en')).toBe(5);
+    expect(pickPreferredSubtitleIndex(subs, 'on')).toBe(5);
     expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
   });
 

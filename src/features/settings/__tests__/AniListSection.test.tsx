@@ -12,7 +12,7 @@ const connectedUser: UserAccount = {
   accent: 'white',
   detailBackdrop: true,
   defaultPlayer: 'web',
-  preferredSubs: 'always-en',
+  preferredSubs: 'on',
   subtitleSize: 'normal',
   subtitleHonorifics: true,
   subtitleSoundDescriptions: true,

@@ -10,7 +10,7 @@ describe('SubtitleFollower', () => {
   it('throws on persistent Bazarr outages instead of returning false as missing subtitles', async () => {
     vi.useFakeTimers();
     const bazarr = {
-      hasEnglishSubtitles: vi.fn(async () => {
+      hasSubtitles: vi.fn(async () => {
         throw new Error('Bazarr does not answer');
       }),
       searchMissing: vi.fn(async () => {
@@ -31,7 +31,7 @@ describe('SubtitleFollower', () => {
   it('returns false when Bazarr answers that subtitles are still missing after searching', async () => {
     vi.useFakeTimers();
     const bazarr = {
-      hasEnglishSubtitles: vi.fn(async () => false),
+      hasSubtitles: vi.fn(async () => false),
       searchMissing: vi.fn(async () => undefined),
     } as unknown as BazarrClient;
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link2, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
-import { GeneralSettings } from '../../api/settingsApi';
+import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { useFeatures } from '../../hooks/useFeatures';
 import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
@@ -28,6 +28,7 @@ interface SettingsViewProps {
   desktopUpdate: DesktopUpdate;
   externalPlayers: ExternalPlayers | null;
   generalSettings: GeneralSettings;
+  hostChoices: HostChoices | null;
   generalSaving: boolean;
   onUpdateGeneral: (patch: Partial<GeneralSettings>) => void;
   onChooseExternalPlayer: () => void;
@@ -65,6 +66,7 @@ export function SettingsView({
   desktopUpdate,
   externalPlayers,
   generalSettings,
+  hostChoices,
   generalSaving,
   onUpdateGeneral,
   onChooseExternalPlayer,
@@ -206,6 +208,7 @@ export function SettingsView({
           <GeneralSettingsSection
             isAdmin={isAdmin}
             settings={generalSettings}
+            choices={hostChoices}
             saving={generalSaving}
             onUpdate={onUpdateGeneral}
           />

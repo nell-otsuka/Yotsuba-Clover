@@ -4,7 +4,7 @@ import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
-import { ALL_SERVICES, OptionalService } from '../utils/features';
+import { FULL_HOST, HostInfo } from '../utils/features';
 import { NotifyFn } from './useToasts';
 
 export function mergeConfirmedProfileFields(
@@ -53,7 +53,7 @@ export function canApplyAvatarUpdate(
 export function useAccounts(notify: NotifyFn) {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [watchThresholds, setWatchThresholds] = useState<WatchThresholds>(DEFAULT_WATCH_THRESHOLDS);
-  const [services, setServices] = useState<OptionalService[]>(ALL_SERVICES);
+  const [host, setHost] = useState<HostInfo>(FULL_HOST);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
   const sessionSeqRef = useRef(0);
@@ -102,13 +102,13 @@ export function useAccounts(notify: NotifyFn) {
     const initialSessionSeq = sessionSeqRef.current;
     (async () => {
       try {
-        const { user, watchThresholds: thresholds, services: used } = await authApi.getMe();
+        const { user, watchThresholds: thresholds, host: info } = await authApi.getMe();
         if (!active || sessionSeqRef.current !== initialSessionSeq) return;
         lastConfirmedUserRef.current = user;
         currentUserRef.current = user;
         setCurrentUser(user);
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
-        setServices(used ?? ALL_SERVICES);
+        setHost(info ?? FULL_HOST);
         if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
         }
@@ -127,7 +127,7 @@ export function useAccounts(notify: NotifyFn) {
     const {
       user,
       watchThresholds: thresholds,
-      services: used,
+      host: info,
     } = await authApi.login(username, password);
     sessionSeqRef.current += 1;
     profileSeqRef.current += 1;
@@ -137,7 +137,7 @@ export function useAccounts(notify: NotifyFn) {
     currentUserRef.current = user;
     setCurrentUser(user);
     setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
-    setServices(used ?? ALL_SERVICES);
+    setHost(info ?? FULL_HOST);
     if (canViewAdminPages(user.role)) {
       await refreshAdminUsers();
     } else {
@@ -145,6 +145,13 @@ export function useAccounts(notify: NotifyFn) {
     }
     return user;
   };
+
+  /** Reads again what this host has, after an admin changed it. */
+  const refreshHost = useCallback(async () => {
+    const session = sessionSeqRef.current;
+    const { host: info } = await authApi.getMe();
+    if (info && session === sessionSeqRef.current) setHost(info);
+  }, []);
 
   const signOut = async () => {
     try {
@@ -398,7 +405,8 @@ export function useAccounts(notify: NotifyFn) {
     accounts,
     currentUser,
     watchThresholds,
-    services,
+    host,
+    refreshHost,
     isAdmin,
     canViewAdmin,
     authLoading,

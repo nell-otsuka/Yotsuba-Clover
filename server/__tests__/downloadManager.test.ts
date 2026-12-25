@@ -1,3 +1,4 @@
+import { readDiskSpace } from '../utils/diskSpace.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -134,7 +135,8 @@ describe('DownloadManager', () => {
         },
       },
       subtitles: { follow: followSubtitles },
-      storagePath: dir,
+      readSpace: () => readDiskSpace(dir),
+      getQuality: () => 1080,
       keepsSeeding: () => keepsSeeding,
       getMinSeeders: async () => 3,
       refreshLibrary: async () => undefined,

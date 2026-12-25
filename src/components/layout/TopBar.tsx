@@ -1,6 +1,7 @@
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { useFeatures } from '../../hooks/useFeatures';
+import { CATEGORY_LABELS } from '../../utils/categories';
 import { ExternalRoomRequest, NavTab, SavedRoom, UserAccount, WatchParty } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
@@ -36,6 +37,8 @@ const TAB_TITLES: Record<NavTab, string> = {
   settings: 'Settings',
 };
 
+const OR_LIST = new Intl.ListFormat('en', { type: 'disjunction' });
+
 export function TopBar({
   activeTab,
   currentUser,
@@ -54,8 +57,12 @@ export function TopBar({
   mobileNavOpen = false,
   onOpenMobileNav,
 }: TopBarProps) {
-  const { discover } = useFeatures();
+  const { discover, categories } = useFeatures();
   const canViewAdmin = canViewAdminPages(currentUser.role);
+  const searchable = [
+    ...categories.map((c) => CATEGORY_LABELS[c]),
+    ...(canViewAdmin && discover ? ['Discover'] : []),
+  ];
 
   return (
     <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/65 px-1.5 backdrop-blur-xl backdrop-saturate-150 sm:h-16 sm:gap-4 sm:px-7">
@@ -85,9 +92,7 @@ export function TopBar({
           <span className="flex min-w-0 items-center gap-2.5">
             <Search className="h-4 w-4 shrink-0 text-zinc-400 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
             <span className="hidden truncate sm:inline">
-              {canViewAdmin && discover
-                ? 'Search Anime, Movies, TV, or Discover...'
-                : 'Search Anime, Movies, or TV...'}
+              Search {OR_LIST.format(searchable)}...
             </span>
           </span>
           <kbd className="hidden shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300 lg:inline-flex">

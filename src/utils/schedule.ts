@@ -19,11 +19,14 @@ export function findScheduleMediaItem(
 /** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */
 export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): ScheduleEvent[] {
   const covered = new Set<MediaItem>();
-  const known = calendar.filter((event) => {
+  const known = calendar.flatMap((event) => {
     const item = findScheduleMediaItem(items, event.mediaId);
-    if (item) covered.add(item);
+    if (item) {
+      covered.add(item);
+      return { ...event, category: item.category };
+    }
     // A series that is only known to Sonarr is not in the library
-    return event.monitored || item;
+    return event.monitored ? event : [];
   });
   const others = items
     .filter((item) => !covered.has(item))

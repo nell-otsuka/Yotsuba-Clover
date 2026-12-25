@@ -275,6 +275,11 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
   return { route: DEFAULT_ROUTE, canonical: false };
 }
 
+/** The start page: the first category with a library. */
+export function homeRoute({ categories }: Features): AppRoute {
+  return routeForTab(categories[0]);
+}
+
 export function canAccessRoute(
   route: AppRoute,
   canViewAdmin: boolean,
@@ -285,6 +290,7 @@ export function canAccessRoute(
   if (route.kind === 'schedule' && !features.schedule) return false;
   if (route.kind === 'settings' && route.section === 'syncplay' && !features.syncplay) return false;
   if (route.kind === 'settings' && route.section === 'anilist' && !features.anilist) return false;
+  if (route.kind === 'collection' && !features.categories.includes(route.category)) return false;
   if (canViewAdmin) return true;
   if (route.kind === 'discover' || route.kind === 'downloads' || route.kind === 'system') {
     return false;

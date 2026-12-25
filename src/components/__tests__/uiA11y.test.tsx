@@ -16,7 +16,7 @@ const baseUser: UserAccount = {
   accent: 'white',
   detailBackdrop: true,
   defaultPlayer: 'web',
-  preferredSubs: 'always-en',
+  preferredSubs: 'on',
   subtitleSize: 'normal',
   subtitleHonorifics: false,
   subtitleSoundDescriptions: false,

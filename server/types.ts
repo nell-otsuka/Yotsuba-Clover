@@ -50,7 +50,7 @@ export interface UserProfilePrefs {
   accent: AccentId;
   detailBackdrop: boolean;
   defaultPlayer: 'web' | 'mpv';
-  preferredSubs: 'always-en' | 'off';
+  preferredSubs: 'on' | 'off';
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
   subtitleSoundDescriptions: boolean;
@@ -93,7 +93,7 @@ export interface HydratedUser {
   accent: AccentId;
   detailBackdrop: boolean;
   defaultPlayer: 'web' | 'mpv';
-  preferredSubs: 'always-en' | 'off';
+  preferredSubs: 'on' | 'off';
   subtitleSize: SubtitleSize;
   subtitleHonorifics: boolean;
   subtitleSoundDescriptions: boolean;

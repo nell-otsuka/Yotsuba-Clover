@@ -18,7 +18,6 @@ ENV NODE_ENV=production \
     PORT=5175 \
     YOTSUBA_DATA_DIR=/data \
     HOMESERVER_ROOT=/homeserver \
-    STORAGE_PATH=/media \
     UV_THREADPOOL_SIZE=16
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules

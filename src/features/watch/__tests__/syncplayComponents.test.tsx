@@ -18,7 +18,7 @@ const baseUser: UserAccount = {
   chatColor: '#f472b6',
   detailBackdrop: true,
   defaultPlayer: 'web',
-  preferredSubs: 'always-en',
+  preferredSubs: 'on',
   subtitleSize: 'normal',
   subtitleHonorifics: false,
   subtitleSoundDescriptions: false,

@@ -133,7 +133,7 @@ const user = (id, username, role, extra = {}) => ({
   accent: 'crimson',
   detailBackdrop: true,
   defaultPlayer: 'web',
-  preferredSubs: 'always-en',
+  preferredSubs: 'on',
   subtitleSize: 'normal',
   subtitleHonorifics: true,
   subtitleSoundDescriptions: true,
@@ -323,7 +323,16 @@ export const startServer = ({ dist, video, port = 0 }) =>
         }
         if (p.startsWith('/api/')) {
           const guest = /guest=1/.test(q.headers.cookie || '');
-          if (p === '/api/auth/me') return j(r, { user: guest ? null : me });
+          const isNew = /setup=1/.test(q.headers.referer || '');
+          const host = {
+            services: isNew
+              ? ['sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit']
+              : ['seerr', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit', 'syncplay', 'anilist'],
+            categories: ['anime', 'movies', 'tv'],
+            subtitleLanguage: { code: 'en', name: 'English', codes: ['en', 'eng'] },
+            setupDone: !isNew,
+          };
+          if (p === '/api/auth/me') return j(r, { user: guest ? null : me, host });
           if (p === '/api/users/me/profile') {
             let body = '';
             for await (const chunk of q) body += chunk;
@@ -453,7 +462,38 @@ export const startServer = ({ dist, video, port = 0 }) =>
               allHealthy: false,
               seasonsMatch: true,
             });
-          if (p === '/api/settings/general') return j(r, { bannerRotationSec: 0, keepSeeding: true });
+          if (p === '/api/settings/general')
+            return j(r, {
+              bannerRotationSec: 0,
+              keepSeeding: true,
+              subtitleLanguage: 'en',
+              quality: 1080,
+              checkSubtitles: true,
+              libraries: {},
+              setupDone: true,
+            });
+          if (p === '/api/settings/choices')
+            return j(r, {
+              languages: [
+                ['zh', 'Chinese'],
+                ['nl', 'Dutch'],
+                ['en', 'English'],
+                ['fr', 'French'],
+                ['de', 'German'],
+                ['it', 'Italian'],
+                ['ja', 'Japanese'],
+                ['ko', 'Korean'],
+                ['pl', 'Polish'],
+                ['pt', 'Portuguese'],
+                ['es', 'Spanish'],
+              ].map(([code, name]) => ({ code, name })),
+              libraries: [
+                { id: 'a', name: 'Anime', type: 'tv', use: 'anime' },
+                { id: 'b', name: 'Movies', type: 'movies', use: 'normal' },
+                { id: 'c', name: 'Shows', type: 'tv', use: 'normal' },
+                { id: 'd', name: 'Home Videos and Family', type: 'mixed', use: 'hidden' },
+              ],
+            });
           if (p === '/api/settings/subtitles')
             return j(r, { username: 'mika', status: 'on', checksLogin: true });
           if (p === '/api/anilist/config')
@@ -589,22 +629,22 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 },
               ],
             });
-          if (p === '/api/subtitles/search') return 
-            return j(r, {
-              providers: prov,
-              results: [98, 91, 100].map((score, k) => ({
-                id: `r${k}`,
-                provider: 'opensubtitlescom',
-                subtitle: `s${k}`,
-                releaseInfo: `Lanterns.of.the.Quiet.Sea.S01.1080p.${['BluRay', 'WEB-DL', 'HDTV'][k]}`,
-                score,
-                language: 'en',
-                hi: k === 1,
-                forced: false,
-                uploader: 'Mika',
-                wrong: k === 2,
-              })),
-            });
+          if (p === '/api/subtitles/search') return;
+          return j(r, {
+            providers: prov,
+            results: [98, 91, 100].map((score, k) => ({
+              id: `r${k}`,
+              provider: 'opensubtitlescom',
+              subtitle: `s${k}`,
+              releaseInfo: `Lanterns.of.the.Quiet.Sea.S01.1080p.${['BluRay', 'WEB-DL', 'HDTV'][k]}`,
+              score,
+              language: 'en',
+              hi: k === 1,
+              forced: false,
+              uploader: 'Mika',
+              wrong: k === 2,
+            })),
+          });
           r.writeHead(404, { 'content-type': 'application/json' });
           return r.end('{"error":"Not here"}');
         }

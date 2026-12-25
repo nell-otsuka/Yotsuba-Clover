@@ -90,7 +90,7 @@ describe('downloadsRoutes', () => {
         overview: overview as unknown as DownloadOverviewReader,
         remover: remover as unknown as DownloadRemover,
         titles: titles as unknown as ArrTitles,
-        bazarr: { searchMissing: vi.fn(), replaceEnglish: vi.fn() } as unknown as BazarrClient,
+        bazarr: { searchMissing: vi.fn(), replaceSubtitle: vi.fn() } as unknown as BazarrClient,
         catalog,
         artwork,
         subtitleVisibility,

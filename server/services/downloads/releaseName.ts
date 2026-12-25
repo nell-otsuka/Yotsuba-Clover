@@ -1,9 +1,11 @@
 /** Everything that can be read from the name of a release, without asking another service. */
 
+import { getLanguage } from '../../utils/languages.js';
+
 export type Resolution = 2160 | 1080 | 720 | 576 | 480;
 export type ReleaseSource = 'Blu-ray' | 'Web' | 'TV' | 'DVD';
 export type ReleaseAudio = 'original' | 'dual' | 'dubbed' | 'unknown';
-export type ReleaseSubtitles = 'english' | 'other' | 'none' | 'unknown';
+export type ReleaseSubtitles = 'wanted' | 'other' | 'none' | 'unknown';
 
 export interface KnownTitle {
   title: string;
@@ -27,9 +29,48 @@ const DUB =
   /\b(?:(?:eng(?:lish)?|ger(?:man)?|deu(?:tsch)?|fre(?:nch)?|ita(?:lian)?|spa(?:nish)?|korean|chinese|mandarin|hindi|tamil|telugu|arabic|greek|russian|latino|castellano)[ ._-]*dub(?:bed|s)?|dub(?:bed|lado)?|vf|vff|truefrench)\b|中配|國語|国语|台配/i;
 const SEVERAL_AUDIO = /\b(?:dual|multi|[2-9])[ ._-]*audios?\b|\bdual\b|\bmulti\b(?![ ._-]*sub)/i;
 const ENGLISH_SUBS =
-  /\beng(?:lish)?[ ._-]*(?:soft[ ._-]*)?sub(?:s|bed|titles?)?\b|\besubs?\b|\bmulti(?:ple)?[ ._-]*(?:lang(?:uage)?[ ._-]*)?sub(?:s|titles?)?\b|\bmsubs?\b|\[eng\]|\(eng\b/i;
+  /\beng(?:lish)?[ ._-]*(?:soft[ ._-]*)?sub(?:s|bed|titles?)?\b|\besubs?\b|\[eng\]|\(eng\b/i;
+const SEVERAL_SUBS =
+  /\bmulti(?:ple)?[ ._-]*(?:lang(?:uage)?[ ._-]*)?sub(?:s|titles?)?\b|\bmsubs?\b/i;
 const OTHER_SUBS =
   /\bvost(?:fr|a)?\b|\bsubfrench\b|\bsub[ ._]?(?:esp|español|ita|french|spanish|arabic)\b|\b(?:arabic|greek|spanish|french|german|italian|swedish|nordic|indo(?:nesian)?|thai)[ ._-]*subs?\b|\blegendado\b|\bswesub\b|\bpt-?br\b|\bch[st]\b|[简繁簡][日体體中]|中文|字幕/i;
+/** Other names of a language in releases, next to its English name. */
+const LANGUAGE_TAGS: Record<string, string> = {
+  ar: 'ara',
+  cs: 'cze|ces|czsub',
+  da: 'dan|nordic',
+  de: 'ger|deu|deutsch',
+  el: 'gre|greeksubs?',
+  es: 'spa|esp|español|castellano|latino',
+  fi: 'nordic',
+  fr: 'fre|fra|français|vostf?r?|subfrench|vff|vfq|truefrench',
+  hu: 'hun',
+  id: 'indo',
+  it: 'ita',
+  ja: 'jpn|jap',
+  ko: 'kor',
+  nl: 'dut|nld',
+  no: 'nor|nordic',
+  pl: 'pol|plsub',
+  pt: 'por|português|pt-?br|legendado|dublado',
+  ro: 'rum|ron|rosub',
+  ru: 'rus',
+  sv: 'swe|swesub|nordic',
+  th: 'tha',
+  tr: 'tur',
+  uk: 'ukr',
+  vi: 'vie|vietsub',
+  zh: 'chi|zho|ch[st]|mandarin',
+};
+const CHINESE_TEXT = /[简繁簡][日体體中]|中文|字幕/;
+
+function namesLanguage(text: string, language: string): boolean {
+  if (language === 'zh' && CHINESE_TEXT.test(text)) return true;
+  const names = [getLanguage(language).name, LANGUAGE_TAGS[language]].filter(Boolean).join('|');
+  // \b does not know letters such as ç
+  return new RegExp(`(?<![\\p{L}\\d])(?:${names})(?:[ ._-]*subs?)?(?![\\p{L}\\d])`, 'iu').test(text);
+}
+
 const BURNED_IN = /\bhard[ ._-]*(?:coded[ ._-]*)?subs?(?:bed)?\b|\bhc\b|内嵌|內嵌|\[baha\]/i;
 
 const SOURCES: [ReleaseSource, RegExp][] = [
@@ -63,7 +104,7 @@ export function readGroup(name: string): string | null {
 export function readLanguage(
   name: string,
   categories: number[],
-  opts: { anime: boolean; originalEnglish: boolean }
+  opts: { anime: boolean; inOwnLanguage: boolean; subtitleLanguage: string }
 ): ReleaseLanguage {
   const text = name.replace(/_/g, ' ');
   const isRaw = categories.includes(NYAA_RAW);
@@ -75,15 +116,18 @@ export function readLanguage(
   let audio: ReleaseAudio = 'unknown';
   if (severalAudio) audio = 'dual';
   else if (dubbed) audio = 'dubbed';
-  else if (opts.anime || isRaw || isEnglish || isOther || opts.originalEnglish) audio = 'original';
+  else if (opts.anime || isRaw || isEnglish || isOther || opts.inOwnLanguage) audio = 'original';
 
   let subtitles: ReleaseSubtitles = 'unknown';
-  if (ENGLISH_SUBS.test(text)) subtitles = 'english';
-  else if (isOther || OTHER_SUBS.test(text)) subtitles = 'other';
+  const wantsEnglish = opts.subtitleLanguage === 'en';
+  const hasEnglish = ENGLISH_SUBS.test(text);
+  const hasWanted = wantsEnglish ? hasEnglish : namesLanguage(text, opts.subtitleLanguage);
+  if (SEVERAL_SUBS.test(text) || hasWanted) subtitles = 'wanted';
+  else if (hasEnglish || isOther || OTHER_SUBS.test(text)) subtitles = 'other';
   else if (isRaw) subtitles = 'none';
-  else if (isEnglish && audio !== 'dubbed') subtitles = 'english';
+  else if (isEnglish && audio !== 'dubbed') subtitles = wantsEnglish ? 'wanted' : 'other';
 
-  return { audio, subtitles, burnedIn: subtitles !== 'english' && BURNED_IN.test(text) };
+  return { audio, subtitles, burnedIn: subtitles !== 'wanted' && BURNED_IN.test(text) };
 }
 
 /** Prowlarr adds "S01" to every Nyaa name without a season. Radarr then takes a movie for a series. */

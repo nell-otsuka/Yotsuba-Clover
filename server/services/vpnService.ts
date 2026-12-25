@@ -20,7 +20,8 @@ export interface VpnStatus {
 }
 
 interface VpnOptions {
-  dockerComposeProject: string;
+  gluetunContainer: string;
+  qbitContainer: string;
   gluetunUrl: string;
   gluetunApiKey: string;
 }
@@ -72,13 +73,13 @@ export class VpnService {
 
   private async performSwitch(): Promise<{ vpnNode: string }> {
     // qBittorrent shares the network of Gluetun, so it has to restart after it
-    for (const service of ['gluetun', 'qbittorrent']) {
+    for (const container of [this.opts.gluetunContainer, this.opts.qbitContainer]) {
       try {
-        await this.docker(['restart', this.container(service)], RESTART_TIMEOUT_MS);
+        await this.docker(['restart', container], RESTART_TIMEOUT_MS);
       } catch (err) {
-        console.warn(`[vpn] could not restart ${service}:`, err);
+        console.warn(`[vpn] could not restart ${container}:`, err);
         throw new Error(
-          isDockerUnreachable(err) ? 'Docker is not available' : `Could not restart ${service}`
+          isDockerUnreachable(err) ? 'Docker is not available' : `Could not restart ${container}`
         );
       }
     }
@@ -103,10 +104,6 @@ export class VpnService {
     return available;
   }
 
-  private container(service: string): string {
-    return `${this.opts.dockerComposeProject}-${service}-1`;
-  }
-
   private async docker(args: string[], timeout = CHECK_TIMEOUT_MS): Promise<string> {
     const { stdout } = await execFileAsync('docker', args, { timeout });
     return stdout;
@@ -129,7 +126,7 @@ export class VpnService {
     try {
       const body = await this.docker([
         'exec',
-        this.container('gluetun'),
+        this.opts.gluetunContainer,
         'wget',
         '-qO-',
         `${LOCAL_CONTROL_SERVER}${PUBLIC_IP_PATH}`,

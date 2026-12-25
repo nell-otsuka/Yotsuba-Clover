@@ -1,18 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
-import { GeneralSettings, settingsApi } from '../api/settingsApi';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GeneralSettings, HostChoices, settingsApi } from '../api/settingsApi';
 import { UserAccount } from '../types';
 import { NotifyFn } from './useToasts';
 
 const DEFAULT_SETTINGS: GeneralSettings = {
   bannerRotationSec: 8,
   keepSeeding: false,
+  subtitleLanguage: 'en',
+  quality: 1080,
+  checkSubtitles: true,
+  libraries: {},
+  setupDone: true,
 };
 
-export function useGeneralSettings(currentUser: UserAccount | null, notify: NotifyFn) {
+/** Settings the rest of the app has to be read again for. */
+const HOST_KEYS: (keyof GeneralSettings)[] = ['libraries', 'subtitleLanguage', 'setupDone'];
+
+export function useGeneralSettings(
+  currentUser: UserAccount | null,
+  notify: NotifyFn,
+  onHostChanged: () => void
+) {
   const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_SETTINGS);
+  const [choices, setChoices] = useState<HostChoices | null>(null);
   const [saving, setSaving] = useState(false);
+  const onHostChangedRef = useRef(onHostChanged);
+  onHostChangedRef.current = onHostChanged;
 
   const userId = currentUser?.id;
+  const isAdmin = currentUser?.role === 'admin';
 
   useEffect(() => {
     if (!userId) {
@@ -26,10 +42,18 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
         if (active) setSettings(data);
       })
       .catch(() => {});
+    if (isAdmin) {
+      void settingsApi
+        .getChoices()
+        .then((data) => {
+          if (active) setChoices(data);
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, isAdmin]);
 
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
@@ -37,6 +61,17 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
       try {
         const next = await settingsApi.updateGeneral(patch);
         setSettings(next);
+        const { libraries } = patch;
+        if (libraries) {
+          setChoices(
+            (shown) =>
+              shown && {
+                ...shown,
+                libraries: shown.libraries.map((l) => ({ ...l, use: libraries[l.id] ?? l.use })),
+              }
+          );
+        }
+        if (HOST_KEYS.some((key) => key in patch)) onHostChangedRef.current();
         return true;
       } catch (err) {
         notify(
@@ -52,5 +87,5 @@ export function useGeneralSettings(currentUser: UserAccount | null, notify: Noti
     [notify]
   );
 
-  return { settings, saving, updateSettings };
+  return { settings, choices, saving, updateSettings };
 }

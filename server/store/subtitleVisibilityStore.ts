@@ -278,6 +278,12 @@ function foldDiacritics(value: string): string {
 }
 
 /** Normalizes ISO 639-1, ISO 639-2/B, and ISO 639-2/T language codes while preserving regional subtags. */
+/** Every code of a language, such as fr, fre and fra. */
+export function listLanguageCodes(code: string): string[] {
+  const wanted = ISO_LANG_CANONICAL[code];
+  return Object.keys(ISO_LANG_CANONICAL).filter((c) => ISO_LANG_CANONICAL[c] === wanted);
+}
+
 export function normalizeSubtitleLanguage(language: string): string {
   const raw = language.trim().toLowerCase().replace(/_/g, '-');
   if (!raw) return 'und';

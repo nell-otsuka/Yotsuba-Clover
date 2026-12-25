@@ -1,52 +1,86 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { LIBRARY_USES, LibraryUse } from '../services/mediaLibraries.js';
+import { DEFAULT_LANGUAGE, LANGUAGES } from '../utils/languages.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
+
+export const QUALITIES = [2160, 1080, 720] as const;
+export type Quality = (typeof QUALITIES)[number];
 
 export interface GeneralSettings {
   /** Seconds between automatic banner slides. 0 disables rotation. */
   bannerRotationSec: number;
   /** Finished torrents stay in qBittorrent instead of being removed after the import. */
   keepSeeding: boolean;
+  /** Two letters, see LANGUAGES. */
+  subtitleLanguage: string;
+  /** The resolution the Best release must have. */
+  quality: Quality;
+  /** Compares subtitle files with the sound, and repairs or replaces those that do not fit. */
+  checkSubtitles: boolean;
+  /** Only the libraries that an admin changed, by their id in Jellyfin. */
+  libraries: Record<string, LibraryUse>;
+  /** False until an admin has been through the first setup. */
+  setupDone: boolean;
 }
 
 export const DEFAULT_BANNER_ROTATION_SEC = 8;
 const MIN_BANNER_ROTATION_SEC = 3;
 const MAX_BANNER_ROTATION_SEC = 60;
 
-function isValidBannerRotationSec(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    (value === 0 || (value >= MIN_BANNER_ROTATION_SEC && value <= MAX_BANNER_ROTATION_SEC))
-  );
-}
+const isBoolean = (value: unknown) => typeof value === 'boolean';
 
-const DEFAULTS: GeneralSettings = {
-  bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
-  keepSeeding: false,
+/** Every setting with its check and what to say when a value is wrong. */
+const RULES: Record<keyof GeneralSettings, [check: (value: unknown) => boolean, error: string]> = {
+  bannerRotationSec: [
+    (value) =>
+      typeof value === 'number' &&
+      Number.isInteger(value) &&
+      (value === 0 || (value >= MIN_BANNER_ROTATION_SEC && value <= MAX_BANNER_ROTATION_SEC)),
+    `Banner rotation must be 0 (off) or between ${MIN_BANNER_ROTATION_SEC} and ${MAX_BANNER_ROTATION_SEC} seconds`,
+  ],
+  keepSeeding: [isBoolean, 'Keep Seeding must be on or off'],
+  subtitleLanguage: [
+    (value) => LANGUAGES.some((l) => l.code === value),
+    'Choose a language from the list',
+  ],
+  quality: [(value) => QUALITIES.includes(value as Quality), 'Choose a quality from the list'],
+  checkSubtitles: [isBoolean, 'Check Subtitles must be on or off'],
+  libraries: [
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Object.values(value).every((use) => LIBRARY_USES.includes(use as LibraryUse)),
+    'Choose a category from the list',
+  ],
+  setupDone: [isBoolean, 'The setup must be done or not'],
 };
+const KEYS = Object.keys(RULES) as (keyof GeneralSettings)[];
 
 /** Stores server-wide settings shared by every signed-in user. */
 export class ServerSettingsStore {
   private readonly filePath: string;
-  private settings: GeneralSettings = { ...DEFAULTS };
+  private settings: GeneralSettings;
 
   constructor(dataDir: string) {
     this.filePath = path.join(dataDir, 'settings.json');
-    this.load();
-  }
-
-  private load() {
-    const parsed = readJsonFile(this.filePath);
-    if (!parsed || typeof parsed !== 'object') return;
-    const raw = parsed as Record<string, unknown>;
-    if (isValidBannerRotationSec(raw.bannerRotationSec)) {
-      this.settings.bannerRotationSec = raw.bannerRotationSec;
+    this.settings = {
+      bannerRotationSec: DEFAULT_BANNER_ROTATION_SEC,
+      keepSeeding: false,
+      subtitleLanguage: DEFAULT_LANGUAGE,
+      quality: 1080,
+      checkSubtitles: true,
+      libraries: {},
+      // Servers that were used before this setting existed need no first setup
+      setupDone: ['settings.json', 'users.json'].some((f) => fs.existsSync(path.join(dataDir, f))),
+    };
+    const saved = readJsonFile(this.filePath);
+    if (!saved || typeof saved !== 'object') return;
+    const raw = saved as Record<string, unknown>;
+    for (const key of KEYS) {
+      if (RULES[key][0](raw[key])) Object.assign(this.settings, { [key]: raw[key] });
     }
-    if (typeof raw.keepSeeding === 'boolean') this.settings.keepSeeding = raw.keepSeeding;
-  }
-
-  private save() {
-    writeJsonFile(this.filePath, this.settings);
   }
 
   get(): GeneralSettings {
@@ -56,20 +90,14 @@ export class ServerSettingsStore {
   /** Throws when a value makes no sense, and saves nothing then. */
   update(patch: { [K in keyof GeneralSettings]?: unknown }): GeneralSettings {
     const next = this.get();
-    if (patch.bannerRotationSec !== undefined) {
-      if (!isValidBannerRotationSec(patch.bannerRotationSec)) {
-        throw new Error(
-          `Banner rotation must be 0 (off) or between ${MIN_BANNER_ROTATION_SEC} and ${MAX_BANNER_ROTATION_SEC} seconds`
-        );
-      }
-      next.bannerRotationSec = patch.bannerRotationSec;
-    }
-    if (patch.keepSeeding !== undefined) {
-      if (typeof patch.keepSeeding !== 'boolean') throw new Error('Keep Seeding must be on or off');
-      next.keepSeeding = patch.keepSeeding;
+    for (const key of KEYS) {
+      if (patch[key] === undefined) continue;
+      const [check, error] = RULES[key];
+      if (!check(patch[key])) throw new Error(error);
+      Object.assign(next, { [key]: patch[key] });
     }
     this.settings = next;
-    this.save();
+    writeJsonFile(this.filePath, this.settings);
     return this.get();
   }
 }

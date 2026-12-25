@@ -4,7 +4,8 @@
    "source": "sonarr",
    "year": 2009,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["Monogatari", null],
     ["Bakemonogatari", 1],
@@ -47,7 +48,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -65,7 +66,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -97,7 +98,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -129,7 +130,7 @@
      "resolution": 720,
      "source": "Blu-ray",
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -271,7 +272,8 @@
    "source": "sonarr",
    "year": 2023,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["Frieren: Beyond Journey’s End", null],
     ["Frieren", null],
@@ -400,7 +402,7 @@
      "resolution": 1080,
      "source": null,
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -439,7 +441,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -499,7 +501,8 @@
    "source": "sonarr",
    "year": 2020,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["JUJUTSU KAISEN", null],
     ["Jujutsu Kaisen (TV)", 1],
@@ -529,7 +532,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -552,7 +555,8 @@
    "source": "sonarr",
    "year": 2004,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["BLEACH", null],
     ["Bleach - Thousand-Year Blood War", 17],
@@ -580,7 +584,7 @@
      "resolution": 1080,
      "source": null,
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -601,7 +605,7 @@
      "resolution": 1080,
      "source": "Web",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -692,7 +696,8 @@
    "source": "sonarr",
    "year": 2018,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["Laid-Back Camp", null],
     ["Yuru Camp", 1],
@@ -723,7 +728,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -757,7 +762,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -796,7 +801,7 @@
      "resolution": 480,
      "source": null,
      "audio": "original",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -843,7 +848,8 @@
    "source": "radarr",
    "year": 1997,
    "anime": true,
-   "originalEnglish": false,
+   "inOwnLanguage": false,
+   "subtitleLanguage": "en",
    "names": [
     ["Princess Mononoke", null],
     ["もののけ姫", null],
@@ -876,7 +882,7 @@
      "resolution": 1080,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    },
@@ -925,7 +931,7 @@
      "resolution": 2160,
      "source": "Blu-ray",
      "audio": "dual",
-     "subtitles": "english",
+     "subtitles": "wanted",
      "burnedIn": false
     }
    }
@@ -936,7 +942,8 @@
    "source": "radarr",
    "year": 1979,
    "anime": false,
-   "originalEnglish": true,
+   "inOwnLanguage": true,
+   "subtitleLanguage": "en",
    "names": [
     ["Alien", null],
     ["Alien: The Director's Cut", null],
@@ -1014,7 +1021,8 @@
    "source": "sonarr",
    "year": 2011,
    "anime": false,
-   "originalEnglish": true,
+   "inOwnLanguage": true,
+   "subtitleLanguage": "en",
    "names": [
     ["Game of Thrones", null],
     ["Juego de Tronos", null],

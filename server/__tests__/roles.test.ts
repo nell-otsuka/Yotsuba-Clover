@@ -160,7 +160,13 @@ describe('role permissions', () => {
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
-    app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader }));
+    const readHost = async () => ({
+      services: [],
+      categories: [],
+      subtitleLanguage: { code: 'en', name: 'English', codes: [] },
+      setupDone: true,
+    });
+    app.use('/api/auth', createAuthRoutes({ jellyfin, sessions, profiles, keyLoader, readHost }));
     app.use('/api/users', createUserRoutes({ jellyfin, sessions, profiles, keyLoader, ...guards }));
     app.use('/api/discover', createDiscoverRoutes({ seerr, ...guards }));
     app.use(
@@ -281,18 +287,21 @@ describe('role permissions', () => {
     expect((await call(null, 'GET', '/api/settings/general')).status).toBe(401);
     expect((await call('watcher', 'PUT', '/api/settings/general', { bannerRotationSec: 12 })).status).toBe(403);
 
+    expect((await call('admin', 'GET', '/api/settings/choices')).status).toBe(200);
+    expect((await call('watcher', 'GET', '/api/settings/choices')).status).toBe(403);
+
     const save = (bannerRotationSec: unknown) =>
       call('admin', 'PUT', '/api/settings/general', { bannerRotationSec });
     for (const bad of [-1, 1, 2, 61, 8.5, '8', null]) expect((await save(bad)).status).toBe(400);
 
     const off = await save(0);
     expect(off.status).toBe(200);
-    expect(await off.json()).toEqual({ bannerRotationSec: 0, keepSeeding: false });
+    expect(await off.json()).toMatchObject({ bannerRotationSec: 0, keepSeeding: false });
 
     const twelve = await save(12);
     expect(twelve.status).toBe(200);
-    expect(await twelve.json()).toEqual({ bannerRotationSec: 12, keepSeeding: false });
-    expect(await (await call('watcher', 'GET', '/api/settings/general')).json()).toEqual({
+    expect(await twelve.json()).toMatchObject({ bannerRotationSec: 12, keepSeeding: false });
+    expect(await (await call('watcher', 'GET', '/api/settings/general')).json()).toMatchObject({
       bannerRotationSec: 12,
       keepSeeding: false,
     });
@@ -391,7 +400,7 @@ describe('role permissions', () => {
     expect(profiles.getRole('watcher', false)).toBe('member');
     expect(prefs.accent).toBe('white');
     expect(prefs.defaultPlayer).toBe('web');
-    expect(prefs.preferredSubs).toBe('always-en');
+    expect(prefs.preferredSubs).toBe('on');
     expect(prefs.subtitleSize).toBe('normal');
     expect(prefs.chatColor).toBe('#e4e4e7');
     expect(prefs.displayName).toBeUndefined();

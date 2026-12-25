@@ -32,19 +32,19 @@ describe('new seasons', () => {
 
 describe('replace release status', () => {
   it('uses explicit replacing labels across steps and summary', () => {
-    expect(describeStep(createDownload({ step: 'checking', replacing: true }))).toBe(
+    expect(describeStep(createDownload({ step: 'checking', replacing: true }), 'English')).toBe(
       'Checking replacement files'
     );
-    expect(describeStep(createDownload({ step: 'downloading', replacing: true }))).toBe(
+    expect(describeStep(createDownload({ step: 'downloading', replacing: true }), 'English')).toBe(
       'Downloading replacement'
     );
-    expect(describeStep(createDownload({ step: 'importing', replacing: true }))).toBe(
+    expect(describeStep(createDownload({ step: 'importing', replacing: true }), 'English')).toBe(
       'Replacing release'
     );
-    expect(describeStep(createDownload({ step: 'ready', replacing: true }))).toBe(
+    expect(describeStep(createDownload({ step: 'ready', replacing: true }), 'English')).toBe(
       'Release replaced'
     );
-    expect(describeStep(createDownload({ step: 'failed', replacing: true }))).toBe(
+    expect(describeStep(createDownload({ step: 'failed', replacing: true }), 'English')).toBe(
       'Replacement failed'
     );
     expect(
@@ -188,10 +188,10 @@ describe('status of one download', () => {
   });
 
   it('uses the detail only while the torrent is active', () => {
-    expect(describeStep(createDownload({ step: 'waiting', detail: 'Finding seeders' }))).toBe(
+    expect(describeStep(createDownload({ step: 'waiting', detail: 'Finding seeders' }), 'English')).toBe(
       'Finding seeders'
     );
-    expect(describeStep(createDownload({ step: 'importing', detail: 'Finding seeders' }))).toBe(
+    expect(describeStep(createDownload({ step: 'importing', detail: 'Finding seeders' }), 'English')).toBe(
       'Adding to the library'
     );
   });
