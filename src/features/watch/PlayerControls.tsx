@@ -37,6 +37,7 @@ export interface TouchControls extends Pick<
   | 'title'
   | 'subtitle'
   | 'loading'
+  | 'onBack'
   | 'failed'
   | 'scrubbing'
   | 'onPreviousEpisode'
