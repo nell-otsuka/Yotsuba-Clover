@@ -43,7 +43,7 @@ export interface HostChoices {
   libraries: MediaLibrary[];
 }
 
-export type ServiceId = OptionalService | 'jellyfin' | 'gluetun' | 'opensubtitles' | 'storage';
+export type ServiceId = OptionalService | 'jellyfin' | 'gluetun' | 'opensubtitles';
 
 export type ServiceField =
   'address' | 'apiKey' | 'username' | 'password' | 'container' | 'secondContainer' | 'insecure';
@@ -51,6 +51,8 @@ export type ServiceField =
 export interface ServiceState {
   id: ServiceId;
   isOn: boolean;
+  /** Works without being set up, so there is nothing to remove. */
+  isFound?: boolean;
   /** A secret is never told: `set` was entered, `found` was found by itself. */
   fields: Partial<Record<ServiceField, string>>;
 }
@@ -96,6 +98,17 @@ export const settingsApi = {
     }),
   removeService: (id: ServiceId) =>
     apiFetch<ServiceState[]>(`/api/settings/services/${id}`, { method: 'DELETE' }),
+  /** The server keeps it like a service, but it is a plain setting. Empty when there is none. */
+  getMediaFolder: async () => {
+    const services =
+      await apiFetch<{ id: string; fields: ServiceEntry }[]>('/api/settings/services');
+    return services.find(({ id }) => id === 'storage')?.fields.address ?? '';
+  },
+  saveMediaFolder: (address: string) =>
+    apiFetch<unknown>(
+      '/api/settings/services/storage',
+      address ? { method: 'PUT', body: JSON.stringify({ address }) } : { method: 'DELETE' }
+    ),
   getSubtitleAccount: () => apiFetch<SubtitleAccount>('/api/settings/subtitles'),
   saveSubtitleAccount: (username: string, password: string) =>
     apiFetch<SubtitleAccount>('/api/settings/subtitles', {

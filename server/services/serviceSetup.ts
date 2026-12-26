@@ -87,6 +87,8 @@ const CONTAINER = /^[\w][\w.-]{0,100}$/;
 export interface ServiceState {
   id: ServiceId;
   isOn: boolean;
+  /** Works without being set up here, so there is nothing to remove. */
+  isFound?: boolean;
   /** Secrets only say whether there is one, and whether it was found without entering it. */
   fields: Partial<Record<ServiceField, string>>;
 }
@@ -116,7 +118,9 @@ export class ServiceSetup {
     private readonly config: ServerConfig,
     private readonly store: ServiceSettingsStore,
     private readonly keyLoader: ServiceKeyLoader,
-    private readonly onChanged: () => void
+    private readonly onChanged: () => void,
+    /** Whether Gluetun answers, also when it was never set up here. */
+    private readonly hasVpn: () => Promise<boolean>
   ) {
     if (!store.isEmpty) this.apply();
   }
@@ -126,7 +130,10 @@ export class ServiceSetup {
   }
 
   async list(): Promise<ServiceState[]> {
-    const keys = await this.keyLoader.ensureKeys();
+    const [keys, isVpnFound] = await Promise.all([
+      this.keyLoader.ensureKeys(),
+      this.isOn('gluetun') ? false : this.hasVpn(),
+    ]);
     return SERVICE_IDS.map((id) => {
       const fields: ServiceState['fields'] = {};
       for (const [field, variable] of FIELDS[id]) {
@@ -135,6 +142,7 @@ export class ServiceSetup {
         else fields[field] = value ? 'set' : this.keyOf(keys, id) ? 'found' : '';
       }
       if (id === 'jellyfin') fields.address = this.config.jellyfinUrl;
+      if (id === 'gluetun' && isVpnFound) return { id, isOn: true, isFound: true, fields };
       return { id, isOn: this.isOn(id), fields };
     });
   }

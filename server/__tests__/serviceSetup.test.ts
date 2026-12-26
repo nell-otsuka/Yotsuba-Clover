@@ -16,7 +16,7 @@ describe('ServiceSetup', () => {
   const onChanged = vi.fn();
 
   /** Starts like the server does, with what `.env` says. */
-  const start = (env: Record<string, string> = {}) => {
+  const start = (env: Record<string, string> = {}, hasVpn = false) => {
     const store = new ServiceSettingsStore(dir, env);
     const config = readServices((name) => env[name]) as ServerConfig;
     const keys = new ServiceKeyLoader(
@@ -27,7 +27,8 @@ describe('ServiceSetup', () => {
     );
     vi.spyOn(keys, 'find').mockResolvedValue('');
     vi.spyOn(keys, 'ensureKeys').mockImplementation(async () => config.apiKeys);
-    return { config, keys, setup: new ServiceSetup(config, store, keys, onChanged) };
+    const setup = new ServiceSetup(config, store, keys, onChanged, async () => hasVpn);
+    return { config, keys, setup };
   };
 
   const stateOf = async (setup: ServiceSetup, id: string) =>
@@ -83,6 +84,15 @@ describe('ServiceSetup', () => {
     config.apiKeys.radarr = 'from a file';
     expect((await stateOf(setup, 'radarr'))?.fields.apiKey).toBe('found');
     expect(JSON.stringify(await setup.list())).not.toMatch(/good|from a file/);
+  });
+
+  it('shows Gluetun as on when Docker finds it, without anything to remove', async () => {
+    expect(await stateOf(start().setup, 'gluetun')).toMatchObject({ isOn: false });
+    const found = await stateOf(start({}, true).setup, 'gluetun');
+    expect(found).toMatchObject({ isOn: true, isFound: true });
+    const typed = await stateOf(start({ GLUETUN_URL: 'http://vpn:8000' }, true).setup, 'gluetun');
+    expect(typed?.isOn).toBe(true);
+    expect(typed?.isFound).toBeUndefined();
   });
 
   it('keeps nothing that does not work, and says why', async () => {

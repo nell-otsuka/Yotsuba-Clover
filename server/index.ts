@@ -99,6 +99,7 @@ export function createApp(config: ServerConfig) {
     () => config.qbitUrl,
     () => config.qbitLogin
   );
+  const vpn = new VpnService(config);
   const services = new ServiceSetup(
     config,
     new ServiceSettingsStore(config.dataDir),
@@ -106,12 +107,12 @@ export function createApp(config: ServerConfig) {
     () => {
       keyLoader.forget();
       qbit.forgetLogin();
-    }
+    },
+    async () => (await vpn.getStatus()) !== null
   );
   const seerr = new SeerrClient(() => config.seerrUrl, keyLoader);
   const anilist = new AniListClient();
   const arr = new ArrClient(arrUrls, keyLoader);
-  const vpn = new VpnService(config);
   const space = new StorageSpace(() => config.storagePath, arrUrls, keyLoader);
   const system = new SystemService(
     {

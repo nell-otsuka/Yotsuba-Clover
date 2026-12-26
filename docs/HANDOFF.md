@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: long descriptions open and close (`Description`) | Tests: 1301 | Release: `v0.6.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: the media folder is a setting in General, not a service (`MediaFolderSetting`) | Tests: 1302 | Release: `v0.6.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **One Line to AniList:** `fetchAniList` in `anilistRequest.ts` is the only way to ask AniList. The limit (30 to 90 in a minute, and fewer at once) is per address, so all users of a server share it. Two questions run at once, a 429 stops everyone until it is over, reads then fail right away, and what the user saves (`isPatient`) waits and goes out after it.
