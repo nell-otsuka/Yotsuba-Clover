@@ -10,8 +10,9 @@ interface SeasonEpisodesPanelProps {
   item: MediaItem;
   seasonGroups: SeasonGroup[];
   activeSeason: number;
+  showsAll: boolean;
   isAdmin: boolean;
-  onSelectSeason: (seasonNum: number) => void;
+  onSelectSeason: (season: number | 'all') => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
@@ -21,6 +22,7 @@ export function SeasonEpisodesPanel({
   item,
   seasonGroups,
   activeSeason,
+  showsAll,
   isAdmin,
   onSelectSeason,
   onWatchEpisode,
@@ -37,6 +39,7 @@ export function SeasonEpisodesPanel({
   ).length;
   const running = listSeasonDownloads(item.downloads, currentGroup.seasonNum);
   const canDeleteSeason =
+    !showsAll &&
     isAdmin &&
     canDelete(item.format) &&
     installedRegularSeasonCount > (currentGroup.seasonNum > 0 ? 1 : 0) &&
@@ -47,7 +50,7 @@ export function SeasonEpisodesPanel({
     <EpisodeList
       item={item}
       seasonGroups={seasonGroups}
-      activeSeason={currentGroup.seasonNum}
+      activeSeason={showsAll ? 'all' : currentGroup.seasonNum}
       layout="cards"
       onSelectSeason={onSelectSeason}
       onSelectEpisode={(ep, seasonNum) => onWatchEpisode(item, ep.number, seasonNum)}

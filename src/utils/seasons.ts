@@ -97,6 +97,30 @@ export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): num
   return (open.find((g) => g.episodes.some((e) => isMissing(e, today))) ?? open[0])?.seasonNum;
 }
 
+/**
+ * Every episode and special in the order they came out. One without a date stays behind the one
+ * before it in its season, and seasons without any date come last.
+ */
+export function orderByRelease(episodes: EpisodeItem[] | undefined): EpisodeItem[] {
+  const dated = groupEpisodesBySeason(episodes).flatMap((group) => {
+    const inSeason = [...group.episodes].sort((a, b) => a.number - b.number);
+    let day = inSeason.find((e) => e.airDate)?.airDate.slice(0, 10) ?? '9999';
+    return inSeason.map((episode) => {
+      day = episode.airDate.slice(0, 10) || day;
+      return { episode, day };
+    });
+  });
+  // On the same day, the seasons keep their order
+  return dated.sort((a, b) => a.day.localeCompare(b.day)).map(({ episode }) => episode);
+}
+
+/** The episode to watch next: after everything seen, or else the first one left. */
+export function findNextInOrder(ordered: EpisodeItem[]): EpisodeItem | undefined {
+  const after = ordered.slice(ordered.map((e) => e.watched).lastIndexOf(true) + 1);
+  const isLeft = (e: EpisodeItem) => e.downloaded && !e.watched;
+  return after.find(isLeft) ?? ordered.find(isLeft) ?? after[0];
+}
+
 export interface AdjacentEpisodes {
   prev: EpisodeItem | null;
   /** The very next episode, when it is installed. */
@@ -107,16 +131,20 @@ export interface AdjacentEpisodes {
   afterMissing: EpisodeItem | null;
 }
 
-/** What comes before and after an episode. Specials are a list of their own. */
+/** What comes before and after an episode. Specials are a list of their own, except by release. */
 export function getAdjacentEpisodes(
   episodes: EpisodeItem[] | undefined,
   season: number,
   epNumber: number,
-  today = localTodayIso()
+  today = localTodayIso(),
+  byRelease = false
 ): AdjacentEpisodes {
-  const ordered = (episodes || [])
-    .filter((e) => (e.season ?? 1) > 0 === season > 0)
-    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+  const ordered = byRelease
+    ? // Nobody waits for a special that is not installed
+      orderByRelease(episodes).filter((e) => e.season !== 0 || e.downloaded)
+    : (episodes || [])
+        .filter((e) => (e.season ?? 1) > 0 === season > 0)
+        .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
   const idx = ordered.findIndex((e) => (e.season ?? 1) === season && e.number === epNumber);
   if (idx < 0) return { prev: null, next: null, missing: null, afterMissing: null };
   const file = ordered[idx].jellyfinEpisodeId;
