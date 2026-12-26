@@ -145,6 +145,15 @@ describe('Discover by the genres of anime', () => {
       startDate_greater: 20241231,
       startDate_lesser: 20260101,
     });
+    // A list is shown whole, with what is not out yet and what few people know
+    expect(buildAnimeFilters({ ids: [4, 5], sort: 'newest' }, today)).toEqual({
+      id_in: [4, 5],
+      sort: 'START_DATE_DESC',
+    });
+    expect(buildAnimeFilters({ ids: [4], genre: 'All', sort: 'rating' }, today)).toEqual({
+      id_in: [4],
+      sort: 'SCORE_DESC',
+    });
   });
 
   it('offers a genre that was chosen elsewhere too', () => {
@@ -205,5 +214,12 @@ describe('Discover by the genres of anime', () => {
     const beyond = await discover.list(9, { genre: 'Drama', sort: 'newest' });
     expect(beyond).toMatchObject({ page: 4, items: [{ id: 'tmdb-movie-6' }] });
     expect(getTitle.mock.calls.filter(([, id]) => id === 1)).toHaveLength(1);
+
+    // On a list, a later season counts as well
+    const planned = await discover.list(2, { ids: [1, 2], sort: 'newest' });
+    expect(planned).toMatchObject({ items: [{ id: 'tmdb-tv-2' }] });
+    vi.mocked(fetch).mockClear();
+    expect(await discover.list(1, { ids: [] })).toMatchObject({ items: [], totalPages: 1 });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

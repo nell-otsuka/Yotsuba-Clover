@@ -70,6 +70,16 @@ export const STATUS_LABELS: Record<AniListStatus, string> = {
   REPEATING: 'Rewatching',
 };
 
+/** The order they are offered in. */
+export const LIST_STATUSES: AniListStatus[] = [
+  'CURRENT',
+  'PLANNING',
+  'COMPLETED',
+  'PAUSED',
+  'DROPPED',
+  'REPEATING',
+];
+
 const FORMAT_LABELS: Record<string, string> = {
   TV: 'TV',
   TV_SHORT: 'TV Short',

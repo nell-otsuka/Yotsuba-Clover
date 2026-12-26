@@ -136,6 +136,30 @@ describe('AniList history', () => {
     expect(history.getSeenElsewhere('u1', 'tmdb-tv-9')).toBeUndefined();
   });
 
+  it('knows every status of a title, by link or by what the user chose', async () => {
+    history = new AniListHistory({
+      anilist: { getList },
+      jellyfin: jellyfin as unknown as JellyfinClient,
+      profiles,
+      store,
+      getListedIds: (key) => (key === 'tv:9' ? [1, 2, 7] : []),
+    });
+    list = [
+      listed({ status: 'COMPLETED' }),
+      listed({ id: 2, status: 'PLANNING' }),
+      listed({ id: 3, status: 'PAUSED' }),
+    ];
+    profiles.setAniListMatch('u1', 'tmdb-movie-4:s1', { mediaId: 3 } as never);
+    const find = await history.createStatusFinder('u1');
+    expect(find('tv:9')).toEqual(['COMPLETED', 'PLANNING']);
+    expect(find('movie:4')).toEqual(['PAUSED']);
+    expect(find('tv:4')).toBeUndefined();
+    expect(await history.listIds('u1', 'PLANNING')).toEqual([2]);
+
+    profiles.updatePrefs('u1', { anilistToken: undefined });
+    expect((await history.createStatusFinder('u1'))('tv:9')).toBeUndefined();
+  });
+
   it('finds what was seen of a title that is not in the library', async () => {
     const title = {
       id: 'tmdb-tv-5',

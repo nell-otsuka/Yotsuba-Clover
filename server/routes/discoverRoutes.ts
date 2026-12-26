@@ -1,6 +1,8 @@
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { AnimeDiscover, listAnimeGenres } from '../services/animeDiscover.js';
+import type { AniListHistory } from '../services/anilistHistory.js';
+import type { AniListStatus } from '../services/anilistProgress.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import {
   DiscoverMediaDto,
@@ -17,17 +19,27 @@ interface DiscoverRoutesDeps {
   seerr: SeerrClient;
   /** Finds anime by the genres and tags of AniList. */
   anime?: AnimeDiscover;
+  history?: Pick<AniListHistory, 'listIds'>;
   jellyfin?: JellyfinClient;
   catalog?: CatalogStore;
   getLibraryUses?: () => Record<string, LibraryUse>;
   requireAdminOrMod: RequestHandler;
 }
 
+const LIST_STATUSES = new Set<unknown>([
+  'CURRENT',
+  'PLANNING',
+  'COMPLETED',
+  'PAUSED',
+  'DROPPED',
+  'REPEATING',
+]);
 const INSTALLED_KEYS_TTL_MS = 15_000;
 
 export function createDiscoverRoutes({
   seerr,
   anime,
+  history,
   jellyfin,
   catalog,
   getLibraryUses,
@@ -92,6 +104,7 @@ export function createDiscoverRoutes({
     const statusRaw = String(req.query.status || 'all');
     const season = String(req.query.season || '');
     const libraryRaw = String(req.query.library || 'all');
+    const list = LIST_STATUSES.has(req.query.list) ? (req.query.list as AniListStatus) : undefined;
     const page = Math.max(1, Number(req.query.page) || 1);
 
     const tab: DiscoverTab =
@@ -118,8 +131,12 @@ export function createDiscoverRoutes({
         }
       }
 
-      const options = { genre, sort, dir, status, season, exclude };
-      const byAniList = tab === 'anime' && genre && genre !== 'All';
+      const ids =
+        list && tab === 'anime' && !q
+          ? await history?.listIds(req.session!.userId, list)
+          : undefined;
+      const options = { genre, sort, dir, status, season, exclude, ids };
+      const byAniList = tab === 'anime' && (ids || (genre && genre !== 'All'));
       const result = q
         ? await seerr.search(q, page, exclude)
         : byAniList && anime

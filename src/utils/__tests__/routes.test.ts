@@ -23,7 +23,10 @@ describe('parseRoute & formatRoute', () => {
   });
 
   it('parses and formats collection routes with filters, sorting, direction, and page', () => {
-    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&season=2026-spring&release=finished&sort=rating&dir=asc&page=3');
+    const parsed = parseRoute(
+      '/movies',
+      '?status=ready&genre=Sci-Fi&season=2026-spring&release=finished&sort=rating&dir=asc&page=3'
+    );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'collection',
@@ -33,6 +36,7 @@ describe('parseRoute & formatRoute', () => {
         genre: 'Sci-Fi',
         season: '2026-spring',
         release: 'finished',
+        list: 'all',
         sort: 'rating',
         dir: 'asc',
         page: 3,
@@ -72,7 +76,10 @@ describe('parseRoute & formatRoute', () => {
   });
 
   it('falls back invalid collection query values to defaults', () => {
-    const parsed = parseRoute('/anime', '?status=bogus&season=2026-monsoon&release=soon&sort=nope&page=-2');
+    const parsed = parseRoute(
+      '/anime',
+      '?status=bogus&season=2026-monsoon&release=soon&sort=nope&page=-2'
+    );
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({
       kind: 'collection',
@@ -94,6 +101,7 @@ describe('parseRoute & formatRoute', () => {
         genre: 'Drama',
         season: '2027',
         release: 'upcoming',
+        list: 'all',
         sort: 'rating',
         dir: 'asc',
         q: 'frieren',
@@ -115,6 +123,15 @@ describe('parseRoute & formatRoute', () => {
     expect(DEFAULT_DISCOVER_QUERY.sort).toBe('newest');
     expect(DEFAULT_DISCOVER_QUERY.dir).toBe('desc');
     expect(DEFAULT_DISCOVER_QUERY.release).toBe('all');
+  });
+
+  it('keeps the AniList status in the address', () => {
+    for (const address of ['/anime?list=planning', '/discover?tab=anime&list=repeating']) {
+      const { route, canonical } = parseRoute(...(address.split(/(?=\?)/) as [string, string]));
+      expect(canonical).toBe(true);
+      expect(formatRoute(route)).toBe(address);
+    }
+    expect(parseRoute('/anime', '?list=nonsense').route).toMatchObject({ query: { list: 'all' } });
   });
 
   it('parses top-level utility routes', () => {

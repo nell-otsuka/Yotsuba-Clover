@@ -1,4 +1,4 @@
-import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
+import { DiscoverSortMode, DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../api/arrApi';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 import { isMovieFormat, localTodayIso } from './format';
@@ -14,9 +14,16 @@ export interface MediaFilters {
   genre: string;
   season: SeasonFilter;
   release: DiscoverStatusFilter;
+  /** The status on AniList. */
+  list: ListStatusFilter;
 }
 
-export const NO_FILTERS: MediaFilters = { genre: 'All', season: 'all', release: 'all' };
+export const NO_FILTERS: MediaFilters = {
+  genre: 'All',
+  season: 'all',
+  release: 'all',
+  list: 'all',
+};
 
 export function defaultCollectionSortDir(sort: LibrarySortMode): SortDirection {
   return sort === 'title' ? 'asc' : 'desc';
@@ -134,7 +141,8 @@ function matchesFilters(
   return (
     matchesGenreFilter(item, filter.genre) &&
     matchesSeasonFilter(item, filter.season) &&
-    matchesStatusFilter(item, filter.release, todayIso)
+    matchesStatusFilter(item, filter.release, todayIso) &&
+    (filter.list === 'all' || Boolean(item.listStatuses?.includes(filter.list)))
   );
 }
 

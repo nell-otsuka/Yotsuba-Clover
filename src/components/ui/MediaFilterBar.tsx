@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { DiscoverStatusFilter, SortDirection } from '../../api/arrApi';
+import { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
+import { LIST_STATUSES, STATUS_LABELS } from '../../utils/anilist';
 import { MediaFilters } from '../../utils/mediaFilters';
 import { SeasonMenu } from './SeasonMenu';
 import { SelectMenu } from './SelectMenu';
@@ -23,12 +24,19 @@ const STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
   { value: 'finished', label: 'Finished' },
 ];
 
+const LIST_OPTIONS: { value: ListStatusFilter; label: string }[] = [
+  { value: 'all', label: 'Any AniList Status' },
+  ...LIST_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
+];
+
 interface MediaFilterBarProps<T extends string, S extends string> {
   tabs: FilterBarTab<T>[];
   activeTab: T;
   onSelectTab: (tab: T) => void;
   /** Hides the filters and the sorting where the list has none. */
   showFilters?: boolean;
+  /** Only for anime, and with an AniList account. */
+  showListFilter?: boolean;
   genres: string[];
   filters: MediaFilters;
   onChangeFilters: (patch: Partial<MediaFilters>) => void;
@@ -49,6 +57,7 @@ export function MediaFilterBar<T extends string, S extends string>({
   activeTab,
   onSelectTab,
   showFilters = true,
+  showListFilter = false,
   genres,
   filters,
   onChangeFilters,
@@ -93,8 +102,20 @@ export function MediaFilterBar<T extends string, S extends string>({
 
       {(showFilters || trailing) && (
         <div
-          className={`grid w-full grid-cols-2 items-center gap-2 text-xs sm:max-xl:[&_[aria-haspopup]]:w-full xl:flex xl:w-auto ${
-            showFilters ? (trailing ? 'sm:grid-cols-3' : 'sm:grid-cols-4') : ''
+          className={`grid w-full grid-cols-2 items-center gap-2 text-xs sm:max-xl:[&_[aria-haspopup]]:w-full xl:flex ${
+            // Too long to stand next to the tabs, so it gets a whole row
+            showFilters && showListFilter && trailing
+              ? 'xl:[&>*]:flex-auto xl:[&_[aria-haspopup]]:w-full'
+              : 'xl:w-auto'
+          } ${
+            !showFilters
+              ? ''
+              : trailing
+                ? 'sm:grid-cols-3'
+                : showListFilter
+                  ? // Five of them: three above two, and the last one alone on phones
+                    'max-sm:[&>:last-child]:col-span-2 sm:max-xl:grid-cols-6 sm:max-xl:[&>*]:col-span-2 sm:max-xl:[&>:nth-child(n+4)]:col-span-3'
+                  : 'sm:grid-cols-4'
           }`}
         >
           {showFilters && (
@@ -123,6 +144,16 @@ export function MediaFilterBar<T extends string, S extends string>({
                 options={STATUS_OPTIONS}
                 onChange={(release) => onChangeFilters({ release })}
               />
+              {showListFilter && (
+                <SelectMenu<ListStatusFilter>
+                  ariaLabel="Filter by AniList status"
+                  fullWidth
+                  align="left"
+                  value={filters.list}
+                  options={LIST_OPTIONS}
+                  onChange={(list) => onChangeFilters({ list })}
+                />
+              )}
               <SelectMenu<S>
                 ariaLabel={sortAriaLabel}
                 fullWidth

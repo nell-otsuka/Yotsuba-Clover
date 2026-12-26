@@ -133,6 +133,8 @@ const items = T.map(([title, category, format], i) => {
     jellyfinId: 'j' + i,
     tmdbId: 9000 + i,
     category,
+    listStatuses:
+      category === 'anime' ? [['COMPLETED'], ['PLANNING'], ['CURRENT', 'COMPLETED']][i % 3] : undefined,
     format,
     title,
     originalTitle: title,
@@ -585,7 +587,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
             });
           if (p === '/api/discover')
             return j(r, {
-              items: items.map((x, k) => ({
+              items: items.slice(u.searchParams.get('list') ? 14 : 0).map((x, k) => ({
                 ...x,
                 id: 'tmdb-' + k,
                 jellyfinId: undefined,

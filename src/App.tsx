@@ -966,6 +966,7 @@ export default function App() {
                   .filter((i) => isInCollection(i, openedCollection))
                   .map((i) => withGenresOf(i, openedCollection))}
                 allItems={items}
+                aniListConnected={features.anilist && currentUser.anilistConnected}
                 schedule={library.schedule}
                 loading={!library.libraryLoaded}
                 onOpenItem={openItem}
@@ -981,6 +982,7 @@ export default function App() {
                 isAdmin={isAdmin}
                 items={items}
                 downloads={downloads.downloads}
+                aniListConnected={features.anilist && currentUser.anilistConnected}
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
                 onDownload={(it) => void openReleases(it)}
