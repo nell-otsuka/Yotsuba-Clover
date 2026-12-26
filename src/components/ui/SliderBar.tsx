@@ -136,20 +136,29 @@ export function SliderBar({
             style={{ width: `${Math.min(100, bufferedPct)}%` }}
           />
         )}
-        {highlightRanges?.map((range, idx) => (
-          <div
-            key={idx}
-            className="absolute inset-y-0 bg-emerald-400/70"
-            style={{
-              left: `${range.startPct}%`,
-              width: `${range.widthPct}%`,
-            }}
-          />
-        ))}
         <div
           className="bg-accent absolute inset-y-0 left-0 rounded-full"
           style={{ width: `${clamped}%` }}
         />
+        {/* Above the watched part, and brighter there. The dark edges show it on a green accent too */}
+        {highlightRanges && (
+          <div className="absolute inset-0 overflow-hidden rounded-full">
+            {highlightRanges.map(({ startPct, widthPct }) => (
+              <div
+                key={startPct}
+                className="absolute inset-y-0 border-x-2 border-black/50 bg-emerald-400/45 bg-clip-padding"
+                style={{ left: `${startPct}%`, width: `${widthPct}%` }}
+              >
+                <div
+                  className="h-full bg-emerald-400"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, ((clamped - startPct) / widthPct) * 100))}%`,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
         <div
           className={`bg-accent absolute top-1/2 ${thumbCls} -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md transition-transform group-hover/slider:scale-110`}
           style={{ left: `${clamped}%` }}

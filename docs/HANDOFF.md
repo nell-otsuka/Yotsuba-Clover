@@ -3,6 +3,7 @@
 > Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1243 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Openings Stay Green (#535):** `SliderBar.tsx` draws openings and endings above the watched part, brighter there, with dark edges so they also show on a green accent.
 - **Quality List (#534):** `videoQuality.ts` lists every size smaller than the original. A size gets its share of the original rate, and at most the fixed one. Jellyfin shrinks the picture when a rate is low for its size (`ResolutionNormalizer`), so `bitrateOf` goes up until its estimate is above that limit. The height and rate of the original are in the stream address (`source`), so the rate played is the one in the list. Measured on Jellyfin 12.4.
 - **Anime Genres From AniList (#533):** Anime shows the genres and best fitting tags of AniList (`server/store/animeGenreStore.ts`, saved as `anime-genres.json`, new after 30 days). Tags that spoil something, describe the cast or fit less than 75% are left out. `genres` holds what is shown and `tmdbGenres` those of TMDB, which is also what gets saved with a title. Without a sure match an anime keeps the ones of TMDB, only "Animation" is gone.
   - Entries come from the id list. A title that is not in it yet is found by its first day and a close name (`findUnlinkedEntries` in `anilistPublic.ts`).
