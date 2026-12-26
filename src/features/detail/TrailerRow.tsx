@@ -3,12 +3,10 @@ import { libraryApi } from '../../api/libraryApi';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
-import { SelectMenu } from '../../components/ui/SelectMenu';
 import { usePresence } from '../../hooks/usePresence';
 import { Trailer } from '../../types';
 import { formatSeason } from '../../utils/format';
 
-const ALL = 'all';
 const CARD_CLASS = 'w-[248px] shrink-0 sm:w-[300px]';
 
 /** Shown at once when a title is opened again. */
@@ -24,7 +22,6 @@ interface TrailerRowProps {
 export function TrailerRow({ mediaType, tmdbId, hasSeasons }: TrailerRowProps) {
   const id = `${mediaType}:${tmdbId}`;
   const [trailers, setTrailers] = useState(known.get(id));
-  const [chosen, setChosen] = useState(ALL);
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<Trailer | null>(null);
   const { mounted, closing } = usePresence(open, 140);
@@ -46,35 +43,15 @@ export function TrailerRow({ mediaType, tmdbId, hasSeasons }: TrailerRowProps) {
 
   if (trailers?.length === 0) return null;
 
-  const seasons = [...new Set(trailers?.flatMap((t) => t.season ?? []))];
-  const isDivided = seasons.length > 1;
-  const season = seasons.some((n) => String(n) === chosen) ? chosen : ALL;
-  const shown = trailers?.filter((t) => season === ALL || String(t.season) === season);
+  // With one season there is nothing to tell apart
+  const isDivided = new Set(trailers?.flatMap((t) => t.season ?? [])).size > 1;
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex min-h-8 items-center justify-between gap-4 pointer-coarse:min-h-10">
-        <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-          Trailers
-        </h2>
-        {isDivided && (
-          <SelectMenu
-            ariaLabel="Trailer Season"
-            value={season}
-            options={[
-              { value: ALL, label: 'All Seasons' },
-              ...seasons.map((n) => ({ value: String(n), label: formatSeason(n) })),
-            ]}
-            onChange={setChosen}
-          />
-        )}
-      </div>
-      <ScrollRow
-        key={season}
-        label="Trailers"
-        className="gap-4"
-        arrowOffsetClass="top-[70px] sm:top-[85px]"
-      >
+      <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+        Trailers
+      </h2>
+      <ScrollRow label="Trailers" className="gap-4" arrowOffsetClass="top-[70px] sm:top-[85px]">
         {!trailers &&
           [0, 1, 2, 3, 4].map((i) => (
             <div key={i} className={`${CARD_CLASS} animate-pulse`}>
@@ -83,7 +60,7 @@ export function TrailerRow({ mediaType, tmdbId, hasSeasons }: TrailerRowProps) {
               {hasSeasons && <div className="mt-1 h-4 w-14 rounded bg-white/[0.06]" />}
             </div>
           ))}
-        {shown?.map((trailer) => (
+        {trailers?.map((trailer) => (
           <button
             key={trailer.key}
             type="button"
