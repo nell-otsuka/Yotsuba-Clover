@@ -101,12 +101,6 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
     ],
     hint: 'Only needed when Yotsuba cannot find it through Docker.',
   },
-  storage: {
-    name: 'Storage',
-    use: 'Free space',
-    fields: [{ id: 'address', label: 'Folder of Your Media', placeholder: '/mnt/media' }],
-    hint: 'Without it, Sonarr and Radarr tell how much space is free.',
-  },
   opensubtitles: {
     name: 'OpenSubtitles Key',
     use: 'Checks subtitle accounts',

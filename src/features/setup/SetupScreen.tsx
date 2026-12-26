@@ -6,6 +6,7 @@ import { MediaItem, UserAccount } from '../../types';
 import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
 import { DownloadSettings, LibrarySettings } from '../settings/HostSettings';
+import { MediaFolderSetting } from '../settings/MediaFolderSetting';
 
 interface SetupScreenProps {
   settings: GeneralSettings;
@@ -91,7 +92,10 @@ export function SetupScreen({
           </>
         )}
         {step === 2 && choices && (
-          <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
+          <>
+            <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
+            <MediaFolderSetting />
+          </>
         )}
 
         <div className={`grid gap-2 ${step > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>

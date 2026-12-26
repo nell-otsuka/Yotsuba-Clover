@@ -1,5 +1,6 @@
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { DownloadSettings } from './HostSettings';
+import { MediaFolderSetting } from './MediaFolderSetting';
 
 interface GeneralSettingsSectionProps {
   isAdmin: boolean;
@@ -59,7 +60,10 @@ export function GeneralSettingsSection({
       </div>
 
       {isAdmin && choices && (
-        <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
+        <>
+          <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
+          <MediaFolderSetting />
+        </>
       )}
     </section>
   );

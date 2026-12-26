@@ -97,7 +97,11 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
           )
         )}
       </div>
-      {hint && <p className="text-[11px] leading-snug text-zinc-500">{hint}</p>}
+      {(service.isFound || hint) && (
+        <p className="text-[11px] leading-snug text-zinc-500">
+          {service.isFound ? 'Found through Docker, so nothing has to be filled in.' : hint}
+        </p>
+      )}
       {error && (
         <p className="text-xs text-red-300" role="alert">
           {error}

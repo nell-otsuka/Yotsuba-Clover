@@ -470,10 +470,11 @@ const listServices = (isNew) =>
     syncplay: { address: 'syncplay.pl:8999', insecure: '' },
     anilist: { username: '12345', password: 'set' },
     opensubtitles: { apiKey: '' },
-    storage: { address: '' },
+    storage: { address: '/mnt/media' },
   }).map(([id, fields]) => {
     const isOff = isNew && id !== 'jellyfin';
     const shown = isOff ? Object.fromEntries(Object.keys(fields).map((k) => [k, ''])) : fields;
+    if (id === 'gluetun' && !isNew) return { id, isOn: true, isFound: true, fields: shown };
     return { id, isOn: Object.values(shown).some(Boolean), fields: shown };
   });
 export const startServer = ({ dist, video, port = 0 }) =>
@@ -733,8 +734,15 @@ export const startServer = ({ dist, video, port = 0 }) =>
           if (p === '/api/settings/services') return j(r, listServices(isNew));
           if (p.startsWith('/api/settings/services/')) {
             if (q.method === 'DELETE') return j(r, listServices(isNew));
+            let body = '';
+            for await (const chunk of q) body += chunk;
+            if (p.endsWith('/storage') && !body.includes('wrong'))
+              return j(r, listServices(isNew));
             r.writeHead(400, { 'content-type': 'application/json' });
-            return r.end(JSON.stringify({ error: 'The API key is wrong' }));
+            const error = p.endsWith('/storage')
+              ? 'Yotsuba cannot find this folder'
+              : 'The API key is wrong';
+            return r.end(JSON.stringify({ error }));
           }
           if (p === '/api/settings/subtitles')
             return j(r, { username: 'mika', status: 'on', checksLogin: true });

@@ -57,7 +57,7 @@ export function ServicesList({ settings, onUpdateSettings, onChanged }: Services
           if (!service) return null;
           const { name, use } = SERVICE_INFO[id];
           const isOpen = openId === id;
-          const address = id === 'storage' ? undefined : service.fields.address;
+          const address = service.fields.address;
           return (
             <div key={id} id={`service-${id}`}>
               <button
@@ -98,7 +98,11 @@ export function ServicesList({ settings, onUpdateSettings, onChanged }: Services
                       if (!error && id !== 'anilist') setOpenId(null);
                       return error;
                     }}
-                    onRemove={service.isOn && id !== 'jellyfin' ? () => askRemove(id) : undefined}
+                    onRemove={
+                      service.isOn && !service.isFound && id !== 'jellyfin'
+                        ? () => askRemove(id)
+                        : undefined
+                    }
                   />
                   {id === 'anilist' && service.isOn && (
                     <AniListWay
