@@ -4,6 +4,7 @@ import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { canWatch } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 import { CARD_BUTTON_CLASS, CardCover } from './CardCover';
 import { RatingLabel } from './RatingLabel';
@@ -50,7 +51,7 @@ export function PosterCard({
         className="aspect-[2/3]"
         progressPct={isReady ? resumePercent(item) : 0}
         actions={
-          isReady && onWatch ? (
+          onWatch && canWatch(item) ? (
             <CardWatchButton item={item} onWatch={onWatch} />
           ) : !isReady ? (
             <>

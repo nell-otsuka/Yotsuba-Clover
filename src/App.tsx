@@ -57,7 +57,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
-import { findEpisodeToPick, isSeen } from './utils/watchAction';
+import { isSeen } from './utils/watchAction';
 import {
   canAccessRoute,
   homeRoute,
@@ -700,12 +700,10 @@ export default function App() {
     if (full) setRewatchRequest({ item: full, inMpv });
   };
 
-  /** What every watch button does: goes on, gets what is next, or asks when all of it was seen. */
+  /** What every watch button does: goes on, or asks when all of it was seen. */
   const watchTitle = (item: MediaItem, inMpv = false) => {
     if (inMpv && !external.requireMpv()) return;
-    const toPick = inMpv ? undefined : findEpisodeToPick(item, features);
-    if (toPick) void openReleases(item, toPick.season, toPick.episode);
-    else if (isSeen(item)) void askRewatch(item, inMpv);
+    if (isSeen(item)) void askRewatch(item, inMpv);
     else watchItem(item, item.resumeEpisode, item.resumeSeason, inMpv);
   };
 
@@ -963,7 +961,6 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
                 onDownload={(it) => void openReleases(it)}
-                onOpenReleases={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
               />

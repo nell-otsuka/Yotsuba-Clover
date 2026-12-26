@@ -17,6 +17,7 @@ import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, listSeen, pickDefaultSeason } from '../../utils/seasons';
+import { findWaiting } from '../../utils/watchAction';
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
@@ -189,7 +190,10 @@ export function DetailView({
             onWatch={onWatchItem}
             onPlayMpv={onPlayMpv}
             // A season picked in the episode panel is the one to download
-            onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
+            onOpenReleases={(it) => {
+              const waiting = chosenSeason === null ? findWaiting(it) : undefined;
+              onOpenReleases(it, waiting?.season ?? chosenSeason ?? undefined, waiting?.episode);
+            }}
             onOpenArtwork={onOpenArtwork}
             onEditCollections={onEditCollections}
             onDeleteTitle={onDeleteTitle}

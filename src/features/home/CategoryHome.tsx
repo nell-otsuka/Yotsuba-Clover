@@ -45,7 +45,6 @@ interface CategoryHomeProps {
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
-  onOpenReleases: (item: MediaItem) => void;
   onGoToDiscover: () => void;
   onGoToSchedule: () => void;
 }
@@ -64,7 +63,6 @@ export function CategoryHome({
   onOpenItem,
   onWatchItem,
   onDownload,
-  onOpenReleases,
   onGoToDiscover,
   onGoToSchedule,
 }: CategoryHomeProps) {
@@ -80,7 +78,7 @@ export function CategoryHome({
   const setSortDir = (dir: SortDirection) => onQueryChange({ ...query, dir, page: 1 });
 
   const libraryItems = useMemo(() => getLibraryItems(items), [items]);
-  const heroSlides = useMemo(() => getHeroSlides(libraryItems, items), [libraryItems, items]);
+  const heroSlides = useMemo(() => getHeroSlides(items), [items]);
   const genres = useMemo(() => extractTopGenres(libraryItems), [libraryItems]);
   const firstYear = useMemo(
     () =>
@@ -155,11 +153,9 @@ export function CategoryHome({
         slides={heroSlides}
         activeIndex={heroIndex}
         bannerRotationSec={bannerRotationSec}
-        isAdmin={isAdmin}
         onSelect={setHeroIndex}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
-        onOpenReleases={onOpenReleases}
       />
 
       <ContinueWatchingCard items={continueWatching} onOpen={onOpenItem} onWatch={onWatchItem} />

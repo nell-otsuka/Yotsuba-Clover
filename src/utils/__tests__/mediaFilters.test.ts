@@ -323,7 +323,17 @@ describe('media filtering utilities', () => {
   });
 
   it('leaves titles without a picture out of the banner', () => {
-    expect(getHeroSlides([installed, createItem({ tmdbId: 5, backdrop: '' })], [])).toEqual([installed]);
+    expect(getHeroSlides([installed, createItem({ tmdbId: 5, backdrop: '' })])).toEqual([installed]);
+  });
+
+  it('starts the banner with what can be watched, and fills it up to six', () => {
+    const seen = createItem({ tmdbId: 40, rating: 9.5, watched: true });
+    const stuck = createItem({ tmdbId: 41, rating: 9.4, nextMissing: { season: 1, episode: 7 } });
+    const others = [1, 2, 3, 4].map((n) =>
+      createItem({ tmdbId: 50 + n, rating: 9 - n, libraryStatus: 'discover' })
+    );
+    const slides = getHeroSlides([...others, seen, stuck, installed]);
+    expect(slides).toEqual([installed, seen, stuck, ...others.slice(0, 3)]);
   });
 
   it('keeps Continue Watching strictly within the current collection', () => {

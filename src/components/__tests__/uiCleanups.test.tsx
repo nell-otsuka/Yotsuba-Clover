@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { HeroCarousel } from '../../features/home/HeroCarousel';
 import { ScheduleView } from '../../features/schedule/ScheduleView';
 import { createItem } from '../../utils/__tests__/fixtures';
 import { ModalShell } from '../modals/ModalShell';
@@ -9,51 +8,6 @@ import { MediaMetaBar } from '../ui/MediaMetaBar';
 const noop = () => {};
 
 describe('UI cleanups', () => {
-  it('HeroCarousel shows a single Pick Release button and hides it on Upcoming titles', () => {
-    const released = createItem({
-      libraryStatus: 'discover',
-      releaseStatus: 'Released',
-      rating: 0,
-      episodesCount: 0,
-    });
-    const html = renderToStaticMarkup(
-      <HeroCarousel
-        slides={[released]}
-        activeIndex={0}
-        bannerRotationSec={0}
-        isAdmin={true}
-        onSelect={noop}
-        onWatch={noop}
-        onOpen={noop}
-        onOpenReleases={noop}
-      />
-    );
-    expect(html).toContain('Pick Release');
-    expect(html.match(/Pick Release/g)?.length).toBe(1);
-    expect(html).not.toContain('>Download<');
-    expect(html).not.toContain('lucide-star');
-    expect(html).not.toContain('>0.0<');
-    expect(html).not.toContain('Episodes');
-
-    const upcoming = createItem({
-      libraryStatus: 'discover',
-      releaseStatus: 'Upcoming',
-    });
-    const upcomingHtml = renderToStaticMarkup(
-      <HeroCarousel
-        slides={[upcoming]}
-        activeIndex={0}
-        bannerRotationSec={0}
-        isAdmin={true}
-        onSelect={noop}
-        onWatch={noop}
-        onOpen={noop}
-        onOpenReleases={noop}
-      />
-    );
-    expect(upcomingHtml).not.toContain('Pick Release');
-  });
-
   it('MediaMetaBar omits 0.0 ratings and zero episode counts', () => {
     const html = renderToStaticMarkup(
       <MediaMetaBar item={createItem({ year: '2025', rating: 0, episodesCount: 0 })} />

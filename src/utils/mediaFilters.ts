@@ -3,6 +3,7 @@ import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 import { isMovieFormat, localTodayIso } from './format';
 import { matchesSeasonFilter, SeasonFilter } from './releaseSeasons';
+import { canWatch } from './watchAction';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title' | 'size';
@@ -269,23 +270,17 @@ export function filterAndSortLibrary(
   return list;
 }
 
-export function getHeroSlides(libraryItems: MediaItem[], fallback: MediaItem[]): MediaItem[] {
-  const pool = libraryItems.length > 0 ? libraryItems : fallback;
-  return pool
-    .filter((i) => i.backdrop)
-    .sort((a, b) => {
-      const rank = (i: MediaItem) =>
-        i.libraryStatus === 'ready'
-          ? 3
-          : i.downloads?.length
-            ? 2
-            : i.libraryStatus === 'saved'
-              ? 1
-              : 0;
-      const diff = rank(b) - rank(a);
-      return diff !== 0 ? diff : b.rating - a.rating;
-    })
-    .slice(0, 6);
+const BANNER_SIZE = 6;
+
+/** The best titles to watch right now. The rest of the library, then of the collection, fills up. */
+export function getHeroSlides(items: MediaItem[]): MediaItem[] {
+  const inLibrary = new Set(getLibraryItems(items));
+  const rank = (item: MediaItem) =>
+    canWatch(item) && !item.shelved ? 2 : inLibrary.has(item) ? 1 : 0;
+  return items
+    .filter((item) => item.backdrop)
+    .sort((a, b) => rank(b) - rank(a) || b.rating - a.rating)
+    .slice(0, BANNER_SIZE);
 }
 
 /** Titles that were started and go on, the most recently played first. */

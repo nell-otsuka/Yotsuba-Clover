@@ -1,17 +1,15 @@
 import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { BannerImage } from '../../components/ui/BannerImage';
-import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
-import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
-import { summarizeDownloads } from '../../utils/downloads';
 import { formatReadableType } from '../../utils/format';
-import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { canWatch } from '../../utils/watchAction';
 import {
   isKeyboardFocusTarget,
   placeSlides,
@@ -24,34 +22,26 @@ interface HeroCarouselProps {
   slides: MediaItem[];
   activeIndex: number;
   bannerRotationSec: number;
-  isAdmin: boolean;
   onSelect: (index: number) => void;
   onWatch: (item: MediaItem) => void;
   onOpen: (item: MediaItem) => void;
-  onOpenReleases: (item: MediaItem) => void;
 }
 
 interface HeroSlideCardProps {
   slide: MediaItem;
-  isAdmin: boolean;
   /** 0 is on screen, -1 waits on the left, 1 on the right. */
   side: -1 | 0 | 1;
   onWatch: (item: MediaItem) => void;
   onOpen: (item: MediaItem) => void;
-  onOpenReleases: (item: MediaItem) => void;
 }
 
 function HeroSlideCard({
   slide,
-  isAdmin,
   side,
   onWatch,
   onOpen,
-  onOpenReleases,
 }: HeroSlideCardProps) {
-  const { canDownload } = useFeatures();
-  const download = summarizeDownloads(slide.downloads);
-  const isUnreleased = isUnreleasedTitle(slide);
+  const isPlayable = canWatch(slide);
   const interactive = side === 0;
 
   return (
@@ -86,31 +76,11 @@ function HeroSlideCard({
         )}
 
         <div className="mt-5 flex w-full gap-2.5 sm:w-auto sm:flex-wrap sm:items-center">
-          {slide.libraryStatus === 'ready' ? (
-            <WatchButton item={slide} onWatch={onWatch} />
-          ) : download && !download.needsAttention ? (
-            <button
-              onClick={() => onOpen(slide)}
-              className={`${PRIMARY_BUTTON_CLASS} tabular-nums max-sm:min-w-0 max-sm:flex-1`}
-            >
-              <Download className="h-4 w-4 shrink-0" />
-              <span className="truncate">
-                {download.progressPct === undefined
-                  ? download.label
-                  : `Downloading ${download.label}`}
-              </span>
-            </button>
-          ) : isAdmin && canDownload(slide.format) && !isUnreleased ? (
-            <button
-              onClick={() => onOpenReleases(slide)}
-              className={`${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
-            >
-              <Download className="h-4 w-4 shrink-0" />
-              <span className="truncate">Pick Release</span>
-            </button>
-          ) : null}
-
-          <button onClick={() => onOpen(slide)} className={SECONDARY_BUTTON_CLASS}>
+          {isPlayable && <WatchButton item={slide} onWatch={onWatch} />}
+          <button
+            onClick={() => onOpen(slide)}
+            className={`${SECONDARY_BUTTON_CLASS} ${isPlayable ? '' : 'max-sm:flex-1'}`}
+          >
             <Info className="h-4 w-4 shrink-0 text-zinc-400" />
             Details
           </button>
@@ -142,11 +112,9 @@ export function HeroCarousel({
   slides,
   activeIndex,
   bannerRotationSec,
-  isAdmin,
   onSelect,
   onWatch,
   onOpen,
-  onOpenReleases,
 }: HeroCarouselProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -317,11 +285,9 @@ export function HeroCarousel({
             <HeroSlideCard
               key={slides[i].id}
               slide={slides[i]}
-              isAdmin={isAdmin}
               side={side}
               onWatch={onWatch}
               onOpen={onOpen}
-              onOpenReleases={onOpenReleases}
             />
           ))}
         </div>
