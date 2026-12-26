@@ -1,8 +1,10 @@
 import { Component, ReactNode, Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
+import { LoadingScreen } from './LoadingScreen';
 
 interface ViewBoundaryProps {
   viewKey: string;
+  /** What the page is about is still on its way. */
+  isLoading: boolean;
   children: ReactNode;
 }
 
@@ -20,11 +22,11 @@ export class ViewBoundary extends Component<ViewBoundaryProps, { failed: boolean
   render() {
     if (this.state.failed) {
       return (
-        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <div className="pointer-events-none fixed inset-0 flex flex-col items-center justify-center gap-4">
           <p className="text-sm text-zinc-300">This page could not be loaded</p>
           <button
             onClick={() => window.location.reload()}
-            className="glass-pill h-9 rounded-xl px-4 text-xs font-medium text-zinc-200 hover:text-white"
+            className="glass-pill pointer-events-auto h-9 rounded-xl px-4 text-xs font-medium text-zinc-200 hover:text-white"
           >
             Reload
           </button>
@@ -32,14 +34,11 @@ export class ViewBoundary extends Component<ViewBoundaryProps, { failed: boolean
       );
     }
 
+    // Outside of the page, which fades in and would carry the spinner along
+    if (this.props.isLoading) return <LoadingScreen />;
+
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-[60vh] items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-zinc-500" aria-label="Loading" />
-          </div>
-        }
-      >
+      <Suspense fallback={<LoadingScreen />}>
         <div key={this.props.viewKey} className="view-enter">
           {this.props.children}
         </div>
