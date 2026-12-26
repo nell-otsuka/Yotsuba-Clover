@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
 import { AniListMedia } from '../../api/anilistApi';
-import { useAniListSync } from '../../hooks/useAniListSync';
+import { describeAniListProblem, useAniListSync } from '../../hooks/useAniListSync';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
 import {
   aniListDetails,
@@ -74,12 +74,15 @@ export function AniListMatch({
       }}
       onBack={() => onSearching(false)}
     />
-  ) : error || disconnected ? (
-    <p className="text-zinc-300">
-      {disconnected || (error && /expired|revoked|not connected/i.test(error))
-        ? error || 'AniList disconnected. Reconnect in Settings.'
-        : 'AniList did not answer. Nothing is synced for now.'}
-    </p>
+  ) : disconnected ? (
+    <p className="text-zinc-300">{error || 'AniList disconnected. Reconnect in Settings.'}</p>
+  ) : error ? (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-zinc-300">{error}</span>
+      <button type="button" onClick={sync.reload} className={`${BUTTON} shrink-0`}>
+        Try Again
+      </button>
+    </div>
   ) : match?.state === 'ignored' ? (
     <div className="flex items-center justify-between gap-2">
       <span className="text-zinc-300">Not synced for this title</span>
@@ -197,17 +200,17 @@ function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearch
   const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<AniListMedia[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState('');
 
   const run = useCallback(
     async (query: string) => {
       if (!query.trim()) return;
       setLoading(true);
-      setFailed(false);
+      setProblem('');
       try {
         setResults(await onSearch(query.trim()));
-      } catch {
-        setFailed(true);
+      } catch (err) {
+        setProblem(describeAniListProblem(err));
       } finally {
         setLoading(false);
       }
@@ -254,7 +257,7 @@ function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearch
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching
           </div>
         )}
-        {failed && <p className="py-2 text-zinc-300">AniList did not answer. Try again.</p>}
+        {problem && <p className="py-2 text-zinc-300">{problem}</p>}
         {results?.length === 0 && <p className="py-2 text-zinc-500">No results.</p>}
         {results?.map((media) => (
           <button

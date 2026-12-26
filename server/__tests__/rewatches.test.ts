@@ -14,6 +14,8 @@ import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import { RewatchStore } from '../store/rewatchStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
+vi.mock('../utils/sleep.js', () => ({ sleep: async () => undefined }));
+
 const user = { userId: 'u1', jellyfinToken: 't' };
 const THRESHOLDS = { minResumePct: 5, maxResumePct: 90, minResumeDurationSeconds: 60 };
 const LENGTH = 1000 * 10_000_000;
@@ -83,6 +85,13 @@ class FakeAniList {
   readonly list = new Map<number, AniListEntry>();
   readonly saved: Record<string, unknown>[] = [];
 
+  private media(id: number) {
+    const isMovie = id === 3;
+    const title = { romaji: `Entry ${id}` };
+    const format = isMovie ? 'MOVIE' : 'TV';
+    return { id, format, episodes: isMovie ? 1 : 3, title, coverImage: null };
+  }
+
   fetch = async (_url: unknown, init?: RequestInit) => {
     if (this.isDown) throw new Error('down');
     const { query, variables } = JSON.parse(String(init?.body));
@@ -97,19 +106,12 @@ class FakeAniList {
         repeat: repeat ?? old.repeat,
       });
       if (this.loseAnswer) throw new Error('lost');
-      return Response.json({ data: { SaveMediaListEntry: this.list.get(id) } });
+      const media = { ...this.media(id), relations: { edges: [] } };
+      const saved = { mediaId: id, updatedAt: 0, completedAt: null, ...this.list.get(id), media };
+      return Response.json({ data: { SaveMediaListEntry: saved } });
     }
     return Response.json({
-      data: {
-        Media: {
-          id,
-          format: id === 3 ? 'MOVIE' : 'TV',
-          episodes: id === 3 ? 1 : 3,
-          title: { romaji: `Entry ${id}` },
-          coverImage: null,
-          mediaListEntry: this.list.get(id) ?? null,
-        },
-      },
+      data: { Media: { ...this.media(id), mediaListEntry: this.list.get(id) ?? null } },
     });
   };
 }
@@ -230,7 +232,7 @@ describe('watching again', () => {
           repeat,
           score: 8,
         });
-        history.noteSaved('u1', 2, saved.status, saved.progress);
+        history.noteSaved('u1', 2, saved);
         return saved;
       });
     await set('REPEATING', 0);
@@ -261,7 +263,7 @@ describe('watching again', () => {
         async () => {
           for (const [id, status, progress] of changes) {
             online.list.set(id, { status, progress, repeat: 1 });
-            history.noteSaved('u1', id, status, progress);
+            history.noteSaved('u1', id, { status, progress });
           }
           return { status: 'REPEATING' as const };
         },

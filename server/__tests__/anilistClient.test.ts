@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AniListApiError, AniListClient } from '../services/anilistClient.js';
+import { AniListClient } from '../services/anilistClient.js';
+import { AniListApiError } from '../services/anilistRequest.js';
 
 afterEach(() => {
   vi.restoreAllMocks();

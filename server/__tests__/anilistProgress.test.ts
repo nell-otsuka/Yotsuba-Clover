@@ -94,6 +94,7 @@ describe('AniListClient.saveWatched', () => {
     synonyms: [],
     coverImage: null,
   };
+  const saved = { ...media, relations: { edges: [] } };
   const state = (mediaListEntry: AniListEntry | null) => ({
     data: { Media: { ...media, mediaListEntry } },
   });
@@ -133,7 +134,7 @@ describe('AniListClient.saveWatched', () => {
   it('sends only the fields that move forward', async () => {
     const writes = mockAniList((query) =>
       query.includes('SaveMediaListEntry')
-        ? { data: { SaveMediaListEntry: { status: 'CURRENT', progress: 5 } } }
+        ? { data: { SaveMediaListEntry: { status: 'CURRENT', progress: 5, media: saved } } }
         : state(entry('CURRENT', 4))
     );
     const result = await new AniListClient().saveWatched('t', 9756, { episode: 5, isMovie: false });

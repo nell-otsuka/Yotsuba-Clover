@@ -1,6 +1,6 @@
 import { AniListHistoryStore, HistoryMark } from '../store/anilistHistoryStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
-import { AniListClient } from './anilistClient.js';
+import { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import {
   AniListIndex,
   isSeen,
@@ -221,21 +221,25 @@ export class AniListHistory {
   }
 
   /** Keeps the copy right after an episode was saved on AniList. */
-  noteSaved(userId: string, mediaId: number, status: AniListStatus | null, progress: number) {
+  noteSaved(
+    userId: string,
+    mediaId: number,
+    { status, progress, listed }: Pick<AniListScrobbleResult, 'status' | 'progress' | 'listed'>
+  ) {
     this.writes.set(userId, (this.writes.get(userId) ?? 0) + 1);
     const { entries, fetchedAt } = this.deps.store.get(userId);
     if (!fetchedAt) return;
     const isListed = entries.some((entry) => entry.id === mediaId);
     const now = new Date().toISOString();
     this.deps.store.update(userId, {
-      entries: entries.map((entry) => {
+      entries: [...entries, ...(isListed || !listed ? [] : [listed])].map((entry) => {
         if (entry.id !== mediaId) return entry;
         const next = { ...entry, progress, status: status ?? entry.status };
         next.shelvedAt = SHELVED.has(next.status) ? (entry.shelvedAt ?? now) : undefined;
         return next;
       }),
-      // A title that was just added is not in the copy yet
-      ...(isListed ? {} : { fetchedAt: undefined }),
+      // Something changed on AniList that the copy does not know
+      ...(isListed || listed ? {} : { fetchedAt: undefined }),
     });
   }
 

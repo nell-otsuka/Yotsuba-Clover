@@ -490,7 +490,7 @@ export class Rewatches {
       })
     );
     if (profiles.getPrefs(userId).anilistToken !== token) return null;
-    history.noteSaved(userId, mediaId, result.status, result.progress);
+    history.noteSaved(userId, mediaId, result);
     store.update(userId, (all) => {
       const now = all.entries[id];
       if (!now) return;

@@ -1,4 +1,5 @@
 import { normalizeTitle } from './anilistMatcher.js';
+import { fetchAniList } from './anilistRequest.js';
 import { startedTogether } from './downloads/titleNames.js';
 import type { DiscoverMediaDto, SeerrClient } from './seerrClient.js';
 
@@ -18,18 +19,12 @@ export const NODE_FIELDS =
 export const ANILIST_PAGE = 50;
 const TIMEOUT_MS = 8000;
 
-/** One page of anime. AniList allows about 30 of them in a minute for the whole server. */
+/** One page of anime. */
 export async function askAniList<T>(
   query: string,
   variables: Record<string, unknown>
 ): Promise<{ media: T[]; hasMore: boolean }> {
-  const res = await fetch('https://graphql.anilist.co', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (res.status === 429) throw new Error('AniList is busy. Try again in a minute');
+  const res = await fetchAniList({ query, variables, timeoutMs: TIMEOUT_MS });
   if (!res.ok) throw new Error(`AniList error (${res.status})`);
   const json = (await res.json()) as {
     data?: { Page?: { media?: T[]; pageInfo?: { hasNextPage?: boolean } } };
