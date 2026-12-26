@@ -51,7 +51,7 @@ describe('AniList routes', () => {
       ...{ mediaId, title: 'x', changed: true },
       ...edit,
     })),
-    removeEntry: vi.fn(async () => undefined),
+    removeEntry: vi.fn(async (_t: string, _id: number) => undefined),
     saveWatched: vi.fn(async () => ({
       mediaId: 9756,
       title: 'x',
@@ -73,7 +73,7 @@ describe('AniList routes', () => {
     findTitle: () => undefined,
   };
 
-  const change = vi.fn((_u: unknown, _m: number, _i: string | undefined, save: () => unknown) => save());
+  const change = vi.fn((_u: unknown, _m: number[], _i: string | undefined, save: () => unknown) => save());
 
   const query = {
     key: 'jf-1:1',
@@ -137,12 +137,40 @@ describe('AniList routes', () => {
     const res = await post('/api/anilist/match', { ...query, key, episode: 13, episodes });
     expect(res.body).toMatchObject({
       state: 'auto',
-      partKey: `${key}@13`,
-      media: { id: spinoff.id },
-      parts: [1, 13],
+      // Two entries there, one season here
+      partKey: key,
+      media: { id: madoka.id, episodes: 22 },
+      entry: { status: 'COMPLETED', progress: 24 },
     });
     expect(Object.keys(profiles.getAniListMatches('u1'))).toEqual([key, `${key}@13`]);
     expect(anilist.searchAnime).not.toHaveBeenCalled();
+  });
+
+  it('changes and removes a season in two parts as one entry', async () => {
+    const key = 'tmdb-tv-5:1';
+    const saved = { localTitle: 'x', season: 1, confirmed: false };
+    profiles.setAniListMatch('u1', key, { ...saved, mediaId: 9756, title: 'Madoka' });
+    profiles.setAniListMatch('u1', `${key}@13`, { ...saved, mediaId: 1, startsAt: 13 });
+    const edit = { status: 'CURRENT', progress: 15, repeat: 0, score: 8, key };
+    const res = await post('/api/anilist/entries/9756', edit, 'PUT');
+    expect(res.body).toEqual({
+      entry: { status: 'CURRENT', progress: 15, repeat: 0, score: 8 },
+    });
+    expect(anilist.saveEdit.mock.calls.map(([, id, next]) => [id, next])).toEqual([
+      [9756, { status: 'COMPLETED', progress: 12, repeat: 0, score: 8 }],
+      [1, { status: 'CURRENT', progress: 3, repeat: 0, score: 8 }],
+    ]);
+    const watched = await post('/api/anilist/scrobble', { key, episodeNumber: 15 });
+    expect(watched.body).toMatchObject({ result: { title: 'Madoka', progress: 15 } });
+
+    await post(`/api/anilist/entries/9756?key=${key}`, undefined, 'DELETE');
+    expect(anilist.removeEntry.mock.calls).toEqual([
+      ['tok', 9756],
+      ['tok', 1],
+    ]);
+    // Another choice replaces all of it
+    await post('/api/anilist/match', { ...query, key, mediaId: null }, 'PUT');
+    expect(Object.keys(profiles.getAniListMatches('u1'))).toEqual([key]);
   });
 
   it('changes an entry by hand, but only one of a title here', async () => {

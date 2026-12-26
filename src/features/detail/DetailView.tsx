@@ -119,7 +119,7 @@ export function DetailView({
     pageSeason ?? chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = shown.downloads?.filter(isOpen) ?? [];
 
-  const [aniListOpen, setAniListOpen] = useState<{ season: number; episode?: number } | null>(null);
+  const [aniListOpen, setAniListOpen] = useState<{ season: number } | null>(null);
   const isMovie = isMovieFormat(item.format);
   const isAnnounced = item.episodes?.length === 0;
   const hasAniList =
@@ -130,13 +130,12 @@ export function DetailView({
       // Every season has its own entry, so the page of a divided title has none
       ((!isDivided || pageSeason !== undefined) &&
         seasonGroups.some((g) => g.seasonNum === activeSeason && g.seasonNum)));
-  const buildQuery = (season: number, episode?: number) =>
+  const buildQuery = (season: number) =>
     buildAniListQuery(
       item,
       seasonGroups,
       season,
-      episode ||
-        (season === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
+      (season === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
         seasonGroups.find((g) => g.seasonNum === season)?.episodes[0]?.number ||
         1
     );
@@ -335,11 +334,10 @@ export function DetailView({
 
       <AniListMatchDialog
         query={
-          aniListOpen && hasAniList ? buildQuery(aniListOpen.season, aniListOpen.episode) : null
+          aniListOpen && hasAniList ? buildQuery(aniListOpen.season) : null
         }
         editing={{
           itemId: item.id,
-          onEpisode: (episode) => setAniListOpen((open) => open && { ...open, episode }),
           onEntryShown: aniList.showEntry,
           onEntrySaved: onAniListChanged,
         }}

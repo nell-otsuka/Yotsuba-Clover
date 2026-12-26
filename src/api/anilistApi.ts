@@ -33,13 +33,11 @@ export type AniListScoreFormat =
 
 export interface AniListMatchResponse {
   state: AniListMatchState;
-  /** Where a choice for this episode is saved: one season can be several entries on AniList. */
+  /** Where a choice is saved: for the season, or for the later part of it that is asked about. */
   partKey: string;
   media?: AniListMedia;
   entry?: AniListEntry | null;
   scoreFormat?: AniListScoreFormat;
-  /** The first episode of each entry, when the season has more than one. */
-  parts?: number[];
   /** What saving the current episode would change, or null when nothing would. */
   plan?: { progress?: number; status?: 'CURRENT' | 'COMPLETED' | 'REPEATING' } | null;
   candidates?: AniListMedia[];
@@ -159,10 +157,18 @@ export const anilistApi = {
     });
   },
 
-  /** `itemId` lets a rewatch start or end here too. `null` takes the title off the list. */
-  saveEntry: (mediaId: number, entry: AniListEntry | null, itemId: string) =>
+  /**
+   * `itemId` lets a rewatch start or end here too. `null` takes the title off the list. The key tells
+   * which season it is, since AniList can have one season as several entries.
+   */
+  saveEntry: (
+    { key, legacyKey }: AniListMatchQuery,
+    mediaId: number,
+    entry: AniListEntry | null,
+    itemId: string
+  ) =>
     apiFetch<{ entry: AniListEntry | null }>(
-      `/api/anilist/entries/${mediaId}`,
+      `/api/anilist/entries/${mediaId}${entry ? '' : `?${new URLSearchParams({ key, ...(legacyKey && { legacyKey }) })}`}`,
       entry
         ? {
             method: 'PUT',
@@ -171,6 +177,8 @@ export const anilistApi = {
               repeat: entry.repeat ?? 0,
               score: entry.score ?? 0,
               itemId,
+              key,
+              legacyKey,
             }),
           }
         : { method: 'DELETE' }
