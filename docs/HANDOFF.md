@@ -1,8 +1,9 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1157 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1159 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Trailers (#525):** `trailers.ts` picks up to four YouTube trailers from what Seerr sends with a title: real trailers before teasers, dubs last. `TrailerButton.tsx` shows them on the title page and loads nothing from YouTube before it is pressed. When one may not be shown outside of YouTube, the next one is tried. Below `lg`, the buttons beside the main one are icons.
 - **No Separators (#521):** Dots, dashes and plus signs between facts are gone, and so are lines inside cards. `MetaLine` spaces facts, the rule is in `AGENTS.md`. Three places keep an old separator on purpose: `release_info` in `bazarrClient.ts` (saved with rejected subtitles, so only its display changed), `subtitleTrackSignature` (a key), and `fitSubtitle` in `schedule.ts` (reads release dates saved by an older version).
 - **Same Filters Everywhere (#519):** The library and Discover share `MediaFilterBar.tsx` with genre, season, status and sort (`MediaFilters` in `mediaFilters.ts`). In an address, `status` of a library is Installed or Not Installed, and `release` is the release status.
   - `SeasonMenu.tsx` picks a season (`2026-spring`) or a year (`2026`). A season begins 10 days before its quarter, because shows often start early (`releaseSeasons.ts` in the app, `seasonRange` on the server).

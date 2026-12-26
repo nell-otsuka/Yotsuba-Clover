@@ -97,6 +97,8 @@ export interface MediaItem {
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
+  /** YouTube keys, best first. Known once the title page was opened. */
+  trailers?: string[];
   episodes?: EpisodeItem[];
 }
 

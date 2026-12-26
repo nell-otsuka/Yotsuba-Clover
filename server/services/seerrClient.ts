@@ -7,6 +7,7 @@ import {
   UpstreamPage,
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import { pickTrailers, RelatedVideo } from './trailers.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
@@ -282,6 +283,8 @@ export interface TmdbDetailDto {
   /** The season that started last. */
   latestSeason?: { number: number; startedAt: string };
   cast: CastMemberDto[];
+  /** YouTube keys, best first. */
+  trailers: string[];
   episodes: TmdbDetailEpisodeDto[];
   /** Set when some seasons could not be loaded, so nothing may be counted from them. */
   incomplete?: true;
@@ -753,6 +756,7 @@ export class SeerrClient {
         cast?: { id?: number; name?: string; character?: string; profilePath?: string | null }[];
       };
       seasons?: { seasonNumber: number; episodeCount?: number }[];
+      relatedVideos?: RelatedVideo[];
     };
 
     const studioNames = (raw.productionCompanies?.length
@@ -888,6 +892,7 @@ export class SeerrClient {
       runtimeMin: defaultRuntime,
       ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(episodes)),
       cast,
+      trailers: pickTrailers(raw.relatedVideos),
       episodes,
     };
 

@@ -102,6 +102,8 @@ const items = T.map(([title, category, format], i) => {
     sizeGB: movie ? 14.2 : 28.8,
     audioLabel: 'Japanese',
     subtitleLabel: 'English',
+    // The first one does not exist, so the free film after it plays
+    trailers: i === 2 ? [] : ['missing-000', 'aqz-KE-bpKQ'],
     ...(i % 5 === 0
       ? {
           // The sixth title goes on with its next episode

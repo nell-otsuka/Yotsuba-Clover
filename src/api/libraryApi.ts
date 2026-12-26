@@ -41,6 +41,7 @@ export interface TmdbDetailResponse {
   seasonsCount?: number;
   episodesCount?: number;
   cast: CastMember[];
+  trailers: string[];
   episodes: EpisodeItem[];
 }
 
