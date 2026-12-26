@@ -10,13 +10,19 @@ const DEFAULT_SETTINGS: GeneralSettings = {
   quality: 1080,
   checkSubtitles: true,
   libraries: {},
+  collections: null,
   anilistSignIn: false,
   appAddress: '',
   setupDone: true,
 };
 
 /** Settings the rest of the app has to be read again for. */
-const HOST_KEYS: (keyof GeneralSettings)[] = ['libraries', 'subtitleLanguage', 'setupDone'];
+const HOST_KEYS: (keyof GeneralSettings)[] = [
+  'libraries',
+  'collections',
+  'subtitleLanguage',
+  'setupDone',
+];
 
 export function useGeneralSettings(
   currentUser: UserAccount | null,

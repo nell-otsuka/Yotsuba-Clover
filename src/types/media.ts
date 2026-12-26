@@ -68,6 +68,12 @@ export interface MediaItem {
   backdrop: string;
   overview: string;
   genres: string[];
+  /** The original one, two letters. */
+  language?: string;
+  /** Where a new download of it is saved, when its collection says so. */
+  folder?: string;
+  /** The Jellyfin library it is in. */
+  libraryId?: string;
   runtimeMin: number;
   /** The day each part of a series started. */
   startDates?: string[];

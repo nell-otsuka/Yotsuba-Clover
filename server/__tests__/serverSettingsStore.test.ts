@@ -30,6 +30,7 @@ describe('ServerSettingsStore', () => {
       quality: 1080,
       checkSubtitles: true,
       libraries: {},
+      collections: null,
       anilistSignIn: false,
       appAddress: '',
       setupDone: false,

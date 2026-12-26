@@ -470,6 +470,22 @@ export class JellyfinClient {
     return data.Items || [];
   }
 
+  /** The collections made in Jellyfin. */
+  async listBoxSets(userId: string, token: string): Promise<{ id: string; name: string }[]> {
+    const params = new URLSearchParams({
+      IncludeItemTypes: 'BoxSet',
+      Recursive: 'true',
+      SortBy: 'SortName',
+    });
+    const res = await this.request(
+      `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
+      { headers: { Authorization: this.authHeader(token) } }
+    );
+    if (!res.ok) throw new JellyfinError(`Failed to load collections (${res.status})`, res.status);
+    const data = (await res.json()) as { Items?: JellyfinItemDto[] };
+    return (data.Items ?? []).map(({ Id, Name }) => ({ id: Id, name: Name }));
+  }
+
   async getLibraryItems(
     userId: string,
     token: string,

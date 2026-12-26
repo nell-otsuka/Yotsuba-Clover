@@ -4,11 +4,10 @@ import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
-import { CategoryTab, MediaItem } from '../../types';
+import { MediaItem } from '../../types';
+import { findCollection, isInCollection } from '../../utils/collections';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import {
-  STORAGE_CATEGORIES,
-  StorageCategoryFilter,
   StoragePressureTone,
   StorageSortMode,
   computeCategoryStorageBreakdown,
@@ -27,11 +26,19 @@ const STORAGE_TONE_STYLES: Record<StoragePressureTone, { bar: string; readout: s
   critical: { bar: 'bg-red-400/85', readout: 'text-red-300' },
 };
 
-const CATEGORY_META: Record<CategoryTab, { label: string; bar: string; dot: string }> = {
-  anime: { label: 'Anime', bar: 'bg-violet-400', dot: 'bg-violet-400' },
-  movies: { label: 'Movies', bar: 'bg-sky-400', dot: 'bg-sky-400' },
-  tv: { label: 'TV Shows', bar: 'bg-emerald-400', dot: 'bg-emerald-400' },
-};
+/** One for each collection, over again when there are more. */
+const COLORS = [
+  'bg-violet-400',
+  'bg-sky-400',
+  'bg-emerald-400',
+  'bg-orange-400',
+  'bg-pink-400',
+  'bg-lime-400',
+  'bg-indigo-400',
+  'bg-teal-400',
+];
+/** Titles that are in no collection. */
+const NO_COLLECTION = { id: '', name: 'Other titles', color: 'bg-zinc-400' };
 
 const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'largest', label: 'Largest' },
@@ -71,51 +78,66 @@ export function StorageSection({
   onOpenItem,
 }: StorageSectionProps) {
   const features = useFeatures();
-  const pills: { id: StorageCategoryFilter; label: string }[] = [
-    { id: 'all', label: 'All' },
-    ...features.categories.map((id) => ({ id, label: CATEGORY_META[id].label })),
-  ];
-  const [categoryFilter, setCategoryFilter] = useState<StorageCategoryFilter>('all');
+  const { collections } = features;
+  const [filterId, setFilterId] = useState('all');
+  const chosen = collections.find((c) => c.id === filterId);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<StorageSortMode>('largest');
   const [showAll, setShowAll] = useState(false);
 
   const readyItems = useMemo(() => items.filter((i) => i.libraryStatus === 'ready'), [items]);
+  // The space of a title counts once, in the first collection it is in
+  const groups = useMemo(() => {
+    const all = collections.map(({ id, name }, index) => ({
+      id,
+      name,
+      color: COLORS[index % COLORS.length],
+      items: [] as MediaItem[],
+    }));
+    const rest = { ...NO_COLLECTION, items: [] as MediaItem[] };
+    for (const item of items) {
+      const home = findCollection(item, collections)?.id;
+      (all.find((group) => group.id === home) ?? rest).items.push(item);
+    }
+    return rest.items.some((item) => totalItemBytes(item) > 0) ? [...all, rest] : all;
+  }, [items, collections]);
+  const colorOf = (item: MediaItem) =>
+    groups.find((group) => group.items.includes(item))?.color ?? NO_COLLECTION.color;
   const breakdown = useMemo(
-    () => computeCategoryStorageBreakdown(items, totalSpaceGB, freeSpaceGB),
-    [items, totalSpaceGB, freeSpaceGB]
+    () => computeCategoryStorageBreakdown(groups, totalSpaceGB, freeSpaceGB),
+    [groups, totalSpaceGB, freeSpaceGB]
   );
   const storageStyles = STORAGE_TONE_STYLES[breakdown.pressureTone];
 
-  const categoryCounts = useMemo(() => {
-    const counts: Record<StorageCategoryFilter, number> = {
-      all: readyItems.length,
-      anime: 0,
-      movies: 0,
-      tv: 0,
-    };
-    for (const item of readyItems) {
-      if (item.category === 'anime' || item.category === 'movies' || item.category === 'tv') {
-        counts[item.category] += 1;
-      }
-    }
-    return counts;
-  }, [readyItems]);
+  const chosenItems = useMemo(
+    () => (chosen ? readyItems.filter((item) => isInCollection(item, chosen)) : readyItems),
+    [readyItems, chosen]
+  );
+  const pills = useMemo(
+    () => [
+      { id: 'all', name: 'All', count: readyItems.length },
+      ...collections.map((c) => ({
+        id: c.id,
+        name: c.name,
+        count: readyItems.filter((item) => isInCollection(item, c)).length,
+      })),
+    ],
+    [readyItems, collections]
+  );
 
   const filteredItems = useMemo(
     () =>
-      filterAndSortStorageItems(readyItems, {
-        category: categoryFilter,
+      filterAndSortStorageItems(chosenItems, {
         query: searchQuery,
         sort: sortMode,
       }),
-    [readyItems, categoryFilter, searchQuery, sortMode]
+    [chosenItems, searchQuery, sortMode]
   );
 
   const visibleItems = showAll ? filteredItems : filteredItems.slice(0, DEFAULT_VISIBLE_ITEMS);
   const canToggleShowAll = filteredItems.length > DEFAULT_VISIBLE_ITEMS;
   const hasDiskMetrics = totalSpaceGB > 0;
-  const hasActiveFilter = categoryFilter !== 'all' || searchQuery.trim().length > 0;
+  const hasActiveFilter = Boolean(chosen) || searchQuery.trim().length > 0;
   const mediaReadout =
     breakdown.mediaBytes > 0 ? formatStorageBytes(breakdown.mediaBytes) : '0.0 GB';
 
@@ -143,16 +165,15 @@ export function StorageSection({
         {hasDiskMetrics && (
           <div>
             <div className="flex h-3 w-full gap-px overflow-hidden rounded-full bg-white/[0.06]">
-              {STORAGE_CATEGORIES.map((cat) => {
-                const slice = breakdown.categories[cat];
+              {groups.map((meta, index) => {
+                const slice = breakdown.slices[index];
                 if (slice.widthPct <= 0) return null;
-                const meta = CATEGORY_META[cat];
-                const tooltip = `${meta.label}: ${slice.gb.toFixed(1)} GB (${formatPct(slice.mediaPct, slice.bytes > 0)} of media, ${formatPct(slice.pct, slice.bytes > 0)} of disk)`;
+                const tooltip = `${meta.name}: ${slice.gb.toFixed(1)} GB (${formatPct(slice.mediaPct, slice.bytes > 0)} of media, ${formatPct(slice.pct, slice.bytes > 0)} of disk)`;
                 return (
                   <div
-                    key={cat}
+                    key={meta.id}
                     title={tooltip}
-                    className={`h-full ${meta.bar} transition-colors`}
+                    className={`h-full ${meta.color} transition-colors`}
                     style={{ width: `${slice.widthPct}%` }}
                   />
                 );
@@ -172,15 +193,16 @@ export function StorageSection({
               )}
             </div>
 
-            <div className="mt-2.5 grid grid-cols-[auto_auto] justify-between gap-x-3 gap-y-1.5 whitespace-nowrap text-[11px] sm:justify-start sm:gap-x-4 sm:flex sm:flex-wrap sm:items-center text-zinc-400">
-              {STORAGE_CATEGORIES.map((cat) => {
-                const slice = breakdown.categories[cat];
-                const meta = CATEGORY_META[cat];
+            <div className="mt-2.5 grid grid-cols-2 justify-between gap-x-3 gap-y-1.5 whitespace-nowrap text-[11px] sm:justify-start sm:gap-x-4 sm:flex sm:flex-wrap sm:items-center text-zinc-400">
+              {groups.map((meta, index) => {
+                const slice = breakdown.slices[index];
+                if (slice.bytes <= 0) return null;
                 return (
-                  <span key={cat} className="inline-flex items-center gap-1.5 tabular-nums">
-                    <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
-                    <span>
-                      {meta.label}: {slice.gb.toFixed(1)} GB
+                  <span key={meta.id} className="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${meta.color}`} />
+                    <span className="truncate">{meta.name}</span>
+                    <span className="shrink-0">
+                      {slice.gb.toFixed(1)} GB
                       {slice.bytes > 0 ? ` (${formatPct(slice.mediaPct, true)})` : ''}
                     </span>
                   </span>
@@ -188,7 +210,8 @@ export function StorageSection({
               })}
               <span className="inline-flex items-center gap-1.5 tabular-nums">
                 <span className={`h-2 w-2 rounded-full ${storageStyles.bar}`} />
-                <span>Other files: {breakdown.otherGB.toFixed(1)} GB</span>
+                <span>Other files</span>
+                <span>{breakdown.otherGB.toFixed(1)} GB</span>
               </span>
             </div>
           </div>
@@ -196,26 +219,26 @@ export function StorageSection({
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="no-scrollbar grid w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {pills.map((pill) => {
-                const active = categoryFilter === pill.id;
+                const active = (chosen?.id ?? 'all') === pill.id;
                 return (
                   <button
                     key={pill.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setCategoryFilter(pill.id)}
+                    onClick={() => setFilterId(pill.id)}
                     className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
                       active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
                     }`}
                   >
-                    <span>{pill.label}</span>
+                    <span>{pill.name}</span>
                     <span
                       className={`text-[10px] tabular-nums ${
                         active ? 'text-black/60' : 'text-zinc-600'
                       }`}
                     >
-                      {categoryCounts[pill.id]}
+                      {pill.count}
                     </span>
                   </button>
                 );
@@ -269,7 +292,7 @@ export function StorageSection({
                 <button
                   type="button"
                   onClick={() => {
-                    setCategoryFilter('all');
+                    setFilterId('all');
                     setSearchQuery('');
                   }}
                   className={SMALL_BUTTON_CLASS}
@@ -282,7 +305,6 @@ export function StorageSection({
             <div className="flex flex-col gap-2">
               {visibleItems.map((item) => {
                 const bytes = totalItemBytes(item);
-                const catMeta = CATEGORY_META[item.category] ?? CATEGORY_META.tv;
                 const lastWatched = formatLastWatched(item.lastPlayedAt);
                 const installedCount = formatInstalledCount(item);
                 return (
@@ -310,7 +332,7 @@ export function StorageSection({
                         </button>
                         <div className="mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-[11px] text-zinc-400">
                           <span className="flex shrink-0 items-center gap-1.5">
-                            <span className={`h-1.5 w-1.5 rounded-full ${catMeta.dot}`} />
+                            <span className={`h-1.5 w-1.5 rounded-full ${colorOf(item)}`} />
                             {formatReadableType(item.format)}
                           </span>
                           {installedCount && <span className="shrink-0">{installedCount}</span>}

@@ -2,6 +2,7 @@ import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { BazarrClient } from '../services/bazarrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
+import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { readLibraries } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
 import { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
@@ -21,7 +22,8 @@ interface SettingsRoutesDeps {
   getOpenSubtitlesApiKey: () => string;
   /** Where the login check goes; only tests change it. */
   openSubtitlesApi?: string;
-  jellyfin?: Pick<JellyfinClient, 'getUserViews'>;
+  jellyfin?: Pick<JellyfinClient, 'getUserViews' | 'listBoxSets' | 'getLibraryItems'>;
+  titles?: Pick<ArrTitles, 'listFolders'>;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -39,6 +41,7 @@ export function createSettingsRoutes({
   getOpenSubtitlesApiKey,
   openSubtitlesApi,
   jellyfin,
+  titles,
   requireAuth,
   requireAdmin,
 }: SettingsRoutesDeps): Router {
@@ -76,12 +79,7 @@ export function createSettingsRoutes({
     try {
       const appKey = getOpenSubtitlesApiKey();
       if (appKey) {
-        const login = await checkOpenSubtitlesLogin(
-          appKey,
-          username,
-          password,
-          openSubtitlesApi
-        );
+        const login = await checkOpenSubtitlesLogin(appKey, username, password, openSubtitlesApi);
         if (login === 'wrong') {
           res.status(400).json({ error: 'Wrong username or password' });
           return;
@@ -147,8 +145,42 @@ export function createSettingsRoutes({
     });
   });
 
-  router.get('/general', requireAuth, (_req, res) => {
-    res.json(settings.get());
+  /** What a collection can be filled from and where its downloads can go. */
+  router.get('/collections', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const { userId, jellyfinToken } = req.session!;
+    const [boxSets, movieFolders, seriesFolders] = await Promise.all([
+      jellyfin?.listBoxSets(userId, jellyfinToken).catch(() => []),
+      titles?.listFolders('radarr').catch(() => []),
+      titles?.listFolders('sonarr').catch(() => []),
+    ]);
+    res.json({
+      boxSets: boxSets ?? [],
+      movieFolders: movieFolders ?? [],
+      seriesFolders: seriesFolders ?? [],
+    });
+  });
+
+  /** The titles of a collection made in Jellyfin, written like in `Collection.added`. */
+  router.get('/collections/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const { userId, jellyfinToken } = req.session!;
+    try {
+      const items =
+        (await jellyfin?.getLibraryItems(userId, jellyfinToken, String(req.params.id))) ?? [];
+      res.json({
+        titles: items.map(({ Id, Type, ProviderIds }) => {
+          const tmdbId = Number(ProviderIds?.Tmdb || 0);
+          return tmdbId > 0 ? `${Type === 'Movie' ? 'movie' : 'tv'}:${tmdbId}` : `jf-${Id}`;
+        }),
+      });
+    } catch {
+      res.status(502).json({ error: 'Jellyfin does not answer' });
+    }
+  });
+
+  router.get('/general', requireAuth, (req: AuthenticatedRequest, res) => {
+    const general = settings.get();
+    // It also says which accounts see a collection
+    res.json(req.session?.isAdmin ? general : { ...general, collections: null });
   });
 
   router.put('/general', requireAdmin, (req, res) => {

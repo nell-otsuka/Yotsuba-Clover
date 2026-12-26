@@ -31,7 +31,7 @@ export function LibrarySettings({ settings, choices, onUpdate }: HostSettingsPro
     <div className="flex flex-col gap-2.5">
       <div>
         <h2 className="font-display text-base font-bold text-white">Libraries</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">Where each library shows up in the app.</p>
+        <p className="mt-0.5 text-xs text-zinc-400">What each Jellyfin library holds.</p>
       </div>
       {choices.libraries.length > 0 ? (
         <div className={LIST}>

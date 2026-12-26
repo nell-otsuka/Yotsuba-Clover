@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Trash2,
   Image as ImageIcon,
+  LibraryBig,
   Loader2,
   RotateCcw,
   Square,
@@ -31,6 +32,7 @@ interface DetailActionBarProps {
   onPlayMpv: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
   onOpenArtwork?: (item: MediaItem) => void;
+  onEditCollections?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
@@ -47,6 +49,7 @@ export function DetailActionBar({
   onPlayMpv,
   onOpenReleases,
   onOpenArtwork,
+  onEditCollections,
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
@@ -77,6 +80,13 @@ export function DetailActionBar({
           label: 'Change Artwork',
           icon: ImageIcon,
           onSelect: () => onOpenArtwork(item),
+        });
+      }
+      if (onEditCollections) {
+        readyActions.push({
+          label: 'Edit Collections',
+          icon: LibraryBig,
+          onSelect: () => onEditCollections(item),
         });
       }
       readyActions.push({
@@ -144,6 +154,14 @@ export function DetailActionBar({
     onOpenArtwork && item.inWatchlist && item.tmdbId > 0
       ? [{ label: 'Change Artwork', icon: ImageIcon, onSelect: () => onOpenArtwork(item) }]
       : [];
+
+  if (onEditCollections && item.inWatchlist) {
+    savedActions.push({
+      label: 'Edit Collections',
+      icon: LibraryBig,
+      onSelect: () => onEditCollections(item),
+    });
+  }
 
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">

@@ -341,7 +341,7 @@ describe('media filtering utilities', () => {
     expect(getContinueWatching([unknown, older, newer])).toEqual([newer, older, unknown]);
   });
 
-  it('keeps Coming Soon strictly within the current collection', () => {
+  it('shows what comes out soon', () => {
     const events: ScheduleEvent[] = [
       {
         id: 'e1',
@@ -366,8 +366,7 @@ describe('media filtering utilities', () => {
         source: 'radarr',
       },
     ];
-    expect(getComingSoon(events, 'anime').map((e) => e.id)).toEqual(['e1']);
-    expect(getComingSoon(events, 'tv')).toEqual([]);
+    expect(getComingSoon(events).map((e) => e.id)).toEqual(['e1', 'e2']);
   });
 
   it('identifies unreleased titles and unlocks cached Upcoming items on release day', () => {

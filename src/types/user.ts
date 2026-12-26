@@ -6,13 +6,10 @@ export type SubtitleSize = 'small' | 'normal' | 'large' | 'xlarge';
 
 export type UserRole = 'admin' | 'moderator' | 'member';
 
-export type NavTab =
-  | CategoryTab
-  | 'discover'
-  | 'downloads'
-  | 'schedule'
-  | 'system'
-  | 'settings';
+export type UtilityTab = 'discover' | 'downloads' | 'schedule' | 'system' | 'settings';
+
+/** A page of the app, or the id of a collection. */
+export type NavTab = UtilityTab | (string & {});
 
 export type AccentId =
   | 'white'

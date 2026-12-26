@@ -275,6 +275,8 @@ export interface TmdbDetailDto {
   poster: string;
   backdrop: string;
   genres: string[];
+  /** The original one, two letters. */
+  language?: string;
   releaseStatus: string;
   studio?: string;
   studios?: string[];
@@ -890,6 +892,7 @@ export class SeerrClient {
       poster: normalizeTmdbImage(raw.posterPath, 'w500'),
       backdrop: normalizeTmdbImage(raw.backdropPath, 'w1280'),
       genres: (raw.genres ?? []).map((g) => g.name),
+      language: raw.originalLanguage,
       releaseStatus: resolveReleaseStatus(raw.status, releaseDate, mediaType),
       studio,
       studios: studios.length > 0 ? studios : undefined,

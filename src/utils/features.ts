@@ -1,5 +1,6 @@
 import { CategoryTab, MediaItem } from '../types';
 import { CATEGORIES } from './categories';
+import { Collection, DEFAULT_COLLECTIONS } from './collections';
 import { isMovieFormat } from './format';
 
 /** Services a host can leave out. The server only names the ones it uses. */
@@ -33,6 +34,8 @@ export interface HostInfo {
   services: OptionalService[];
   /** Categories that have a library. */
   categories: CategoryTab[];
+  /** The collections this person sees, in order. */
+  collections: Collection[];
   subtitleLanguage: { code: string; name: string; codes: string[] };
   /** False until an admin has been through the first setup. */
   setupDone: boolean;
@@ -41,6 +44,7 @@ export interface HostInfo {
 export const FULL_HOST: HostInfo = {
   services: ALL_SERVICES,
   categories: CATEGORIES,
+  collections: DEFAULT_COLLECTIONS,
   subtitleLanguage: { code: 'en', name: 'English', codes: ['en', 'eng'] },
   setupDone: true,
 };

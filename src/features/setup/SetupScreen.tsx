@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
+import { MediaItem, UserAccount } from '../../types';
+import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
 import { DownloadSettings, LibrarySettings } from '../settings/HostSettings';
 
@@ -12,12 +14,14 @@ interface SetupScreenProps {
   saving: boolean;
   onLoadChoices: () => Promise<void>;
   onServicesChanged: () => void;
-  onUpdate: (patch: Partial<GeneralSettings>) => void;
+  onUpdate: (patch: Partial<GeneralSettings>) => Promise<boolean>;
+  items: MediaItem[];
+  accounts: UserAccount[];
 }
 
 const STEPS = [
   { title: 'What Do You Use?', text: 'The app hides what is missing.' },
-  { title: 'Your Libraries', text: 'Anime gets its own page and its own rules.' },
+  { title: 'Your Libraries', text: 'Every collection gets its own page.' },
   { title: 'Your Preferences', text: 'These count for everyone on this server.' },
 ];
 
@@ -29,6 +33,8 @@ export function SetupScreen({
   onLoadChoices,
   onServicesChanged,
   onUpdate,
+  items,
+  accounts,
 }: SetupScreenProps) {
   const [step, setStep] = useState(0);
   const isLast = step === STEPS.length - 1;
@@ -72,7 +78,17 @@ export function SetupScreen({
           <Loader2 className="mx-auto h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />
         )}
         {step === 1 && choices && (
-          <LibrarySettings settings={settings} choices={choices} onUpdate={onUpdate} />
+          <>
+            <LibrarySettings settings={settings} choices={choices} onUpdate={onUpdate} />
+            <CollectionsList
+              settings={settings}
+              choices={choices}
+              items={items}
+              accounts={accounts}
+              saving={saving}
+              onUpdate={onUpdate}
+            />
+          </>
         )}
         {step === 2 && choices && (
           <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
@@ -92,7 +108,7 @@ export function SetupScreen({
           <button
             type="button"
             disabled={isLast && saving}
-            onClick={() => (isLast ? onUpdate({ setupDone: true }) : go(step + 1))}
+            onClick={() => (isLast ? void onUpdate({ setupDone: true }) : go(step + 1))}
             className="bg-accent text-accent-fg inline-flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             {isLast ? 'Start' : 'Continue'}

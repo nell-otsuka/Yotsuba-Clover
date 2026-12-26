@@ -127,6 +127,7 @@ const items = T.map(([title, category, format], i) => {
     episodesCount: movie ? undefined : 24,
     seasonsCount: movie ? undefined : 2,
     releaseStatus: i === 13 ? 'Upcoming' : movie ? 'Released' : i % 3 ? 'Finished' : 'Releasing',
+    language: category === 'anime' ? 'ja' : i % 4 ? 'en' : 'ko',
     studio: 'Studio Harbour',
     studios: ['Studio Harbour'],
     libraryStatus: i % 7 === 6 ? 'saved' : 'ready',
@@ -375,6 +376,31 @@ function openRoom(socket) {
   });
 }
 
+const collection = (id, name, icon, kinds) => ({
+  id,
+  name,
+  icon,
+  kinds,
+  libraries: [],
+  genres: [],
+  languages: [],
+  studios: [],
+  fromYear: null,
+  toYear: null,
+  added: [],
+  removed: [],
+  movieFolder: '',
+  seriesFolder: '',
+  shownTo: null,
+});
+const USUAL_COLLECTIONS = [
+  collection('anime', 'Anime', 'sparkles', ['anime-series', 'anime-movie']),
+  collection('movies', 'Movies', 'film', ['movie']),
+  collection('tv', 'TV Shows', 'tv', ['tv']),
+];
+/** What was changed since the start. */
+let collections = null;
+
 const listServices = (isNew) =>
   Object.entries({
     jellyfin: { address: 'http://192.0.2.20:8096', apiKey: 'found' },
@@ -414,6 +440,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               ? ['sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit', 'anilist']
               : ['seerr', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit', 'syncplay', 'anilist'],
             categories: ['anime', 'movies', 'tv'],
+            collections: (collections ?? USUAL_COLLECTIONS).filter((c) => c.shownTo?.length !== 0),
             subtitleLanguage: { code: 'en', name: 'English', codes: ['en', 'eng'] },
             setupDone: !isNew,
           };
@@ -555,7 +582,11 @@ export const startServer = ({ dist, video, port = 0 }) =>
               allHealthy: false,
               seasonsMatch: true,
             });
-          if (p === '/api/settings/general')
+          if (p === '/api/settings/general') {
+            let body = '';
+            for await (const chunk of q) body += chunk;
+            const patch = body ? JSON.parse(body) : {};
+            if ('collections' in patch) collections = patch.collections;
             return j(r, {
               bannerRotationSec: 0,
               keepSeeding: true,
@@ -563,10 +594,20 @@ export const startServer = ({ dist, video, port = 0 }) =>
               quality: 1080,
               checkSubtitles: true,
               libraries: {},
+              collections,
               anilistSignIn: signsIn,
               appAddress: signsIn ? 'https://yotsuba.example.com' : '',
               setupDone: true,
             });
+          }
+          if (p === '/api/settings/collections')
+            return j(r, {
+              boxSets: ['Harbour Stories', 'Winter Films'].map((name, i) => ({ id: `b${i}`, name })),
+              movieFolders: ['/media/movies', '/media/anime-movies'],
+              seriesFolders: ['/media/tv', '/media/anime'],
+            });
+          if (p.startsWith('/api/settings/collections/'))
+            return j(r, { titles: items.slice(0, 4).map((t) => `tv:${t.tmdbId}`) });
           if (p === '/api/settings/choices')
             return j(r, {
               languages: [

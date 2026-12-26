@@ -9,6 +9,7 @@ import {
   storagePressureTone,
   totalItemBytes,
 } from '../storage';
+import { MediaItem } from '../../types';
 import { createItem } from './fixtures';
 
 describe('computeStorageBreakdown', () => {
@@ -124,6 +125,12 @@ describe('storagePressureTone', () => {
   });
 });
 
+const group = (items: MediaItem[]) =>
+  (['anime', 'movies', 'tv'] as const).map((id) => ({
+    id,
+    items: items.filter((item) => item.category === id),
+  }));
+
 describe('computeCategoryStorageBreakdown', () => {
   it('breaks disk usage down across anime, movies, tv, other files, and free space', () => {
     const items = [
@@ -133,7 +140,7 @@ describe('computeCategoryStorageBreakdown', () => {
       createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 20 }),
     ];
 
-    const res = computeCategoryStorageBreakdown(items, 1000, 200);
+    const res = computeCategoryStorageBreakdown(group(items), 1000, 200);
     expect(res.totalInstalledCount).toBe(3);
     expect(res.mediaGB).toBeCloseTo(100, 1);
     expect(res.usedGB).toBeCloseTo(800, 1);
@@ -143,25 +150,25 @@ describe('computeCategoryStorageBreakdown', () => {
     expect(res.freePct).toBe(20);
     expect(res.pressureTone).toBe('neutral');
 
-    expect(res.categories.anime.gb).toBeCloseTo(50, 1);
-    expect(res.categories.anime.count).toBe(1);
-    expect(res.categories.anime.mediaPct).toBe(50);
-    expect(res.categories.anime.pct).toBe(5);
+    expect(res.slices[0].gb).toBeCloseTo(50, 1);
+    expect(res.slices[0].count).toBe(1);
+    expect(res.slices[0].mediaPct).toBe(50);
+    expect(res.slices[0].pct).toBe(5);
 
-    expect(res.categories.movies.gb).toBeCloseTo(30, 1);
-    expect(res.categories.movies.count).toBe(1);
-    expect(res.categories.movies.mediaPct).toBe(30);
-    expect(res.categories.movies.pct).toBe(3);
+    expect(res.slices[1].gb).toBeCloseTo(30, 1);
+    expect(res.slices[1].count).toBe(1);
+    expect(res.slices[1].mediaPct).toBe(30);
+    expect(res.slices[1].pct).toBe(3);
 
-    expect(res.categories.tv.gb).toBeCloseTo(20, 1);
-    expect(res.categories.tv.count).toBe(1);
-    expect(res.categories.tv.mediaPct).toBe(20);
-    expect(res.categories.tv.pct).toBe(2);
+    expect(res.slices[2].gb).toBeCloseTo(20, 1);
+    expect(res.slices[2].count).toBe(1);
+    expect(res.slices[2].mediaPct).toBe(20);
+    expect(res.slices[2].pct).toBe(2);
 
     const totalWidth =
-      res.categories.anime.widthPct +
-      res.categories.movies.widthPct +
-      res.categories.tv.widthPct +
+      res.slices[0].widthPct +
+      res.slices[1].widthPct +
+      res.slices[2].widthPct +
       res.otherWidthPct;
     expect(totalWidth).toBeCloseTo(80, 2);
   });
@@ -172,16 +179,16 @@ describe('computeCategoryStorageBreakdown', () => {
       createItem({ category: 'movies', libraryStatus: 'saved', sizeGB: 0, artworkBytes: 512_000 }),
     ];
 
-    const unavailable = computeCategoryStorageBreakdown(items, 0, 0);
+    const unavailable = computeCategoryStorageBreakdown(group(items), 0, 0);
     expect(unavailable.usedGB).toBe(0);
     expect(unavailable.mediaGB).toBe(0);
     expect(unavailable.rawMediaGB).toBeCloseTo(10 + 512_000 / BYTES_PER_GB, 5);
     expect(unavailable.mediaBytes).toBe(10 * BYTES_PER_GB + 512_000);
     expect(unavailable.otherWidthPct).toBe(0);
-    expect(unavailable.categories.anime.widthPct).toBe(0);
-    expect(unavailable.categories.anime.count).toBe(1);
-    expect(unavailable.categories.movies.count).toBe(0);
-    expect(unavailable.categories.movies.bytes).toBe(512_000);
+    expect(unavailable.slices[0].widthPct).toBe(0);
+    expect(unavailable.slices[0].count).toBe(1);
+    expect(unavailable.slices[1].count).toBe(0);
+    expect(unavailable.slices[1].bytes).toBe(512_000);
     expect(unavailable.pressureTone).toBe('neutral');
   });
 
@@ -191,7 +198,7 @@ describe('computeCategoryStorageBreakdown', () => {
       createItem({ category: 'movies', libraryStatus: 'ready', sizeGB: 10 }),
     ];
 
-    const res = computeCategoryStorageBreakdown(items, 100, 90);
+    const res = computeCategoryStorageBreakdown(group(items), 100, 90);
     expect(res.usedGB).toBe(10);
     expect(res.mediaGB).toBe(10);
     expect(res.rawMediaGB).toBeCloseTo(25, 5);
@@ -199,9 +206,9 @@ describe('computeCategoryStorageBreakdown', () => {
     expect(res.otherGB).toBe(0);
     expect(res.otherWidthPct).toBe(0);
     const totalMediaWidth =
-      res.categories.anime.widthPct +
-      res.categories.movies.widthPct +
-      res.categories.tv.widthPct;
+      res.slices[0].widthPct +
+      res.slices[1].widthPct +
+      res.slices[2].widthPct;
     expect(totalMediaWidth).toBeCloseTo(10, 2);
   });
 
@@ -212,21 +219,21 @@ describe('computeCategoryStorageBreakdown', () => {
       createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 0.1 }),
     ];
 
-    const res = computeCategoryStorageBreakdown(items, 4000, 1000);
-    expect(res.categories.movies.widthPct).toBeGreaterThanOrEqual(0.5);
-    expect(res.categories.tv.widthPct).toBeGreaterThanOrEqual(0.5);
+    const res = computeCategoryStorageBreakdown(group(items), 4000, 1000);
+    expect(res.slices[1].widthPct).toBeGreaterThanOrEqual(0.5);
+    expect(res.slices[2].widthPct).toBeGreaterThanOrEqual(0.5);
     const totalWidth =
-      res.categories.anime.widthPct +
-      res.categories.movies.widthPct +
-      res.categories.tv.widthPct +
+      res.slices[0].widthPct +
+      res.slices[1].widthPct +
+      res.slices[2].widthPct +
       res.otherWidthPct;
     expect(totalWidth).toBeCloseTo(75, 2);
   });
 
   it('reports warning and critical pressure tones on low free space', () => {
     const items = [createItem({ category: 'tv', libraryStatus: 'ready', sizeGB: 10 })];
-    expect(computeCategoryStorageBreakdown(items, 500, 40).pressureTone).toBe('warning');
-    expect(computeCategoryStorageBreakdown(items, 500, 10).pressureTone).toBe('critical');
+    expect(computeCategoryStorageBreakdown(group(items), 500, 40).pressureTone).toBe('warning');
+    expect(computeCategoryStorageBreakdown(group(items), 500, 10).pressureTone).toBe('critical');
   });
 });
 
@@ -270,15 +277,9 @@ describe('filterAndSortStorageItems', () => {
     }),
   ];
 
-  it('filters by category and search query across title and originalTitle', () => {
+  it('filters by search query across title and originalTitle', () => {
     expect(
-      filterAndSortStorageItems(sample, { category: 'movies', query: '', sort: 'largest' }).map(
-        (i) => i.id
-      )
-    ).toEqual(['2', '4']);
-
-    expect(
-      filterAndSortStorageItems(sample, { category: 'all', query: 'sousou', sort: 'largest' }).map(
+      filterAndSortStorageItems(sample, { query: 'sousou', sort: 'largest' }).map(
         (i) => i.id
       )
     ).toEqual(['1']);
@@ -286,20 +287,19 @@ describe('filterAndSortStorageItems', () => {
 
   it('sorts largest first, smallest positive first (zero last), and least recently watched first', () => {
     expect(
-      filterAndSortStorageItems(sample, { category: 'all', query: '', sort: 'largest' }).map(
+      filterAndSortStorageItems(sample, { query: '', sort: 'largest' }).map(
         (i) => i.id
       )
     ).toEqual(['3', '1', '2', '4']);
 
     expect(
-      filterAndSortStorageItems(sample, { category: 'all', query: '', sort: 'smallest' }).map(
+      filterAndSortStorageItems(sample, { query: '', sort: 'smallest' }).map(
         (i) => i.id
       )
     ).toEqual(['2', '1', '3', '4']);
 
     expect(
       filterAndSortStorageItems(sample, {
-        category: 'all',
         query: '',
         sort: 'least-recently-watched',
       }).map((i) => i.id)

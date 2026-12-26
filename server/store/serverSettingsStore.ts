@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { areCollections, Collection } from '../services/collections.js';
 import { LIBRARY_USES, LibraryUse } from '../services/mediaLibraries.js';
 import { DEFAULT_LANGUAGE, LANGUAGES } from '../utils/languages.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
@@ -20,6 +21,8 @@ export interface GeneralSettings {
   checkSubtitles: boolean;
   /** Only the libraries that an admin changed, by their id in Jellyfin. */
   libraries: Record<string, LibraryUse>;
+  /** The collections an admin set up, or null for the usual ones. */
+  collections: Collection[] | null;
   /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
   anilistSignIn: boolean;
   /** Where people open the app, like https://yotsuba.example.com. Blank until it is needed. */
@@ -64,6 +67,7 @@ const RULES: Record<keyof GeneralSettings, [check: (value: unknown) => boolean, 
       Object.values(value).every((use) => LIBRARY_USES.includes(use as LibraryUse)),
     'Choose a category from the list',
   ],
+  collections: [areCollections, 'Give each collection a name, and keep one for everyone'],
   anilistSignIn: [isBoolean, 'Choose how people connect AniList'],
   appAddress: [isAddress, 'Enter an address like https://yotsuba.example.com'],
   setupDone: [isBoolean, 'The setup must be done or not'],
@@ -84,6 +88,7 @@ export class ServerSettingsStore {
       quality: 1080,
       checkSubtitles: true,
       libraries: {},
+      collections: null,
       anilistSignIn: false,
       appAddress: '',
       // Servers that were used before this setting existed need no first setup

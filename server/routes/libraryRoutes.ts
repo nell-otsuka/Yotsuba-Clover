@@ -818,7 +818,7 @@ export function createLibraryRoutes({
               }
             }
           }
-          installedItems.push(item);
+          installedItems.push({ ...item, libraryId: library.id });
           if (item.tmdbId > 0) {
             installedTmdbKeys.add(tmdbMediaKey(mediaType, item.tmdbId));
           }

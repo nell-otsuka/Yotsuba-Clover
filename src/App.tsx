@@ -17,8 +17,10 @@ import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DetailView } from './features/detail/DetailView';
 import { CategoryHome } from './features/home/CategoryHome';
+import { TitleCollectionsDialog } from './features/collections/TitleCollectionsDialog';
 import { SetupScreen } from './features/setup/SetupScreen';
 import { ScheduleView } from './features/schedule/ScheduleView';
+import { findCollection, findSaveFolder, isInCollection } from './utils/collections';
 import { useAccounts } from './hooks/useAccounts';
 import { useDesktopUpdate } from './hooks/useDesktopUpdate';
 import { useDownloads } from './hooks/useDownloads';
@@ -126,6 +128,7 @@ export default function App() {
   const [resolvingTitleId, setResolvingTitleId] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [releaseRequest, setReleaseRequest] = useState<ReleasePickerRequest | null>(null);
+  const [collectionsItem, setCollectionsItem] = useState<MediaItem | null>(null);
   const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
   const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequest | null>(null);
   const [subtitlesVersion, setSubtitlesVersion] = useState(0);
@@ -376,7 +379,22 @@ export default function App() {
     lastOpenedTitleRef.current = null;
   }
 
-  const activeTab = routeToActiveTab(route, resolvedItem?.category);
+  // A title can be in several collections: it belongs to the one it was opened from
+  const lastCollectionRef = useRef<string | undefined>(undefined);
+  if (route.kind === 'collection') lastCollectionRef.current = route.id;
+  const openedCollection = features.collections.find(
+    (c) => route.kind === 'collection' && c.id === route.id
+  );
+  /** Also the ones this admin does not see. */
+  const allCollections = general.settings.collections ?? features.collections;
+  const itemCollection = findCollection(
+    resolvedItem,
+    features.collections,
+    lastCollectionRef.current
+  );
+  const itemHome = itemCollection ? routeForTab(itemCollection.id) : homeRoute(features);
+
+  const activeTab = routeToActiveTab(route, itemCollection?.id);
 
   // The first setup decides which categories exist, so no page is chosen before it
   const needsSetup = isAdmin && !host.setupDone;
@@ -552,7 +570,7 @@ export default function App() {
         else if (subtitlesRequest) setSubtitlesRequest(null);
         else if (hasEscapeHandlers() || isEditableElement(document.activeElement)) return;
         else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
-        else if (selectedItem) goBackOr(routeForTab(selectedItem.category));
+        else if (selectedItem) goBackOr(itemHome);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -568,6 +586,7 @@ export default function App() {
     pushRoute,
     goBackOr,
     goUpTo,
+    itemHome,
   ]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
@@ -686,7 +705,9 @@ export default function App() {
     episode?: number
   ) => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
-    if (full) setReleaseRequest({ item: full, season, episode });
+    if (!full) return;
+    const folder = findSaveFolder(full, allCollections);
+    setReleaseRequest({ item: { ...full, folder }, season, episode });
   };
 
   const findItem = (download: Download) =>
@@ -717,8 +738,9 @@ export default function App() {
 
   const handleShuffle = () => {
     const visible = canViewAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover');
-    const pool =
-      route.kind === 'collection' ? visible.filter((i) => i.category === route.category) : visible;
+    const pool = openedCollection
+      ? visible.filter((i) => isInCollection(i, openedCollection))
+      : visible;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       openItem(pick);
@@ -751,7 +773,9 @@ export default function App() {
           saving={general.saving}
           onLoadChoices={general.loadChoices}
           onServicesChanged={handleHostChanged}
-          onUpdate={(patch) => void general.updateSettings(patch)}
+          onUpdate={general.updateSettings}
+          items={items}
+          accounts={accounts}
         />
         <ToastStack toasts={toasts} onDismiss={dismiss} />
       </FeaturesContext.Provider>
@@ -829,7 +853,7 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-3.5 pt-4 sm:px-7 sm:pt-6">
-          <ViewBoundary viewKey={route.kind === 'collection' ? route.category : route.kind}>
+          <ViewBoundary viewKey={route.kind === 'collection' ? route.id : route.kind}>
             {waitingForRouteItem ? (
               <div className="flex min-h-[60vh] items-center justify-center text-zinc-500">
                 <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
@@ -885,7 +909,7 @@ export default function App() {
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
                 downloadActions={downloadActions}
-                onBack={() => goBackOr(routeForTab(selectedItem.category))}
+                onBack={() => goBackOr(itemHome)}
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
                 onWatchEpisode={(it, ep, season) => watchItem(it, ep, season)}
@@ -901,22 +925,23 @@ export default function App() {
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season, ep) => void openReleases(it, season, ep)}
                 onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
+                onEditCollections={isAdmin ? (it) => setCollectionsItem(it) : undefined}
                 onDeleteTitle={askDeleteTitle}
                 onFetchSubtitles={(it) => setSubtitlesRequest({ item: it })}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
-            ) : route.kind === 'collection' ? (
+            ) : route.kind === 'collection' && openedCollection ? (
               <CategoryHome
-                key={route.category}
-                category={route.category}
+                key={route.id}
+                collection={openedCollection}
                 query={route.query}
                 onQueryChange={(query) =>
-                  replaceRoute({ kind: 'collection', category: route.category, query })
+                  replaceRoute({ kind: 'collection', id: route.id, query })
                 }
                 bannerRotationSec={general.settings.bannerRotationSec}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
-                items={allVisibleItems.filter((i) => i.category === route.category)}
+                items={allVisibleItems.filter((i) => isInCollection(i, openedCollection))}
                 allItems={items}
                 schedule={library.schedule}
                 loading={!library.libraryLoaded}
@@ -983,7 +1008,8 @@ export default function App() {
                 generalSettings={general.settings}
                 hostChoices={general.choices}
                 generalSaving={general.saving}
-                onUpdateGeneral={(patch) => void general.updateSettings(patch)}
+                onUpdateGeneral={general.updateSettings}
+                items={items}
                 onServicesChanged={handleHostChanged}
                 onChooseExternalPlayer={external.choose}
                 onLibraryChanged={() => void library.refreshLibrary()}
@@ -1037,6 +1063,14 @@ export default function App() {
           setArtworkItem(null);
           notify('Artwork Updated', target.title, 'success');
         }}
+      />
+
+      <TitleCollectionsDialog
+        item={collectionsItem}
+        collections={allCollections}
+        saving={general.saving}
+        onSave={(collections) => void general.updateSettings({ collections })}
+        onClose={() => setCollectionsItem(null)}
       />
 
       <SubtitlesModal

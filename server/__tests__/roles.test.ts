@@ -11,6 +11,7 @@ import { createAuthRoutes } from '../routes/authRoutes.js';
 import { createDiscoverRoutes } from '../routes/discoverRoutes.js';
 import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
 import { createSettingsRoutes } from '../routes/settingsRoutes.js';
+import { listCollections } from '../services/collections.js';
 import { ServiceSetup } from '../services/serviceSetup.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
@@ -320,6 +321,17 @@ describe('role permissions', () => {
       bannerRotationSec: 12,
       keepSeeding: false,
     });
+  });
+
+  it('only tells full admins who sees which collection', async () => {
+    const [movies] = listCollections(null, ['movies'], '');
+    const collections = [movies, { ...movies, id: 'private', shownTo: ['someone'] }];
+    const saved = await call('admin', 'PUT', '/api/settings/general', { collections });
+    expect(await saved.json()).toMatchObject({ collections });
+    for (const role of ['mod', 'watcher'] as const) {
+      const seen = await (await call(role, 'GET', '/api/settings/general')).json();
+      expect(seen).toMatchObject({ collections: null });
+    }
   });
 
   it('falls back to the server Jellyfin API key when Jellyfin refuses a Moderator the full list', async () => {
