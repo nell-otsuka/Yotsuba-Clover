@@ -7,6 +7,7 @@ import {
   UpstreamPage,
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { RelatedVideo } from './trailers.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
@@ -940,6 +941,21 @@ export class SeerrClient {
   async getOriginalTitle(tmdbId: number): Promise<string | null> {
     const detail = await this.getJson<{ originalName?: string }>(`tv/${tmdbId}`);
     return detail.originalName ?? null;
+  }
+
+  /** The videos TMDB has of a title in one language. */
+  async getVideos(mediaType: 'movie' | 'tv', tmdbId: number, language = 'en') {
+    const raw = await this.getJson<{
+      originalTitle?: string;
+      originalName?: string;
+      originalLanguage?: string;
+      relatedVideos?: RelatedVideo[];
+    }>(`${mediaType}/${tmdbId}?language=${encodeURIComponent(language)}`);
+    return {
+      videos: raw.relatedVideos ?? [],
+      originalTitle: raw.originalTitle ?? raw.originalName ?? '',
+      language: raw.originalLanguage,
+    };
   }
 
   /** Posters or backdrops of a title (main and seasons), and what tells it apart from others. */

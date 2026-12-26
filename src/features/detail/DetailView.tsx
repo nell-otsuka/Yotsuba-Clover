@@ -19,6 +19,7 @@ import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
 import { SeasonEpisodesPanel } from './SeasonEpisodesPanel';
+import { TrailerRow } from './TrailerRow';
 
 const NO_ANILIST_QUERY: AniListMatchQuery = {
   key: '',
@@ -245,6 +246,14 @@ export function DetailView({
           />
         </div>
       </section>
+
+      {item.tmdbId ? (
+        <TrailerRow
+          key={`trailers-${item.id}`}
+          mediaType={isMovie ? 'movie' : 'tv'}
+          tmdbId={item.tmdbId}
+        />
+      ) : null}
 
       <CastStrip cast={item.cast} />
 
