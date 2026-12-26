@@ -16,7 +16,13 @@ import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { addForeignLines } from '../services/subtitles/cues.js';
 import { formatLangName, formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
-import { applyVideoQuality, videoQualities } from '../services/videoQuality.js';
+import {
+  applyVideoQuality,
+  readSourceVideo,
+  takeSourceVideo,
+  videoQualities,
+  writeSourceVideo,
+} from '../services/videoQuality.js';
 import { isInProgress, readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { SubtitleFitStore } from '../store/subtitleFitStore.js';
@@ -350,7 +356,9 @@ export function createPlaybackRoutes({
         }
       }
 
+      const sourceVideo = readSourceVideo(videoStream);
       const hlsParams = new URLSearchParams({ mediaSourceId });
+      writeSourceVideo(hlsParams, sourceVideo);
       if (defaultAudioIdx !== undefined) {
         hlsParams.set('audioStreamIndex', String(defaultAudioIdx));
       }
@@ -366,7 +374,7 @@ export function createPlaybackRoutes({
         resumeSec,
         directUrl: `/api/playback/proxy/stream/${encodeURIComponent(resolvedId)}?mediaSourceId=${encodeURIComponent(mediaSourceId)}`,
         hlsBaseUrl: `/api/playback/proxy/hls/${encodeURIComponent(resolvedId)}/master.m3u8?${hlsParams.toString()}`,
-        qualities: videoQualities(videoStream),
+        qualities: videoQualities(sourceVideo),
         audioTracks,
         subtitleTracks,
         intro,
@@ -483,7 +491,7 @@ export function createPlaybackRoutes({
         params.set('TranscodingMaxAudioChannels', '2');
         params.set('SegmentContainer', 'mp4');
         params.set('MinSegments', '1');
-        applyVideoQuality(params, params.get('quality'));
+        applyVideoQuality(params, params.get('quality'), takeSourceVideo(params));
         params.delete('quality');
         params.set('BreakOnNonKeyFrames', 'true');
         params.set('DeviceId', deviceId);
