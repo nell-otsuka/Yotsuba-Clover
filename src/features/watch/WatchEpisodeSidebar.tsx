@@ -13,7 +13,7 @@ interface WatchEpisodeSidebarProps {
   isAdmin: boolean;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
-  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
 }
 
 export function WatchEpisodeSidebar({
@@ -45,7 +45,11 @@ export function WatchEpisodeSidebar({
       playingPct={playingPct}
       onSelectSeason={onSelectBrowsingSeason}
       onSelectEpisode={(ep, seasonNum) => onSelectEpisode(ep.number, seasonNum)}
-      onPickRelease={canDownload ? (seasonNum) => onOpenReleases(item, seasonNum) : undefined}
+      onPickRelease={
+        canDownload
+          ? (seasonNum, epNumber) => onOpenReleases(item, seasonNum, epNumber)
+          : undefined
+      }
     />
   );
 }

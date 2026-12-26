@@ -95,7 +95,7 @@ export function listStartDates(episodes: { season: number; airDate: string }[]):
 
 function listReleases(detail: TmdbDetailDto): UpcomingRelease[] {
   if (detail.mediaType === 'movie') return [{ label: 'Release', airDate: detail.releaseDate }];
-  return detail.episodes.map((ep) => ({
+  return detail.episodes.filter((ep) => ep.season > 0).map((ep) => ({
     label: describeEpisode(ep.season, ep.number, ep.title),
     airDate: ep.airDate,
   }));

@@ -26,7 +26,26 @@ describe('seasons', () => {
         : { seasons: numbers.map((seasonNumber) => ({ seasonNumber })) }
     );
     const detail = await seerr().getMediaDetail('tv', 1);
-    expect(detail?.episodes.map((e) => e.season)).toEqual(numbers.slice(1));
+    expect(detail?.episodes.map((e) => e.season)).toEqual(numbers);
+    expect(detail?.seasonsCount).toBe(22);
+  });
+
+  it('stays complete when only the specials cannot be read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/season/0')
+          ? new Response('', { status: 500 })
+          : Response.json(
+              url.includes('/season/')
+                ? { episodes: [{ episodeNumber: 1, seasonNumber: 1 }] }
+                : { seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }] }
+            )
+      )
+    );
+    const detail = await seerr().getMediaDetail('tv', 1);
+    expect(detail?.incomplete).toBeUndefined();
+    expect(detail?.episodes).toHaveLength(1);
   });
 
   it('knows whether Seerr counts seasons like Sonarr', async () => {

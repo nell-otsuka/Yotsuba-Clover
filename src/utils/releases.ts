@@ -25,7 +25,6 @@ const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
   burnedIn: 'Subtitles in the picture',
   fewSeeders: 'Few seeders',
   tooBig: 'Not enough space',
-  unconfirmed: 'Season not certain',
 };
 
 export function filterReleases(releases: Release[], filters: ReleaseFilters): Release[] {
@@ -60,8 +59,8 @@ export function describeMissingSpace(
 }
 
 /** True when only a part of the release is downloaded, so its size is an estimate. */
-export function isPartOfPack({ seasons }: Release, season: SeasonChoice): boolean {
-  return season !== 'all' && seasons.length > 1;
+export function isPartOfPack({ seasons, packSize }: Release, season: SeasonChoice): boolean {
+  return Boolean(packSize) || (season !== 'all' && seasons.length > 1);
 }
 
 /** "~37 GB" for one season of a bigger pack */
@@ -92,7 +91,8 @@ export function describeQuality({ resolution }: Release): string {
 
 /** Answers an empty text for movies. */
 export function describeContent({ seasons, episodes }: Release): string {
-  if (seasons.length === 0) return '';
+  // A special is always the one that was asked for
+  if (seasons.length === 0 || seasons[0] === 0) return '';
   if (seasons.length > 1) return formatSeasons(seasons);
   return episodes ? formatEpisodes(episodes) : 'Whole season';
 }
@@ -112,9 +112,11 @@ export function describeLanguage(
 }
 
 export function listProblems(release: Release, language: string): string[] {
-  return release.problems.flatMap((p) =>
-    p === 'noSubtitles' ? `No ${language} subtitles` : (PROBLEM_LABELS[p] ?? [])
-  );
+  return release.problems.flatMap((p) => {
+    if (p === 'noSubtitles') return `No ${language} subtitles`;
+    if (p === 'unconfirmed') return `${release.seasons[0] === 0 ? 'Special' : 'Season'} not certain`;
+    return PROBLEM_LABELS[p] ?? [];
+  });
 }
 
 export function getInstalledSizeGB(item: MediaItem, season: SeasonChoice): number | null {

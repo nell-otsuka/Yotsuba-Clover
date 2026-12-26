@@ -3,8 +3,7 @@ import { CardCover } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
-import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
-import { formatSeason } from '../../utils/format';
+import { describePart, formatAgo, RecentAddition } from '../../utils/downloads';
 
 const REFRESH_NOW_MS = 30_000;
 
@@ -50,8 +49,11 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
               {item?.title ?? title}
             </h3>
             <p className="flex gap-x-2 whitespace-nowrap text-[11px] text-zinc-400">
-              <span className="shrink-0">{season === null ? 'Movie' : formatSeason(season)}</span>
-              {season !== null && <span className="truncate">{formatEpisodes(episodes)}</span>}
+              {(season === null ? ['Movie'] : describePart(season, [], episodes)).map((part, i) => (
+                <span key={part} className={i === 0 ? 'shrink-0' : 'truncate'}>
+                  {part}
+                </span>
+              ))}
             </p>
             <p className="text-[11px] text-zinc-500">
               {item ? formatAgo(addedAt, now) : 'Almost ready'}

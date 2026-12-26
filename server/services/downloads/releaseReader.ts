@@ -18,9 +18,12 @@ import {
   stripKnownTitles,
   withoutAddedSeason,
 } from './releaseName.js';
+import { readSpecial, Special } from './specials.js';
 
 const NOT_A_VIDEO =
   /\b(?:nc(?:op|ed)|creditless|menus?|pv|trailers?|teasers?|ost|soundtracks?|manga|artbooks?|light novels?|scans?|lyrics|bdmv|iso|specials?|ova|oad|sp\d+|s\d+eova)\b/i;
+
+const OVA_WORDS = /\b(?:specials?|ova|oad)\b/gi;
 
 /** "S01 - Some Name": the season was added by Prowlarr and the name can be a film. */
 const NAMED_PART = /\bS01\s+-\s+\p{L}{3,}/iu;
@@ -48,21 +51,27 @@ export interface Release {
   episodes: number[] | null;
   /** False when the name does not really say which season it is. The files decide then. */
   confirmed: boolean;
+  /** About how many videos there are, when only one of them is wanted. */
+  packSize?: number;
 }
 
 interface Contents {
   seasons: number[];
   episodes: number[] | null;
   confirmed: boolean;
+  packSize?: number;
 }
 
 /** Reads one search result. Answers null when it belongs to another title or holds no video. */
 export function readRelease(
   result: IndexerResult,
   parsed: ParsedRelease,
-  info: TitleInfo
+  info: TitleInfo,
+  special?: Special
 ): Release | null {
-  const contents = readContents(result.title, parsed, info);
+  const contents = special
+    ? readSpecialContents(result.title, parsed, info, special)
+    : readContents(result.title, parsed, info);
   if (!contents) return null;
   return {
     id: (result.infoHash ?? result.guid).toLowerCase(),
@@ -82,6 +91,22 @@ export function readRelease(
 function readDate(value: string | undefined): string | null {
   const time = value ? Date.parse(value) : NaN;
   return Number.isNaN(time) ? null : new Date(time).toISOString();
+}
+
+function readSpecialContents(
+  name: string,
+  parsed: ParsedRelease,
+  info: TitleInfo,
+  special: Special
+): Contents | null {
+  if (hasMismatchedSeriesYear(name, info)) return null;
+  const found = readSpecial(name, parsed, info, special);
+  return found && { seasons: [0], episodes: [special.episode.episodeNumber], ...found };
+}
+
+/** Such words belong to extras, unless the title itself is an OVA. */
+function holdsNoVideo(remainder: string, info: TitleInfo): boolean {
+  return NOT_A_VIDEO.test(info.isOva ? remainder.replace(OVA_WORDS, ' ') : remainder);
 }
 
 /** Reads what a release or a file holds. Answers null when it belongs to another title. */
@@ -123,7 +148,7 @@ function readMovie(fullName: string, parsed: ParsedRelease, info: TitleInfo): Co
   const isParsedTitle = parsed.parsedMovieInfo?.movieTitles?.some((t) => known.has(normalizeTitle(t)));
   if (!isParsedTitle && findKnownTitles(name, info.names).length === 0) return null;
   const remainder = stripKnownTitles(name, info.names);
-  if (/\bS\d{1,2}(?:E\d+)?\b/i.test(remainder) || NOT_A_VIDEO.test(remainder)) return null;
+  if (/\bS\d{1,2}(?:E\d+)?\b/i.test(remainder) || holdsNoVideo(remainder, info)) return null;
 
   const years = [...remainder.matchAll(YEAR_TOKEN)].map((m) => Number(m[1]));
   if (years.length > 0 && !years.includes(info.year)) return null;
@@ -142,7 +167,7 @@ function readEpisodes(name: string, parsed: ParsedRelease, info: TitleInfo): Con
     titles.push(known);
   }
   const remainder = stripKnownTitles(name, info.names);
-  if (NOT_A_VIDEO.test(remainder) && !/\+/.test(remainder)) return null;
+  if (holdsNoVideo(remainder, info) && !/\+/.test(remainder)) return null;
 
   const named = [...new Set(titles.flatMap((t) => (t.season ? [t.season] : [])))].sort((a, b) => a - b);
   const realSeasons = new Set(info.episodes.filter((e) => e.seasonNumber > 0).map((e) => e.seasonNumber));

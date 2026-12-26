@@ -60,13 +60,21 @@ function readTarget(values: Record<string, unknown>): DownloadTarget {
   };
 }
 
-/** Null for movies, undefined when a series comes without a valid positive integer season. */
+/** Null for movies, 0 for specials, undefined when a series comes without a valid season. */
 function readSeason(target: DownloadTarget, value: unknown): SeasonChoice | undefined {
   if (isMovieFormat(target.format)) return null;
   if (value == null || value === '') return undefined;
   if (value === 'all') return value;
   const season = Number(value);
-  return Number.isInteger(season) && season > 0 ? season : undefined;
+  return Number.isInteger(season) && season >= 0 ? season : undefined;
+}
+
+/** Specials are searched and downloaded one at a time. */
+function readSpecial(season: SeasonChoice | undefined, value: unknown): number | undefined {
+  if (season !== 0) return undefined;
+  const episode = Number(value);
+  if (!Number.isInteger(episode) || episode <= 0) throw new BadRequestError('Choose a special');
+  return episode;
 }
 
 function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
@@ -153,12 +161,14 @@ export function createDownloadsRoutes({
   router.get('/releases', requireAdminOrMod, async (req, res) => {
     let target: DownloadTarget;
     let season: SeasonChoice | undefined;
+    let special: number | undefined;
     try {
       target = readTarget(req.query);
       season = readSeason(target, req.query.season);
       if (target.tmdbId <= 0 || season === undefined) {
         throw new BadRequestError('Choose a title and a season');
       }
+      special = readSpecial(season, req.query.episode);
     } catch (err) {
       sendError(res, err);
       return;
@@ -174,6 +184,7 @@ export function createDownloadsRoutes({
       const result = await manager.searchReleases(target, season, {
         signal: controller.signal,
         fresh: req.query.fresh === '1',
+        special,
         onUpdate: send,
       });
       send(result);
@@ -196,7 +207,8 @@ export function createDownloadsRoutes({
         throw new BadRequestError('Pick a release first');
       }
       const releaseId = body.releaseId;
-      const episodes = manager.episodesOf(releaseId, season);
+      const special = readSpecial(season, body.episode);
+      const episodes = manager.episodesOf(releaseId, season, special);
 
       // Downloads of other episodes of the same season keep going
       const { downloads } = await overview.read();
@@ -213,15 +225,18 @@ export function createDownloadsRoutes({
       if (isOwnRunning || others.length > 0) {
         if (!body.replace) throw new AlreadyRunningError('This is already downloading');
         // Re-validate the chosen release before clearing any existing download
-        manager.episodesOf(releaseId, season);
+        manager.episodesOf(releaseId, season, special);
         for (const other of others) await remover.clear(target, toRunning(other));
         await manager.forget(target, season, episodes);
       }
       if (isMovieFormat(target.format) && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
-      if (body.replacing) {
-        await manager.start(target, season, releaseId, { replacing: true });
+      if (body.replacing || special !== undefined) {
+        await manager.start(target, season, releaseId, {
+          ...(body.replacing ? { replacing: true } : {}),
+          special,
+        });
       } else {
         await manager.start(target, season, releaseId);
       }
@@ -287,7 +302,9 @@ export function createDownloadsRoutes({
       const isEpisode =
         source === 'sonarr' &&
         Number.isInteger(season) &&
-        season > 0 &&
+        season >= 0 &&
+        body.season != null &&
+        body.season !== '' &&
         Number.isInteger(episode) &&
         episode > 0;
       if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
@@ -308,8 +325,8 @@ export function createDownloadsRoutes({
       if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
       let season: number | undefined;
       if (body.season != null) {
-        const parsed = Number(body.season);
-        if (!Number.isInteger(parsed) || parsed <= 0) {
+        const parsed = body.season === '' ? NaN : Number(body.season);
+        if (!Number.isInteger(parsed) || parsed < 0) {
           throw new BadRequestError('Choose a valid season');
         }
         if (isMovieFormat(target.format)) {

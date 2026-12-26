@@ -69,6 +69,29 @@ const eps = (i) =>
       sizeGB: 1.2,
     }))
   );
+const SPECIALS = [
+  ['The Lamp Festival', true],
+  ['Lost Letters (1)', true],
+  ['Lost Letters (2)', false],
+  ['Lanterns of the Quiet Sea the Movie: The Last Lamp', false],
+];
+/** Some titles have specials, which are never part of the seasons. */
+const listSpecials = (i) =>
+  i % 6
+    ? []
+    : SPECIALS.map(([title, downloaded], k) => ({
+        jellyfinEpisodeId: downloaded && i !== 6 ? `e${i}-0-${k + 1}` : undefined,
+        season: 0,
+        number: k + 1,
+        title,
+        overview: 'A quiet story from the harbour, between the two seasons.',
+        durationMin: k === 3 ? 96 : 24,
+        airDate: iso(-200 + k * 40).slice(0, 10),
+        still: `/art/${i * 7 + 20 + k}/w`,
+        downloaded: downloaded && i !== 6,
+        watched: k === 0,
+        sizeGB: 0.8,
+      }));
 // Free films, since only YouTube has something to play here
 const TRAILERS = [
   { key: 'aqz-KE-bpKQ', name: 'Official Trailer', season: 1 },
@@ -279,7 +302,16 @@ const packs = [
 }));
 /** Like the real search: "all" only lists packs, one season also lists what is in them. */
 const findReleases = (season) =>
-  season === 'all'
+  season === '0'
+    ? rel.slice(0, 6).map((r, k) => ({
+        ...r,
+        title: `[Harbour] ${T[6][0]} ${k % 2 ? 'S00 Specials' : 'Lost Letters - 02'} 1080p BluRay`,
+        sizeGB: k % 2 ? 9.6 : 0.8,
+        needsGB: 0.8,
+        seasons: [0],
+        problems: k === 5 ? ['unconfirmed'] : [],
+      }))
+    : season === 'all'
     ? packs.map((r, k) => ({ ...r, needsGB: r.sizeGB, problems: k ? ['tooBig'] : [] }))
     : season
       ? [...packs.map((r) => ({ ...r, needsGB: r.sizeGB / 2 })), ...rel]
@@ -380,7 +412,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
             const i = +m[1],
               mv = /movie/.test(T[i][2]);
             return j(r, {
-              episodes: mv ? [] : eps(i),
+              episodes: mv ? [] : [...listSpecials(i), ...eps(i)],
               seasonsCount: mv ? undefined : 2,
               episodesCount: mv ? undefined : 24,
               sizeGB: 28.8,
@@ -400,7 +432,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
             return j(r, {
               ...it,
               mediaType: m[1],
-              episodes: /movie/.test(it.format) ? [] : eps(+m[2] - 9000),
+              episodes: /movie/.test(it.format) ? [] : [...listSpecials(+m[2] - 9000), ...eps(+m[2] - 9000)],
             });
           }
           if (/artwork-search/.test(p))

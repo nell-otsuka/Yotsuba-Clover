@@ -19,17 +19,22 @@ export function buildAniListQuery(
   const season = isMovie ? 1 : seasonNum;
   const group = seasonGroups.find((g) => g.seasonNum === season);
   const legacyKey = `${item.id}:${season}`;
+  const specials = season === 0 ? group?.episodes : undefined;
+  const airYear = specials?.find((e) => e.number === episode)?.airDate.slice(0, 4);
   const isKnown = item.tmdbId > 0;
   return {
     key: isKnown ? `tmdb-${isMovie ? 'movie' : 'tv'}-${item.tmdbId}:${season}` : legacyKey,
     legacyKey: isKnown ? legacyKey : undefined,
     title: item.title,
     originalTitle: item.originalTitle,
-    year: Number(group?.year || (season === 1 ? item.year : '')) || undefined,
+    year: Number(airYear || group?.year || (season === 1 ? item.year : '')) || undefined,
     isMovie,
     season,
     episode: isMovie ? 1 : episode,
     firstEpisode: group?.episodes[0]?.number,
+    ...(specials
+      ? { specials: specials.map(({ number, airDate, title }) => ({ number, airDate, title })) }
+      : {}),
   };
 }
 
@@ -84,12 +89,13 @@ export function aniListShortLabel(match: AniListMatchResponse): string {
 /** What saving the current episode will do, in a few words. */
 export function aniListPlanLabel(match: AniListMatchResponse, isMovie: boolean): string {
   const plan = match.plan;
+  const isOneOff = isMovie || match.media?.episodes === 1;
   if (!plan) {
     return match.entry?.status === 'COMPLETED'
       ? 'Already completed, nothing will change'
       : 'Already up to date, nothing will change';
   }
-  if (isMovie || (plan.status === 'COMPLETED' && plan.progress === undefined)) {
+  if (isOneOff || (plan.status === 'COMPLETED' && plan.progress === undefined)) {
     return 'Will be marked Completed';
   }
   const episode = plan.progress !== undefined ? `Episode ${plan.progress} will be saved` : '';

@@ -1,6 +1,6 @@
 import { ConfirmRequest } from '../components/modals/ConfirmDialog';
 import { MediaItem } from '../types';
-import { isMovieFormat } from './format';
+import { formatSeason, isMovieFormat } from './format';
 
 function describeSpace(sizeGB: number): string {
   return sizeGB >= 0.1 ? ` This frees ${sizeGB.toFixed(1)} GB.` : '';
@@ -25,11 +25,12 @@ export function deleteSeasonRequest(
 ): ConfirmRequest {
   const episodes = (item.episodes ?? []).filter((e) => (e.season ?? 1) === season && e.downloaded);
   const sizeGB = episodes.reduce((sum, e) => sum + (e.sizeGB ?? 0), 0);
-  const count = episodes.length === 1 ? '1 episode' : `${episodes.length} episodes`;
+  const what = season === 0 ? 'special' : 'episode';
+  const count = `${episodes.length} ${what}${episodes.length === 1 ? '' : 's'}`;
   return {
-    title: `Delete Season ${season}?`,
-    message: `This deletes ${count} of ${item.title}.${describeSpace(sizeGB)} Other seasons stay.`,
-    confirmLabel: `Delete Season ${season}`,
+    title: `Delete ${formatSeason(season)}?`,
+    message: `This deletes ${count} of ${item.title}.${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : 'Other seasons stay'}.`,
+    confirmLabel: `Delete ${formatSeason(season)}`,
     onConfirm,
   };
 }

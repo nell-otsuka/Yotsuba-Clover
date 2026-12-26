@@ -11,6 +11,11 @@ export interface SavedPart {
   match: SavedAniListMatch;
 }
 
+/** Specials are spread over many entries, so each one is saved as `<title>:0@<number>`. */
+export function isSpecialsKey(key: string): boolean {
+  return key.endsWith(':0');
+}
+
 export function partKey(key: string, startsAt: number): string {
   return `${key}@${startsAt}`;
 }
@@ -22,6 +27,11 @@ export function findSavedPart(
   legacyKey: string | undefined,
   episode: number
 ): SavedPart | undefined {
+  if (isSpecialsKey(key)) {
+    const own = partKey(key, episode);
+    const match = matches[own];
+    return match && { key: own, startsAt: match.startsAt ?? 1, match };
+  }
   const firstKey = matches[key] || !legacyKey ? key : legacyKey;
   const parts = Object.entries(matches)
     .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))

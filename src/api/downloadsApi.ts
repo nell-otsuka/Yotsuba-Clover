@@ -6,6 +6,8 @@ type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster'>;
 interface SearchOptions {
   /** Asks the sites again instead of using the last answer. */
   fresh: boolean;
+  /** Which special, when the season is 0. */
+  special?: number;
   signal: AbortSignal;
   onUpdate: (state: ReleaseSearchState) => void;
 }
@@ -30,7 +32,7 @@ export const downloadsApi = {
   searchReleases: async (
     item: Target,
     season: SeasonChoice,
-    { fresh, signal, onUpdate }: SearchOptions
+    { fresh, special, signal, onUpdate }: SearchOptions
   ): Promise<void> => {
     const params = new URLSearchParams({
       tmdbId: String(item.tmdbId),
@@ -38,6 +40,7 @@ export const downloadsApi = {
       title: item.title,
     });
     if (season !== null) params.set('season', String(season));
+    if (special !== undefined) params.set('episode', String(special));
     if (fresh) params.set('fresh', '1');
     const res = await fetch(`/api/downloads/releases?${params}`, { credentials: 'include', signal });
     if (!res.ok || !res.body) throw new ApiError(await readError(res), res.status);
@@ -85,7 +88,7 @@ export const downloadsApi = {
   start: (
     item: Target,
     season: SeasonChoice,
-    options: { releaseId: string; replace?: boolean; replacing?: boolean }
+    options: { releaseId: string; episode?: number; replace?: boolean; replacing?: boolean }
   ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
 
   retry: (id: string) => actOn(id, 'retry'),

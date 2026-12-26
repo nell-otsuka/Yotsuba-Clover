@@ -85,8 +85,12 @@ function describe(release: Release, context: RankingContext): RankedRelease {
   return { ...release, needsGB, problems };
 }
 
-/** Only the files of the chosen seasons are downloaded. */
-function shareOfSeason({ sizeGB, seasons }: Release, { season, episodes }: RankingContext): number {
+/** Only the files of the chosen seasons, or the one special, are downloaded. */
+function shareOfSeason(
+  { sizeGB, seasons, packSize }: Release,
+  { season, episodes }: RankingContext
+): number {
+  if (packSize) return Number((sizeGB / packSize).toFixed(2));
   if (season === null || seasons.length < 2) return sizeGB;
   const count = (wanted: number[]) => episodes.filter((e) => wanted.includes(e.seasonNumber)).length;
   const total = count(seasons);

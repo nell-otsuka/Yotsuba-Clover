@@ -3,6 +3,7 @@ import { QbitFileDto } from '../qbitClient.js';
 import { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { formatGB } from './releaseRanking.js';
 import { findKnownTitles, KnownTitle, normalizeTitle, stripKnownTitles } from './releaseName.js';
+import { findSpecialFile, Special } from './specials.js';
 import { hasMismatchedSeriesYear, readContents, Release } from './releaseReader.js';
 
 const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
@@ -37,6 +38,8 @@ export interface FileRequest {
   /** Null for movies. */
   season: number | null;
   episodeIds: Set<number>;
+  /** The one special that is wanted, when the season is 0. */
+  special?: Special;
   release: Pick<Release, 'title' | 'seasons' | 'confirmed'>;
 }
 
@@ -46,9 +49,13 @@ export async function matchFiles(
   request: FileRequest,
   titles: Pick<ArrTitles, 'parse'>
 ): Promise<FileMatch> {
-  const videos = files.filter((f) => VIDEO.test(f.name) && !isExtraPath(f.name, request.info.names));
-  const matched =
-    request.season === null
+  const all = files.filter((f) => VIDEO.test(f.name));
+  const videos = request.special
+    ? all
+    : all.filter((f) => !isExtraPath(f.name, request.info.names));
+  const matched = request.special
+    ? await matchSpecial(videos, request, request.special, titles)
+    : request.season === null
       ? matchMovie(videos, await parseAll(videos, request.info, titles), request.info)
       : await matchEpisodes(videos, request, titles);
 
@@ -95,6 +102,31 @@ function matchesSubtitle(subPath: string, videoPath: string): boolean {
     if (/^[._ ([-]/i.test(rest) && !/^-\s*\d/.test(rest)) return true;
   }
   return subParts.includes(stem);
+}
+
+async function matchSpecial(
+  videos: QbitFileDto[],
+  { info, release }: FileRequest,
+  special: Special,
+  titles: Pick<ArrTitles, 'parse'>
+): Promise<Omit<FileMatch, 'subtitleIndexes'>> {
+  const parsed = await parseAll(videos, info, titles);
+  const file = findSpecialFile(videos, parsed, info, special, release.title, release.confirmed);
+  const { id, episodeNumber } = special.episode;
+  return {
+    files: file
+      ? [
+          {
+            index: file.index,
+            path: file.name,
+            sizeBytes: file.size,
+            episodeIds: [id],
+            episodes: [episodeNumber],
+          },
+        ]
+      : [],
+    contains: '',
+  };
 }
 
 async function matchEpisodes(

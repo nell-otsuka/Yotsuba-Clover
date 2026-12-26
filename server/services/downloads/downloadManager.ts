@@ -175,7 +175,12 @@ export class DownloadManager {
   async searchReleases(
     target: DownloadTarget,
     season: SeasonChoice,
-    opts: { signal: AbortSignal; fresh: boolean; onUpdate: (state: RankedSearch) => void }
+    opts: {
+      signal: AbortSignal;
+      fresh: boolean;
+      special?: number;
+      onUpdate: (state: RankedSearch) => void;
+    }
   ): Promise<RankedSearch> {
     const minSeeders = await this.deps.getMinSeeders();
     const ranked = (state: SearchState, info: TitleInfo) => ({
@@ -186,15 +191,20 @@ export class DownloadManager {
     const { info, ...state } = await this.deps.search.search(target, season, {
       signal: opts.signal,
       fresh: opts.fresh,
+      special: opts.special,
       onUpdate: (partial, partialInfo) => opts.onUpdate(ranked(partial, partialInfo)),
     });
     return ranked(state, info);
   }
 
-  /** Which episodes of the season a release from a recent search holds, null for all of them. */
-  episodesOf(releaseId: string, season: SeasonChoice): number[] | null {
+  /**
+   * Which episodes of the season a release from a recent search holds, null for all of them.
+   * Specials are only downloaded one at a time.
+   */
+  episodesOf(releaseId: string, season: SeasonChoice, special?: number): number[] | null {
     const release = this.deps.search.findRelease(releaseId);
     if (!release) throw new ReleaseNotFoundError(NOT_LISTED);
+    if (special !== undefined) return [special];
     return season === null ? null : release.episodes;
   }
 
@@ -234,9 +244,9 @@ export class DownloadManager {
     target: DownloadTarget,
     season: SeasonChoice,
     pickedId: string,
-    options?: { replacing?: boolean }
+    options?: { replacing?: boolean; special?: number }
   ): Promise<void> {
-    const episodes = this.episodesOf(pickedId, season);
+    const episodes = this.episodesOf(pickedId, season, options?.special);
     if (this.isRunning(target, season, episodes)) {
       throw new AlreadyRunningError('This is already downloading');
     }
@@ -390,16 +400,21 @@ export class DownloadManager {
   ): Promise<void> {
     const { target } = record;
     const season = record.alsoSeasons ? 'all' : record.season;
+    const special = specialOf(record);
     const minSeeders = await this.deps.getMinSeeders();
     // The window has just searched, so this answers from memory when still cached
-    let { info, ...state } = await this.deps.search.search(target, season, { signal });
+    let { info, ...state } = await this.deps.search.search(target, season, { signal, special });
     let ranking = this.rank(state, info, season, minSeeders);
     let release = ranking.releases.find((r) => r.id === releaseId);
     let fallbackResult: IndexerResult | undefined;
 
     if (!release) {
       // Cache may be stale or empty after a restart; try a fresh search once
-      const refreshed = await this.deps.search.search(target, season, { signal, fresh: true });
+      const refreshed = await this.deps.search.search(target, season, {
+        signal,
+        special,
+        fresh: true,
+      });
       info = refreshed.info;
       state = { releases: refreshed.releases, sites: refreshed.sites, finished: refreshed.finished };
       ranking = this.rank(state, info, season, minSeeders);
@@ -473,7 +488,7 @@ export class DownloadManager {
         signal.throwIfAborted();
       }
     }
-    if (record.season !== null && record.arrId) {
+    if (record.season && record.arrId) {
       await this.deps.importer.followUpcoming(record.arrId, record.season);
       signal.throwIfAborted();
     }
@@ -568,11 +583,16 @@ export class DownloadManager {
         },
       };
       const matches = [];
+      const number = specialOf(record);
+      const special =
+        number === undefined
+          ? undefined
+          : await this.deps.titles.describeSpecial(record.target, info, number);
       for (const season of [record.season, ...(record.alsoSeasons ?? [])]) {
         const episodeIds = new Set(
           info.episodes.filter((e) => e.seasonNumber === season).map((e) => e.id)
         );
-        const request = { info, season, episodeIds, release };
+        const request = { info, season, episodeIds, release, special };
         matches.push({ season, ...(await matchFiles(files, request, titles)) });
         signal.throwIfAborted();
       }
@@ -616,6 +636,7 @@ export class DownloadManager {
     const missing = matches.find((m) => m.files.length === 0);
     if (missing) {
       const { season, contains } = missing;
+      if (season === 0) return 'It is not sure which file is this special. Try another release.';
       return `This release contains ${contains}, not ${season === null ? 'this movie' : `Season ${season}`}`;
     }
     const freeGB = this.freeGB();
@@ -642,7 +663,8 @@ export class DownloadManager {
   }
 
   private async followUpcoming(record: DownloadRecord, info: TitleInfo): Promise<boolean> {
-    if (record.season === null || !info.arrId) return false;
+    // Nobody waits for the next special
+    if (!record.season || !info.arrId) return false;
     return this.deps.importer.followUpcoming(info.arrId, record.season);
   }
 
@@ -945,6 +967,10 @@ export class DownloadManager {
     Object.assign(record, { step, reason, changedAt: Date.now() });
     this.deps.store.save();
   }
+}
+
+function specialOf({ season, episodes }: DownloadRecord): number | undefined {
+  return season === 0 ? episodes?.[0] : undefined;
 }
 
 function isSameTitle(

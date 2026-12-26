@@ -789,7 +789,7 @@ export class SeerrClient {
     if (mediaType === 'tv') {
       const seasonNums = (raw.seasons || [])
         .map((s) => s.seasonNumber)
-        .filter((n) => Number.isFinite(n) && n > 0)
+        .filter((n) => Number.isFinite(n) && n >= 0)
         .sort((a, b) => a - b);
 
       if (seasonNums.length > 0) {
@@ -801,7 +801,8 @@ export class SeerrClient {
                 { headers, signal: AbortSignal.timeout(8000) }
               );
               if (!sRes.ok) {
-                hasSeasonFailure = true;
+                // Nothing is counted from specials
+                if (sNum > 0) hasSeasonFailure = true;
                 return { sNum, episodes: [] };
               }
               const sData = (await sRes.json()) as {
@@ -817,7 +818,7 @@ export class SeerrClient {
               };
               return { sNum, episodes: sData.episodes || [] };
             } catch {
-              hasSeasonFailure = true;
+              if (sNum > 0) hasSeasonFailure = true;
               return { sNum, episodes: [] };
             }
           })
@@ -842,8 +843,9 @@ export class SeerrClient {
       }
     }
 
-    if (!defaultRuntime && episodes.length > 0) {
-      defaultRuntime = usualRuntime(episodes);
+    const regular = episodes.filter((e) => e.season > 0);
+    if (!defaultRuntime && regular.length > 0) {
+      defaultRuntime = usualRuntime(regular);
     }
 
     const genreIds = (raw.genres ?? [])
@@ -887,7 +889,7 @@ export class SeerrClient {
       studio,
       studios: studios.length > 0 ? studios : undefined,
       runtimeMin: defaultRuntime,
-      ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(episodes)),
+      ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(regular)),
       cast,
       episodes,
     };
