@@ -1,0 +1,17 @@
+{
+  "version": "0.6.0-alpha.2",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "url": "https://github.com/nell-otsuka/Yotsuba-Clover/releases/download/v0.6.0-alpha.2/Yotsuba.Clover_0.6.0-alpha.2_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcERyWWptQ2dVbVFkd053TFBUQXo1V0ZOdzFJVlN3dEIxUDF2cDZpcTVBRWhxOHlUQ0grMU1WaEpDYjVzb3ViRVhzdllGSklZQWU0NVlQQ2ticjdYUWNac3Y2K0p1UGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzIyNTM5CWZpbGU6WW90c3ViYSBDbG92ZXJfMC42LjAtYWxwaGEuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC42LjAtYWxwaGEuMgpqY3pMa1BjQ1hJTUdkWkhVRlNpT3c5dlV2WHdPemxKU21MRExkREpWSDJGOVUxdW4wSG1hMkR6bnN3TlVNa2VVZC80SGQ1OWVEeGN3QmhualNQaGJEZz09Cg=="
+    },
+    "linux-x86_64-appimage": {
+      "url": "https://github.com/nell-otsuka/Yotsuba-Clover/releases/download/v0.6.0-alpha.2/Yotsuba.Clover_0.6.0-alpha.2_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcERyWWptQ2dVbWFZZk1WQnNwWi9WR1N0aHlMUllvQ01QSzEvUGtpZjArNXpTVXpiZktyaXFxUVhMMlhpOUhMMTJITXVpSEIyQWsyZGJnZHprQlR6TUNrQ0V5ZDhMYlFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzIyNTk3CWZpbGU6WW90c3ViYSBDbG92ZXJfMC42LjAtYWxwaGEuMl9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuNi4wLWFscGhhLjIKN2E4WkZheWNIa1FONUs2azB4MlZ6UzVCUGJ5OFF2MzNBeE1IcFh5TTU5QnFTNEpJTUZaOHhncDRGNWhDcGJ1MFZIWjdPN2VnYmJOUktwbGluU0x5QkE9PQo="
+    },
+    "linux-x86_64-deb": {
+      "url": "https://github.com/nell-otsuka/Yotsuba-Clover/releases/download/v0.6.0-alpha.2/Yotsuba.Clover_0.6.0-alpha.2_amd64.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcERyWWptQ2dVbVMrb2dMWnpydUZMaSt5em5oY1pYMnNHdzY0ck5XQ2hvVEtjMUtyMys0M2JSTXBQOWtKcElHeTluRXVnL1FXRVg3K2l3UlgvZ2h6dGo1c0ViRDNJbXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzIyNDQ4CWZpbGU6WW90c3ViYSBDbG92ZXJfMC42LjAtYWxwaGEuMl9hbWQ2NC5kZWIJdmVyc2lvbjowLjYuMC1hbHBoYS4yCkYySlM2ZVlSRmVpS3ozNWd2emkrM0YyRmJqd24yRXlQTk1rNFhzenpjcm9yTjE0S1FBVld5ZFg5UmFYcFcyK05FU0ltMVlkcWRLTndUOVlldVNEQkJBPT0K"
+    }
+  }
+}
