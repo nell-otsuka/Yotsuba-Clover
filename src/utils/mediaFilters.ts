@@ -307,16 +307,3 @@ export function getComingSoon(
   const isSoon = (event: ScheduleEvent) => Date.parse(event.airDate) - Date.now() <= SOON_MS;
   return schedule.filter(isSoon).slice(0, limit);
 }
-
-export function getRelatedMedia(item: MediaItem, allItems: MediaItem[], limit = 6): MediaItem[] {
-  return allItems
-    .filter((other) => other.id !== item.id)
-    .map((other) => {
-      const sameCat = other.category === item.category ? 3 : 0;
-      const sharedGenres = other.genres.filter((g) => item.genres.includes(g)).length;
-      return { other, score: sameCat + sharedGenres };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((r) => r.other);
-}

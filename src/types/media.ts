@@ -50,6 +50,13 @@ export interface Trailer {
   name: string;
 }
 
+export interface RelatedTitle {
+  /** `movie:<TMDB id>` or `tv:<TMDB id>`. */
+  key: string;
+  /** Missing when it can only be shown if it is in the library. */
+  item?: MediaItem;
+}
+
 export interface MediaItem {
   id: string;
   jellyfinId?: string;

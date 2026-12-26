@@ -900,6 +900,9 @@ export default function App() {
                   onOpenItem={openItem}
                   onWatchItem={(it) => watchTitle(it)}
                   onDownload={isAdmin ? (it) => void openReleases(it) : undefined}
+                  onToggleInCatalog={
+                    isAdmin ? (it) => void library.toggleInCatalog(it) : undefined
+                  }
                 />
               </div>
             ) : route.kind === 'title' && selectedItem ? (

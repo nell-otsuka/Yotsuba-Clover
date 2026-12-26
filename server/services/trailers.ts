@@ -1,6 +1,7 @@
 import { normalizeTitle } from './anilistMatcher.js';
 import { startedTogether } from './downloads/titleNames.js';
 import type { SeerrClient } from './seerrClient.js';
+import { TitleAnswers } from '../utils/titleAnswers.js';
 
 export interface RelatedVideo {
   site?: string;
@@ -33,6 +34,9 @@ export interface AnimeEntry {
   trailer: { id: string | null; site: string | null } | null;
 }
 
+/** What tells an entry apart from others. */
+export type DatedEntry = Pick<AnimeEntry, 'format' | 'title' | 'startDate'>;
+
 /** What is needed to tell which entries belong to a title. */
 export interface TrailerTitle {
   mediaType: 'movie' | 'tv';
@@ -44,7 +48,6 @@ export interface TrailerTitle {
 const MAX_TRAILERS = 24;
 const YOUTUBE_KEY = /^[\w-]{11}$/;
 const CACHE_TTL_MS = 6 * 60 * 60_000;
-const MAX_CACHE_ENTRIES = 200;
 const DAY_MS = 86_400_000;
 /** Dates differ by time zones and early showings. */
 const SAME_DAY_TOLERANCE_MS = 4 * DAY_MS;
@@ -73,7 +76,7 @@ export function sortVideos(videos: RelatedVideo[]): RelatedVideo[] {
     .sort((a, b) => rank(a) - rank(b));
 }
 
-function startOf({ startDate: { year, month, day } }: AnimeEntry): string {
+export function startOf({ startDate: { year, month, day } }: DatedEntry): string {
   if (!year || !month || !day) return '';
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -240,23 +243,14 @@ async function findUploadDay(key: string): Promise<string | undefined> {
 
 /** Every trailer of a title that plays here. Seerr only knows those of the whole series. */
 export class TrailerFinder {
-  private readonly cache = new Map<string, { at: number; trailers: Promise<TrailerDto[]> }>();
+  private readonly answers = new TitleAnswers<TrailerDto[]>(CACHE_TTL_MS);
 
   constructor(private readonly seerr: Pick<SeerrClient, 'getMediaDetail' | 'getVideos'>) {}
 
   list(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TrailerDto[]> {
-    const id = `${mediaType}:${tmdbId}`;
-    const cached = this.cache.get(id);
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.trailers;
-    this.cache.delete(id);
-    const forget = () => this.cache.delete(id);
-    const trailers = this.find(mediaType, tmdbId, forget);
-    this.cache.set(id, { at: Date.now(), trailers });
-    trailers.catch(forget);
-    if (this.cache.size > MAX_CACHE_ENTRIES) {
-      this.cache.delete(this.cache.keys().next().value as string);
-    }
-    return trailers;
+    return this.answers.get(`${mediaType}:${tmdbId}`, (forget) =>
+      this.find(mediaType, tmdbId, forget)
+    );
   }
 
   /** `onMissing` is called when a source did not answer, so the next visit asks again. */

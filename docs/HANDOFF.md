@@ -1,8 +1,11 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1228 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1233 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **More Like This (#532):** `server/services/relatedTitles.ts` puts the same series first (TMDB collections, relations on AniList), then what people recommend: votes on AniList for anime, TMDB recommendations for everything else, and titles both name move up. TMDB's "similar" list is random, never use it.
+  - `server/services/animeIds.ts` links AniList entries to TMDB titles by id, with the public list of Fribb/anime-lists (saved in the data folder, new every week, an older one is used when it cannot be loaded). Use it instead of comparing names. Some movies are only listed as an extra of their series, those are found by name and day.
+  - Titles that are not in the library are only sent to people who can open Discover.
 - **Collections (#530):** Admins make, change, order and delete the pages that hold titles in Settings -> Collections and in the first setup (`src/features/collections/`). They are saved as `collections` in the server settings, and `null` means the usual three (Anime, Movies, TV Shows, only those with a library).
   - `src/utils/collections.ts` sorts titles in: all rules have to fit, one choice of each is enough, and `added` / `removed` hold titles picked by hand (by TMDB id, so they stay after a title is installed). A title can be in several. Its page belongs to the one it was opened from, Storage counts it once in the first one.
   - `category` and `format` of a title still say what it is, and AniList, languages and release search only follow those. Never decide something like that by collection. Discover keeps Anime, Movies and TV Shows, because it can only ask Seerr for those.
