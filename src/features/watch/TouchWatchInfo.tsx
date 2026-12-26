@@ -59,7 +59,7 @@ export function TouchWatchInfo({
                 <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500" />
               </span>
               <MediaMetaBar item={item} showRewatch className="mt-1.5" />
-              <GenreTags genres={item.genres} className="mt-2.5" />
+              <GenreTags genres={item.genres} className="mt-2.5" inset />
             </span>
           </button>
           {menu}

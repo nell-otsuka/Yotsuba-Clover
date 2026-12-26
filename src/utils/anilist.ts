@@ -94,29 +94,35 @@ export function aniListTitle(media: AniListMedia): string {
   return media.title.english || media.title.romaji || media.title.native || `AniList ${media.id}`;
 }
 
+/** A movie, or anything else that has no episodes to count. */
+function isOneOff(media: AniListMedia | null | undefined, isMovie = false): boolean {
+  return isMovie || media?.format === 'MOVIE' || media?.episodes === 1;
+}
+
 /** TV, 2011 and 12 Episodes, with only what is known. */
 export function aniListDetails(media: AniListMedia) {
   return [
     media.format ? FORMAT_LABELS[media.format] || media.format : null,
     media.year,
-    media.episodes ? `${media.episodes} Episode${media.episodes === 1 ? '' : 's'}` : null,
+    media.episodes && !isOneOff(media) ? `${media.episodes} Episodes` : null,
   ].filter(Boolean);
 }
 
-/** `Watching 4 / 12`, or `Not on your list` */
-export function aniListEntryLabel(match: AniListMatchResponse): string {
+/** `Watching 4 / 12`, `Completed` for a movie, or `Not on your list` */
+export function aniListEntryLabel(match: AniListMatchResponse, isMovie: boolean): string {
   if (!match.entry) return 'Not on your list';
+  if (isOneOff(match.media, isMovie)) return STATUS_LABELS[match.entry.status];
   const total = match.media?.episodes;
   const progress = total ? `${match.entry.progress} / ${total}` : `Episode ${match.entry.progress}`;
   return `${STATUS_LABELS[match.entry.status]} ${progress}`;
 }
 
 /** The same for a page about the title, where every state needs a word. */
-export function aniListShortLabel(match: AniListMatchResponse): string {
+export function aniListShortLabel(match: AniListMatchResponse, isMovie: boolean): string {
   if (match.state === 'ignored') return 'Not Synced';
   if (match.state === 'unsure') return 'Confirm Match';
   if (match.state === 'none') return 'No Match';
-  return aniListEntryLabel(match);
+  return aniListEntryLabel(match, isMovie);
 }
 
 /** Every way to give a score, from the lowest to the highest. */
@@ -176,13 +182,12 @@ export function withProgress(
 /** What saving the current episode will do, in a few words. */
 export function aniListPlanLabel(match: AniListMatchResponse, isMovie: boolean): string {
   const plan = match.plan;
-  const isOneOff = isMovie || match.media?.episodes === 1;
   if (!plan) {
     return match.entry?.status === 'COMPLETED'
       ? 'Already completed, nothing will change'
       : 'Already up to date, nothing will change';
   }
-  if (isOneOff || (plan.status === 'COMPLETED' && plan.progress === undefined)) {
+  if (isOneOff(match.media, isMovie) || (plan.status === 'COMPLETED' && plan.progress === undefined)) {
     return 'Will be marked Completed';
   }
   const episode = plan.progress !== undefined ? `Episode ${plan.progress} will be saved` : '';

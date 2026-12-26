@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
-import { AniListEntry, AniListMatchQuery, anilistApi } from '../../api/anilistApi';
+import { AniListEntry, AniListMatchQuery, AniListMedia, anilistApi } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
 import { NotifyFn } from '../../hooks/useToasts';
@@ -17,7 +17,7 @@ interface EntryEditing {
   /** The title this entry belongs to. */
   itemId: string;
   /** Right after an entry was changed, and again when AniList did not take it. */
-  onEntryShown: (mediaId: number, entry: AniListEntry | null) => void;
+  onEntryShown: (media: AniListMedia, entry: AniListEntry | null) => void;
   /** When a changed entry is saved and the dialog is done with it. */
   onEntrySaved: () => void;
 }
@@ -127,7 +127,8 @@ function useEntry(
   latestRef.current = { editing, onNotify };
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const saverRef = useRef<ReturnType<typeof createEntrySaver> | null>(null);
-  const mediaId = match?.media?.id;
+  const media = match?.media;
+  const mediaId = media?.id;
 
   useEffect(
     () => () => {
@@ -138,14 +139,14 @@ function useEntry(
   );
 
   const change = (entry: AniListEntry | null) => {
-    if (!mediaId || !editing) return;
+    if (!media || !mediaId || !editing) return;
     saverRef.current ??= createEntrySaver({
       saved: match.entry ?? null,
       save: (next) =>
         anilistApi.saveEntry(query, mediaId, next, editing.itemId).then((res) => res.entry),
       onShown: (next) => {
-        showEntry(mediaId, next);
-        latestRef.current.editing?.onEntryShown(mediaId, next);
+        showEntry(media, next);
+        latestRef.current.editing?.onEntryShown(media, next);
       },
       onFailed: (err) => {
         latestRef.current.onNotify(

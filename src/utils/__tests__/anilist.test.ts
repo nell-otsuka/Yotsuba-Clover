@@ -58,10 +58,19 @@ describe('AniList history text', () => {
 describe('AniList labels', () => {
   it('describes the entry', () => {
     expect(aniListDetails(media)).toEqual(['TV', 2011, '12 Episodes']);
-    expect(aniListEntryLabel(match({ entry: { status: 'CURRENT', progress: 4 } }))).toBe(
+    expect(aniListEntryLabel(match({ entry: { status: 'CURRENT', progress: 4 } }), false)).toBe(
       'Watching 4 / 12',
     );
-    expect(aniListEntryLabel(match({ entry: null }))).toBe('Not on your list');
+    expect(aniListEntryLabel(match({ entry: null }), false)).toBe('Not on your list');
+  });
+
+  it('names no episode for a movie, also when AniList did not say what it is', () => {
+    const seen = { entry: { status: 'COMPLETED' as const, progress: 1 } };
+    const movie = { ...media, format: 'MOVIE', episodes: 1 };
+    const unknown = { ...media, format: null, episodes: null };
+    expect(aniListDetails(movie)).toEqual(['Movie', 2011]);
+    expect(aniListEntryLabel(match({ ...seen, media: movie }), false)).toBe('Completed');
+    expect(aniListEntryLabel(match({ ...seen, media: unknown }), true)).toBe('Completed');
   });
 
   it('says what will happen', () => {

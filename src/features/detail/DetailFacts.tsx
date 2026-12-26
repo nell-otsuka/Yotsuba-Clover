@@ -38,35 +38,37 @@ export function DetailFacts({
   const FormatIcon = isMovie ? Film : Tv2;
 
   return (
-    <MetaLine className="text-xs text-zinc-400">
-      <span className="inline-flex items-center gap-1.5">
-        <FormatIcon className="h-3.5 w-3.5 shrink-0" />
-        {formatReadableType(item.format)}
-      </span>
-      {item.releaseStatus && <span>{item.releaseStatus}</span>}
-      {seasons.installed > 0 && seasons.installed < seasons.out && (
-        <span>
-          {seasons.installed} of {seasons.out} Seasons Installed
+    <div className="flex flex-wrap items-center gap-3 sm:gap-x-4">
+      <MetaLine className="text-xs text-zinc-400">
+        <span className="inline-flex items-center gap-1.5">
+          <FormatIcon className="h-3.5 w-3.5 shrink-0" />
+          {formatReadableType(item.format)}
         </span>
-      )}
-      {(studiosOpen ? studios : studios.slice(0, 1)).map((studio, index) => (
-        <span key={studio}>
-          {studio}
-          {index === 0 && studios.length > 1 && !studiosOpen && (
-            <button
-              type="button"
-              aria-label="Show all studios"
-              onClick={() => setStudiosOpen(true)}
-              className="ml-1.5 text-zinc-500 transition-colors hover:text-white"
-            >
-              {studios.length - 1} more
-            </button>
-          )}
-        </span>
-      ))}
-      {canViewAdmin && storageBytes > 0 && <span>{formatStorageBytes(storageBytes)}</span>}
-      {isRewatch && <span>Rewatching</span>}
+        {item.releaseStatus && <span>{item.releaseStatus}</span>}
+        {seasons.installed > 0 && seasons.installed < seasons.out && (
+          <span>
+            {seasons.installed} of {seasons.out} Seasons Installed
+          </span>
+        )}
+        {(studiosOpen ? studios : studios.slice(0, 1)).map((studio, index) => (
+          <span key={studio}>
+            {studio}
+            {index === 0 && studios.length > 1 && !studiosOpen && (
+              <button
+                type="button"
+                aria-label="Show all studios"
+                onClick={() => setStudiosOpen(true)}
+                className="ml-1.5 text-zinc-500 transition-colors hover:text-white"
+              >
+                {studios.length - 1} more
+              </button>
+            )}
+          </span>
+        ))}
+        {canViewAdmin && storageBytes > 0 && <span>{formatStorageBytes(storageBytes)}</span>}
+        {isRewatch && <span>Rewatching</span>}
+      </MetaLine>
       {aniList}
-    </MetaLine>
+    </div>
   );
 }

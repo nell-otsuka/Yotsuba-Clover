@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: one line for every question to AniList, so ratings wait instead of failing | Tests: 1300 | Release: `v0.6.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: movies name no episode, tags in one row, and an AniList button on the title page | Tests: 1301 | Release: `v0.6.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **One Line to AniList:** `fetchAniList` in `anilistRequest.ts` is the only way to ask AniList. The limit (30 to 90 in a minute, and fewer at once) is per address, so all users of a server share it. Two questions run at once, a 429 stops everyone until it is over, reads then fail right away, and what the user saves (`isPatient`) waits and goes out after it.
@@ -80,7 +80,8 @@
   - Nothing is unmarked because AniList is behind. Turning it off can take back its own marks. Paused and dropped titles stay out of Continue Watching until they are played here (`shelved`).
   - **Not installed (#527):** `missingEpisodes.ts` compares the files with every episode TMDB knows (`episodes` in `title-facts.json`), and gives up when the files are divided into other seasons. What was seen of the rest is never saved: it is worked out from the list each time (`getSeenElsewhere` for the library, `findSeen` for any other title) and comes with the TMDB details.
   - One entry can go on through many seasons (`continueEntry`), but only when all episodes are known and the whole season fits in it.
-  - The title page shows the entry of the open season in its details line. A click opens `AniListMatchDialog`, which shares `AniListMatch` with the player.
+  - A movie never names an episode or a count (`isOneOff` in `utils/anilist.ts`), so use its labels everywhere.
+  - The title page shows the entry of the open season as a button with the AniList logo after its details. It opens `AniListMatchDialog`, which shares `AniListMatch` with the player.
 - **Changing AniList by Hand (#541):** The AniList dialog on the title page (`AniListEntryEditor.tsx`) sets status (a dropdown), progress and score of each season, also when nothing is installed or nothing is out yet, and can take it off the list. It is sent as it is with `PUT /api/anilist/entries/<media id>` (`planAniListEdit`), so only here an entry can go back. The entry has to be a saved match.
   - `entrySaver.ts` shows a change right away, saves several taps together, goes on after the dialog is closed and takes back what AniList refused.
   - `Rewatches.change` runs after what is still being saved, drops anything that waits for the same entry, and starts or ends the rewatch here like a change on AniList would.

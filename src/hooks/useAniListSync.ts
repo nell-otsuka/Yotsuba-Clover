@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AniListEntry, AniListMatchQuery, AniListMatchResponse, anilistApi } from '../api/anilistApi';
+import {
+  AniListEntry,
+  AniListMatchQuery,
+  AniListMatchResponse,
+  AniListMedia,
+  anilistApi,
+} from '../api/anilistApi';
 import { ApiError } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { NotifyFn } from './useToasts';
@@ -320,9 +326,9 @@ export function useAniListSync({
   }, [handleDisconnect, reload]);
 
   /** Shows an entry that was changed somewhere else on the page. */
-  const showEntry = useCallback((mediaId: number, entry: AniListEntry | null) => {
+  const showEntry = useCallback((media: AniListMedia, entry: AniListEntry | null) => {
     setMatchEntry((prev) =>
-      prev?.data.media?.id === mediaId ? { ...prev, data: { ...prev.data, entry } } : prev
+      prev?.data.media?.id === media.id ? { ...prev, data: { ...prev.data, media, entry } } : prev
     );
   }, []);
 
