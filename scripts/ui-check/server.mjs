@@ -388,16 +388,18 @@ export const startServer = ({ dist, video, port = 0 }) =>
         }
         if (p.startsWith('/api/')) {
           const guest = /guest=1/.test(q.headers.cookie || '');
+          const signsIn = /signin=1/.test(q.headers.cookie || '');
           const isNew = /setup=1/.test(q.headers.referer || '');
           const host = {
             services: isNew
-              ? ['sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit']
+              ? ['sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit', 'anilist']
               : ['seerr', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'qbit', 'syncplay', 'anilist'],
             categories: ['anime', 'movies', 'tv'],
             subtitleLanguage: { code: 'en', name: 'English', codes: ['en', 'eng'] },
             setupDone: !isNew,
           };
-          if (p === '/api/auth/me') return j(r, { user: guest ? null : me, host });
+          if (p === '/api/auth/me')
+            return j(r, { user: guest ? null : { ...me, anilistConnected: !signsIn }, host });
           if (p === '/api/users/me/profile') {
             let body = '';
             for await (const chunk of q) body += chunk;
@@ -542,6 +544,8 @@ export const startServer = ({ dist, video, port = 0 }) =>
               quality: 1080,
               checkSubtitles: true,
               libraries: {},
+              anilistSignIn: signsIn,
+              appAddress: signsIn ? 'https://yotsuba.example.com' : '',
               setupDone: true,
             });
           if (p === '/api/settings/choices')
@@ -565,11 +569,14 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 { id: 'c', name: 'Shows', type: 'tv', use: 'normal' },
                 { id: 'd', name: 'Home Videos and Family', type: 'mixed', use: 'hidden' },
               ],
+              canSignInOnAniList: true,
             });
           if (p === '/api/settings/subtitles')
             return j(r, { username: 'mika', status: 'on', checksLogin: true });
           if (p === '/api/anilist/config')
-            return j(r, { clientId: '1', authorizeUrl: 'https://anilist.co/' });
+            return j(r, { username: null, signsIn, authorizeUrl: 'https://anilist.co/' });
+          if (p === '/api/anilist/waiting')
+            return j(r, { anilistName: 'mika', username: 'Mika' });
           if (/^\/api\/playback\/[^/]+$/.test(p) || /^\/api\/playback\/[^/]+\/info$/.test(p))
             return j(r, {
               itemId: p.split('/')[3],

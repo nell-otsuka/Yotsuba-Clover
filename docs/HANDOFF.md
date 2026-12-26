@@ -1,8 +1,12 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1193 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1200 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **AniList Sign-In (#528):** The host picks in the first setup or Settings -> General whether people sign in on AniList or copy a token (`AniListWay.tsx`, `anilistSignIn` and `appAddress` in the settings). Signing in needs `ANILIST_CLIENT_SECRET`, and without it people keep copying a token.
+  - `anilistSignIn.ts` uses the authorization code, not the token in the address: Chrome keeps a visited address in its history even when the page replaces it at once. The code works once and only the server sees the token.
+  - A request belongs to one session, is answered once and ends after 15 minutes. In a browser that is not signed in as that person (the desktop app opens the normal browser, an installed app on iPhone too), `/connect-anilist` first shows both names and asks for a yes. Without that, a link from someone else could take a list.
+  - AniList knows one redirect URL per client, so a host has one way or the other, never both.
 - **Specials and OVAs (#520):** Season 0 is shown as Specials, last in every season menu, with `SP 3` on its cards, also when nothing of it is installed. It never counts for episodes, seasons, what comes next or whether a series was finished.
   - A special is picked, searched and downloaded one at a time (`season: 0` with `episode`). Every site numbers specials differently, so `specials.ts` goes by the name of the special, the names of its AniList entry, or `S00E..`, never by a bare number that could mean another one. In a pack, `findSpecialFile` takes the one file that is surely it. When that is not sure, the download stops and says so.
   - `findSpecialEntry` finds the AniList entry by its days: they must cover exactly as many specials as the entry has episodes, or of those that share a name. The key of a special is `<title>:0@<number>`. Anything else is left for the user to choose.

@@ -3,6 +3,7 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useFeatures } from '../../hooks/useFeatures';
+import { AniListWay } from './AniListWay';
 
 interface HostSettingsProps {
   settings: GeneralSettings;
@@ -106,6 +107,8 @@ export function HostSettings({ settings, choices, onUpdate }: HostSettingsProps)
           )}
         </div>
       </div>
+
+      {features.anilist && <AniListWay settings={settings} choices={choices} onUpdate={onUpdate} />}
     </>
   );
 }

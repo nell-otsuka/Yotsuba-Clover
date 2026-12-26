@@ -20,6 +20,10 @@ export interface GeneralSettings {
   checkSubtitles: boolean;
   /** Only the libraries that an admin changed, by their id in Jellyfin. */
   libraries: Record<string, LibraryUse>;
+  /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
+  anilistSignIn: boolean;
+  /** Where people open the app, like https://yotsuba.example.com. Blank until it is needed. */
+  appAddress: string;
   /** False until an admin has been through the first setup. */
   setupDone: boolean;
 }
@@ -27,6 +31,12 @@ export interface GeneralSettings {
 export const DEFAULT_BANNER_ROTATION_SEC = 8;
 const MIN_BANNER_ROTATION_SEC = 3;
 const MAX_BANNER_ROTATION_SEC = 60;
+
+function isAddress(value: unknown): boolean {
+  if (typeof value !== 'string' || value.length > 200) return false;
+  if (value === '') return true;
+  return /^https?:/.test(value) && URL.canParse(value) && new URL(value).origin === value;
+}
 
 const isBoolean = (value: unknown) => typeof value === 'boolean';
 
@@ -54,6 +64,8 @@ const RULES: Record<keyof GeneralSettings, [check: (value: unknown) => boolean, 
       Object.values(value).every((use) => LIBRARY_USES.includes(use as LibraryUse)),
     'Choose a category from the list',
   ],
+  anilistSignIn: [isBoolean, 'Choose how people connect AniList'],
+  appAddress: [isAddress, 'Enter an address like https://yotsuba.example.com'],
   setupDone: [isBoolean, 'The setup must be done or not'],
 };
 const KEYS = Object.keys(RULES) as (keyof GeneralSettings)[];
@@ -72,6 +84,8 @@ export class ServerSettingsStore {
       quality: 1080,
       checkSubtitles: true,
       libraries: {},
+      anilistSignIn: false,
+      appAddress: '',
       // Servers that were used before this setting existed need no first setup
       setupDone: ['settings.json', 'users.json'].some((f) => fs.existsSync(path.join(dataDir, f))),
     };

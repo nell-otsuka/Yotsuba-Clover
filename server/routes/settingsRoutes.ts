@@ -19,6 +19,8 @@ interface SettingsRoutesDeps {
   openSubtitlesApiKey: string;
   /** Where the login check goes; only tests change it. */
   openSubtitlesApi?: string;
+  /** The server knows the secret that signing in on AniList needs. */
+  canSignInOnAniList?: boolean;
   jellyfin?: Pick<JellyfinClient, 'getUserViews'>;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -35,6 +37,7 @@ export function createSettingsRoutes({
   bazarr,
   openSubtitlesApiKey,
   openSubtitlesApi,
+  canSignInOnAniList = false,
   jellyfin,
   requireAuth,
   requireAdmin,
@@ -106,6 +109,7 @@ export function createSettingsRoutes({
     res.json({
       languages: LANGUAGES,
       libraries: readLibraries(views, settings.get().libraries),
+      canSignInOnAniList,
     });
   });
 

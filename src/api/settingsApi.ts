@@ -8,6 +8,10 @@ export interface GeneralSettings {
   quality: 2160 | 1080 | 720;
   checkSubtitles: boolean;
   libraries: Record<string, LibraryUse>;
+  /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
+  anilistSignIn: boolean;
+  /** Where people open the app. Blank until it is needed. */
+  appAddress: string;
   setupDone: boolean;
 }
 
@@ -25,6 +29,8 @@ export interface MediaLibrary {
 export interface HostChoices {
   languages: { code: string; name: string }[];
   libraries: MediaLibrary[];
+  /** The server knows the secret that signing in on AniList needs. */
+  canSignInOnAniList: boolean;
 }
 
 export interface SubtitleAccount {

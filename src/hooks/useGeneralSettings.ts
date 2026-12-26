@@ -10,6 +10,8 @@ const DEFAULT_SETTINGS: GeneralSettings = {
   quality: 1080,
   checkSubtitles: true,
   libraries: {},
+  anilistSignIn: false,
+  appAddress: '',
   setupDone: true,
 };
 

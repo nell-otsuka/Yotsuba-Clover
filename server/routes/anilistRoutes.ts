@@ -1,12 +1,14 @@
 import { RequestHandler, Response, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, MatchQuery, normalizeTitle, pickAniListMatch } from '../services/anilistMatcher.js';
 import { findSavedPart, firstEpisodeOf, isSpecialsKey, partKey } from '../services/anilistParts.js';
 import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
+import { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
 import { Rewatches } from '../services/rewatches.js';
+import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SavedAniListMatch } from '../types.js';
 
@@ -17,6 +19,8 @@ const PART_KEY = /^[\w-]{1,100}:\d{1,3}(@\d{1,4})?$/;
 const MAX_PARTS = 6;
 /** More specials than any series has. */
 const MAX_SPECIALS = 500;
+/** Points at an approved AniList account that waits for a yes in this browser. */
+const TICKET_COOKIE = 'yotsuba_anilist';
 
 type MatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'ignored';
 
@@ -135,6 +139,8 @@ interface AniListRoutesDeps {
   profiles: UserProfileStore;
   history: AniListHistory;
   rewatches: Rewatches;
+  sessions: Pick<SessionStore, 'get'>;
+  signIn: AniListSignIn;
   requireAuth: RequestHandler;
   anilistClientId?: string;
 }
@@ -144,23 +150,118 @@ export function createAniListRoutes({
   profiles,
   history,
   rewatches,
+  sessions,
+  signIn,
   requireAuth,
   anilistClientId = '',
 }: AniListRoutesDeps): Router {
   const router = Router();
 
-  // Public (non-secret) OAuth2 authorize link built from server ANILIST_CLIENT_ID
-  router.get('/config', requireAuth, (_req, res) => {
+  /** Checks the token with AniList, then saves it for the user. */
+  const connect = async (userId: string, token: string, name?: string): Promise<string> => {
+    const username = name ?? (await anilist.getViewer(token)).name;
+    if (profiles.getPrefs(userId).anilistUsername !== username) {
+      history.forgetList(userId);
+      rewatches.forgetEntries(userId);
+    }
+    profiles.updatePrefs(userId, {
+      anilistConnected: true,
+      anilistUsername: username,
+      anilistToken: token,
+    });
+    return username;
+  };
+
+  // How people connect here, and the account that is connected now
+  router.get('/config', requireAuth, (req: AuthenticatedRequest, res) => {
     const cleanId = anilistClientId.trim();
+    const prefs = profiles.getPrefs(req.session!.userId);
     res.json({
-      clientId: cleanId || null,
+      username: prefs.anilistConnected ? (prefs.anilistUsername ?? null) : null,
+      signsIn: signIn.isOn(),
       authorizeUrl: cleanId
         ? `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(cleanId)}&response_type=token`
         : null,
     });
   });
 
-  // Connect personal AniList OAuth token (verified live via GraphQL Viewer query)
+  router.post('/sign-in', requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!signIn.isOn()) {
+      res.status(409).json({ error: 'Signing in on AniList is not set up' });
+      return;
+    }
+    res.json(signIn.start(req.session!));
+  });
+
+  // AniList sends the browser back here
+  router.get('/return', async (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { code, state } = req.query;
+    const request = signIn.take(state);
+    const session = request && sessions.get(request.sessionId);
+    if (!session) {
+      res.redirect('/connect-anilist?problem=expired');
+      return;
+    }
+    const isHere = sessions.get(req.cookies?.[SESSION_COOKIE])?.userId === session.userId;
+    if (typeof code !== 'string') {
+      res.redirect(isHere ? '/settings/anilist' : '/connect-anilist?problem=cancelled');
+      return;
+    }
+    try {
+      const token = await signIn.getToken(code);
+      const { name } = await anilist.getViewer(token);
+      if (isHere) {
+        await connect(session.userId, token, name);
+        res.redirect('/settings/anilist');
+        return;
+      }
+      // The desktop app and some phones finish in another browser. Whoever approved has to see
+      // whose account this is for, or a link from someone else could take their list.
+      const { sessionId, userId } = session;
+      const ticket = signIn.wait({ sessionId, userId, token, anilistName: name });
+      res.cookie(TICKET_COOKIE, ticket, {
+        httpOnly: true,
+        sameSite: 'strict',
+        path: '/api/anilist',
+      });
+      res.redirect('/connect-anilist');
+    } catch (err) {
+      console.warn('[anilist] sign-in failed:', err instanceof Error ? err.message : err);
+      res.redirect('/connect-anilist?problem=failed');
+    }
+  });
+
+  const findWaiting = (req: AuthenticatedRequest, res: Response) => {
+    const ticket = req.cookies?.[TICKET_COOKIE] as string | undefined;
+    const account = signIn.getWaiting(ticket);
+    const session = account && sessions.get(account.sessionId);
+    if (ticket && account && session) return { ticket, account, session };
+    res.status(404).json({ error: 'This took too long. Start again in Yotsuba.' });
+    return null;
+  };
+
+  router.get('/waiting', (req, res) => {
+    const found = findWaiting(req, res);
+    if (!found) return;
+    const { account, session } = found;
+    res.json({
+      anilistName: account.anilistName,
+      username: profiles.getPrefs(session.userId).displayName || session.username,
+    });
+  });
+
+  router.post('/waiting', async (req, res) => {
+    const found = findWaiting(req, res);
+    if (!found) return;
+    const { ticket, account } = found;
+    signIn.stopWaiting(ticket);
+    res.clearCookie(TICKET_COOKIE, { path: '/api/anilist' });
+    await connect(account.userId, account.token, account.anilistName);
+    res.json({ ok: true });
+  });
+
+  // Connect with a copied token
   router.post('/connect', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const { token } = req.body as { token?: string };
@@ -171,17 +272,7 @@ export function createAniListRoutes({
     }
 
     try {
-      const viewer = await anilist.getViewer(cleanToken);
-      if (profiles.getPrefs(session.userId).anilistUsername !== viewer.name) {
-        history.forgetList(session.userId);
-        rewatches.forgetEntries(session.userId);
-      }
-      profiles.updatePrefs(session.userId, {
-        anilistConnected: true,
-        anilistUsername: viewer.name,
-        anilistToken: cleanToken,
-      });
-      res.json({ ok: true, username: viewer.name });
+      res.json({ ok: true, username: await connect(session.userId, cleanToken) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid AniList token' });
     }
