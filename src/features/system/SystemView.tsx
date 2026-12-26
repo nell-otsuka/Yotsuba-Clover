@@ -187,7 +187,7 @@ export function SystemView({
                 {svc.detail}
               </p>
 
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
+              <div className="mt-auto flex items-center justify-between gap-2 text-[11px]">
                 <span className="truncate text-zinc-500">{svc.metricLabel || 'Status'}</span>
                 <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-200 tabular-nums">
                   {svc.metric}

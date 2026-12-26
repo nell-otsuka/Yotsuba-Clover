@@ -10,6 +10,7 @@ import {
   aniListTitle,
 } from '../../utils/anilist';
 import { MediaImage } from '../ui/MediaImage';
+import { MetaLine } from '../ui/MetaLine';
 
 interface AniListMatchProps {
   sync: ReturnType<typeof useAniListSync>;
@@ -89,9 +90,9 @@ export function AniListMatch({
             >
               {aniListTitle(match.media)}
             </div>
-            <div className="text-[11px] text-zinc-500 roomy:text-sm">
+            <MetaLine tight className="text-[11px] text-zinc-500 roomy:text-sm">
               {aniListDetails(match.media)}
-            </div>
+            </MetaLine>
             <div className="mt-0.5 text-[11px] text-zinc-300 roomy:text-sm">
               {aniListEntryLabel(match)}
             </div>
@@ -241,7 +242,9 @@ function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearch
             <Cover media={media} size="sm" />
             <div className="min-w-0">
               <div className="truncate text-xs text-white roomy:text-sm">{aniListTitle(media)}</div>
-              <div className="text-[11px] text-zinc-500 roomy:text-sm">{aniListDetails(media)}</div>
+              <MetaLine tight className="text-[11px] text-zinc-500 roomy:text-sm">
+                {aniListDetails(media)}
+              </MetaLine>
             </div>
           </button>
         ))}

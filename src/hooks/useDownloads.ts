@@ -25,7 +25,7 @@ interface UseDownloadsOptions {
 }
 
 const nameOf = ({ title, season, alsoSeasons = [] }: Download) =>
-  season === null ? title : `${title} · ${formatSeasons([season, ...alsoSeasons])}`;
+  season === null ? title : `${title} ${formatSeasons([season, ...alsoSeasons])}`;
 
 /** Detects unexpected disappeared downloads before clearing suppressed IDs. */
 export function hasUnannouncedGone(

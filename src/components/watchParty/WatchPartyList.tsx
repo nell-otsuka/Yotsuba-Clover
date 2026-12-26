@@ -1,5 +1,6 @@
 import { WatchParty } from '../../types';
 import { isInParty, partyStatus } from '../../utils/watchParty';
+import { MetaLine } from '../ui/MetaLine';
 
 interface WatchPartyListProps {
   parties: WatchParty[];
@@ -21,7 +22,9 @@ export function WatchPartyList({ parties, currentUserName, onJoin }: WatchPartyL
             <div className="min-w-0 flex-1 text-left">
               <div className="truncate text-xs font-semibold text-white">{party.name}</div>
               <div className="truncate text-[11px] text-zinc-300">{party.playing?.label}</div>
-              <div className="text-[11px] tabular-nums text-zinc-500">{partyStatus(party)}</div>
+              <MetaLine tight className="text-[11px] tabular-nums text-zinc-500">
+                {partyStatus(party)}
+              </MetaLine>
             </div>
             {joined ? (
               <span className="shrink-0 text-[11px] font-medium text-emerald-300">Joined</span>

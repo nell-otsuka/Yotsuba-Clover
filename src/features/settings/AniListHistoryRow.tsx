@@ -101,10 +101,10 @@ export function AniListHistoryRow({
                   onClick={() => setChoosing(query)}
                   className="flex h-9 w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-xs text-zinc-300 transition-colors hover:bg-white/[0.05] hover:text-white pointer-coarse:h-11"
                 >
-                  <span className="min-w-0 truncate">
-                    {query.title}
-                    {!query.isMovie && ` · Season ${query.season}`}
-                  </span>
+                  <span className="min-w-0 truncate">{query.title}</span>
+                  {!query.isMovie && (
+                    <span className="mr-auto shrink-0 text-zinc-500">Season {query.season}</span>
+                  )}
                   <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
                 </button>
               </li>

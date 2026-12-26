@@ -261,13 +261,13 @@ export function hasEpisodeProgressDetails(download: Download): boolean {
   );
 }
 
-/** "24 episodes · 4 complete" or "24 episodes" when none have finished. */
+/** "4 of 24 episodes complete", or "24 episodes" when none have finished. */
 export function formatEpisodeProgressSummary(episodes: DownloadEpisode[]): string {
   const total = episodes.length;
   if (total === 0) return '';
   const complete = episodes.filter((e) => (e.progressPct ?? 0) >= 100).length;
   const label = `${total} ${total === 1 ? 'episode' : 'episodes'}`;
-  return complete > 0 ? `${label} · ${complete} complete` : label;
+  return complete > 0 ? `${complete} of ${label} complete` : label;
 }
 
 export function formatDuration(seconds: number): string {
@@ -298,8 +298,8 @@ export function formatAgo(date: string, now = Date.now()): string {
   return days === 1 ? 'Yesterday' : `${days} days ago`;
 }
 
-/** "3.4 GB of 8.0 GB · 11.2 MB/s · 7 min left · 63 seeders", with only what is known. */
-export function describeNumbers(download: Download): string {
+/** 3.4 GB of 8.0 GB, 11.2 MB/s, 7 min left and 63 seeders, with only what is known. */
+export function describeNumbers(download: Download): string[] {
   const { elapsedSeconds, sizeGB, speedMBs, etaSeconds, seeders } = download;
   const progressPct = getProgress(download);
   return [
@@ -311,7 +311,5 @@ export function describeNumbers(download: Download): string {
     speedMBs !== undefined && formatSpeed(speedMBs),
     etaSeconds !== undefined && `${formatDuration(etaSeconds)} left`,
     seeders !== undefined && `${seeders} ${seeders === 1 ? 'seeder' : 'seeders'}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((fact) => typeof fact === 'string');
 }

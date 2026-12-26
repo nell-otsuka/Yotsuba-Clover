@@ -1,5 +1,6 @@
 import { CardCover } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
+import { MetaLine } from '../../components/ui/MetaLine';
 import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
 import { formatEpisodeCode } from '../../utils/format';
@@ -24,8 +25,8 @@ export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchin
         {items.map((item) => {
           const season = item.resumeSeason ?? 1;
           const isRewatch = item.rewatch?.seasons.includes(season);
+          const code = item.resumeEpisode && formatEpisodeCode(item, item.resumeEpisode, season);
           const details = [
-            item.resumeEpisode && formatEpisodeCode(item, item.resumeEpisode, season),
             isRewatch && 'Rewatching',
             item.resumeMinutes ? formatTimeLeft(item) : !isRewatch && 'Next Episode',
           ].filter(Boolean);
@@ -48,9 +49,10 @@ export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchin
                 <div className="truncate text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
                   {item.title}
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-zinc-500">
-                  {details.join(' · ')}
-                </div>
+                <MetaLine tight className="mt-0.5 h-4 text-[11px] leading-4 text-zinc-500">
+                  {code && <span className="text-zinc-300">{code}</span>}
+                  {details}
+                </MetaLine>
               </div>
             </div>
           );

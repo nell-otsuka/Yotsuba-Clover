@@ -220,7 +220,7 @@ function ArtworkPicker({
 
   return (
     <>
-      <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+      <header className="px-4 pt-3.5 sm:px-5">
         <div className="flex items-center gap-3">
           <MediaImage
             src={item.poster}

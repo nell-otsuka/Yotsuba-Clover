@@ -188,7 +188,8 @@ export function groupSeriesSubtitleTracks(
 ): GroupedSeriesSubtitleTrack[] {
   interface GroupBucket {
     signature: string;
-    labelCounts: Map<string, number>;
+    label: string;
+    variants: Set<string>;
     language: string;
     codec: string;
     isExternal: boolean;
@@ -202,7 +203,6 @@ export function groupSeriesSubtitleTracks(
 
   for (const ep of episodes) {
     for (const { stream: s, signature } of episodeSubtitleSignatures(ep)) {
-      const label = streamLabel(s);
       const language = normalizeSubtitleLanguage(s.Language || 'und');
       const codec = normalizeSubtitleCodec(s.Codec || 'srt');
       const isExternal = Boolean(s.IsExternal);
@@ -213,7 +213,8 @@ export function groupSeriesSubtitleTracks(
       if (!bucket) {
         bucket = {
           signature,
-          labelCounts: new Map(),
+          label: formatSubtitleLabel(s).label,
+          variants: new Set(),
           language,
           codec,
           isExternal,
@@ -225,7 +226,7 @@ export function groupSeriesSubtitleTracks(
         buckets.set(signature, bucket);
       }
 
-      bucket.labelCounts.set(label, (bucket.labelCounts.get(label) || 0) + 1);
+      bucket.variants.add(streamLabel(s));
       bucket.episodeIds.add(ep.Id);
       if (subtitleVisibility.isHidden(ep.Id, subtitleTrackKey(s))) {
         bucket.hiddenEpisodeIds.add(ep.Id);
@@ -235,20 +236,14 @@ export function groupSeriesSubtitleTracks(
 
   return Array.from(buckets.values())
     .map((bucket) => {
-      const sortedByFreq = Array.from(bucket.labelCounts.entries()).sort((a, b) => {
-        if (b[1] !== a[1]) return b[1] - a[1];
-        if (a[0].length !== b[0].length) return a[0].length - b[0].length;
-        return a[0].localeCompare(b[0]);
-      });
-      const label = sortedByFreq[0]?.[0] || bucket.language.toUpperCase();
       const variantLabels =
-        bucket.labelCounts.size > 1
-          ? Array.from(bucket.labelCounts.keys()).sort((a, b) => a.localeCompare(b))
+        bucket.variants.size > 1
+          ? Array.from(bucket.variants).sort((a, b) => a.localeCompare(b))
           : [];
 
       return {
         signature: bucket.signature,
-        label,
+        label: bucket.label,
         language: bucket.language,
         codec: bucket.codec,
         isExternal: bucket.isExternal,

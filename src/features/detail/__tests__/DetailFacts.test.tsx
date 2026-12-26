@@ -73,7 +73,7 @@ describe('DetailFacts', () => {
 
     const collapsed = render();
     expect(collectText(collapsed)).toContain('Madhouse');
-    expect(collectText(collapsed)).toContain('+2');
+    expect(collectText(collapsed)).toContain('2 more');
     expect(collectText(collapsed)).not.toContain('Aniplex');
 
     const toggle = collectElements(collapsed).find((el) => el.type === 'button') as ReactElement<{

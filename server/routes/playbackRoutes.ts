@@ -165,7 +165,7 @@ function formatAudioLabel(s: {
       : '';
   const codec = (s.Codec || '').toUpperCase();
   const extra = [ch, codec].filter(Boolean).join(' ');
-  return extra ? `${lang} · ${extra}` : lang;
+  return extra ? `${lang} ${extra}` : lang;
 }
 
 /** Picks the first playable episode for a Series ID, preferring Season > 0 over Season 0 specials. */

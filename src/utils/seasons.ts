@@ -28,7 +28,7 @@ export function countSeasons(groups: SeasonGroup[], today = localTodayIso()) {
 /** What a season menu says after the name of a season: nothing, how much, or that it is complete. */
 export function describeInstalled(group: SeasonGroup): string {
   if (group.downloadedCount === 0) return '';
-  return group.allReady ? ' · Installed' : ` · ${group.downloadedCount}/${group.total}`;
+  return group.allReady ? ', Installed' : `, ${group.downloadedCount} / ${group.total}`;
 }
 
 export function groupEpisodesBySeason(

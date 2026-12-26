@@ -54,7 +54,7 @@ export function AccountMenu({ currentUser, onOpenProfileSettings, onSignOut }: A
           </div>
         </div>
 
-        <div className="my-1.5 h-px bg-white/[0.08]" />
+        <div className="h-1" />
 
         <button
           onClick={() => {

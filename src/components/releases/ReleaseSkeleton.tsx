@@ -14,7 +14,7 @@ export function ReleaseSkeleton({ isBest = false }: { isBest?: boolean }) {
         </div>
         <div className="h-9 w-9 shrink-0 rounded-xl bg-white/[0.06] max-sm:h-11 max-sm:w-11 sm:w-32" />
       </div>
-      <div className="mt-2 border-t border-white/[0.06] pt-2">
+      <div className="mt-2">
         <Line className="h-4 w-full sm:w-3/5" />
         <Line className="h-4 w-1/2 sm:hidden" />
       </div>

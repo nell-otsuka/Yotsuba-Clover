@@ -188,8 +188,8 @@ describe('installed target and release action labels', () => {
   });
 
   it('formats installed badge with size when available', () => {
-    expect(formatInstalledBadge(3.8)).toBe('Installed · 3.8 GB');
-    expect(formatInstalledBadge(14.2)).toBe('Installed · 14.2 GB');
+    expect(formatInstalledBadge(3.8)).toBe('3.8 GB installed');
+    expect(formatInstalledBadge(14.2)).toBe('14.2 GB installed');
     expect(formatInstalledBadge(null)).toBe('Installed');
     expect(formatInstalledBadge(0)).toBe('Installed');
   });

@@ -1,10 +1,6 @@
 import { Clock } from 'lucide-react';
 import { MediaItem } from '../../types';
-import {
-  formatDurationMinutes,
-  formatReleaseDate,
-  isMovieFormat,
-} from '../../utils/format';
+import { formatDurationMinutes, formatReleaseDate, isMovieFormat } from '../../utils/format';
 import { MetaLine } from './MetaLine';
 import { RatingLabel } from './RatingLabel';
 
@@ -27,14 +23,14 @@ export function MediaMetaBar({ item, className = '', showRewatch = false }: Medi
       {dateLabel && <span className="text-zinc-200">{dateLabel}</span>}
       {/* Every episode shows its own length */}
       {isMovie && item.runtimeMin > 0 && (
-        <span className="inline-flex items-center gap-1 text-zinc-300">
+        <span className="inline-flex items-center gap-1">
           <Clock className="h-3.5 w-3.5 text-zinc-500" />
           {formatDurationMinutes(item.runtimeMin)}
         </span>
       )}
-      {seasons > 1 && <span className="text-zinc-300">{seasons} Seasons</span>}
+      {seasons > 1 && <span>{seasons} Seasons</span>}
       {episodes > 0 && (
-        <span className="text-zinc-300">
+        <span>
           {episodes} {episodes === 1 ? 'Episode' : 'Episodes'}
         </span>
       )}

@@ -36,7 +36,7 @@ describe('subtitle language', () => {
   it('puts full subtitles in the chosen language first', () => {
     const tracks = [
       { language: 'eng', label: 'English', codec: 'ass' },
-      { language: 'fre', label: 'French · Signs & Songs', codec: 'ass', isSignsOrForced: true },
+      { language: 'fre', label: 'French Signs & Songs', codec: 'ass', isSignsOrForced: true },
       { language: 'fre', label: 'French', codec: 'subrip' },
     ];
     const ranked = tracks.sort((a, b) => subtitleTrackRank(a, 'fr') - subtitleTrackRank(b, 'fr'));

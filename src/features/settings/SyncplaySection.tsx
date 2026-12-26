@@ -165,7 +165,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               />
             </div>
             {chatSound && (
-              <div className="flex items-center gap-3 border-t border-white/[0.06] pt-3">
+              <div className="flex items-center gap-3">
                 <span className="text-xs text-zinc-400">Volume</span>
                 <SliderBar
                   ariaLabel="Notification sound volume"

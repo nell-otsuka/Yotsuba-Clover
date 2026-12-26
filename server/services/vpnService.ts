@@ -45,7 +45,7 @@ function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
   return {
     status: 'healthy',
     label,
-    detail: `${label} · ${data.public_ip}`,
+    detail: `${label} (${data.public_ip})`,
   };
 }
 

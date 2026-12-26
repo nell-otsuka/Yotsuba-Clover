@@ -6,12 +6,12 @@ export function ownRoomName(displayName: string): string {
   return `${displayName}'s room`;
 }
 
-/** "2 watching · 12:30", or "1 watching · Paused at 12:30". */
-export function partyStatus(party: WatchParty): string {
+/** "2 watching" and "12:30", or "1 watching" and "Paused at 12:30". */
+export function partyStatus(party: WatchParty): string[] {
   const where = party.paused
     ? `Paused at ${formatTime(party.position)}`
     : formatTime(party.position);
-  return `${party.people.length} watching · ${where}`;
+  return [`${party.people.length} watching`, where];
 }
 
 /**

@@ -70,7 +70,7 @@ describe('format utilities', () => {
 
   it('formats single-season and multi-season episode badges', () => {
     expect(formatEpisodeCode({}, 3)).toBe('EP 3');
-    expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2·E4');
+    expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2 E4');
   });
 
   it('formats durations across minutes, hours, and days', () => {

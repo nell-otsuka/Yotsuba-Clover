@@ -49,8 +49,9 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
             <h3 className="truncate text-[13px] font-medium text-zinc-100">
               {item?.title ?? title}
             </h3>
-            <p className="truncate text-[11px] text-zinc-400">
-              {season === null ? 'Movie' : `${formatSeason(season)} · ${formatEpisodes(episodes)}`}
+            <p className="flex gap-x-2 whitespace-nowrap text-[11px] text-zinc-400">
+              <span className="shrink-0">{season === null ? 'Movie' : formatSeason(season)}</span>
+              {season !== null && <span className="truncate">{formatEpisodes(episodes)}</span>}
             </p>
             <p className="text-[11px] text-zinc-500">
               {item ? formatAgo(addedAt, now) : 'Almost ready'}

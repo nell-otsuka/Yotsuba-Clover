@@ -23,6 +23,10 @@ interface Deps {
 /** With more hits than this from one source, the name is too common to trust. */
 const MAX_TRUSTED_HITS = 10;
 
+function describeTitle(name?: string, year?: number | string | null): string | undefined {
+  return name && year ? `${name} (${year})` : name || year?.toString();
+}
+
 function toOption(hit: RemoteSearchHit): ArtworkOption {
   const url = hit.ImageUrl?.trim() ?? '';
   return {
@@ -32,7 +36,7 @@ function toOption(hit: RemoteSearchHit): ArtworkOption {
     width: 0,
     height: 0,
     rating: 0,
-    caption: [hit.Name?.trim(), hit.ProductionYear].filter(Boolean).join(' · ') || undefined,
+    caption: describeTitle(hit.Name?.trim(), hit.ProductionYear),
   };
 }
 
@@ -102,7 +106,7 @@ export async function searchArtwork(
         width: 0,
         height: 0,
         rating: 0,
-        caption: [item.title, item.year].filter(Boolean).join(' · '),
+        caption: describeTitle(item.title, item.year),
       }))
     );
   }

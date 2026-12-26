@@ -217,7 +217,7 @@ export function useAniListSync({
             res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
             q.isMovie
               ? res.result.title
-              : `${res.result.title} · Episode ${res.result.progress}`,
+              : `Episode ${res.result.progress} of ${res.result.title}`,
             res.result.changed ? 'success' : 'neutral'
           );
         }

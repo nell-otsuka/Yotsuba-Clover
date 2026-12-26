@@ -73,7 +73,7 @@ function makeService(overrides?: {
         overrides?.vpn !== undefined ? overrides.vpn : {
           status: 'healthy',
           label: 'Tokyo, Japan',
-          detail: 'Tokyo, Japan · 198.51.100.10',
+          detail: 'Tokyo, Japan (198.51.100.10)',
           canSwitch: false,
         },
     } as unknown as VpnService
@@ -192,14 +192,14 @@ describe('SystemService', () => {
       status: 'healthy',
       metricLabel: 'Status',
       metric: 'Connected',
-      detail: 'Tokyo, Japan · 198.51.100.10',
+      detail: 'Tokyo, Japan (198.51.100.10)',
     });
 
     expect(byId.qbit).toMatchObject({
       status: 'healthy',
       metricLabel: 'Transfer',
       metric: '2.5 MB/s',
-      detail: 'v5.0.3 · 2 active',
+      detail: 'v5.0.3, 2 active',
     });
 
     expect(byId.sonarr).toMatchObject({
@@ -327,7 +327,7 @@ describe('SystemService', () => {
     const many = await makeService().getStatus();
     const prowlarrMany = many.services.find((s) => s.id === 'prowlarr')!;
     expect(prowlarrMany).toMatchObject({ metricLabel: 'Indexers', metric: '4 active' });
-    expect(prowlarrMany.detail).toContain('Nyaa.si, 1337x, TPB +1 more');
+    expect(prowlarrMany.detail).toContain('Nyaa.si, 1337x, TPB and 1 more');
 
     vi.stubGlobal(
       'fetch',

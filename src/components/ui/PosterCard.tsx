@@ -122,14 +122,9 @@ export function PosterCard({
             {formatTag}
           </span>
           {/* One line high, so what does not fit on a narrow card wraps out of sight */}
-          <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap leading-4">
+          <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 overflow-hidden whitespace-nowrap leading-4">
             {dateLabel && <span>{dateLabel}</span>}
-            {seriesLength && (
-              <span className="hidden items-center gap-1.5 sm:inline-flex">
-                <span>·</span>
-                <span>{seriesLength}</span>
-              </span>
-            )}
+            {seriesLength && <span className="hidden text-zinc-400 sm:inline">{seriesLength}</span>}
           </span>
           {item.rating > 0 && (
             <RatingLabel rating={item.rating} votes={item.ratingVotes} className="text-zinc-300" />

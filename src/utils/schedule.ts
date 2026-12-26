@@ -18,7 +18,15 @@ export function findScheduleMediaItem(
 
 /** Names the episode like everywhere else, so without the season when there is only one. */
 function fitSubtitle(subtitle: string, item: MediaItem): string {
-  return hasSeveralSeasons(item, 1) ? subtitle : subtitle.replace(/^S1·E(\d+)/, 'EP $1');
+  // Release dates saved by an older version still say "S2·E1 - Name"
+  const plain = subtitle.replace(/^S(\d+)·E(\d+)(?: -)?/, 'S$1 E$2');
+  return hasSeveralSeasons(item, 1) ? plain : plain.replace(/^S1 E(\d+)/, 'EP $1');
+}
+
+/** Splits "S2 E1 Name" into its code and its name, which look different next to each other. */
+export function splitSubtitle(subtitle: string): { code: string; name: string } {
+  const [, code = '', name = subtitle] = /^(S\d+ E\d+|EP \d+) ?(.*)$/.exec(subtitle) ?? [];
+  return { code, name };
 }
 
 /** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */

@@ -60,7 +60,7 @@ describe('DownloadCard episode details', () => {
         })}
       />
     );
-    expect(html).toContain('4 episodes · 1 complete');
+    expect(html).toContain('1 of 4 episodes complete');
     expect(html).toContain('Show Details');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toMatch(/aria-controls="[^"]+"/);

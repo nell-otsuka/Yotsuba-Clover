@@ -324,7 +324,7 @@ export function PlayerControls({
   const time = (
     <span className="ml-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-zinc-300 pointer-coarse:text-sm sm:ml-1 sm:text-xs">
       <span className="text-white">{formatTime(currentTime)}</span>
-      <span className="mx-0.5 text-zinc-500 sm:mx-1">/</span>
+      <span className="mx-1 text-zinc-500">/</span>
       {formatTime(safeDuration)}
     </span>
   );
@@ -459,7 +459,7 @@ export function PlayerControls({
                 <button
                   type="button"
                   onClick={onToggleMute}
-                  title="Mute / Unmute (M)"
+                  title={muted || volume === 0 ? 'Unmute (M)' : 'Mute (M)'}
                   aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
                   className="text-zinc-200 transition-colors hover:text-white"
                 >

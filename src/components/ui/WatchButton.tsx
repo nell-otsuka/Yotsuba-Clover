@@ -24,7 +24,10 @@ export function WatchButton({ item, onWatch }: WatchButtonProps) {
         {formatWatchLabel(item)}
         {/* The name of an episode needs the room on phones */}
         {timeLeft && (
-          <span className={item.resumeEpisode ? 'max-sm:hidden' : ''}> · {timeLeft}</span>
+          <span className={`font-medium opacity-75 ${item.resumeEpisode ? 'max-sm:hidden' : ''}`}>
+            {' '}
+            <span className="ml-1">{timeLeft}</span>
+          </span>
         )}
       </span>
     </button>

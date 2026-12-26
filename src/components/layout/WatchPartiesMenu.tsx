@@ -164,7 +164,7 @@ export function WatchPartiesMenu({
               onLeave={sync.leave}
               onSaveRooms={onSaveRooms}
             />
-            <div className="border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
+            <div className="bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
               Open any video to watch in sync.
             </div>
             <div className="flex h-56 flex-col">
@@ -291,7 +291,7 @@ export function WatchPartiesMenu({
                 />
               </>
             )}
-            <div className="mt-2 border-t border-white/[0.08] pt-2">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => setJoinFormOpen(true)}

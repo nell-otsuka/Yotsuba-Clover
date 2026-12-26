@@ -59,7 +59,7 @@ export function DetailFacts({
               onClick={() => setStudiosOpen(true)}
               className="ml-1.5 text-zinc-500 transition-colors hover:text-white"
             >
-              +{studios.length - 1}
+              {studios.length - 1} more
             </button>
           )}
         </span>
