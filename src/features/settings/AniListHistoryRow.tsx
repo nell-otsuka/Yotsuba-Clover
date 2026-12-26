@@ -8,6 +8,7 @@ import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
 import { countOf, describeHistory } from '../../utils/anilist';
+import { formatSeason } from '../../utils/format';
 
 interface AniListHistoryRowProps {
   currentUser: UserAccount;
@@ -99,12 +100,16 @@ export function AniListHistoryRow({
                 <button
                   type="button"
                   onClick={() => setChoosing(query)}
-                  className="flex h-9 w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-xs text-zinc-300 transition-colors hover:bg-white/[0.05] hover:text-white pointer-coarse:h-11"
+                  className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-xs text-zinc-200 transition-colors hover:bg-white/[0.05] hover:text-white pointer-coarse:min-h-11"
                 >
-                  <span className="min-w-0 truncate">{query.title}</span>
-                  {!query.isMovie && (
-                    <span className="mr-auto shrink-0 text-zinc-500">Season {query.season}</span>
-                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate">{query.title}</span>
+                    {!query.isMovie && (
+                      <span className="block text-[11px] text-zinc-500">
+                        {formatSeason(query.season)}
+                      </span>
+                    )}
+                  </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
                 </button>
               </li>

@@ -5,6 +5,7 @@ import { AniListEntry, AniListMatchQuery, anilistApi } from '../../api/anilistAp
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
 import { NotifyFn } from '../../hooks/useToasts';
+import { formatSeason } from '../../utils/format';
 import { createEntrySaver } from '../../utils/entrySaver';
 import { ConfirmDialog, ConfirmRequest } from '../modals/ConfirmDialog';
 import { ModalShell } from '../modals/ModalShell';
@@ -70,18 +71,19 @@ function DialogBody({
     onChanged: onMatched,
   });
   const { match } = sync;
+  const season = query.isMovie ? undefined : formatSeason(query.season);
   const { change, remove, request, closeRequest } = useEntry(sync, query, editing, onNotify);
   const canEdit = editing && sync.canSync && match?.media && match.scoreFormat;
 
   return (
     <>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="min-w-0 flex-1 truncate font-display text-base font-bold text-white">
-          {editing ? 'AniList' : query.title}
-        </h2>
-        {!query.isMovie && (
-          <span className="shrink-0 text-xs font-medium text-zinc-400">Season {query.season}</span>
-        )}
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-base font-bold text-white">
+            {editing ? 'AniList' : query.title}
+          </h2>
+          {!editing && season && <p className="text-xs text-zinc-400">{season}</p>}
+        </div>
         <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
           <X className="h-4 w-4" />
         </button>
@@ -91,6 +93,7 @@ function DialogBody({
           sync={sync}
           title={query.title}
           isMovie={query.isMovie}
+          season={editing && season}
           searching={searching}
           onSearching={setSearching}
           editor={
