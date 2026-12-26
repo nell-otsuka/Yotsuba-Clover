@@ -223,7 +223,7 @@ describe('UsersAdminSection', () => {
         onDeleteUser: () => {},
       })
     );
-    expect(html).toContain('aria-label="Reset password for Ren"');
+    expect(html).toContain('aria-label="Reset Password for Ren"');
     expect(html).toContain('aria-label="Delete Ren"');
 
     hookState.index = 0;

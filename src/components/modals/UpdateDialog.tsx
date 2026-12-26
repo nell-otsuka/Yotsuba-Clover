@@ -64,7 +64,7 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
             </div>
           </div>
         ) : (
-          <div className="grid w-full grid-cols-2 gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
             <button
               type="button"
               onClick={later}

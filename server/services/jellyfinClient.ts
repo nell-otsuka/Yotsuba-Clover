@@ -260,7 +260,7 @@ export class JellyfinClient {
     if (!res.ok) {
       const msg =
         res.status === 401
-          ? 'Invalid username or password'
+          ? 'Wrong username or password'
           : `Jellyfin auth error (${res.status})`;
       throw new JellyfinError(msg, res.status);
     }

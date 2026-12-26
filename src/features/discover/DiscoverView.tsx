@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { discoverApi, DiscoverSortMode, DiscoverStatusFilter } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
@@ -31,7 +32,7 @@ interface DiscoverViewProps {
   items: MediaItem[];
   downloads: Download[];
   onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
 }
@@ -386,7 +387,7 @@ export function DiscoverView({
             <button
               type="button"
               onClick={() => setRetryNonce((n) => n + 1)}
-              className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+              className={SMALL_BUTTON_CLASS}
             >
               Try Again
             </button>
@@ -401,7 +402,7 @@ export function DiscoverView({
                 item={item}
                 showFullDate
                 onOpen={onOpenItem}
-                onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+                onWatch={onWatchItem}
                 onDownload={isAdmin ? onDownload : undefined}
                 onToggleInCatalog={isAdmin ? onToggleInCatalog : undefined}
               />
@@ -423,7 +424,7 @@ export function DiscoverView({
               <button
                 type="button"
                 onClick={() => onQueryChange({ ...query, library: 'all', page: 1 })}
-                className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+                className={SMALL_BUTTON_CLASS}
               >
                 Show All
               </button>
@@ -438,7 +439,7 @@ export function DiscoverView({
       ) : (
         <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
           <p className="text-sm font-medium text-zinc-200">
-            {isSearching ? 'No titles matched your search' : 'No titles match these filters'}
+            {isSearching ? 'No titles match your search' : 'No titles match these filters'}
           </p>
           {(isSearching ||
             selectedGenre !== 'All' ||
@@ -462,7 +463,7 @@ export function DiscoverView({
                     page: 1,
                   });
                 }}
-                className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+                className={SMALL_BUTTON_CLASS}
               >
                 {isSearching ? 'Clear Search' : 'Reset Filters'}
               </button>

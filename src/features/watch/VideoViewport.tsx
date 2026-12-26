@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { AlertCircle, Loader2, Lock, Play, RotateCcw } from 'lucide-react';
+import { AlertCircle, Loader2, Lock, Play, RefreshCw } from 'lucide-react';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -541,7 +541,7 @@ export function VideoViewport({
             <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
               <AlertCircle className="h-7 w-7 text-amber-400" />
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-white">Unable to load video</p>
+                <p className="text-sm font-semibold text-white">Could not load the video</p>
                 <p className="text-xs text-zinc-300">{streamError}</p>
               </div>
               {onRetryStream && (
@@ -550,7 +550,7 @@ export function VideoViewport({
                   onClick={onRetryStream}
                   className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RefreshCw className="h-3.5 w-3.5" />
                   Try Again
                 </button>
               )}

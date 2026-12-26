@@ -16,7 +16,7 @@ import { StreamTicketStore } from '../services/streamTickets.js';
 import { addForeignLines } from '../services/subtitles/cues.js';
 import { formatLangName, formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
 import { applyVideoQuality, videoQualities } from '../services/videoQuality.js';
-import { readSavedWatchState } from '../services/watchState.js';
+import { isInProgress, readSavedWatchState } from '../services/watchState.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import {
@@ -202,7 +202,11 @@ export function createPlaybackRoutes({
     const baseUrl = jellyfin.getBaseUrl();
 
     try {
-      let jfItem = await jellyfin.getItem(session.userId, session.jellyfinToken, itemId);
+      const [found, thresholds] = await Promise.all([
+        jellyfin.getItem(session.userId, session.jellyfinToken, itemId),
+        resolveWatchThresholds(jellyfin, keyLoader, session.jellyfinToken),
+      ]);
+      let jfItem = found;
       // If called with a Series ID before episodes finished hydrating, resolve its first playable episode
       if (jfItem.Type === 'Series') {
         const eps = await jellyfin.getSeriesEpisodes(session.userId, session.jellyfinToken, itemId);
@@ -284,8 +288,9 @@ export function createPlaybackRoutes({
       const durationSec = jfItem.RunTimeTicks
         ? Math.round(jfItem.RunTimeTicks / TICKS_PER_SEC)
         : 0;
-      const resumeSec = jfItem.UserData?.PlaybackPositionTicks
-        ? Math.round(jfItem.UserData.PlaybackPositionTicks / TICKS_PER_SEC)
+      // Like in the library: what was seen, or barely started, begins at the beginning
+      const resumeSec = isInProgress(jfItem, thresholds)
+        ? Math.round(jfItem.UserData!.PlaybackPositionTicks! / TICKS_PER_SEC)
         : 0;
 
       // Openings and endings from the chapters and Jellyfin's segments (from its plugins, if any)

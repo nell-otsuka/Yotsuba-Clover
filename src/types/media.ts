@@ -79,7 +79,7 @@ export interface MediaItem {
   artworkBytes?: number;
   audioLabel?: string;
   subtitleLabel?: string;
-  /** Whether a movie was watched. A series has this on its episodes. */
+  /** Whether the movie was watched, or everything that is installed of the series. */
   watched?: boolean;
   resumeMinutes?: number;
   /** Length of what is resumed: the movie or that one episode. */

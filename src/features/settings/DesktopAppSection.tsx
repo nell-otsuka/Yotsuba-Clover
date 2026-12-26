@@ -19,7 +19,7 @@ export function DesktopAppSection({ update }: { update: DesktopUpdate }) {
             type="button"
             onClick={() => void check()}
             disabled={checking}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-zinc-400 ${checking ? 'animate-spin' : ''}`} />
             Check for Updates

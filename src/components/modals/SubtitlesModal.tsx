@@ -24,11 +24,14 @@ import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { formatSeason, isMovieFormat } from '../../utils/format';
+import { deleteSubtitleRequest } from '../../utils/confirmations';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
+import { ConfirmRequest } from './ConfirmDialog';
 import { ModalShell } from './ModalShell';
 
 export interface SubtitlesModalRequest {
@@ -41,6 +44,7 @@ interface SubtitlesModalProps {
   request: SubtitlesModalRequest | null;
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
+  onAskConfirm: (request: ConfirmRequest) => void;
 }
 
 const FIT_LABELS: Partial<Record<NonNullable<ManagedSubtitleTrack['fit']>, string>> = {
@@ -190,7 +194,7 @@ function ProviderWarningBadge({ provider }: { provider: SubtitleProviderStatus }
   );
 }
 
-export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalProps) {
+export function SubtitlesModal({ request, onClose, onChanged, onAskConfirm }: SubtitlesModalProps) {
   const lastRequest = useRef(request);
   if (request) lastRequest.current = request;
   const { mounted, closing } = usePresence(Boolean(request), 140);
@@ -207,7 +211,13 @@ export function SubtitlesModal({ request, onClose, onChanged }: SubtitlesModalPr
       ariaLabelledBy="subtitles-modal-title"
       panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
-      <SubtitlesManager key={managerKey} request={shown} onClose={onClose} onChanged={onChanged} />
+      <SubtitlesManager
+        key={managerKey}
+        request={shown}
+        onClose={onClose}
+        onChanged={onChanged}
+        onAskConfirm={onAskConfirm}
+      />
     </ModalShell>
   );
 }
@@ -216,10 +226,12 @@ function SubtitlesManager({
   request: { item, season: initialSeason, episode: initialEpisode },
   onClose,
   onChanged,
+  onAskConfirm,
 }: {
   request: SubtitlesModalRequest;
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
+  onAskConfirm: (request: ConfirmRequest) => void;
 }) {
   const { subtitleSearch } = useFeatures();
   const isMovie = isMovieFormat(item.format);
@@ -442,6 +454,17 @@ function SubtitlesManager({
     const nextHidden = allVisible;
     setTogglingSignature(track.signature);
     setError(null);
+    const showHidden = (hiddenCount: number) =>
+      setSeriesState(
+        (prev) =>
+          prev && {
+            ...prev,
+            tracks: prev.tracks.map((t) =>
+              t.signature === track.signature ? { ...t, hiddenCount } : t
+            ),
+          }
+      );
+    showHidden(nextHidden ? track.episodeCount : 0);
     try {
       await subtitlesApi.setVisibilityBatch({
         seriesJellyfinId: item.jellyfinId,
@@ -459,6 +482,7 @@ function SubtitlesManager({
       await Promise.all(refreshes);
       if (targetId) onChanged?.(targetId);
     } catch (err) {
+      showHidden(track.hiddenCount);
       setError(
         err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes'
       );
@@ -566,7 +590,7 @@ function SubtitlesManager({
           value={String(episode)}
           options={downloadedEpisodes.map((ep) => ({
             value: String(ep.number),
-            label: `Ep ${ep.number}`,
+            label: `Episode ${ep.number}`,
           }))}
           onChange={(value) => setEpisode(Number(value))}
         />
@@ -589,19 +613,14 @@ function SubtitlesManager({
             >
               {item.title}
             </h2>
-            <p className="text-xs text-zinc-400">Manage subtitles</p>
+            <p className="text-xs text-zinc-400">Manage Subtitles</p>
           </div>
 
           {showPickers && (
             <div className="hidden shrink-0 items-center gap-3 sm:flex">{pickers}</div>
           )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
+          <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -736,8 +755,15 @@ function SubtitlesManager({
                           <button
                             type="button"
                             disabled={deletingKey === track.trackKey}
-                            onClick={() => void handleDeleteTrack(track)}
-                            title="Delete downloaded subtitle"
+                            onClick={() =>
+                              onAskConfirm(
+                                deleteSubtitleRequest(
+                                  track.label,
+                                  () => void handleDeleteTrack(track)
+                                )
+                              )
+                            }
+                            title="Delete Subtitle"
                             aria-label={`Delete ${track.label}`}
                             className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50"
                           >
@@ -752,7 +778,7 @@ function SubtitlesManager({
                           checked={!track.hidden && track.fit !== 'wrong'}
                           disabled={track.fit === 'wrong'}
                           onChange={(enabled) => void handleToggleTrack(track, enabled)}
-                          ariaLabel={`${track.hidden ? 'Enable' : 'Disable'} ${track.label}`}
+                          ariaLabel={`${track.hidden ? 'Show' : 'Hide'} ${track.label}`}
                         />
                       </div>
                     </div>
@@ -772,7 +798,7 @@ function SubtitlesManager({
                       ariaLabel="Filter subtitle language"
                       value={languageFilter}
                       options={[
-                        { value: 'all', label: 'All languages' },
+                        { value: 'all', label: 'All Languages' },
                         ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
                       ]}
                       onChange={setLanguageFilter}
@@ -922,10 +948,10 @@ function SubtitlesManager({
                         </div>
                         <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
                           <span className="tabular-nums">
-                            {track.episodeCount} / {seriesState.totalEpisodes} eps
+                            {track.episodeCount} / {seriesState.totalEpisodes} Episodes
                           </span>
                           {toggleState === 'mixed' && (
-                            <span className="tabular-nums">{visibleCount} on</span>
+                            <span className="tabular-nums">{visibleCount} Shown</span>
                           )}
                           <span>{track.isExternal ? 'Downloaded' : 'Embedded'}</span>
                           <span className="uppercase">{track.codec}</span>
@@ -938,7 +964,7 @@ function SubtitlesManager({
                           state={toggleState}
                           disabled={Boolean(togglingSignature)}
                           onClick={() => void handleToggleSeriesTrack(track)}
-                          ariaLabel={`${allVisible ? 'Disable' : 'Enable'} ${track.label} across ${track.episodeCount} episodes`}
+                          ariaLabel={`${allVisible ? 'Hide' : 'Show'} ${track.label} on all ${track.episodeCount} episodes`}
                           title={
                             allVisible
                               ? `Hide on all ${track.episodeCount} episodes`

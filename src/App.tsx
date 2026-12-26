@@ -8,6 +8,7 @@ import { ArtworkPickerModal } from './components/modals/ArtworkPickerModal';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { ConfirmDialog, ConfirmRequest } from './components/modals/ConfirmDialog';
 import { ReleasePickerModal, ReleasePickerRequest } from './components/modals/ReleasePickerModal';
+import { RewatchDialog, RewatchRequest } from './components/modals/RewatchDialog';
 import { SubtitlesModal, SubtitlesModalRequest } from './components/modals/SubtitlesModal';
 import { UpdateDialog } from './components/modals/UpdateDialog';
 import { BannerImage } from './components/ui/BannerImage';
@@ -34,7 +35,7 @@ import { useWatchParties } from './hooks/useWatchParties';
 import { Download, ExternalRoomRequest, MediaItem, NavTab, WatchParty } from './types';
 import {
   deleteSeasonRequest,
-  deleteTitleRequest,
+  deleteAccountRequest, deleteTitleRequest,
   replaceDownloadRequest,
 } from './utils/confirmations';
 import {
@@ -49,6 +50,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
+import { isSeen } from './utils/watchAction';
 import {
   canAccessRoute,
   homeRoute,
@@ -128,6 +130,7 @@ export default function App() {
   const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequest | null>(null);
   const [subtitlesVersion, setSubtitlesVersion] = useState(0);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [rewatchRequest, setRewatchRequest] = useState<RewatchRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchInMpv, setWatchInMpv] = useState(false);
   const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
@@ -660,6 +663,19 @@ export default function App() {
     return null;
   };
 
+  /** Asks how to watch something again that was seen already. */
+  const askRewatch = async (item: MediaItem, inMpv = false) => {
+    const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
+    if (full) setRewatchRequest({ item: full, inMpv });
+  };
+
+  /** What every watch button does: goes on where the title is, or asks when all of it was seen. */
+  const watchTitle = (item: MediaItem, inMpv = false) => {
+    if (inMpv && !external.requireMpv()) return;
+    if (isSeen(item)) void askRewatch(item, inMpv);
+    else watchItem(item, item.resumeEpisode, item.resumeSeason, inMpv);
+  };
+
   const openReleases = async (item: MediaItem, season?: number | 'all') => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
     if (full) setReleaseRequest({ item: full, season });
@@ -843,7 +859,7 @@ export default function App() {
                   item={watchingItem}
                   allItems={items}
                   onOpenItem={openItem}
-                  onWatchItem={watchItem}
+                  onWatchItem={(it) => watchTitle(it)}
                   onDownload={isAdmin ? (it) => void openReleases(it) : undefined}
                 />
               </div>
@@ -856,14 +872,15 @@ export default function App() {
                 downloadActions={downloadActions}
                 onBack={() => goBackOr(routeForTab(selectedItem.category))}
                 onOpenItem={openItem}
-                onWatchNow={watchItem}
+                onWatchItem={(it) => watchTitle(it)}
+                onWatchEpisode={(it, ep, season) => watchItem(it, ep, season)}
+                onRewatch={(it) => void askRewatch(it)}
+                onStopRewatch={(it) => library.changeRewatch(it, null)}
                 hasExternalPlayers={Boolean(external.players)}
                 aniListConnected={currentUser.anilistConnected}
-                aniListSyncs={currentUser.anilistConnected && currentUser.anilistAutoSync}
-                onChangeRewatch={library.changeRewatch}
                 onAniListChanged={() => void library.refreshLibrary()}
                 onNotify={notify}
-                onPlayMpv={(it, ep, season) => watchItem(it, ep, season, true)}
+                onPlayMpv={(it) => watchTitle(it, true)}
                 onDeleteSeason={askDeleteSeason}
                 onOpenReleases={(it, season) => void openReleases(it, season)}
                 onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
@@ -887,7 +904,7 @@ export default function App() {
                 schedule={library.schedule}
                 loading={!library.libraryLoaded}
                 onOpenItem={openItem}
-                onWatchItem={watchItem}
+                onWatchItem={(it) => watchTitle(it)}
                 onDownload={(it) => void openReleases(it)}
                 onOpenReleases={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
@@ -901,7 +918,7 @@ export default function App() {
                 items={items}
                 downloads={downloads.downloads}
                 onOpenItem={openItem}
-                onWatchItem={watchItem}
+                onWatchItem={(it) => watchTitle(it)}
                 onDownload={(it) => void openReleases(it)}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
@@ -918,9 +935,10 @@ export default function App() {
                 actions={downloadActions}
                 onOpenDownload={(d) => openItem(findItem(d))}
                 onOpenItem={openItem}
-                onWatchItem={watchItem}
+                onWatchItem={(it) => watchTitle(it)}
                 onOpenReleases={(item, season) => void openReleases(item, season)}
                 onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
+                isSwitchingVpn={system.busyAction === 'vpn'}
                 onGoToDiscover={() => openTab('discover')}
                 isAdmin={isAdmin}
                 freeSpaceGB={system.freeSpaceGB}
@@ -935,6 +953,7 @@ export default function App() {
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
                 seasonsMatch={system.seasonsMatch}
+                busyAction={system.busyAction}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
@@ -961,7 +980,11 @@ export default function App() {
                 onAddUser={createUser}
                 onChangeUserRole={(id, role) => void changeUserRole(id, role)}
                 onResetUserPassword={resetUserPassword}
-                onDeleteUser={(id) => void deleteUser(id)}
+                onDeleteUser={(account) =>
+                  setConfirmRequest(
+                    deleteAccountRequest(account.displayName, () => void deleteUser(account.id))
+                  )
+                }
                 onNotify={notify}
               />
             ) : null}
@@ -1001,6 +1024,7 @@ export default function App() {
         request={subtitlesRequest}
         onClose={() => setSubtitlesRequest(null)}
         onChanged={() => setSubtitlesVersion((v) => v + 1)}
+        onAskConfirm={setConfirmRequest}
       />
 
       <CommandPalette
@@ -1012,6 +1036,19 @@ export default function App() {
       />
 
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
+
+      <RewatchDialog
+        request={rewatchRequest}
+        aniListSyncs={currentUser.anilistConnected && currentUser.anilistAutoSync}
+        onJustPlay={({ item, inMpv }) => watchItem(item, undefined, undefined, inMpv)}
+        onStart={({ item, inMpv }, seasons) =>
+          void library.changeRewatch(item, seasons).then((started) => {
+            if (started) watchItem(started, started.resumeEpisode, started.resumeSeason, inMpv);
+          })
+        }
+        onNotify={notify}
+        onClose={() => setRewatchRequest(null)}
+      />
 
       <UpdateDialog update={desktopUpdate} watching={route.kind === 'watch'} />
 

@@ -19,6 +19,7 @@ import {
   applySavedWatchState,
   applyWatchProgress,
   keepEpisodeProgress,
+  areAllSeen,
   NO_RESUME_POINT,
   pickWatchFields,
   WatchProgressUpdate,
@@ -76,6 +77,7 @@ export function buildDeletedTitlePatch(
     poster: response.poster || item.poster,
     backdrop: response.backdrop || item.backdrop,
     jellyfinId: undefined,
+    watched: undefined,
     ...NO_RESUME_POINT,
     lastPlayedAt: undefined,
     installedEpisodes: undefined,
@@ -426,10 +428,12 @@ export function useLibrary({
     void downloadsApi
       .deleteFiles(item, seasonNum)
       .then(() => {
+        const episodes = item.episodes?.map((ep) =>
+          (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
+        );
         patchItem(item, {
-          episodes: item.episodes?.map((ep) =>
-            (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
-          ),
+          episodes,
+          watched: episodes && areAllSeen(episodes),
           ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
         });
         notify(`Season ${seasonNum} Deleted`, item.title, 'success');
@@ -476,6 +480,12 @@ export function useLibrary({
     inFlightCatalogRef.current.add(item.id);
     const nextInCatalog = !item.inWatchlist;
     const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
+    // The button answers right away, and goes back if the server says no
+    const showInCatalog = (inWatchlist: boolean) => {
+      setItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, inWatchlist } : m)));
+      onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, { inWatchlist });
+    };
+    showInCatalog(nextInCatalog);
     try {
       if (nextInCatalog) {
         const { item: saved } = await libraryApi.addToCatalog(item);
@@ -507,6 +517,7 @@ export function useLibrary({
       }
       notify(nextInCatalog ? 'Added to Library' : 'Removed from Library', item.title, 'success');
     } catch (err) {
+      showInCatalog(!nextInCatalog);
       notify(
         'Could Not Update Library',
         err instanceof Error ? err.message : 'Server error',

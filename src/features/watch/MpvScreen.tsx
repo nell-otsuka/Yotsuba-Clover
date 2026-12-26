@@ -29,7 +29,7 @@ export function MpvScreen({ image, onWatchHere, ...options }: MpvScreenProps) {
           onClick={onWatchHere}
           className="glass-pill h-9 rounded-xl px-4 text-xs font-medium text-zinc-200 hover:text-white"
         >
-          Watch here instead
+          Watch Here Instead
         </button>
       </div>
     </div>

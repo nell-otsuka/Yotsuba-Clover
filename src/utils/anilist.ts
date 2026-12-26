@@ -56,12 +56,12 @@ export function aniListTitle(media: AniListMedia): string {
   return media.title.english || media.title.romaji || media.title.native || `AniList ${media.id}`;
 }
 
-/** `TV · 2011 · 12 eps` */
+/** `TV · 2011 · 12 Episodes` */
 export function aniListDetails(media: AniListMedia): string {
   return [
     media.format ? FORMAT_LABELS[media.format] || media.format : null,
     media.year,
-    media.episodes ? `${media.episodes} ep${media.episodes === 1 ? '' : 's'}` : null,
+    media.episodes ? `${media.episodes} Episode${media.episodes === 1 ? '' : 's'}` : null,
   ]
     .filter(Boolean)
     .join(' · ');

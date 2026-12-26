@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-react';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -29,13 +30,13 @@ const STORAGE_TONE_STYLES: Record<StoragePressureTone, { bar: string; readout: s
 const CATEGORY_META: Record<CategoryTab, { label: string; bar: string; dot: string }> = {
   anime: { label: 'Anime', bar: 'bg-violet-400', dot: 'bg-violet-400' },
   movies: { label: 'Movies', bar: 'bg-sky-400', dot: 'bg-sky-400' },
-  tv: { label: 'TV', bar: 'bg-emerald-400', dot: 'bg-emerald-400' },
+  tv: { label: 'TV Shows', bar: 'bg-emerald-400', dot: 'bg-emerald-400' },
 };
 
 const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'largest', label: 'Largest' },
   { value: 'smallest', label: 'Smallest' },
-  { value: 'least-recently-watched', label: 'Least recently watched' },
+  { value: 'least-recently-watched', label: 'Least Recently Watched' },
 ];
 
 function formatPct(value: number, hasBytes: boolean): string {
@@ -49,7 +50,7 @@ function formatInstalledMeta(item: MediaItem): string {
 
   const count = item.installedEpisodes ?? 0;
   if (count <= 0) return base;
-  return `${base} · ${count === 1 ? '1 Episode' : `${count} Episodes`}`;
+  return `${base} · ${count} ${count === 1 ? 'Episode' : 'Episodes'}`;
 }
 
 interface StorageSectionProps {
@@ -174,7 +175,7 @@ export function StorageSection({
               )}
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:flex sm:flex-wrap sm:items-center text-zinc-400">
+            <div className="mt-2.5 grid grid-cols-[auto_auto] justify-between gap-x-3 gap-y-1.5 whitespace-nowrap text-[11px] sm:justify-start sm:gap-x-4 sm:flex sm:flex-wrap sm:items-center text-zinc-400">
               {STORAGE_CATEGORIES.map((cat) => {
                 const slice = breakdown.categories[cat];
                 const meta = CATEGORY_META[cat];
@@ -274,7 +275,7 @@ export function StorageSection({
                     setCategoryFilter('all');
                     setSearchQuery('');
                   }}
-                  className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200"
+                  className={SMALL_BUTTON_CLASS}
                 >
                   Reset Filters
                 </button>
@@ -331,9 +332,9 @@ export function StorageSection({
                             <button
                               type="button"
                               onClick={() => onOpenReleases(item)}
-                              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
+                              className={SMALL_BUTTON_CLASS}
                             >
-                              <Download className="h-3 w-3 text-zinc-400" />
+                              <Download className="h-3.5 w-3.5 text-zinc-400" />
                               Pick Release
                             </button>
                           )}
@@ -341,9 +342,9 @@ export function StorageSection({
                             <button
                               type="button"
                               onClick={() => onDeleteTitle(item)}
-                              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+                              className={`${SMALL_BUTTON_CLASS} hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200`}
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
                               Delete Files
                             </button>
                           )}

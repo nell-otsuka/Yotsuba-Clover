@@ -8,7 +8,7 @@ interface MoreLikeThisProps {
   item: MediaItem;
   allItems: MediaItem[];
   onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
   /** Missing for people who can only watch. */
   onDownload?: (item: MediaItem) => void;
 }
@@ -38,7 +38,7 @@ export function MoreLikeThis({
             <PosterCard
               item={rel}
               onOpen={onOpenItem}
-              onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+              onWatch={onWatchItem}
               onDownload={onDownload}
             />
           </div>

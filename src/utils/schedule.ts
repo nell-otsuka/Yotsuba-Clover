@@ -1,5 +1,5 @@
 import { MediaItem, ScheduleEvent } from '../types';
-import { isMovieFormat } from './format';
+import { hasSeveralSeasons, isMovieFormat } from './format';
 import { parseTmdbItemId } from './routes';
 
 /** Matches a schedule event mediaId against library items, including Jellyfin-installed items. */
@@ -16,6 +16,11 @@ export function findScheduleMediaItem(
   );
 }
 
+/** Names the episode like everywhere else, so without the season when there is only one. */
+function fitSubtitle(subtitle: string, item: MediaItem): string {
+  return hasSeveralSeasons(item, 1) ? subtitle : subtitle.replace(/^S1·E(\d+)/, 'EP $1');
+}
+
 /** The dates of Sonarr and Radarr, plus those of every library title they do not cover. */
 export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): ScheduleEvent[] {
   const covered = new Set<MediaItem>();
@@ -23,7 +28,13 @@ export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): Sc
     const item = findScheduleMediaItem(items, event.mediaId);
     if (item) {
       covered.add(item);
-      return { ...event, category: item.category };
+      return {
+        ...event,
+        category: item.category,
+        title: item.title,
+        poster: item.poster || event.poster,
+        subtitle: fitSubtitle(event.subtitle, item),
+      };
     }
     // A series that is only known to Sonarr is not in the library
     return event.monitored ? event : [];
@@ -36,7 +47,7 @@ export function mergeSchedule(calendar: ScheduleEvent[], items: MediaItem[]): Sc
         mediaId: item.id,
         title: item.title,
         category: item.category,
-        subtitle: label,
+        subtitle: fitSubtitle(label, item),
         source: 'library',
         airDate,
         poster: item.poster,

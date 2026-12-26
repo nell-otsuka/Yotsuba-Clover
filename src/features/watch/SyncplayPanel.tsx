@@ -72,7 +72,7 @@ export function SyncplayPanel({
         <button
           type="button"
           onClick={onLeave}
-          className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
+          className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
         >
           Cancel
         </button>

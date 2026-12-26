@@ -151,7 +151,7 @@ export function findNextUp(
 export function listSeen(seasonGroups: SeasonGroup[]): { seasons: number[]; isAll: boolean } {
   const installed = seasonGroups
     .filter((g) => g.seasonNum > 0)
-    .map((g) => ({ season: g.seasonNum, episodes: g.episodes.filter((e) => e.downloaded) }))
+    .map((g) => ({ season: g.seasonNum, episodes: g.episodes.filter((e) => e.downloaded && !e.unnumbered) }))
     .filter(({ episodes }) => episodes.length > 0);
   return {
     seasons: installed.filter((s) => s.episodes.some((e) => e.watched)).map((s) => s.season),

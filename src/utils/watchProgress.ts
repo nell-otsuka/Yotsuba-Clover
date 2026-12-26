@@ -6,7 +6,7 @@ import {
   WatchThresholds,
 } from '../types';
 import { isMovieFormat } from './format';
-import { findNextUp } from './seasons';
+import { findNextUp, groupEpisodesBySeason, listSeen } from './seasons';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -22,6 +22,11 @@ export const NO_RESUME_POINT = {
   resumeSeason: undefined,
   resumeEpisode: undefined,
 } satisfies Partial<MediaItem>;
+
+/** Whether everything installed was seen, from the episodes that are loaded. */
+export function areAllSeen(episodes: EpisodeItem[]): true | undefined {
+  return listSeen(groupEpisodesBySeason(episodes)).isAll || undefined;
+}
 
 /**
  * Computes the immediate local library patch after watching, seeking, or finishing
@@ -86,12 +91,15 @@ export function applyWatchProgress(
 
   // A watched episode stays watched, so the resume point does not move back to it
   const alreadyWatched = Boolean(item.episodes?.find(isTarget)?.watched);
+  const patch = updatedEpisodes
+    ? { episodes: updatedEpisodes, watched: areAllSeen(updatedEpisodes) }
+    : {};
 
   if (finished || belowMinResume || alreadyWatched) {
     const nextUp = finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
     if (nextUp) {
       return {
-        episodes: updatedEpisodes,
+        ...patch,
         ...NO_RESUME_POINT,
         resumeSeason: nextUp.season ?? 1,
         resumeEpisode: nextUp.number,
@@ -102,7 +110,7 @@ export function applyWatchProgress(
       item.resumeEpisode === undefined ||
       (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
     return {
-      ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),
+      ...patch,
       ...(clearsCurrentResume
         ? belowMinResume && item.resumeEpisode !== undefined
           ? // Still the one to watch, from its beginning
@@ -114,7 +122,7 @@ export function applyWatchProgress(
   }
 
   return {
-    ...(updatedEpisodes ? { episodes: updatedEpisodes } : {}),
+    ...patch,
     resumeMinutes: Math.max(1, Math.round(safePos / 60)),
     resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
     resumeSeason: targetSeason,

@@ -5,14 +5,15 @@ import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import { resumePercent } from '../../utils/watchProgress';
-import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from './CardCover';
+import { CARD_BUTTON_CLASS, CardCover } from './CardCover';
 import { RatingLabel } from './RatingLabel';
+import { CardWatchButton } from './WatchButton';
 
 interface PosterCardProps {
   item: MediaItem;
   showFullDate?: boolean;
   onOpen: (item: MediaItem) => void;
-  onQuickPlay?: (item: MediaItem) => void;
+  onWatch?: (item: MediaItem) => void;
   /** Opens Pick Release. */
   onDownload?: (item: MediaItem) => void;
   onToggleInCatalog?: (item: MediaItem) => void;
@@ -22,7 +23,7 @@ export function PosterCard({
   item,
   showFullDate = false,
   onOpen,
-  onQuickPlay,
+  onWatch,
   onDownload,
   onToggleInCatalog,
 }: PosterCardProps) {
@@ -34,7 +35,7 @@ export function PosterCard({
   const dateLabel = showFullDate ? formatReleaseDate(item.releaseDate, item.year) : item.year;
 
   const seriesLength = formatSeriesLength(item);
-  const formatTag = isMovie ? 'MOVIE' : item.format === 'anime-series' ? 'TV' : 'SERIES';
+  const formatTag = isMovie ? 'MOVIE' : 'SERIES';
 
   return (
     <div className="group relative flex flex-col">
@@ -49,19 +50,8 @@ export function PosterCard({
         className="aspect-[2/3]"
         progressPct={isReady ? resumePercent(item) : 0}
         actions={
-          isReady && onQuickPlay ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onQuickPlay(item);
-              }}
-              aria-label="Watch Now"
-              title="Watch Now"
-              className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-            >
-              <PlayIcon />
-            </button>
+          isReady && onWatch ? (
+            <CardWatchButton item={item} onWatch={onWatch} />
           ) : !isReady ? (
             <>
               {(!download || download.needsAttention) &&
@@ -89,7 +79,7 @@ export function PosterCard({
                     onToggleInCatalog(item);
                   }}
                   aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-                  title={item.inWatchlist ? 'In Library' : 'Add to Library'}
+                  title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
                   className={`border backdrop-blur-md ${CARD_BUTTON_CLASS} ${
                     item.inWatchlist
                       ? 'border-white/35 bg-white/20 text-white hover:bg-white/30'

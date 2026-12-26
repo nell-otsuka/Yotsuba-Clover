@@ -205,7 +205,7 @@ export function TouchPlayerLayout({
           {hasEpisodes && (
             <button
               type="button"
-              aria-label="Previous episode"
+              aria-label="Previous Episode"
               disabled={!onPreviousEpisode}
               onClick={onPreviousEpisode}
               className={`${ROUND} h-12 w-12 disabled:opacity-30`}
@@ -249,7 +249,7 @@ export function TouchPlayerLayout({
           {hasEpisodes && (
             <button
               type="button"
-              aria-label="Next episode"
+              aria-label="Next Episode"
               disabled={!onNextEpisode}
               onClick={onNextEpisode}
               className={`${ROUND} h-12 w-12 disabled:opacity-30`}

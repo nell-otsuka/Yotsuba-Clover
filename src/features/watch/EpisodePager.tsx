@@ -18,8 +18,8 @@ export function EpisodePager({ episodeCode, onPrevious, onNext }: EpisodePagerPr
         type="button"
         onClick={onPrevious}
         disabled={!onPrevious}
-        aria-label="Previous episode"
-        title="Previous episode"
+        aria-label="Previous Episode"
+        title="Previous Episode"
         className={arrowClass}
       >
         <ChevronLeft className="h-4 w-4" />
@@ -29,8 +29,8 @@ export function EpisodePager({ episodeCode, onPrevious, onNext }: EpisodePagerPr
         type="button"
         onClick={onNext}
         disabled={!onNext}
-        aria-label="Next episode"
-        title="Next episode"
+        aria-label="Next Episode"
+        title="Next Episode"
         className={arrowClass}
       >
         <ChevronRight className="h-4 w-4" />

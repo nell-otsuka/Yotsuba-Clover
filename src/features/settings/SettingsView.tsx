@@ -40,7 +40,7 @@ interface SettingsViewProps {
   onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
   onChangeUserRole: (userId: string, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
-  onDeleteUser: (userId: string) => void;
+  onDeleteUser: (account: UserAccount) => void;
   /** After something changed what counts as seen. */
   onLibraryChanged: () => void;
   onNotify: NotifyFn;

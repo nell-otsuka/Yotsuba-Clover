@@ -203,7 +203,7 @@ describe('status of one download', () => {
       describeNumbers(
         createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
       )
-    ).toBe('5.0 GB of 20 GB · 4.0 MB/s · 2m left · 1 seeder');
+    ).toBe('5.0 GB of 20.0 GB · 4.0 MB/s · 2m left · 1 seeder');
     expect(
       describeNumbers(
         createDownload({ sizeGB: 5.7, progressPct: 2, speedMBs: 0.0303, etaSeconds: 3600, seeders: 43 })

@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
@@ -262,7 +263,7 @@ function ArtworkPicker({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            className={CLOSE_BUTTON_CLASS}
           >
             <X className="h-4 w-4" />
           </button>

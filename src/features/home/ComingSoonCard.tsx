@@ -40,8 +40,9 @@ export function ComingSoonCard({
           return (
             <button
               key={ev.id}
+              disabled={!target}
               onClick={() => target && onOpenItem(target)}
-              className="flex w-[248px] shrink-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
+              className="flex w-[248px] shrink-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors enabled:hover:border-white/20 enabled:hover:bg-white/[0.06]"
             >
               <MediaImage
                 src={ev.poster}

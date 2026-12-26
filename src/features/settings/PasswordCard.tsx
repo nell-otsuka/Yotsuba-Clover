@@ -103,7 +103,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
           <button
             type="submit"
             disabled={saving || !newPassword || !confirmPassword}
-            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 max-sm:w-full text-xs font-semibold transition-colors disabled:opacity-45"
+            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 max-sm:w-full text-xs font-semibold transition-colors disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

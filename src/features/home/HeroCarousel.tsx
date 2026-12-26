@@ -1,23 +1,16 @@
 import { TouchEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, ChevronRight, Clock, Download, Info, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
 import { BannerImage } from '../../components/ui/BannerImage';
-import { MetaLine } from '../../components/ui/MetaLine';
-import { RatingLabel } from '../../components/ui/RatingLabel';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
+import { WatchButton } from '../../components/ui/WatchButton';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
-import {
-  formatDurationMinutes,
-  formatHeroBadge,
-  formatReleaseDate,
-  formatResumeCta,
-  formatSeriesLength,
-  hasSeveralSeasons,
-  isMovieFormat,
-} from '../../utils/format';
+import { formatReadableType } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import {
   isKeyboardFocusTarget,
@@ -33,7 +26,7 @@ interface HeroCarouselProps {
   bannerRotationSec: number;
   isAdmin: boolean;
   onSelect: (index: number) => void;
-  onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatch: (item: MediaItem) => void;
   onOpen: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
 }
@@ -43,7 +36,7 @@ interface HeroSlideCardProps {
   isAdmin: boolean;
   /** 0 is on screen, -1 waits on the left, 1 on the right. */
   side: -1 | 0 | 1;
-  onWatch: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatch: (item: MediaItem) => void;
   onOpen: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
 }
@@ -58,7 +51,6 @@ function HeroSlideCard({
 }: HeroSlideCardProps) {
   const { canDownload } = useFeatures();
   const download = summarizeDownloads(slide.downloads);
-  const isMultiSeason = hasSeveralSeasons(slide);
   const isUnreleased = isUnreleasedTitle(slide);
   const interactive = side === 0;
 
@@ -77,27 +69,10 @@ function HeroSlideCard({
 
       <div className="relative z-10 flex w-full flex-col justify-end px-3.5 pb-10 pt-6 sm:px-7 sm:pb-6 sm:pr-64 lg:max-w-3xl lg:pb-10 lg:pr-8">
         <div className="mb-3 flex flex-col items-start gap-2 text-xs sm:flex-row sm:gap-2.5 leading-5 text-zinc-300">
-          <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-2 text-[10px] font-bold leading-[18px] tracking-wider text-white">
-            {formatHeroBadge(slide.format)}
+          <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-2 text-[10px] font-bold uppercase leading-[18px] tracking-wider text-white">
+            {formatReadableType(slide.format)}
           </span>
-          <MetaLine>
-            {formatReleaseDate(slide.releaseDate, slide.year)}
-            {formatSeriesLength(slide)}
-            {isMovieFormat(slide.format) && slide.runtimeMin > 0 && (
-              <span className="inline-flex items-center gap-1 text-zinc-200">
-                <Clock className="h-3 w-3 text-zinc-400" />
-                {formatDurationMinutes(slide.runtimeMin)}
-              </span>
-            )}
-            {slide.rating > 0 && (
-              <RatingLabel
-                rating={slide.rating}
-                votes={slide.ratingVotes}
-                showSource
-                className="font-semibold text-white"
-              />
-            )}
-          </MetaLine>
+          <MediaMetaBar item={slide} />
         </div>
 
         <h1 className="line-clamp-2 pb-[0.12em] font-display text-balance text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-6xl">
@@ -112,17 +87,11 @@ function HeroSlideCard({
 
         <div className="mt-5 flex w-full gap-2.5 sm:w-auto sm:flex-wrap sm:items-center">
           {slide.libraryStatus === 'ready' ? (
-            <button
-              onClick={() => onWatch(slide, slide.resumeEpisode, slide.resumeSeason)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold shadow-lg transition-colors sm:px-5"
-            >
-              <Play className="h-4 w-4 shrink-0 fill-current" />
-              <span className="truncate">{formatResumeCta(slide, isMultiSeason)}</span>
-            </button>
+            <WatchButton item={slide} onWatch={onWatch} />
           ) : download && !download.needsAttention ? (
             <button
               onClick={() => onOpen(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold tabular-nums shadow-lg transition-colors sm:px-5"
+              className={`${PRIMARY_BUTTON_CLASS} tabular-nums max-sm:min-w-0 max-sm:flex-1`}
             >
               <Download className="h-4 w-4 shrink-0" />
               <span className="truncate">
@@ -134,17 +103,14 @@ function HeroSlideCard({
           ) : isAdmin && canDownload(slide.format) && !isUnreleased ? (
             <button
               onClick={() => onOpenReleases(slide)}
-              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm max-sm:h-11 max-sm:min-w-0 max-sm:flex-1 font-semibold shadow-lg transition-colors sm:px-5"
+              className={`${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
             >
               <Download className="h-4 w-4 shrink-0" />
               <span className="truncate">Pick Release</span>
             </button>
           ) : null}
 
-          <button
-            onClick={() => onOpen(slide)}
-            className="glass-pill inline-flex h-10 max-sm:h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium text-zinc-200"
-          >
+          <button onClick={() => onOpen(slide)} className={SECONDARY_BUTTON_CLASS}>
             <Info className="h-4 w-4 shrink-0 text-zinc-400" />
             Details
           </button>

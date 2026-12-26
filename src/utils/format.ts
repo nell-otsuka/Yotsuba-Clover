@@ -124,19 +124,6 @@ export function getAirDay(event: AirDateEvent, now = new Date()) {
   };
 }
 
-export function formatHeroBadge(format: MediaItem['format']): string {
-  switch (format) {
-    case 'anime-movie':
-      return 'ANIME MOVIE';
-    case 'anime-series':
-      return 'ANIME SERIES';
-    case 'movie':
-      return 'MOVIE';
-    default:
-      return 'TV SERIES';
-  }
-}
-
 export function formatReadableType(format: MediaItem['format']): string {
   switch (format) {
     case 'anime-movie':
@@ -154,12 +141,15 @@ export function formatSeason(season: number): string {
   return season === 0 ? 'Specials' : `Season ${season}`;
 }
 
-/** Whether a title needs its season beside an episode number. */
-export function hasSeveralSeasons(item: MediaItem): boolean {
-  return (item.seasonsCount ?? 1) > 1 || (item.resumeSeason ?? 1) !== 1;
+/** Whether an episode of this title needs its season beside its number. */
+export function hasSeveralSeasons(
+  item: Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>,
+  season = item.resumeSeason ?? 1
+): boolean {
+  return (item.seasonsCount ?? 1) > 1 || season !== 1;
 }
 
-/** The size of the whole series in a few words: seasons, or episodes when there is only one. */
+/** The size of the whole series for a card: seasons, or episodes when there is only one. */
 export function formatSeriesLength(
   item: Pick<MediaItem, 'seasonsCount' | 'episodesCount'>
 ): string {
@@ -169,21 +159,14 @@ export function formatSeriesLength(
   return '';
 }
 
-export function formatEpisodeCode(
-  epNumber: number,
-  seasonNumber = 1,
-  isMultiSeason = false
-): string {
-  return isMultiSeason ? `S${seasonNumber}·E${epNumber}` : `EP ${epNumber}`;
+type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>;
+
+/** For badges and tight rows: "EP 3" or "S2·E3". */
+export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1): string {
+  return hasSeveralSeasons(item, season) ? `S${season}·E${epNumber}` : `EP ${epNumber}`;
 }
 
-export function formatResumeCta(item: MediaItem, isMultiSeason: boolean): string {
-  const time = item.resumeMinutes ? ` (${formatDurationMinutes(item.resumeMinutes)})` : '';
-  if (item.resumeEpisode) {
-    const episode = isMultiSeason
-      ? `S${item.resumeSeason ?? 1}·E${item.resumeEpisode}`
-      : `Episode ${item.resumeEpisode}`;
-    return `${time ? 'Resume' : 'Watch'} ${episode}${time}`;
-  }
-  return time ? `Resume${time}` : 'Watch Now';
+/** For buttons and sentences: "Episode 3" or "S2·E3". */
+export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1): string {
+  return hasSeveralSeasons(item, season) ? `S${season}·E${epNumber}` : `Episode ${epNumber}`;
 }

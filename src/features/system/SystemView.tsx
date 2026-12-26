@@ -5,10 +5,12 @@ import {
   CircleHelp,
   ExternalLink,
   FolderSync,
+  Loader2,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
+import { SystemAction } from '../../hooks/useSystemState';
 import { ServiceHealth } from '../../types';
 import { fillRows } from '../../utils/fillRows';
 import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
@@ -34,6 +36,7 @@ interface SystemViewProps {
   canSwitchVpn: boolean;
   services: ServiceHealth[];
   seasonsMatch: boolean;
+  busyAction?: SystemAction | null;
   onSwitchVpn: () => void;
   onScanJellyfin: () => void;
   onSyncProwlarr: () => void;
@@ -45,6 +48,7 @@ export function SystemView({
   canSwitchVpn,
   services,
   seasonsMatch,
+  busyAction = null,
   onSwitchVpn,
   onScanJellyfin,
   onSyncProwlarr,
@@ -76,25 +80,38 @@ export function SystemView({
             {canSwitchVpn && (
               <button
                 onClick={onSwitchVpn}
-                className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors max-sm:h-11 sm:shrink-0"
+                disabled={busyAction !== null}
+                className="bg-accent text-accent-fg inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50 max-sm:h-11 sm:shrink-0"
               >
-                <ShieldCheck className="h-4 w-4 shrink-0" />
+                {busyAction === 'vpn' ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                )}
                 Switch VPN Node
               </button>
             )}
             <button
               onClick={onScanJellyfin}
-              className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
+              disabled={busyAction !== null}
+              className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors disabled:opacity-50 max-sm:h-11 sm:shrink-0"
             >
-              <FolderSync className="h-4 w-4 shrink-0 text-zinc-400" />
-              <span className="truncate">Jellyfin Scan</span>
+              {busyAction === 'scan' ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-400" />
+              ) : (
+                <FolderSync className="h-4 w-4 shrink-0 text-zinc-400" />
+              )}
+              <span className="truncate">Scan Library</span>
             </button>
             {indexers && (
               <button
                 onClick={onSyncProwlarr}
-                className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11 sm:shrink-0"
+                disabled={busyAction !== null}
+                className="glass-pill inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-medium text-zinc-200 transition-colors disabled:opacity-50 max-sm:h-11 sm:shrink-0"
               >
-                <RefreshCw className="h-4 w-4 shrink-0 text-zinc-400" />
+                <RefreshCw
+                  className={`h-4 w-4 shrink-0 text-zinc-400 ${busyAction === 'indexers' ? 'animate-spin' : ''}`}
+                />
                 <span className="truncate">Sync Indexers</span>
               </button>
             )}
@@ -116,8 +133,10 @@ export function SystemView({
           {isAdmin && (
             <button
               onClick={onMatchSeasons}
-              className="bg-accent text-accent-fg h-9 shrink-0 rounded-xl px-4 text-xs font-semibold transition-colors"
+              disabled={busyAction !== null}
+              className="bg-accent text-accent-fg inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50"
             >
+              {busyAction === 'seasons' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Use Sonarr Seasons
             </button>
           )}

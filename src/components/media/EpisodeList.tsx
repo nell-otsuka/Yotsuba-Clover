@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../ui/CardCover';
 import { MetaLine } from '../ui/MetaLine';
 import { ScrollRow } from '../ui/ScrollRow';
@@ -14,7 +14,7 @@ import {
   listSeasonDownloads,
 } from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate, formatSeason } from '../../utils/format';
-import { SeasonGroup } from '../../utils/seasons';
+import { describeInstalled, SeasonGroup } from '../../utils/seasons';
 import { getEpisodeDisplayState, localTodayIso } from './episodeDisplayState';
 
 interface EpisodeListProps {
@@ -25,7 +25,8 @@ interface EpisodeListProps {
   layout: 'cards' | 'rows';
   onSelectSeason: (seasonNum: number) => void;
   onSelectEpisode: (ep: EpisodeItem, seasonNum: number) => void;
-  isEpisodeInteractive?: (ep: EpisodeItem, isDownloading: boolean) => boolean;
+  /** Opens Pick Release for an episode that is out but not installed. Missing for viewers. */
+  onPickRelease?: (seasonNum: number) => void;
   playingSeason?: number;
   playingEpisode?: number;
   /** How far the video is right now, so the bar moves with it. */
@@ -41,7 +42,7 @@ export function EpisodeList({
   layout,
   onSelectSeason,
   onSelectEpisode,
-  isEpisodeInteractive,
+  onPickRelease,
   playingSeason,
   playingEpisode,
   playingPct,
@@ -114,7 +115,7 @@ export function EpisodeList({
             value={String(group.seasonNum)}
             options={seasonGroups.map((g) => ({
               value: String(g.seasonNum),
-              label: `${formatSeason(g.seasonNum)} · ${g.downloadedCount}/${g.total}`,
+              label: `${formatSeason(g.seasonNum)}${describeInstalled(g)}`,
             }))}
             onChange={(value) => onSelectSeason(Number(value))}
           />
@@ -130,9 +131,19 @@ export function EpisodeList({
           aria-label="Filter episodes"
           value={filterState.titleKey === titleKey ? filterState.query : ''}
           onChange={(e) => setFilterState({ titleKey, query: e.target.value })}
-          placeholder="Filter episodes..."
-          className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-3 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+          placeholder="Filter..."
+          className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
         />
+        {filterState.titleKey === titleKey && filterState.query && (
+          <button
+            type="button"
+            onClick={() => setFilterState({ titleKey, query: '' })}
+            aria-label="Clear filter"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       {headerActions}
     </>
@@ -159,10 +170,9 @@ export function EpisodeList({
     const downloadPct = running
       .flatMap((d) => d.episodes)
       .find((e) => e.number === ep.number)?.progressPct;
-    const interactive = isEpisodeInteractive
-      ? isEpisodeInteractive(ep, isEpisodeDownloading(running, ep.number))
-      : ep.downloaded;
-    const code = formatEpisodeCode(ep.number, season, isMultiSeason);
+    const canPick =
+      Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !isEpisodeDownloading(running, ep.number);
+    const code = formatEpisodeCode(item, ep.number, season);
 
     // One word on where the episode stands, always first in the line of details
     const status = isPlaying ? (
@@ -238,9 +248,9 @@ export function EpisodeList({
         key={`${season}-${ep.number}`}
         ref={ep.number === startEpisode ? startRef : undefined}
         type="button"
-        disabled={!interactive}
+        disabled={!ep.downloaded && !canPick}
         aria-current={isPlaying ? 'true' : undefined}
-        onClick={() => onSelectEpisode(ep, season)}
+        onClick={() => (ep.downloaded ? onSelectEpisode(ep, season) : onPickRelease?.(season))}
         className={`group shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none ${
           ep.downloaded ? '' : 'opacity-60'
         } ${

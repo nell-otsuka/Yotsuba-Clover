@@ -72,7 +72,6 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
     );
     expect(src).toContain('overflow-y-auto [scrollbar-gutter:stable]');
     expect(src).toContain('role="alert"');
-    expect(src).toContain('h-9 w-9');
     expect(src).toContain('type="button"');
   });
 });

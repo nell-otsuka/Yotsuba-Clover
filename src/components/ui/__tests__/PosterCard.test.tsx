@@ -10,7 +10,7 @@ function renderCard(itemPatch: Parameters<typeof createItem>[0]) {
     <PosterCard
       item={createItem(itemPatch)}
       onOpen={noop}
-      onQuickPlay={noop}
+      onWatch={noop}
       onDownload={noop}
       onToggleInCatalog={noop}
     />

@@ -66,7 +66,7 @@ export function SubtitleAccountCard() {
                   setUsername(account.username ?? '');
                   setEditing(true);
                 }}
-                className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-60"
+                className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
               >
                 Change
               </button>
@@ -75,7 +75,7 @@ export function SubtitleAccountCard() {
               type="button"
               disabled={busy}
               onClick={() => void remove()}
-              className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-60"
+              className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
             >
               Remove
             </button>
@@ -121,7 +121,7 @@ export function SubtitleAccountCard() {
             <button
               type="submit"
               disabled={busy || !username.trim() || !password}
-              className="bg-accent text-accent-fg inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-opacity disabled:opacity-50"
+              className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-opacity disabled:opacity-50"
             >
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save
@@ -131,7 +131,7 @@ export function SubtitleAccountCard() {
                 type="button"
                 disabled={busy}
                 onClick={() => setEditing(false)}
-                className="h-9 rounded-xl px-3 text-xs font-semibold text-zinc-400 transition-colors hover:text-white"
+                className="h-10 rounded-xl border border-white/10 bg-white/[0.04] px-4 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
               >
                 Cancel
               </button>

@@ -96,7 +96,7 @@ describe('Layout accessibility and layering', () => {
         onSaveRooms={noop}
       />
     );
-    expect(html).toContain('aria-label="Surprise me"');
+    expect(html).toContain('aria-label="Surprise Me"');
     expect(html).toContain('z-[45]');
     expect(html).not.toContain('z-[38]');
   });

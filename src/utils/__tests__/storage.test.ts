@@ -314,7 +314,7 @@ describe('formatLastWatched', () => {
     expect(formatLastWatched(undefined, now)).toBe('Never watched');
     expect(formatLastWatched('not-a-date', now)).toBe('Never watched');
     expect(formatLastWatched('2026-12-23T08:00:00.000Z', now)).toBe('Watched today');
-    expect(formatLastWatched('2026-12-22T10:00:00.000Z', now)).toBe('1 day ago');
+    expect(formatLastWatched('2026-12-22T10:00:00.000Z', now)).toBe('Yesterday');
     expect(formatLastWatched('2026-12-10T10:00:00.000Z', now)).toBe('13 days ago');
     expect(formatLastWatched('2026-09-10T10:00:00.000Z', now)).toBe('3 mo ago');
     expect(formatLastWatched('2024-11-01T10:00:00.000Z', now)).toBe('2 yr ago');

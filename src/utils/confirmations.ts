@@ -36,9 +36,27 @@ export function deleteSeasonRequest(
 
 export function replaceDownloadRequest(onConfirm: () => void): ConfirmRequest {
   return {
-    title: 'Already downloading',
+    title: 'Already Downloading',
     message: 'This stops the current download and starts again with the new choice.',
     confirmLabel: 'Replace',
+    onConfirm,
+  };
+}
+
+export function deleteAccountRequest(name: string, onConfirm: () => void): ConfirmRequest {
+  return {
+    title: `Delete ${name}?`,
+    message: 'This deletes the account and what it has watched. It cannot be brought back.',
+    confirmLabel: 'Delete Account',
+    onConfirm,
+  };
+}
+
+export function deleteSubtitleRequest(name: string, onConfirm: () => void): ConfirmRequest {
+  return {
+    title: 'Delete Subtitle?',
+    message: `This deletes the file of ${name}.`,
+    confirmLabel: 'Delete Subtitle',
     onConfirm,
   };
 }

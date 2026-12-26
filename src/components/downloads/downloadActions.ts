@@ -1,4 +1,4 @@
-import { LucideIcon, RefreshCw, SlidersHorizontal, Subtitles, Trash2, X } from 'lucide-react';
+import { Ban, Download as DownloadIcon, LucideIcon, RefreshCw, Subtitles, X } from 'lucide-react';
 import { Download } from '../../types';
 import { MenuAction } from '../ui/ActionMenu';
 
@@ -25,9 +25,9 @@ export function listActions(download: Download, actions: DownloadActions): Choic
   ): MenuAction => ({ label, icon, onSelect: () => run(download), isDangerous });
 
   const retry = act('Try Again', RefreshCw, actions.onRetry);
-  const pick = act('Pick Release', SlidersHorizontal, actions.onPickRelease);
+  const pick = act('Pick Release', DownloadIcon, actions.onPickRelease);
   const subtitles = act('Search Subtitles', Subtitles, actions.onSearchSubtitles);
-  const cancel = act('Cancel Download', Trash2, actions.onCancel, true);
+  const cancel = act('Cancel Download', Ban, actions.onCancel, true);
   const dismiss = act('Remove from List', X, actions.onDismiss);
 
   if (download.isStuck) return { main: pick, menu: [cancel] };

@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { AudioLines, ChevronLeft, Settings, SlidersHorizontal, Subtitles } from 'lucide-react';
+import { AudioLines, ChevronLeft, Settings, Subtitles } from 'lucide-react';
 import { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
@@ -174,7 +174,7 @@ export function PlayerMenus({
                       }}
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors hover:bg-white/10 hover:text-white"
                     >
-                      <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                      <Subtitles className="h-3.5 w-3.5 text-zinc-400" />
                       Manage Subtitles
                     </button>
                   </div>
@@ -243,19 +243,22 @@ export function PlayerMenus({
         </button>
         <MenuPanel
           open={openMenu === 'settings'}
-          title="Playback"
+          title="Playback Settings"
           onClose={() => onToggleMenu(null)}
           className="w-64 overflow-y-auto p-1.5"
         >
           <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:hidden">
-            Playback
+            Playback Settings
           </div>
           <ToggleRow label="Autoplay" checked={autoPlay} onChange={onToggleAutoPlay} />
-          <ToggleRow
-            label="Skip Openings & Endings"
-            checked={autoSkipSegments}
-            onChange={onToggleAutoSkipSegments}
-          />
+          {/* In a room everyone stays together, so nothing is skipped or sped up */}
+          {!speedLocked && (
+            <ToggleRow
+              label="Skip Openings & Endings"
+              checked={autoSkipSegments}
+              onChange={onToggleAutoSkipSegments}
+            />
+          )}
           <ToggleRow label="Auto Next Episode" checked={autoNext} onChange={onToggleAutoNext} />
           {!hideTrackMenus && qualities.length > 1 && (
             <>
@@ -331,7 +334,7 @@ function MenuPanel({ open, title, onClose, className, onBack, action, children }
     <PopoverPanel
       open={open}
       direction="up"
-      className={`absolute bottom-14 right-2 z-50 max-h-[min(18rem,60dvh,calc(100%-3.5rem))] max-w-[calc(100vw-1.5rem)] origin-bottom-right rounded-xl border border-white/15 bg-[#111117] shadow-2xl sm:right-4 ${className}`}
+      className={`absolute bottom-14 right-2 z-50 max-h-[min(22rem,60dvh,calc(100%-3.5rem))] max-w-[calc(100vw-1.5rem)] origin-bottom-right rounded-xl border border-white/15 bg-[#111117] shadow-2xl sm:right-4 ${className}`}
     >
       {children}
     </PopoverPanel>

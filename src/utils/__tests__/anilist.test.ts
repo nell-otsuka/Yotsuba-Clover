@@ -29,7 +29,7 @@ describe('AniList history text', () => {
 
 describe('AniList labels', () => {
   it('describes the entry', () => {
-    expect(aniListDetails(media)).toBe('TV · 2011 · 12 eps');
+    expect(aniListDetails(media)).toBe('TV · 2011 · 12 Episodes');
     expect(aniListEntryLabel(match({ entry: { status: 'CURRENT', progress: 4 } }))).toBe(
       'Watching · 4 / 12',
     );

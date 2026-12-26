@@ -17,7 +17,7 @@ interface UsersAdminSectionProps {
   onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
   onChangeRole: (userId: string, role: UserRole) => void;
   onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
-  onDeleteUser: (userId: string) => void;
+  onDeleteUser: (account: UserAccount) => void;
 }
 
 export function UsersAdminSection({
@@ -115,8 +115,8 @@ export function UsersAdminSection({
                             setResetUserId(isResetting ? null : acc.id);
                             setResetPw('');
                           }}
-                          title="Reset password"
-                          aria-label={`Reset password for ${acc.displayName}`}
+                          title="Reset Password"
+                          aria-label={`Reset Password for ${acc.displayName}`}
                           className={`flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border transition-colors ${
                             isResetting
                               ? 'border-white/25 bg-white/15 text-white'
@@ -127,8 +127,8 @@ export function UsersAdminSection({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteUser(acc.id)}
-                          title="Delete Jellyfin user"
+                          onClick={() => onDeleteUser(acc)}
+                          title="Delete Account"
                           aria-label={`Delete ${acc.displayName}`}
                           className="flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                         >
@@ -155,14 +155,14 @@ export function UsersAdminSection({
                     value={resetPw}
                     onChange={(e) => setResetPw(e.target.value)}
                     placeholder="At least 4 characters"
-                    className="h-8 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                    className="h-10 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                   />
                   <button
                     type="submit"
                     disabled={resetBusy || resetPw.length < 4}
-                    className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-45"
+                    className="bg-accent text-accent-fg inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50"
                   >
-                    {resetBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                    {resetBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Save Password
                   </button>
                   <button
@@ -171,7 +171,7 @@ export function UsersAdminSection({
                       setResetUserId(null);
                       setResetPw('');
                     }}
-                    className="inline-flex h-8 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                    className="inline-flex h-10 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                   >
                     Cancel
                   </button>

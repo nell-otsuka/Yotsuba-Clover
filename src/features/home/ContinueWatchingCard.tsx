@@ -1,16 +1,18 @@
-import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
+import { CardCover } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
+import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
-import { formatDurationMinutes, formatEpisodeCode, hasSeveralSeasons } from '../../utils/format';
+import { formatEpisodeCode } from '../../utils/format';
+import { formatTimeLeft } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 
 interface ContinueWatchingCardProps {
   items: MediaItem[];
   onOpen: (item: MediaItem) => void;
-  onResume: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatch: (item: MediaItem) => void;
 }
 
-export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchingCardProps) {
+export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchingCardProps) {
   if (items.length === 0) return null;
 
   return (
@@ -20,17 +22,13 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
       </h2>
       <ScrollRow label="Continue watching" className="gap-3 sm:gap-4" arrowOffsetClass="top-[84px]">
         {items.map((item) => {
-          const length = item.resumeRuntimeMin;
           const season = item.resumeSeason ?? 1;
-          const episode = item.episodes?.find(
-            (ep) => ep.number === item.resumeEpisode && (ep.season ?? 1) === season
-          );
-          const time = item.resumeMinutes
-            ? `${formatDurationMinutes(item.resumeMinutes)}${length ? ` / ${formatDurationMinutes(length)}` : ''}`
-            : item.rewatch?.seasons.includes(season)
-              ? 'Rewatch'
-              : 'Next Episode';
-          const action = item.resumeMinutes ? 'Resume' : 'Watch';
+          const isRewatch = item.rewatch?.seasons.includes(season);
+          const details = [
+            item.resumeEpisode && formatEpisodeCode(item, item.resumeEpisode, season),
+            isRewatch && 'Rewatching',
+            item.resumeMinutes ? formatTimeLeft(item) : !isRewatch && 'Next Episode',
+          ].filter(Boolean);
 
           return (
             <div key={item.id} className="group relative w-[248px] shrink-0 sm:w-[300px]">
@@ -41,30 +39,17 @@ export function ContinueWatchingCard({ items, onOpen, onResume }: ContinueWatchi
                 className="absolute inset-0 z-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               />
               <CardCover
-                src={episode?.still || item.backdrop || item.poster}
+                src={item.backdrop || item.poster}
                 className="aspect-video"
                 progressPct={resumePercent(item)}
-                actions={
-                  <button
-                    type="button"
-                    onClick={() => onResume(item, item.resumeEpisode, item.resumeSeason)}
-                    title={action}
-                    aria-label={`${action} ${item.title}`}
-                    className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-                  >
-                    <PlayIcon />
-                  </button>
-                }
+                actions={<CardWatchButton item={item} onWatch={onWatch} />}
               />
               <div className="pointer-events-none relative z-10 mt-2.5 px-0.5">
-                <div className="truncate text-[13px] font-medium text-zinc-100 group-hover:text-white">
+                <div className="truncate text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
                   {item.title}
                 </div>
-                <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {item.resumeEpisode
-                    ? `${formatEpisodeCode(item.resumeEpisode, season, hasSeveralSeasons(item))} · `
-                    : ''}
-                  {time}
+                <div className="mt-0.5 truncate text-[11px] text-zinc-500">
+                  {details.join(' · ')}
                 </div>
               </div>
             </div>

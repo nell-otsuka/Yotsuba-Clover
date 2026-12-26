@@ -1,4 +1,5 @@
 import { Download } from 'lucide-react';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaItem } from '../../types';
 import { formatSeason } from '../../utils/format';
@@ -35,7 +36,7 @@ export function NewSeasons({ items, onOpenItem, onOpenReleases }: NewSeasonsProp
           </button>
           <button
             onClick={() => onOpenReleases(item, item.newSeason)}
-            className="glass-pill inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11"
+            className={SMALL_BUTTON_CLASS}
           >
             <Download className="h-3.5 w-3.5 text-zinc-400" />
             Pick Release
