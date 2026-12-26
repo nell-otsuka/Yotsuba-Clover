@@ -13,6 +13,15 @@ export interface TrailerDto {
   /** The id of the video on YouTube. */
   key: string;
   name: string;
+  /** Missing when it is for the whole series, or not certain. */
+  season?: number;
+}
+
+/** From the first to the last day of a season. */
+export interface SeasonDays {
+  number: number;
+  start: string;
+  end: string;
 }
 
 /** One anime on AniList, where every season is its own. */
@@ -36,6 +45,11 @@ const MAX_TRAILERS = 24;
 const YOUTUBE_KEY = /^[\w-]{11}$/;
 const CACHE_TTL_MS = 6 * 60 * 60_000;
 const MAX_CACHE_ENTRIES = 200;
+const DAY_MS = 86_400_000;
+/** Dates differ by time zones and early showings. */
+const SAME_DAY_TOLERANCE_MS = 4 * DAY_MS;
+/** Longer before a later season, a video may as well be about the one before. */
+const AHEAD_MS = 240 * DAY_MS;
 const LATER_SEASON =
   /^(?:the )?(?:final|last|season|part|cour|\d+(?:st|nd|rd|th)?|i{2,3}|iv|v)(?: |$)/;
 
@@ -167,6 +181,63 @@ export async function checkVideo(key: string, name: string): Promise<TrailerDto 
   return { key, name: ('title' in info && info.title?.trim()) || name };
 }
 
+export function listSeasonDays(
+  episodes: { season: number; airDate: string }[]
+): SeasonDays[] {
+  const days = new Map<number, string[]>();
+  for (const { season, airDate } of episodes) {
+    if (season > 0 && airDate) days.set(season, [...(days.get(season) ?? []), airDate.slice(0, 10)]);
+  }
+  return [...days]
+    .map(([number, all]) => ({ number, all: all.sort() }))
+    .map(({ number, all }) => ({ number, start: all[0], end: all.at(-1)! }))
+    .sort((a, b) => a.number - b.number);
+}
+
+/** The season a name says, like "Season 2", "2nd Season" or "第2期". */
+export function readNamedSeason(name: string, seasons: SeasonDays[]): number | undefined {
+  const text = name.normalize('NFKC');
+  const last = seasons.at(-1)?.number ?? 1;
+  const match =
+    /\bseason\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s+season\b|(\d{1,2})\s*期|\bS(\d{1,2})\b/i.exec(
+      text
+    );
+  const number = Number(match?.slice(1).find(Boolean));
+  // One more than are known, since a new season gets a trailer before it gets a date
+  if (number >= 1 && number <= last + 1) return number;
+  return /\bfinal season\b/i.test(text) && last > 1 ? last : undefined;
+}
+
+/** The season that was running on a day. */
+export function seasonOn(day: string, seasons: SeasonDays[]): number | undefined {
+  const at = Date.parse(day);
+  return seasons.find(
+    ({ start, end }) =>
+      at >= Date.parse(start) - SAME_DAY_TOLERANCE_MS &&
+      at <= Date.parse(end) + SAME_DAY_TOLERANCE_MS
+  )?.number;
+}
+
+/** The season a video was made for, when it came out before or during it. */
+export function seasonOfUpload(day: string, seasons: SeasonDays[]): number | undefined {
+  const at = Date.parse(day);
+  if (Number.isNaN(at)) return undefined;
+  const next = seasons.find(({ start }) => Date.parse(start) > at);
+  const isFirst = next === seasons[0];
+  const isAhead = next && (isFirst || Date.parse(next.start) - at <= AHEAD_MS);
+  return seasonOn(day, seasons) ?? (isAhead ? next.number : undefined);
+}
+
+/** The day a video came out, or undefined when YouTube does not tell. */
+async function findUploadDay(key: string): Promise<string | undefined> {
+  const page = await fetch(`https://www.youtube.com/watch?v=${key}`, {
+    signal: AbortSignal.timeout(5000),
+  })
+    .then((res) => res.text())
+    .catch(() => '');
+  return /"(?:publishDate|uploadDate)":"(\d{4}-\d{2}-\d{2})/.exec(page)?.[1];
+}
+
 /** Every trailer of a title that plays here. Seerr only knows those of the whole series. */
 export class TrailerFinder {
   private readonly cache = new Map<string, { at: number; trailers: Promise<TrailerDto[]> }>();
@@ -203,6 +274,7 @@ export class TrailerFinder {
       this.seerr.getVideos(mediaType, tmdbId),
     ]);
     if (!detail) return [];
+    const seasonDays = listSeasonDays(detail.episodes);
 
     const ownLanguage = async () =>
       main.language && main.language !== 'en'
@@ -217,10 +289,13 @@ export class TrailerFinder {
         startDates: [detail.releaseDate, ...starts.map((e) => e.airDate)].filter(Boolean),
       });
       return Promise.all(
-        entries.map(async ({ idMal, trailer }) => [
-          trailer?.site === 'youtube' ? trailer.id : undefined,
-          idMal ? await findOnKitsu(idMal).catch(skip) : undefined,
-        ])
+        entries.map(async (entry) => ({
+          season: seasonOn(startOf(entry), seasonDays),
+          keys: [
+            entry.trailer?.site === 'youtube' ? entry.trailer.id : undefined,
+            entry.idMal ? await findOnKitsu(entry.idMal).catch(skip) : undefined,
+          ],
+        }))
       );
     };
 
@@ -233,11 +308,31 @@ export class TrailerFinder {
     for (const list of [main.videos, own]) {
       for (const { key, name } of sortVideos(list)) add(key, name);
     }
-    for (const key of seasons.flat()) add(key);
+    const seasonOfEntry = new Map<string, number>();
+    for (const { season, keys } of seasons) {
+      for (const key of keys) {
+        add(key);
+        if (key && season && !seasonOfEntry.has(key)) seasonOfEntry.set(key, season);
+      }
+    }
+    const findSeason = async ({ key, name }: TrailerDto): Promise<number | undefined> => {
+      if (seasonDays.length === 0) return undefined;
+      const known = readNamedSeason(name, seasonDays) ?? seasonOfEntry.get(key);
+      if (known !== undefined || seasonDays.length === 1) return known ?? seasonDays[0].number;
+      const day = await findUploadDay(key);
+      return day ? seasonOfUpload(day, seasonDays) : undefined;
+    };
 
     const checked = await Promise.all(
-      [...names].slice(0, MAX_TRAILERS).map(([key, name]) => checkVideo(key, name))
+      [...names].slice(0, MAX_TRAILERS).map(async ([key, name]) => {
+        const trailer = await checkVideo(key, name);
+        const season = trailer ? await findSeason(trailer) : undefined;
+        return trailer && { ...trailer, ...(season ? { season } : {}) };
+      })
     );
-    return checked.filter((t) => t !== null);
+    // The whole series first, then season by season
+    return checked
+      .filter((t) => t !== null)
+      .sort((a, b) => (a.season ?? 0) - (b.season ?? 0));
   }
 }

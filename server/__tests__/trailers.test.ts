@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AnimeEntry, checkVideo, pickEntries, sortVideos } from '../services/trailers.js';
+import {
+  AnimeEntry,
+  checkVideo,
+  listSeasonDays,
+  pickEntries,
+  readNamedSeason,
+  seasonOfUpload,
+  sortVideos,
+} from '../services/trailers.js';
 
 const entry = (romaji: string, day: string, format = 'TV'): AnimeEntry => {
   const [year, month, date] = day.split('-').map(Number);
@@ -61,6 +69,35 @@ describe('trailers', () => {
       { mediaType: 'movie', names: ['Harbour Lights the Movie'], startDates: ['2026-12-11'] }
     );
     expect(found).toHaveLength(1);
+  });
+
+  describe('the season of a trailer', () => {
+    const seasons = listSeasonDays([
+      { season: 0, airDate: '2024-06-01' },
+      { season: 1, airDate: '2023-10-01' },
+      { season: 1, airDate: '2024-03-20' },
+      { season: 2, airDate: '2026-01-10' },
+      { season: 2, airDate: '2026-03-28' },
+    ]);
+
+    it('comes from the title when it says one', () => {
+      const read = (name: string) => readNamedSeason(name, seasons);
+      expect(read('Harbour Lights Season 2 Part 2 Trailer')).toBe(2);
+      expect(read('Harbour Lights 2nd Season PV')).toBe(2);
+      expect(read('『灯』第２期 本PV')).toBe(2);
+      expect(read('Harbour Lights The Final Season PV')).toBe(2);
+      expect(read('Harbour Lights S3 Announcement')).toBe(3);
+      expect(read('Harbour Lights PV 第2弾')).toBeUndefined();
+      expect(read('Harbour Lights Season 12')).toBeUndefined();
+    });
+
+    it('comes from the upload day only when that is clear', () => {
+      expect(seasonOfUpload('2022-01-01', seasons)).toBe(1);
+      expect(seasonOfUpload('2023-12-01', seasons)).toBe(1);
+      expect(seasonOfUpload('2025-11-01', seasons)).toBe(2);
+      expect(seasonOfUpload('2024-06-01', seasons)).toBeUndefined();
+      expect(seasonOfUpload('2030-01-01', seasons)).toBeUndefined();
+    });
   });
 
   describe('checkVideo', () => {

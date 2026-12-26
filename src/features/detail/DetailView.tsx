@@ -252,6 +252,7 @@ export function DetailView({
           key={`trailers-${item.id}`}
           mediaType={isMovie ? 'movie' : 'tv'}
           tmdbId={item.tmdbId}
+          hasSeasons={(item.seasonsCount ?? 1) > 1}
         />
       ) : null}
 

@@ -71,10 +71,10 @@ const eps = (i) =>
   );
 // Free films, since only YouTube has something to play here
 const TRAILERS = [
-  { key: 'aqz-KE-bpKQ', name: 'Official Trailer' },
-  { key: 'eRsGyueVLvQ', name: 'Trailer 2: The Long Way Home Through the Northern Mountains' },
-  { key: 'R6MlUcmOul8', name: 'Teaser' },
-  { key: 'WhWc3b3KhnY', name: 'Announcement Teaser' },
+  { key: 'aqz-KE-bpKQ', name: 'Official Trailer', season: 1 },
+  { key: 'eRsGyueVLvQ', name: 'Trailer 2: The Long Way Home Through the Northern Mountains', season: 1 },
+  { key: 'R6MlUcmOul8', name: 'Teaser', season: 2 },
+  { key: 'WhWc3b3KhnY', name: 'Announcement Teaser', season: 2 },
   { key: 'TLkA0RELQ1g', name: 'First Look' },
 ];
 
