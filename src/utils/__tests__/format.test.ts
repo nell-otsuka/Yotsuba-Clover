@@ -4,8 +4,10 @@ import {
   formatCountdown,
   formatDurationMinutes,
   formatEpisodeCode,
+  formatEpisodeName,
   formatReleaseDate,
   formatTime,
+  isEpisodeQuery,
   localTodayIso,
 } from '../format';
 
@@ -69,8 +71,19 @@ describe('format utilities', () => {
   });
 
   it('formats single-season and multi-season episode badges', () => {
-    expect(formatEpisodeCode({}, 3)).toBe('EP 3');
-    expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2 E4');
+    expect(formatEpisodeCode({}, 3)).toBe('Ep 3');
+    expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2 Ep 4');
+    expect(formatEpisodeName({ seasonsCount: 2 }, 4, 2)).toBe('S2 Episode 4');
+    expect(formatEpisodeCode({}, 3, 0)).toBe('Special 3');
+  });
+
+  it('finds an episode however its number is typed', () => {
+    for (const typed of ['s2 episode 7', 'S2E7', 's2 ep 7', 's2', 'ep 7', 'episode 7']) {
+      expect(isEpisodeQuery(typed, 7, 2)).toBe(true);
+    }
+    for (const typed of ['s1 e7', 's2 e8', 'ep 8', '2']) {
+      expect(isEpisodeQuery(typed, 7, 2)).toBe(false);
+    }
   });
 
   it('formats durations across minutes, hours, and days', () => {

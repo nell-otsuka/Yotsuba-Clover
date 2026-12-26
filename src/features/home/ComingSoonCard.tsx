@@ -37,7 +37,7 @@ export function ComingSoonCard({
       <ScrollRow label="Coming soon" className="gap-3" arrowOffsetClass="top-9">
         {events.map((ev) => {
           const target = findScheduleMediaItem(allItems, ev.mediaId);
-          const { code, name } = splitSubtitle(ev.subtitle);
+          const { code, name } = splitSubtitle(ev.subtitle, true);
           return (
             <button
               key={ev.id}

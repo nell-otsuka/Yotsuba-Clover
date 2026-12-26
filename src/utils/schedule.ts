@@ -20,12 +20,17 @@ export function findScheduleMediaItem(
 function fitSubtitle(subtitle: string, item: MediaItem): string {
   // Release dates saved by an older version still say "S2·E1 - Name"
   const plain = subtitle.replace(/^S(\d+)·E(\d+)(?: -)?/, 'S$1 E$2');
-  return hasSeveralSeasons(item, 1) ? plain : plain.replace(/^S1 E(\d+)/, 'EP $1');
+  return hasSeveralSeasons(item, 1) ? plain : plain.replace(/^S1 (?=E\d)/, '');
 }
 
-/** Splits "S2 E1 Name" into its code and its name, which look different next to each other. */
-export function splitSubtitle(subtitle: string): { code: string; name: string } {
-  const [, code = '', name = subtitle] = /^(S\d+ E\d+|EP \d+) ?(.*)$/.exec(subtitle) ?? [];
+/**
+ * Splits "S2 E1 Name" into the episode as everyone reads it and its name, which look different next
+ * to each other. `isTight` is for where the whole word does not fit.
+ */
+export function splitSubtitle(subtitle: string, isTight = false): { code: string; name: string } {
+  const [, season = '', number, name = subtitle] =
+    /^(S\d+ )?E(\d+) ?(.*)$/.exec(subtitle) ?? [];
+  const code = number ? `${season}${isTight ? 'Ep' : 'Episode'} ${number}` : '';
   return { code, name };
 }
 

@@ -32,12 +32,12 @@ describe('toSeasonItem', () => {
   it('goes on where the season was left, whatever the other seasons do', () => {
     const patch = { resumeSeason: 2, resumeEpisode: 1, resumeMinutes: 5 };
     expect(formatWatchLabel(view({ 1: 'ssl', 2: 'lll' }, 1, patch))).toBe('Watch Episode 3');
-    expect(formatWatchLabel(view({ 1: 'ssl', 2: 'lll' }, 2, patch))).toBe('Resume S2 E1');
+    expect(formatWatchLabel(view({ 1: 'ssl', 2: 'lll' }, 2, patch))).toBe('Resume S2 Episode 1');
   });
 
   it('names the missing episode instead of skipping it', () => {
     const half = view({ 1: 'sssl', 2: 'ssml' }, 2);
-    expect(formatWatchLabel(half)).toBe('S2 E3 Not Installed');
+    expect(formatWatchLabel(half)).toBe('S2 Episode 3 Not Installed');
     expect(canWatch(half)).toBe(false);
   });
 
