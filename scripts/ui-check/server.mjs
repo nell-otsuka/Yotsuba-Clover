@@ -408,7 +408,6 @@ const readJson = async (q) => {
 const anilistEntries = {
   1: { status: 'COMPLETED', progress: 12, repeat: 1, score: 8 },
   2: { status: 'CURRENT', progress: 4, repeat: 0, score: 0 },
-  3: null,
 };
 const j = (r, o, status = 200) => {
   r.writeHead(status, { 'content-type': 'application/json' });
@@ -793,24 +792,22 @@ export const startServer = ({ dist, video, port = 0 }) =>
               })),
             });
           if (p === '/api/anilist/match') {
-            const { season = 1, episode = 1, isMovie } = await readJson(q);
-            // The second season is two entries on AniList
-            const id = season === 2 ? (episode < 7 ? 2 : 3) : 1;
+            const { season = 1, isMovie } = await readJson(q);
+            const id = season === 2 ? 2 : 1;
             return j(r, {
               state: 'auto',
               partKey: `tmdb-tv-9000:${season}`,
               media: {
                 id,
                 format: isMovie ? 'MOVIE' : 'TV',
-                episodes: isMovie ? 1 : id === 1 ? 12 : 6,
+                episodes: isMovie ? 1 : 12,
                 year: 2023 + id,
-                title: { english: `Lanterns of the Quiet Sea${['', ' II', ' II Part 2'][id - 1]}` },
+                title: { english: `Lanterns of the Quiet Sea${['', ' II'][id - 1]}` },
                 cover: `/art/${id - 1}/p`,
               },
               entry: anilistEntries[id] ?? null,
               plan: { progress: 5, status: 'CURRENT' },
               scoreFormat: 'POINT_10',
-              ...(season === 2 ? { parts: [1, 7] } : {}),
             });
           }
           if (p.startsWith('/api/anilist/entries/')) {

@@ -2,7 +2,7 @@ import { Rewatch, RewatchEntry, RewatchStore } from '../store/rewatchStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import { AniListHistory, MatchedTitle, toTitle } from './anilistHistory.js';
-import { LibraryEpisode, LibraryTitle, partOf } from './anilistLibraryMatch.js';
+import { LibraryEpisode, LibraryTitle, MatchedPart, partOf } from './anilistLibraryMatch.js';
 import { findSavedPart } from './anilistParts.js';
 import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import { LoadedLibrary } from './libraryLoader.js';
@@ -430,23 +430,28 @@ export class Rewatches {
 
   /**
    * Changes an entry the way the user set it by hand, which counts more than anything that still
-   * waits to be saved. `Rewatching` starts a rewatch here too, and another status ends it.
+   * waits to be saved. `Rewatching` starts a rewatch here too, and another status ends it. A season
+   * can be several entries, and `seen` are those that the rewatch is through with.
    */
   async change<T extends { status: AniListStatus | null }>(
     user: User,
-    mediaId: number,
+    mediaIds: number[],
     itemId: string | undefined,
-    save: () => Promise<T>
+    save: () => Promise<T>,
+    seen: number[] = []
   ): Promise<T> {
     const { userId, jellyfinToken } = user;
     const { jellyfin, store, history } = this.deps;
     const result = await this.inTurn(userId, async () => {
       const saved = await save();
-      if (store.get(userId).entries[mediaId]) {
+      const known = mediaIds.filter((id) => store.get(userId).entries[id]);
+      if (known.length > 0) {
         store.update(userId, (all) => {
-          const { isWaiting: _, repeat: __, ...rest } = all.entries[mediaId];
-          if (saved.status) all.entries[mediaId] = rest;
-          else delete all.entries[mediaId];
+          for (const id of known) {
+            const { isWaiting: _, repeat: __, ...rest } = all.entries[id];
+            if (saved.status) all.entries[id] = rest;
+            else delete all.entries[id];
+          }
         });
       }
       return saved;
@@ -459,8 +464,10 @@ export class Rewatches {
           ? [item]
           : await jellyfin.getSeriesEpisodes(userId, jellyfinToken, itemId);
       const matched = await history.match(userId, item, episodes);
-      const parts = matched.match.parts.filter((part) => part.mediaId === mediaId);
-      this.followList(user, [{ ...matched, match: { ...matched.match, parts } }]);
+      const parts = matched.match.parts.filter(
+        ({ mediaId }) => mediaId !== null && mediaIds.includes(mediaId)
+      );
+      this.followList(user, [{ ...matched, match: { ...matched.match, parts } }], seen);
     } catch (err) {
       // The entry is saved, and the next look at the list tries this again
       console.warn('[rewatch] could not follow the changed entry:', err);
@@ -531,17 +538,20 @@ export class Rewatches {
   }
 
   /** Starts, continues and ends rewatches like the user did on AniList. */
-  private followList(user: User, matched: MatchedTitle[]): void {
+  private followList(user: User, matched: MatchedTitle[], seenByHand: number[] = []): void {
     const { userId } = user;
     for (const { title, items, match } of matched) {
-      for (const part of match.parts) {
+      // What is watched again by hand comes first, since that can start the rewatch
+      const isLater = (part: MatchedPart) =>
+        Number(seenByHand.length > 0 && part.entry?.status !== 'REPEATING');
+      for (const part of [...match.parts].sort((a, b) => isLater(a) - isLater(b))) {
         if (!part.entry) continue;
         const { id, status, progress, seenAt } = part.entry;
         const known = this.deps.store.get(userId).entries[id];
         // What was done here goes first, and the list may not show it yet
         if (known?.isWaiting) continue;
         const isRewatching = status === 'REPEATING';
-        if (!isRewatching && !known?.isStarted) continue;
+        if (!isRewatching && !known?.isStarted && !seenByHand.includes(id)) continue;
         if (known?.isOver) {
           if (!isRewatching) this.deps.store.update(userId, (all) => void delete all.entries[id]);
           continue;

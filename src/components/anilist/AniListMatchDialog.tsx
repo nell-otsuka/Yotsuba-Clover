@@ -15,8 +15,6 @@ import { AniListMatch } from './AniListMatch';
 interface EntryEditing {
   /** The title this entry belongs to. */
   itemId: string;
-  /** Shows the entry of another part of the season, by its first episode. */
-  onEpisode: (episode: number) => void;
   /** Right after an entry was changed, and again when AniList did not take it. */
   onEntryShown: (mediaId: number, entry: AniListEntry | null) => void;
   /** When a changed entry is saved and the dialog is done with it. */
@@ -72,7 +70,7 @@ function DialogBody({
     onChanged: onMatched,
   });
   const { match } = sync;
-  const { change, remove, request, closeRequest } = useEntry(sync, editing, onNotify);
+  const { change, remove, request, closeRequest } = useEntry(sync, query, editing, onNotify);
   const canEdit = editing && sync.canSync && match?.media && match.scoreFormat;
 
   return (
@@ -89,27 +87,6 @@ function DialogBody({
         </button>
       </div>
       <div className="roomy min-h-24 overflow-y-auto text-sm">
-        {editing && match?.parts && !searching && (
-          // One season here can be several entries on AniList
-          <div className="mb-4 grid grid-cols-2 gap-2">
-            {match.parts.map((start, i) => {
-              const isOpen =
-                query.episode >= start &&
-                !match.parts!.some((s) => s > start && query.episode >= s);
-              return (
-                <button
-                  key={start}
-                  type="button"
-                  aria-pressed={isOpen || (i === 0 && query.episode < start)}
-                  onClick={() => editing.onEpisode(start)}
-                  className="h-9 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-zinc-300 transition-colors hover:bg-white/10 aria-pressed:border-white/30 aria-pressed:bg-white/15 aria-pressed:text-white pointer-coarse:h-10"
-                >
-                  From Episode {start}
-                </button>
-              );
-            })}
-          </div>
-        )}
         <AniListMatch
           sync={sync}
           title={query.title}
@@ -138,7 +115,8 @@ function DialogBody({
 
 /** Changes the entry that is shown. What is still to be saved goes on after closing. */
 function useEntry(
-  { match, showEntry }: ReturnType<typeof useAniListSync>,
+  { match, showEntry, reload }: ReturnType<typeof useAniListSync>,
+  query: AniListMatchQuery,
   editing: EntryEditing | undefined,
   onNotify: NotifyFn
 ) {
@@ -160,17 +138,21 @@ function useEntry(
     if (!mediaId || !editing) return;
     saverRef.current ??= createEntrySaver({
       saved: match.entry ?? null,
-      save: (next) => anilistApi.saveEntry(mediaId, next, editing.itemId).then((res) => res.entry),
+      save: (next) =>
+        anilistApi.saveEntry(query, mediaId, next, editing.itemId).then((res) => res.entry),
       onShown: (next) => {
         showEntry(mediaId, next);
         latestRef.current.editing?.onEntryShown(mediaId, next);
       },
-      onFailed: (err) =>
+      onFailed: (err) => {
         latestRef.current.onNotify(
           'Could Not Update AniList',
           err instanceof Error ? err.message : 'AniList is unavailable',
           'warning'
-        ),
+        );
+        // Some of it may have been saved
+        reload();
+      },
       onDone: () => latestRef.current.editing?.onEntrySaved(),
     });
     saverRef.current.change(entry);

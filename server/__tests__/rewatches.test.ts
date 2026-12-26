@@ -223,7 +223,7 @@ describe('watching again', () => {
     connect({ anilistHistory });
     await open();
     const set = (status: AniListEntry['status'], progress: number, repeat = 1) =>
-      rewatches.change(user, 2, 'show', async () => {
+      rewatches.change(user, [2], 'show', async () => {
         const saved = await new AniListClient().saveEdit('tok', 2, {
           status,
           progress,
@@ -245,6 +245,41 @@ describe('watching again', () => {
     expect(isRunning()).toBe(false);
     await open();
     expect(online.saved).toHaveLength(3);
+  });
+
+  it('starts, moves on and ends by hand in a season of two entries', async () => {
+    connect();
+    const second = { localTitle: '', season: 2, confirmed: true, mediaId: 4, startsAt: 3 };
+    profiles.setAniListMatch('u1', 'tmdb-tv-9:2@3', second);
+    online.list.set(4, { status: 'COMPLETED', progress: 3, repeat: 1 });
+    await open();
+    const set = (changes: [number, AniListEntry['status'], number][], seen: number[]) =>
+      rewatches.change(
+        user,
+        [2, 4],
+        'show',
+        async () => {
+          for (const [id, status, progress] of changes) {
+            online.list.set(id, { status, progress, repeat: 1 });
+            history.noteSaved('u1', id, status, progress);
+          }
+          return { status: 'REPEATING' as const };
+        },
+        seen
+      );
+    // Right into the second entry
+    await set([[4, 'REPEATING', 0]], [2]);
+    expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 3 });
+    await set([[4, 'COMPLETED', 3]], [2, 4]);
+    expect(isRunning()).toBe(false);
+
+    // Ended while only the first one was being watched again
+    await set([[2, 'REPEATING', 1]], []);
+    expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 2 });
+    await set([[2, 'COMPLETED', 3]], [2, 4]);
+    expect(isRunning()).toBe(false);
+    await open();
+    expect(online.saved).toEqual([]);
   });
 
   it('never starts by playing something that was seen', async () => {

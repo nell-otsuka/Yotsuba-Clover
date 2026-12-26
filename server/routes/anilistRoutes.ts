@@ -4,7 +4,7 @@ import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistC
 import { AniListFinder, findStart, SeasonQuery } from '../services/anilistFinder.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, normalizeTitle } from '../services/anilistMatcher.js';
-import { findSavedPart, firstEpisodeOf, isSpecialsKey, listSavedParts, partKey } from '../services/anilistParts.js';
+import { findSavedPart, firstEpisodeOf, isSpecialsKey, listSavedParts, partKey, SavedPart } from '../services/anilistParts.js';
 import {
   AniListEdit,
   AniListEntry,
@@ -13,6 +13,7 @@ import {
   AniListUpdate,
   planAniListUpdate,
 } from '../services/anilistProgress.js';
+import { joinEntries, SeasonPart, splitEdit } from '../services/anilistSeason.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
 import { Rewatches } from '../services/rewatches.js';
@@ -36,15 +37,13 @@ type MatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'ignored';
 
 interface MatchResponse {
   state: MatchState;
-  /** Where the user's choice for this episode is saved. */
+  /** Where the user's choice is saved: for the season, or for the later part that is asked about. */
   partKey: string;
   media?: AniListMedia;
   entry?: AniListEntry | null;
   /** What saving the current episode would change, or null when nothing would. */
   plan?: AniListUpdate | null;
   scoreFormat?: AniListScoreFormat;
-  /** The first episode of each saved entry, when the season has more than one. */
-  parts?: number[];
   candidates?: AniListMedia[];
 }
 
@@ -431,6 +430,58 @@ export function createAniListRoutes({
     return parts.at(-1)?.match.mediaId ?? undefined;
   };
 
+  /** The entries of a season that AniList has in several parts. Otherwise there is nothing to join. */
+  const listParts = (userId: string, key: string, legacyKey: string | undefined): SavedPart[] => {
+    if (isSpecialsKey(key)) return [];
+    const parts = listSavedParts(profiles.getAniListMatches(userId), key, legacyKey);
+    return parts.length > 1 && parts.every(({ match }) => match.mediaId) ? parts : [];
+  };
+
+  const offsetOf = (part: SavedPart, parts: SavedPart[]) => part.startsAt - parts[0].startsAt;
+
+  /** A season in several parts as the one entry it is here. */
+  const joinSeason = (
+    query: KeyedMatchQuery,
+    saved: SavedPart[],
+    states: { media: AniListMedia; entry: AniListEntry | null }[]
+  ) => {
+    const parts = saved.map((part, i): SeasonPart => {
+      const { media, entry } = states[i];
+      return { mediaId: media.id, offset: offsetOf(part, saved), episodes: media.episodes, entry };
+    });
+    const last = parts.at(-1)!;
+    const lastNumber = Math.max(0, ...query.episodes.map(({ number }) => number));
+    const total = last.episodes
+      ? last.offset + last.episodes
+      : lastNumber - saved[0].startsAt + 1;
+    return {
+      partKey: query.key,
+      media: { ...states[0].media, episodes: total > last.offset ? total : null },
+      entry: joinEntries(parts),
+    };
+  };
+
+  /** Saves the entries that go on after the one the user chose, as far as that is sure. */
+  const saveFollowing = async (
+    userId: string,
+    token: string,
+    query: KeyedMatchQuery,
+    first: AniListMedia,
+    startsAt: number
+  ) => {
+    const lastNumber = Math.max(0, ...query.episodes.map(({ number }) => number));
+    let media = first;
+    let start = startsAt;
+    for (let i = 0; i < MAX_PARTS && media.episodes; i += 1) {
+      start += media.episodes;
+      if (start > lastNumber) return;
+      const sequel = await anilist.getSequel(token, media.id);
+      if (!sequel || findStart(sequel.media, query.episodes) !== start) return;
+      media = sequel.media;
+      profiles.setAniListMatch(userId, partKey(query.key, start), savedFrom(media, query, false, start));
+    }
+  };
+
   // What the user's AniList entry for this title and season is, and what watching would change
   router.post('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
     const token = tokenFor(req, res);
@@ -460,21 +511,28 @@ export function createAniListRoutes({
 
       // Pages that only show the entry use the copy of the list, since AniList limits requests
       if (saved?.mediaId && part && req.body.fromCopy === true) {
-        const entry = (await history.readList(userId)).find(({ id }) => id === saved.mediaId);
-        const episodes = entry?.episodes ?? null;
-        if (query.isMovie || !episodes || query.episode < part.startsAt + episodes) {
-          res.json({
-            state: saved.confirmed ? 'confirmed' : 'auto',
-            partKey: key,
+        const list = await history.readList(userId);
+        const read = ({ match }: SavedPart) => {
+          const entry = list.find(({ id }) => id === match.mediaId);
+          return {
             media: {
-              id: saved.mediaId,
-              format: saved.format ?? null,
-              episodes,
-              year: saved.year ?? null,
-              title: { english: saved.title },
-              cover: saved.cover ?? null,
+              id: match.mediaId!,
+              format: match.format ?? null,
+              episodes: entry?.episodes ?? null,
+              year: match.year ?? null,
+              title: { english: match.title },
+              cover: match.cover ?? null,
             },
             entry: entry ? { status: entry.status, progress: entry.progress } : null,
+          };
+        };
+        const parts = listParts(userId, query.key, query.legacyKey);
+        const { media, entry } = read(part);
+        if (query.isMovie || !media.episodes || query.episode < part.startsAt + media.episodes) {
+          res.json({
+            state: saved.confirmed ? 'confirmed' : 'auto',
+            ...{ partKey: key, media, entry },
+            ...(parts.length > 0 ? joinSeason(query, parts, parts.map(read)) : {}),
           } satisfies MatchResponse);
           return;
         }
@@ -535,16 +593,29 @@ export function createAniListRoutes({
         isMovie: query.isMovie,
         isRewatch: rewatches.isNews(userId, query.key, media.id),
       });
-      const starts = listSavedParts(
-        profiles.getAniListMatches(userId),
-        query.key,
-        query.legacyKey
-      ).flatMap(({ match, startsAt }) => (match.mediaId ? [Math.max(1, startsAt)] : []));
-      const parts = !isSpecial && starts.length > 1 ? starts : undefined;
-      res.json({
-        ...{ state, partKey: key, media, entry, plan, parts, candidates },
-        scoreFormat: first.scoreFormat,
-      } satisfies MatchResponse);
+      const answer = { state, partKey: key, media, entry, plan, candidates };
+      const parts = listParts(userId, query.key, query.legacyKey);
+      const current = parts.find(({ match }) => match.mediaId === media.id);
+      if (current && state !== 'unsure') {
+        const states = await Promise.all(
+          parts.map(({ match }) =>
+            match.mediaId === media.id
+              ? { media, entry }
+              : anilist.getEntryState(token, match.mediaId!)
+          )
+        );
+        Object.assign(answer, joinSeason(query, parts, states));
+        if (plan?.progress) {
+          // The end of a part is not the end of the season
+          const isEnd = current === parts.at(-1);
+          answer.plan = {
+            ...plan,
+            progress: plan.progress + offsetOf(current, parts),
+            ...(plan.status === 'COMPLETED' && !isEnd ? { status: undefined } : {}),
+          };
+        }
+      }
+      res.json({ ...answer, scoreFormat: first.scoreFormat } satisfies MatchResponse);
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }
@@ -593,6 +664,7 @@ export function createAniListRoutes({
         confirmed: true,
         ...(partStart ? { startsAt: partStart } : {}),
       };
+      let chosen: AniListMedia | undefined;
       if (mediaId !== null) {
         const { media } = await anilist.getEntryState(token, Number(mediaId));
         match = savedFrom(
@@ -601,13 +673,35 @@ export function createAniListRoutes({
           true,
           partStart ?? startOf(media, query)
         );
+        chosen = media;
       }
-      profiles.setAniListMatch(req.session!.userId, isPart ? key : query.key, match);
+      const { userId } = req.session!;
+      if (!isPart) {
+        // The choice is for the whole season, so the parts of the last one are gone
+        const old = listSavedParts(profiles.getAniListMatches(userId), query.key, undefined);
+        for (const part of old) profiles.removeAniListMatch(userId, part.key);
+      }
+      profiles.setAniListMatch(userId, isPart ? key : query.key, match);
+      if (chosen && !isPart && !query.isMovie) {
+        await saveFollowing(userId, token, query, chosen, match.startsAt ?? 1).catch((err) =>
+          // The choice is saved, and the rest is looked for again once it is watched
+          console.warn('[anilist] could not look for the rest of the season:', err)
+        );
+      }
       res.json({ ok: true });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }
   });
+
+  /** The parts of the season that an entry stands for, or only the entry itself. */
+  const readSeason = (userId: string, mediaId: number, from: Record<string, unknown>) => {
+    const { key, legacyKey } = from;
+    if (typeof key !== 'string' || !MATCH_KEY.test(key)) return [];
+    const legacy = typeof legacyKey === 'string' && MATCH_KEY.test(legacyKey) ? legacyKey : undefined;
+    const parts = listParts(userId, key, legacy);
+    return parts.some(({ match }) => match.mediaId === mediaId) ? parts : [];
+  };
 
   /** Only entries that belong to a title here can be changed. */
   const readSavedId = (req: AuthenticatedRequest, res: Response): number | null => {
@@ -631,17 +725,42 @@ export function createAniListRoutes({
     const session = req.session!;
     try {
       const itemId = readItemId(req.body.itemId);
-      const { status, progress, repeat, score } = await rewatches.change(
-        session,
-        mediaId,
-        itemId,
-        async () => {
-          const saved = await anilist.saveEdit(token, mediaId, edit);
-          history.noteSaved(session.userId, mediaId, saved.status, saved.progress);
-          return saved;
-        }
+      const save = async (id: number, next: AniListEdit) => {
+        const saved = await anilist.saveEdit(token, id, next);
+        history.noteSaved(session.userId, id, saved.status, saved.progress);
+        return saved;
+      };
+      const season = readSeason(session.userId, mediaId, req.body);
+      if (season.length === 0) {
+        const { status, progress, repeat, score } = await rewatches.change(
+          session,
+          [mediaId],
+          itemId,
+          () => save(mediaId, edit)
+        );
+        res.json({ entry: { status, progress, repeat, score } });
+        return;
+      }
+      const parts = await Promise.all(
+        season.map(async (part): Promise<SeasonPart> => {
+          const { media, entry } = await anilist.getEntryState(token, part.match.mediaId!);
+          const offset = offsetOf(part, season);
+          return { mediaId: media.id, offset, episodes: media.episodes, entry };
+        })
       );
-      res.json({ entry: { status, progress, repeat, score } });
+      const { edits, seen } = splitEdit(edit, parts);
+      const ids = parts.map((part) => part.mediaId);
+      const saveAll = async () => {
+        for (const part of parts) {
+          const next = edits.get(part.mediaId);
+          if (!next) continue;
+          const { status, progress, repeat, score } = await save(part.mediaId, next);
+          part.entry = status && { status, progress, repeat, score };
+        }
+        return { status: edit.status };
+      };
+      await rewatches.change(session, ids, itemId, saveAll, seen);
+      res.json({ entry: joinEntries(parts) });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }
@@ -653,9 +772,13 @@ export function createAniListRoutes({
     if (!token || !mediaId) return;
     const session = req.session!;
     try {
-      await rewatches.change(session, mediaId, undefined, async () => {
-        await anilist.removeEntry(token, mediaId);
-        history.noteRemoved(session.userId, mediaId);
+      const season = readSeason(session.userId, mediaId, req.query);
+      const ids = season.length > 0 ? season.map(({ match }) => match.mediaId!) : [mediaId];
+      await rewatches.change(session, ids, undefined, async () => {
+        for (const id of ids) {
+          await anilist.removeEntry(token, id);
+          history.noteRemoved(session.userId, id);
+        }
         return { status: null };
       });
       res.json({ entry: null });
@@ -714,6 +837,7 @@ export function createAniListRoutes({
     }
 
     try {
+      const season = listParts(userId, key, cleanLegacyKey);
       const episode = epNum - part.startsAt + 1;
       let result = await rewatches.saveEpisode(userId, key, mediaId, episode);
       if (!result) {
@@ -722,6 +846,11 @@ export function createAniListRoutes({
           isMovie: Boolean(isMovie),
         });
         history.noteSaved(userId, mediaId, result.status, result.progress);
+      }
+      if (season.length > 0) {
+        const [{ match }] = season;
+        const progress = result.progress + offsetOf(part, season);
+        result = { ...result, title: match.title ?? result.title, progress };
       }
       res.json({ ok: true, result });
     } catch (err) {
