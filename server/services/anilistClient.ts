@@ -243,6 +243,18 @@ export class AniListClient {
     return data.Page.media.map(toMedia);
   }
 
+  /** Reads several titles at once, at most 50. */
+  async getMedia(token: string, ids: number[]): Promise<AniListMedia[]> {
+    const data = await this.gql<{ Page: { media: RawMedia[] } }>(
+      token,
+      `query ($ids: [Int]) {
+        Page(perPage: 50) { media(id_in: $ids, type: ANIME) { ${MEDIA_FIELDS} } }
+      }`,
+      { ids },
+    );
+    return data.Page.media.map(toMedia);
+  }
+
   /** Reads one title and the user's entry for it. Throws when it cannot be read. */
   async getEntryState(token: string, mediaId: number): Promise<AniListEntryState> {
     const data = await this.gql<{

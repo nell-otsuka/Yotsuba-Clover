@@ -22,6 +22,7 @@ import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
 import { AnimeDiscover } from './services/animeDiscover.js';
+import { AniListFinder } from './services/anilistFinder.js';
 import { AnimeIds } from './services/animeIds.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
@@ -189,6 +190,7 @@ export function createApp(config: ServerConfig) {
   });
   const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
+  const animeIds = new AnimeIds(config.dataDir);
   const anilistHistory = new AniListHistory({
     anilist,
     jellyfin,
@@ -196,6 +198,7 @@ export function createApp(config: ServerConfig) {
     store: anilistHistoryStore,
     getLibraryUses,
     getKnownEpisodes: (tmdbId) => titleFacts.getEpisodes(tmdbId),
+    getListedIds: (key) => animeIds.listEntries(key),
   });
   const missing = new MissingEpisodes(titleFacts, anilistHistory);
   const rewatchStore = new RewatchStore(config.dataDir);
@@ -206,7 +209,6 @@ export function createApp(config: ServerConfig) {
     history: anilistHistory,
     store: rewatchStore,
   });
-  const animeIds = new AnimeIds(config.dataDir);
   const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
@@ -350,6 +352,7 @@ export function createApp(config: ServerConfig) {
         getClient: () => config,
         getChoice: () => serverSettings.get(),
       }),
+      finder: new AniListFinder(anilist, animeIds),
       requireAuth,
       getClientId: () => config.anilistClientId,
     })
