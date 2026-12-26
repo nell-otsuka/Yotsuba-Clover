@@ -135,4 +135,23 @@ describe('ServiceSetup', () => {
     expect(config.jellyfinUrl).toBe(address);
     expect(() => setup.remove('jellyfin')).toThrow('needs Jellyfin');
   });
+
+  it('only offers what is not in use yet', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      asked.push(new URL(String(url)).port);
+      throw new Error('nobody there');
+    });
+    try {
+      const { setup } = start({ JELLYFIN_URL: address });
+      await setup.find();
+      expect(asked).toContain('8989');
+      expect(asked).not.toContain('8096');
+      // The first page asks for it, before there is one
+      await setup.find(['jellyfin']);
+      expect(asked).toContain('8096');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

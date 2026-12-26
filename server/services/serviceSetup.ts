@@ -196,13 +196,15 @@ export class ServiceSetup {
     this.keep(Object.fromEntries(FIELDS[id].map(([, variable]) => [variable, ''])));
   }
 
-  /** Services that run nearby and are not in use yet. */
-  async find(ids: ServiceId[] = SERVICE_IDS): Promise<FoundService[]> {
+  /** Services that run nearby: those that are not in use yet, or the ones that are asked for. */
+  async find(
+    ids: ServiceId[] = SERVICE_IDS.filter((id) => !this.isOn(id))
+  ): Promise<FoundService[]> {
     const jellyfinHost = new URL(this.config.jellyfinUrl).hostname;
     const found = await Promise.all(
       ids.map(async (id): Promise<FoundService | null> => {
         const port = DEFAULT_PORTS[id];
-        if (!port || (id !== 'jellyfin' && this.isOn(id))) return null;
+        if (!port) return null;
         const hosts = new Set([
           jellyfinHost,
           '127.0.0.1',
