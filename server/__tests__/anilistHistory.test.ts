@@ -275,12 +275,18 @@ describe('AniList history', () => {
     await history.readList('u1');
     jellyfin.data.set('e3', { PlaybackPositionTicks: 5, LastPlayedDate: SEEN_AT });
     expect((await open()).shelved.size).toBe(0);
-    history.noteSaved('u1', 1, 'PAUSED', 2);
+    history.noteSaved('u1', 1, { status: 'PAUSED', progress: 2 });
     const { shelved, seen } = await open();
     expect([...shelved]).toEqual(['jf-show']);
     expect(seen).toEqual([]);
-    history.noteSaved('u1', 1, 'CURRENT', 2);
+    history.noteSaved('u1', 1, { status: 'CURRENT', progress: 2 });
     expect((await open()).shelved.size).toBe(0);
+    // A title that is new on the list is in the copy at once
+    const readBefore = getList.mock.calls.length;
+    history.noteSaved('u1', 2, { status: 'CURRENT', progress: 1, listed: listed({ id: 2 }) });
+    expect((await history.readList('u1')).map(({ id }) => id)).toEqual([1, 2]);
+    expect(getList).toHaveBeenCalledTimes(readBefore);
+    history.noteRemoved('u1', 2);
     history.noteRemoved('u1', 1);
     expect(store.get('u1').entries).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import { ListEntry } from './anilistLibraryMatch.js';
 import { AniListMedia, normalizeTitle } from './anilistMatcher.js';
+import { AniListApiError, fetchAniList } from './anilistRequest.js';
 import {
   AniListEdit,
   AniListEntry,
@@ -9,8 +10,6 @@ import {
   planAniListEdit,
   planAniListUpdate,
 } from './anilistProgress.js';
-
-const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 export interface AniListViewer {
   id: number;
@@ -25,15 +24,8 @@ export interface AniListEntryState {
   scoreFormat?: AniListScoreFormat;
 }
 
-export class AniListApiError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number
-  ) {
-    super(message);
-    this.name = 'AniListApiError';
-  }
-}
+/** Answers come in bursts of the same titles, and how long they are hardly ever changes. */
+const EPISODES_FRESH_MS = 10 * 60_000;
 
 export interface AniListScrobbleResult {
   mediaId: number;
@@ -43,6 +35,8 @@ export interface AniListScrobbleResult {
   status: AniListStatus | null;
   repeat?: number;
   score?: number;
+  /** The entry for the copy of the list. Only when it was changed. */
+  listed?: ListEntry;
   /** False when the entry was already at or past this episode and was left untouched. */
   changed: boolean;
 }
@@ -130,6 +124,14 @@ function toListEntry(raw: RawListEntry): ListEntry {
   };
 }
 
+const LIST_ENTRY_FIELDS = `mediaId status progress updatedAt
+  completedAt { year month day }
+  media {
+    id format episodes seasonYear startDate { year month day }
+    title { romaji english native } synonyms coverImage { medium }
+    relations { edges { relationType(version: 2) node { id type } } }
+  }`;
+
 /** AniList splits a list into parts of at most this many entries. */
 const LIST_CHUNK = 500;
 const MAX_LIST_CHUNKS = 40;
@@ -139,22 +141,15 @@ export function mediaTitle(media: AniListMedia): string {
 }
 
 export class AniListClient {
+  private readonly episodes = new Map<number, { count: number | null; at: number }>();
+
   private async gql<T>(
     token: string,
     query: string,
     variables: Record<string, unknown> = {},
-    timeoutMs = 15_000,
+    { timeoutMs = 15_000, isPatient = false } = {},
   ): Promise<T> {
-    const res = await fetch(ANILIST_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await fetchAniList({ query, variables, timeoutMs, token, isPatient });
     const rawText = await res.text();
     let json: {
       data?: T;
@@ -177,7 +172,7 @@ export class AniListClient {
       );
     }
     if (!json) {
-      throw new Error('Invalid JSON response from AniList');
+      throw new AniListApiError('AniList sent an answer that cannot be read');
     }
     if (json.errors?.length) {
       throw new AniListApiError(
@@ -185,7 +180,7 @@ export class AniListClient {
         json.errors[0]?.status
       );
     }
-    if (!json.data) throw new Error('Empty AniList response');
+    if (!json.data) throw new AniListApiError('AniList sent an empty answer');
     return json.data;
   }
 
@@ -208,20 +203,12 @@ export class AniListClient {
           MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: ${LIST_CHUNK}) {
             hasNextChunk
             lists {
-              entries {
-                mediaId status progress updatedAt
-                completedAt { year month day }
-                media {
-                  id format episodes seasonYear startDate { year month day }
-                  title { romaji english native } synonyms coverImage { medium }
-                  relations { edges { relationType(version: 2) node { id type } } }
-                }
-              }
+              entries { ${LIST_ENTRY_FIELDS} }
             }
           }
         }`,
         { userId: id, chunk },
-        30_000,
+        { timeoutMs: 30_000 },
       );
       for (const raw of data.MediaListCollection.lists.flatMap((list) => list.entries)) {
         entries.set(raw.mediaId, toListEntry(raw));
@@ -257,7 +244,11 @@ export class AniListClient {
   }
 
   /** Reads one title and the user's entry for it. Throws when it cannot be read. */
-  async getEntryState(token: string, mediaId: number): Promise<AniListEntryState> {
+  async getEntryState(
+    token: string,
+    mediaId: number,
+    isPatient = false,
+  ): Promise<AniListEntryState> {
     const data = await this.gql<{
       Media: (RawMedia & { mediaListEntry: AniListEntry | null }) | null;
       Viewer?: { mediaListOptions: { scoreFormat: AniListScoreFormat } | null } | null;
@@ -271,8 +262,11 @@ export class AniListClient {
         Viewer { mediaListOptions { scoreFormat } }
       }`,
       { mediaId },
+      { isPatient },
     );
-    if (!data.Media) throw new Error('Could not read the AniList entry');
+    if (!data.Media) throw new AniListApiError('Could not read the AniList entry');
+    if (this.episodes.size > 500) this.episodes.clear();
+    this.episodes.set(mediaId, { count: data.Media.episodes, at: Date.now() });
     return {
       media: toMedia(data.Media),
       entry: data.Media.mediaListEntry,
@@ -350,15 +344,18 @@ export class AniListClient {
     });
   }
 
-  /** Saves what the user set by hand. */
+  /** Saves what the user set by hand. Only asks once for a title that was just looked at. */
   async saveEdit(
     token: string,
     mediaId: number,
     edit: AniListEdit,
   ): Promise<AniListScrobbleResult> {
-    return this.change(token, mediaId, (_, media) =>
-      planAniListEdit(edit, media.episodes),
-    );
+    const known = this.episodes.get(mediaId);
+    const isKnown = known && Date.now() - known.at < EPISODES_FRESH_MS;
+    const episodes = isKnown
+      ? known.count
+      : (await this.getEntryState(token, mediaId, true)).media.episodes;
+    return this.write(token, mediaId, planAniListEdit(edit, episodes));
   }
 
   /** Takes a title off the user's list. */
@@ -367,13 +364,15 @@ export class AniListClient {
       token,
       `query ($mediaId: Int) { Media(id: $mediaId, type: ANIME) { mediaListEntry { id } } }`,
       { mediaId },
+      { isPatient: true },
     );
-    if (!data.Media) throw new Error('Could not read the AniList entry');
+    if (!data.Media) throw new AniListApiError('Could not read the AniList entry');
     if (!data.Media.mediaListEntry) return;
     await this.gql(
       token,
       `mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }`,
       { id: data.Media.mediaListEntry.id },
+      { isPatient: true },
     );
   }
 
@@ -383,35 +382,46 @@ export class AniListClient {
     mediaId: number,
     plan: (entry: AniListEntry | null, media: AniListMedia) => AniListUpdate | null,
   ): Promise<AniListScrobbleResult> {
-    const { media, entry } = await this.getEntryState(token, mediaId);
+    const { media, entry } = await this.getEntryState(token, mediaId, true);
     const update = plan(entry, media);
-    const title = mediaTitle(media);
     if (!update) {
       return {
         mediaId,
-        title,
+        title: mediaTitle(media),
         progress: entry?.progress ?? 0,
         status: entry?.status ?? null,
         changed: false,
       };
     }
 
-    const saved = await this.gql<{ SaveMediaListEntry: AniListEntry }>(
+    return this.write(token, mediaId, update);
+  }
+
+  private async write(
+    token: string,
+    mediaId: number,
+    update: AniListUpdate,
+  ): Promise<AniListScrobbleResult> {
+    const { SaveMediaListEntry: saved } = await this.gql<{
+      SaveMediaListEntry: AniListEntry & RawListEntry;
+    }>(
       token,
       `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $repeat: Int, $score: Float) {
         SaveMediaListEntry(
           mediaId: $mediaId, progress: $progress, status: $status, repeat: $repeat, score: $score
-        ) { status progress repeat score }
+        ) { repeat score ${LIST_ENTRY_FIELDS} }
       }`,
       { mediaId, ...update },
+      { isPatient: true },
     );
     return {
       mediaId,
-      title,
-      progress: saved.SaveMediaListEntry.progress,
-      status: saved.SaveMediaListEntry.status,
-      repeat: saved.SaveMediaListEntry.repeat,
-      score: saved.SaveMediaListEntry.score,
+      title: mediaTitle(toMedia(saved.media)),
+      progress: saved.progress,
+      status: saved.status,
+      repeat: saved.repeat,
+      score: saved.score,
+      listed: toListEntry(saved),
       changed: true,
     };
   }

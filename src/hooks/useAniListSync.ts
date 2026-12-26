@@ -35,6 +35,15 @@ export function isAniListDisconnectedError(err: unknown): boolean {
   return false;
 }
 
+/** Who did not answer, in words for the user. */
+export function describeAniListProblem(err: unknown): string {
+  // A proxy in front of Yotsuba answers without a reason
+  const isAnswer = err instanceof ApiError && !err.message.startsWith('Request failed');
+  if (!isAnswer) return 'Yotsuba could not be reached.';
+  if (err.status === 429) return 'AniList is busy. Try again in a minute.';
+  return err.status === 502 ? 'AniList did not answer.' : 'Something went wrong in Yotsuba.';
+}
+
 export function buildAniListSyncKey(
   key: string,
   episode: number,
@@ -47,6 +56,7 @@ export function buildAniListSyncKey(
 /** States where the server has a saved match and will sync. */
 const SYNCS = new Set(['auto', 'confirmed']);
 const AUTO_RETRY_COOLDOWN_MS = 30_000;
+const RECONNECT_MS = 1000;
 
 /**
  * Coordinates AniList scrobble deduping so concurrent calls share one request while
@@ -155,7 +165,12 @@ export function useAniListSync({
     setLoading(true);
     setError(null);
     try {
-      const next = await anilistApi.getMatch(q, fromCopy);
+      const next = await anilistApi.getMatch(q, fromCopy).catch(async (err) => {
+        // A phone can lose its connection for a moment
+        if (err instanceof ApiError) throw err;
+        await new Promise((done) => setTimeout(done, RECONNECT_MS));
+        return anilistApi.getMatch(q, fromCopy);
+      });
       if (id === requestRef.current) {
         setDisconnected(false);
         setMatchEntry({ key: targetKey, data: next });
@@ -163,7 +178,7 @@ export function useAniListSync({
     } catch (err) {
       if (id === requestRef.current && !handleDisconnect(err)) {
         setMatchEntry(null);
-        setError(err instanceof Error ? err.message : 'AniList is unavailable');
+        setError(describeAniListProblem(err));
       }
     } finally {
       if (id === requestRef.current) setLoading(false);

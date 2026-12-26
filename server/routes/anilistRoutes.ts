@@ -1,6 +1,6 @@
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
-import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
+import { AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListFinder, findStart, SeasonQuery } from '../services/anilistFinder.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, normalizeTitle } from '../services/anilistMatcher.js';
@@ -13,6 +13,7 @@ import {
   AniListUpdate,
   planAniListUpdate,
 } from '../services/anilistProgress.js';
+import { AniListApiError } from '../services/anilistRequest.js';
 import { joinEntries, SeasonPart, splitEdit } from '../services/anilistSeason.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
@@ -380,7 +381,13 @@ export function createAniListRoutes({
       });
       return;
     }
-    res.status(502).json({ error: err instanceof Error ? err.message : fallback });
+    const message = err instanceof Error ? err.message : fallback;
+    if (err instanceof AniListApiError) {
+      res.status(err.status === 429 ? 429 : 502).json({ error: message });
+      return;
+    }
+    console.error('[anilist] failed in Yotsuba:', err);
+    res.status(500).json({ error: message });
   };
 
   // What was marked as seen from the user's list, and what would be
@@ -727,7 +734,7 @@ export function createAniListRoutes({
       const itemId = readItemId(req.body.itemId);
       const save = async (id: number, next: AniListEdit) => {
         const saved = await anilist.saveEdit(token, id, next);
-        history.noteSaved(session.userId, id, saved.status, saved.progress);
+        history.noteSaved(session.userId, id, saved);
         return saved;
       };
       const season = readSeason(session.userId, mediaId, req.body);
@@ -743,7 +750,7 @@ export function createAniListRoutes({
       }
       const parts = await Promise.all(
         season.map(async (part): Promise<SeasonPart> => {
-          const { media, entry } = await anilist.getEntryState(token, part.match.mediaId!);
+          const { media, entry } = await anilist.getEntryState(token, part.match.mediaId!, true);
           const offset = offsetOf(part, season);
           return { mediaId: media.id, offset, episodes: media.episodes, entry };
         })
@@ -845,14 +852,15 @@ export function createAniListRoutes({
           episode,
           isMovie: Boolean(isMovie),
         });
-        history.noteSaved(userId, mediaId, result.status, result.progress);
+        history.noteSaved(userId, mediaId, result);
       }
       if (season.length > 0) {
         const [{ match }] = season;
         const progress = result.progress + offsetOf(part, season);
         result = { ...result, title: match.title ?? result.title, progress };
       }
-      res.json({ ok: true, result });
+      const { listed: _, ...answer } = result;
+      res.json({ ok: true, result: answer });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList scrobble failed');
     }

@@ -1,4 +1,5 @@
-const ANILIST_URL = 'https://graphql.anilist.co';
+import { fetchAniList } from '../anilistRequest.js';
+
 const SAME_START_DAYS = 3;
 const CACHE_TTL_MS = 60 * 60_000;
 const MAX_CACHE_ENTRIES = 200;
@@ -45,12 +46,7 @@ export async function findAnimeNames(search: string): Promise<AnimeName[]> {
   const cached = cache.get(key);
   if (cached && now - cached.at < CACHE_TTL_MS) return cached.entries;
 
-  const res = await fetch(ANILIST_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query: QUERY, variables: { search } }),
-    signal: AbortSignal.timeout(6000),
-  });
+  const res = await fetchAniList({ query: QUERY, variables: { search }, timeoutMs: 6000 });
   if (!res.ok) throw new Error(`AniList error (${res.status})`);
   const json = (await res.json()) as {
     data?: {
