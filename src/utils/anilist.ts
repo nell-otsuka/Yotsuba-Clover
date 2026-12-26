@@ -10,6 +10,21 @@ import {
 import { MediaItem } from '../types';
 import { SeasonGroup } from './seasons';
 
+/** The seasons before one, or none when it is not sure that every episode of them is there. */
+function seasonsBefore(groups: SeasonGroup[], season: number): AniListMatchQuery['before'] {
+  const before = groups
+    .filter(({ seasonNum }) => seasonNum > 0 && seasonNum < season)
+    .sort((a, b) => a.seasonNum - b.seasonNum);
+  const isWhole = before.every(({ seasonNum, episodes }, i) => {
+    const numbers = episodes.map((e) => e.number);
+    return (
+      seasonNum === i + 1 && Math.max(...numbers) - Math.min(...numbers) + 1 === episodes.length
+    );
+  });
+  if (!isWhole || before.length !== season - 1) return [];
+  return before.map(({ episodes }) => ({ airDate: episodes[0].airDate, count: episodes.length }));
+}
+
 /** What the server needs to find the AniList entry of an episode. Movies count as season 1. */
 export function buildAniListQuery(
   item: MediaItem,
@@ -34,6 +49,12 @@ export function buildAniListQuery(
     season,
     episode: isMovie ? 1 : episode,
     firstEpisode: group?.episodes[0]?.number,
+    ...(!isMovie && !specials && group
+      ? {
+          episodes: group.episodes.map(({ number, airDate }) => ({ number, airDate })),
+          before: seasonsBefore(seasonGroups, season),
+        }
+      : {}),
     ...(specials
       ? { specials: specials.map(({ number, airDate, title }) => ({ number, airDate, title })) }
       : {}),

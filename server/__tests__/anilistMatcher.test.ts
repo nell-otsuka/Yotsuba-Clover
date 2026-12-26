@@ -56,8 +56,17 @@ describe('pickAniListMatch', () => {
     expect(pickAniListMatch({ ...series, isMovie: true }, [madokaTv]).sure).toBe(false);
   });
 
-  it('always asks for later seasons', () => {
-    expect(pickAniListMatch({ ...series, season: 2 }, [madokaTv]).sure).toBe(false);
+  it('is sure about a later season that is named, however it is written', () => {
+    const query = { title: 'Harbour Lights', year: 2025, isMovie: false, season: 4 };
+    const named = (english: string) => ({ ...madokaTv, year: 2025, title: { english }, synonyms: [] });
+    for (const name of ['Harbour Lights△ SEASON 4', 'Harbour Lights 4th Season', 'Harbour Lights IV']) {
+      expect(pickAniListMatch(query, [named(name)]).sure).toBe(true);
+    }
+    expect(pickAniListMatch(query, [named('Harbour Lights')]).sure).toBe(false);
+    expect(pickAniListMatch(query, [named('Harbour Lights Mini Anime Season 4')]).sure).toBe(false);
+    expect(pickAniListMatch({ ...query, year: 2024 }, [named('Harbour Lights IV')]).sure).toBe(false);
+    const original = { ...query, title: 'Other', originalTitle: '港の灯り' };
+    expect(pickAniListMatch(original, [named('港の灯り 第4期')]).sure).toBe(true);
   });
 
   it('suggests the entry of the season itself, never the one of the first season', () => {
@@ -67,7 +76,7 @@ describe('pickAniListMatch', () => {
     const query = { title: 'Harbour Lights', year: 2025, isMovie: false, season: 2 };
     expect(pickAniListMatch(query, [first, sideStory, second])).toEqual({
       media: second,
-      sure: false,
+      sure: true,
     });
     expect(pickAniListMatch(query, [first]).media).toBeNull();
     // Both seasons in one year

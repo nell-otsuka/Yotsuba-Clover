@@ -1,8 +1,9 @@
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
+import { AniListFinder, findStart, SeasonQuery } from '../services/anilistFinder.js';
 import { AniListHistory } from '../services/anilistHistory.js';
-import { AniListMedia, MatchQuery, normalizeTitle, pickAniListMatch } from '../services/anilistMatcher.js';
+import { AniListMedia, normalizeTitle } from '../services/anilistMatcher.js';
 import { findSavedPart, firstEpisodeOf, isSpecialsKey, listSavedParts, partKey } from '../services/anilistParts.js';
 import {
   AniListEdit,
@@ -26,6 +27,8 @@ const PART_KEY = /^[\w-]{1,100}:\d{1,3}(@\d{1,4})?$/;
 const MAX_PARTS = 6;
 /** More specials than any series has. */
 const MAX_SPECIALS = 500;
+/** More episodes than any season has. */
+const MAX_EPISODES = 2000;
 /** Points at an approved AniList account that waits for a yes in this browser. */
 const TICKET_COOKIE = 'yotsuba_anilist';
 
@@ -45,12 +48,9 @@ interface MatchResponse {
   candidates?: AniListMedia[];
 }
 
-interface KeyedMatchQuery extends MatchQuery {
+interface KeyedMatchQuery extends SeasonQuery {
   key: string;
   legacyKey?: string;
-  episode: number;
-  /** The number the season starts at. */
-  firstEpisode: number;
   /** Every special of the series, to tell which of them an entry covers. */
   specials: SpecialDate[];
 }
@@ -96,6 +96,26 @@ function readSpecials(value: unknown): SpecialDate[] {
   });
 }
 
+function readEpisodes(value: unknown): SeasonQuery['episodes'] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_EPISODES).flatMap((raw) => {
+    const { number, airDate } = (raw ?? {}) as Record<string, unknown>;
+    return Number.isInteger(number) && typeof airDate === 'string'
+      ? [{ number: Number(number), airDate: airDate.slice(0, 10) }]
+      : [];
+  });
+}
+
+function readBefore(value: unknown): SeasonQuery['before'] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_EPISODES).flatMap((raw) => {
+    const { airDate, count } = (raw ?? {}) as Record<string, unknown>;
+    return typeof airDate === 'string' && Number.isInteger(count) && Number(count) > 0
+      ? [{ airDate: airDate.slice(0, 10), count: Number(count) }]
+      : [];
+  });
+}
+
 /** The library number that would be episode 1 of the entry, so a special keeps its place in it. */
 function startOfSpecial(media: AniListMedia, { specials, episode }: KeyedMatchQuery): number {
   const found = findSpecialEntry([media], specials, episode);
@@ -136,8 +156,10 @@ function readMatchQuery(body: unknown): KeyedMatchQuery | null {
   const season = Number(b.season);
   if (!MATCH_KEY.test(key) || !title || !Number.isInteger(season) || season < 0) return null;
   const year = Number(b.year);
+  const [, kind, tmdbId] = /^tmdb-(tv|movie)-(\d+):/.exec(key) ?? [];
   return {
     key,
+    titleKey: kind && `${kind}:${tmdbId}`,
     legacyKey,
     title,
     originalTitle: typeof b.originalTitle === 'string' ? b.originalTitle.slice(0, 300) : undefined,
@@ -147,6 +169,8 @@ function readMatchQuery(body: unknown): KeyedMatchQuery | null {
     episode: Number(b.episode) || 1,
     firstEpisode: Number(b.firstEpisode) || 1,
     specials: readSpecials(b.specials),
+    episodes: readEpisodes(b.episodes),
+    before: readBefore(b.before),
   };
 }
 
@@ -176,6 +200,7 @@ interface AniListRoutesDeps {
   rewatches: Rewatches;
   sessions: Pick<SessionStore, 'get'>;
   signIn: AniListSignIn;
+  finder: AniListFinder;
   requireAuth: RequestHandler;
   getClientId?: () => string;
 }
@@ -187,6 +212,7 @@ export function createAniListRoutes({
   rewatches,
   sessions,
   signIn,
+  finder,
   requireAuth,
   getClientId = () => '',
 }: AniListRoutesDeps): Router {
@@ -383,6 +409,27 @@ export function createAniListRoutes({
     }
   });
 
+  const findSpecial = async (token: string, query: KeyedMatchQuery) => {
+    let candidates = await anilist.searchAnime(token, query.title);
+    let picked = pickSpecial(query, candidates);
+    if (!picked.media) {
+      candidates = await anilist.searchAnime(token, `${query.title} OVA`);
+      picked = pickSpecial(query, candidates);
+    }
+    return { ...picked, candidates, parts: undefined };
+  };
+
+  /** The last saved entry of the season before. */
+  const findPrevious = (userId: string, { key, legacyKey, season }: KeyedMatchQuery) => {
+    const before = (own?: string) => own?.replace(/:\d+$/, `:${season - 1}`);
+    const parts = listSavedParts(
+      profiles.getAniListMatches(userId),
+      before(key)!,
+      before(legacyKey)
+    );
+    return parts.at(-1)?.match.mediaId ?? undefined;
+  };
+
   // What the user's AniList entry for this title and season is, and what watching would change
   router.post('/match', requireAuth, async (req: AuthenticatedRequest, res) => {
     const token = tokenFor(req, res);
@@ -433,31 +480,27 @@ export function createAniListRoutes({
       }
 
       let mediaId = saved?.mediaId ?? null;
+      let savedStart = part?.startsAt;
       let state: MatchState = saved ? (saved.confirmed ? 'confirmed' : 'auto') : 'none';
       let candidates: AniListMedia[] | undefined;
       if (!saved) {
-        const search = query.season > 1 ? `${query.title} season ${query.season}` : query.title;
-        candidates = await anilist.searchAnime(token, search);
-        const pick = isSpecial ? pickSpecial : pickAniListMatch;
-        let picked = pick(query, candidates);
-        if (!picked.media && isSpecial) {
-          candidates = await anilist.searchAnime(token, `${query.title} OVA`);
-          picked = pick(query, candidates);
-        }
-        if (!picked.media && query.season > 1) {
-          candidates = await anilist.searchAnime(token, query.title);
-          picked = pickAniListMatch(query, candidates);
-        }
+        const picked = isSpecial
+          ? await findSpecial(token, query)
+          : await finder.find(token, { ...query, previousId: findPrevious(userId, query) });
+        candidates = picked.candidates;
         if (picked.media) {
           mediaId = picked.media.id;
           state = picked.sure ? 'auto' : 'unsure';
-          if (picked.sure) {
-            profiles.setAniListMatch(
-              userId,
-              firstKey,
-              savedFrom(picked.media, query, false, startOf(picked.media, query))
-            );
-          }
+        }
+        if (picked.sure && picked.media) {
+          const found = picked.parts ?? [
+            { media: picked.media, startsAt: startOf(picked.media, query) },
+          ];
+          found.forEach((own, i) => {
+            const ownKey = i === 0 ? firstKey : partKey(query.key, own.startsAt);
+            profiles.setAniListMatch(userId, ownKey, savedFrom(own.media, query, false, own.startsAt));
+            if (own.media.id === mediaId) [key, savedStart] = [ownKey, own.startsAt];
+          });
         }
       }
       if (mediaId === null) {
@@ -467,7 +510,7 @@ export function createAniListRoutes({
 
       const first = await anilist.getEntryState(token, mediaId);
       let { media, entry } = first;
-      let startsAt = part?.startsAt ?? startOf(media, query);
+      let startsAt = savedStart ?? startOf(media, query);
       // Past the end of this entry, the season goes on in the one after it
       const isSaved = state === 'auto' || state === 'confirmed';
       for (let i = 0; isSaved && !query.isMovie && !isSpecial && i < MAX_PARTS; i += 1) {
@@ -481,7 +524,9 @@ export function createAniListRoutes({
           return;
         }
         ({ media, entry } = sequel);
-        state = 'unsure';
+        state = findStart(media, query.episodes) === startsAt ? 'auto' : 'unsure';
+        if (state === 'unsure') break;
+        profiles.setAniListMatch(userId, key, savedFrom(media, query, false, startsAt));
       }
       const plan = planAniListUpdate(entry, {
         episode: query.episode - startsAt + 1,

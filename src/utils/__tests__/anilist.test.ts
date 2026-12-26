@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AniListEntry, AniListMatchResponse } from '../../api/anilistApi';
+import { EpisodeItem, MediaItem } from '../../types';
+import { groupEpisodesBySeason } from '../seasons';
 import {
   aniListDetails,
   aniListEntryLabel,
   aniListPlanLabel,
+  buildAniListQuery,
   describeHistory,
   withProgress,
   withStatus,
@@ -15,6 +18,28 @@ const match = (rest: Partial<AniListMatchResponse>): AniListMatchResponse => ({
   partKey: 'tmdb-tv-1:1',
   media,
   ...rest,
+});
+
+describe('buildAniListQuery', () => {
+  const item = { id: 'jf-1', tmdbId: 5, title: 'Harbour Lights', format: 'anime' };
+  const season = (n: number, numbers: number[]) =>
+    numbers.map((number) => ({ season: n, number, airDate: `200${n}-01-0${number}` }));
+  const build = (episodes: object[]) =>
+    buildAniListQuery(
+      item as unknown as MediaItem,
+      groupEpisodesBySeason(episodes as EpisodeItem[]),
+      2,
+      1
+    );
+
+  it('sends the seasons before only when all of their episodes are known', () => {
+    expect(build([...season(1, [1, 2, 3]), ...season(2, [1])])).toMatchObject({
+      episodes: [{ number: 1, airDate: '2002-01-01' }],
+      before: [{ airDate: '2001-01-01', count: 3 }],
+    });
+    expect(build([...season(1, [1, 3]), ...season(2, [1])]).before).toEqual([]);
+    expect(build(season(2, [1])).before).toEqual([]);
+  });
 });
 
 describe('AniList history text', () => {

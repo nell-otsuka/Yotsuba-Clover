@@ -8,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { createAniListRoutes } from '../routes/anilistRoutes.js';
 import { AniListApiError, AniListClient } from '../services/anilistClient.js';
+import { AniListFinder } from '../services/anilistFinder.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { Rewatches } from '../services/rewatches.js';
 import { AniListMedia } from '../services/anilistMatcher.js';
+import { ListedEntry } from '../services/animeIds.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 
 const madoka: AniListMedia = {
@@ -36,6 +38,7 @@ describe('AniList routes', () => {
   let profiles: UserProfileStore;
   const anilist = {
     searchAnime: vi.fn(async (): Promise<AniListMedia[]> => [madoka]),
+    getMedia: vi.fn(async (): Promise<AniListMedia[]> => []),
     getSequel: vi.fn(async () => ({
       media: { ...spinoff, year: 2011, episodes: 12 },
       entry: null,
@@ -64,6 +67,11 @@ describe('AniList routes', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then(async (r) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> }));
+
+  const ids = {
+    findPlaces: vi.fn(async (): Promise<ListedEntry[]> => []),
+    findTitle: () => undefined,
+  };
 
   const change = vi.fn((_u: unknown, _m: number, _i: string | undefined, save: () => unknown) => save());
 
@@ -100,6 +108,7 @@ describe('AniList routes', () => {
         rewatches: { change, saveEpisode: async () => null, isNews: () => false, forgetEntries: () => {} } as unknown as Rewatches,
         sessions: { get: () => null },
         signIn: { isOn: () => false } as unknown as AniListSignIn,
+        finder: new AniListFinder(anilist as unknown as AniListClient, ids),
         requireAuth,
       }),
     );
@@ -110,6 +119,30 @@ describe('AniList routes', () => {
   afterEach(() => {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('saves every part of a season at once', async () => {
+    const parts = [madoka, { ...spinoff, year: 2011 }].map((media, i) => ({
+      ...media,
+      episodes: 12,
+      startDate: ['2011-01-07', '2011-04-01'][i],
+    }));
+    ids.findPlaces.mockResolvedValueOnce(parts.map(({ id }) => ({ id, places: [] })));
+    anilist.getMedia.mockResolvedValueOnce(parts);
+    const episodes = [
+      { number: 1, airDate: '2011-01-07' },
+      { number: 13, airDate: '2011-04-01' },
+    ];
+    const key = 'tmdb-tv-5:1';
+    const res = await post('/api/anilist/match', { ...query, key, episode: 13, episodes });
+    expect(res.body).toMatchObject({
+      state: 'auto',
+      partKey: `${key}@13`,
+      media: { id: spinoff.id },
+      parts: [1, 13],
+    });
+    expect(Object.keys(profiles.getAniListMatches('u1'))).toEqual([key, `${key}@13`]);
+    expect(anilist.searchAnime).not.toHaveBeenCalled();
   });
 
   it('changes an entry by hand, but only one of a title here', async () => {

@@ -57,6 +57,10 @@ export interface AniListMatchQuery {
   episode: number;
   /** The number the season starts at. */
   firstEpisode?: number;
+  /** Every episode of the season, with the day it aired. */
+  episodes?: { number: number; airDate: string }[];
+  /** The seasons before it, when no episode of them is missing. */
+  before?: { airDate: string; count: number }[];
   /** Every special of the series, when it is one of them. */
   specials?: { number: number; airDate: string; title: string }[];
 }

@@ -167,6 +167,8 @@ export class AniListHistory {
       getLibraryUses?: () => Record<string, LibraryUse>;
       /** Every episode of a series, so a season without files is recognized as well. */
       getKnownEpisodes?: (tmdbId: number) => KnownEpisode[] | undefined;
+      /** The AniList entries of a title, by `tv:<TMDB id>` or `movie:<TMDB id>`. */
+      getListedIds?: (key: string) => number[];
     }
   ) {}
 
@@ -266,7 +268,12 @@ export class AniListHistory {
       const missing = (compared ?? []).map(toKnownEpisode);
       const all = [...title.episodes, ...missing];
       all.sort((a, b) => a.season - b.season || a.number - b.number);
-      const match = matchTitle({ ...title, isWhole: Boolean(compared), episodes: all }, list, saved);
+      const listedIds = this.deps.getListedIds?.(`${title.isMovie ? 'movie' : 'tv'}:${tmdbId}`);
+      const match = matchTitle(
+        { ...title, listedIds, isWhole: Boolean(compared), episodes: all },
+        list,
+        saved
+      );
       const seasons = new Set(title.episodes.map((ep) => ep.season));
       return {
         title,

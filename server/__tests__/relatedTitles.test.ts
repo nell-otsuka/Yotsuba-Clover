@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AnimeIds, readAnimeIds } from '../services/animeIds.js';
+import { AnimeIds, readAnimeIds, readPlaces } from '../services/animeIds.js';
 import {
   AnimeRelations,
   pickSameSeries,
@@ -67,6 +67,22 @@ describe('related titles', () => {
       'tv:2': [20],
       'tv:3': [30],
       'tv:4': [40],
+    });
+  });
+
+  it('knows the season of an entry, also when two sites count differently', () => {
+    expect(
+      readPlaces([
+        { anilist_id: 1, season: { tvdb: 2, tmdb: 2 } },
+        { anilist_id: 2, season: { tvdb: 3, tmdb: 1 }, episode_offset: { tmdb: 47 } },
+        { anilist_id: 3 },
+      ])
+    ).toEqual({
+      1: [{ season: 2, offset: 0 }],
+      2: [
+        { season: 3, offset: 0 },
+        { season: 1, offset: 47 },
+      ],
     });
   });
 

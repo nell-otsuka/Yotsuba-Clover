@@ -1,5 +1,5 @@
 import { SavedAniListMatch } from '../types.js';
-import { normalizeTitle, namesSeason } from './anilistMatcher.js';
+import { daysApart, namesSeason, normalizeTitle, SAME_START_DAYS } from './anilistMatcher.js';
 import { partKey } from './anilistParts.js';
 import { AniListStatus } from './anilistProgress.js';
 
@@ -52,6 +52,8 @@ export interface LibraryTitle {
   year?: number;
   airDate?: string;
   isMovie: boolean;
+  /** The AniList entries that belong to it according to the public list of anime ids. */
+  listedIds?: number[];
   /** Whether every episode is in the list, installed or not. */
   isWhole?: boolean;
   /** A movie is its own only episode. Specials are left out. */
@@ -77,17 +79,9 @@ export interface TitleMatch {
   found: Record<string, SavedAniListMatch>;
 }
 
-const DAY_MS = 86_400_000;
-/** Dates differ by time zones and early showings. */
-const SAME_START_DAYS = 3;
 /** How alike two names must be when both came out on the same day. */
 const SAME_NAME_WORDS = 0.6;
 const SEASON_FORMATS = new Set(['TV', 'ONA']);
-
-function daysApart(a?: string, b?: string): number {
-  if (!a || !b) return Infinity;
-  return Math.abs(Date.parse(a) - Date.parse(b)) / DAY_MS;
-}
 
 function sharedWords(a: string, b: string): number {
   const left = new Set(a.split(' '));
@@ -134,6 +128,8 @@ export class AniListIndex {
 
 function matchMovie(title: LibraryTitle, names: string[], list: AniListIndex) {
   const movies = list.entries.filter((entry) => entry.format === 'MOVIE');
+  const listed = movies.filter((entry) => title.listedIds?.includes(entry.id));
+  if (listed.length === 1) return { entry: listed[0], unsure: false };
   const sameName = list.named(names).filter((entry) => entry.format === 'MOVIE');
   const sameYear = sameName.filter((entry) => title.year && entry.year === title.year);
   if (sameYear.length === 1) return { entry: sameYear[0], unsure: false };
@@ -161,7 +157,8 @@ function matchSeason(
   const episodes = title.episodes.filter((ep) => ep.season === season);
   const first = episodes[0];
   const sameName = list.named(names).filter((entry) => entry.format !== 'MOVIE');
-  const chain = list.chain(sameName);
+  const listed = list.entries.filter((entry) => title.listedIds?.includes(entry.id));
+  const chain = list.chain([...sameName, ...listed]);
   const isFree = (entry: ListEntry) => !used.has(entry.id);
 
   /** Same series, and started on the day this episode aired. */
