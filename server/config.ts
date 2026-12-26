@@ -27,18 +27,27 @@ export interface ServerConfig {
   /** Blank when people can only connect with a copied token. */
   anilistClientSecret: string;
   openSubtitlesApiKey: string;
+  /** Accepts self-signed certificates of a Syncplay server. */
+  syncplayInsecureTls: boolean;
+  /** Only the keys that were entered. The others are looked for. */
+  apiKeys: ServiceApiKeys;
 }
+
+export interface ServiceApiKeys {
+  seerr: string;
+  jellyfin: string;
+  sonarr: string;
+  radarr: string;
+  prowlarr: string;
+  bazarr: string;
+}
+
+type ReadVariable = (name: string) => string | undefined;
+const readEnv: ReadVariable = (name) => process.env[name];
 
 /** Services a host can leave out. One without an address is off, and the app hides what needs it. */
 export type OptionalService =
-  | 'seerr'
-  | 'sonarr'
-  | 'radarr'
-  | 'prowlarr'
-  | 'bazarr'
-  | 'qbit'
-  | 'syncplay'
-  | 'anilist';
+  'seerr' | 'sonarr' | 'radarr' | 'prowlarr' | 'bazarr' | 'qbit' | 'syncplay' | 'anilist';
 
 export function listServices(config: ServerConfig): OptionalService[] {
   const settings: Record<OptionalService, string> = {
@@ -54,8 +63,47 @@ export function listServices(config: ServerConfig): OptionalService[] {
   return (Object.keys(settings) as OptionalService[]).filter((service) => settings[service]);
 }
 
-function readUrl(name: string): string {
-  return (process.env[name] || '').trim().replace(/\/+$/, '');
+export function readApiKeys(read: ReadVariable = readEnv): ServiceApiKeys {
+  const key = (name: string) => (read(`${name}_API_KEY`) || '').trim();
+  return {
+    seerr: key('SEERR'),
+    jellyfin: key('JELLYFIN'),
+    sonarr: key('SONARR'),
+    radarr: key('RADARR'),
+    prowlarr: key('PROWLARR'),
+    bazarr: key('BAZARR'),
+  };
+}
+
+/** Everything that can change while the server runs. */
+export function readServices(read: ReadVariable = readEnv) {
+  const text = (name: string) => (read(name) || '').trim();
+  const url = (name: string) => text(name).replace(/\/+$/, '');
+  const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
+  return {
+    storagePath: text('STORAGE_PATH'),
+    jellyfinUrl: url('JELLYFIN_URL') || 'http://127.0.0.1:8096',
+    seerrUrl: url('SEERR_URL'),
+    sonarrUrl: url('SONARR_URL'),
+    radarrUrl: url('RADARR_URL'),
+    prowlarrUrl: url('PROWLARR_URL'),
+    bazarrUrl: url('BAZARR_URL'),
+    qbitUrl: url('QBIT_URL'),
+    qbitLogin: {
+      username: text('QBIT_USERNAME') || 'admin',
+      password: read('QBIT_PASSWORD') || '',
+    },
+    gluetunUrl: url('GLUETUN_URL'),
+    gluetunApiKey: text('GLUETUN_API_KEY'),
+    gluetunContainer: text('GLUETUN_CONTAINER') || `${dockerComposeProject}-gluetun-1`,
+    qbitContainer: text('QBIT_CONTAINER') || `${dockerComposeProject}-qbittorrent-1`,
+    syncplayServer: text('SYNCPLAY_SERVER'),
+    syncplayInsecureTls: text('SYNCPLAY_INSECURE_TLS') === 'true',
+    anilistClientId: text('ANILIST_CLIENT_ID'),
+    anilistClientSecret: text('ANILIST_CLIENT_SECRET'),
+    openSubtitlesApiKey: text('OPENSUBTITLES_API_KEY'),
+    apiKeys: readApiKeys(read),
+  };
 }
 
 /** Zero-dependency .env loader (does not overwrite existing environment variables). */
@@ -95,7 +143,6 @@ export function loadConfig(): ServerConfig {
   }
 
   const homeserverRoot = process.env.HOMESERVER_ROOT || process.cwd();
-  const storagePath = process.env.STORAGE_PATH || '';
   const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
   const dataDir = path.resolve(
     process.env.YOTSUBA_DATA_DIR || path.resolve(process.cwd(), 'server', 'data')
@@ -105,27 +152,8 @@ export function loadConfig(): ServerConfig {
     port,
     host: process.env.HOST || '0.0.0.0',
     homeserverRoot,
-    storagePath,
     dockerComposeProject,
     dataDir,
-    jellyfinUrl: readUrl('JELLYFIN_URL') || 'http://127.0.0.1:8096',
-    seerrUrl: readUrl('SEERR_URL'),
-    sonarrUrl: readUrl('SONARR_URL'),
-    radarrUrl: readUrl('RADARR_URL'),
-    prowlarrUrl: readUrl('PROWLARR_URL'),
-    bazarrUrl: readUrl('BAZARR_URL'),
-    qbitUrl: readUrl('QBIT_URL'),
-    qbitLogin: {
-      username: process.env.QBIT_USERNAME?.trim() || 'admin',
-      password: process.env.QBIT_PASSWORD || '',
-    },
-    gluetunUrl: readUrl('GLUETUN_URL'),
-    gluetunApiKey: (process.env.GLUETUN_API_KEY || '').trim(),
-    gluetunContainer: process.env.GLUETUN_CONTAINER?.trim() || `${dockerComposeProject}-gluetun-1`,
-    qbitContainer: process.env.QBIT_CONTAINER?.trim() || `${dockerComposeProject}-qbittorrent-1`,
-    syncplayServer: (process.env.SYNCPLAY_SERVER || '').trim(),
-    anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
-    anilistClientSecret: (process.env.ANILIST_CLIENT_SECRET || '').trim(),
-    openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
+    ...readServices(),
   };
 }

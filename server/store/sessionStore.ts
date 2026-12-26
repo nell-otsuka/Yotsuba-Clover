@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { SessionRecord } from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
@@ -16,8 +17,12 @@ export class SessionStore {
   // A Map, because names such as __proto__ exist on every plain object and would pass as a session
   private readonly sessions = new Map<string, SessionRecord>();
 
+  /** Whether anyone has ever signed in here. */
+  wasUsed: boolean;
+
   constructor(dataDir: string) {
     this.filePath = path.join(dataDir, 'sessions.json');
+    this.wasUsed = fs.existsSync(this.filePath);
     this.load();
   }
 
@@ -64,6 +69,7 @@ export class SessionStore {
   }
 
   private save() {
+    this.wasUsed = true;
     writeJsonFile(this.filePath, Object.fromEntries(this.sessions));
   }
 

@@ -8,6 +8,7 @@ import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { PartyBoard } from './syncplay/partyBoard.js';
 import { SyncSession } from './syncplay/syncSession.js';
+import { Live, readLive } from '../utils/live.js';
 
 interface BrowserCommand {
   type:
@@ -298,7 +299,8 @@ class SyncplayConnection {
     private readonly pages: Map<string, SyncplayConnection>,
     private readonly getChatColor?: (userId: string) => string | undefined,
     private readonly getAvatarUrl?: (userId: string) => string | undefined,
-    private readonly configuredServer?: string
+    private readonly configuredServer?: string,
+    private readonly acceptsAnyCertificate = false
   ) {
     this.pingTimer = setInterval(() => this.session?.pingBrowser(), BROWSER_PING_MS);
     this.pingTimer.unref?.();
@@ -436,10 +438,9 @@ class SyncplayConnection {
     rawSock.removeAllListeners('error');
     rawSock.removeAllListeners('close');
     this.tlsUpgraded = true;
-    const rejectUnauthorized = process.env.SYNCPLAY_INSECURE_TLS !== 'true';
     const tlsOptions: tls.ConnectionOptions = {
       socket: rawSock,
-      rejectUnauthorized,
+      rejectUnauthorized: !this.acceptsAnyCertificate,
       ...(net.isIP(this.currentHost) === 0 ? { servername: this.currentHost } : {}),
     };
     const tlsSock = tls.connect(tlsOptions, sayHello);
@@ -611,7 +612,8 @@ class SyncplayConnection {
 }
 
 export interface SyncplayBridgeOptions {
-  configuredServer?: string;
+  configuredServer?: Live<string>;
+  acceptsAnyCertificate?: () => boolean;
 }
 
 export function attachSyncplayBridge(
@@ -625,12 +627,12 @@ export function attachSyncplayBridge(
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
   const getChatColor = (userId: string) => profiles?.getPrefs(userId).chatColor;
   const getAvatarUrl = (userId: string) => profiles?.getAvatarUrl(userId);
-  const configuredServer = options?.configuredServer ?? process.env.SYNCPLAY_SERVER;
 
   server.on('upgrade', (req, socket, head) => {
     // Nothing else listens for errors on this socket, and an unhandled one stops the server
     socket.on('error', () => socket.destroy());
     const url = req.url || '';
+    const configuredServer = readLive(options?.configuredServer ?? '');
     if (!configuredServer || !url.startsWith('/api/ws/syncplay')) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return;
@@ -652,7 +654,8 @@ export function attachSyncplayBridge(
         pages,
         getChatColor,
         getAvatarUrl,
-        configuredServer
+        configuredServer,
+        options?.acceptsAnyCertificate?.()
       );
       ws.on('message', (data) => connection.handleBrowserMessage(data.toString('utf8')));
       ws.on('close', () => connection.close());

@@ -65,8 +65,8 @@ interface DownloadManagerDeps {
   importer: LibraryImporter;
   remover: DownloadRemover;
   qbit: QbitClient;
-  /** Null when Bazarr is not used, so nobody looks for subtitles. */
-  subtitles: SubtitleFollower | null;
+  /** Null while Bazarr is not used, so nobody looks for subtitles. */
+  getSubtitles: () => SubtitleFollower | null;
   /** Null when nobody knows how much is free. */
   readSpace: () => DiskSpace | null;
   /** The resolution the Best release must have. */
@@ -806,7 +806,7 @@ export class DownloadManager {
   }
 
   private followSubtitles(record: DownloadRecord): void {
-    const { subtitles } = this.deps;
+    const subtitles = this.deps.getSubtitles();
     if (!subtitles || record.step !== 'ready' || !record.arrId) return;
     const prior = this.tasks.get(record.id);
     if (prior) {

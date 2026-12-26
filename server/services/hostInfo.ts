@@ -8,7 +8,7 @@ import { listCategories, readLibraries } from './mediaLibraries.js';
 
 /** What this host has and wants. The app shows only what fits to it. */
 export interface HostInfo {
-  /** Optional services with an address in .env. */
+  /** Optional services with an address. */
   services: OptionalService[];
   /** Categories that have a library. */
   categories: CategoryTab[];
@@ -21,7 +21,7 @@ export interface HostInfo {
 export type HostInfoReader = (userId: string, token: string) => Promise<HostInfo>;
 
 export function createHostInfoReader(
-  services: OptionalService[],
+  getServices: () => OptionalService[],
   jellyfin: Pick<JellyfinClient, 'getUserViews'>,
   settings: ServerSettingsStore
 ): HostInfoReader {
@@ -29,7 +29,7 @@ export function createHostInfoReader(
     const { libraries, subtitleLanguage, setupDone } = settings.get();
     const views = await jellyfin.getUserViews(userId, token).catch(() => []);
     return {
-      services,
+      services: getServices(),
       categories: listCategories(readLibraries(views, libraries)),
       subtitleLanguage: {
         ...getLanguage(subtitleLanguage),

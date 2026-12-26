@@ -22,8 +22,7 @@ export interface WaitingAccount {
 }
 
 interface AniListSignInDeps {
-  clientId: string;
-  clientSecret: string;
+  getClient: () => { anilistClientId: string; anilistClientSecret: string };
   /** Whether the host chose this way, and the address people open the app at. */
   getChoice: () => { anilistSignIn: boolean; appAddress: string };
   /** Only tests change these. */
@@ -48,7 +47,8 @@ export class AniListSignIn {
 
   isOn(): boolean {
     const { anilistSignIn, appAddress } = this.deps.getChoice();
-    return Boolean(anilistSignIn && appAddress && this.deps.clientId && this.deps.clientSecret);
+    const { anilistClientId, anilistClientSecret } = this.deps.getClient();
+    return Boolean(anilistSignIn && appAddress && anilistClientId && anilistClientSecret);
   }
 
   /** The AniList page for this one request, and the address it comes back to. */
@@ -57,7 +57,7 @@ export class AniListSignIn {
     const state = randomBytes(32).toString('base64url');
     this.requests.set(state, { sessionId, userId, startedAt: this.now() });
     const query = new URLSearchParams({
-      client_id: this.deps.clientId,
+      client_id: this.deps.getClient().anilistClientId,
       redirect_uri: this.redirectUri(),
       response_type: 'code',
       state,
@@ -75,13 +75,14 @@ export class AniListSignIn {
   }
 
   async getToken(code: string): Promise<string> {
+    const { anilistClientId, anilistClientSecret } = this.deps.getClient();
     const res = await fetch(`${this.api}/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
         grant_type: 'authorization_code',
-        client_id: this.deps.clientId,
-        client_secret: this.deps.clientSecret,
+        client_id: anilistClientId,
+        client_secret: anilistClientSecret,
         redirect_uri: this.redirectUri(),
         code,
       }),

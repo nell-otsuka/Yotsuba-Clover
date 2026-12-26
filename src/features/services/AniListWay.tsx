@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
-import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import { GeneralSettings } from '../../api/settingsApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { cleanAddress, copyText } from '../../utils/address';
 
 interface AniListWayProps {
   settings: GeneralSettings;
-  choices: HostChoices;
+  /** The server knows the client secret, which signing in on AniList needs. */
+  hasSecret: boolean;
   onUpdate: (patch: Partial<GeneralSettings>) => void;
 }
 
@@ -16,7 +17,7 @@ const FIELD =
   'h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white outline-none focus:border-white/25';
 
 /** How everyone on this server connects AniList, with what the host has to enter there. */
-export function AniListWay({ settings, choices, onUpdate }: AniListWayProps) {
+export function AniListWay({ settings, hasSecret, onUpdate }: AniListWayProps) {
   const { anilistSignIn, appAddress } = settings;
   const [address, setAddress] = useState(appAddress);
   const [isCopied, setIsCopied] = useState(false);
@@ -38,8 +39,7 @@ export function AniListWay({ settings, choices, onUpdate }: AniListWayProps) {
   const redirect = anilistSignIn ? `${appAddress}/api/anilist/return` : TOKEN_PAGE;
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <h2 className="font-display text-base font-bold text-white">AniList</h2>
+    <div className="flex flex-col gap-2.5 px-4 pb-4">
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
         <SettingRow title="Connect With" help="For every account" isMenu>
           <SelectMenu
@@ -119,10 +119,9 @@ export function AniListWay({ settings, choices, onUpdate }: AniListWayProps) {
           </div>
         </div>
       </div>
-      {anilistSignIn && !choices.canSignInOnAniList && (
+      {anilistSignIn && !hasSecret && (
         <p className="text-xs text-amber-300">
-          Add ANILIST_CLIENT_SECRET to the .env file and restart Yotsuba. Until then, people copy a
-          token.
+          Signing in needs the client secret. Until you save it, people copy a token.
         </p>
       )}
     </div>

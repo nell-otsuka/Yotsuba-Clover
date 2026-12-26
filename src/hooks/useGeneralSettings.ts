@@ -44,18 +44,22 @@ export function useGeneralSettings(
         if (active) setSettings(data);
       })
       .catch(() => {});
-    if (isAdmin) {
-      void settingsApi
-        .getChoices()
-        .then((data) => {
-          if (active) setChoices(data);
-        })
-        .catch(() => {});
-    }
     return () => {
       active = false;
     };
-  }, [userId, isAdmin]);
+  }, [userId]);
+
+  const loadChoices = useCallback(
+    () =>
+      settingsApi
+        .getChoices()
+        .then(setChoices)
+        .catch(() => {}),
+    []
+  );
+  useEffect(() => {
+    if (userId && isAdmin) void loadChoices();
+  }, [userId, isAdmin, loadChoices]);
 
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
@@ -89,5 +93,5 @@ export function useGeneralSettings(
     [notify]
   );
 
-  return { settings, choices, saving, updateSettings };
+  return { settings, choices, saving, updateSettings, loadChoices };
 }

@@ -1,4 +1,5 @@
 import { fetchFrom } from './arrRequest.js';
+import { Live, readLive } from '../utils/live.js';
 
 export interface QbitTorrentDto {
   hash: string;
@@ -48,9 +49,19 @@ export class QbitClient {
   private loginError = '';
 
   constructor(
-    private readonly baseUrl: string,
-    private readonly login: QbitLogin = { username: '', password: '' }
+    private readonly address: Live<string>,
+    private readonly login: Live<QbitLogin> = { username: '', password: '' }
   ) {}
+
+  private get baseUrl(): string {
+    return readLive(this.address);
+  }
+
+  /** After the address or the login changed. */
+  forgetLogin(): void {
+    this.cookie = '';
+    this.loginError = '';
+  }
 
   private send(path: string, init: RequestInit): Promise<Response> {
     return fetchFrom('qBittorrent', `${this.baseUrl}${path}`, {
@@ -77,11 +88,12 @@ export class QbitClient {
   private async signIn(): Promise<void> {
     // qBittorrent blocks an address after a few wrong logins, so a refused one is never tried again
     if (this.loginError) throw new Error(this.loginError);
-    if (!this.login.password) throw new Error('qBittorrent needs a username and password');
+    const login = readLive(this.login);
+    if (!login.password) throw new Error('qBittorrent needs a username and password');
     this.cookie = '';
     const res = await this.send('/api/v2/auth/login', {
       method: 'POST',
-      body: new URLSearchParams({ ...this.login }),
+      body: new URLSearchParams({ ...login }),
     });
     const answer = await res.text().catch(() => '');
     if (res.status === 401 || /^fails/i.test(answer)) {

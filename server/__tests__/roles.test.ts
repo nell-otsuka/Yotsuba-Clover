@@ -11,6 +11,7 @@ import { createAuthRoutes } from '../routes/authRoutes.js';
 import { createDiscoverRoutes } from '../routes/discoverRoutes.js';
 import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
 import { createSettingsRoutes } from '../routes/settingsRoutes.js';
+import { ServiceSetup } from '../services/serviceSetup.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
 import { ArrClient } from '../services/arrClient.js';
@@ -204,7 +205,14 @@ describe('role permissions', () => {
           saveOpenSubtitles: mutation,
           removeOpenSubtitles: mutation,
         },
-        openSubtitlesApiKey: '',
+        services: {
+          isService: () => true,
+          list: async () => [],
+          find: async () => [],
+          save: mutation,
+          remove: mutation,
+        } as unknown as ServiceSetup,
+        getOpenSubtitlesApiKey: () => '',
         ...guards,
       })
     );
@@ -253,15 +261,22 @@ describe('role permissions', () => {
     ['PUT', '/api/settings/general'],
     ['PUT', '/api/settings/subtitles'],
     ['DELETE', '/api/settings/subtitles'],
+    ['PUT', '/api/settings/services/sonarr'],
+    ['DELETE', '/api/settings/services/sonarr'],
   ])('blocks Moderators from %s %s', async (method, url) => {
     expect((await call('mod', method, url, { role: 'admin' })).status).toBe(403);
     expect(mutation).not.toHaveBeenCalled();
   });
 
-  it('shows the subtitle account to Admins only', async () => {
-    expect((await call('admin', 'GET', '/api/settings/subtitles')).status).toBe(200);
-    expect((await call('mod', 'GET', '/api/settings/subtitles')).status).toBe(403);
-    expect((await call('watcher', 'GET', '/api/settings/subtitles')).status).toBe(403);
+  it.each([
+    '/api/settings/subtitles',
+    '/api/settings/services',
+    '/api/settings/services/found',
+  ])('shows %s to Admins only', async (url) => {
+    expect((await call('admin', 'GET', url)).status).toBe(200);
+    expect((await call('mod', 'GET', url)).status).toBe(403);
+    expect((await call('watcher', 'GET', url)).status).toBe(403);
+    expect((await call(null, 'GET', url)).status).toBe(401);
   });
 
   it('asks before it replaces a running download', async () => {

@@ -142,7 +142,7 @@ interface AniListRoutesDeps {
   sessions: Pick<SessionStore, 'get'>;
   signIn: AniListSignIn;
   requireAuth: RequestHandler;
-  anilistClientId?: string;
+  getClientId?: () => string;
 }
 
 export function createAniListRoutes({
@@ -153,7 +153,7 @@ export function createAniListRoutes({
   sessions,
   signIn,
   requireAuth,
-  anilistClientId = '',
+  getClientId = () => '',
 }: AniListRoutesDeps): Router {
   const router = Router();
 
@@ -174,7 +174,7 @@ export function createAniListRoutes({
 
   // How people connect here, and the account that is connected now
   router.get('/config', requireAuth, (req: AuthenticatedRequest, res) => {
-    const cleanId = anilistClientId.trim();
+    const cleanId = getClientId();
     const prefs = profiles.getPrefs(req.session!.userId);
     res.json({
       username: prefs.anilistConnected ? (prefs.anilistUsername ?? null) : null,

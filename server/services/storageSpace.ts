@@ -1,6 +1,7 @@
 import { DiskSpace, readDiskSpace } from '../utils/diskSpace.js';
 import { arrRequest, ArrSource } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import { Live, readLive } from '../utils/live.js';
 
 const REFRESH_MS = 60_000;
 const SOURCES: ArrSource[] = ['sonarr', 'radarr'];
@@ -17,14 +18,15 @@ export class StorageSpace {
   private readAt = 0;
 
   constructor(
-    private readonly storagePath: string,
+    private readonly storagePath: Live<string>,
     private readonly urls: Record<ArrSource, string>,
     private readonly keyLoader: ServiceKeyLoader
   ) {}
 
   /** Null when nobody knows it. */
   read(): DiskSpace | null {
-    if (this.storagePath) return readDiskSpace(this.storagePath);
+    const storagePath = readLive(this.storagePath);
+    if (storagePath) return readDiskSpace(storagePath);
     if (Date.now() - this.readAt >= REFRESH_MS) {
       this.readAt = Date.now();
       void this.refresh().catch(() => {});

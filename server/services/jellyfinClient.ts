@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { JellyfinUserDto } from '../types.js';
 import { sleep } from '../utils/sleep.js';
 import { APP_VERSION } from '../version.js';
+import { Live, readLive } from '../utils/live.js';
 
 const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Version="${APP_VERSION}"`;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -217,7 +218,7 @@ export interface MovieMediaSnapshot {
 export class JellyfinClient {
   private playbackThresholdsCache: { value: WatchThresholds; expiresAt: number } | null = null;
 
-  constructor(private readonly baseUrl: string) {}
+  constructor(private readonly address: Live<string>) {}
 
   /** Without a DeviceId, Jellyfin uses the one that belongs to the token. */
   authHeader(token?: string): string {
@@ -232,6 +233,10 @@ export class JellyfinClient {
 
   getBaseUrl(): string {
     return this.baseUrl;
+  }
+
+  private get baseUrl(): string {
+    return readLive(this.address);
   }
 
   async getPublicUsers(): Promise<JellyfinUserDto[]> {

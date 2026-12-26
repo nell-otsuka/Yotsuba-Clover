@@ -8,7 +8,7 @@ Linux and Windows need the server files and a `.env` file first. Download `yotsu
 tar -xzf yotsuba-clover-server-*.tar.gz
 mv yotsuba-clover-server-*/ Yotsuba-Clover
 cd Yotsuba-Clover
-cp .env.example .env    # Set JELLYFIN_URL and the services you use
+cp .env.example .env
 ```
 
 To build from source instead, run `git clone https://github.com/nell-otsuka/Yotsuba-Clover.git`, then `npm ci` and `npm run build` in the folder.
@@ -17,13 +17,18 @@ Check any setup with `curl http://127.0.0.1:5175/api/health`. It should answer `
 
 ## First start
 
-Open `http://<your computer>:5175` and sign in with a Jellyfin admin account. A setup page asks for:
+Open `http://<your computer>:5175` soon after the installation. When Yotsuba Clover cannot reach Jellyfin, it asks for the address first. Anyone who can open the page can answer that until the first person has signed in.
 
+Then sign in with a Jellyfin admin account. The setup goes through:
+
+- **Services:** the ones that run nearby are found by themselves. Add the others with their address and API key. Each one is tried before it is saved.
 - **Libraries:** movie and TV libraries are found by their type, whatever they are called. Choose `Anime` for the ones with anime, and `Hidden` for the ones that should not show up.
 - **Subtitle Language:** used in the player, for releases and for missing subtitles.
 - **Download Quality** and **Keep Seeding**, when the services for downloads are set.
 
-It also shows which services are on. Only services with an address in `.env` are used, and the app hides what the others are needed for. Everything can be changed later in Settings -> General.
+The app hides what missing services are needed for. Everything can be changed later in Settings, and services apply at once, without a restart.
+
+Services can also be set in `.env`. The last change wins: what is saved in Settings is used until the same line in `.env` changes. It is kept in `services.json` in the data folder, together with the keys, so keep that folder private. The port, the data folder, `HOMESERVER_ROOT` and `DOCKER_COMPOSE_PROJECT` can only be set in `.env`.
 
 **Using Seerr?** Sign in as an admin and open the System page. If it says that the seasons do not match Sonarr, press **Use Sonarr Seasons**. It changes the metadata provider for series and anime in Seerr to TVDB, the numbering Sonarr uses. You can also change it in Seerr under Settings -> Metadata Providers.
 
@@ -164,16 +169,16 @@ Nothing needs to be built. Get [`docker-compose.example.yml`](../docker-compose.
 
 ```bash
 mv docker-compose.example.yml docker-compose.yml
-mv .env.example .env               # Set the addresses and API keys of your services
+mv .env.example .env
 docker network ls                  # Find the network of your media stack
 docker compose up -d
 ```
 
 The image `ghcr.io/nell-otsuka/yotsuba-clover` runs on PCs and on ARM boards such as the Raspberry Pi. `latest` is the newest release. To stay on one version, use its number instead, for example `:0.4`.
 
-Edit the line marked `CHANGE` in `docker-compose.yml` before starting. In `.env`, use the names of the services in your own stack, for example `JELLYFIN_URL=http://jellyfin:8096` and `SONARR_URL=http://sonarr:8989`. If qBittorrent runs through Gluetun, use the name of Gluetun: `QBIT_URL=http://gluetun:8080`. Leave out the services you do not use, and the app hides what needs them.
+Edit the line marked `CHANGE` in `docker-compose.yml` before starting. As addresses, use the names of the services in your own stack, for example `http://jellyfin:8096` and `http://sonarr:8989`. If qBittorrent runs through Gluetun, use the name of Gluetun: `http://gluetun:8080`. Services with the usual names are found by themselves.
 
-- **API keys:** set the key of each service you use, and `JELLYFIN_API_KEY`, in `.env`. A container cannot look them up by itself.
+- **API keys:** enter the key of each service you use, and one of Jellyfin, in the setup or in `.env`. A container cannot look them up by itself.
 - **Data:** accounts, sessions and the catalog are kept in the `yotsuba-data` volume. The container runs as user 1000. If you use a folder instead of the volume, make it writable for that user, or set `user:` to the owner of the folder.
 - **System page links:** they open the same port on the address you use for Yotsuba Clover, so publish the ports of the services you want to open from there.
 - **Update:** `docker compose pull`, then `docker compose up -d`.
@@ -191,7 +196,7 @@ docker compose --profile vpn-switch up -d
 Keep `CONTAINERS: 0` in the proxy settings. Together with `POST: 1` it would allow new containers to be created, which gives full control of the host. The proxy can stop any container, so keep it on its internal network and never publish its port.
 
 ### Gluetun with a key
-If the Gluetun control server asks for a key, set the same value as `GLUETUN_API_KEY` in `.env`.
+If the Gluetun control server asks for a key, enter the same one in Settings -> Services, or as `GLUETUN_API_KEY` in `.env`.
 
 ## Windows with Task Scheduler
 
@@ -251,7 +256,7 @@ Browsers install the app on a phone, copy screenshots and cast only over `https`
 Downloads need Prowlarr with a torrent site, qBittorrent, and Sonarr (series) or Radarr (movies). Usenet is not supported. Seerr is optional. Set them up once:
 
 - **Folders and quality profiles:** choose the defaults for series, anime and movies in Seerr under Settings -> Services. New titles are added with them. Without Seerr, they go where most of your other titles are.
-- **qBittorrent login:** set `QBIT_USERNAME` and `QBIT_PASSWORD` in `.env`, or allow the address of Yotsuba Clover without a login in qBittorrent under Options -> WebUI.
+- **qBittorrent login:** enter it in Settings -> Services, or allow the address of Yotsuba Clover without a login in qBittorrent under Options -> WebUI.
 - **Shared folder:** Sonarr and Radarr must see the download folder of qBittorrent under the same path, for example `/data/torrents` in all of them. It should be on the same disk as the library, so that files are linked instead of copied when torrents keep seeding.
 - **Subtitle files:** in Sonarr and Radarr, turn on Settings -> Media Management -> Import Extra Files and enter `srt,ass`.
 - **Minimum seeders:** set it in Prowlarr on your torrent indexers or app profile. Automatic downloads read that value.

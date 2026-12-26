@@ -1,3 +1,4 @@
+import { OptionalService } from '../utils/features';
 import { apiFetch } from './client';
 
 export interface GeneralSettings {
@@ -29,8 +30,29 @@ export interface MediaLibrary {
 export interface HostChoices {
   languages: { code: string; name: string }[];
   libraries: MediaLibrary[];
-  /** The server knows the secret that signing in on AniList needs. */
-  canSignInOnAniList: boolean;
+}
+
+export type ServiceId = OptionalService | 'jellyfin' | 'gluetun' | 'opensubtitles' | 'storage';
+
+export type ServiceField =
+  'address' | 'apiKey' | 'username' | 'password' | 'container' | 'secondContainer' | 'insecure';
+
+export interface ServiceState {
+  id: ServiceId;
+  isOn: boolean;
+  /** A secret is never told: `set` was entered, `found` was found by itself. */
+  fields: Partial<Record<ServiceField, string>>;
+}
+
+/** What someone typed. A secret that is left out stays as it is. */
+export type ServiceEntry = Partial<Record<ServiceField, string>>;
+
+/** A service that runs nearby and is not in use. */
+export interface FoundService {
+  id: ServiceId;
+  address: string;
+  /** It still needs a key or a password. */
+  needsMore: boolean;
 }
 
 export interface SubtitleAccount {
@@ -49,6 +71,15 @@ export const settingsApi = {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
+  getServices: () => apiFetch<ServiceState[]>('/api/settings/services'),
+  findServices: () => apiFetch<FoundService[]>('/api/settings/services/found'),
+  saveService: (id: ServiceId, entry: ServiceEntry) =>
+    apiFetch<ServiceState[]>(`/api/settings/services/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(entry),
+    }),
+  removeService: (id: ServiceId) =>
+    apiFetch<ServiceState[]>(`/api/settings/services/${id}`, { method: 'DELETE' }),
   getSubtitleAccount: () => apiFetch<SubtitleAccount>('/api/settings/subtitles'),
   saveSubtitleAccount: (username: string, password: string) =>
     apiFetch<SubtitleAccount>('/api/settings/subtitles', {

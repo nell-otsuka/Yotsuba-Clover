@@ -2,21 +2,13 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { readApiKeys, ServiceApiKeys } from '../config.js';
 import { isDockerUnreachable } from './dockerAccess.js';
 
 const execFileAsync = promisify(execFile);
 
 const FULL_CACHE_TTL_MS = 300_000;
 const MISSING_KEY_RETRY_TTL_MS = 10_000;
-
-export interface ServiceApiKeys {
-  seerr: string;
-  jellyfin: string;
-  sonarr: string;
-  radarr: string;
-  prowlarr: string;
-  bazarr: string;
-}
 
 export function extractXmlApiKey(xml: string): string {
   const match = xml.match(/<ApiKey>([^<]+)<\/ApiKey>/i);
@@ -65,8 +57,28 @@ export class ServiceKeyLoader {
     private readonly homeserverRoot: string,
     private readonly dockerComposeProject = 'homeserver',
     /** Keys of services that are off are never looked for. */
-    private readonly isOn: (service: keyof ServiceApiKeys) => boolean = () => true
+    private readonly isOn: (service: keyof ServiceApiKeys) => boolean = () => true,
+    private readonly getEnteredKeys: () => ServiceApiKeys = readApiKeys
   ) {}
+
+  /** After a service was added, changed or removed. */
+  forget(): void {
+    this.cache = null;
+    this.loadedAt = 0;
+    this.inFlight = null;
+  }
+
+  /** The key that can be found for a service, also when the service is off. */
+  async find(service: keyof ServiceApiKeys): Promise<string> {
+    const nothing = { seerr: '', jellyfin: '', sonarr: '', radarr: '', prowlarr: '', bazarr: '' };
+    const loader = new ServiceKeyLoader(
+      this.homeserverRoot,
+      this.dockerComposeProject,
+      (other) => other === service || (service === 'jellyfin' && other === 'seerr'),
+      () => nothing
+    );
+    return (await loader.ensureKeys())[service];
+  }
 
   /** Jellyfin's own key can only be found through Seerr. */
   private isMissing(keys: ServiceApiKeys, service: keyof ServiceApiKeys): boolean {
@@ -112,8 +124,8 @@ export class ServiceKeyLoader {
   }
 
   private loadSync(): ServiceApiKeys {
-    let seerr = process.env.SEERR_API_KEY || '';
-    let jellyfin = process.env.JELLYFIN_API_KEY || '';
+    const entered = this.getEnteredKeys();
+    let { seerr, jellyfin } = entered;
     if (!seerr || !jellyfin) {
       const seerrRaw = this.readLocalFile(
         path.join(this.homeserverRoot, 'config', 'seerr', 'settings.json')
@@ -126,25 +138,25 @@ export class ServiceKeyLoader {
     }
 
     const sonarr =
-      process.env.SONARR_API_KEY ||
+      entered.sonarr ||
       extractXmlApiKey(
         this.readLocalFile(path.join(this.homeserverRoot, 'config', 'sonarr', 'config.xml'))
       );
 
     const radarr =
-      process.env.RADARR_API_KEY ||
+      entered.radarr ||
       extractXmlApiKey(
         this.readLocalFile(path.join(this.homeserverRoot, 'config', 'radarr', 'config.xml'))
       );
 
     const prowlarr =
-      process.env.PROWLARR_API_KEY ||
+      entered.prowlarr ||
       extractXmlApiKey(
         this.readLocalFile(path.join(this.homeserverRoot, 'config', 'prowlarr', 'config.xml'))
       );
 
     const bazarr =
-      process.env.BAZARR_API_KEY ||
+      entered.bazarr ||
       extractYamlApiKey(
         this.readLocalFile(
           path.join(this.homeserverRoot, 'config', 'bazarr', 'config', 'config.yaml')
@@ -193,6 +205,8 @@ export class ServiceKeyLoader {
       );
     }
 
+    // Something was changed meanwhile, so this answer is not kept
+    if (this.cache !== prev) return next;
     if (prev) {
       for (const k of Object.keys(next) as (keyof ServiceApiKeys)[]) {
         if (!next[k] && prev[k]) next[k] = prev[k];
@@ -215,10 +229,11 @@ export class ServiceKeyLoader {
       return Promise.resolve(syncKeys);
     }
 
-    this.inFlight = this.refreshWithDocker(syncKeys).finally(() => {
-      this.inFlight = null;
+    const refresh = this.refreshWithDocker(syncKeys).finally(() => {
+      if (this.inFlight === refresh) this.inFlight = null;
     });
-    return this.inFlight;
+    this.inFlight = refresh;
+    return refresh;
   }
 
   getKeys(forceRefresh = false): ServiceApiKeys {

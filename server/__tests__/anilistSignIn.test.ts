@@ -73,14 +73,13 @@ describe('Signing in on AniList', () => {
         rewatches: { forgetEntries: () => {} } as unknown as Rewatches,
         sessions: { get: (id) => sessions.get(id ?? '') ?? null },
         signIn: new AniListSignIn({
-          clientId: '7',
-          clientSecret: 'shh',
+          getClient: () => ({ anilistClientId: '7', anilistClientSecret: 'shh' }),
           getChoice: () => choice,
           api: `${base}/oauth`,
           now: () => now,
         }),
         requireAuth,
-        anilistClientId: '7',
+        getClientId: () => '7',
       })
     );
   });

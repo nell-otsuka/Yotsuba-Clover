@@ -15,7 +15,7 @@ import {
 import { parseSeasonFilter } from './releaseSeasons';
 
 export type SettingsSectionId =
-  'profile' | 'playback' | 'syncplay' | 'anilist' | 'users' | 'general';
+  'profile' | 'playback' | 'syncplay' | 'anilist' | 'users' | 'services' | 'general';
 
 export type DiscoverTab = 'all' | CategoryTab;
 
@@ -80,8 +80,11 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
   'syncplay',
   'anilist',
   'users',
+  'services',
   'general',
 ]);
+
+const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'general']);
 
 function parsePositiveInt(raw: string | null): number | undefined {
   if (!raw || !/^\d+$/.test(raw)) return undefined;
@@ -301,7 +304,7 @@ export function canAccessRoute(
   if (route.kind === 'discover' || route.kind === 'downloads' || route.kind === 'system') {
     return false;
   }
-  if (route.kind === 'settings' && (route.section === 'users' || route.section === 'general')) {
+  if (route.kind === 'settings' && ADMIN_SECTIONS.has(route.section)) {
     return false;
   }
   return true;
