@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { Description } from '../../components/ui/Description';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MetaLine } from '../../components/ui/MetaLine';
@@ -66,7 +67,7 @@ export function TouchWatchInfo({
         </div>
       )}
 
-      {overview && <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">{overview}</p>}
+      {overview && <Description text={overview} />}
 
       {episode && (
         <button

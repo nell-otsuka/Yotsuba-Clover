@@ -1,4 +1,5 @@
 import { MediaImage } from '../../components/ui/MediaImage';
+import { Description } from '../../components/ui/Description';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MediaItem } from '../../types';
@@ -36,9 +37,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
 
         <GenreTags genres={item.genres} />
 
-        {overview && (
-          <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">{overview}</p>
-        )}
+        {overview && <Description text={overview} className="max-sm:text-xs" />}
       </div>
     </div>
   );
