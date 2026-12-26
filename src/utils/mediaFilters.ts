@@ -182,12 +182,17 @@ export function getLibraryItems(items: MediaItem[]): MediaItem[] {
   return items.filter((i) => isInLibrary(i) || Boolean(i.downloads?.length));
 }
 
+const MAX_GENRES = 30;
+
 export function extractTopGenres(items: MediaItem[]): string[] {
-  const set = new Set<string>();
-  items.forEach((item) => {
-    item.genres.forEach((g) => set.add(g));
-  });
-  return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  const counts = new Map<string, number>();
+  for (const genre of items.flatMap((item) => item.genres)) {
+    counts.set(genre, (counts.get(genre) ?? 0) + 1);
+  }
+  // Anime has many tags. In a long list, those of a single title only get in the way
+  const least = counts.size > MAX_GENRES ? 2 : 1;
+  const genres = [...counts.keys()].filter((genre) => counts.get(genre)! >= least);
+  return ['All', ...genres.sort((a, b) => a.localeCompare(b))];
 }
 
 function addedTimestamp(item: MediaItem): number {

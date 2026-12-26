@@ -25,6 +25,8 @@ export interface Collection {
   /** Titles picked by hand, as `movie:<TMDB id>`, `tv:<TMDB id>` or their id in the app. */
   added: string[];
   removed: string[];
+  /** Where the genres of anime come from. AniList when missing. */
+  genreSource?: 'tmdb';
   /** Folders of Radarr and Sonarr where new titles of it are saved. Blank leaves it to them. */
   movieFolder: string;
   seriesFolder: string;
@@ -85,6 +87,7 @@ function isCollection(value: unknown): value is Collection {
     isList(c.kinds) &&
     c.kinds.every((kind) => COLLECTION_KINDS.includes(kind as CollectionKind)) &&
     [c.libraries, c.genres, c.languages, c.studios, c.added, c.removed].every((l) => isList(l)) &&
+    (c.genreSource === undefined || c.genreSource === 'tmdb') &&
     isYear(c.fromYear) &&
     isYear(c.toYear) &&
     isFolder(c.movieFolder) &&

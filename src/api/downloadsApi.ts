@@ -123,7 +123,7 @@ export const downloadsApi = {
               releaseDate: item.releaseDate,
               rating: item.rating,
               overview: item.overview,
-              genres: item.genres,
+              genres: item.tmdbGenres ?? item.genres,
               runtimeMin: item.runtimeMin,
               episodesCount: item.episodesCount,
               seasonsCount: item.seasonsCount,

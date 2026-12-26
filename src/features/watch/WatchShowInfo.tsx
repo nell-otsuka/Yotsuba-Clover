@@ -1,5 +1,6 @@
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
+import { GenreTags } from '../../components/media/GenreTags';
 import { MediaItem } from '../../types';
 
 interface WatchShowInfoProps {
@@ -33,18 +34,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
 
         <MediaMetaBar item={item} showRewatch />
 
-        {item.genres.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {item.genres.map((g) => (
-              <span
-                key={g}
-                className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] sm:px-2.5 font-medium text-zinc-300"
-              >
-                {g}
-              </span>
-            ))}
-          </div>
-        )}
+        <GenreTags genres={item.genres} />
 
         {overview && (
           <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">{overview}</p>

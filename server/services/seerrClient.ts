@@ -49,29 +49,28 @@ interface TmdbGenreDef {
   tvId?: number;
   movieFilter?: boolean;
   tvFilter?: boolean;
-  animeFilter?: boolean;
 }
 
 const CANONICAL_GENRES: readonly TmdbGenreDef[] = [
-  { name: 'Action', movieId: 28, tvId: 10759, movieFilter: true, animeFilter: true },
+  { name: 'Action', movieId: 28, tvId: 10759, movieFilter: true },
   { name: 'Action & Adventure', tvId: 10759, tvFilter: true },
-  { name: 'Adventure', movieId: 12, tvId: 10759, movieFilter: true, animeFilter: true },
+  { name: 'Adventure', movieId: 12, tvId: 10759, movieFilter: true },
   { name: 'Animation', movieId: 16, tvId: 16, movieFilter: true, tvFilter: true },
-  { name: 'Comedy', movieId: 35, tvId: 35, movieFilter: true, tvFilter: true, animeFilter: true },
-  { name: 'Crime', movieId: 80, tvId: 80, movieFilter: true, tvFilter: true, animeFilter: true },
-  { name: 'Documentary', movieId: 99, tvId: 99, movieFilter: true, tvFilter: true, animeFilter: true },
-  { name: 'Drama', movieId: 18, tvId: 18, movieFilter: true, tvFilter: true, animeFilter: true },
-  { name: 'Family', movieId: 10751, tvId: 10751, movieFilter: true, tvFilter: true, animeFilter: true },
-  { name: 'Fantasy', movieId: 14, tvId: 10765, movieFilter: true, animeFilter: true },
+  { name: 'Comedy', movieId: 35, tvId: 35, movieFilter: true, tvFilter: true },
+  { name: 'Crime', movieId: 80, tvId: 80, movieFilter: true, tvFilter: true },
+  { name: 'Documentary', movieId: 99, tvId: 99, movieFilter: true, tvFilter: true },
+  { name: 'Drama', movieId: 18, tvId: 18, movieFilter: true, tvFilter: true },
+  { name: 'Family', movieId: 10751, tvId: 10751, movieFilter: true, tvFilter: true },
+  { name: 'Fantasy', movieId: 14, tvId: 10765, movieFilter: true },
   { name: 'History', movieId: 36, movieFilter: true },
   { name: 'Horror', movieId: 27, movieFilter: true },
   { name: 'Kids', tvId: 10762, tvFilter: true },
   { name: 'Music', movieId: 10402, movieFilter: true },
-  { name: 'Mystery', movieId: 9648, tvId: 9648, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Mystery', movieId: 9648, tvId: 9648, movieFilter: true, tvFilter: true },
   { name: 'News', tvId: 10763, tvFilter: true },
   { name: 'Reality', tvId: 10764, tvFilter: true },
   { name: 'Romance', movieId: 10749, movieFilter: true },
-  { name: 'Sci-Fi', movieId: 878, tvId: 10765, movieFilter: true, animeFilter: true },
+  { name: 'Sci-Fi', movieId: 878, tvId: 10765, movieFilter: true },
   { name: 'Sci-Fi & Fantasy', tvId: 10765, tvFilter: true },
   { name: 'Soap', tvId: 10766, tvFilter: true },
   { name: 'Talk', tvId: 10767, tvFilter: true },
@@ -79,12 +78,11 @@ const CANONICAL_GENRES: readonly TmdbGenreDef[] = [
   { name: 'TV Movie', movieId: 10770, movieFilter: true },
   { name: 'War', movieId: 10752, movieFilter: true },
   { name: 'War & Politics', tvId: 10768, tvFilter: true },
-  { name: 'Western', movieId: 37, tvId: 37, movieFilter: true, tvFilter: true, animeFilter: true },
+  { name: 'Western', movieId: 37, tvId: 37, movieFilter: true, tvFilter: true },
 ];
 
 const MOVIE_DISCOVER_GENRES: Record<string, number> = {};
 const TV_DISCOVER_GENRES: Record<string, number> = {};
-const ANIME_DISCOVER_GENRES: Record<string, { tv: number; movie: number }> = {};
 export const TMDB_GENRES: Record<number, string> = {};
 
 for (const def of CANONICAL_GENRES) {
@@ -96,15 +94,11 @@ for (const def of CANONICAL_GENRES) {
     TV_DISCOVER_GENRES[def.name] = def.tvId;
     TMDB_GENRES[def.tvId] = def.name;
   }
-  if (def.animeFilter && def.movieId !== undefined && def.tvId !== undefined) {
-    ANIME_DISCOVER_GENRES[def.name] = { tv: def.tvId, movie: def.movieId };
-  }
 }
 
-export function getDiscoverGenres(tab: DiscoverTab): string[] {
+function getDiscoverGenres(tab: DiscoverTab): string[] {
   if (tab === 'movies') return Object.keys(MOVIE_DISCOVER_GENRES);
   if (tab === 'tv') return Object.keys(TV_DISCOVER_GENRES);
-  if (tab === 'anime') return Object.keys(ANIME_DISCOVER_GENRES);
   return [];
 }
 
@@ -265,6 +259,7 @@ export interface TmdbDetailDto {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
   title: string;
+  originalTitle?: string;
   category: CategoryTab;
   format: 'anime-series' | 'anime-movie' | 'movie' | 'tv';
   year: string;
@@ -549,10 +544,6 @@ export class SeerrClient {
 
   private async fetchAnimeUpstreamPage(
     upstreamPage: number,
-    tvGenres: number[],
-    movieGenres: number[],
-    wantTv: boolean,
-    wantMovie: boolean,
     sort: DiscoverSortMode,
     dir: SortDirection,
     status: DiscoverStatusFilter,
@@ -560,19 +551,17 @@ export class SeerrClient {
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const tvHint = status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
     const movieHint = status === 'finished' ? 'Released' : undefined;
-    const includeMovies = wantMovie && status !== 'releasing';
+    const includeMovies = status !== 'releasing';
     const [tvSettled, movieSettled] = await Promise.allSettled([
-      wantTv
-        ? this.fetchPage(
-            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, dir, status, season, 'ja'),
-            'tv',
-            upstreamPage,
-            tvHint
-          )
-        : Promise.resolve(null),
+      this.fetchPage(
+        buildDiscoverEndpoint('tv', upstreamPage, [16], sort, dir, status, season, 'ja'),
+        'tv',
+        upstreamPage,
+        tvHint
+      ),
       includeMovies
         ? this.fetchPage(
-            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, dir, status, season, 'ja'),
+            buildDiscoverEndpoint('movie', upstreamPage, [16], sort, dir, status, season, 'ja'),
             'movie',
             upstreamPage,
             movieHint
@@ -580,7 +569,7 @@ export class SeerrClient {
         : Promise.resolve(null),
     ]);
 
-    const tvFailed = wantTv && tvSettled.status === 'rejected';
+    const tvFailed = tvSettled.status === 'rejected';
     const movieFailed = includeMovies && movieSettled.status === 'rejected';
     const tvOk = tvSettled.status === 'fulfilled' ? tvSettled.value : null;
     const movieOk = movieSettled.status === 'fulfilled' ? movieSettled.value : null;
@@ -668,22 +657,12 @@ export class SeerrClient {
     }
 
     if (tab === 'anime') {
-      const mapping = genreName ? ANIME_DISCOVER_GENRES[genreName] : undefined;
-      const wantTv = true;
-      const wantMovie = true;
-      const tvGenres = mapping ? [16, mapping.tv] : [16];
-      const movieGenres = mapping ? [16, mapping.movie] : [16];
-
       const packed = await this.paginator.getPage(
-        `anime:${genreName}:${sort}:${dir}:${status}:${season}`,
+        `anime:${sort}:${dir}:${status}:${season}`,
         safePage,
         (u) =>
           this.fetchAnimeUpstreamPage(
             u,
-            tvGenres,
-            movieGenres,
-            wantTv,
-            wantMovie,
             sort,
             dir,
             status,
@@ -744,6 +723,8 @@ export class SeerrClient {
       name?: string;
       originalLanguage?: string;
       originCountry?: string[];
+      originalTitle?: string;
+      originalName?: string;
       status?: string;
       firstAirDate?: string;
       releaseDate?: string;
@@ -883,6 +864,7 @@ export class SeerrClient {
       tmdbId,
       mediaType,
       title: raw.title || raw.name || 'Untitled',
+      originalTitle: raw.originalTitle || raw.originalName,
       category,
       format,
       year: releaseDate.slice(0, 4),
@@ -891,7 +873,7 @@ export class SeerrClient {
       overview: raw.overview ?? '',
       poster: normalizeTmdbImage(raw.posterPath, 'w500'),
       backdrop: normalizeTmdbImage(raw.backdropPath, 'w1280'),
-      genres: (raw.genres ?? []).map((g) => g.name),
+      genres: [...new Set((raw.genres ?? []).map((g) => TMDB_GENRES[g.id ?? 0] ?? g.name))],
       language: raw.originalLanguage,
       releaseStatus: resolveReleaseStatus(raw.status, releaseDate, mediaType),
       studio,

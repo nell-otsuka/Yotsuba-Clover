@@ -1,10 +1,11 @@
-const MAX_TITLES = 200;
-
 /** Remembers slow answers about titles for a while, and asks only once at the same time. */
 export class TitleAnswers<T> {
   private readonly known = new Map<string, { at: number; answer: Promise<T> }>();
 
-  constructor(private readonly ttlMs: number) {}
+  constructor(
+    private readonly ttlMs: number,
+    private readonly maxTitles = 200
+  ) {}
 
   /** `forget` is for answers that miss something, so the next visit asks again. */
   get(id: string, find: (forget: () => void) => Promise<T>): Promise<T> {
@@ -15,7 +16,7 @@ export class TitleAnswers<T> {
     const answer = find(forget);
     this.known.set(id, { at: Date.now(), answer });
     answer.catch(forget);
-    if (this.known.size > MAX_TITLES) this.known.delete(this.known.keys().next().value as string);
+    if (this.known.size > this.maxTitles) this.known.delete(this.known.keys().next().value as string);
     return answer;
   }
 }

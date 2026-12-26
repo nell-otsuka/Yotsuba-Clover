@@ -316,6 +316,12 @@ describe('media filtering utilities', () => {
     expect(extractTopGenres(all)).toEqual(['All', 'Drama', 'Fantasy']);
   });
 
+  it('leaves out tags of a single title when there are many', () => {
+    const tags = Array.from({ length: 40 }, (_, i) => `Tag ${i}`);
+    const tagged = createItem({ tmdbId: 6, genres: [...tags, 'Drama'] });
+    expect(extractTopGenres([...all, tagged])).toEqual(['All', 'Drama', 'Fantasy']);
+  });
+
   it('leaves titles without a picture out of the banner', () => {
     expect(getHeroSlides([installed, createItem({ tmdbId: 5, backdrop: '' })], [])).toEqual([installed]);
   });

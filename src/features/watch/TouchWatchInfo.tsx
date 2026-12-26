@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
+import { GenreTags } from '../../components/media/GenreTags';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { EpisodeItem, MediaItem } from '../../types';
 import { formatDurationMinutes, formatReleaseDate } from '../../utils/format';
@@ -58,18 +59,7 @@ export function TouchWatchInfo({
                 <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500" />
               </span>
               <MediaMetaBar item={item} showRewatch className="mt-1.5" />
-              {item.genres.length > 0 && (
-                <span className="mt-2.5 flex flex-wrap gap-1.5">
-                  {item.genres.map((g) => (
-                    <span
-                      key={g}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-300"
-                    >
-                      {g}
-                    </span>
-                  ))}
-                </span>
-              )}
+              <GenreTags genres={item.genres} className="mt-2.5" />
             </span>
           </button>
           {menu}

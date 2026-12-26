@@ -43,6 +43,10 @@ const G = {
   movies: ['Thriller', 'Drama', 'Sci-Fi', 'Crime'],
   tv: ['Crime', 'Drama', 'Mystery'],
 };
+const TAGS = [
+  ['Adventure', 'Drama', 'Fantasy', 'Travel', 'Magic', 'Philosophy', 'Medieval', 'Found Family'],
+  ['Comedy', 'Slice of Life', 'Outdoor Activities', 'Camping', 'Iyashikei'],
+];
 const eps = (i) =>
   [1, 2].flatMap((s) =>
     Array.from({ length: 12 }, (_, k) => ({
@@ -123,6 +127,7 @@ const items = T.map(([title, category, format], i) => {
     overview:
       'When the lamps along the breakwater begin lighting themselves, a retired mapmaker and her reluctant apprentice follow them out past the last buoy, toward an island nobody has charted and everybody seems to remember.',
     genres: G[category].slice(i % 2, (i % 2) + 3),
+    ...(category === 'anime' ? { genres: TAGS[i % 2], tmdbGenres: ['Drama', 'Mystery'] } : {}),
     runtimeMin: movie ? 118 : 24,
     episodesCount: movie ? undefined : 24,
     seasonsCount: movie ? undefined : 2,

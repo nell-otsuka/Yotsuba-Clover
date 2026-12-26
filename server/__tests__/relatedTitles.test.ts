@@ -191,10 +191,9 @@ describe('related titles', () => {
       'fetch',
       vi.fn(async (url: string, init?: { body: string }) => {
         if (!url.includes('anilist')) return Response.json(SOURCE);
-        const { variables } = JSON.parse(init!.body) as { variables: { search?: string } };
-        const other = { ...movie(97), startDate: { year: 1999, month: 1, day: 1 } };
-        const found = variables.search === 'T50' ? [other, movie(98)] : [];
-        const media = variables.search ? found : [entry([], [[5, 20]])];
+        const { variables } = JSON.parse(init!.body) as { variables: { after?: number } };
+        const named = { ...movie(98), title: { romaji: 'x', english: 'T50 Movie', native: null } };
+        const media = variables.after ? [movie(97), named] : [entry([], [[5, 20]])];
         return Response.json({ data: { Page: { media } } });
       })
     );
@@ -203,7 +202,6 @@ describe('related titles', () => {
       getTitle: async (_type: string, id: number) =>
         ({
           ...(title(id, 'anime-movie', '2013-10-26') as object),
-          originalTitle: 'Another Name',
           category: 'anime',
         }) as never,
       getRecommended: async () => [],

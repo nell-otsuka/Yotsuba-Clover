@@ -15,6 +15,8 @@ export interface UpstreamPage<T extends { id: string }> {
   rawCount?: number;
   /** True when one of multiple upstream streams failed; prevents shrinking totalPages or marking exhausted. */
   partial?: boolean;
+  /** True when only the next page is known, not how many there are. */
+  isOpenEnded?: boolean;
 }
 
 export interface PackedPage<T> {
@@ -31,6 +33,7 @@ interface StreamBuffer<T extends { id: string }> {
   fetchedPages: number;
   upstreamTotalPages: number | null;
   exhausted: boolean;
+  isOpenEnded: boolean;
 }
 
 /**
@@ -41,12 +44,15 @@ export class DiscoverPaginator<T extends { id: string }> {
   private readonly buffers = new Map<string, StreamBuffer<T>>();
   private readonly queue = new KeyedQueue();
 
-  constructor(private readonly pageSize = DISCOVER_PAGE_SIZE) {}
+  constructor(
+    private readonly pageSize = DISCOVER_PAGE_SIZE,
+    private readonly ttlMs = BUFFER_TTL_MS
+  ) {}
 
   private getBuffer(key: string): StreamBuffer<T> {
     const now = Date.now();
     const existing = this.buffers.get(key);
-    if (existing && now - existing.createdAt < BUFFER_TTL_MS) {
+    if (existing && now - existing.createdAt < this.ttlMs) {
       // Refresh LRU position
       this.buffers.delete(key);
       this.buffers.set(key, existing);
@@ -66,6 +72,7 @@ export class DiscoverPaginator<T extends { id: string }> {
       fetchedPages: 0,
       upstreamTotalPages: null,
       exhausted: false,
+      isOpenEnded: false,
     };
     this.buffers.set(key, fresh);
     return fresh;
@@ -73,7 +80,10 @@ export class DiscoverPaginator<T extends { id: string }> {
 
   private appendPage(buffer: StreamBuffer<T>, res: UpstreamPage<T>): boolean {
     const clampedTotal = Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1));
-    if (!res.partial) {
+    buffer.isOpenEnded = Boolean(res.isOpenEnded);
+    if (res.isOpenEnded) {
+      buffer.upstreamTotalPages = clampedTotal;
+    } else if (!res.partial) {
       buffer.upstreamTotalPages =
         buffer.upstreamTotalPages === null
           ? clampedTotal
@@ -136,6 +146,7 @@ export class DiscoverPaginator<T extends { id: string }> {
     // Distant page jump (e.g. jumping straight from page 1 to page 40): fetch a direct window
     if (
       !buffer.exhausted &&
+      !buffer.isOpenEnded &&
       buffer.upstreamTotalPages !== null &&
       needed - visible.length > maxSequentialItems
     ) {
@@ -184,7 +195,12 @@ export class DiscoverPaginator<T extends { id: string }> {
     }
 
     const totalPages = this.estimateTotalPages(buffer, visible.length, safePage);
-    const resolvedPage = buffer.exhausted ? Math.min(safePage, totalPages) : safePage;
+    const loadedPages = Math.max(1, Math.ceil(visible.length / this.pageSize));
+    const resolvedPage = buffer.exhausted
+      ? Math.min(safePage, totalPages)
+      : buffer.isOpenEnded
+        ? Math.min(safePage, loadedPages)
+        : safePage;
     const sliceStart = (resolvedPage - 1) * this.pageSize;
 
     return {
@@ -261,6 +277,7 @@ export class DiscoverPaginator<T extends { id: string }> {
     if (buffer.exhausted) {
       return Math.max(1, Math.ceil(visibleCount / this.pageSize));
     }
+    if (buffer.isOpenEnded) return Math.max(1, Math.ceil((visibleCount + 1) / this.pageSize));
     const upstreamTotal = buffer.upstreamTotalPages ?? 1;
     const yieldPerUpstream = buffer.fetchedPages > 0 ? visibleCount / buffer.fetchedPages : 0;
     const hasMore = visibleCount > requestedPage * this.pageSize;

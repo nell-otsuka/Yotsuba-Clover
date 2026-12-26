@@ -56,6 +56,15 @@ describe('collections', () => {
     expect(isInCollection(show, collect({}))).toBe(false);
   });
 
+  it('can go by the genres of AniList or of TMDB', () => {
+    const anime = { ...show, genres: ['Mecha'], tmdbGenres: ['Drama'] };
+    const mecha = collect({ genres: ['Mecha'] });
+    expect(isInCollection(anime, mecha)).toBe(true);
+    expect(isInCollection(anime, { ...mecha, genreSource: 'tmdb' })).toBe(false);
+    expect(isInCollection(anime, collect({ genres: ['Drama'], genreSource: 'tmdb' }))).toBe(true);
+    expect(isInCollection(show, collect({ genres: ['Drama'], genreSource: 'tmdb' }))).toBe(true);
+  });
+
   it('let a title be put in and taken out by hand', () => {
     const drama = collect({ genres: ['Drama'] });
     const without = setInCollection(show, drama, false);

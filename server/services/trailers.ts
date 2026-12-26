@@ -1,3 +1,4 @@
+import { askAniList, DatedEntry, startOf } from './anilistPublic.js';
 import { normalizeTitle } from './anilistMatcher.js';
 import { startedTogether } from './downloads/titleNames.js';
 import type { SeerrClient } from './seerrClient.js';
@@ -26,16 +27,10 @@ export interface SeasonDays {
 }
 
 /** One anime on AniList, where every season is its own. */
-export interface AnimeEntry {
+export interface AnimeEntry extends DatedEntry {
   idMal: number | null;
-  format: string | null;
-  title: { romaji: string | null; english: string | null; native: string | null };
-  startDate: { year: number | null; month: number | null; day: number | null };
   trailer: { id: string | null; site: string | null } | null;
 }
-
-/** What tells an entry apart from others. */
-export type DatedEntry = Pick<AnimeEntry, 'format' | 'title' | 'startDate'>;
 
 /** What is needed to tell which entries belong to a title. */
 export interface TrailerTitle {
@@ -74,11 +69,6 @@ export function sortVideos(videos: RelatedVideo[]): RelatedVideo[] {
   return videos
     .filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'))
     .sort((a, b) => rank(a) - rank(b));
-}
-
-export function startOf({ startDate: { year, month, day } }: DatedEntry): string {
-  if (!year || !month || !day) return '';
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function namesOf({ title }: AnimeEntry): string[] {
@@ -122,17 +112,10 @@ async function findEntries(search: string): Promise<AnimeEntry[]> {
   type Media = AnimeEntry & {
     relations: { edges: { relationType: string; node: AnimeEntry & { type: string } }[] };
   };
-  const res = await fetch('https://graphql.anilist.co', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query: ANILIST_QUERY, variables: { search } }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`AniList error (${res.status})`);
-  const json = (await res.json()) as { data?: { Page?: { media?: Media[] } } };
+  const { media } = await askAniList<Media>(ANILIST_QUERY, { search });
   // The same anime can be found more than once
   const found = new Map<string, AnimeEntry>();
-  for (const { relations, ...entry } of json.data?.Page?.media ?? []) {
+  for (const { relations, ...entry } of media) {
     const near = relations.edges
       .filter((e) => e.node.type === 'ANIME' && /^(?:PRE|SE)QUEL$/.test(e.relationType))
       .map((e) => e.node);

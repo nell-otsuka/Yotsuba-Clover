@@ -37,6 +37,7 @@ export interface TmdbDetailResponse {
   poster: string;
   backdrop: string;
   genres: string[];
+  tmdbGenres?: string[];
   releaseStatus: string;
   studio?: string;
   studios?: string[];
@@ -139,7 +140,7 @@ export const libraryApi = {
   addToCatalog: (item: MediaItem) =>
     apiFetch<{ item: MediaItem }>('/api/library/catalog', {
       method: 'POST',
-      body: JSON.stringify(item),
+      body: JSON.stringify({ ...item, genres: item.tmdbGenres ?? item.genres }),
     }),
 
   removeFromCatalog: (id: string) =>

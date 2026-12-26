@@ -21,6 +21,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
+import { AnimeDiscover } from './services/animeDiscover.js';
 import { AnimeIds } from './services/animeIds.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
@@ -53,6 +54,7 @@ import { VpnService } from './services/vpnService.js';
 import { AddedDateStore } from './store/addedDateStore.js';
 import { RewatchStore } from './store/rewatchStore.js';
 import { AniListHistoryStore } from './store/anilistHistoryStore.js';
+import { AnimeGenreStore } from './store/animeGenreStore.js';
 import { ArtworkStore } from './store/artworkStore.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
@@ -204,6 +206,7 @@ export function createApp(config: ServerConfig) {
     history: anilistHistory,
     store: rewatchStore,
   });
+  const animeIds = new AnimeIds(config.dataDir);
   const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
@@ -247,7 +250,8 @@ export function createApp(config: ServerConfig) {
       missing,
       sessions,
       seerr,
-      animeIds: new AnimeIds(config.dataDir),
+      animeIds,
+      genres: new AnimeGenreStore(config.dataDir, animeIds),
       canDiscover: ({ userId, isAdmin }) => profiles.getRole(userId, isAdmin) !== 'member',
       keyLoader,
       getLibraryUses,
@@ -284,7 +288,14 @@ export function createApp(config: ServerConfig) {
   );
   app.use(
     '/api/discover',
-    createDiscoverRoutes({ seerr, jellyfin, catalog, getLibraryUses, requireAdminOrMod })
+    createDiscoverRoutes({
+      seerr,
+      anime: new AnimeDiscover(seerr, animeIds),
+      jellyfin,
+      catalog,
+      getLibraryUses,
+      requireAdminOrMod,
+    })
   );
   app.use(
     '/api/downloads',

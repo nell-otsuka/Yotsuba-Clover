@@ -412,7 +412,9 @@ export function useLibrary({
           overview: item.overview || tmdbDetail?.overview || '',
           poster: item.poster || tmdbDetail?.poster || '',
           backdrop: item.backdrop || tmdbDetail?.backdrop || '',
-          genres: item.genres.length > 0 ? item.genres : tmdbDetail?.genres || [],
+          ...(tmdbDetail?.genres.length
+            ? { genres: tmdbDetail.genres, tmdbGenres: tmdbDetail.tmdbGenres }
+            : {}),
         };
 
         patchItem(item, patch);

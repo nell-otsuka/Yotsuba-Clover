@@ -80,6 +80,7 @@ describe('facts of a whole title', () => {
       startDates: [],
       episodes: {},
       language: 'ja',
+      genres: ['Drama'],
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);
@@ -109,6 +110,7 @@ describe('TitleFactsStore', () => {
       episodesCount: 72,
       runtimeMin: 24,
       releaseDate: '2023-10-22',
+      genres: ['Drama'],
       episodes: [],
       ...patch,
     }) as TmdbDetailDto;
