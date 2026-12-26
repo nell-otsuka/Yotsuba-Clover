@@ -138,9 +138,9 @@ describe('TitleFactsStore', () => {
     );
     const store = new TitleFactsStore(dir, { getMediaDetail });
     await store.refresh([title], 1000);
-    expect(findUpcoming(store.get(title))).toEqual([{ label: 'S3·E2', airDate: '2999-04-02' }]);
+    expect(findUpcoming(store.get(title))).toEqual([{ label: 'S3 E2', airDate: '2999-04-02' }]);
     expect(findUpcoming(store.get(title), Date.parse('2999-04-03'))).toEqual([
-      { label: 'S3·E3 - The Bell', airDate: '2999-04-09' },
+      { label: 'S3 E3 The Bell', airDate: '2999-04-09' },
     ]);
     expect(findUpcoming(store.get(title), Date.parse('2999-05-01'))).toBeUndefined();
   });

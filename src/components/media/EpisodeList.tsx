@@ -113,6 +113,7 @@ export function EpisodeList({
             ariaLabel="Season"
             align="left"
             value={String(group.seasonNum)}
+            valueLabel={isCards ? undefined : formatSeason(group.seasonNum)}
             options={seasonGroups.map((g) => ({
               value: String(g.seasonNum),
               label: `${formatSeason(g.seasonNum)}${describeInstalled(g)}`,
@@ -155,7 +156,7 @@ export function EpisodeList({
         download.episodes.length > 0 &&
         `${formatEpisodes(download.episodes.map((e) => e.number))}: `}
       {describeStep(download, language)}
-      {getProgress(download) !== undefined && ` · ${getProgress(download)}%`}
+      {getProgress(download) !== undefined && ` ${getProgress(download)}%`}
     </p>
   ));
 
@@ -231,7 +232,7 @@ export function EpisodeList({
           <span className="absolute inset-0 bg-black/50 transition-opacity duration-300 group-hover:opacity-0" />
         )}
         <span
-          className={`absolute flex items-center gap-1 rounded-md bg-black/80 font-mono font-bold text-white ${
+          className={`absolute flex items-center gap-1 rounded-md bg-black/80 [word-spacing:-0.3em] font-mono font-bold text-white ${
             isCards
               ? 'left-2 top-2 px-1.5 py-0.5 text-[10px]'
               : 'left-1 top-1 px-1 py-0.5 text-[9px]'
@@ -311,7 +312,7 @@ export function EpisodeList({
           Episodes
           {!isMultiSeason && (
             <span className="ml-2 font-sans text-xs font-medium tracking-normal tabular-nums text-zinc-500">
-              {group.downloadedCount}/{group.total}
+              {group.downloadedCount} / {group.total}
             </span>
           )}
         </h2>

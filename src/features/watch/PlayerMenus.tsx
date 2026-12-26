@@ -262,8 +262,7 @@ export function PlayerMenus({
           <ToggleRow label="Auto Next Episode" checked={autoNext} onChange={onToggleAutoNext} />
           {!hideTrackMenus && qualities.length > 1 && (
             <>
-              <div className="my-1.5 h-px bg-white/[0.08]" />
-              <div className="px-2.5 pb-1 text-xs text-zinc-400 pointer-coarse:px-3">Quality</div>
+              <div className="mt-3 px-2.5 pb-1 text-xs text-zinc-400 pointer-coarse:px-3">Quality</div>
               {qualities.map((q) => (
                 <button
                   key={q.id}
@@ -282,8 +281,7 @@ export function PlayerMenus({
           )}
           {!speedLocked && (
             <>
-              <div className="my-1.5 h-px bg-white/[0.08]" />
-              <div className="flex items-center justify-between px-2.5 py-1 pointer-coarse:px-3">
+              <div className="mt-2 flex items-center justify-between px-2.5 py-1 pointer-coarse:px-3">
                 <span className="text-xs text-zinc-400">Speed</span>
                 <div className="flex items-center gap-1">
                   {PLAYBACK_SPEEDS.map((s, idx) => (

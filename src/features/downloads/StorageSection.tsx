@@ -44,13 +44,10 @@ function formatPct(value: number, hasBytes: boolean): string {
   return value < 1 ? '<1%' : `${value}%`;
 }
 
-function formatInstalledMeta(item: MediaItem): string {
-  const base = formatReadableType(item.format);
-  if (isMovieFormat(item.format)) return base;
-
+function formatInstalledCount(item: MediaItem): string {
   const count = item.installedEpisodes ?? 0;
-  if (count <= 0) return base;
-  return `${base} · ${count} ${count === 1 ? 'Episode' : 'Episodes'}`;
+  if (isMovieFormat(item.format) || count <= 0) return '';
+  return `${count} ${count === 1 ? 'Episode' : 'Episodes'}`;
 }
 
 interface StorageSectionProps {
@@ -136,7 +133,7 @@ export function StorageSection({
           </span>
           {hasDiskMetrics && (
             <span className={storageStyles.readout}>
-              {`${freeSpaceGB.toFixed(1)} GB free / ${totalSpaceGB} GB`}
+              {`${freeSpaceGB.toFixed(1)} GB free of ${totalSpaceGB} GB`}
             </span>
           )}
         </div>
@@ -287,6 +284,7 @@ export function StorageSection({
                 const bytes = totalItemBytes(item);
                 const catMeta = CATEGORY_META[item.category] ?? CATEGORY_META.tv;
                 const lastWatched = formatLastWatched(item.lastPlayedAt);
+                const installedCount = formatInstalledCount(item);
                 return (
                   <div
                     key={item.id}
@@ -310,18 +308,18 @@ export function StorageSection({
                         >
                           {item.title}
                         </button>
-                        <div className="mt-0.5 flex items-center gap-x-1 overflow-hidden whitespace-nowrap text-[11px] sm:gap-x-1.5 text-zinc-400">
-                          <span
-                            className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${catMeta.dot}`}
-                          />
-                          <span className="truncate">{formatInstalledMeta(item)}</span>
-                          <span className="text-zinc-600">·</span>
-                          <span className="text-zinc-500">{lastWatched}</span>
+                        <div className="mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-[11px] text-zinc-400">
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className={`h-1.5 w-1.5 rounded-full ${catMeta.dot}`} />
+                            {formatReadableType(item.format)}
+                          </span>
+                          {installedCount && <span className="shrink-0">{installedCount}</span>}
+                          <span className="truncate text-zinc-500">{lastWatched}</span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex w-full items-center justify-between gap-2 border-t border-white/[0.06] pt-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5 sm:border-t-0 sm:pt-0">
+                    <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5">
                       <span className="font-mono text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
                         {bytes > 0 ? formatStorageBytes(bytes) : 'Unknown'}
                       </span>

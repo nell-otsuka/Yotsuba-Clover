@@ -130,7 +130,7 @@ export function getInstalledSizeGB(item: MediaItem, season: SeasonChoice): numbe
 }
 
 export function formatInstalledBadge(installedGB: number | null | undefined): string {
-  return installedGB && installedGB > 0 ? `Installed · ${formatGB(installedGB)}` : 'Installed';
+  return installedGB && installedGB > 0 ? `${formatGB(installedGB)} installed` : 'Installed';
 }
 
 export function getReleaseActionLabel(isDownloading: boolean, isReplacing: boolean): string {

@@ -169,7 +169,7 @@ export function Sidebar({
               })}
             </div>
 
-            {visibleUtilityTabs.length > 0 && <div className="my-2 h-px bg-white/[0.07]" />}
+            {visibleUtilityTabs.length > 0 && <div className="h-4" />}
 
             <div className="flex flex-col gap-1">
               {visibleUtilityTabs.map((t) => {
@@ -206,7 +206,7 @@ export function Sidebar({
             </div>
           </div>
 
-          <div className="border-t border-white/[0.07] p-2.5">
+          <div className="p-2.5">
             <button
               type="button"
               onClick={() => onSelect('settings')}
@@ -298,7 +298,7 @@ export function Sidebar({
                   );
                 })}
 
-                {visibleUtilityTabs.length > 0 && <div className="my-2 h-px bg-white/[0.07]" />}
+                {visibleUtilityTabs.length > 0 && <div className="h-4" />}
 
                 {visibleUtilityTabs.map((t) => {
                   const Icon = t.icon;
@@ -328,7 +328,7 @@ export function Sidebar({
                 })}
               </div>
 
-              <div className="mt-3 border-t border-white/[0.07] pt-3">
+              <div className="pt-3">
                 <button
                   type="button"
                   onClick={() => handleSelect('settings')}

@@ -306,10 +306,10 @@ export function formatLastWatched(lastPlayedAt?: string, nowMs = Date.now()): st
   const diffMs = Math.max(0, nowMs - ts);
   const days = Math.floor(diffMs / 86_400_000);
   if (days < 1) return 'Watched today';
-  if (days === 1) return 'Yesterday';
-  if (days < 30) return `${days} days ago`;
+  if (days === 1) return 'Watched yesterday';
+  if (days < 30) return `Watched ${days} days ago`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `${months} mo ago`;
+  if (months < 12) return `Watched ${months} mo ago`;
   const years = Math.floor(days / 365);
-  return `${years} yr ago`;
+  return `Watched ${years} yr ago`;
 }

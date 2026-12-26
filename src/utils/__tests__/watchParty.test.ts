@@ -22,8 +22,8 @@ describe('watch party helpers', () => {
   });
 
   it('says how many watch and where the room is', () => {
-    expect(partyStatus(party)).toBe('2 watching · 12:30');
-    expect(partyStatus({ ...party, paused: true })).toBe('2 watching · Paused at 12:30');
+    expect(partyStatus(party)).toEqual(['2 watching', '12:30']);
+    expect(partyStatus({ ...party, paused: true })).toEqual(['2 watching', 'Paused at 12:30']);
   });
 
   it('shows what others play only when it says something', () => {

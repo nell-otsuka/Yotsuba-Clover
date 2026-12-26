@@ -166,7 +166,7 @@ describe('EpisodeList rendering', () => {
     expect(html).not.toContain('role="button"');
     expect(html).toContain('<button type="button"');
     expect(html).toContain('Episodes');
-    expect(html).toContain('4/5');
+    expect(html).toContain('4 / 5');
     expect(html).toContain('Pilot');
     expect(html.match(/aria-label="Watched"/g)).toHaveLength(2);
     expect(html).toContain('Seen Ep');
@@ -230,7 +230,7 @@ describe('EpisodeList rendering', () => {
     );
 
     expect(detailHtml).toContain('Specials');
-    expect(detailHtml).toContain('S0·E1');
+    expect(detailHtml).toContain('S0 E1');
     expect(detailHtml).toContain('OVA Special');
 
     const watchHtml = renderToStaticMarkup(
@@ -247,7 +247,7 @@ describe('EpisodeList rendering', () => {
     );
 
     expect(watchHtml).toContain('Specials');
-    expect(watchHtml).toContain('S0·E1');
+    expect(watchHtml).toContain('S0 E1');
     expect(watchHtml).toContain('aria-current="true"');
     expect(watchHtml).toContain('Playing');
   });

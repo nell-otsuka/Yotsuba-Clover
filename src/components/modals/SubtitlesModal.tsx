@@ -664,7 +664,7 @@ function SubtitlesManager({
       </header>
 
       {scope === 'episode' && subtitleSearch && (
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
             {providers.length > 0 ? (
               providers.map((p) =>
@@ -866,7 +866,7 @@ function SubtitlesManager({
                               title={cand.releaseInfo}
                               className="mt-1 truncate font-mono text-[11px] text-zinc-400"
                             >
-                              {cand.releaseInfo}
+                              {cand.releaseInfo?.replaceAll(' · ', ', ')}
                             </p>
                           </div>
 

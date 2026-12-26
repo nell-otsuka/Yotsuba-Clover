@@ -119,7 +119,7 @@ function probeFooter(
 
 function formatIndexerNames(names: string[]): string {
   if (names.length <= 3) return names.join(', ');
-  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
+  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
 
 const VPN_METRICS = {
@@ -319,7 +319,7 @@ export class SystemService {
       role: 'Media Engine',
       status: ok ? 'healthy' : 'warning',
       detail: ok
-        ? `${hostOf(url)} · Direct Play + HLS (${latencyMs}ms)`
+        ? `${hostOf(url)} (${latencyMs}ms)`
         : `Unreachable on ${hostOf(url)}`,
       ...(ok
         ? metric || { metricLabel: 'Response', metric: `${latencyMs}ms` }
@@ -342,7 +342,7 @@ export class SystemService {
       name: 'qBittorrent',
       role: 'Torrent Client',
       status: ping.ok ? 'healthy' : 'warning',
-      detail: ping.ok ? details.join(' · ') : ping.error || `Unreachable on ${hostOf(url)}`,
+      detail: ping.ok ? details.join(', ') : ping.error || `Unreachable on ${hostOf(url)}`,
       metricLabel: ping.ok ? 'Transfer' : 'Status',
       metric: ping.ok ? formatBytesPerSec(transfer?.dl_info_speed ?? 0) : 'Offline',
       url,
@@ -484,7 +484,7 @@ export class SystemService {
         name: 'Seerr',
         role: 'Discover & Requests',
         status: probe.ok ? 'healthy' : 'warning',
-        detail: probeDetail(url, probe, `v${ping.version || 'latest'} · Live TMDB metadata`),
+        detail: probeDetail(url, probe, `v${ping.version || 'latest'} with live TMDB metadata`),
         ...probeFooter(probe, 'Response', `${latencyMs}ms`),
         url,
       },

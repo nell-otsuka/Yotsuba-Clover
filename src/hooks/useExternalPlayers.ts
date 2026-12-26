@@ -63,7 +63,7 @@ export function useExternalPlayers(
 
     const season = seasonNumber ?? 1;
     const episodeTag = epNumber
-      ? ` · ${formatEpisodeCode(item, epNumber, season)}`
+      ? ` ${formatEpisodeCode(item, epNumber, season)}`
       : '';
     const title = `${item.title}${episodeTag}`;
     const isResumePoint =

@@ -218,7 +218,7 @@ describe('what is installed of a series', () => {
   );
 
   it('says Installed only when no aired episode is missing', () => {
-    expect(groups.map(describeInstalled)).toEqual([' · Installed', ' · 1/2', ' · Installed', '']);
+    expect(groups.map(describeInstalled)).toEqual([', Installed', ', 1 / 2', ', Installed', '']);
   });
 
   it('leaves out specials and announced seasons', () => {

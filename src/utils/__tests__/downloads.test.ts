@@ -47,9 +47,10 @@ describe('replace release status', () => {
     expect(describeStep(createDownload({ step: 'failed', replacing: true }), 'English')).toBe(
       'Replacement failed'
     );
-    expect(
-      summarizeDownloads([createDownload({ step: 'importing', replacing: true })])
-    ).toEqual({ label: 'Replacing', needsAttention: false });
+    expect(summarizeDownloads([createDownload({ step: 'importing', replacing: true })])).toEqual({
+      label: 'Replacing',
+      needsAttention: false,
+    });
   });
 
   it('detects when a release pick replaces an installed movie or season', () => {
@@ -162,11 +163,15 @@ describe('summarizeDownloads', () => {
   it('shows problems only when nothing is running', () => {
     const problem = createDownload({ step: 'failed' });
     expect(summarizeDownloads([problem])).toEqual({ label: 'Failed', needsAttention: true });
-    expect(summarizeDownloads([problem, createDownload({ season: 2 })])?.needsAttention).toBe(false);
+    expect(summarizeDownloads([problem, createDownload({ season: 2 })])?.needsAttention).toBe(
+      false
+    );
   });
 
   it('says nothing about finished downloads', () => {
-    expect(summarizeDownloads([createDownload({ step: 'ready', subtitles: 'missing' })])).toBeNull();
+    expect(
+      summarizeDownloads([createDownload({ step: 'ready', subtitles: 'missing' })])
+    ).toBeNull();
     expect(summarizeDownloads(undefined)).toBeNull();
   });
 });
@@ -188,27 +193,35 @@ describe('status of one download', () => {
   });
 
   it('uses the detail only while the torrent is active', () => {
-    expect(describeStep(createDownload({ step: 'waiting', detail: 'Finding seeders' }), 'English')).toBe(
-      'Finding seeders'
-    );
-    expect(describeStep(createDownload({ step: 'importing', detail: 'Finding seeders' }), 'English')).toBe(
-      'Adding to the library'
-    );
+    expect(
+      describeStep(createDownload({ step: 'waiting', detail: 'Finding seeders' }), 'English')
+    ).toBe('Finding seeders');
+    expect(
+      describeStep(createDownload({ step: 'importing', detail: 'Finding seeders' }), 'English')
+    ).toBe('Adding to the library');
   });
 
   it('leaves out numbers that nobody knows', () => {
-    expect(describeNumbers(createDownload())).toBe('');
-    expect(describeNumbers(createDownload({ step: 'searching', elapsedSeconds: 75 }))).toBe('1 min 15 s');
+    expect(describeNumbers(createDownload())).toEqual([]);
+    expect(describeNumbers(createDownload({ step: 'searching', elapsedSeconds: 75 }))).toEqual([
+      '1 min 15 s',
+    ]);
     expect(
       describeNumbers(
         createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
       )
-    ).toBe('5.0 GB of 20.0 GB · 4.0 MB/s · 2m left · 1 seeder');
+    ).toEqual(['5.0 GB of 20.0 GB', '4.0 MB/s', '2m left', '1 seeder']);
     expect(
       describeNumbers(
-        createDownload({ sizeGB: 5.7, progressPct: 2, speedMBs: 0.0303, etaSeconds: 3600, seeders: 43 })
+        createDownload({
+          sizeGB: 5.7,
+          progressPct: 2,
+          speedMBs: 0.0303,
+          etaSeconds: 3600,
+          seeders: 43,
+        })
       )
-    ).toBe('0.1 GB of 5.7 GB · 31 KB/s · 1h left · 43 seeders');
+    ).toEqual(['0.1 GB of 5.7 GB', '31 KB/s', '1h left', '43 seeders']);
   });
 
   it('formats speeds below 1 MB/s in KB/s and >= 1 MB/s in MB/s', () => {
@@ -251,9 +264,7 @@ describe('texts', () => {
       hasEpisodeProgressDetails(createDownload({ episodes: [{ number: 1, progressPct: 50 }] }))
     ).toBe(false);
     expect(
-      hasEpisodeProgressDetails(
-        createDownload({ episodes: [{ number: 1 }, { number: 2 }] })
-      )
+      hasEpisodeProgressDetails(createDownload({ episodes: [{ number: 1 }, { number: 2 }] }))
     ).toBe(false);
     expect(
       hasEpisodeProgressDetails(
@@ -283,7 +294,7 @@ describe('texts', () => {
     expect(formatEpisodeProgressSummary([])).toBe('');
     expect(formatEpisodeProgressSummary([{ number: 1, progressPct: 50 }])).toBe('1 episode');
     expect(formatEpisodeProgressSummary([{ number: 1, progressPct: 100 }])).toBe(
-      '1 episode · 1 complete'
+      '1 of 1 episode complete'
     );
     expect(
       formatEpisodeProgressSummary([
@@ -299,7 +310,7 @@ describe('texts', () => {
         { number: 3, progressPct: 60 },
         { number: 4, progressPct: 120 },
       ])
-    ).toBe('4 episodes · 3 complete');
+    ).toBe('3 of 4 episodes complete');
   });
 
   it('joins episodes that follow each other', () => {

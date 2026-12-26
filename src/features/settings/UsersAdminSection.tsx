@@ -144,7 +144,7 @@ export function UsersAdminSection({
                 <form
                   onSubmit={(e) => void handleResetSubmit(e, acc.id)}
                   autoComplete="off"
-                  className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3"
+                  className="flex flex-wrap items-center gap-2"
                 >
                   <input
                     type="password"

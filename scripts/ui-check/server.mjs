@@ -214,7 +214,7 @@ const sched = Array.from({ length: 14 }, (_, k) => ({
   mediaId: 'jf-' + (k % 14),
   title: T[k % 14][0],
   category: T[k % 14][1],
-  subtitle: `S2·E${1 + (k % 8)} - The Second Bell`,
+  subtitle: `S2 E${1 + (k % 8)} The Second Bell`,
   source: k > 11 ? 'library' : 'sonarr',
   airDate: k > 11 ? iso(k * 9).slice(0, 10) : iso(k * 0.7 + 0.2),
   poster: `/art/${k % 14}/p`,
@@ -279,7 +279,7 @@ const parties = [
   {
     name: "Haru's room",
     server: 'syncplay.pl:8999',
-    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea - S1·E5' },
+    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea S1 E5' },
     people: ['Haru', 'Nadia'],
     position: 300,
     paused: false,
@@ -399,7 +399,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 width: 0,
                 height: 0,
                 rating: 0,
-                caption: `Found Title ${k + 1} · 20${k + 10}`,
+                caption: `Found Title ${k + 1} (20${k + 10})`,
               })),
               providers: ['TheMovieDb', 'AniList'],
             });
@@ -632,8 +632,8 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 },
                 ...[
                   ['c', 'English', 'fits'],
-                  ['d', 'English · SDH', 'fixed'],
-                  ['e', 'English · Foreign Lines Only', 'partial'],
+                  ['d', 'English SDH', 'fixed'],
+                  ['e', 'English Foreign Lines Only', 'partial'],
                   ['f', 'English', 'wrong'],
                 ].map(([trackKey, label, fit], k) => ({
                   index: 4 + k,

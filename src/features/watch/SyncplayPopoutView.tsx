@@ -44,7 +44,7 @@ export function SyncplayPopoutView() {
   const wasVisibleRef = useRef(false);
 
   useEffect(() => {
-    document.title = state.connected && state.roomName ? `${state.roomName} - Syncplay Chat` : 'Syncplay Chat';
+    document.title = state.connected && state.roomName ? `Syncplay Chat in ${state.roomName}` : 'Syncplay Chat';
   }, [state.connected, state.roomName]);
 
   useEffect(() => {

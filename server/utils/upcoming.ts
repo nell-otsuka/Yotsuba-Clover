@@ -11,8 +11,8 @@ export function pickUpcoming<T extends { airDate: string }>(
     .filter((release, index) => index === 0 || Date.parse(release.airDate) - nowMs <= SOON_MS);
 }
 
-/** "S2·E1 - Name", without the name while there is no real one yet. */
+/** "S2 E1 Name", without the name while there is no real one yet. */
 export function describeEpisode(season: number, number: number, title = ''): string {
   const isNamed = title.trim() && !/^(tba|tbd|episode \d+)$/i.test(title.trim());
-  return `S${season}·E${number}${isNamed ? ` - ${title.trim()}` : ''}`;
+  return `S${season} E${number}${isNamed ? ` ${title.trim()}` : ''}`;
 }

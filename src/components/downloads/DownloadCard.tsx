@@ -15,6 +15,7 @@ import {
 import { ActionMenu } from '../ui/ActionMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaImage } from '../ui/MediaImage';
+import { MetaLine } from '../ui/MetaLine';
 import { DownloadActions, listActions } from './downloadActions';
 import { EpisodeProgressList } from './EpisodeProgressList';
 
@@ -34,15 +35,13 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const progressPct = getProgress(download);
   const isProblem = needsAttention(download);
   const running = isRunning(download);
-  const numbers = running ? describeNumbers(download) : '';
+  const numbers = running ? describeNumbers(download) : [];
   const showEpisodeDetails = hasEpisodeProgressDetails(download);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part = [
     season === null ? 'Movie' : formatSeasons([season, ...(download.alsoSeasons ?? [])]),
     episodes.length > 0 && formatEpisodes(episodes.map((e) => e.number)),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
 
   const mainButton = (className: string) =>
     main && (
@@ -57,7 +56,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
   return (
     <article
-      aria-label={[download.title, part].filter(Boolean).join(', ')}
+      aria-label={[download.title, ...part].join(', ')}
       className="glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 focus-within:z-10 sm:flex-row sm:gap-4 sm:p-4"
     >
       {onOpen && (
@@ -90,7 +89,9 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
                 {download.title}
               </button>
             )}
-            {part && <div className="truncate text-xs text-zinc-400">{part}</div>}
+            <MetaLine tight className="h-4 text-xs text-zinc-400">
+              {part}
+            </MetaLine>
             <div
               role="status"
               className={`mt-0.5 flex items-center gap-2 text-sm font-semibold ${
@@ -104,18 +105,17 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
                   <span className="bg-accent h-2 w-2 shrink-0 animate-pulse rounded-full" />
                 )
               )}
-              <span className="tabular-nums">
-                {describeStep(download, language)}
-                {progressPct !== undefined && ` · ${progressPct}%`}
-              </span>
+              <span>{describeStep(download, language)}</span>
+              {progressPct !== undefined && (
+                <span className="font-medium tabular-nums text-zinc-400">{progressPct}%</span>
+              )}
             </div>
             {release && (
-              <p
-                title={release.title}
-                className="mt-1 truncate font-mono text-[11px] text-zinc-400"
-              >
-                {release.title}
-                {releaseCount > 1 && ` + ${releaseCount - 1} more`}
+              <p title={release.title} className="mt-1 flex gap-x-2 text-[11px] text-zinc-400">
+                <span className="truncate font-mono">{release.title}</span>
+                {releaseCount > 1 && (
+                  <span className="shrink-0 text-zinc-500">and {releaseCount - 1} more</span>
+                )}
               </p>
             )}
           </div>
@@ -148,10 +148,14 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
         {mainButton('mt-3 inline-flex w-full sm:hidden')}
 
-        {numbers && <div className="mt-2 text-[11px] tabular-nums text-zinc-400">{numbers}</div>}
+        {numbers.length > 0 && (
+          <MetaLine tight className="mt-2 text-[11px] tabular-nums text-zinc-400">
+            {numbers}
+          </MetaLine>
+        )}
 
         {showEpisodeDetails && (
-          <div className="mt-3 border-t border-white/[0.07] pt-2.5">
+          <div className="mt-2">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] tabular-nums text-zinc-400">
                 {formatEpisodeProgressSummary(episodes)}

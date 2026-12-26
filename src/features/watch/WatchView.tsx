@@ -615,7 +615,7 @@ export function WatchView({
   }, []);
 
   const syncFileName = currentEpisode
-    ? `${item.title} - ${formatEpisodeCode(item, currentEpisode.number, playingSeason)}`
+    ? `${item.title} ${formatEpisodeCode(item, currentEpisode.number, playingSeason)}`
     : item.title;
 
   /** The exact time of the video once it has loaded, else the page's own copy. */
@@ -936,7 +936,7 @@ export function WatchView({
         itemId: item.id,
         season: nextSeason,
         episode: nextEp,
-        label: `${item.title} - ${code}`,
+        label: `${item.title} ${code}`,
       });
     },
     [playingSeason, switchEpisode, sync, player.isPlaying, item]

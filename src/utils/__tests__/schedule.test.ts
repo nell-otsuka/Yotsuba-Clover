@@ -28,13 +28,13 @@ describe('mergeSchedule', () => {
     mediaId,
     title: mediaId,
     category: 'anime' as const,
-    subtitle: 'S2·E1',
+    subtitle: 'S2 E1 The Second Bell',
     source: 'sonarr',
     airDate: '2026-12-28T15:00:00Z',
     poster: '',
     monitored,
   });
-  const upcoming = [{ label: 'S2·E1', airDate: '2026-12-26' }];
+  const upcoming = [{ label: 'S2·E1 - The Second Bell', airDate: '2026-12-26' }];
 
   it('adds library titles that Sonarr and Radarr do not know, in order', () => {
     const known = createItem({ id: 'jf-1', tmdbId: 1, format: 'anime-series', upcoming });

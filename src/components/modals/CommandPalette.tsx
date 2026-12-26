@@ -224,23 +224,15 @@ export function CommandPalette({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-white">{item.title}</div>
-                      <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                      <div className="flex items-center gap-3 text-[11px] text-zinc-400">
                         <span>{formatReadableType(item.format)}</span>
-                        {item.year && (
-                          <>
-                            <span>·</span>
-                            <span>{item.year}</span>
-                          </>
-                        )}
+                        {item.year && <span>{item.year}</span>}
                         {item.rating > 0 && (
-                          <>
-                            <span>·</span>
-                            <RatingLabel
-                              rating={item.rating}
-                              votes={item.ratingVotes}
-                              className="text-zinc-300"
-                            />
-                          </>
+                          <RatingLabel
+                            rating={item.rating}
+                            votes={item.ratingVotes}
+                            className="text-zinc-300"
+                          />
                         )}
                       </div>
                     </div>

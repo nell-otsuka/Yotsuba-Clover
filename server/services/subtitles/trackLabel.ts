@@ -45,7 +45,7 @@ export function formatSubtitleLabel(
 ): { label: string; isSignsOrForced: boolean } {
   const lang = formatLangName(s.Language || fit?.language);
   if (fit?.status === 'partial') {
-    return { label: `${lang} · Foreign Lines Only`, isSignsOrForced: true };
+    return { label: `${lang} Foreign Lines Only`, isSignsOrForced: true };
   }
   const isSignsOrForced =
     Boolean(s.IsForced) ||
@@ -60,5 +60,5 @@ export function formatSubtitleLabel(
     title,
     s.IsHearingImpaired && !/\bsdh\b/i.test(title) ? 'SDH' : '',
   ].filter(Boolean);
-  return { label: [lang, ...details].join(' · '), isSignsOrForced };
+  return { label: [lang, details.join(', ')].filter(Boolean).join(' '), isSignsOrForced };
 }

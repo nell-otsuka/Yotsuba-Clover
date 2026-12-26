@@ -5,7 +5,7 @@ import { useFeatures } from '../../hooks/useFeatures';
 import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
-import { findScheduleMediaItem } from '../../utils/schedule';
+import { findScheduleMediaItem, splitSubtitle } from '../../utils/schedule';
 
 const ICONS = { anime: Sparkles, movies: Film, tv: Tv };
 
@@ -103,6 +103,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                 </h2>
                 <div className="grid min-w-0 flex-1 gap-2.5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
                   {dayEvents.map((ev) => {
+                    const { code, name } = splitSubtitle(ev.subtitle);
                     const time = formatAirTime(ev);
                     const media = findScheduleMediaItem(allItems, ev.mediaId);
                     const content = (
@@ -120,7 +121,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                               <Clock className="h-3 w-3 text-zinc-400" />
                               {formatCountdown(ev)}
                             </span>
-                            {time && <span className="text-zinc-500">· {time}</span>}
+                            {time && <span className="text-zinc-500">{time}</span>}
                           </div>
                           <h3
                             className={`mt-1 font-display text-sm font-bold text-white${
@@ -129,7 +130,10 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                           >
                             {ev.title}
                           </h3>
-                          <p className="text-xs text-zinc-400">{ev.subtitle}</p>
+                          <p className="text-xs text-zinc-500">
+                            {code && <span className="mr-2 text-zinc-300">{code}</span>}
+                            {name}
+                          </p>
                         </div>
                       </>
                     );

@@ -53,7 +53,7 @@ describe('Artwork search by name', () => {
     ]);
     const images = await searchArtwork(deps, 'token', 'Found', 'Primary');
     expect(remoteSearch.mock.calls.map((call) => call[1])).toEqual(['tv', 'movie']);
-    expect(images).toMatchObject([{ url: cover('a'), caption: 'Found · 2012' }]);
+    expect(images).toMatchObject([{ url: cover('a'), caption: 'Found (2012)' }]);
   });
 
   it('finds backgrounds in full size', async () => {

@@ -29,9 +29,9 @@ describe('AniList history text', () => {
 
 describe('AniList labels', () => {
   it('describes the entry', () => {
-    expect(aniListDetails(media)).toBe('TV · 2011 · 12 Episodes');
+    expect(aniListDetails(media)).toEqual(['TV', 2011, '12 Episodes']);
     expect(aniListEntryLabel(match({ entry: { status: 'CURRENT', progress: 4 } }))).toBe(
-      'Watching · 4 / 12',
+      'Watching 4 / 12',
     );
     expect(aniListEntryLabel(match({ entry: null }))).toBe('Not on your list');
   });

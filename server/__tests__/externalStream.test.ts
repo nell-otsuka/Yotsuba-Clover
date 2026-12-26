@@ -191,8 +191,8 @@ describe('playbackRoutes helpers and hardening', () => {
   it('ranks English full dialogue ahead of SDH, signs/songs, and other languages', () => {
     const tracks = [
       { language: 'spa', label: 'Spanish', codec: 'ass', isSignsOrForced: false },
-      { language: 'eng', label: 'English · Signs & Songs', codec: 'ass', isSignsOrForced: true },
-      { language: 'eng', label: 'English · SDH', codec: 'ass', isSignsOrForced: false },
+      { language: 'eng', label: 'English Signs & Songs', codec: 'ass', isSignsOrForced: true },
+      { language: 'eng', label: 'English SDH', codec: 'ass', isSignsOrForced: false },
       { language: 'eng', label: 'English', codec: 'srt', isSignsOrForced: false },
       { language: 'eng', label: 'English', codec: 'ass', isSignsOrForced: false },
     ];
@@ -200,8 +200,8 @@ describe('playbackRoutes helpers and hardening', () => {
     expect(sorted.map((t) => `${t.language}:${t.label}:${t.codec}`)).toEqual([
       'eng:English:ass',
       'eng:English:srt',
-      'eng:English · SDH:ass',
-      'eng:English · Signs & Songs:ass',
+      'eng:English SDH:ass',
+      'eng:English Signs & Songs:ass',
       'spa:Spanish:ass',
     ]);
   });

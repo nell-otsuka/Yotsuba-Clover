@@ -85,7 +85,7 @@ export function WatchSideRail({
     />
   );
   const episodesHeading = (
-    <div className="border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
+    <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">
       Episodes ({item.episodes?.length})
     </div>
   );
@@ -168,7 +168,7 @@ export function WatchSideRail({
       ) : hasEpisodes ? (
         episodesHeading
       ) : (
-        <div className="flex items-center gap-1.5 border-b border-white/[0.08] px-4 py-3 text-xs font-semibold text-zinc-200">
+        <div className="flex items-center gap-1.5 px-4 pt-3 text-xs font-semibold text-zinc-200">
           <Users className="h-3.5 w-3.5 text-zinc-400" />
           Syncplay
         </div>

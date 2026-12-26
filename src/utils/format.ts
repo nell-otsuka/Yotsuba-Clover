@@ -161,12 +161,12 @@ export function formatSeriesLength(
 
 type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>;
 
-/** For badges and tight rows: "EP 3" or "S2·E3". */
+/** For badges and tight rows: "EP 3" or "S2 E3". */
 export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1): string {
-  return hasSeveralSeasons(item, season) ? `S${season}·E${epNumber}` : `EP ${epNumber}`;
+  return hasSeveralSeasons(item, season) ? `S${season} E${epNumber}` : `EP ${epNumber}`;
 }
 
-/** For buttons and sentences: "Episode 3" or "S2·E3". */
+/** For buttons and sentences: "Episode 3" or "S2 E3". */
 export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1): string {
-  return hasSeveralSeasons(item, season) ? `S${season}·E${epNumber}` : `Episode ${epNumber}`;
+  return hasSeveralSeasons(item, season) ? `S${season} E${epNumber}` : `Episode ${epNumber}`;
 }

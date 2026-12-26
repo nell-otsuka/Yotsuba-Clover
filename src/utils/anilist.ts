@@ -56,23 +56,21 @@ export function aniListTitle(media: AniListMedia): string {
   return media.title.english || media.title.romaji || media.title.native || `AniList ${media.id}`;
 }
 
-/** `TV · 2011 · 12 Episodes` */
-export function aniListDetails(media: AniListMedia): string {
+/** TV, 2011 and 12 Episodes, with only what is known. */
+export function aniListDetails(media: AniListMedia) {
   return [
     media.format ? FORMAT_LABELS[media.format] || media.format : null,
     media.year,
     media.episodes ? `${media.episodes} Episode${media.episodes === 1 ? '' : 's'}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
 }
 
-/** `Watching · 4 / 12`, or `Not on your list` */
+/** `Watching 4 / 12`, or `Not on your list` */
 export function aniListEntryLabel(match: AniListMatchResponse): string {
   if (!match.entry) return 'Not on your list';
   const total = match.media?.episodes;
-  const progress = total ? `${match.entry.progress} / ${total}` : `${match.entry.progress}`;
-  return `${STATUS_LABELS[match.entry.status]} · ${progress}`;
+  const progress = total ? `${match.entry.progress} / ${total}` : `Episode ${match.entry.progress}`;
+  return `${STATUS_LABELS[match.entry.status]} ${progress}`;
 }
 
 /** The same for a page about the title, where every state needs a word. */

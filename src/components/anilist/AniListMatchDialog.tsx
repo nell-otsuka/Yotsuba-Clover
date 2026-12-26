@@ -63,16 +63,15 @@ function DialogBody({
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate font-display text-base font-bold text-white">
-          {query.title}
-          {!query.isMovie && query.season > 1 && ` · Season ${query.season}`}
+        <h2 className="flex min-w-0 items-baseline gap-2 font-display text-base font-bold text-white">
+          <span className="truncate">{query.title}</span>
+          {!query.isMovie && query.season > 1 && (
+            <span className="shrink-0 text-xs font-medium text-zinc-400">
+              Season {query.season}
+            </span>
+          )}
         </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className={CLOSE_BUTTON_CLASS}
-        >
+        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
           <X className="h-4 w-4" />
         </button>
       </div>

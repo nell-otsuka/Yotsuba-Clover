@@ -12,6 +12,7 @@ import {
   isPartOfPack,
   listProblems,
 } from '../../utils/releases';
+import { MetaLine } from '../ui/MetaLine';
 
 interface ReleaseRowProps {
   release: Release;
@@ -49,9 +50,7 @@ export function ReleaseRow({
     release.group,
     release.indexer,
     release.uploadedAt && formatUploadDate(release.uploadedAt),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
 
   const problems = listProblems(release, language);
   const isPart = isPartOfPack(release, season);
@@ -78,15 +77,20 @@ export function ReleaseRow({
               {describeQuality(release)}
             </span>
             {release.source && <span className="shrink-0 text-zinc-200">{release.source}</span>}
-            <span className="min-w-0 truncate text-zinc-500">{origin}</span>
+            <MetaLine tight className="h-4 text-zinc-500">
+              {origin}
+            </MetaLine>
           </div>
-          <div className="mt-1.5 text-xs text-zinc-300">{facts.join(' · ')}</div>
+          <MetaLine tight className="mt-1.5 text-xs text-zinc-300">
+            {facts}
+          </MetaLine>
           <div
             className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] ${hasNotes ? '' : 'sm:hidden'}`}
           >
-            <span className="tabular-nums text-zinc-400 sm:hidden">
-              {formatNeededSize(release, season)} · {release.seeders} seeders
+            <span className="font-semibold tabular-nums text-zinc-100 sm:hidden">
+              {formatNeededSize(release, season)}
             </span>
+            <span className="tabular-nums text-zinc-400 sm:hidden">{release.seeders} seeders</span>
             {isPart && (
               <span className="text-zinc-400">
                 Only Season {season} of the {formatGB(release.sizeGB)} pack
@@ -130,7 +134,7 @@ export function ReleaseRow({
           <span className="hidden sm:inline">{actionLabel}</span>
         </button>
       </div>
-      <div className="mt-2 border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
+      <div className="mt-2 font-mono text-[11px] text-zinc-500">
         <p className="wrap-anywhere max-sm:line-clamp-2">{release.title}</p>
       </div>
     </div>
