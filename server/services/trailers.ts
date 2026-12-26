@@ -5,19 +5,27 @@ export interface RelatedVideo {
   type?: string;
 }
 
-/** A few to fall back on, since some may only be watched on YouTube itself. */
-const MAX_TRAILERS = 4;
+export interface TrailerDto {
+  /** The id of the video on YouTube. */
+  key: string;
+  name: string;
+}
+
+const MAX_TRAILERS = 12;
 const YOUTUBE_KEY = /^[\w-]{11}$/;
 
-/** YouTube keys of the trailers, best first: real trailers before teasers, dubs last. */
-export function pickTrailers(videos: RelatedVideo[] = []): string[] {
+/** Every trailer of a title: real trailers before teasers, and dubs after the original language. */
+export function listTrailers(videos: RelatedVideo[] = []): TrailerDto[] {
   const rank = ({ name = '', type }: RelatedVideo) =>
-    (type === 'Trailer' ? 0 : 4) +
-    (/\bdub(?:bed)?\b/i.test(name) ? 2 : 0) +
-    (/\bofficial\b/i.test(name) ? 0 : 1);
-  const keys = videos
+    (type === 'Trailer' ? 0 : 2) + (/\bdub(?:bed)?\b/i.test(name) ? 1 : 0);
+  const seen = new Set<string>();
+  return videos
     .filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'))
     .sort((a, b) => rank(a) - rank(b))
-    .flatMap((v) => (v.key && YOUTUBE_KEY.test(v.key) ? [v.key] : []));
-  return [...new Set(keys)].slice(0, MAX_TRAILERS);
+    .flatMap(({ key = '', name, type = '' }) =>
+      YOUTUBE_KEY.test(key) && !seen.has(key) && seen.add(key)
+        ? [{ key, name: name?.trim() || type }]
+        : []
+    )
+    .slice(0, MAX_TRAILERS);
 }

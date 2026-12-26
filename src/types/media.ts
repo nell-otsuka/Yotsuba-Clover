@@ -41,6 +41,12 @@ export interface SavedWatchState {
   episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
 }
 
+export interface Trailer {
+  /** The id of the video on YouTube. */
+  key: string;
+  name: string;
+}
+
 export interface MediaItem {
   id: string;
   jellyfinId?: string;
@@ -97,8 +103,8 @@ export interface MediaItem {
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
-  /** YouTube keys, best first. Known once the title page was opened. */
-  trailers?: string[];
+  /** Known once the title page was opened. */
+  trailers?: Trailer[];
   episodes?: EpisodeItem[];
 }
 

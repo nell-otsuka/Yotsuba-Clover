@@ -5,6 +5,7 @@ import {
   MediaFormat,
   MediaItem,
   SavedWatchState,
+  Trailer,
 } from '../types';
 import { apiFetch } from './client';
 
@@ -41,7 +42,7 @@ export interface TmdbDetailResponse {
   seasonsCount?: number;
   episodesCount?: number;
   cast: CastMember[];
-  trailers: string[];
+  trailers: Trailer[];
   episodes: EpisodeItem[];
 }
 

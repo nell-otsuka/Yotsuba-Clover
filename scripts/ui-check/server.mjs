@@ -102,8 +102,14 @@ const items = T.map(([title, category, format], i) => {
     sizeGB: movie ? 14.2 : 28.8,
     audioLabel: 'Japanese',
     subtitleLabel: 'English',
-    // The first one does not exist, so the free film after it plays
-    trailers: i === 2 ? [] : ['missing-000', 'aqz-KE-bpKQ'],
+    // Free films, since only YouTube has something to play here
+    trailers: [
+      { key: 'aqz-KE-bpKQ', name: 'Official Trailer' },
+      { key: 'eRsGyueVLvQ', name: 'Trailer 2: The Long Way Home Through the Northern Mountains' },
+      { key: 'R6MlUcmOul8', name: 'Teaser' },
+      { key: 'WhWc3b3KhnY', name: 'Announcement Teaser' },
+      { key: 'TLkA0RELQ1g', name: 'First Look' },
+    ].slice(0, i === 2 ? 0 : i === 15 ? 1 : 5),
     ...(i % 5 === 0
       ? {
           // The sixth title goes on with its next episode

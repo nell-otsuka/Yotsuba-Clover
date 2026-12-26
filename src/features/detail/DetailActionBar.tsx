@@ -18,7 +18,6 @@ import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import { isSeen } from '../../utils/watchAction';
-import { TrailerButton } from './TrailerButton';
 
 interface DetailActionBarProps {
   item: MediaItem;
@@ -113,19 +112,17 @@ export function DetailActionBar({
           <button
             onClick={() => onOpenReleases(item)}
             aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
-            title={isReplacing ? 'Replacing release' : 'Pick Release'}
-            className={`${SECONDARY_BUTTON_CLASS} max-lg:w-11 max-lg:px-0`}
+            className={`${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`}
           >
             {isReplacing ? (
               <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
             ) : (
               <Download className="h-4 w-4 text-zinc-400" />
             )}
-            <span className="max-lg:hidden">{isReplacing ? 'Replacing...' : 'Pick Release'}</span>
+            <span className="max-sm:hidden">{isReplacing ? 'Replacing...' : 'Pick Release'}</span>
           </button>
         )}
 
-        <TrailerButton item={item} />
         <ActionMenu ariaLabel="More actions" actions={readyActions} size="md" />
       </div>
     );
@@ -134,21 +131,11 @@ export function DetailActionBar({
   const download = summarizeDownloads(item.downloads);
   if (!isAdmin) {
     // A download shows its own card below
-    return (
-      <div className="col-span-2 flex items-center gap-4 empty:hidden">
-        <TrailerButton item={item} isAlone />
-        {!download && <p className="text-sm font-medium text-zinc-400">Not Installed</p>}
-      </div>
-    );
+    if (download) return null;
+    return <p className="col-span-2 text-sm font-medium text-zinc-400">Not Installed</p>;
   }
 
-  if (isMovieFormat(item.format) && download && !download.needsAttention) {
-    return (
-      <div className="col-span-2 flex empty:hidden">
-        <TrailerButton item={item} isAlone />
-      </div>
-    );
-  }
+  if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   const canPick = canDownload && !isUnreleasedTitle(item);
   const savedActions: MenuAction[] =
@@ -172,15 +159,14 @@ export function DetailActionBar({
         aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
         title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
         className={`${canPick || item.inWatchlist ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} ${
-          canPick ? 'max-lg:w-11 max-lg:px-0' : 'max-sm:min-w-0 max-sm:flex-1'
+          canPick ? 'max-sm:w-11 max-sm:px-0' : 'max-sm:min-w-0 max-sm:flex-1'
         }`}
       >
         <Bookmark className={`h-4 w-4 ${item.inWatchlist ? 'fill-current' : ''}`} />
-        <span className={canPick ? 'max-lg:hidden' : ''}>
+        <span className={canPick ? 'max-sm:hidden' : ''}>
           {item.inWatchlist ? 'In Library' : 'Add to Library'}
         </span>
       </button>
-      <TrailerButton item={item} />
       <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
   );
