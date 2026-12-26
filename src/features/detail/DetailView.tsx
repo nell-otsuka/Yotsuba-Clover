@@ -6,6 +6,7 @@ import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { MoreLikeThis } from '../../components/media/MoreLikeThis';
+import { Description } from '../../components/ui/Description';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MediaImage } from '../../components/ui/MediaImage';
@@ -216,7 +217,7 @@ export function DetailView({
               <button
                 type="button"
                 onClick={() => setAniListOpen({ season: activeSeason })}
-                className={`relative mt-3 block whitespace-nowrap text-xs font-medium transition-colors after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:text-white ${
+                className={`relative mt-3 block whitespace-nowrap text-xs font-medium transition-colors after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:text-white hover:underline underline-offset-4 pointer-coarse:underline ${
                   aniList.match?.state === 'unsure' ? 'text-amber-200' : 'text-zinc-100'
                 }`}
               >
@@ -227,9 +228,7 @@ export function DetailView({
           </div>
 
           {shown.overview.trim() && (
-            <p className="col-span-2 max-w-3xl text-sm leading-relaxed text-zinc-300 md:-mt-1">
-              {shown.overview}
-            </p>
+            <Description text={shown.overview.trim()} className="col-span-2 md:-mt-1" />
           )}
 
           <DetailActionBar
