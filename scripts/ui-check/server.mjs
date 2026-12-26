@@ -377,8 +377,18 @@ const art = (n, k) => {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><circle cx="${w * (0.25 + s(1) * 0.5)}" cy="${h * (0.2 + s(2) * 0.2)}" r="${h * 0.09}" fill="${b}"/>${m}</svg>`;
 };
-const j = (r, o) => {
-  r.writeHead(200, { 'content-type': 'application/json' });
+const readJson = async (q) => {
+  let body = '';
+  for await (const chunk of q) body += chunk;
+  return JSON.parse(body || '{}');
+};
+const anilistEntries = {
+  1: { status: 'COMPLETED', progress: 12, score: 8 },
+  2: { status: 'CURRENT', progress: 4, score: 0 },
+  3: null,
+};
+const j = (r, o, status = 200) => {
+  r.writeHead(status, { 'content-type': 'application/json' });
   r.end(JSON.stringify(o));
 };
 /** A room with one other person in it. */
@@ -756,21 +766,38 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 episode: 1,
               })),
             });
-          if (p === '/api/anilist/match')
+          if (p === '/api/anilist/match') {
+            const { season = 1, episode = 1, isMovie } = await readJson(q);
+            // The second season is two entries on AniList
+            const id = season === 2 ? (episode < 7 ? 2 : 3) : 1;
             return j(r, {
               state: 'auto',
-              partKey: 'tmdb-tv-9000:1',
+              partKey: `tmdb-tv-9000:${season}`,
               media: {
-                id: 1,
-                format: 'TV',
-                episodes: 24,
-                year: 2024,
-                title: { english: 'Lanterns of the Quiet Sea' },
-                cover: '/art/0/p',
+                id,
+                format: isMovie ? 'MOVIE' : 'TV',
+                episodes: isMovie ? 1 : id === 1 ? 12 : 6,
+                year: 2023 + id,
+                title: { english: `Lanterns of the Quiet Sea${['', ' II', ' II Part 2'][id - 1]}` },
+                cover: `/art/${id - 1}/p`,
               },
-              entry: { status: 'CURRENT', progress: 4 },
+              entry: anilistEntries[id] ?? null,
               plan: { progress: 5, status: 'CURRENT' },
+              scoreFormat: 'POINT_10',
+              ...(season === 2 ? { parts: [1, 7] } : {}),
             });
+          }
+          if (p.startsWith('/api/anilist/entries/')) {
+            await new Promise((done) => setTimeout(done, 300));
+            const id = p.split('/').pop();
+            // The cookie `down=1` makes AniList refuse every change
+            if (/down=1/.test(q.headers.cookie || '')) {
+              return j(r, { error: 'AniList is unavailable' }, 502);
+            }
+            const { itemId: _, ...entry } = q.method === 'PUT' ? await readJson(q) : {};
+            anilistEntries[id] = q.method === 'PUT' ? entry : null;
+            return j(r, { entry: anilistEntries[id] });
+          }
           if (p === '/api/anilist/search')
             return j(r, {
               results: Array.from({ length: 8 }, (_, k) => ({

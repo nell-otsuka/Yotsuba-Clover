@@ -128,7 +128,7 @@ export function AniListHistoryRow({
           setChoosing(null);
           void load();
         }}
-        onChanged={onLibraryChanged}
+        onMatched={onLibraryChanged}
         onNotify={onNotify}
       />
     </>

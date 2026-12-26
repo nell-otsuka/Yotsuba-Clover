@@ -6,6 +6,7 @@ import { LibraryEpisode, LibraryTitle, partOf } from './anilistLibraryMatch.js';
 import { findSavedPart } from './anilistParts.js';
 import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import { LoadedLibrary } from './libraryLoader.js';
+import { AniListStatus } from './anilistProgress.js';
 import { RewatchView } from './watchState.js';
 
 /** After a failure, AniList gets this much time to recover. */
@@ -58,7 +59,7 @@ export class Rewatches {
       jellyfin: Pick<JellyfinClient, 'getItem' | 'getSeriesEpisodes' | 'setPlayed'>;
       anilist: Pick<AniListClient, 'saveRewatch'>;
       profiles: UserProfileStore;
-      history: Pick<AniListHistory, 'noteSaved'>;
+      history: Pick<AniListHistory, 'noteSaved' | 'match'>;
       store: RewatchStore;
     }
   ) {}
@@ -414,12 +415,57 @@ export class Rewatches {
     return this.saveEntry(userId, String(mediaId));
   }
 
-  private saveEntry(userId: string, mediaId: string): Promise<AniListScrobbleResult | null> {
-    const save = (this.saving.get(userId) ?? Promise.resolve())
+  /** Runs after everything that is still being saved for this user. */
+  private inTurn<T>(userId: string, save: () => Promise<T>): Promise<T> {
+    const result = (this.saving.get(userId) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(() => this.saveEntryNow(userId, mediaId));
-    this.saving.set(userId, save);
-    return save;
+      .then(save);
+    this.saving.set(userId, result);
+    return result;
+  }
+
+  private saveEntry(userId: string, mediaId: string): Promise<AniListScrobbleResult | null> {
+    return this.inTurn(userId, () => this.saveEntryNow(userId, mediaId));
+  }
+
+  /**
+   * Changes an entry the way the user set it by hand, which counts more than anything that still
+   * waits to be saved. `Rewatching` starts a rewatch here too, and another status ends it.
+   */
+  async change<T extends { status: AniListStatus | null }>(
+    user: User,
+    mediaId: number,
+    itemId: string | undefined,
+    save: () => Promise<T>
+  ): Promise<T> {
+    const { userId, jellyfinToken } = user;
+    const { jellyfin, store, history } = this.deps;
+    const result = await this.inTurn(userId, async () => {
+      const saved = await save();
+      if (store.get(userId).entries[mediaId]) {
+        store.update(userId, (all) => {
+          const { isWaiting: _, repeat: __, ...rest } = all.entries[mediaId];
+          if (saved.status) all.entries[mediaId] = rest;
+          else delete all.entries[mediaId];
+        });
+      }
+      return saved;
+    });
+    if (!itemId || !result.status) return result;
+    try {
+      const item = await jellyfin.getItem(userId, jellyfinToken, itemId);
+      const episodes =
+        item.Type === 'Movie'
+          ? [item]
+          : await jellyfin.getSeriesEpisodes(userId, jellyfinToken, itemId);
+      const matched = await history.match(userId, item, episodes);
+      const parts = matched.match.parts.filter((part) => part.mediaId === mediaId);
+      this.followList(user, [{ ...matched, match: { ...matched.match, parts } }]);
+    } catch (err) {
+      // The entry is saved, and the next look at the list tries this again
+      console.warn('[rewatch] could not follow the changed entry:', err);
+    }
+    return result;
   }
 
   private async saveEntryNow(userId: string, id: string): Promise<AniListScrobbleResult | null> {

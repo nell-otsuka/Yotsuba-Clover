@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1249 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1258 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Choosing Episodes in Pick Release (#538):** the episode menu starts with `All Available` (`All Episodes` once a season is over): everything that is out and neither installed nor downloading, or all of it when nothing is missing. A single episode only takes that one out of a pack.
@@ -70,6 +70,11 @@
   - **Not installed (#527):** `missingEpisodes.ts` compares the files with every episode TMDB knows (`episodes` in `title-facts.json`), and gives up when the files are divided into other seasons. What was seen of the rest is never saved: it is worked out from the list each time (`getSeenElsewhere` for the library, `findSeen` for any other title) and comes with the TMDB details.
   - One entry can go on through many seasons (`continueEntry`), but only when all episodes are known and the whole season fits in it.
   - The title page shows the entry of the open season in its details line. A click opens `AniListMatchDialog`, which shares `AniListMatch` with the player.
+- **Changing AniList by Hand (#541):** The AniList dialog on the title page (`AniListEntryEditor.tsx`) sets status, progress and score of each season, also when nothing is installed or nothing is out yet, and can take it off the list. It is sent as it is with `PUT /api/anilist/entries/<media id>` (`planAniListEdit`), so only here an entry can go back. The entry has to be a saved match.
+  - `entrySaver.ts` shows a change right away, saves several taps together, goes on after the dialog is closed and takes back what AniList refused.
+  - `Rewatches.change` runs after what is still being saved, drops anything that waits for the same entry, and starts or ends the rewatch here like a change on AniList would.
+  - Paused and dropped titles leave Continue Watching for everyone who is connected, also without `Use My AniList History`. What was already paused when the list is first read counts from its last change on AniList, so a title played here since then stays.
+  - A season with several entries offers each of them (`parts`).
 - **AniList Seasons:** Each season is matched by its own year (`SeasonGroup.year`), so the entry of the first season is never suggested for a later one. A later season is only sure when AniList History matched it by date, otherwise the user confirms it. One season can be several entries on AniList: past the end of an entry, its sequel is suggested and saved as `<key>@<first episode>` with `startsAt` (`anilistParts.ts`). Files without an episode number are never synced.
 - **Schedule:** Shows the next three weeks of every library title, and only the next release of titles that have none in them (`pickUpcoming`), however far away. Dates come from Sonarr and Radarr. Titles they do not know, such as saved ones, use the TMDB dates in `title-facts.json` (`findUpcoming`, `mergeSchedule`). Coming Soon on the home page stays within three weeks.
 - **New Seasons:** The schedule also lists what is not monitored, when the title is in the library, so a new season shows up without a download. A season that started in the last 30 days, with the one before it installed, is `newSeason` (`findNewSeason`): admins see it under New Seasons on the Downloads page and as a dot in the menu. Nothing is downloaded by itself.

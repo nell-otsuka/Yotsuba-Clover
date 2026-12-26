@@ -219,6 +219,29 @@ describe('watching again', () => {
   };
   const isRunning = () => Object.keys(store.get('u1').running).length > 0;
 
+  it.each([true, false])('starts and ends with a status set by hand', async (anilistHistory) => {
+    connect({ anilistHistory });
+    await open();
+    const set = (status: AniListEntry['status'], progress: number) =>
+      rewatches.change(user, 2, 'show', async () => {
+        const saved = await new AniListClient().saveEdit('tok', 2, { status, progress, score: 8 });
+        history.noteSaved('u1', 2, saved.status, saved.progress);
+        return saved;
+      });
+    await set('REPEATING', 0);
+    expect((await open()).show).toMatchObject({ resumeSeason: 2, resumeEpisode: 1 });
+    expect(online.list.get(1)?.status).toBe('COMPLETED');
+    expect(online.saved).toHaveLength(1);
+
+    await finish('s2e1', 'tmdb-tv-9:2', 2, 1);
+    expect(online.list.get(2)).toMatchObject({ status: 'REPEATING', progress: 1 });
+    await set('COMPLETED', 3);
+    expect(online.list.get(2)).toMatchObject({ status: 'COMPLETED', progress: 3, repeat: 2 });
+    expect(isRunning()).toBe(false);
+    await open();
+    expect(online.saved).toHaveLength(3);
+  });
+
   it('never starts by playing something that was seen', async () => {
     connect();
     await play('s1e1');

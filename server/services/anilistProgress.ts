@@ -4,7 +4,8 @@
  * Yotsuba Clover only ever moves an entry forward: it never lowers progress, never turns a status
  * back (Completed stays Completed), and never touches a status the user chose such as Paused or
  * Dropped. The one exception is a rewatch the user started, which sets a Completed entry to
- * Rewatching. Anything it does not need to change is left out of the update.
+ * Rewatching. Anything it does not need to change is left out of the update. What the user sets by
+ * hand on the title page always counts (`planAniListEdit`).
  */
 
 export type AniListStatus =
@@ -15,7 +16,13 @@ export interface AniListEntry {
   progress: number;
   /** How often it was watched again. */
   repeat?: number;
+  /** In the score system of the user. 0 for no score. */
+  score?: number;
 }
+
+/** How a user gives scores on AniList. */
+export type AniListScoreFormat =
+  'POINT_100' | 'POINT_10_DECIMAL' | 'POINT_10' | 'POINT_5' | 'POINT_3';
 
 export interface WatchedEpisode {
   /** Episode number just watched. Movies count as 1. */
@@ -30,8 +37,25 @@ export interface WatchedEpisode {
 /** The fields to send, or null when the entry must stay as it is. */
 export interface AniListUpdate {
   progress?: number;
-  status?: 'CURRENT' | 'COMPLETED' | 'REPEATING';
+  status?: AniListStatus;
   repeat?: number;
+  score?: number;
+}
+
+/** What the user set by hand. It counts as it is, also when it goes back. */
+export type AniListEdit = Required<Pick<AniListEntry, 'status' | 'progress' | 'score'>>;
+
+export function planAniListEdit(
+  entry: AniListEntry | null,
+  edit: AniListEdit,
+  totalEpisodes: number | null
+): AniListUpdate {
+  const isSeenAgain = entry?.status === 'REPEATING' && edit.status === 'COMPLETED';
+  return {
+    ...edit,
+    progress: totalEpisodes ? Math.min(edit.progress, totalEpisodes) : edit.progress,
+    ...(isSeenAgain ? { repeat: (entry.repeat ?? 0) + 1 } : {}),
+  };
 }
 
 export function planAniListUpdate(

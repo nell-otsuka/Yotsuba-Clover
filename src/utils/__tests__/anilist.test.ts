@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AniListMatchResponse } from '../../api/anilistApi';
+import { AniListEntry, AniListMatchResponse } from '../../api/anilistApi';
 import {
   aniListDetails,
   aniListEntryLabel,
   aniListPlanLabel,
   describeHistory,
+  withProgress,
+  withStatus,
 } from '../anilist';
 
 const media = { id: 1, format: 'TV', episodes: 12, year: 2011, title: { english: 'Madoka' } };
@@ -61,5 +63,19 @@ describe('AniList labels', () => {
     expect(
       aniListPlanLabel(match({ entry: null, plan: { progress: 1, status: 'COMPLETED' } }), true),
     ).toBe('Will be marked Completed');
+  });
+
+  it('keeps status and progress in step when one is changed by hand', () => {
+    const at = (status: AniListEntry['status'], progress: number) => ({ status, progress });
+    expect(withStatus(at('CURRENT', 4), 'COMPLETED', 12)).toEqual(at('COMPLETED', 12));
+    expect(withStatus(at('COMPLETED', 12), 'REPEATING', 12)).toEqual(at('REPEATING', 0));
+    expect(withStatus(at('COMPLETED', 12), 'PLANNING', 12)).toEqual(at('PLANNING', 0));
+    expect(withStatus(at('CURRENT', 4), 'DROPPED', 12)).toEqual(at('DROPPED', 4));
+    expect(withStatus(null, 'PLANNING', null)).toEqual(at('PLANNING', 0));
+    expect(withProgress(at('PLANNING', 0), 1, 12)).toEqual(at('CURRENT', 1));
+    expect(withProgress(at('COMPLETED', 12), 11, 12)).toEqual(at('CURRENT', 11));
+    expect(withProgress(at('PAUSED', 4), 5, 12)).toEqual(at('PAUSED', 5));
+    expect(withProgress(at('REPEATING', 11), 12, 12)).toEqual(at('COMPLETED', 12));
+    expect(withProgress(null, 3, null)).toEqual(at('CURRENT', 3));
   });
 });

@@ -91,21 +91,26 @@ export function DetailView({
   const activeSeason = chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = item.downloads?.filter(isOpen) ?? [];
 
-  const [aniListOpen, setAniListOpen] = useState(false);
+  const [aniListOpen, setAniListOpen] = useState<{ season: number; episode?: number } | null>(null);
   const isMovie = isMovieFormat(item.format);
-  const activeGroup = seasonGroups.find((g) => g.seasonNum === activeSeason);
+  const isAnnounced = item.episodes?.length === 0;
   const hasAniList =
-    aniListConnected && item.category === 'anime' && (isMovie || Boolean(activeGroup?.seasonNum));
-  const aniListQuery = hasAniList
-    ? buildAniListQuery(
-        item,
-        seasonGroups,
-        activeSeason,
-        (activeSeason === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
-          activeGroup?.episodes[0]?.number ||
-          1
-      )
-    : null;
+    aniListConnected &&
+    item.category === 'anime' &&
+    (isMovie ||
+      isAnnounced ||
+      seasonGroups.some((g) => g.seasonNum === activeSeason && g.seasonNum));
+  const buildQuery = (season: number, episode?: number) =>
+    buildAniListQuery(
+      item,
+      seasonGroups,
+      season,
+      episode ||
+        (season === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
+        seasonGroups.find((g) => g.seasonNum === season)?.episodes[0]?.number ||
+        1
+    );
+  const aniListQuery = hasAniList ? buildQuery(activeSeason) : null;
   const aniList = useAniListSync({
     enabled: hasAniList,
     query: aniListQuery ?? NO_ANILIST_QUERY,
@@ -203,7 +208,7 @@ export function DetailView({
                 aniListLabel && (
                   <button
                     type="button"
-                    onClick={() => setAniListOpen(true)}
+                    onClick={() => setAniListOpen({ season: activeSeason })}
                     className={`underline-offset-2 transition-colors hover:text-white hover:underline ${
                       aniList.match?.state === 'unsure' ? 'text-amber-200' : ''
                     }`}
@@ -258,12 +263,22 @@ export function DetailView({
       <CastStrip cast={item.cast} />
 
       <AniListMatchDialog
-        query={aniListOpen ? aniListQuery : null}
-        onClose={() => {
-          setAniListOpen(false);
-          aniList.reload();
+        query={
+          aniListOpen && hasAniList ? buildQuery(aniListOpen.season, aniListOpen.episode) : null
+        }
+        editing={{
+          itemId: item.id,
+          seasons: isMovie ? [] : seasonGroups.map((g) => g.seasonNum).filter(Boolean),
+          onSeason: (season) => setAniListOpen({ season }),
+          onEpisode: (episode) => setAniListOpen((open) => open && { ...open, episode }),
+          onEntryShown: aniList.showEntry,
+          onEntrySaved: onAniListChanged,
         }}
-        onChanged={onAniListChanged}
+        onClose={() => setAniListOpen(null)}
+        onMatched={() => {
+          aniList.reload();
+          onAniListChanged();
+        }}
         onNotify={onNotify}
       />
 
