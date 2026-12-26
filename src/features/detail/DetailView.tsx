@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { AniListMatchQuery } from '../../api/anilistApi';
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
@@ -14,7 +14,6 @@ import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
 import { AniListIcon } from '../../components/ui/AniListIcon';
-import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
 import { formatSeason, isMovieFormat } from '../../utils/format';
@@ -265,12 +264,13 @@ export function DetailView({
                     type="button"
                     onClick={() => setAniListOpen({ season: activeSeason })}
                     aria-label={`AniList: ${aniListLabel}`}
-                    className={SMALL_BUTTON_CLASS}
+                    className={`-my-2 inline-flex items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium transition-colors hover:text-white ${
+                      aniList.match?.state === 'unsure' ? 'text-amber-200' : 'text-zinc-100'
+                    }`}
                   >
                     <AniListIcon />
-                    <span className={aniList.match?.state === 'unsure' ? 'text-amber-200' : ''}>
-                      {aniListLabel}
-                    </span>
+                    {aniListLabel}
+                    <ChevronRight className="-ml-0.5 h-3.5 w-3.5 text-zinc-400" />
                   </button>
                 )
               }

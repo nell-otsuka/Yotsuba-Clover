@@ -152,7 +152,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           <button
             type="button"
             onClick={() => void openServerPicker()}
-            className="inline-flex items-center justify-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-200"
+            className="inline-flex items-center justify-center gap-1.5 text-xs text-zinc-300 transition-colors hover:text-white"
           >
             <Server className="h-3.5 w-3.5" />
             Change Server Address

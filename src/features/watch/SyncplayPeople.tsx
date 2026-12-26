@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { useDragScroll } from '../../hooks/useDragScroll';
+import { useScrollEdges } from '../../hooks/useScrollEdges';
 import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import { UserAccount } from '../../types';
 import { normalizeChatColor } from '../../utils/chatColor';
@@ -26,14 +26,16 @@ export function SyncplayPeople({
   currentFileName,
 }: SyncplayPeopleProps) {
   const rowRef = useRef<HTMLDivElement>(null);
-  const dragging = useDragScroll(rowRef);
+  const { isDragging, update, fadeStyle } = useScrollEdges(rowRef, others);
   const effectiveUsername = assignedUsername?.trim() || currentUser.displayName;
 
   return (
     <div
       ref={rowRef}
-      className={`no-scrollbar flex items-center gap-1.5 overflow-x-auto ${
-        dragging ? 'cursor-grabbing select-none' : ''
+      onScroll={update}
+      style={fadeStyle}
+      className={`edge-fade no-scrollbar flex items-center gap-1.5 overflow-x-auto ${
+        isDragging ? 'cursor-grabbing select-none' : ''
       }`}
     >
       <Pill

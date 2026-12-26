@@ -1,0 +1,26 @@
+import { ReactNode, useRef } from 'react';
+import { useScrollEdges } from '../../hooks/useScrollEdges';
+
+interface TabStripProps {
+  children: ReactNode;
+  /** Goes over several lines on larger screens instead of scrolling. */
+  wraps?: boolean;
+}
+
+/** Tabs in one box. They fill it on phones, and scroll inside it when there are too many. */
+export function TabStrip({ children, wraps = false }: TabStripProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const { isDragging, update, fadeStyle } = useScrollEdges(rowRef, children);
+  return (
+    <div className="w-full min-w-0 overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:w-fit">
+      <div
+        ref={rowRef}
+        onScroll={update}
+        style={fadeStyle}
+        className={`edge-fade no-scrollbar grid auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto sm:flex sm:items-center ${wraps ? 'sm:flex-wrap' : ''} ${isDragging ? 'cursor-grabbing select-none' : ''}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

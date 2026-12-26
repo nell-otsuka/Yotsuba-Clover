@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem, ScheduleEvent } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
@@ -53,7 +54,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
   return (
     <div className="flex flex-col gap-5 pb-14">
       {tabs.length > 2 && (
-        <div className="no-scrollbar grid auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-fit">
+        <TabStrip>
           {tabs.map((f) => {
             const Icon = f.icon ? CollectionIcon : Calendar;
             return (
@@ -69,7 +70,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
               </button>
             );
           })}
-        </div>
+        </TabStrip>
       )}
 
       <div className="flex flex-col gap-6">

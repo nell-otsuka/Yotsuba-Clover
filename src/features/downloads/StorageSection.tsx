@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-reac
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { findCollection, isInCollection } from '../../utils/collections';
@@ -219,7 +220,7 @@ export function StorageSection({
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="no-scrollbar grid w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <TabStrip wraps>
               {pills.map((pill) => {
                 const active = (chosen?.id ?? 'all') === pill.id;
                 return (
@@ -243,7 +244,7 @@ export function StorageSection({
                   </button>
                 );
               })}
-            </div>
+            </TabStrip>
 
             <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:min-w-[20rem] sm:flex-1 sm:justify-end">
               <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">

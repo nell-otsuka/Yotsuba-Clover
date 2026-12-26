@@ -38,7 +38,7 @@ export function DetailFacts({
   const FormatIcon = isMovie ? Film : Tv2;
 
   return (
-    <div className="flex flex-wrap items-center gap-3 sm:gap-x-4">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4">
       <MetaLine className="text-xs text-zinc-400">
         <span className="inline-flex items-center gap-1.5">
           <FormatIcon className="h-3.5 w-3.5 shrink-0" />
@@ -58,7 +58,7 @@ export function DetailFacts({
                 type="button"
                 aria-label="Show all studios"
                 onClick={() => setStudiosOpen(true)}
-                className="ml-1.5 text-zinc-500 transition-colors hover:text-white"
+                className="ml-1.5 text-zinc-200 transition-colors hover:text-white"
               >
                 {studios.length - 1} more
               </button>

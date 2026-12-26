@@ -166,7 +166,7 @@ export function AniListMatch({
           type="button"
           disabled={busy}
           onClick={() => sync.choose(null)}
-          className="rounded-lg border border-transparent roomy:border-white/10 px-2 py-1 text-[11px] roomy:justify-center roomy:px-2 roomy:py-2.5 roomy:text-sm text-zinc-500 transition-colors hover:bg-white/10 hover:text-zinc-200"
+          className={BUTTON}
         >
           Don't Sync
         </button>
@@ -175,7 +175,7 @@ export function AniListMatch({
             type="button"
             disabled={busy}
             onClick={onRemove}
-            className="rounded-lg border border-transparent roomy:border-white/10 px-2 py-1 text-[11px] roomy:justify-center roomy:px-2 roomy:py-2.5 roomy:text-sm text-zinc-500 transition-colors hover:bg-white/10 hover:text-red-300"
+            className={`${BUTTON} hover:text-red-300`}
           >
             Remove
           </button>
