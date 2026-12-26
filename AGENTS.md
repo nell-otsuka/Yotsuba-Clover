@@ -168,7 +168,7 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and pu
   1. All CI checks on `main` are green.
   2. All synchronized version files match the tag (`v<version>`).
   3. Tag and push (`git tag vX.Y.Z-alpha.N && git push origin vX.Y.Z-alpha.N`). Pre-release tags (`-alpha.*`, `-beta.*`, `-rc.*`) automatically publish as GitHub Pre-releases and tag GHCR with `:alpha`/`:beta` (updating `:latest` during `v0.*`, and leaving stable `:latest` untouched once `v1.0.0` ships).
-- **After publishing, install and use every published file in a throwaway.** A release is not done before all of these pass:
+- **After publishing, install and use every published file in a throwaway.** **EVERY release, on EVERY system: Docker, Windows, Ubuntu, Fedora and NixOS.** Never skip one because nothing changed there, because it passed last time, or because CI is green: CI only checks that NixOS starts. A release is not done, and not called done, before all of these pass:
   1. The Docker image and the server download start, connect to a fresh Jellyfin, sign in and list the library.
   2. The desktop app from the Windows installer, the `.deb` (Ubuntu), the AppImage (Fedora) and the flake (NixOS) opens, connects, signs in, plays, jumps, saves a screenshot that is not empty, and remembers the server.
   3. The previous Windows installer, `.deb` and AppImage update themselves to the new version, open again and still know the server.
