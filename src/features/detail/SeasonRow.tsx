@@ -1,0 +1,81 @@
+import { ArrowUpRight, Check } from 'lucide-react';
+import { CardCover } from '../../components/ui/CardCover';
+import { DownloadBadge } from '../../components/ui/DownloadBadge';
+import { ScrollRow } from '../../components/ui/ScrollRow';
+import { MediaItem } from '../../types';
+import { summarizeDownloads } from '../../utils/downloads';
+import { formatReleaseDate, formatSeason } from '../../utils/format';
+import { toSeasonItem } from '../../utils/seasonItem';
+import { SeasonGroup } from '../../utils/seasons';
+
+interface SeasonRowProps {
+  item: MediaItem;
+  seasonGroups: SeasonGroup[];
+  onOpenSeason: (season: number | 'all') => void;
+}
+
+function describeSeason(group: SeasonGroup, season: MediaItem): string {
+  if (group.allReady) return group.total === 1 ? '1 Episode' : `${group.total} Episodes`;
+  if (group.downloadedCount > 0) return `${group.downloadedCount} / ${group.total} Installed`;
+  return season.releaseStatus === 'Upcoming'
+    ? formatReleaseDate(season.releaseDate, season.year)
+    : 'Not Installed';
+}
+
+/** Every season of a title as a card that opens its page, specials last. */
+export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+          Seasons
+        </h2>
+        <button
+          type="button"
+          onClick={() => onOpenSeason('all')}
+          className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+        >
+          All Episodes
+          <ArrowUpRight className="h-3 w-3" />
+        </button>
+      </div>
+      <ScrollRow label="Seasons" className="gap-4" arrowOffsetClass="top-[123px] sm:top-[126px]">
+        {seasonGroups.map((group) => {
+          const season = toSeasonItem(item, group);
+          const seenPct = (group.episodes.filter((e) => e.watched).length / group.total) * 100;
+          const isDone = seenPct === 100;
+          const download = summarizeDownloads(season.downloads);
+          return (
+            <button
+              key={group.seasonNum}
+              type="button"
+              onClick={() => onOpenSeason(group.seasonNum)}
+              className={`group w-[164px] shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:w-[168px] ${
+                group.downloadedCount > 0 ? '' : 'opacity-60'
+              }`}
+            >
+              <CardCover
+                src={season.poster}
+                className="aspect-[2/3]"
+                progressPct={isDone ? 0 : seenPct}
+              >
+                <DownloadBadge download={download} />
+                {isDone && !download && (
+                  <span className="absolute left-2 top-2 rounded-md bg-black/80 px-1.5 py-1 text-white">
+                    <Check aria-label="Watched" className="h-3 w-3" strokeWidth={3} />
+                  </span>
+                )}
+              </CardCover>
+              <span className="mt-2.5 block truncate px-0.5 text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
+                {formatSeason(group.seasonNum)}
+              </span>
+              <span className="mt-1 block truncate px-0.5 text-[11px] leading-4 text-zinc-500">
+                {describeSeason(group, season)}
+              </span>
+            </button>
+          );
+        })}
+      </ScrollRow>
+    </section>
+  );
+}

@@ -30,7 +30,8 @@ interface EpisodeListProps {
   activeSeason: number | 'all';
   /** Cards side by side on the title page, rows under each other next to the player. */
   layout: 'cards' | 'rows';
-  onSelectSeason: (season: number | 'all') => void;
+  /** Shows the season menu. */
+  onSelectSeason?: (season: number | 'all') => void;
   onSelectEpisode: (ep: EpisodeItem, seasonNum: number) => void;
   /** Opens Pick Release for an episode that is out but not installed. Missing for viewers. */
   onPickRelease?: (seasonNum: number, epNumber: number) => void;
@@ -69,6 +70,7 @@ export function EpisodeList({
 
   const isCards = layout === 'cards';
   const isMultiSeason = seasonGroups.length > 1;
+  const hasMenu = isMultiSeason && Boolean(onSelectSeason);
   const group = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
   const isAll = activeSeason === 'all' && isMultiSeason;
   const shownSeason = isAll ? 'all' : group?.seasonNum;
@@ -123,7 +125,7 @@ export function EpisodeList({
 
   const controls = (
     <>
-      {isMultiSeason && (
+      {onSelectSeason && hasMenu && (
         <div
           className={isCards ? '' : 'min-w-0 flex-1 [&_button]:w-full [&_button]:justify-between'}
         >
@@ -335,7 +337,7 @@ export function EpisodeList({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
           Episodes
-          {!isMultiSeason && (
+          {!hasMenu && !isAll && (
             <span className="ml-2 font-sans text-xs font-medium tracking-normal tabular-nums text-zinc-500">
               {group.downloadedCount} / {group.total}
             </span>
@@ -343,7 +345,7 @@ export function EpisodeList({
         </h2>
         <div
           className={`flex min-w-0 flex-1 items-center gap-2 sm:justify-end ${
-            isMultiSeason ? 'max-sm:basis-full' : ''
+            hasMenu ? 'max-sm:basis-full' : ''
           }`}
         >
           {controls}

@@ -17,11 +17,14 @@ interface TrailerRowProps {
   tmdbId: number;
   /** Keeps room for the season below each trailer while they load. */
   hasSeasons: boolean;
+  /** Shows only the ones of this season. */
+  season?: number;
 }
 
-export function TrailerRow({ mediaType, tmdbId, hasSeasons }: TrailerRowProps) {
+export function TrailerRow({ mediaType, tmdbId, hasSeasons, season }: TrailerRowProps) {
   const id = `${mediaType}:${tmdbId}`;
-  const [trailers, setTrailers] = useState(known.get(id));
+  const [all, setAll] = useState(known.get(id));
+  const trailers = season === undefined ? all : all?.filter((t) => t.season === season);
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<Trailer | null>(null);
   const { mounted, closing } = usePresence(open, 140);
@@ -35,7 +38,7 @@ export function TrailerRow({ mediaType, tmdbId, hasSeasons }: TrailerRowProps) {
         return res.trailers;
       })
       .catch(() => known.get(id) ?? [])
-      .then((list) => isCurrent && setTrailers(list));
+      .then((list) => isCurrent && setAll(list));
     return () => {
       isCurrent = false;
     };

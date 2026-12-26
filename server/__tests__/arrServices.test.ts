@@ -34,6 +34,26 @@ describe('homeserver arr helpers', () => {
     expect(dates()).toEqual([]);
   });
 
+  it('reads the posters of seasons, and asks again after a failure', async () => {
+    const keys = { getKeys: () => ({ sonarr: 'sk' }) } as unknown as ServiceKeyLoader;
+    const client = new ArrClient({ sonarr: 'http://sonarr', radarr: '', prowlarr: '' }, keys);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('down', { status: 503 }))
+    );
+    expect(await client.getSeasonPosters(500)).toEqual(new Map());
+
+    const images = [{ coverType: 'poster', remoteUrl: 'https://art.test/2.jpg' }];
+    const seasons = [{ seasonNumber: 1 }, { seasonNumber: 2, images }];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json([{ tmdbId: 500, seasons }]))
+    );
+    expect(await client.getSeasonPosters(500)).toEqual(new Map([[2, 'https://art.test/2.jpg']]));
+    expect(await client.getSeasonPosters(501)).toEqual(new Map());
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects getCalendar when all configured services fail and returns partial data when one fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const keys = { getKeys: () => ({ sonarr: 'sk', radarr: 'rk', prowlarr: 'pk' }) } as unknown as ServiceKeyLoader;

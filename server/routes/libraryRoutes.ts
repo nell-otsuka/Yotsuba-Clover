@@ -12,6 +12,7 @@ import {
   resolveWatchThresholds,
   WatchThresholds,
 } from '../services/jellyfinClient.js';
+import type { ArrClient } from '../services/arrClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
 import { AnimeIds } from '../services/animeIds.js';
@@ -63,6 +64,7 @@ interface LibraryRoutesDeps {
   seerr: SeerrClient;
   animeIds?: AnimeIds;
   genres?: AnimeGenreStore;
+  arr?: ArrClient;
   /** Whether someone can open titles that are not in the library. */
   canDiscover?: (session: { userId: string; isAdmin: boolean }) => boolean;
   keyLoader?: ServiceKeyLoader;
@@ -561,6 +563,7 @@ function mapCatalogEntry(entry: CatalogMediaEntry, artwork?: ArtworkStore) {
 }
 
 export function createLibraryRoutes({
+  arr,
   jellyfin,
   catalog,
   artwork,
@@ -1195,7 +1198,15 @@ export function createLibraryRoutes({
       if (loaded.category === 'anime') {
         await genres?.refresh([{ ...loaded, key: animeKey }], FACTS_WAIT_MS);
       }
-      const detail = withAnimeGenres(loaded, genres?.get(animeKey));
+      // Seerr only knows the posters of seasons when it reads them from TMDB
+      const posters = loaded.seasons?.some((s) => !s.poster)
+        ? await arr?.getSeasonPosters(tmdbId)
+        : undefined;
+      const seasons = loaded.seasons?.map((s) => ({
+        ...s,
+        poster: s.poster || posters?.get(s.number) || '',
+      }));
+      const detail = withAnimeGenres({ ...loaded, seasons }, genres?.get(animeKey));
       const { userId } = req.session!;
       const key = `tmdb-${mediaType}-${tmdbId}`;
       const seen =

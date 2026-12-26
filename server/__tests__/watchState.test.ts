@@ -220,6 +220,11 @@ describe('watch state', () => {
     expect(state([recent], second).nextMissing).toEqual({ season: 2, episode: 2 });
     // A season nobody started is no reason to get it
     expect(state([e1], [{ ...missing(1), season: 2 }]).nextMissing).toBeUndefined();
+    // A later season that is installed is no reason to skip the rest of this one
+    const later = { ...episode('n1', 1, {}), ParentIndexNumber: 2 };
+    const skipped = state([e1, later], [missing(2)]);
+    expect(skipped).toMatchObject({ nextMissing: { season: 1, episode: 2 } });
+    expect(skipped.resumeEpisode).toBeUndefined();
     // A rewatch does not know what was seen before
     const view = { seasons: [1], sortedAt: at };
     expect(titleWatchState(series, [e4], undefined, view, [missing(3, at)])).toMatchObject({

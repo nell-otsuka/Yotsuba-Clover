@@ -1,18 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1268 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
-
-## In progress: seasons (#546), branch `feat/season-pages`
-
-The design is approved. One card per title in the collections, a page for each season inside.
-
-- **Done:** the banner always has 6 titles. What can be watched comes first (`canWatch`), the rest only has Details. The main button only watches; it rests with `S2 E7 Not Installed` or `Downloading` while Pick Release stays beside it. Cards only have a play button when something is left to watch. Not looked at in a browser yet, not live.
-- **Next, server:** `titleWatchState` in `watchState.ts` should also give `nextMissing` when a later season is installed, instead of skipping to it. `getMediaDetail` in `seerrClient.ts` should send the poster and overview of each season (`raw.seasons`), kept in `useLibrary.ts` (`loadItemDetail`, `mergeRefreshedItem`).
-- **Next, title page:** with two or more regular seasons, a Seasons row (cards like More Like This, specials last) replaces the episode row: a check when all was seen, a bar for how much, `6 / 12 Installed`, `Not Installed`, or the date. An All Episodes link beside the heading keeps the release order view (#537). With one season plus specials, the page stays as it is.
-- **Next, season page:** `/title/<id>?s=2`, the same page with the poster, date, episodes, trailers, size, AniList line and button of that season, without the season menu. A season with nothing installed offers Pick Release. Rewatch only means that season. Back goes to the title page, and the player goes back to the season page it came from.
-- `canPick` in `src/utils/features.ts` is not used anymore.
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1270 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **A Page for Each Season (#546):** the collections keep one card per title. With two or more regular seasons (`hasSeasonPages`), the title page has a Seasons row (`SeasonRow.tsx`) instead of the episodes, and every season has its own page at `/title/<id>?s=2`. `?s=all` is every episode in release order. A title with one season and specials keeps its episodes and the season menu on its page.
+  - `toSeasonItem` in `seasonItem.ts` gives one season the form of a title (poster, dates, size, status, downloads, where to go on), so the parts of the page need no special cases. Rewatch from there only means that season.
+  - The main button only watches. When the next episode is missing it rests with `S2 E7 Not Installed` or `Downloading` (`findWaiting` in `watchAction.ts`), and Pick Release beside it opens that episode. The server names the missing one also when a later season is installed, so nothing is skipped.
+  - The banner always has 6 titles: what can be watched first (`canWatch`), then others with only Details. Cards have a play button only when something is left to watch.
+  - Seerr has no season posters when it reads seasons from TVDB, so `ArrClient.getSeasonPosters` takes them from Sonarr. A title that is in neither shows its own poster for every season.
 - **Choosing Episodes in Pick Release (#538):** the episode menu starts with `All Available` (`All Episodes` once a season is over): everything that is out and neither installed nor downloading, or all of it when nothing is missing. A single episode only takes that one out of a pack.
   - `releaseChoices.ts` in the app turns releases into choices. A choice is one release, or several of one group that have the wanted episodes together. A few gaps are filled from others that are as good, and what nobody has is named. The best choice, sizes and free space are worked out there, since they depend on what is wanted. The server only ranks and names problems.
   - `EpisodeChooser.tsx` shows what is inside a release. `GET /api/downloads/releases/contents` opens the torrent in qBittorrent, reads its files and removes it again. Torrent files are added stopped, so nothing is loaded before the unwanted files are off.

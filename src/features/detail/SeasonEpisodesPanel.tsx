@@ -12,7 +12,8 @@ interface SeasonEpisodesPanelProps {
   activeSeason: number;
   showsAll: boolean;
   isAdmin: boolean;
-  onSelectSeason: (season: number | 'all') => void;
+  /** Missing on the page of a season. */
+  onSelectSeason?: (season: number | 'all') => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;

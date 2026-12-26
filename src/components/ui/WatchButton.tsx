@@ -14,7 +14,11 @@ export function WatchButton({ item, onWatch }: WatchButtonProps) {
   const label = formatWatchLabel(item);
   if (findWaiting(item)) {
     return (
-      <button type="button" disabled className={`${IDLE_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}>
+      <button
+        type="button"
+        disabled
+        className={`${IDLE_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
+      >
         <span className="truncate">{label}</span>
       </button>
     );

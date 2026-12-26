@@ -268,9 +268,12 @@ export function titleWatchState(
   const watched = isAllSeen(episodes) || undefined;
   if (!view) {
     const state = seriesWatchState(episodes, thresholds, item, missing);
-    const isAtEnd = watched && state.resumeEpisode === undefined;
-    const nextMissing = isAtEnd ? findNextMissing(episodes, missing) : undefined;
-    return { ...state, watched, nextMissing };
+    // An episode that was started goes on, whatever is missing
+    const nextMissing = state.resumeMinutes ? undefined : findNextMissing(episodes, missing);
+    // A later season is no reason to skip the rest of this one
+    return nextMissing
+      ? { lastPlayedAt: state.lastPlayedAt, watched, nextMissing }
+      : { ...state, watched };
   }
   const isAgain = (ep: JellyfinItemDto) => view.seasons.includes(ep.ParentIndexNumber ?? 1);
   const again = rewatchState(episodes.filter(isAgain), view.sortedAt, thresholds);
