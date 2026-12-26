@@ -15,6 +15,7 @@ import {
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
 import { AnimeIds } from '../services/animeIds.js';
+import { AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
 import { RelatedTitles } from '../services/relatedTitles.js';
 import { TrailerFinder } from '../services/trailers.js';
 import { AniListHistory } from '../services/anilistHistory.js';
@@ -61,6 +62,7 @@ interface LibraryRoutesDeps {
   sessions?: SessionStore;
   seerr: SeerrClient;
   animeIds?: AnimeIds;
+  genres?: AnimeGenreStore;
   /** Whether someone can open titles that are not in the library. */
   canDiscover?: (session: { userId: string; isAdmin: boolean }) => boolean;
   keyLoader?: ServiceKeyLoader;
@@ -525,7 +527,7 @@ export function mapJellyfinItem(
 }
 
 /** Puts the facts of the whole title on a list item, so every view shows the same ones. */
-function withFacts<T extends { runtimeMin: number; year: string }>(
+function withFacts<T extends { runtimeMin: number; year: string; genres: string[] }>(
   item: T,
   facts: TitleFacts | undefined
 ): T & Partial<TitleFacts> {
@@ -538,6 +540,7 @@ function withFacts<T extends { runtimeMin: number; year: string }>(
     // The installed files know their own length best
     runtimeMin: item.runtimeMin || facts.runtimeMin || 0,
     year: facts.releaseDate?.slice(0, 4) || item.year,
+    genres: facts.genres?.length ? facts.genres : item.genres,
   };
 }
 
@@ -568,6 +571,7 @@ export function createLibraryRoutes({
   sessions,
   seerr,
   animeIds,
+  genres,
   canDiscover,
   keyLoader,
   getLibraryUses,
@@ -862,7 +866,16 @@ export function createLibraryRoutes({
         tmdbId: item.tmdbId,
       });
       const listed = [...installedItems, ...rawCatalog.map((entry) => mapCatalogEntry(entry, artwork))];
-      await facts?.refresh(listed.map(refOf), FACTS_WAIT_MS);
+      const keyOf = (item: Parameters<typeof refOf>[0]) =>
+        `${catalogMediaType(item.format)}:${item.tmdbId}`;
+      const anime = listed.filter((item) => item.category === 'anime' && item.tmdbId > 0);
+      await Promise.all([
+        facts?.refresh(listed.map(refOf), FACTS_WAIT_MS),
+        genres?.refresh(
+          anime.map((item) => ({ ...item, key: keyOf(item) })),
+          FACTS_WAIT_MS
+        ),
+      ]);
 
       res.json({
         items: listed.map((item) => {
@@ -870,7 +883,7 @@ export function createLibraryRoutes({
           const isInstalledMovie =
             item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
           return {
-            ...withFacts(item, known),
+            ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
             shelved: filled?.shelved.has(item.id) || undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
@@ -1171,12 +1184,17 @@ export function createLibraryRoutes({
       return;
     }
     try {
-      const detail = await seerr.getMediaDetail(mediaType, tmdbId);
-      if (!detail) {
+      const loaded = await seerr.getMediaDetail(mediaType, tmdbId);
+      if (!loaded) {
         res.status(404).json({ error: 'TMDB metadata not found' });
         return;
       }
-      facts?.remember(detail);
+      facts?.remember(loaded);
+      const animeKey = `${mediaType}:${tmdbId}`;
+      if (loaded.category === 'anime') {
+        await genres?.refresh([{ ...loaded, key: animeKey }], FACTS_WAIT_MS);
+      }
+      const detail = withAnimeGenres(loaded, genres?.get(animeKey));
       const { userId } = req.session!;
       const key = `tmdb-${mediaType}-${tmdbId}`;
       const seen =

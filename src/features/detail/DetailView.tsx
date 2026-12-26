@@ -7,6 +7,7 @@ import { DownloadActions } from '../../components/downloads/downloadActions';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
+import { GenreTags } from '../../components/media/GenreTags';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
@@ -148,18 +149,7 @@ export function DetailView({
               {item.title}
             </h1>
 
-            {item.genres.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1 sm:gap-1.5">
-                {item.genres.map((g) => (
-                  <span
-                    key={g}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] sm:px-2.5 font-medium text-zinc-300"
-                  >
-                    {g}
-                  </span>
-                ))}
-              </div>
-            )}
+            <GenreTags genres={item.genres} className="mt-3" />
           </div>
 
           {item.overview.trim() && (

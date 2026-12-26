@@ -39,7 +39,7 @@ export class AnimeIds {
 
   /** The AniList entries of a title, most often one for every season. */
   async findEntries(key: string): Promise<number[]> {
-    await this.refresh();
+    await this.load();
     return this.saved?.titles[key] ?? [];
   }
 
@@ -61,10 +61,10 @@ export class AnimeIds {
   }
 
   /** Only the very first time has to be waited for. An older list is used until the new one is in. */
-  private async refresh(): Promise<void> {
+  async load(): Promise<void> {
     const isFresh = this.saved && Date.now() - Date.parse(this.saved.savedAt) < FRESH_MS;
     if (isFresh || Date.now() - this.failedAt < RETRY_MS) return;
-    this.loading ??= this.load()
+    this.loading ??= this.download()
       .catch((err) => {
         this.failedAt = Date.now();
         console.warn('[anime ids]', err instanceof Error ? err.message : err);
@@ -73,7 +73,7 @@ export class AnimeIds {
     if (!this.saved) await this.loading;
   }
 
-  private async load(): Promise<void> {
+  private async download(): Promise<void> {
     const res = await fetch(SOURCE, { signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`The list of anime ids could not be loaded (${res.status})`);
     const titles = readAnimeIds((await res.json()) as SourceEntry[]);

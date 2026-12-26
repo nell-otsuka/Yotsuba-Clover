@@ -14,6 +14,7 @@ import {
   isInCollection,
   KIND_LABELS,
   setInCollection,
+  withGenresOf,
 } from '../../utils/collections';
 
 interface CollectionEditorProps {
@@ -119,10 +120,11 @@ function EditorBody({
 
   const change = (patch: Partial<Collection>) => setDraft((shown) => ({ ...shown, ...patch }));
 
+  const { genreSource } = draft;
   const options = useMemo(
     () => ({
       genres: listOptions(
-        titles.flatMap((t) => t.genres),
+        titles.flatMap((t) => withGenresOf(t, { genreSource }).genres),
         collection.genres
       ),
       languages: listOptions(
@@ -135,7 +137,7 @@ function EditorBody({
         collection.studios
       ),
     }),
-    [titles, collection]
+    [titles, collection, genreSource]
   );
   const kinds = (Object.keys(KIND_LABELS) as CollectionKind[])
     .filter((kind) => !kind.startsWith('anime') || categories.includes('anime'))
@@ -243,6 +245,28 @@ function EditorBody({
             {choice('kinds', 'Type', kinds, draft.kinds, 'kinds')}
             {choice('libraries', 'Libraries', libraryOptions, draft.libraries, 'libraries')}
             {choice('genres', 'Genres', options.genres, draft.genres, 'genres')}
+            {categories.includes('anime') &&
+              row(
+                'genreSource',
+                'Anime Genres From',
+                draft.genreSource === 'tmdb' ? 'TMDB' : 'AniList',
+                <SingleChips
+                  options={[
+                    { value: '', label: 'AniList' },
+                    { value: 'tmdb', label: 'TMDB' },
+                  ]}
+                  chosen={draft.genreSource ?? ''}
+                  onChange={(next) => {
+                    const genreSource = next === 'tmdb' ? next : undefined;
+                    const names = new Set(
+                      titles.flatMap((t) => withGenresOf(t, { genreSource }).genres)
+                    );
+                    // The other source may not know them
+                    const genres = draft.genres.filter((genre) => names.has(genre));
+                    change({ genreSource, genres });
+                  }}
+                />
+              )}
             {choice(
               'languages',
               'Original Language',
@@ -295,8 +319,8 @@ function EditorBody({
               'movieFolder',
               'Save New Movies To',
               draft.movieFolder || 'Automatic',
-              <FolderChips
-                folders={sources!.movieFolders}
+              <SingleChips
+                options={listFolders(sources!.movieFolders, draft.movieFolder)}
                 chosen={draft.movieFolder}
                 onChange={(movieFolder) => change({ movieFolder })}
               />
@@ -306,8 +330,8 @@ function EditorBody({
               'seriesFolder',
               'Save New Series To',
               draft.seriesFolder || 'Automatic',
-              <FolderChips
-                folders={sources!.seriesFolders}
+              <SingleChips
+                options={listFolders(sources!.seriesFolders, draft.seriesFolder)}
                 chosen={draft.seriesFolder}
                 onChange={(seriesFolder) => change({ seriesFolder })}
               />
@@ -455,25 +479,30 @@ function Chips({ options, chosen, onChange }: ChipsProps) {
   );
 }
 
-interface FolderChipsProps {
-  folders: string[];
-  /** Blank for the usual place. */
+interface SingleChipsProps {
+  options: Option[];
   chosen: string;
-  onChange: (folder: string) => void;
+  onChange: (value: string) => void;
 }
 
-function FolderChips({ folders, chosen, onChange }: FolderChipsProps) {
+/** Only one of them at a time. */
+function SingleChips({ options, chosen, onChange }: SingleChipsProps) {
   return (
     <Chips
-      options={[{ value: '', label: 'Automatic' }, ...listOptions(folders, chosen ? [chosen] : [])]}
+      options={options}
       chosen={[chosen]}
       onChange={(next) => {
-        const other = next.find((folder) => folder !== chosen);
+        const other = next.find((value) => value !== chosen);
         if (other !== undefined) onChange(other);
       }}
     />
   );
 }
+
+const listFolders = (folders: string[], chosen: string): Option[] => [
+  { value: '', label: 'Automatic' },
+  ...listOptions(folders, chosen ? [chosen] : []),
+];
 
 interface YearFieldProps {
   label: string;

@@ -1,8 +1,12 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1233 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1242 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Anime Genres From AniList (#533):** Anime shows the genres and best fitting tags of AniList (`server/store/animeGenreStore.ts`, saved as `anime-genres.json`, new after 30 days). Tags that spoil something, describe the cast or fit less than 75% are left out. `genres` holds what is shown and `tmdbGenres` those of TMDB, which is also what gets saved with a title. Without a sure match an anime keeps the ones of TMDB, only "Animation" is gone.
+  - Entries come from the id list. A title that is not in it yet is found by its first day and a close name (`findUnlinkedEntries` in `anilistPublic.ts`).
+  - In Discover, a genre of anime is looked up on AniList (`animeDiscover.ts`), 50 entries per request, and everything else stays on Seerr. AniList allows 30 requests in a minute for the whole server and counts every page inside one request, so load page by page.
+  - A collection can use the genres of TMDB instead (`genreSource`, "Anime Genres From" in its rules, `withGenresOf` in the app).
 - **More Like This (#532):** `server/services/relatedTitles.ts` puts the same series first (TMDB collections, relations on AniList), then what people recommend: votes on AniList for anime, TMDB recommendations for everything else, and titles both name move up. TMDB's "similar" list is random, never use it.
   - `server/services/animeIds.ts` links AniList entries to TMDB titles by id, with the public list of Fribb/anime-lists (saved in the data folder, new every week, an older one is used when it cannot be loaded). Use it instead of comparing names. Some movies are only listed as an extra of their series, those are found by name and day.
   - Titles that are not in the library are only sent to people who can open Discover.

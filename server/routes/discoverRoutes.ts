@@ -1,5 +1,6 @@
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
+import { AnimeDiscover, listAnimeGenres } from '../services/animeDiscover.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import {
   DiscoverMediaDto,
@@ -14,6 +15,8 @@ import { LibraryUse, readLibraries } from '../services/mediaLibraries.js';
 
 interface DiscoverRoutesDeps {
   seerr: SeerrClient;
+  /** Finds anime by the genres and tags of AniList. */
+  anime?: AnimeDiscover;
   jellyfin?: JellyfinClient;
   catalog?: CatalogStore;
   getLibraryUses?: () => Record<string, LibraryUse>;
@@ -24,6 +27,7 @@ const INSTALLED_KEYS_TTL_MS = 15_000;
 
 export function createDiscoverRoutes({
   seerr,
+  anime,
   jellyfin,
   catalog,
   getLibraryUses,
@@ -114,10 +118,14 @@ export function createDiscoverRoutes({
         }
       }
 
+      const options = { genre, sort, dir, status, season, exclude };
+      const byAniList = tab === 'anime' && genre && genre !== 'All';
       const result = q
         ? await seerr.search(q, page, exclude)
-        : await seerr.discover(tab, page, { genre, sort, dir, status, season, exclude });
-      res.json(result);
+        : byAniList && anime
+          ? await anime.list(page, options)
+          : await seerr.discover(tab, page, options);
+      res.json(tab === 'anime' && !q ? { ...result, genres: listAnimeGenres(genre) } : result);
     } catch (err) {
       res
         .status(502)

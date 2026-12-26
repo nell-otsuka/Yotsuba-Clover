@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISCOVER_PAGE_SIZE } from '../services/discoverPaginator.js';
 import {
-  getDiscoverGenres,
   resolveReleaseStatus,
   SeerrClient,
   SeerrError,
@@ -83,13 +82,10 @@ describe('SeerrClient discover and search pagination', () => {
     const seen = new Set<string>();
 
     // 80 TV + 40 Movie = 120 unique titles -> exactly 2 full 60-item pages
-    const p1 = await client.discover('anime', 1, { genre: 'Drama', sort: 'rating' });
+    const p1 = await client.discover('anime', 1, { sort: 'rating' });
     expect(p1.page).toBe(1);
     expect(p1.items).toHaveLength(DISCOVER_PAGE_SIZE);
-    expect(p1.genres).toContain('Drama');
-    expect(p1.genres).not.toContain('Animation');
-    // Multi-genre query parameter must be URL-encoded for Seerr (16%2C18)
-    expect(requestedUrls.some((u) => u.includes('genre=16%2C18') && u.includes('language=ja'))).toBe(
+    expect(requestedUrls.some((u) => u.includes('genre=16&') && u.includes('language=ja'))).toBe(
       true
     );
     expect(requestedUrls.some((u) => u.includes('sortBy=vote_average.desc'))).toBe(true);
@@ -99,7 +95,7 @@ describe('SeerrClient discover and search pagination', () => {
       seen.add(item.id);
     }
 
-    const p2 = await client.discover('anime', 2, { genre: 'Drama', sort: 'rating' });
+    const p2 = await client.discover('anime', 2, { sort: 'rating' });
     expect(p2.page).toBe(2);
     expect(p2.totalPages).toBe(2);
     expect(p2.items).toHaveLength(DISCOVER_PAGE_SIZE);
@@ -348,20 +344,13 @@ describe('resolveReleaseStatus', () => {
 });
 
 describe('Seerr canonical genre map and detail cache', () => {
-  it('resolves Documentary, War, Western, Kids, and War & Politics and drops movie-only anime filters', () => {
+  it('resolves Documentary, War, Western, Kids, and War & Politics', () => {
     expect(TMDB_GENRES[99]).toBe('Documentary');
     expect(TMDB_GENRES[10752]).toBe('War');
     expect(TMDB_GENRES[37]).toBe('Western');
     expect(TMDB_GENRES[10762]).toBe('Kids');
     expect(TMDB_GENRES[10768]).toBe('War & Politics');
 
-    const animeGenres = getDiscoverGenres('anime');
-    expect(animeGenres).not.toContain('Horror');
-    expect(animeGenres).not.toContain('Music');
-    expect(animeGenres).not.toContain('Romance');
-    expect(animeGenres).not.toContain('Thriller');
-    expect(animeGenres).toContain('Drama');
-    expect(animeGenres).toContain('Sci-Fi');
   });
 
   it('does not cache partial TV season failures in detailCache', async () => {

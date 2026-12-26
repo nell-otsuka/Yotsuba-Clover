@@ -75,6 +75,8 @@ export interface MediaItem {
   backdrop: string;
   overview: string;
   genres: string[];
+  /** Those of TMDB, for anime that shows the ones of AniList. */
+  tmdbGenres?: string[];
   /** The original one, two letters. */
   language?: string;
   /** Where a new download of it is saved, when its collection says so. */

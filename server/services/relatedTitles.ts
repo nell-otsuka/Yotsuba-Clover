@@ -1,9 +1,15 @@
 import { mapLimit } from '../utils/mapLimit.js';
 import { TitleAnswers } from '../utils/titleAnswers.js';
 import type { AnimeIds } from './animeIds.js';
-import { startedTogether } from './downloads/titleNames.js';
 import type { DiscoverMediaDto, SeerrClient } from './seerrClient.js';
-import { DatedEntry, startOf } from './trailers.js';
+import {
+  ANILIST_PAGE,
+  AnimeNode,
+  askAniList,
+  findUnlinkedEntries,
+  findUnlinkedTitle,
+  NODE_FIELDS,
+} from './anilistPublic.js';
 
 export type TitleType = 'movie' | 'tv';
 
@@ -13,8 +19,6 @@ export interface RelatedTitle {
   /** Missing when Seerr does not know it, or when there is no Seerr. */
   item?: DiscoverMediaDto;
 }
-
-type AnimeNode = DatedEntry & { id: number; type: string };
 
 /** What AniList says about the entries of one title. */
 export interface AnimeRelations {
@@ -44,9 +48,8 @@ const SAME_SERIES = new Set([
   'CONTAINS',
 ]);
 
-const NODE_FIELDS = 'id type format title { romaji english native } startDate { year month day }';
 const RELATIONS_QUERY = `query ($ids: [Int]) {
-  Page(perPage: 50) {
+  Page(perPage: ${ANILIST_PAGE}) {
     media(id_in: $ids, type: ANIME) {
       relations { edges { relationType(version: 2) node { ${NODE_FIELDS} } } }
       recommendations(sort: RATING_DESC, perPage: 25) {
@@ -55,24 +58,6 @@ const RELATIONS_QUERY = `query ($ids: [Int]) {
     }
   }
 }`;
-const MOVIE_QUERY = `query ($search: String) {
-  Page(perPage: 15) {
-    media(search: $search, type: ANIME, format: MOVIE) { ${NODE_FIELDS} }
-  }
-}`;
-
-async function askAniList<T>(query: string, variables: Record<string, unknown>): Promise<T[]> {
-  const res = await fetch('https://graphql.anilist.co', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`AniList error (${res.status})`);
-  const json = (await res.json()) as { data?: { Page?: { media?: T[] } } };
-  return json.data?.Page?.media ?? [];
-}
-
 /** The titles of the same series, its movies without a link, and the recommended ones. */
 export function rankAnime(
   own: string,
@@ -147,25 +132,7 @@ export class RelatedTitles {
     const ids = await this.animeIds.findEntries(`${type}:${tmdbId}`);
     if (ids.length > 0 || type === 'tv' || !this.seerr.isOn) return ids;
     const movie = await this.seerr.getTitle(type, tmdbId);
-    if (movie?.category !== 'anime' || !movie.releaseDate) return [];
-    // Often it is only found by one of them
-    const names = [...new Set([movie.originalTitle || movie.title, movie.title])];
-    const found = await Promise.all(
-      names.map((search) => askAniList<AnimeNode>(MOVIE_QUERY, { search }))
-    );
-    const sameDay = found.flat().filter((e) => startedTogether(movie.releaseDate, startOf(e)));
-    return [...new Set(sameDay.map(({ id }) => id))];
-  }
-
-  private async findMovie(movie: AnimeNode): Promise<DiscoverMediaDto[]> {
-    const day = startOf(movie);
-    const name = movie.title.native || movie.title.romaji;
-    if (!day || !name) return [];
-    const { items } = await this.seerr.search(name);
-    const match = items.find(
-      (item) => item.format === 'anime-movie' && startedTogether(day, item.releaseDate)
-    );
-    return match ? [match] : [];
+    return movie?.category === 'anime' ? findUnlinkedEntries(movie) : [];
   }
 
   private async find(
@@ -183,7 +150,9 @@ export class RelatedTitles {
       this.findEntries(type, tmdbId)
         .then((ids) =>
           ids.length > 0
-            ? askAniList<AnimeRelations>(RELATIONS_QUERY, { ids: ids.slice(0, 50) })
+            ? askAniList<AnimeRelations>(RELATIONS_QUERY, { ids: ids.slice(0, ANILIST_PAGE) }).then(
+                ({ media }) => media
+              )
             : []
         )
         .catch(skip),
@@ -197,7 +166,11 @@ export class RelatedTitles {
     const tmdb = recommended.map(keyOf).filter((key) => !isAnime || this.animeIds.has(key));
     const ranked = rankAnime(own, entries, tmdb, (id) => this.animeIds.findTitle(id));
     const movies = askSeerr
-      ? (await Promise.all(ranked.movies.map((movie) => this.findMovie(movie).catch(skip)))).flat()
+      ? (
+          await Promise.all(
+            ranked.movies.map((movie) => findUnlinkedTitle(this.seerr, movie).catch(skip))
+          )
+        ).flatMap((movie) => movie ?? [])
       : [];
     const series = new Set([...collection, ...movies].map(keyOf));
     for (const key of ranked.series) series.add(key);

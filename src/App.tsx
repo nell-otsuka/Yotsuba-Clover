@@ -20,7 +20,12 @@ import { CategoryHome } from './features/home/CategoryHome';
 import { TitleCollectionsDialog } from './features/collections/TitleCollectionsDialog';
 import { SetupScreen } from './features/setup/SetupScreen';
 import { ScheduleView } from './features/schedule/ScheduleView';
-import { findCollection, findSaveFolder, isInCollection } from './utils/collections';
+import {
+  findCollection,
+  findSaveFolder,
+  isInCollection,
+  withGenresOf,
+} from './utils/collections';
 import { useAccounts } from './hooks/useAccounts';
 import { useDesktopUpdate } from './hooks/useDesktopUpdate';
 import { useDownloads } from './hooks/useDownloads';
@@ -370,8 +375,6 @@ export default function App() {
     [route.kind, routeItemId, items, allVisibleItems, downloads.downloads, openedExternalItem]
   );
 
-  const selectedItem = route.kind === 'title' ? resolvedItem : null;
-  const watchingItem = route.kind === 'watch' ? resolvedItem : null;
   openedItemRef.current = resolvedItem;
   if (route.kind === 'title' && resolvedItem) {
     lastOpenedTitleRef.current = { routeItemId: route.itemId, item: resolvedItem };
@@ -392,6 +395,12 @@ export default function App() {
     features.collections,
     lastCollectionRef.current
   );
+  const shownItem = useMemo(
+    () => resolvedItem && withGenresOf(resolvedItem, itemCollection),
+    [resolvedItem, itemCollection]
+  );
+  const selectedItem = route.kind === 'title' ? shownItem : null;
+  const watchingItem = route.kind === 'watch' ? shownItem : null;
   const itemHome = itemCollection ? routeForTab(itemCollection.id) : homeRoute(features);
 
   const activeTab = routeToActiveTab(route, itemCollection?.id);
@@ -494,6 +503,7 @@ export default function App() {
           backdrop: detail.backdrop || detail.poster,
           overview: detail.overview || '',
           genres: detail.genres,
+          tmdbGenres: detail.tmdbGenres,
           runtimeMin: detail.runtimeMin || 0,
           seasonsCount: detail.seasonsCount,
           episodesCount: detail.episodesCount,
@@ -944,7 +954,9 @@ export default function App() {
                 bannerRotationSec={general.settings.bannerRotationSec}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
-                items={allVisibleItems.filter((i) => isInCollection(i, openedCollection))}
+                items={allVisibleItems
+                  .filter((i) => isInCollection(i, openedCollection))
+                  .map((i) => withGenresOf(i, openedCollection))}
                 allItems={items}
                 schedule={library.schedule}
                 loading={!library.libraryLoaded}

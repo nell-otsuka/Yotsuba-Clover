@@ -25,6 +25,7 @@ export interface TitleFacts {
   releaseStatus?: string;
   /** The original one, two letters. Blank when TMDB does not know it. */
   language?: string;
+  genres?: string[];
   runtimeMin?: number;
   studio?: string;
   studios?: string[];
@@ -53,7 +54,11 @@ export interface TitleRef {
 export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now()): boolean {
   const refreshedMs = Date.parse(facts?.refreshedAt ?? '');
   const isWhole =
-    facts?.upcoming && facts.startDates && facts.episodes && facts.language !== undefined;
+    facts?.upcoming &&
+    facts.startDates &&
+    facts.episodes &&
+    facts.genres &&
+    facts.language !== undefined;
   if (!isWhole || !Number.isFinite(refreshedMs)) return true;
   const changesSoon =
     facts.releaseStatus === 'Upcoming' || facts.releaseStatus === 'Releasing' || !facts.runtimeMin;
@@ -189,6 +194,7 @@ export class TitleFactsStore {
       releaseDate: detail.releaseDate || undefined,
       releaseStatus: detail.releaseStatus || undefined,
       language: detail.language ?? '',
+      genres: detail.genres,
       runtimeMin: detail.runtimeMin || undefined,
       studio: detail.studio,
       studios: detail.studios,
