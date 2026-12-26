@@ -1,6 +1,6 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: filter anime by its AniList status (#555) | Tests: 1274 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: filter anime by its AniList status (#555) | Tests: 1274 | Release: `v0.6.0-alpha.2` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
 - **Filter by AniList Status (#555):** anime collections and the Anime tab of Discover have a filter for the status on AniList, only with a connected account (`?list=planning`). `AniListHistory.createStatusFinder` gives each library title every status its seasons have (`listStatuses`). In Discover, `AnimeDiscover.list` asks AniList about the entries of that status (`ids`), so it also shows what is not installed, not out yet or little known, and the other filters and the sorting still apply.
