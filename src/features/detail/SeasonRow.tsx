@@ -42,8 +42,8 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
       <ScrollRow label="Seasons" className="gap-4" arrowOffsetClass="top-[123px] sm:top-[126px]">
         {seasonGroups.map((group) => {
           const season = toSeasonItem(item, group);
-          const seenPct = (group.episodes.filter((e) => e.watched).length / group.total) * 100;
-          const isDone = seenPct === 100;
+          const seen = group.episodes.filter((e) => e.watched).length;
+          const isDone = seen === group.total;
           const download = summarizeDownloads(season.downloads);
           return (
             <button
@@ -57,12 +57,20 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
               <CardCover
                 src={season.poster}
                 className="aspect-[2/3]"
-                progressPct={isDone ? 0 : seenPct}
+                progressPct={isDone ? 0 : (seen / group.total) * 100}
               >
                 <DownloadBadge download={download} />
-                {isDone && !download && (
-                  <span className="absolute left-2 top-2 rounded-md bg-black/80 px-1.5 py-1 text-white">
-                    <Check aria-label="Watched" className="h-3 w-3" strokeWidth={3} />
+                {seen > 0 && !download && (
+                  <span
+                    role="img"
+                    aria-label={isDone ? 'Watched' : `${seen} of ${group.total} watched`}
+                    className="absolute left-2 top-2 rounded-md bg-black/80 px-1.5 py-1 text-[11px] font-semibold leading-3 tabular-nums text-white"
+                  >
+                    {isDone ? (
+                      <Check className="h-3 w-3" strokeWidth={3} />
+                    ) : (
+                      `${seen} / ${group.total}`
+                    )}
                   </span>
                 )}
               </CardCover>
