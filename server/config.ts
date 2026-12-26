@@ -24,6 +24,8 @@ export interface ServerConfig {
   qbitContainer: string;
   syncplayServer: string;
   anilistClientId: string;
+  /** Blank when people can only connect with a copied token. */
+  anilistClientSecret: string;
   openSubtitlesApiKey: string;
 }
 
@@ -123,6 +125,7 @@ export function loadConfig(): ServerConfig {
     qbitContainer: process.env.QBIT_CONTAINER?.trim() || `${dockerComposeProject}-qbittorrent-1`,
     syncplayServer: (process.env.SYNCPLAY_SERVER || '').trim(),
     anilistClientId: (process.env.ANILIST_CLIENT_ID || '').trim(),
+    anilistClientSecret: (process.env.ANILIST_CLIENT_SECRET || '').trim(),
     openSubtitlesApiKey: (process.env.OPENSUBTITLES_API_KEY || '').trim(),
   };
 }

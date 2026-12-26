@@ -71,12 +71,29 @@ export interface AniListScrobbleResponse {
 }
 
 export interface AniListConfigResponse {
-  clientId: string | null;
+  /** The connected AniList account. */
+  username: string | null;
+  /** The host lets people sign in on AniList. Otherwise they copy and paste a token. */
+  signsIn: boolean;
+  /** Where to get a token. */
   authorizeUrl: string | null;
+}
+
+/** An approved AniList account, and the Yotsuba account that asked for it. */
+export interface WaitingAniListAccount {
+  anilistName: string;
+  username: string;
 }
 
 export const anilistApi = {
   getConfig: () => apiFetch<AniListConfigResponse>('/api/anilist/config'),
+
+  startSignIn: () =>
+    apiFetch<{ url: string; appAddress: string }>('/api/anilist/sign-in', { method: 'POST' }),
+
+  getWaiting: () => apiFetch<WaitingAniListAccount>('/api/anilist/waiting'),
+
+  confirmWaiting: () => apiFetch<{ ok: boolean }>('/api/anilist/waiting', { method: 'POST' }),
 
   connect: (token: string) =>
     apiFetch<{ ok: boolean; username: string }>('/api/anilist/connect', {

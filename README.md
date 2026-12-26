@@ -188,7 +188,8 @@ All variables are documented in [`.env.example`](.env.example).
 | `QBIT_USERNAME` / `QBIT_PASSWORD` | `admin` / - | Only needed when qBittorrent asks for a login |
 | `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
 | `SYNCPLAY_SERVER` | - | Syncplay server for watch parties, for example the public `syncplay.pl:8999`. Off when blank |
-| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank (redirect: `https://anilist.co/api/v2/oauth/pin`) |
+| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank. Settings > General shows the redirect URL to enter at AniList |
+| `ANILIST_CLIENT_SECRET` | - | Secret of the same client. Lets people sign in on AniList instead of copying a token |
 | `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
 | `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |
 | `GLUETUN_CONTAINER` / `QBIT_CONTAINER` | `<project>-gluetun-1` / `<project>-qbittorrent-1` | Containers restarted by Switch VPN Node |

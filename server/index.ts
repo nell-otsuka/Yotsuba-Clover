@@ -24,6 +24,7 @@ import { AniListClient } from './services/anilistClient.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
 import { AniListHistory } from './services/anilistHistory.js';
+import { AniListSignIn } from './services/anilistSignIn.js';
 import { ArrClient } from './services/arrClient.js';
 import { BazarrClient } from './services/bazarrClient.js';
 import { DownloadRemover } from './services/downloadRemover.js';
@@ -308,6 +309,7 @@ export function createApp(config: ServerConfig) {
       jellyfin,
       bazarr,
       openSubtitlesApiKey: config.openSubtitlesApiKey,
+      canSignInOnAniList: Boolean(config.anilistClientId && config.anilistClientSecret),
       requireAuth,
       requireAdmin,
     })
@@ -323,6 +325,12 @@ export function createApp(config: ServerConfig) {
       profiles,
       history: anilistHistory,
       rewatches,
+      sessions,
+      signIn: new AniListSignIn({
+        clientId: config.anilistClientId,
+        clientSecret: config.anilistClientSecret,
+        getChoice: () => serverSettings.get(),
+      }),
       requireAuth,
       anilistClientId: config.anilistClientId,
     })

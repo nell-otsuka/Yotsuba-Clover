@@ -30,6 +30,8 @@ describe('ServerSettingsStore', () => {
       quality: 1080,
       checkSubtitles: true,
       libraries: {},
+      anilistSignIn: false,
+      appAddress: '',
       setupDone: false,
     });
 
@@ -40,6 +42,13 @@ describe('ServerSettingsStore', () => {
 
     reloaded.update({ bannerRotationSec: 0 });
     expect(new ServerSettingsStore(dir).get()).toMatchObject({ bannerRotationSec: 0, keepSeeding: true });
+  });
+
+  it('only takes the bare address of the app', () => {
+    const store = new ServerSettingsStore(makeDir());
+    for (const wrong of ['yotsuba.example.com', 'https://a.example.com/x', 'javascript:alert(1)', 5])
+      expect(() => store.update({ appAddress: wrong })).toThrow('Enter an address');
+    expect(store.update({ appAddress: 'http://192.0.2.4:5175' }).appAddress).toBe('http://192.0.2.4:5175');
   });
 
   it('asks for the first setup only on a new server', () => {
