@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
 import { MoreLikeThis } from './components/media/MoreLikeThis';
 import { Sidebar } from './components/layout/Sidebar';
@@ -13,6 +12,7 @@ import { SubtitlesModal, SubtitlesModalRequest } from './components/modals/Subti
 import { UpdateDialog } from './components/modals/UpdateDialog';
 import { BannerImage } from './components/ui/BannerImage';
 import { ToastStack } from './components/ui/ToastStack';
+import { LoadingScreen } from './components/ui/LoadingScreen';
 import { ViewBoundary } from './components/ui/ViewBoundary';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DetailView } from './features/detail/DetailView';
@@ -772,11 +772,7 @@ export default function App() {
   };
 
   if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#08080b] text-zinc-500">
-        <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!currentUser) {
@@ -872,12 +868,11 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-3.5 pt-4 sm:px-7 sm:pt-6">
-          <ViewBoundary viewKey={route.kind === 'collection' ? route.id : route.kind}>
-            {waitingForRouteItem ? (
-              <div className="flex min-h-[60vh] items-center justify-center text-zinc-500">
-                <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" />
-              </div>
-            ) : route.kind === 'watch' && watchingItem ? (
+          <ViewBoundary
+            viewKey={route.kind === 'collection' ? route.id : route.kind}
+            isLoading={waitingForRouteItem}
+          >
+            {route.kind === 'watch' && watchingItem ? (
               <div className="flex flex-col gap-8 pb-16 max-md:gap-6">
                 <WatchView
                   item={watchingItem}

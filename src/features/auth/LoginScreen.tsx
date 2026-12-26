@@ -71,7 +71,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#08080b] px-4 text-zinc-100">
+    <div className="flex min-h-dvh items-center justify-center bg-[#08080b] px-4 text-zinc-100">
       <div className="glass-panel flex w-full max-w-md flex-col gap-6 rounded-3xl p-7 shadow-2xl">
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="h-10 w-10 text-[#fb7185]" />

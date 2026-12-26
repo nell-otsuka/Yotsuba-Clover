@@ -47,7 +47,7 @@ export function SetupScreen({
   };
 
   return (
-    <div className="flex min-h-screen items-start justify-center bg-[#08080b] px-4 py-8 text-zinc-100 sm:items-center">
+    <div className="flex min-h-dvh items-start justify-center bg-[#08080b] px-4 py-8 text-zinc-100 sm:items-center">
       <main className="glass-panel flex w-full max-w-xl flex-col gap-6 rounded-3xl p-5 shadow-2xl sm:p-7">
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="text-accent h-10 w-10" />
