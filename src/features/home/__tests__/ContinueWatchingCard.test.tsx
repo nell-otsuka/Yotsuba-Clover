@@ -20,12 +20,12 @@ describe('ContinueWatchingCard', () => {
           }),
         ]}
         onOpen={noop}
-        onResume={noop}
+        onWatch={noop}
       />
     );
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-label="Open Dungeon Meshi"');
-    expect(html).toContain('aria-label="Resume Dungeon Meshi"');
+    expect(html).toContain('aria-label="Resume Episode 3"');
     // Open and Resume, plus the two arrows of the row, with no nesting
     const buttonOpenCount = html.match(/<button\b/g)?.length ?? 0;
     const buttonCloseCount = html.match(/<\/button>/g)?.length ?? 0;
@@ -50,10 +50,10 @@ describe('ContinueWatchingCard', () => {
           }),
         ]}
         onOpen={noop}
-        onResume={noop}
+        onWatch={noop}
       />
     );
-    expect(html).toContain('S0·E1 · 10m / 48m');
+    expect(html).toContain('S0·E1 · 38m left');
     expect(html).not.toContain('S1·E1');
   });
 });

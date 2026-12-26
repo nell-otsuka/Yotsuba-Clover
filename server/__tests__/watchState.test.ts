@@ -4,6 +4,7 @@ import {
   progressPercent,
   readSavedWatchState,
   seriesWatchState,
+  titleWatchState,
   watchStateOf,
 } from '../services/watchState.js';
 
@@ -188,6 +189,15 @@ describe('watch state', () => {
     ).toBe(4);
     // Specials are left out
     expect(upNext([inSeason(0, episode('s1', 1, {}))]).resumeEpisode).toBeUndefined();
+  });
+
+  it('knows when every regular episode was seen, specials aside', () => {
+    const series = { Id: 's', Type: 'Series' } as JellyfinItemDto;
+    const seen = episode('e1', 1, { Played: true });
+    const special = { ...episode('s1', 1, {}), ParentIndexNumber: 0 };
+    expect(titleWatchState(series, [seen, special]).watched).toBe(true);
+    expect(titleWatchState(series, [seen, episode('e2', 2, {})]).watched).toBeUndefined();
+    expect(titleWatchState(series, []).watched).toBeUndefined();
   });
 
   it('prefers the next episode over an older one that was never finished', () => {

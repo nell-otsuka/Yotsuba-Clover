@@ -4,6 +4,8 @@ import { UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
 import { NotifyFn } from './useToasts';
 
+export type SystemAction = 'vpn' | 'scan' | 'indexers' | 'seasons';
+
 export function useSystemState(
   notify: NotifyFn,
   currentUser: UserAccount | null,
@@ -11,6 +13,7 @@ export function useSystemState(
 ) {
   const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [status, setStatus] = useState<LiveSystemStatus | null>(null);
+  const [busyAction, setBusyAction] = useState<SystemAction | null>(null);
   const reqSeqRef = useRef(0);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onAfterScanRef = useRef(onAfterScan);
@@ -59,6 +62,7 @@ export function useSystemState(
 
   const switchVpn = useCallback(() => {
     notify('Switching VPN Node...', 'Downloads pause for a moment');
+    setBusyAction('vpn');
     void systemApi
       .switchVpn()
       .then((res) => {
@@ -68,14 +72,16 @@ export function useSystemState(
       })
       .catch((err) => {
         notify(
-          'VPN Switch Failed',
+          'Could Not Switch VPN Node',
           err instanceof Error ? err.message : 'Check that Docker is running',
           'warning'
         );
-      });
+      })
+      .finally(() => setBusyAction(null));
   }, [notify, refreshSystem]);
 
   const scanJellyfin = useCallback(() => {
+    setBusyAction('scan');
     void systemApi
       .scanJellyfin()
       .then(() => {
@@ -88,14 +94,16 @@ export function useSystemState(
       })
       .catch((err) => {
         notify(
-          'Jellyfin Scan Failed',
+          'Could Not Scan Library',
           err instanceof Error ? err.message : 'Check Jellyfin status',
           'warning'
         );
-      });
+      })
+      .finally(() => setBusyAction(null));
   }, [notify, clearScanTimer]);
 
   const syncProwlarr = useCallback(() => {
+    setBusyAction('indexers');
     void systemApi
       .syncProwlarr()
       .then(() => {
@@ -103,14 +111,16 @@ export function useSystemState(
       })
       .catch((err) => {
         notify(
-          'Prowlarr Sync Failed',
+          'Could Not Sync Indexers',
           err instanceof Error ? err.message : 'Check Prowlarr status',
           'warning'
         );
-      });
+      })
+      .finally(() => setBusyAction(null));
   }, [notify]);
 
   const matchSeasons = useCallback(() => {
+    setBusyAction('seasons');
     void systemApi
       .useSonarrSeasons()
       .then(() => {
@@ -123,10 +133,12 @@ export function useSystemState(
           err instanceof Error ? err.message : 'Server error',
           'warning'
         );
-      });
+      })
+      .finally(() => setBusyAction(null));
   }, [notify]);
 
   return {
+    busyAction,
     services,
     vpnNode,
     vpnStatus,

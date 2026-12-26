@@ -102,8 +102,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onShuffle}
-          title="Pick something random"
-          aria-label="Surprise me"
+          title="Surprise Me"
+          aria-label="Surprise Me"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent"
         >
           <Shuffle className="h-4 w-4 max-sm:h-5 max-sm:w-5" />

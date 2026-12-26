@@ -110,7 +110,7 @@ export function createAuthRoutes({
     } catch (err) {
       if (err instanceof JellyfinError) {
         if (err.status === 401 || err.status === 403) {
-          res.status(401).json({ error: 'Invalid username or password' });
+          res.status(401).json({ error: 'Wrong username or password' });
           return;
         }
         signInGuard.cancel(name);

@@ -31,7 +31,7 @@ export function WatchShowInfo({ item, onOpenDetails }: WatchShowInfoProps) {
           {item.title}
         </button>
 
-        <MediaMetaBar item={item} />
+        <MediaMetaBar item={item} showRewatch />
 
         {item.genres.length > 0 && (
           <div className="flex flex-wrap gap-1.5">

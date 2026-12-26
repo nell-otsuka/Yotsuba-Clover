@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Compass } from 'lucide-react';
 import { SortDirection } from '../../api/arrApi';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
@@ -39,7 +41,7 @@ interface CategoryHomeProps {
   schedule: ScheduleEvent[];
   loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem) => void;
   onGoToDiscover: () => void;
@@ -147,7 +149,7 @@ export function CategoryHome({
         onOpenReleases={onOpenReleases}
       />
 
-      <ContinueWatchingCard items={continueWatching} onOpen={onOpenItem} onResume={onWatchItem} />
+      <ContinueWatchingCard items={continueWatching} onOpen={onOpenItem} onWatch={onWatchItem} />
       <ComingSoonCard
         events={upcomingSchedule}
         allItems={allItems}
@@ -191,10 +193,8 @@ export function CategoryHome({
               <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
               {canViewAdmin && discover && (
                 <div className="mt-4">
-                  <button
-                    onClick={onGoToDiscover}
-                    className="bg-accent text-accent-fg rounded-xl px-4 py-2 text-xs font-semibold transition-colors"
-                  >
+                  <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
+                    <Compass className="h-3.5 w-3.5 text-zinc-400" />
                     Open Discover
                   </button>
                 </div>
@@ -209,7 +209,7 @@ export function CategoryHome({
                   key={item.id}
                   item={item}
                   onOpen={onOpenItem}
-                  onQuickPlay={(it) => onWatchItem(it, it.resumeEpisode, it.resumeSeason)}
+                  onWatch={onWatchItem}
                   onDownload={isAdmin ? onDownload : undefined}
                 />
               ))}
@@ -228,7 +228,7 @@ export function CategoryHome({
                 onClick={() =>
                   onQueryChange({ ...DEFAULT_COLLECTION_QUERY, sort: sortMode, dir: sortDir })
                 }
-                className="glass-pill rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors"
+                className={SMALL_BUTTON_CLASS}
               >
                 Reset Filters
               </button>

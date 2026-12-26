@@ -20,7 +20,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
     try {
       await onLogin(user, pw);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid username or password');
+      setError(err instanceof Error ? err.message : 'Wrong username or password');
     } finally {
       setSubmitting(false);
     }
@@ -65,15 +65,13 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-1 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-60"
+            className="mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-black transition-colors hover:bg-zinc-200 disabled:opacity-50"
           >
+            Sign In
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <>
-                Sign In
-                <ArrowRight className="h-4 w-4" />
-              </>
+              <ArrowRight className="h-4 w-4" />
             )}
           </button>
         </form>

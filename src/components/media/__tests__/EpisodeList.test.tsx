@@ -267,6 +267,7 @@ describe('Episode list wrappers', () => {
         onSelectSeason={noop}
         onWatchEpisode={noop}
         onDeleteSeason={noop}
+        onOpenReleases={() => {}}
       />
     );
 
@@ -287,6 +288,7 @@ describe('Episode list wrappers', () => {
         onSelectSeason={noop}
         onWatchEpisode={noop}
         onDeleteSeason={noop}
+        onOpenReleases={() => {}}
       />
     );
     expect(onS0).not.toContain('Delete Season');
@@ -300,6 +302,7 @@ describe('Episode list wrappers', () => {
         onSelectSeason={noop}
         onWatchEpisode={noop}
         onDeleteSeason={noop}
+        onOpenReleases={() => {}}
       />
     );
     expect(onSoleRegular).not.toContain('Delete Season');
@@ -317,6 +320,7 @@ describe('Episode list wrappers', () => {
         onSelectSeason={noop}
         onWatchEpisode={noop}
         onDeleteSeason={noop}
+        onOpenReleases={() => {}}
       />
     );
     expect(withUninstalledS2).not.toContain('Delete Season');
@@ -335,6 +339,7 @@ describe('Episode list wrappers', () => {
         onSelectSeason={noop}
         onWatchEpisode={noop}
         onDeleteSeason={noop}
+        onOpenReleases={() => {}}
       />
     );
     expect(onS0WithTwoRegular).not.toContain('Delete Season');

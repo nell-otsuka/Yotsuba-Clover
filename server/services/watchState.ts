@@ -6,7 +6,7 @@ const TICKS_PER_MINUTE = 600_000_000;
 
 /** Where a movie or series resumes. Includes lastPlayedAt even after completion. */
 export interface WatchState {
-  /** Whether a movie was watched. A series has this on its episodes. */
+  /** Whether the movie was watched, or everything that is installed of the series. */
   watched?: boolean;
   resumeMinutes?: number;
   /** Length of what is resumed: the movie or that one episode. */
@@ -199,6 +199,12 @@ export function seriesWatchState(
   return lastPlayedAt ? { lastPlayedAt } : {};
 }
 
+/** Whether everything installed was seen. Specials do not count. */
+function isAllSeen(episodes: JellyfinItemDto[]): boolean {
+  const installed = episodes.filter(isRegularEpisode);
+  return installed.length > 0 && installed.every((ep) => ep.UserData?.Played);
+}
+
 /** Where a rewatch goes on: like a series, but there is always a next episode. */
 function rewatchState(
   episodes: JellyfinItemDto[],
@@ -225,14 +231,15 @@ export function titleWatchState(
 ): WatchState {
   const rewatch = view && { seasons: view.seasons };
   if (item.Type !== 'Series') return { ...watchStateOf(item, false, thresholds), rewatch };
-  if (!view) return seriesWatchState(episodes, thresholds, item);
+  const watched = isAllSeen(episodes) || undefined;
+  if (!view) return { ...seriesWatchState(episodes, thresholds, item), watched };
   const isAgain = (ep: JellyfinItemDto) => view.seasons.includes(ep.ParentIndexNumber ?? 1);
   const again = rewatchState(episodes.filter(isAgain), view.sortedAt, thresholds);
   const others = seriesWatchState(episodes.filter((ep) => !isAgain(ep)), thresholds);
   const isOtherNewer =
     others.resumeEpisode !== undefined &&
     Date.parse(others.lastPlayedAt || '') > Date.parse(again.lastPlayedAt || '');
-  return { ...(isOtherNewer ? others : again), rewatch };
+  return { ...(isOtherNewer ? others : again), watched, rewatch };
 }
 
 export interface SavedWatchState extends WatchState {

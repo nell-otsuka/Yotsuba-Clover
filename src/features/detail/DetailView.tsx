@@ -18,7 +18,6 @@ import { groupEpisodesBySeason, listSeen, pickDefaultSeason } from '../../utils/
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
-import { RewatchDialog } from './RewatchDialog';
 import { SeasonEpisodesPanel } from './SeasonEpisodesPanel';
 
 const NO_ANILIST_QUERY: AniListMatchQuery = {
@@ -38,17 +37,17 @@ interface DetailViewProps {
   downloadActions?: DownloadActions;
   hasExternalPlayers: boolean;
   aniListConnected: boolean;
-  /** Whether AniList is told what is watched here. */
-  aniListSyncs: boolean;
   /** After another AniList entry was chosen, which can change what counts as seen. */
   onAniListChanged: () => void;
   onNotify: NotifyFn;
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
-  onWatchNow: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
-  /** Starts a rewatch and answers with the title in it, or stops it without seasons. */
-  onChangeRewatch: (item: MediaItem, seasons: number[] | null) => Promise<MediaItem | null>;
-  onPlayMpv: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
+  onWatchEpisode: (item: MediaItem, epNumber: number, seasonNumber: number) => void;
+  /** Asks before it starts. */
+  onRewatch: (item: MediaItem) => void;
+  onStopRewatch: (item: MediaItem) => Promise<unknown>;
+  onPlayMpv: (item: MediaItem) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, season?: number) => void;
   onOpenArtwork?: (item: MediaItem) => void;
@@ -65,13 +64,14 @@ export function DetailView({
   downloadActions,
   hasExternalPlayers,
   aniListConnected,
-  aniListSyncs,
   onAniListChanged,
   onNotify,
   onBack,
   onOpenItem,
-  onWatchNow,
-  onChangeRewatch,
+  onWatchItem,
+  onWatchEpisode,
+  onRewatch,
+  onStopRewatch,
   onPlayMpv,
   onDeleteSeason,
   onOpenReleases,
@@ -110,22 +110,11 @@ export function DetailView({
   });
   const aniListLabel = aniList.match && aniListShortLabel(aniList.match);
 
-  const [rewatchOpen, setRewatchOpen] = useState(false);
   const [stopRequest, setStopRequest] = useState<ConfirmRequest | null>(null);
-  const seen = listSeen(seasonGroups);
-  const isSeen =
-    !item.rewatch &&
-    (isMovie
-      ? Boolean(item.watched) && !item.resumeMinutes
-      : seen.isAll && item.resumeEpisode === undefined);
-  const rewatchSeasons = isMovie ? (item.watched ? [1] : []) : seen.seasons;
+  const hasSeen = item.watched || listSeen(seasonGroups).seasons.length > 0;
 
-  const startRewatch = async (seasons: number[]) => {
-    const started = await onChangeRewatch(item, seasons);
-    if (started) onWatchNow(started, started.resumeEpisode, started.resumeSeason);
-  };
   const stopRewatch = async () => {
-    await onChangeRewatch(item, null);
+    await onStopRewatch(item);
     aniList.reload();
   };
 
@@ -178,15 +167,16 @@ export function DetailView({
 
           <DetailActionBar
             item={item}
-            isMultiSeason={seasonGroups.length > 1}
             hasPlayableMedia={
-              item.libraryStatus === 'ready' &&
-              (isMovieFormat(item.format) || seasonGroups.some((g) => g.downloadedCount > 0))
+              isMovie ||
+              // The list knows what is installed before the episodes are here
+              (item.episodes
+                ? seasonGroups.some((g) => g.downloadedCount > 0)
+                : Boolean(item.installedEpisodes))
             }
             isAdmin={isAdmin}
             hasExternalPlayers={hasExternalPlayers}
-            isSeen={isSeen}
-            onRewatch={rewatchSeasons.length > 0 ? () => setRewatchOpen(true) : undefined}
+            onRewatch={hasSeen ? () => onRewatch(item) : undefined}
             onStopRewatch={() =>
               setStopRequest({
                 title: 'Stop Rewatch?',
@@ -196,7 +186,7 @@ export function DetailView({
                 onConfirm: () => void stopRewatch(),
               })
             }
-            onWatchNow={onWatchNow}
+            onWatch={onWatchItem}
             onPlayMpv={onPlayMpv}
             // A season picked in the episode panel is the one to download
             onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
@@ -249,8 +239,9 @@ export function DetailView({
             activeSeason={activeSeason}
             isAdmin={isAdmin}
             onSelectSeason={setChosenSeason}
-            onWatchEpisode={onWatchNow}
+            onWatchEpisode={onWatchEpisode}
             onDeleteSeason={onDeleteSeason}
+            onOpenReleases={onOpenReleases}
           />
         </div>
       </section>
@@ -267,23 +258,13 @@ export function DetailView({
         onNotify={onNotify}
       />
 
-      <RewatchDialog
-        open={rewatchOpen}
-        seasons={rewatchSeasons}
-        isSynced={
-          aniListSyncs && item.category === 'anime' && aniList.match?.entry?.status === 'COMPLETED'
-        }
-        onJustPlay={isSeen ? () => onWatchNow(item) : undefined}
-        onStart={(seasons) => void startRewatch(seasons)}
-        onClose={() => setRewatchOpen(false)}
-      />
       <ConfirmDialog request={stopRequest} onClose={() => setStopRequest(null)} />
 
       <MoreLikeThis
         item={item}
         allItems={allItems}
         onOpenItem={onOpenItem}
-        onWatchItem={onWatchNow}
+        onWatchItem={onWatchItem}
         onDownload={isAdmin ? onOpenReleases : undefined}
       />
     </div>

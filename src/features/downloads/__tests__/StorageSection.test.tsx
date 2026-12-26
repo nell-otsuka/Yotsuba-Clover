@@ -59,7 +59,7 @@ describe('StorageSection', () => {
     expect(html).toContain('120.0 GB free / 500 GB');
     expect(html).toContain('Anime: 28.4 GB');
     expect(html).toContain('Movies: 18.2 GB');
-    expect(html).toContain('TV: 14.0 GB');
+    expect(html).toContain('TV Shows: 14.0 GB');
     expect(html).toContain('Other files:');
     expect(html).toContain('Free space:');
     expect(html).toContain('autoComplete="off"');

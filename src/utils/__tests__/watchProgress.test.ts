@@ -124,6 +124,19 @@ describe('applyWatchProgress', () => {
     expect(patch.episodes?.[0]).toMatchObject({ watched: true, progressPct: undefined });
   });
 
+  it('counts the title as seen only once its last episode is finished', () => {
+    const finish = (item: MediaItem, episodeNumber: number) =>
+      applyWatchProgress(item, {
+        positionSec: 24 * 60,
+        durationSec: 24 * 60,
+        seasonNumber: 1,
+        episodeNumber,
+      });
+    const first = finish(baseSeries, 1);
+    expect(first.watched).toBeUndefined();
+    expect(finish({ ...baseSeries, ...first }, 2).watched).toBe(true);
+  });
+
   it('keeps a watched movie watched when it is opened again', () => {
     const update = { positionSec: 40 * 60, durationSec: 120 * 60 };
     const patch = applyWatchProgress({ ...baseMovie, watched: true }, update);

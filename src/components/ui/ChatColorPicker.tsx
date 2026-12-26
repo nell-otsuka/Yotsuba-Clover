@@ -26,7 +26,7 @@ export function ChatColorSwatches({ value, onChange, compact = false }: ChatColo
             type="button"
             onClick={() => onChange(preset.hex)}
             title={preset.label}
-            aria-label={`Chat color: ${preset.label}`}
+            aria-label={`Chat Color: ${preset.label}`}
             aria-pressed={selected}
             style={{ backgroundColor: preset.hex, color: fg }}
             className={`flex items-center justify-center rounded-full border transition-transform hover:scale-110 ${
@@ -78,7 +78,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
         className="absolute bottom-full left-0 z-50 mb-[18px] w-48 origin-bottom-left rounded-xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
       >
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-          Chat color
+          Chat Color
         </div>
         <ChatColorSwatches
           value={active}

@@ -281,7 +281,7 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
-        'Avatar Upload Failed',
+        'Could Not Upload Avatar',
         err instanceof Error ? err.message : 'Check image format',
         'warning'
       );
@@ -394,7 +394,7 @@ export function useAccounts(notify: NotifyFn) {
       }
     } catch (err) {
       notify(
-        'Could Not Delete User',
+        'Could Not Delete Account',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );

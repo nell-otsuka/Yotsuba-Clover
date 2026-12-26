@@ -4,13 +4,10 @@ import {
   formatCountdown,
   formatDurationMinutes,
   formatEpisodeCode,
-  formatHeroBadge,
   formatReleaseDate,
-  formatResumeCta,
   formatTime,
   localTodayIso,
 } from '../format';
-import { MediaItem } from '../../types';
 
 describe('formatAirDate', () => {
   it('shows episodes on the day they air for the viewer', () => {
@@ -72,8 +69,8 @@ describe('format utilities', () => {
   });
 
   it('formats single-season and multi-season episode badges', () => {
-    expect(formatEpisodeCode(3, 1, false)).toBe('EP 3');
-    expect(formatEpisodeCode(4, 2, true)).toBe('S2·E4');
+    expect(formatEpisodeCode({}, 3)).toBe('EP 3');
+    expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2·E4');
   });
 
   it('formats durations across minutes, hours, and days', () => {
@@ -87,28 +84,6 @@ describe('format utilities', () => {
     expect(formatDurationMinutes(93)).toBe('1h 33m');
     expect(formatDurationMinutes(1440)).toBe('1d');
     expect(formatDurationMinutes(1560)).toBe('1d 2h');
-  });
-
-  it('formats movie resume CTA with hours when 60m or more', () => {
-    const movie = { resumeMinutes: 93 } as MediaItem;
-    expect(formatResumeCta(movie, false)).toBe('Resume (1h 33m)');
-    expect(formatResumeCta({ resumeMinutes: 45 } as MediaItem, false)).toBe('Resume (45m)');
-  });
-
-  it('shows the time on the series resume CTA too', () => {
-    const series = { resumeEpisode: 3, resumeMinutes: 14 } as MediaItem;
-    expect(formatResumeCta(series, false)).toBe('Resume Episode 3 (14m)');
-    expect(formatResumeCta({ ...series, resumeSeason: 2 }, true)).toBe('Resume S2·E3 (14m)');
-    expect(formatResumeCta({ ...series, resumeSeason: 0 }, true)).toBe('Resume S0·E3 (14m)');
-    expect(formatResumeCta({ resumeEpisode: 3 } as MediaItem, false)).toBe('Watch Episode 3');
-    expect(formatResumeCta({} as MediaItem, false)).toBe('Watch Now');
-  });
-
-  it('formats hero category labels accurately', () => {
-    expect(formatHeroBadge('anime-series')).toBe('ANIME SERIES');
-    expect(formatHeroBadge('anime-movie')).toBe('ANIME MOVIE');
-    expect(formatHeroBadge('movie')).toBe('MOVIE');
-    expect(formatHeroBadge('tv')).toBe('TV SERIES');
   });
 
   it('formats full ISO release dates and falls back to year when missing', () => {

@@ -9,11 +9,13 @@ import {
   useState,
 } from 'react';
 import { Search, X } from 'lucide-react';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
+import { formatReadableType } from '../../utils/format';
 import { withLibraryTitles } from '../../utils/mediaFilters';
 import { MediaImage } from '../ui/MediaImage';
 import { RatingLabel } from '../ui/RatingLabel';
@@ -157,8 +159,8 @@ export function CommandPalette({
         />
         <button
           onClick={onClose}
-          aria-label="Close search"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          aria-label="Close"
+          className={CLOSE_BUTTON_CLASS}
         >
           <X className="h-4 w-4" />
         </button>
@@ -223,7 +225,7 @@ export function CommandPalette({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-white">{item.title}</div>
                       <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-                        <span className="uppercase">{item.category}</span>
+                        <span>{formatReadableType(item.format)}</span>
                         {item.year && (
                           <>
                             <span>·</span>
@@ -274,7 +276,7 @@ export function CommandPalette({
         )}
         {isSearching && matches.length === 0 && !discover.loading && !discover.failed && (
           <p className="py-8 text-center text-xs text-zinc-500">
-            No matching titles found for &ldquo;{query}&rdquo;
+            No titles match your search
           </p>
         )}
       </div>

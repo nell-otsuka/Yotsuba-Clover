@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { Activity, AlertTriangle, Compass, Loader2 } from 'lucide-react';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { DownloadActions } from '../../components/downloads/downloadActions';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -29,8 +30,9 @@ interface DownloadsViewProps {
   actions?: DownloadActions;
   onOpenDownload: (download: Download) => void;
   onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
   onSwitchVpn?: () => void;
+  isSwitchingVpn?: boolean;
   onGoToDiscover: () => void;
   isAdmin: boolean;
   freeSpaceGB: number;
@@ -53,6 +55,7 @@ export function DownloadsView({
   onOpenItem,
   onWatchItem,
   onSwitchVpn,
+  isSwitchingVpn = false,
   onGoToDiscover,
   isAdmin,
   freeSpaceGB,
@@ -93,8 +96,10 @@ export function DownloadsView({
           {onSwitchVpn && (
             <button
               onClick={onSwitchVpn}
-              className="ml-2 font-semibold text-white underline underline-offset-2"
+              disabled={isSwitchingVpn}
+              className={`${SMALL_BUTTON_CLASS} mt-2 flex`}
             >
+              {isSwitchingVpn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Switch VPN Node
             </button>
           )}
@@ -122,12 +127,9 @@ export function DownloadsView({
               <>
                 <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
                 {discover && (
-                  <button
-                    onClick={onGoToDiscover}
-                    className="glass-pill inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors max-sm:h-11"
-                  >
+                  <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
                     <Compass className="h-3.5 w-3.5 text-zinc-400" />
-                    Discover
+                    Open Discover
                   </button>
                 )}
               </>

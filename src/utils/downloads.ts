@@ -279,7 +279,7 @@ function formatElapsed(seconds: number): string {
 }
 
 export function formatGB(value: number): string {
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} GB`;
+  return `${value.toFixed(1)} GB`;
 }
 
 export function formatSpeed(speedMBs: number): string {

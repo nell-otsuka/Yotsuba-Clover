@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
+import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { usePresence } from '../../hooks/usePresence';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
 import { ModalShell } from './ModalShell';
@@ -198,12 +199,7 @@ function ReleasePicker({
           >
             <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-9 w-9 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
+          <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -332,7 +328,7 @@ function ReleasePicker({
                   setContentOverridden(true);
                   setFilters(NO_FILTERS);
                 }}
-                className="glass-pill h-8 rounded-xl px-3.5 text-xs font-medium text-zinc-200"
+                className={SMALL_BUTTON_CLASS}
               >
                 Reset Filters
               </button>

@@ -57,7 +57,7 @@ export function TouchWatchInfo({
                 {item.title}
                 <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500" />
               </span>
-              <MediaMetaBar item={item} className="mt-1.5" />
+              <MediaMetaBar item={item} showRewatch className="mt-1.5" />
               {item.genres.length > 0 && (
                 <span className="mt-2.5 flex flex-wrap gap-1.5">
                   {item.genres.map((g) => (
@@ -92,7 +92,7 @@ export function TouchWatchInfo({
             <span className="mb-1 block truncate text-sm font-semibold text-white">
               {item.title}
             </span>
-            <MediaMetaBar item={item} />
+            <MediaMetaBar item={item} showRewatch />
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500" />
         </button>

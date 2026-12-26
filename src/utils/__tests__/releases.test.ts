@@ -89,9 +89,9 @@ describe('filterReleases', () => {
 describe('formatNeededSize', () => {
   it('marks the size of one season in a bigger pack as an estimate', () => {
     const pack = createRelease({ seasons: [1, 2, 3], sizeGB: 90, needsGB: 30 });
-    expect(formatNeededSize(pack, 1)).toBe('~30 GB');
-    expect(formatNeededSize({ ...pack, needsGB: 90 }, 'all')).toBe('90 GB');
-    expect(formatNeededSize(createRelease({ seasons: [1], needsGB: 30 }), 1)).toBe('30 GB');
+    expect(formatNeededSize(pack, 1)).toBe('~30.0 GB');
+    expect(formatNeededSize({ ...pack, needsGB: 90 }, 'all')).toBe('90.0 GB');
+    expect(formatNeededSize(createRelease({ seasons: [1], needsGB: 30 }), 1)).toBe('30.0 GB');
   });
 });
 
@@ -189,7 +189,7 @@ describe('installed target and release action labels', () => {
 
   it('formats installed badge with size when available', () => {
     expect(formatInstalledBadge(3.8)).toBe('Installed · 3.8 GB');
-    expect(formatInstalledBadge(14.2)).toBe('Installed · 14 GB');
+    expect(formatInstalledBadge(14.2)).toBe('Installed · 14.2 GB');
     expect(formatInstalledBadge(null)).toBe('Installed');
     expect(formatInstalledBadge(0)).toBe('Installed');
   });

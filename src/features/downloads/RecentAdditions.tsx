@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
+import { CardCover } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
+import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
 import { formatAgo, formatEpisodes, RecentAddition } from '../../utils/downloads';
 import { formatSeason } from '../../utils/format';
@@ -10,7 +11,7 @@ const REFRESH_NOW_MS = 30_000;
 interface RecentAdditionsProps {
   additions: RecentAddition[];
   onOpenItem: (item: MediaItem) => void;
-  onWatchItem: (item: MediaItem, epNumber?: number, seasonNumber?: number) => void;
+  onWatchItem: (item: MediaItem) => void;
 }
 
 export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAdditionsProps) {
@@ -42,22 +43,12 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
           <CardCover
             src={item?.poster}
             className="aspect-[2/3]"
-            actions={
-              item && (
-                <button
-                  type="button"
-                  onClick={() => onWatchItem(item, episodes[0], season ?? undefined)}
-                  title="Watch Now"
-                  aria-label={`Watch ${title}`}
-                  className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
-                >
-                  <PlayIcon />
-                </button>
-              )
-            }
+            actions={item && <CardWatchButton item={item} onWatch={onWatchItem} />}
           />
           <div className="pointer-events-none relative mt-2.5 flex flex-col gap-0.5 px-0.5">
-            <h3 className="truncate text-[13px] font-medium text-zinc-100">{title}</h3>
+            <h3 className="truncate text-[13px] font-medium text-zinc-100">
+              {item?.title ?? title}
+            </h3>
             <p className="truncate text-[11px] text-zinc-400">
               {season === null ? 'Movie' : `${formatSeason(season)} · ${formatEpisodes(episodes)}`}
             </p>

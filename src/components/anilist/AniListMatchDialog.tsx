@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { AniListMatchQuery } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
@@ -70,7 +71,7 @@ function DialogBody({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="-mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white pointer-coarse:h-10 pointer-coarse:w-10"
+          className={CLOSE_BUTTON_CLASS}
         >
           <X className="h-4 w-4" />
         </button>

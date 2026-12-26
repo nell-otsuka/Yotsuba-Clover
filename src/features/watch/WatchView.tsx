@@ -4,6 +4,7 @@ import {
   pickPreferredAudioIndex,
   pickPreferredSubtitleIndex,
   playbackApi,
+  PlaybackAudioTrack,
   PlaybackInfo,
   PlaybackSubtitleTrack,
   ProgressReport,
@@ -20,10 +21,16 @@ import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
 import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
 import { NotifyFn } from '../../hooks/useToasts';
-import { DEFAULT_WATCH_THRESHOLDS, MediaItem, UserAccount, WatchThresholds } from '../../types';
+import {
+  DEFAULT_WATCH_THRESHOLDS,
+  EpisodeItem,
+  MediaItem,
+  UserAccount,
+  WatchThresholds,
+} from '../../types';
 import { buildAniListQuery } from '../../utils/anilist';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
-import { formatEpisodeCode, formatSeason, isMovieFormat } from '../../utils/format';
+import { formatEpisodeCode, formatEpisodeName, formatSeason, hasSeveralSeasons, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import {
   getAdjacentEpisodes,
@@ -65,6 +72,7 @@ import { WatchRailTab, WatchSideRail } from './WatchSideRail';
 import { WatchShowInfo } from './WatchShowInfo';
 import { isLegacyMpvError, resolveMpvStartSec } from '../../utils/mpvSync';
 import { playLockReason } from '../../utils/syncplayReady';
+import { findSameTrack } from '../../utils/trackChoice';
 
 interface WatchViewProps {
   item: MediaItem;
@@ -205,7 +213,6 @@ export function WatchView({
   // A series knows its episodes only after the media server answered
   const waitingForEpisodes =
     !item.episodes && Boolean(item.jellyfinId) && !isMovieFormat(item.format);
-  const isMultiSeason = seasonGroups.length > 1;
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
   const hasRightRail = hasEpisodes || hasSyncplayRail;
 
@@ -265,6 +272,14 @@ export function WatchView({
   const [inMpv, setInMpv] = useState(startInMpv);
   const userChoseWebRef = useRef(false);
   const prevStartInMpvRef = useRef(startInMpv);
+  /** What was picked in the menus for this title, which the next episode keeps. */
+  const pickedTracksRef = useRef<{
+    subtitle?: PlaybackSubtitleTrack | 'off';
+    audio?: PlaybackAudioTrack;
+  }>({});
+  /** The next episode, once the skipped ending has counted as seen. */
+  const [advanceTo, setAdvanceTo] = useState<EpisodeItem | null>(null);
+  const finishedRef = useRef<{ id: string; durationSec: number } | null>(null);
   const [inPip, setInPip] = useState(false);
   const pipToggleRef = useRef<(() => void) | null>(null);
   const mpvPositionRef = useRef<(() => number) | null>(null);
@@ -316,6 +331,9 @@ export function WatchView({
   const lastNavKeyRef = useRef(`${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`);
   const lastItemIdRef = useRef(item.id);
 
+  const startInMpvRef = useRef(startInMpv);
+  startInMpvRef.current = startInMpv;
+
   useEffect(() => {
     const navKey = `${item.id}:${initialSeason ?? ''}:${initialEpisode ?? ''}`;
     if (navKey === lastNavKeyRef.current) return;
@@ -324,6 +342,8 @@ export function WatchView({
     lastItemIdRef.current = item.id;
     if (itemChanged) {
       userChoseWebRef.current = false;
+      pickedTracksRef.current = {};
+      setInMpv(startInMpvRef.current);
     }
     const defaults = resumeDefaultsRef.current;
     const nextSeason = resolveInitialSeason({
@@ -481,9 +501,21 @@ export function WatchView({
           return;
         }
         if (info.durationSec > 0) setLiveDurationSec(info.durationSec);
-        setSelectedAudioIdx(pickPreferredAudioIndex(info.audioTracks, item.category === 'anime'));
+        const picked = pickedTracksRef.current;
+        const sameAudio = picked.audio && findSameTrack(info.audioTracks, picked.audio);
+        setSelectedAudioIdx(
+          sameAudio?.index ?? pickPreferredAudioIndex(info.audioTracks, item.category === 'anime')
+        );
+        const sameSubtitle =
+          picked.subtitle &&
+          picked.subtitle !== 'off' &&
+          findSameTrack(info.subtitleTracks, picked.subtitle);
         setSelectedSubIdx(
-          pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
+          picked.subtitle === 'off'
+            ? null
+            : sameSubtitle
+              ? sameSubtitle.index
+              : pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
         );
       })
       .catch((err: unknown) => {
@@ -583,7 +615,7 @@ export function WatchView({
   }, []);
 
   const syncFileName = currentEpisode
-    ? `${item.title} - ${formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}`
+    ? `${item.title} - ${formatEpisodeCode(item, currentEpisode.number, playingSeason)}`
     : item.title;
 
   /** The exact time of the video once it has loaded, else the page's own copy. */
@@ -791,6 +823,15 @@ export function WatchView({
     [item.episodes, playingSeason, epNum]
   );
 
+  // A rewatch of one season ends with it, and does not run on into the next one
+  const rewatched = item.rewatch?.seasons;
+  const endsRewatch = Boolean(
+    rewatched?.includes(playingSeason) &&
+      nextEpObj &&
+      !rewatched.includes(nextEpObj.season ?? 1)
+  );
+  const autoNextEp = player.autoNext && !endsRewatch ? nextEpObj : null;
+
   // Openings and endings only count for the episode that is chosen, not the one still playing before it
   const introStart = chosenInfo?.intro?.startSec;
   const introEnd = chosenInfo?.intro?.endSec;
@@ -889,7 +930,7 @@ export function WatchView({
       if (!sync.connected) return;
       // A paused room would otherwise keep the last episode's position
       sync.sendAction(0, !player.isPlaying, true);
-      const code = formatEpisodeCode(nextEp, nextSeason, isMultiSeason);
+      const code = formatEpisodeCode(item, nextEp, nextSeason);
       sync.pushSystem(`Switched to ${code}`);
       sync.pick({
         itemId: item.id,
@@ -898,7 +939,7 @@ export function WatchView({
         label: `${item.title} - ${code}`,
       });
     },
-    [playingSeason, switchEpisode, sync, player.isPlaying, isMultiSeason, item.id, item.title]
+    [playingSeason, switchEpisode, sync, player.isPlaying, item]
   );
 
   // Someone else in the room picked something: follow them within this show
@@ -910,7 +951,7 @@ export function WatchView({
     });
     if (reaction.kind === 'follow') {
       switchEpisode(reaction.episode, reaction.season);
-      const code = formatEpisodeCode(reaction.episode, reaction.season, isMultiSeason);
+      const code = formatEpisodeCode(item, reaction.episode, reaction.season);
       sync.pushSystem(`${pick.username} switched to ${code}`);
     } else if (reaction.kind === 'tell') {
       sync.pushSystem(`${pick.username} is watching ${pick.label}`);
@@ -923,15 +964,33 @@ export function WatchView({
       if (!range) return;
       const from = currentPositionRef.current();
       skipStateRef.current.suppressed.add(kind);
-      if (kind === 'outro' && outroEndsVideo && nextEpObj && (!automatic || player.autoNext)) {
-        selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
+      const next = automatic ? autoNextEp : nextEpObj;
+      if (kind === 'outro' && outroEndsVideo && next) {
+        // Only the ending was left, so the episode was seen to its end
+        if (playableJellyfinId) finishedRef.current = { id: playableJellyfinId, durationSec };
+        progressDirtyRef.current = true;
+        player.setCurrentTime(durationSec);
+        setAdvanceTo(next);
       } else {
         handleSeek(skipTargetSec(range, durationSec), automatic);
         setLastSkip({ kind, fromSec: automatic ? range.startSec : from, toSec: range.endSec });
       }
     },
-    [skipRanges, outroEndsVideo, nextEpObj, player.autoNext, selectEpisode, handleSeek, durationSec]
+    [skipRanges, outroEndsVideo, nextEpObj, autoNextEp, playableJellyfinId, player, handleSeek, durationSec]
   );
+
+  useEffect(() => {
+    if (!advanceTo) return;
+    setAdvanceTo(null);
+    selectEpisode(advanceTo.number, advanceTo.season ?? 1);
+  }, [advanceTo, selectEpisode]);
+
+  const saveProgress = (report: ProgressReport) => {
+    const finished = finishedRef.current;
+    if (!report.stopped || report.itemId !== finished?.id) return onSaveProgress(item, report);
+    finishedRef.current = null;
+    return onSaveProgress(item, { ...report, positionSec: finished.durationSec });
+  };
 
   // Auto-skip openings and endings only on natural forward playback entry (solo playback)
   useEffect(() => {
@@ -1002,12 +1061,16 @@ export function WatchView({
     player.currentTime < lastSkip.toSec + UNSKIP_SEC;
 
   const skipAction: PlayerSkipAction | null = useMemo(() => {
-    if (continueEp && hasEnded) {
-      const season = continueEp.season ?? 1;
+    const goOn = nextEpObj ?? continueEp;
+    if (goOn && hasEnded) {
+      const season = goOn.season ?? 1;
       return {
         kind: 'continue',
-        label: `Watch ${formatEpisodeCode(continueEp.number, season, isMultiSeason)}`,
-        onClick: () => selectEpisode(continueEp.number, season),
+        label:
+          goOn === nextEpObj && !endsRewatch
+            ? 'Next Episode'
+            : `Watch ${formatEpisodeName(item, goOn.number, season)}`,
+        onClick: () => selectEpisode(goOn.number, season),
       };
     }
     if (inIntro && introEnd !== undefined) {
@@ -1040,8 +1103,9 @@ export function WatchView({
     outroEndsVideo,
     nextEpObj,
     continueEp,
+    endsRewatch,
     hasEnded,
-    isMultiSeason,
+    item,
     selectEpisode,
     canUnskip,
     skipSegment,
@@ -1073,8 +1137,8 @@ export function WatchView({
       seasonNumber: currentEpisode ? playingSeason : undefined,
       episodeNumber: currentEpisode?.number,
     });
-    if (player.autoNext && nextEpObj) {
-      selectEpisode(nextEpObj.number, nextEpObj.season ?? 1);
+    if (autoNextEp) {
+      selectEpisode(autoNextEp.number, autoNextEp.season ?? 1);
       return;
     }
     player.setIsPlaying(false);
@@ -1188,7 +1252,7 @@ export function WatchView({
       <div className="flex items-center gap-2">
         {hasEpisodes && currentEpisode && (
           <EpisodePager
-            episodeCode={formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)}
+            episodeCode={formatEpisodeCode(item, currentEpisode.number, playingSeason)}
             onPrevious={
               prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
             }
@@ -1265,7 +1329,7 @@ export function WatchView({
                   seekRequest={seekRequest}
                   messages={mpvPopups}
                   positionRef={mpvPositionRef}
-                  saveProgress={(report) => onSaveProgress(item, report)}
+                  saveProgress={saveProgress}
                   onTime={(sec) => {
                     if (
                       !shouldAcceptMediaEvent(playableJellyfinIdRef.current, loadedIdRef.current)
@@ -1309,13 +1373,13 @@ export function WatchView({
                       );
                       return;
                     }
-                    onNotify('Could not open MPV', message, 'warning');
+                    onNotify('Could Not Open MPV', message, 'warning');
                   }}
                 />
               ) : (
                 <VideoViewport
                   playbackInfo={playbackInfo}
-                  saveProgress={(report) => onSaveProgress(item, report)}
+                  saveProgress={saveProgress}
                   loadingStream={loadingStream}
                   streamError={streamError}
                   onRetryStream={() => setStreamRetryNonce((n) => n + 1)}
@@ -1438,6 +1502,18 @@ export function WatchView({
                     : null
                 }
                 skipAction={skipAction}
+                pager={
+                  player.isFullscreen && (prevEpObj || nextEpObj)
+                    ? {
+                        onPrevious: prevEpObj
+                          ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1)
+                          : undefined,
+                        onNext: nextEpObj
+                          ? () => selectEpisode(nextEpObj.number, nextEpObj.season ?? 1)
+                          : undefined,
+                      }
+                    : null
+                }
                 onControlsHoverChange={setControlsHovered}
                 isPlaying={player.isPlaying}
                 currentTime={player.currentTime}
@@ -1491,7 +1567,12 @@ export function WatchView({
                 onToggleMute={() => player.setMuted((m) => !m)}
                 onChangeVolume={player.setVolumeSafe}
                 onSelectSub={(id) => {
-                  setSelectedSubIdx(id === 'off' ? null : Number(id));
+                  const index = id === 'off' ? null : Number(id);
+                  setSelectedSubIdx(index);
+                  pickedTracksRef.current.subtitle =
+                    index === null
+                      ? 'off'
+                      : playbackInfo?.subtitleTracks.find((t) => t.index === index);
                 }}
                 subtitleSize={currentUser.subtitleSize}
                 onSelectSubtitleSize={(subtitleSize) => onUpdateProfile({ subtitleSize })}
@@ -1503,6 +1584,9 @@ export function WatchView({
                 }
                 onSelectAudio={(id) => {
                   setSelectedAudioIdx(Number(id));
+                  pickedTracksRef.current.audio = playbackInfo?.audioTracks.find(
+                    (t) => t.index === Number(id)
+                  );
                 }}
                 qualities={playbackInfo?.qualities}
                 quality={quality}
@@ -1536,7 +1620,7 @@ export function WatchView({
                         ? {
                             season: playingSeason,
                             number: currentEpisode.number,
-                            multiSeason: isMultiSeason,
+                            multiSeason: hasSeveralSeasons(item, playingSeason),
                           }
                         : undefined
                     )
@@ -1570,8 +1654,8 @@ export function WatchView({
                     <button
                       type="button"
                       onClick={() => setFsChatOpen(false)}
-                      title="Close chat"
-                      aria-label="Close chat"
+                      title="Hide Chat"
+                      aria-label="Hide Chat"
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -1602,7 +1686,7 @@ export function WatchView({
                 episode={currentEpisode}
                 episodeCode={
                   currentEpisode &&
-                  formatEpisodeCode(currentEpisode.number, playingSeason, isMultiSeason)
+                  formatEpisodeCode(item, currentEpisode.number, playingSeason)
                 }
                 menu={moreMenu}
                 onOpenDetails={onBackToDetail}

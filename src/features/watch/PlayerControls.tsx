@@ -12,6 +12,8 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -105,6 +107,8 @@ interface PlayerControlsProps {
   onManageSubtitles?: () => void;
   onScreenshot: () => void;
   skipAction?: PlayerSkipAction | null;
+  /** Set in fullscreen, where the bar above the player cannot be seen. */
+  pager?: { onPrevious?: () => void; onNext?: () => void } | null;
   onControlsHoverChange?: (hovered: boolean) => void;
   inMpv?: boolean;
   /** Set on phones and tablets, which get their own layout. */
@@ -174,6 +178,7 @@ export function PlayerControls({
   onManageSubtitles,
   onScreenshot,
   skipAction = null,
+  pager = null,
   onControlsHoverChange,
   inMpv = false,
   touch = null,
@@ -278,8 +283,8 @@ export function PlayerControls({
     <button
       type="button"
       onClick={onToggleFullscreenChat}
-      title={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
-      aria-label={fullscreenChatOpen ? 'Close chat' : 'Open chat'}
+      title={fullscreenChatOpen ? 'Hide Chat' : 'Show Chat'}
+      aria-label={fullscreenChatOpen ? 'Hide Chat' : 'Show Chat'}
       className={`relative flex h-8 w-8 items-center justify-center rounded-lg pointer-coarse:h-11 pointer-coarse:w-11 transition-colors ${
         fullscreenChatOpen
           ? 'bg-white/20 text-white'
@@ -401,6 +406,31 @@ export function PlayerControls({
               )}
             </button>
 
+            {pager && (
+              <>
+                <button
+                  type="button"
+                  disabled={!pager.onPrevious}
+                  onClick={pager.onPrevious}
+                  title="Previous Episode"
+                  aria-label="Previous Episode"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white disabled:pointer-events-none disabled:opacity-35"
+                >
+                  <SkipBack className="h-4 w-4 fill-current" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!pager.onNext}
+                  onClick={pager.onNext}
+                  title="Next Episode"
+                  aria-label="Next Episode"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white disabled:pointer-events-none disabled:opacity-35"
+                >
+                  <SkipForward className="h-4 w-4 fill-current" />
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={() => onSkipDelta(-10)}
@@ -424,14 +454,14 @@ export function PlayerControls({
             {!inMpv && (
               <div
                 ref={volumeWrapRef}
-                className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/10 sm:px-1.5"
+                className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 transition-colors hover:bg-white/10 sm:px-1.5"
               >
                 <button
                   type="button"
                   onClick={onToggleMute}
                   title="Mute / Unmute (M)"
                   aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
-                  className="text-zinc-200 hover:text-white"
+                  className="text-zinc-200 transition-colors hover:text-white"
                 >
                   {muted || volume === 0 ? (
                     <VolumeX className="h-4 w-4" />
@@ -467,7 +497,7 @@ export function PlayerControls({
                 onClick={onToggleTheater}
                 title={theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
                 aria-label={theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
-                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white lg:flex"
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white lg:flex"
               >
                 {theaterMode ? (
                   <PanelRightOpen className="h-4 w-4" />
@@ -483,7 +513,7 @@ export function PlayerControls({
                 onClick={onToggleFullscreen}
                 title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
                 aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 hover:bg-white/15 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
               >
                 {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>

@@ -1,7 +1,6 @@
 import { EpisodeList } from '../../components/media/EpisodeList';
 import { MediaItem } from '../../types';
 import { useFeatures } from '../../hooks/useFeatures';
-import { isEpisodeDownloading, listSeasonDownloads } from '../../utils/downloads';
 import { SeasonGroup } from '../../utils/seasons';
 
 interface WatchEpisodeSidebarProps {
@@ -35,8 +34,6 @@ export function WatchEpisodeSidebar({
 
   if (!browsingGroup) return null;
 
-  const running = listSeasonDownloads(item.downloads, browsingGroup.seasonNum);
-
   return (
     <EpisodeList
       item={item}
@@ -47,14 +44,8 @@ export function WatchEpisodeSidebar({
       playingEpisode={playingEpisode}
       playingPct={playingPct}
       onSelectSeason={onSelectBrowsingSeason}
-      isEpisodeInteractive={(ep, epDownloading) => ep.downloaded || (canDownload && !epDownloading)}
-      onSelectEpisode={(ep, seasonNum) => {
-        if (ep.downloaded) {
-          onSelectEpisode(ep.number, seasonNum);
-        } else if (canDownload && !isEpisodeDownloading(running, ep.number)) {
-          onOpenReleases(item, seasonNum);
-        }
-      }}
+      onSelectEpisode={(ep, seasonNum) => onSelectEpisode(ep.number, seasonNum)}
+      onPickRelease={canDownload ? (seasonNum) => onOpenReleases(item, seasonNum) : undefined}
     />
   );
 }

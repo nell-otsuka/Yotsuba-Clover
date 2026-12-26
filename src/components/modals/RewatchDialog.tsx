@@ -1,35 +1,69 @@
 import { useRef, useState } from 'react';
-import { ModalShell } from '../../components/modals/ModalShell';
-import { SelectMenu } from '../../components/ui/SelectMenu';
+import { AniListMatchQuery } from '../../api/anilistApi';
+import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
+import { NotifyFn } from '../../hooks/useToasts';
+import { MediaItem } from '../../types';
+import { buildAniListQuery } from '../../utils/anilist';
+import { isMovieFormat } from '../../utils/format';
+import { groupEpisodesBySeason, listSeen } from '../../utils/seasons';
+import { isSeen } from '../../utils/watchAction';
+import { SelectMenu } from '../ui/SelectMenu';
+import { ModalShell } from './ModalShell';
+
+export interface RewatchRequest {
+  /** With its episodes, for a series. */
+  item: MediaItem;
+  inMpv: boolean;
+}
 
 interface RewatchDialogProps {
-  open: boolean;
-  /** Seasons with something that was seen. */
-  seasons: number[];
-  /** Whether AniList is told about it. */
-  isSynced: boolean;
-  /** Plays without starting a rewatch. Missing when that is not what was asked for. */
-  onJustPlay?: () => void;
-  onStart: (seasons: number[]) => void;
+  request: RewatchRequest | null;
+  /** Whether AniList is told what is watched here. */
+  aniListSyncs: boolean;
+  /** Plays without starting a rewatch. */
+  onJustPlay: (request: RewatchRequest) => void;
+  onStart: (request: RewatchRequest, seasons: number[]) => void;
+  onNotify: NotifyFn;
   onClose: () => void;
 }
 
 const ALL = 'all';
+const NO_QUERY: AniListMatchQuery = { key: '', title: '', isMovie: false, season: 1, episode: 1 };
 
 export function RewatchDialog({
-  open,
-  seasons,
-  isSynced,
+  request,
+  aniListSyncs,
   onJustPlay,
   onStart,
+  onNotify,
   onClose,
 }: RewatchDialogProps) {
-  const { mounted, closing } = usePresence(open, 140);
+  const { mounted, closing } = usePresence(Boolean(request), 140);
+  const lastRequestRef = useRef(request);
+  if (request) lastRequestRef.current = request;
+  const shown = request ?? lastRequestRef.current;
   const [choice, setChoice] = useState(ALL);
   const startRef = useRef<HTMLButtonElement>(null);
+
+  const groups = groupEpisodesBySeason(shown?.item.episodes);
+  const seasons = !shown || isMovieFormat(shown.item.format) ? [1] : listSeen(groups).seasons;
+  const isOnAniList = aniListSyncs && shown?.item.category === 'anime' && seasons.length > 0;
+  const { match } = useAniListSync({
+    enabled: mounted && isOnAniList,
+    query: shown && isOnAniList ? buildAniListQuery(shown.item, groups, seasons[0], 1) : NO_QUERY,
+    autoSync: false,
+    watchedPct: 0,
+    fromCopy: true,
+    onNotify,
+  });
+  // Something is left to watch, so nobody asked to play what was seen
+  const offersPlay = Boolean(shown && isSeen(shown.item));
+
   const isKnown = choice !== ALL && seasons.includes(Number(choice));
   const chosen = isKnown ? [Number(choice)] : seasons;
+
+  if (!shown) return null;
 
   return (
     <ModalShell
@@ -48,7 +82,7 @@ export function RewatchDialog({
       </h2>
       <p id="rewatch-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
         A rewatch starts from the beginning. What you have seen is not lost.
-        {isSynced && ' AniList is set to Rewatching.'}
+        {isOnAniList && match?.entry?.status === 'COMPLETED' && ' AniList is set to Rewatching.'}
       </p>
       {seasons.length > 1 && (
         <div className="mt-4 flex items-center justify-between gap-3">
@@ -69,11 +103,11 @@ export function RewatchDialog({
           type="button"
           onClick={() => {
             onClose();
-            onJustPlay?.();
+            if (offersPlay) onJustPlay(shown);
           }}
           className="glass-pill h-10 rounded-xl px-4 text-xs font-medium text-zinc-200"
         >
-          {onJustPlay ? 'Just Play' : 'Cancel'}
+          {offersPlay ? 'Just Play' : 'Cancel'}
         </button>
         <button
           ref={startRef}
@@ -81,7 +115,7 @@ export function RewatchDialog({
           disabled={closing}
           onClick={() => {
             onClose();
-            onStart(chosen);
+            onStart(shown, chosen);
           }}
           className="bg-accent text-accent-fg h-10 rounded-xl px-4 text-xs font-semibold transition-colors"
         >

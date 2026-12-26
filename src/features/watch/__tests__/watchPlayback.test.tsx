@@ -361,7 +361,7 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
     expect(html).toContain('aria-label="Fullscreen"');
     expect(html).toContain('aria-label="Audio Track: Japanese"');
     expect(html).toContain('aria-label="Playback Settings"');
-    expect(html).toContain('max-h-[min(18rem,60dvh,calc(100%-3.5rem))]');
+    expect(html).toContain('max-h-[min(22rem,60dvh,calc(100%-3.5rem))]');
   });
 
   it('shows disconnected guidance in AniListPanel when token expires', () => {

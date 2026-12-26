@@ -100,7 +100,7 @@ export function WatchPartiesMenu({
   const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
   const allSaved = currentUser.savedSyncplayRooms ?? [];
-  // A saved room that is open right now is already among the watch parties
+  // A saved room that is open right now is already among the open rooms
   const savedRooms = allSaved.filter((room) => !parties.some((party) => isSameRoom(party, room)));
   const toggleSaved = (room: SavedRoom) => onSaveRooms(toggleSavedRoom(allSaved, room));
   const showDirectForm = joinFormOpen || (parties.length === 0 && savedRooms.length === 0);
@@ -193,7 +193,7 @@ export function WatchPartiesMenu({
             <button
               type="button"
               onClick={sync.leave}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
             >
               Cancel
             </button>
@@ -207,7 +207,7 @@ export function WatchPartiesMenu({
                   <button
                     type="button"
                     onClick={sync.reconnect}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
                   >
                     <RefreshCw className="h-3 w-3" />
                     Reconnect
@@ -256,7 +256,7 @@ export function WatchPartiesMenu({
             {parties.length > 0 && (
               <>
                 <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">
-                  Watch Parties
+                  Open Rooms
                 </div>
                 <WatchPartyList
                   parties={parties}

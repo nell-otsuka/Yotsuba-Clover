@@ -13,6 +13,7 @@ interface SeasonEpisodesPanelProps {
   onSelectSeason: (seasonNum: number) => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
 }
 
 export function SeasonEpisodesPanel({
@@ -23,8 +24,9 @@ export function SeasonEpisodesPanel({
   onSelectSeason,
   onWatchEpisode,
   onDeleteSeason,
+  onOpenReleases,
 }: SeasonEpisodesPanelProps) {
-  const { canDelete } = useFeatures();
+  const { canDelete, canDownload } = useFeatures();
   const currentGroup = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
 
   if (!currentGroup) return null;
@@ -48,10 +50,12 @@ export function SeasonEpisodesPanel({
       activeSeason={currentGroup.seasonNum}
       layout="cards"
       onSelectSeason={onSelectSeason}
-      isEpisodeInteractive={(ep) => ep.downloaded}
-      onSelectEpisode={(ep, seasonNum) => {
-        if (ep.downloaded) onWatchEpisode(item, ep.number, seasonNum);
-      }}
+      onSelectEpisode={(ep, seasonNum) => onWatchEpisode(item, ep.number, seasonNum)}
+      onPickRelease={
+        isAdmin && canDownload(item.format)
+          ? (seasonNum) => onOpenReleases(item, seasonNum)
+          : undefined
+      }
       headerActions={
         canDeleteSeason ? (
           <button

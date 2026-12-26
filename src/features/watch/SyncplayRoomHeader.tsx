@@ -60,7 +60,7 @@ export function SyncplayRoomHeader({
           <button
             type="button"
             onClick={onToggleReady}
-            title={isReady ? 'Ready' : 'Not ready'}
+            title={isReady ? 'Ready' : 'Not Ready'}
             aria-label="Ready"
             aria-pressed={isReady}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors sm:h-7 sm:w-7 ${
@@ -91,8 +91,8 @@ export function SyncplayRoomHeader({
             <button
               type="button"
               onClick={openSyncplayPopoutWindow}
-              title="Pop out chat"
-              aria-label="Pop out chat"
+              title="Pop Out Chat"
+              aria-label="Pop Out Chat"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -101,8 +101,8 @@ export function SyncplayRoomHeader({
           <button
             type="button"
             onClick={onLeave}
-            title="Leave room"
-            aria-label="Leave room"
+            title="Leave Room"
+            aria-label="Leave Room"
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 sm:h-7 sm:w-7"
           >
             <LogOut className="h-3.5 w-3.5" />

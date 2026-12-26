@@ -50,7 +50,7 @@ export function AniListMatch({
   const needsUser = match?.state === 'unsure' || match?.state === 'none';
   const planLabel =
     playing && match
-      ? `${aniListPlanLabel(match, isMovie)}${match.plan && playing.autoSync ? ` at ${playing.thresholdPct}%` : ''}`
+      ? `${aniListPlanLabel(match, isMovie)}${match.plan && !sync.thresholdReached ? ` once ${playing.thresholdPct}% is watched` : ''}`
       : '';
 
   return searching ? (
