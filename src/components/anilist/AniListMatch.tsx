@@ -16,6 +16,8 @@ interface AniListMatchProps {
   sync: ReturnType<typeof useAniListSync>;
   title: string;
   isMovie: boolean;
+  /** Shown under the title, where nothing else says it. */
+  season?: string;
   searching: boolean;
   onSearching: (searching: boolean) => void;
   /** Only in the player, where the current episode can be saved. */
@@ -46,6 +48,7 @@ export function AniListMatch({
   sync,
   title,
   isMovie,
+  season,
   searching,
   onSearching,
   playing,
@@ -96,6 +99,7 @@ export function AniListMatch({
             >
               {aniListTitle(match.media)}
             </div>
+            {season && <p className="text-[11px] text-zinc-300 roomy:text-sm">{season}</p>}
             <MetaLine tight className="text-[11px] text-zinc-500 roomy:text-sm">
               {aniListDetails(match.media)}
             </MetaLine>
