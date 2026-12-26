@@ -15,6 +15,7 @@ import { AniListStatus } from './anilistProgress.js';
 import { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
 import { loadLibraries, LoadedLibrary } from './libraryLoader.js';
 import { LibraryUse } from './mediaLibraries.js';
+import { episodeKey, KnownEpisode, listMissing } from './missingEpisodes.js';
 
 /** The list is read again when it is older than this. */
 const LIST_MAX_AGE_MS = 5 * 60_000;
@@ -34,7 +35,10 @@ export interface MatchedTitle {
   title: LibraryTitle;
   /** The movie or episodes as Jellyfin sent them, by id. */
   items: Map<string, JellyfinItemDto>;
+  /** For the installed seasons. */
   match: TitleMatch;
+  /** When the episodes that are not installed were seen, by `season:number`. */
+  seenElsewhere: Map<string, string>;
 }
 
 /** What the app needs to let the user choose the entry. */
@@ -94,10 +98,31 @@ export function toTitle(item: JellyfinItemDto, episodes: JellyfinItemDto[]): Lib
     episodes: isMovie
       ? [{ itemId: item.Id, season: 1, number: 1, lastNumber: 1, airDate }]
       : episodes
-          .filter((ep) => ep.LocationType !== 'Virtual' && ep.IndexNumber && ep.ParentIndexNumber !== 0)
+          .filter(
+            (ep) => ep.LocationType !== 'Virtual' && ep.IndexNumber && ep.ParentIndexNumber !== 0
+          )
           .map(toEpisode)
           .sort((a, b) => a.season - b.season || a.number - b.number),
   };
+}
+
+const toKnownEpisode = ({ season, number, airDate }: KnownEpisode): LibraryEpisode => ({
+  itemId: '',
+  season,
+  number,
+  lastNumber: number,
+  airDate,
+});
+
+/** When each of these episodes was seen, by `season:number`. Leaves out what was not seen. */
+function listSeenAt(match: TitleMatch, episodes: LibraryEpisode[]): Map<string, string> {
+  return new Map(
+    episodes.flatMap((episode) => {
+      const part = partOf(match.parts, episode);
+      if (!part?.entry || !isSeen(part, episode)) return [];
+      return [[episodeKey(episode.season, episode.number), part.entry.seenAt] as const];
+    })
+  );
 }
 
 /** Jellyfin keeps more digits, so dates are compared by the second. */
@@ -130,6 +155,8 @@ export class AniListHistory {
   private readonly writes = new Map<string, number>();
   /** Items being saved right now, so two open tabs do not save them twice. */
   private readonly saving = new Set<string>();
+  /** What each user has seen of the titles in the library without having it installed. */
+  private readonly seenElsewhere = new Map<string, Map<string, Map<string, string>>>();
 
   constructor(
     private readonly deps: {
@@ -138,6 +165,8 @@ export class AniListHistory {
       profiles: UserProfileStore;
       store: AniListHistoryStore;
       getLibraryUses?: () => Record<string, LibraryUse>;
+      /** Every episode of a series, so a season without files is recognized as well. */
+      getKnownEpisodes?: (tmdbId: number) => KnownEpisode[] | undefined;
     }
   ) {}
 
@@ -210,13 +239,48 @@ export class AniListHistory {
         items.map((item) => {
           const episodes = item.Type === 'Movie' ? [item] : (episodesBySeries.get(item.Id) ?? []);
           const title = toTitle(item, episodes);
+          const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
+          const known = title.isMovie ? undefined : this.deps.getKnownEpisodes?.(tmdbId);
+          const compared = listMissing(known, episodes);
+          const missing = (compared ?? []).map(toKnownEpisode);
+          const all = [...title.episodes, ...missing];
+          all.sort((a, b) => a.season - b.season || a.number - b.number);
+          const match = matchTitle(
+            { ...title, isWhole: Boolean(compared), episodes: all },
+            list,
+            saved
+          );
+          const seasons = new Set(title.episodes.map((ep) => ep.season));
           return {
             title,
             items: new Map(episodes.map((ep) => [ep.Id, ep])),
-            match: matchTitle(title, list, saved),
+            match: {
+              parts: match.parts.filter((part) => seasons.has(part.season)),
+              unsure: match.unsure.filter((season) => seasons.has(season)),
+              // Only what is installed is kept, and listed in Settings
+              found: Object.fromEntries(
+                Object.entries(match.found).filter(([, found]) => seasons.has(found.season))
+              ),
+            },
+            seenElsewhere: listSeenAt(match, missing),
           };
         })
       );
+  }
+
+  /** What was seen of a title in the library that is not installed, by the key of the title. */
+  getSeenElsewhere(userId: string, key: string): Map<string, string> | undefined {
+    return this.isOn(userId) ? this.seenElsewhere.get(userId)?.get(key) : undefined;
+  }
+
+  /** What was seen of a title that may not be in the library, by `season:number`. */
+  findSeen(userId: string, title: LibraryTitle): Map<string, string> {
+    if (!this.isOn(userId)) return new Map();
+    const known = this.getSeenElsewhere(userId, title.key);
+    if (known) return known;
+    const list = new AniListIndex(this.deps.store.get(userId).entries);
+    const match = matchTitle(title, list, this.deps.profiles.getAniListMatches(userId));
+    return listSeenAt(match, title.episodes);
   }
 
   /** What has to be marked now, by Jellyfin item id. */
@@ -320,13 +384,21 @@ export class AniListHistory {
     added.forEach(({ item, mark }) => markPlayed(item, mark.at));
 
     return Promise.all([
-      this.saveAll(user, removed, () => null, (saved) =>
-        this.updateMarks(userId, (marks) => saved.forEach(({ item }) => delete marks[item.Id]))
+      this.saveAll(
+        user,
+        removed,
+        () => null,
+        (saved) =>
+          this.updateMarks(userId, (marks) => saved.forEach(({ item }) => delete marks[item.Id]))
       ),
-      this.saveAll(user, added, ({ mark }) => mark.at, (saved) =>
-        this.updateMarks(userId, (marks) =>
-          saved.forEach(({ item, mark }) => (marks[item.Id] = mark))
-        )
+      this.saveAll(
+        user,
+        added,
+        ({ mark }) => mark.at,
+        (saved) =>
+          this.updateMarks(userId, (marks) =>
+            saved.forEach(({ item, mark }) => (marks[item.Id] = mark))
+          )
       ),
     ]).then(() => undefined);
   }
@@ -362,6 +434,10 @@ export class AniListHistory {
       }
       this.forgetMissing(userId, libraries);
       const titles = this.matchAll(userId, libraries);
+      this.seenElsewhere.set(
+        userId,
+        new Map(titles.map(({ title, seenElsewhere }) => [title.key, seenElsewhere]))
+      );
       void this.apply(user, titles);
       return { shelved: new Set(titles.filter(isShelved).map(({ title }) => title.id)), titles };
     } catch (err) {

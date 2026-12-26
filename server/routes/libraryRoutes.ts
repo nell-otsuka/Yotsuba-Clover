@@ -13,11 +13,13 @@ import {
   WatchThresholds,
 } from '../services/jellyfinClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
-import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
+import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
 import { TrailerFinder } from '../services/trailers.js';
 import { AniListHistory } from '../services/anilistHistory.js';
+import { LibraryTitle } from '../services/anilistLibraryMatch.js';
 import { loadLibraries } from '../services/libraryLoader.js';
 import { LibraryUse } from '../services/mediaLibraries.js';
+import { episodeKey, MissingEpisode, MissingEpisodes } from '../services/missingEpisodes.js';
 import { Rewatches } from '../services/rewatches.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
@@ -53,6 +55,7 @@ interface LibraryRoutesDeps {
   facts?: TitleFactsStore;
   history?: AniListHistory;
   rewatches?: Rewatches;
+  missing?: MissingEpisodes;
   sessions?: SessionStore;
   seerr: SeerrClient;
   keyLoader?: ServiceKeyLoader;
@@ -398,12 +401,36 @@ function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: stri
 
 const TICKS_PER_MINUTE = 600_000_000;
 
+/** A series with all of its episodes, to find it on AniList without any files. */
+function toWholeTitle(key: string, detail: TmdbDetailDto): LibraryTitle {
+  return {
+    id: key,
+    key,
+    name: detail.title,
+    year: Number(detail.year) || undefined,
+    airDate: detail.releaseDate || undefined,
+    isMovie: false,
+    isWhole: !detail.incomplete,
+    episodes: detail.episodes
+      .filter((ep) => ep.season > 0)
+      .map(({ season, number, airDate }) => ({
+        itemId: '',
+        season,
+        number,
+        lastNumber: number,
+        airDate: airDate || undefined,
+      }))
+      .sort((a, b) => a.season - b.season || a.number - b.number),
+  };
+}
+
 export function mapJellyfinItem(
   item: JellyfinItemDto,
   isAnime: boolean,
   episodesBySeries: Map<string, JellyfinItemDto[]>,
   watchThresholds?: WatchThresholds,
-  rewatch?: RewatchView
+  rewatch?: RewatchView,
+  missing?: MissingEpisode[]
 ) {
   const isMovie = item.Type === 'Movie';
   const category: CategoryTab = isAnime ? 'anime' : isMovie ? 'movies' : 'tv';
@@ -429,7 +456,8 @@ export function mapJellyfinItem(
     item,
     episodesBySeries.get(item.Id) || [],
     watchThresholds,
-    rewatch
+    rewatch,
+    missing
   );
 
   const primaryTag = item.ImageTags?.Primary;
@@ -531,6 +559,7 @@ export function createLibraryRoutes({
   facts,
   history,
   rewatches,
+  missing,
   sessions,
   seerr,
   keyLoader,
@@ -594,7 +623,8 @@ export function createLibraryRoutes({
           jellyfinToken,
           itemId,
           thresholds,
-          rewatches
+          rewatches,
+          missing
         ),
       });
     } catch (err) {
@@ -751,7 +781,8 @@ export function createLibraryRoutes({
             library.use === 'anime',
             episodesBySeries,
             watchThresholds,
-            running?.get(jfItem.Id)
+            running?.get(jfItem.Id),
+            missing?.list(session.userId, jfItem, episodesBySeries.get(jfItem.Id) ?? [])
           );
           if (jfItem.Type === 'Series') {
             const own = episodesBySeries.get(jfItem.Id) || [];
@@ -915,7 +946,13 @@ export function createLibraryRoutes({
       res.json({
         episodes,
         sizeGB: toGB(sumBytes(eps)),
-        ...titleWatchState(jfItem, eps, watchThresholds, rewatch),
+        ...titleWatchState(
+          jfItem,
+          eps,
+          watchThresholds,
+          rewatch,
+          missing?.list(session.userId, jfItem, saved)
+        ),
       });
     } catch (err) {
       sendJellyfinError(req, res, err, 'Failed to load item detail');
@@ -1118,7 +1155,7 @@ export function createLibraryRoutes({
   });
 
   // Live TMDB detail (seasons, episodes, studio, cast, airing status) via Seerr
-  router.get('/tmdb/:mediaType/:tmdbId', requireAuth, async (req, res) => {
+  router.get('/tmdb/:mediaType/:tmdbId', requireAuth, async (req: AuthenticatedRequest, res) => {
     const mediaType = req.params.mediaType === 'movie' ? 'movie' : 'tv';
     const tmdbId = Number(req.params.tmdbId);
     if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
@@ -1132,7 +1169,26 @@ export function createLibraryRoutes({
         return;
       }
       facts?.remember(detail);
-      res.json(detail);
+      const { userId } = req.session!;
+      const key = `tmdb-${mediaType}-${tmdbId}`;
+      const seen =
+        detail.category === 'anime' && mediaType === 'tv'
+          ? history?.findSeen(userId, toWholeTitle(key, detail))
+          : undefined;
+      if (!seen?.size) {
+        res.json(detail);
+        return;
+      }
+      res.json({
+        ...detail,
+        episodes: detail.episodes.map((ep) => ({
+          ...ep,
+          watched:
+            seen.has(episodeKey(ep.season, ep.number)) &&
+            // A rewatch has its own progress
+            !rewatches?.isRunning(userId, `${key}:${ep.season}`),
+        })),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';
       res.status(502).json({ error: message });

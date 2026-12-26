@@ -18,6 +18,7 @@ export interface ItemDetailResponse {
   resumeSeason?: number;
   resumeEpisode?: number;
   lastPlayedAt?: string;
+  nextMissing?: { season: number; episode: number };
   rewatch?: { seasons: number[] };
 }
 

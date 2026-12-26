@@ -14,7 +14,7 @@ import {
   listSeasonDownloads,
 } from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate, formatSeason } from '../../utils/format';
-import { describeInstalled, SeasonGroup } from '../../utils/seasons';
+import { describeInstalled, findNextInSeason, SeasonGroup } from '../../utils/seasons';
 import { getEpisodeDisplayState, localTodayIso } from './episodeDisplayState';
 
 interface EpisodeListProps {
@@ -77,7 +77,10 @@ export function EpisodeList({
   const startEpisode = isCards
     ? item.resumeEpisode !== undefined && (item.resumeSeason ?? 1) === group?.seasonNum
       ? item.resumeEpisode
-      : group?.episodes.find((ep) => ep.downloaded && !ep.watched)?.number
+      : (
+          group?.episodes.find((ep) => ep.downloaded && !ep.watched) ??
+          (group && findNextInSeason(group))
+        )?.number
     : playingSeason === group?.seasonNum
       ? playingEpisode
       : undefined;

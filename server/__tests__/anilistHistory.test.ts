@@ -111,6 +111,53 @@ describe('AniList history', () => {
     store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
   };
 
+  it('knows what was seen of episodes that are not installed', async () => {
+    // Without the first episode in the library, only the whole season says what it is
+    jellyfin.episodes = ['e3'];
+    const known = [1, 2, 3, 4, 5].map((number) => ({
+      season: 1,
+      number,
+      airDate: `2021-01-${String(1 + 7 * number).padStart(2, '0')}`,
+    }));
+    history = new AniListHistory({
+      anilist: { getList },
+      jellyfin: jellyfin as unknown as JellyfinClient,
+      profiles,
+      store,
+      getKnownEpisodes: () => known,
+    });
+    list = [listed({ progress: 4 })];
+    await history.turnOn(user);
+    expect((await open()).seen).toEqual(['e3']);
+    const seen = history.getSeenElsewhere('u1', 'tmdb-tv-9');
+    expect([...seen!]).toEqual([1, 2, 4].map((number) => [`1:${number}`, SEEN_AT]));
+
+    await history.turnOff(user, false);
+    expect(history.getSeenElsewhere('u1', 'tmdb-tv-9')).toBeUndefined();
+  });
+
+  it('finds what was seen of a title that is not in the library', async () => {
+    const title = {
+      id: 'tmdb-tv-5',
+      key: 'tmdb-tv-5',
+      name: 'Paper Fox',
+      year: 2021,
+      isMovie: false,
+      episodes: [1, 2, 3].map((number) => ({
+        itemId: '',
+        season: 1,
+        number,
+        lastNumber: number,
+        airDate: `2021-01-${String(1 + 7 * number).padStart(2, '0')}`,
+      })),
+    };
+    expect(history.findSeen('u1', title).size).toBe(0);
+    await history.turnOn(user);
+    expect([...history.findSeen('u1', title).keys()]).toEqual(['1:1', '1:2']);
+    // Nothing is kept for titles that are only looked at
+    expect(Object.keys(profiles.getAniListMatches('u1'))).toEqual(['tmdb-tv-9:1']);
+  });
+
   it('changes nothing until it is turned on, and says what it would do', async () => {
     expect((await open()).seen).toEqual([]);
     expect(getList).not.toHaveBeenCalled();

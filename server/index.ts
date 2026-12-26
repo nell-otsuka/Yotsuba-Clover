@@ -21,6 +21,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
+import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
 import { AniListHistory } from './services/anilistHistory.js';
 import { ArrClient } from './services/arrClient.js';
@@ -186,7 +187,9 @@ export function createApp(config: ServerConfig) {
     profiles,
     store: anilistHistoryStore,
     getLibraryUses,
+    getKnownEpisodes: (tmdbId) => titleFacts.getEpisodes(tmdbId),
   });
+  const missing = new MissingEpisodes(titleFacts, anilistHistory);
   const rewatchStore = new RewatchStore(config.dataDir);
   const rewatches = new Rewatches({
     jellyfin,
@@ -234,6 +237,7 @@ export function createApp(config: ServerConfig) {
       facts: titleFacts,
       history: anilistHistory,
       rewatches,
+      missing,
       sessions,
       seerr,
       keyLoader,
@@ -248,6 +252,7 @@ export function createApp(config: ServerConfig) {
     createPlaybackRoutes({
       jellyfin,
       rewatches,
+      missing,
       sessions,
       subtitleVisibility,
       subtitleFits,

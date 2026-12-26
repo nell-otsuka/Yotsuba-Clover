@@ -191,6 +191,42 @@ describe('watch state', () => {
     expect(upNext([inSeason(0, episode('s1', 1, {}))]).resumeEpisode).toBeUndefined();
   });
 
+  it('counts what was seen without being installed, and knows what to get next', () => {
+    const series = { Id: 's', Type: 'Series' } as JellyfinItemDto;
+    const e1 = episode('e1', 1, { Played: true, LastPlayedDate: '2020-01-01T00:00:00Z' });
+    const e4 = episode('e4', 4, {});
+    const missing = (number: number, seenAt?: string, airDate = '2021-01-01') =>
+      ({ season: 1, number, airDate, seenAt });
+    const at = '2021-05-01T00:00:00Z';
+    const state = (episodes: JellyfinItemDto[], rest: ReturnType<typeof missing>[]) =>
+      titleWatchState(series, episodes, undefined, undefined, rest);
+
+    // The gap was seen, so it is none
+    expect(state([e1, e4], [missing(2, at), missing(3, at)])).toMatchObject({
+      resumeEpisode: 4,
+      lastPlayedAt: at,
+    });
+    expect(state([e1, e4], [missing(2, at), missing(3)]).resumeEpisode).toBeUndefined();
+    // Half of the season is left
+    const half = [missing(2, at), missing(3)];
+    expect(state([e1], half)).toMatchObject({
+      watched: true,
+      nextMissing: { season: 1, episode: 3 },
+    });
+    expect(state([e1], [missing(2, undefined, '2999-01-01')]).nextMissing).toBeUndefined();
+    // Also when the season before it was watched last
+    const recent = { ...e1, UserData: { ...e1.UserData, LastPlayedDate: '2026-01-01T00:00:00Z' } };
+    const second = [missing(1, at), missing(2)].map((ep) => ({ ...ep, season: 2 }));
+    expect(state([recent], second).nextMissing).toEqual({ season: 2, episode: 2 });
+    // A season nobody started is no reason to get it
+    expect(state([e1], [{ ...missing(1), season: 2 }]).nextMissing).toBeUndefined();
+    // A rewatch does not know what was seen before
+    const view = { seasons: [1], sortedAt: at };
+    expect(titleWatchState(series, [e4], undefined, view, [missing(3, at)])).toMatchObject({
+      resumeEpisode: 4,
+    });
+  });
+
   it('knows when every regular episode was seen, specials aside', () => {
     const series = { Id: 's', Type: 'Series' } as JellyfinItemDto;
     const seen = episode('e1', 1, { Played: true });

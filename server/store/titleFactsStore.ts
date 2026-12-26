@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { episodeKey, KnownEpisode } from '../services/missingEpisodes.js';
 import type { SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
 import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { mapLimit } from '../utils/mapLimit.js';
@@ -30,6 +31,8 @@ export interface TitleFacts {
   latestSeason?: { number: number; startedAt: string };
   /** The day each part of a series started. A break within a season makes a new part. */
   startDates?: string[];
+  /** The day every episode airs, or nothing when that is not known, by `season:number`. */
+  episodes?: Record<string, string>;
   /** Everything with a date that is still to come. */
   upcoming?: UpcomingRelease[];
   refreshedAt: string;
@@ -47,7 +50,8 @@ export interface TitleRef {
 
 export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now()): boolean {
   const refreshedMs = Date.parse(facts?.refreshedAt ?? '');
-  if (!facts?.upcoming || !facts.startDates || !Number.isFinite(refreshedMs)) return true;
+  if (!facts?.upcoming || !facts.startDates || !facts.episodes || !Number.isFinite(refreshedMs))
+    return true;
   const changesSoon =
     facts.releaseStatus === 'Upcoming' || facts.releaseStatus === 'Releasing' || !facts.runtimeMin;
   return nowMs - refreshedMs >= (changesSoon ? FACTS_SHORT_TTL_MS : FACTS_LONG_TTL_MS);
@@ -95,10 +99,12 @@ export function listStartDates(episodes: { season: number; airDate: string }[]):
 
 function listReleases(detail: TmdbDetailDto): UpcomingRelease[] {
   if (detail.mediaType === 'movie') return [{ label: 'Release', airDate: detail.releaseDate }];
-  return detail.episodes.filter((ep) => ep.season > 0).map((ep) => ({
-    label: describeEpisode(ep.season, ep.number, ep.title),
-    airDate: ep.airDate,
-  }));
+  return detail.episodes
+    .filter((ep) => ep.season > 0)
+    .map((ep) => ({
+      label: describeEpisode(ep.season, ep.number, ep.title),
+      airDate: ep.airDate,
+    }));
 }
 
 /** Keeps the facts of every title in the library, so lists never wait for one request per title. */
@@ -118,6 +124,18 @@ export class TitleFactsStore {
 
   get({ mediaType, tmdbId }: TitleRef): TitleFacts | undefined {
     return this.facts.get(tmdbMediaKey(mediaType, tmdbId));
+  }
+
+  /** Every episode of a series, or undefined when it was not loaded yet. */
+  getEpisodes(tmdbId: number): KnownEpisode[] | undefined {
+    const episodes = this.get({ mediaType: 'tv', tmdbId })?.episodes;
+    return (
+      episodes &&
+      Object.entries(episodes).map(([key, airDate]) => {
+        const [season, number] = key.split(':').map(Number);
+        return { season, number, airDate: airDate || undefined };
+      })
+    );
   }
 
   /** Updates a title of the library that was just opened. */
@@ -174,6 +192,11 @@ export class TitleFactsStore {
       episodesCount: detail.episodesCount,
       latestSeason: detail.latestSeason,
       startDates: listStartDates(detail.episodes),
+      episodes: Object.fromEntries(
+        detail.episodes
+          .filter((ep) => ep.season > 0)
+          .map((ep) => [episodeKey(ep.season, ep.number), ep.airDate])
+      ),
       upcoming: onlyFuture(listReleases(detail)),
       refreshedAt: new Date().toISOString(),
     });

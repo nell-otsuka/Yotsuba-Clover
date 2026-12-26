@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTimeLeft, formatWatchLabel, isSeen } from '../watchAction';
+import { findEpisodeToPick, formatTimeLeft, formatWatchLabel, isSeen } from '../watchAction';
 import { createItem } from './fixtures';
 
 describe('formatWatchLabel', () => {
@@ -30,9 +30,23 @@ describe('formatWatchLabel', () => {
   });
 });
 
+describe('findEpisodeToPick', () => {
+  const nextMissing = { season: 2, episode: 7 };
+  const canPick = () => true;
+
+  it('goes on with the episode to get, only for who can and when nothing is left to watch', () => {
+    const item = createItem({ watched: true, nextMissing });
+    expect(findEpisodeToPick(item, { canPick })).toEqual(nextMissing);
+    expect(findEpisodeToPick(item, { canPick: () => false })).toBeUndefined();
+    expect(findEpisodeToPick({ ...item, resumeEpisode: 3 }, { canPick })).toBeUndefined();
+  });
+});
+
 describe('formatTimeLeft', () => {
   it('counts down and never says nothing is left', () => {
-    expect(formatTimeLeft(createItem({ resumeMinutes: 12, resumeRuntimeMin: 24 }))).toBe('12m left');
+    expect(formatTimeLeft(createItem({ resumeMinutes: 12, resumeRuntimeMin: 24 }))).toBe(
+      '12m left'
+    );
     expect(formatTimeLeft(createItem({ resumeMinutes: 24, resumeRuntimeMin: 24 }))).toBe('1m left');
     expect(formatTimeLeft(createItem({ resumeMinutes: 12, resumeRuntimeMin: undefined }))).toBe('');
   });

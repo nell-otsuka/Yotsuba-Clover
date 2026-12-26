@@ -50,7 +50,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
-import { isSeen } from './utils/watchAction';
+import { findEpisodeToPick, isSeen } from './utils/watchAction';
 import {
   canAccessRoute,
   homeRoute,
@@ -110,7 +110,7 @@ export default function App() {
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
-  const features = useMemo(() => readFeatures(host), [host]);
+  const features = useMemo(() => readFeatures(host, isAdmin), [host, isAdmin]);
 
   const {
     route,
@@ -669,10 +669,12 @@ export default function App() {
     if (full) setRewatchRequest({ item: full, inMpv });
   };
 
-  /** What every watch button does: goes on where the title is, or asks when all of it was seen. */
+  /** What every watch button does: goes on, gets what is next, or asks when all of it was seen. */
   const watchTitle = (item: MediaItem, inMpv = false) => {
     if (inMpv && !external.requireMpv()) return;
-    if (isSeen(item)) void askRewatch(item, inMpv);
+    const toPick = inMpv ? undefined : findEpisodeToPick(item, features);
+    if (toPick) void openReleases(item, toPick.season, toPick.episode);
+    else if (isSeen(item)) void askRewatch(item, inMpv);
     else watchItem(item, item.resumeEpisode, item.resumeSeason, inMpv);
   };
 
@@ -887,7 +889,9 @@ export default function App() {
                 onStopRewatch={(it) => library.changeRewatch(it, null)}
                 hasExternalPlayers={Boolean(external.players)}
                 aniListConnected={currentUser.anilistConnected}
-                onAniListChanged={() => void library.refreshLibrary()}
+                onAniListChanged={() =>
+                  void library.refreshLibrary().then(() => library.loadItemDetail(selectedItem))
+                }
                 onNotify={notify}
                 onPlayMpv={(it) => watchTitle(it, true)}
                 onDeleteSeason={askDeleteSeason}

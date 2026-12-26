@@ -79,6 +79,7 @@ export function buildDeletedTitlePatch(
     jellyfinId: undefined,
     watched: undefined,
     ...NO_RESUME_POINT,
+    nextMissing: undefined,
     lastPlayedAt: undefined,
     installedEpisodes: undefined,
     libraryStatus: 'saved',
@@ -390,6 +391,7 @@ export function useLibrary({
                   resumeSeason: jfDetail.resumeSeason,
                   resumeEpisode: jfDetail.resumeEpisode,
                   lastPlayedAt: jfDetail.lastPlayedAt,
+                  nextMissing: jfDetail.nextMissing,
                   rewatch: jfDetail.rewatch,
                 }
               : {}),
