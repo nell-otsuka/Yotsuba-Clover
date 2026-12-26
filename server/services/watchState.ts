@@ -1,5 +1,6 @@
 import type { Rewatches } from './rewatches.js';
 import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
+import type { MissingEpisode, MissingEpisodes } from './missingEpisodes.js';
 
 const TICKS_PER_SECOND = 10_000_000;
 const TICKS_PER_MINUTE = 600_000_000;
@@ -15,6 +16,8 @@ export interface WatchState {
   resumeEpisode?: number;
   /** When the title or resume point was last played (ISO time), for ordering and history. */
   lastPlayedAt?: string;
+  /** Where a season goes on after everything that is installed, when that episode is out. */
+  nextMissing?: { season: number; episode: number };
   /** Set while the title is watched again. */
   rewatch?: { seasons: number[] };
 }
@@ -152,6 +155,19 @@ function follows(next: JellyfinItemDto, previous: JellyfinItemDto): boolean {
   return seasons === 0 ? isNextNumber : seasons === 1 && (next.IndexNumber! <= 1 || isNextNumber);
 }
 
+/** An episode without a file, in the form the installed ones have. */
+function toItem({ season, number, airDate, seenAt }: MissingEpisode): JellyfinItemDto {
+  return {
+    Id: '',
+    Name: '',
+    Type: 'Episode',
+    ParentIndexNumber: season,
+    IndexNumber: number,
+    PremiereDate: airDate,
+    UserData: { Played: Boolean(seenAt), LastPlayedDate: seenAt },
+  };
+}
+
 /** The first unwatched episode after the one finished last, unless something is missing between. */
 function findNextUp(
   episodes: JellyfinItemDto[]
@@ -170,6 +186,21 @@ function findNextUp(
   return undefined;
 }
 
+/** The next episode of a season that was started, when it is out but not installed. */
+function findNextMissing(
+  episodes: JellyfinItemDto[],
+  missing: MissingEpisode[]
+): WatchState['nextMissing'] {
+  const all = [...episodes, ...missing.map(toItem)];
+  const next = findNextUp(all)?.next;
+  if (!next || next.Id) return undefined;
+  const { ParentIndexNumber: season, IndexNumber: episode, PremiereDate: airDate } = next;
+  const isOut = Boolean(airDate) && airDate! <= new Date().toISOString().slice(0, 10);
+  const isStarted = all.some((ep) => ep.UserData?.Played && ep.ParentIndexNumber === season);
+  if (!isOut || !isStarted) return undefined;
+  return { season: season!, episode: episode! };
+}
+
 /**
  * Where a series goes on: at the episode in progress, or at the one after the last finished episode
  * when that was more recent. Without `resumeMinutes`, the episode starts from the beginning.
@@ -177,10 +208,12 @@ function findNextUp(
 export function seriesWatchState(
   episodes: JellyfinItemDto[],
   thresholds?: WatchThresholds,
-  seriesItem?: JellyfinItemDto
+  seriesItem?: JellyfinItemDto,
+  missing: MissingEpisode[] = []
 ): WatchState {
   const resumeEp = latestInProgress(episodes, thresholds);
-  const nextUp = findNextUp(episodes);
+  // What was seen elsewhere is no gap
+  const nextUp = findNextUp([...episodes, ...missing.filter((ep) => ep.seenAt).map(toItem)]);
 
   if (nextUp && (!resumeEp || lastPlayedTime(nextUp.finished) > lastPlayedTime(resumeEp))) {
     const { finished, next } = nextUp;
@@ -227,15 +260,26 @@ export function titleWatchState(
   item: JellyfinItemDto,
   episodes: JellyfinItemDto[],
   thresholds?: WatchThresholds,
-  view?: RewatchView
+  view?: RewatchView,
+  missing: MissingEpisode[] = []
 ): WatchState {
   const rewatch = view && { seasons: view.seasons };
   if (item.Type !== 'Series') return { ...watchStateOf(item, false, thresholds), rewatch };
   const watched = isAllSeen(episodes) || undefined;
-  if (!view) return { ...seriesWatchState(episodes, thresholds, item), watched };
+  if (!view) {
+    const state = seriesWatchState(episodes, thresholds, item, missing);
+    const isAtEnd = watched && state.resumeEpisode === undefined;
+    const nextMissing = isAtEnd ? findNextMissing(episodes, missing) : undefined;
+    return { ...state, watched, nextMissing };
+  }
   const isAgain = (ep: JellyfinItemDto) => view.seasons.includes(ep.ParentIndexNumber ?? 1);
   const again = rewatchState(episodes.filter(isAgain), view.sortedAt, thresholds);
-  const others = seriesWatchState(episodes.filter((ep) => !isAgain(ep)), thresholds);
+  const others = seriesWatchState(
+    episodes.filter((ep) => !isAgain(ep)),
+    thresholds,
+    undefined,
+    missing.filter((ep) => !view.seasons.includes(ep.season))
+  );
   const isOtherNewer =
     others.resumeEpisode !== undefined &&
     Date.parse(others.lastPlayedAt || '') > Date.parse(again.lastPlayedAt || '');
@@ -258,7 +302,8 @@ export async function readSavedWatchState(
   token: string,
   itemId: string,
   thresholds?: WatchThresholds,
-  rewatches?: Pick<Rewatches, 'view'>
+  rewatches?: Pick<Rewatches, 'view'>,
+  missing?: Pick<MissingEpisodes, 'list'>
 ): Promise<SavedWatchState> {
   const item = await jellyfin.getItem(userId, token, itemId);
   const show = (titleId: string, items: JellyfinItemDto[]) =>
@@ -269,13 +314,20 @@ export async function readSavedWatchState(
     return { id: `jf-${item.Id}`, ...titleWatchState(items[0], [], thresholds, rewatch) };
   }
 
-  const { items: episodes, rewatch } = show(
-    seriesId,
-    await jellyfin.getSeriesEpisodes(userId, token, seriesId)
-  );
+  const [saved, series] = await Promise.all([
+    jellyfin.getSeriesEpisodes(userId, token, seriesId),
+    item.Type === 'Series' || !missing ? item : jellyfin.getItem(userId, token, seriesId),
+  ]);
+  const { items: episodes, rewatch } = show(seriesId, saved);
   return {
     id: `jf-${seriesId}`,
-    ...titleWatchState({ Id: seriesId, Name: '', Type: 'Series' }, episodes, thresholds, rewatch),
+    ...titleWatchState(
+      { Id: seriesId, Name: '', Type: 'Series' },
+      episodes,
+      thresholds,
+      rewatch,
+      missing?.list(userId, series, saved)
+    ),
     episodes: episodes.map((ep) => ({
       jellyfinEpisodeId: ep.Id,
       watched: Boolean(ep.UserData?.Played),

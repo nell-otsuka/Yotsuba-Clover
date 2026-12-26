@@ -52,6 +52,8 @@ export interface LibraryTitle {
   year?: number;
   airDate?: string;
   isMovie: boolean;
+  /** Whether every episode is in the list, installed or not. */
+  isWhole?: boolean;
   /** A movie is its own only episode. Specials are left out. */
   episodes: LibraryEpisode[];
 }
@@ -59,6 +61,7 @@ export interface LibraryTitle {
 /** The stretch of a season that one entry covers. */
 export interface MatchedPart {
   season: number;
+  /** Below 1 when the entry began in a season before. */
   startsAt: number;
   /** Null when the user chose not to sync it. */
   mediaId: number | null;
@@ -234,6 +237,26 @@ function matchSeason(
   return { parts, unsure: parts.length === 0 && probable.length > 0 };
 }
 
+/** Long series are one entry on AniList, which goes on through the seasons they have here. */
+function continueEntry(
+  title: LibraryTitle,
+  season: number,
+  parts: MatchedPart[]
+): MatchedPart | undefined {
+  const [previous] = parts
+    .filter((part) => part.season === season - 1)
+    .sort((a, b) => b.startsAt - a.startsAt);
+  if (!title.isWhole || !previous?.entry) return undefined;
+  const episodesOf = (n: number) => title.episodes.filter((ep) => ep.season === n);
+  const before = episodesOf(season - 1).at(-1)!.lastNumber;
+  const own = episodesOf(season);
+  const covered = before - previous.startsAt + 1;
+  // Without a number of episodes it is still airing, so everything after it belongs to it as well
+  if (previous.entry.episodes && previous.entry.episodes < covered + own.length) return undefined;
+  const isCountingOn = own[0].number > before;
+  return { ...previous, season, startsAt: isCountingOn ? previous.startsAt : 1 - covered };
+}
+
 /** Saved choices always count. The rest is filled in where there is no doubt. */
 export function matchTitle(
   title: LibraryTitle,
@@ -272,6 +295,12 @@ export function matchTitle(
       match = { parts: entry ? [{ startsAt: 1, entry }] : [], unsure };
     } else {
       match = matchSeason(title, season, names, list, used);
+    }
+    const continued =
+      match.parts.length === 0 ? continueEntry(title, season, result.parts) : undefined;
+    if (continued) {
+      result.parts.push(continued);
+      continue;
     }
     if (match.unsure) result.unsure.push(season);
     match.parts.forEach(({ startsAt, entry }, index) => {

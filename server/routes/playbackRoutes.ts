@@ -10,6 +10,7 @@ import {
   JellyfinMediaSourceDto,
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
+import { MissingEpisodes } from '../services/missingEpisodes.js';
 import { Rewatches } from '../services/rewatches.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
@@ -33,6 +34,7 @@ interface PlaybackRoutesDeps {
   keyLoader?: ServiceKeyLoader;
   getSubtitleLanguage?: () => string;
   rewatches?: Rewatches;
+  missing?: MissingEpisodes;
   requireAuth: RequestHandler;
 }
 
@@ -186,6 +188,7 @@ export function createPlaybackRoutes({
   keyLoader,
   getSubtitleLanguage = () => DEFAULT_LANGUAGE,
   rewatches,
+  missing,
   requireAuth,
 }: PlaybackRoutesDeps): Router {
   const router = Router();
@@ -671,7 +674,8 @@ export function createPlaybackRoutes({
         session.jellyfinToken,
         itemId,
         thresholds,
-        rewatches
+        rewatches,
+        missing
       ).catch(() => undefined);
       res.json({ ok: true, saved });
     } catch {

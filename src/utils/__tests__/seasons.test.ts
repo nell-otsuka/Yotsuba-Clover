@@ -9,6 +9,7 @@ import {
   groupEpisodesBySeason,
   listOutSpecials,
   listAiredEpisodes,
+  pickDefaultSeason,
   pickStartEpisode,
 } from '../seasons';
 
@@ -146,6 +147,36 @@ describe('season utilities', () => {
     // Not out yet, so nothing is missing
     expect(at('2027-01-01', false)).toMatchObject({ next: null, missing: null });
     expect(at('', false)).toMatchObject({ next: null, missing: null });
+  });
+
+  it('passes over what was seen without being installed', () => {
+    const ep = (number: number, downloaded: boolean, watched: boolean) => ({
+      ...mockEpisodes[0],
+      number,
+      downloaded,
+      watched,
+      jellyfinEpisodeId: `e${number}`,
+    });
+    const seen = [ep(1, true, true), ep(2, false, true), ep(3, true, false)];
+    expect(getAdjacentEpisodes(seen, 1, 1)).toMatchObject({ next: { number: 3 }, missing: null });
+    const unseen = [ep(1, true, true), ep(2, false, false), ep(3, true, false)];
+    expect(getAdjacentEpisodes(unseen, 1, 1)).toMatchObject({ next: null, missing: { number: 2 } });
+  });
+
+  it('opens a started season when everything installed was seen', () => {
+    const ep = (season: number, number: number, downloaded: boolean, watched: boolean) => ({
+      ...mockEpisodes[0],
+      season,
+      number,
+      downloaded,
+      watched,
+    });
+    const open = (...episodes: ReturnType<typeof ep>[]) =>
+      pickDefaultSeason(groupEpisodesBySeason(episodes));
+    expect(open(ep(1, 1, true, true), ep(2, 1, false, true), ep(2, 2, false, false))).toBe(2);
+    expect(open(ep(1, 1, true, true), ep(2, 1, false, false))).toBe(1);
+    expect(open(ep(1, 1, false, true), ep(2, 1, false, false))).toBe(2);
+    expect(open(ep(1, 1, true, false), ep(2, 1, false, true), ep(2, 2, false, false))).toBe(1);
   });
 
   it('plays a file with several episodes only once', () => {

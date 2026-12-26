@@ -148,6 +148,7 @@ export function pickWatchFields(item: MediaItem): Partial<MediaItem> {
     resumeSeason: item.resumeSeason,
     resumeEpisode: item.resumeEpisode,
     lastPlayedAt: item.lastPlayedAt,
+    nextMissing: item.nextMissing,
     rewatch: item.rewatch,
   };
 }
@@ -175,6 +176,7 @@ export function applySavedWatchState(item: MediaItem, saved: SavedWatchState): P
     resumeSeason: saved.resumeSeason,
     resumeEpisode: saved.resumeEpisode,
     lastPlayedAt: saved.lastPlayedAt,
+    nextMissing: saved.nextMissing,
     rewatch: saved.rewatch,
     ...(item.episodes && saved.episodes
       ? {

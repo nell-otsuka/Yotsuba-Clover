@@ -93,6 +93,34 @@ describe('matching the library with a list', () => {
     ]);
   });
 
+  it('follows one entry through the seasons of a long series', () => {
+    const seasons = {
+      1: ['2021-01-08', upTo(3)],
+      2: ['2022-01-07', upTo(4)],
+      3: ['2023-01-06', upTo(5)],
+    };
+    const title = show(seasons as Record<number, [string, number[]]>, { isWhole: true });
+    const long = entry(1, 'Paper Fox', '2021-01-08', {
+      status: 'DROPPED',
+      progress: 5,
+      episodes: null,
+    });
+    const { parts, found } = match(title, [long]);
+    expect(parts.map((p) => [p.season, p.startsAt])).toEqual([
+      [1, 1],
+      [2, -2],
+      [3, -6],
+    ]);
+    const seen = title.episodes.filter((ep) => isSeen(partOf(parts, ep), ep));
+    expect(seen.map((ep) => ep.itemId)).toEqual(['s1e1', 's1e2', 's1e3', 's2e1', 's2e2']);
+    expect(Object.keys(found)).toEqual(['tmdb-tv-9:1']);
+
+    // One recap more than here is no next season
+    expect(brief(title, [{ ...long, episodes: 4 }])).toEqual([[1, 1, 1]]);
+    // Without the whole list, the count is not known
+    expect(brief({ ...title, isWhole: false }, [long])).toEqual([[1, 1, 1]]);
+  });
+
   it('does not take a small extra or another series for the season', () => {
     const title = show({ 1: ['2021-01-08', upTo(12)] });
     const extra = entry(4, 'Paper Fox Break Time', '2021-01-08', { format: 'ONA' });

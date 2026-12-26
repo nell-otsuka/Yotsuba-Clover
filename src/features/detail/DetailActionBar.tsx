@@ -17,7 +17,7 @@ import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
-import { isSeen } from '../../utils/watchAction';
+import { findEpisodeToPick, isSeen } from '../../utils/watchAction';
 
 interface DetailActionBarProps {
   item: MediaItem;
@@ -57,6 +57,7 @@ export function DetailActionBar({
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
 
   if (item.libraryStatus === 'ready') {
+    const isPicking = Boolean(findEpisodeToPick(item, features));
     const readyActions: MenuAction[] = [];
     if (hasExternalPlayers) {
       readyActions.push({
@@ -67,7 +68,7 @@ export function DetailActionBar({
     }
     if (item.rewatch) {
       readyActions.push({ label: 'Stop Rewatch', icon: Square, onSelect: onStopRewatch });
-    } else if (onRewatch && !isSeen(item)) {
+    } else if (onRewatch && (isPicking || !isSeen(item))) {
       readyActions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: onRewatch });
     }
     if (isAdmin) {
@@ -108,7 +109,8 @@ export function DetailActionBar({
           </div>
         )}
 
-        {canDownload && (
+        {/* The main button does that already */}
+        {canDownload && !isPicking && (
           <button
             onClick={() => onOpenReleases(item)}
             aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}

@@ -56,15 +56,19 @@ export interface Features extends HostInfo {
   anilist: boolean;
   /** Whether a release can be picked and downloaded for this kind of title. */
   canDownload: (format: MediaItem['format']) => boolean;
+  /** The same, for the person who is signed in. */
+  canPick: (format: MediaItem['format']) => boolean;
   /** Whether files of this kind of title can be deleted. */
   canDelete: (format: MediaItem['format']) => boolean;
 }
 
 /** What the app can do on this host. */
-export function readFeatures(host: HostInfo): Features {
+export function readFeatures(host: HostInfo, isAdmin = false): Features {
   const { services } = host;
   const has = (service: OptionalService) => services.includes(service);
   const manages = (format: MediaItem['format']) => has(isMovieFormat(format) ? 'radarr' : 'sonarr');
+  const canDownload = (format: MediaItem['format']) =>
+    manages(format) && has('prowlarr') && has('qbit');
   return {
     ...host,
     discover: has('seerr'),
@@ -75,7 +79,8 @@ export function readFeatures(host: HostInfo): Features {
     subtitleSearch: has('bazarr'),
     syncplay: has('syncplay'),
     anilist: has('anilist'),
-    canDownload: (format) => manages(format) && has('prowlarr') && has('qbit'),
+    canDownload,
+    canPick: (format) => isAdmin && canDownload(format),
     canDelete: manages,
   };
 }

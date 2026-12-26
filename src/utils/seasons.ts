@@ -122,7 +122,10 @@ export function getAdjacentEpisodes(
   const file = ordered[idx].jellyfinEpisodeId;
   // Several episodes can share one file, which plays them all
   const isOther = (e: EpisodeItem) => !file || e.jellyfinEpisodeId !== file;
-  const following = ordered.slice(idx + 1).filter(isOther);
+  // What was seen elsewhere is nothing to wait for or to get
+  const following = ordered
+    .slice(idx + 1)
+    .filter((e) => isOther(e) && (e.downloaded || !e.watched));
   const installed = following.find((e) => e.downloaded) ?? null;
   const isNext = installed !== null && installed === following[0];
   const isOut = Boolean(following[0]?.airDate && following[0].airDate.slice(0, 10) <= today);
@@ -165,14 +168,21 @@ export function listSeen(seasonGroups: SeasonGroup[]): { seasons: number[]; isAl
   };
 }
 
-/** The season to open: the first with something installed left to watch. */
+/** The first episode after everything seen of a season, when that one is not installed. */
+export function findNextInSeason({ episodes }: SeasonGroup): EpisodeItem | undefined {
+  const last = episodes.map((e) => e.watched).lastIndexOf(true);
+  return last < 0 ? undefined : episodes[last + 1];
+}
+
+/** The season to open: the first with something installed left to watch, or else a started one. */
 export function pickDefaultSeason(seasonGroups: SeasonGroup[]): number | undefined {
+  const seasons = seasonGroups.filter((g) => g.seasonNum > 0);
   return (
-    seasonGroups.find((g) => g.seasonNum > 0 && g.episodes.some((e) => e.downloaded && !e.watched))
-      ?.seasonNum ??
-    seasonGroups.find((g) => g.seasonNum > 0 && g.downloadedCount > 0)?.seasonNum ??
-    seasonGroups.find((g) => g.downloadedCount > 0)?.seasonNum ??
-    seasonGroups.find((g) => g.seasonNum > 0)?.seasonNum ??
-    seasonGroups[0]?.seasonNum
-  );
+    seasons.find((g) => g.episodes.some((e) => e.downloaded && !e.watched)) ??
+    seasons.find((g) => findNextInSeason(g)) ??
+    seasons.find((g) => g.downloadedCount > 0) ??
+    seasonGroups.find((g) => g.downloadedCount > 0) ??
+    seasons.find((g) => g.episodes.some((e) => !e.watched)) ??
+    seasonGroups[0]
+  )?.seasonNum;
 }

@@ -78,6 +78,7 @@ describe('facts of a whole title', () => {
       runtimeMin,
       upcoming: [],
       startDates: [],
+      episodes: {},
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);

@@ -62,10 +62,10 @@ const eps = (i) =>
       durationMin: 24,
       airDate: iso(-400 + s * 90 + k * 7).slice(0, 10),
       still: `/art/${i * 7 + k}/w`,
-      downloaded: s === 1 || k < 8 || (i === 5 && k > 9),
-      // The third title was seen completely
-      watched: i === 2 || (s === 1 && k < 4),
-      progressPct: s === 1 && k === 4 ? 46 : s === 1 && k === 3 ? 65 : undefined,
+      downloaded: s === 1 || (i !== 3 && k < 8) || (i === 5 && k > 9),
+      // The third title was seen completely, the fourth half of the season that is not installed
+      watched: i === 2 || (i === 3 && (s === 1 || k < 6)) || (s === 1 && k < 4),
+      progressPct: i === 3 ? undefined : s === 1 && k === 4 ? 46 : s === 1 && k === 3 ? 65 : undefined,
       sizeGB: 1.2,
     }))
   );
@@ -134,6 +134,7 @@ const items = T.map(([title, category, format], i) => {
     sizeGB: movie ? 14.2 : 28.8,
     audioLabel: 'Japanese',
     subtitleLabel: 'English',
+    ...(i === 3 ? { watched: true, nextMissing: { season: 2, episode: 7 } } : {}),
     ...(i % 5 === 0
       ? {
           // The sixth title goes on with its next episode
@@ -416,6 +417,8 @@ export const startServer = ({ dist, video, port = 0 }) =>
               seasonsCount: mv ? undefined : 2,
               episodesCount: mv ? undefined : 24,
               sizeGB: 28.8,
+              watched: items[i].watched,
+              nextMissing: items[i].nextMissing,
               ...(items[i].lastPlayedAt
                 ? {
                     resumeMinutes: items[i].resumeMinutes,
