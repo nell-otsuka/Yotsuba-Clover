@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
-import { discoverApi, DiscoverSortMode, DiscoverStatusFilter } from '../../api/arrApi';
+import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
@@ -18,6 +18,7 @@ import {
   filterDiscoverInLibrary,
   filterDiscoverItems,
   isInLibrary,
+  NO_FILTERS,
   withLibraryTitles,
 } from '../../utils/mediaFilters';
 import { getPageSlice } from '../../utils/pagination';
@@ -43,13 +44,6 @@ const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
   { value: 'rating', label: 'Rating' },
 ];
 
-const DISCOVER_STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
-  { value: 'all', label: 'Any Status' },
-  { value: 'upcoming', label: 'Upcoming' },
-  { value: 'releasing', label: 'Releasing' },
-  { value: 'finished', label: 'Finished' },
-];
-
 const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
   { value: 'all', label: 'All Titles' },
   { value: 'not-in-library', label: 'Not in Library' },
@@ -73,10 +67,11 @@ export function DiscoverView({
   const { categories } = useFeatures();
   const {
     tab: activeTab,
-    genre: selectedGenre,
+    genre,
+    season,
+    release,
     sort: sortMode,
     dir: sortDir,
-    status: statusFilter,
     q: searchQuery,
     library: libraryFilter,
     page,
@@ -142,10 +137,11 @@ export function DiscoverView({
       .browse({
         tab: activeTab,
         query: searchQuery,
-        genre: supportsServerFilters ? selectedGenre : undefined,
+        genre: supportsServerFilters ? genre : undefined,
+        season: supportsServerFilters ? season : undefined,
         sort: supportsServerFilters ? sortMode : undefined,
         dir: supportsServerFilters ? sortDir : undefined,
-        status: supportsServerFilters ? statusFilter : undefined,
+        status: supportsServerFilters ? release : undefined,
         library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
         page,
       })
@@ -171,10 +167,11 @@ export function DiscoverView({
   }, [
     activeTab,
     searchQuery,
-    selectedGenre,
+    genre,
+    season,
+    release,
     sortMode,
     sortDir,
-    statusFilter,
     libraryFilter,
     isInLibraryMode,
     page,
@@ -192,8 +189,9 @@ export function DiscoverView({
     if (!isInLibraryMode) return [];
     const matched = filterDiscoverInLibrary(items, {
       tab: activeTab,
-      genre: selectedGenre,
-      status: statusFilter,
+      genre,
+      season,
+      release,
       sort: sortMode,
       dir: sortDir,
       query: searchQuery,
@@ -204,8 +202,9 @@ export function DiscoverView({
     items,
     downloads,
     activeTab,
-    selectedGenre,
-    statusFilter,
+    genre,
+    season,
+    release,
     sortMode,
     sortDir,
     searchQuery,
@@ -271,30 +270,7 @@ export function DiscoverView({
 
   const trailingControls = (
     <>
-      {supportsServerFilters && (
-        <div className="flex items-center gap-2">
-          <span className="hidden text-zinc-500 2xl:inline">Status</span>
-          <SelectMenu<DiscoverStatusFilter>
-            ariaLabel="Filter by release status"
-            fullWidth
-            align="left"
-            value={statusFilter}
-            options={DISCOVER_STATUS_OPTIONS}
-            onChange={(status) =>
-              onQueryChange({
-                ...query,
-                status,
-                dir: defaultDiscoverSortDir(sortMode, status),
-                page: 1,
-              })
-            }
-          />
-        </div>
-      )}
-      <div
-        className={`flex items-center gap-2 ${supportsServerFilters ? '' : 'max-sm:col-span-2'}`}
-      >
-        <span className="hidden text-zinc-500 2xl:inline">Library</span>
+      <div className="max-sm:-order-1">
         <SelectMenu<DiscoverLibraryFilter>
           ariaLabel="Filter by library status"
           fullWidth
@@ -303,7 +279,7 @@ export function DiscoverView({
           onChange={(library) => onQueryChange({ ...query, library, page: 1 })}
         />
       </div>
-      <div className="relative w-full max-sm:order-first max-sm:col-span-2 sm:min-w-24 sm:flex-1 xl:w-56 xl:flex-none">
+      <div className="relative w-full max-sm:-order-1 xl:w-44">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
           type="text"
@@ -350,28 +326,30 @@ export function DiscoverView({
             onQueryChange({
               ...query,
               tab: nextTab,
-              genre: 'All',
+              ...NO_FILTERS,
               sort: nextSort,
               dir: defaultDiscoverSortDir(nextSort, 'all'),
-              status: 'all',
               q: '',
               page: 1,
             });
           }}
-          genres={supportsServerFilters ? effectiveGenres : undefined}
-          selectedGenre={selectedGenre}
-          onSelectGenre={(genre) => onQueryChange({ ...query, genre, page: 1 })}
-          sortOptions={supportsServerFilters ? DISCOVER_SORT_OPTIONS : undefined}
-          sortValue={sortMode}
-          onSelectSort={(sort) =>
+          showFilters={supportsServerFilters}
+          genres={effectiveGenres}
+          filters={query}
+          onChangeFilters={(patch) =>
             onQueryChange({
               ...query,
-              sort,
-              dir: defaultDiscoverSortDir(sort, statusFilter),
+              ...patch,
+              dir: patch.release ? defaultDiscoverSortDir(sortMode, patch.release) : sortDir,
               page: 1,
             })
           }
-          sortDir={supportsServerFilters ? sortDir : undefined}
+          sortOptions={DISCOVER_SORT_OPTIONS}
+          sortValue={sortMode}
+          onSelectSort={(sort) =>
+            onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, release), page: 1 })
+          }
+          sortDir={sortDir}
           onSelectSortDir={(dir) => onQueryChange({ ...query, dir, page: 1 })}
           sortAriaLabel="Sort discover results"
           trailing={trailingControls}
@@ -442,10 +420,9 @@ export function DiscoverView({
             {isSearching ? 'No titles match your search' : 'No titles match these filters'}
           </p>
           {(isSearching ||
-            selectedGenre !== 'All' ||
-            sortMode !== 'newest' ||
-            sortDir !== defaultDiscoverSortDir(sortMode, statusFilter) ||
-            statusFilter !== 'all' ||
+            genre !== 'All' ||
+            season !== 'all' ||
+            release !== 'all' ||
             libraryFilter !== 'all') && (
             <div className="mt-4">
               <button
@@ -454,10 +431,7 @@ export function DiscoverView({
                   clearLocalSearch();
                   onQueryChange({
                     ...query,
-                    genre: 'All',
-                    sort: 'newest',
-                    dir: 'desc',
-                    status: 'all',
+                    ...NO_FILTERS,
                     q: '',
                     library: 'all',
                     page: 1,

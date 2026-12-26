@@ -20,6 +20,8 @@ export interface DiscoverOptions {
   sort?: DiscoverSortMode;
   dir?: SortDirection;
   status?: DiscoverStatusFilter;
+  /** `2026` or `2026-spring`. */
+  season?: string;
   exclude?: (item: DiscoverMediaDto) => boolean;
 }
 
@@ -110,6 +112,21 @@ function shiftIsoDays(isoDate: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Shows of a season often start a few days before its quarter, like in the app. */
+const EARLY_START_DAYS = 10;
+const SEASON_NAMES = ['winter', 'spring', 'summer', 'fall'];
+
+/** The first and last day of a year or one of its seasons, or undefined for anything else. */
+export function seasonRange(season: string | undefined): { from: string; to: string } | undefined {
+  const [, year, name] = /^((?:19|20)\d{2})(?:-(winter|spring|summer|fall))?$/.exec(season ?? '') ?? [];
+  if (!year) return undefined;
+  if (!name) return { from: `${year}-01-01`, to: `${year}-12-31` };
+  const start = SEASON_NAMES.indexOf(name) * 3;
+  const isoDay = (month: number, day: number) =>
+    new Date(Date.UTC(Number(year), month, day)).toISOString().slice(0, 10);
+  return { from: isoDay(start, 1 - EARLY_START_DAYS), to: isoDay(start + 3, -EARLY_START_DAYS) };
+}
+
 function buildDiscoverEndpoint(
   mediaType: 'movie' | 'tv',
   page: number,
@@ -117,6 +134,7 @@ function buildDiscoverEndpoint(
   sort: DiscoverSortMode,
   dir: SortDirection,
   status: DiscoverStatusFilter,
+  season: string,
   language?: string,
   todayIso = new Date().toISOString().slice(0, 10)
 ): string {
@@ -165,7 +183,7 @@ function buildDiscoverEndpoint(
       params.set('status', '3|4');
       params.set('firstAirDateLte', todayIso);
     }
-  } else if (sort === 'newest') {
+  } else if (sort === 'newest' && !season) {
     if (mediaType === 'movie') {
       if (dir === 'asc') params.set('primaryReleaseDateGte', '1900-01-01');
       params.set('primaryReleaseDateLte', todayIso);
@@ -173,6 +191,15 @@ function buildDiscoverEndpoint(
       if (dir === 'asc') params.set('firstAirDateGte', '1900-01-01');
       params.set('firstAirDateLte', todayIso);
     }
+  }
+
+  const range = seasonRange(season);
+  if (range) {
+    const key = mediaType === 'movie' ? 'primaryReleaseDate' : 'firstAirDate';
+    const from = params.get(`${key}Gte`) ?? '';
+    const to = params.get(`${key}Lte`) ?? range.to;
+    params.set(`${key}Gte`, from > range.from ? from : range.from);
+    params.set(`${key}Lte`, to < range.to ? to : range.to);
   }
 
   const base = mediaType === 'movie' ? '/api/v1/discover/movies' : '/api/v1/discover/tv';
@@ -520,7 +547,8 @@ export class SeerrClient {
     wantMovie: boolean,
     sort: DiscoverSortMode,
     dir: SortDirection,
-    status: DiscoverStatusFilter
+    status: DiscoverStatusFilter,
+    season: string
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const tvHint = status === 'releasing' ? 'Releasing' : status === 'finished' ? 'Finished' : undefined;
     const movieHint = status === 'finished' ? 'Released' : undefined;
@@ -528,7 +556,7 @@ export class SeerrClient {
     const [tvSettled, movieSettled] = await Promise.allSettled([
       wantTv
         ? this.fetchPage(
-            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, dir, status, 'ja'),
+            buildDiscoverEndpoint('tv', upstreamPage, tvGenres, sort, dir, status, season, 'ja'),
             'tv',
             upstreamPage,
             tvHint
@@ -536,7 +564,7 @@ export class SeerrClient {
         : Promise.resolve(null),
       includeMovies
         ? this.fetchPage(
-            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, dir, status, 'ja'),
+            buildDiscoverEndpoint('movie', upstreamPage, movieGenres, sort, dir, status, season, 'ja'),
             'movie',
             upstreamPage,
             movieHint
@@ -590,6 +618,7 @@ export class SeerrClient {
     const sort: DiscoverSortMode = options.sort || 'newest';
     const status: DiscoverStatusFilter = options.status || 'all';
     const dir: SortDirection = options.dir || defaultDiscoverSortDir(sort, status);
+    const season = seasonRange(options.season) ? options.season! : '';
     const genreName = options.genre && options.genre !== 'All' ? options.genre.trim() : '';
     const genres = getDiscoverGenres(tab);
     const statusHint =
@@ -599,11 +628,11 @@ export class SeerrClient {
     if (tab === 'movies') {
       const genreId = genreName ? MOVIE_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `movies:${genreName}:${sort}:${dir}:${status}`,
+        `movies:${genreName}:${sort}:${dir}:${status}:${season}`,
         safePage,
         (u) =>
           this.fetchPage(
-            buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort, dir, status),
+            buildDiscoverEndpoint('movie', u, genreId ? [genreId] : [], sort, dir, status, season),
             'movie',
             u,
             status === 'finished' ? 'Released' : undefined
@@ -616,11 +645,11 @@ export class SeerrClient {
     if (tab === 'tv') {
       const genreId = genreName ? TV_DISCOVER_GENRES[genreName] : undefined;
       const packed = await this.paginator.getPage(
-        `tv:${genreName}:${sort}:${dir}:${status}`,
+        `tv:${genreName}:${sort}:${dir}:${status}:${season}`,
         safePage,
         (u) =>
           this.fetchPage(
-            buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort, dir, status),
+            buildDiscoverEndpoint('tv', u, genreId ? [genreId] : [], sort, dir, status, season),
             'tv',
             u,
             statusHint
@@ -638,7 +667,7 @@ export class SeerrClient {
       const movieGenres = mapping ? [16, mapping.movie] : [16];
 
       const packed = await this.paginator.getPage(
-        `anime:${genreName}:${sort}:${dir}:${status}`,
+        `anime:${genreName}:${sort}:${dir}:${status}:${season}`,
         safePage,
         (u) =>
           this.fetchAnimeUpstreamPage(
@@ -649,7 +678,8 @@ export class SeerrClient {
             wantMovie,
             sort,
             dir,
-            status
+            status,
+            season
           ),
         exclude
       );

@@ -234,6 +234,35 @@ describe('SeerrClient discover and search pagination', () => {
     expect(requestedUrls[0]).toContain('primaryReleaseDateGte=1900-01-01');
   });
 
+  it('asks for one season, also together with a status', async () => {
+    const requested: URL[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      requested.push(new URL(String(input)));
+      return jsonResponse({ page: 1, totalPages: 1, totalResults: 0, results: [] });
+    });
+    const client = new SeerrClient('http://seerr.test', makeKeyLoader());
+    const rangeOf = async (tab: 'movies' | 'tv', options: object) => {
+      requested.length = 0;
+      await client.discover(tab, 1, options);
+      const { searchParams } = requested[0];
+      const key = tab === 'movies' ? 'primaryReleaseDate' : 'firstAirDate';
+      return [searchParams.get(`${key}Gte`), searchParams.get(`${key}Lte`)];
+    };
+
+    expect(await rangeOf('tv', { season: '2024-winter' })).toEqual(['2023-12-22', '2024-03-21']);
+    expect(await rangeOf('tv', { season: '2025-fall' })).toEqual(['2025-09-21', '2025-12-21']);
+    // What is still to come belongs to its season too
+    expect(await rangeOf('movies', { season: '2099' })).toEqual(['2099-01-01', '2099-12-31']);
+    expect(await rangeOf('tv', { season: '2024-spring', status: 'finished' })).toEqual([
+      '2024-03-22',
+      '2024-06-20',
+    ]);
+    const [from, to] = await rangeOf('tv', { season: '2099-spring', status: 'finished' });
+    expect(from).toBe('2099-03-22');
+    expect(to! < from!).toBe(true);
+    expect(await rangeOf('tv', { season: 'nonsense', sort: 'popular' })).toEqual([null, null]);
+  });
+
   it('excludes library items before packing pages so non-final pages stay full and totalPages is accurate', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const page = Number(new URL(String(input)).searchParams.get('page'));

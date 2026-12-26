@@ -1,6 +1,8 @@
 import { ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { SortDirection } from '../../api/arrApi';
+import { DiscoverStatusFilter, SortDirection } from '../../api/arrApi';
+import { MediaFilters } from '../../utils/mediaFilters';
+import { SeasonMenu } from './SeasonMenu';
 import { SelectMenu } from './SelectMenu';
 
 export interface FilterBarTab<T extends string> {
@@ -14,20 +16,31 @@ export interface SortOption<S extends string> {
   label: string;
 }
 
+const STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
+  { value: 'all', label: 'Any Status' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'releasing', label: 'Releasing' },
+  { value: 'finished', label: 'Finished' },
+];
+
 interface MediaFilterBarProps<T extends string, S extends string> {
   tabs: FilterBarTab<T>[];
   activeTab: T;
   onSelectTab: (tab: T) => void;
-  genres?: string[];
-  selectedGenre?: string;
-  onSelectGenre?: (genre: string) => void;
-  sortOptions?: SortOption<S>[];
-  sortValue?: S;
-  onSelectSort?: (sort: S) => void;
-  sortDir?: SortDirection;
-  onSelectSortDir?: (dir: SortDirection) => void;
+  /** Hides the filters and the sorting where the list has none. */
+  showFilters?: boolean;
+  genres: string[];
+  filters: MediaFilters;
+  onChangeFilters: (patch: Partial<MediaFilters>) => void;
+  /** The oldest year the season filter offers. */
+  firstYear?: number;
+  sortOptions: SortOption<S>[];
+  sortValue: S;
+  onSelectSort: (sort: S) => void;
+  sortDir: SortDirection;
+  onSelectSortDir: (dir: SortDirection) => void;
   sortAriaLabel?: string;
-  /** Shown at the far right, after Genre and Sort. */
+  /** Shown at the far right. On phones, it goes first. */
   trailing?: ReactNode;
 }
 
@@ -35,9 +48,11 @@ export function MediaFilterBar<T extends string, S extends string>({
   tabs,
   activeTab,
   onSelectTab,
+  showFilters = true,
   genres,
-  selectedGenre = 'All',
-  onSelectGenre,
+  filters,
+  onChangeFilters,
+  firstYear = 1950,
   sortOptions,
   sortValue,
   onSelectSort,
@@ -46,10 +61,7 @@ export function MediaFilterBar<T extends string, S extends string>({
   sortAriaLabel = 'Sort titles',
   trailing,
 }: MediaFilterBarProps<T, S>) {
-  const showGenres = Boolean(genres && genres.length > 1 && onSelectGenre);
-  const showSort = Boolean(sortOptions && sortOptions.length > 0 && sortValue && onSelectSort);
-  const showSortDir = Boolean(sortDir && onSelectSortDir);
-
+  const genreOptions = genres.length > 0 ? genres : ['All'];
   return (
     <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div className="grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:items-center">
@@ -79,31 +91,38 @@ export function MediaFilterBar<T extends string, S extends string>({
         })}
       </div>
 
-      {(showGenres || showSort || trailing) && (
+      {(showFilters || trailing) && (
         <div
-          className={`grid w-full items-center gap-2 text-xs sm:flex sm:gap-3 ${
-            trailing
-              ? 'grid-cols-2 sm:max-lg:flex-wrap sm:max-xl:gap-2 xl:w-auto'
-              : 'auto-cols-fr grid-flow-col sm:w-auto'
+          className={`grid w-full grid-cols-2 items-center gap-2 text-xs sm:max-xl:[&_[aria-haspopup]]:w-full xl:flex xl:w-auto ${
+            showFilters ? (trailing ? 'sm:grid-cols-3' : 'sm:grid-cols-4') : ''
           }`}
         >
-          {showGenres && genres && onSelectGenre && (
-            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className="hidden text-zinc-500 2xl:inline">Genre</span>
+          {showFilters && (
+            <>
               <SelectMenu
                 ariaLabel="Filter by genre"
                 fullWidth
                 align="left"
-                value={selectedGenre}
-                options={genres.map((g) => ({ value: g, label: g === 'All' ? 'All Genres' : g }))}
-                onChange={onSelectGenre}
+                value={filters.genre}
+                options={genreOptions.map((g) => ({
+                  value: g,
+                  label: g === 'All' ? 'All Genres' : g,
+                }))}
+                onChange={(genre) => onChangeFilters({ genre })}
               />
-            </div>
-          )}
-
-          {showSort && sortOptions && sortValue && onSelectSort && (
-            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <span className="hidden text-zinc-500 2xl:inline">Sort</span>
+              <SeasonMenu
+                value={filters.season}
+                onChange={(season) => onChangeFilters({ season })}
+                firstYear={firstYear}
+              />
+              <SelectMenu<DiscoverStatusFilter>
+                ariaLabel="Filter by release status"
+                fullWidth
+                align="left"
+                value={filters.release}
+                options={STATUS_OPTIONS}
+                onChange={(release) => onChangeFilters({ release })}
+              />
               <SelectMenu<S>
                 ariaLabel={sortAriaLabel}
                 fullWidth
@@ -111,52 +130,44 @@ export function MediaFilterBar<T extends string, S extends string>({
                 options={sortOptions}
                 onChange={onSelectSort}
                 triggerSuffix={
-                  showSortDir ? (
-                    sortDir === 'asc' ? (
-                      <ArrowUp className="h-3 w-3 text-zinc-400" />
-                    ) : (
-                      <ArrowDown className="h-3 w-3 text-zinc-400" />
-                    )
-                  ) : undefined
+                  sortDir === 'asc' ? (
+                    <ArrowUp className="h-3 w-3 text-zinc-400" />
+                  ) : (
+                    <ArrowDown className="h-3 w-3 text-zinc-400" />
+                  )
                 }
                 footer={
-                  showSortDir && onSelectSortDir ? (
-                    <div
-                      className="grid grid-cols-2 gap-1"
-                      role="group"
-                      aria-label="Sort direction"
+                  <div className="grid grid-cols-2 gap-1" role="group" aria-label="Sort direction">
+                    <button
+                      type="button"
+                      aria-pressed={sortDir === 'asc'}
+                      onClick={() => onSelectSortDir('asc')}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                        sortDir === 'asc'
+                          ? 'bg-accent text-accent-fg'
+                          : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        aria-pressed={sortDir === 'asc'}
-                        onClick={() => onSelectSortDir('asc')}
-                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                          sortDir === 'asc'
-                            ? 'bg-accent text-accent-fg'
-                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                        }`}
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                        Asc
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={sortDir === 'desc'}
-                        onClick={() => onSelectSortDir('desc')}
-                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                          sortDir === 'desc'
-                            ? 'bg-accent text-accent-fg'
-                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                        }`}
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                        Desc
-                      </button>
-                    </div>
-                  ) : undefined
+                      <ArrowUp className="h-3 w-3" />
+                      Asc
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={sortDir === 'desc'}
+                      onClick={() => onSelectSortDir('desc')}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                        sortDir === 'desc'
+                          ? 'bg-accent text-accent-fg'
+                          : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                      }`}
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                      Desc
+                    </button>
+                  </div>
                 }
               />
-            </div>
+            </>
           )}
 
           {trailing}

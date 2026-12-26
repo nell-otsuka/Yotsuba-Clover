@@ -1,8 +1,11 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1154 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1157 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Same Filters Everywhere (#519):** The library and Discover share `MediaFilterBar.tsx` with genre, season, status and sort (`MediaFilters` in `mediaFilters.ts`). In an address, `status` of a library is Installed or Not Installed, and `release` is the release status.
+  - `SeasonMenu.tsx` picks a season (`2026-spring`) or a year (`2026`). A season begins 10 days before its quarter, because shows often start early (`releaseSeasons.ts` in the app, `seasonRange` on the server).
+  - A library title also matches the start of its later seasons (`startDates` in `title-facts.json`, `listStartDates`). Discover only knows the first air date, because Seerr cannot ask for anything else.
 - **One Watch Button (#516, #517, #518):** `watchAction.ts` decides what the main button says (`Watch`, `Resume`, `Rewatch`) and `WatchButton.tsx` draws it, on the banner, cards and title page alike. Whether a title was seen comes from the server (`titleWatchState.watched`). Facts are always in one order (`MediaMetaBar.tsx`), and button sizes come from `buttonClasses.ts`.
   - The chosen subtitle and audio language stays for the next episode (`trackChoice.ts`). Skipping an ending that runs to the end of the file counts as finished. Fullscreen has previous and next episode buttons, and Next Episode shows at the end when Auto Next is off.
   - Deleting an account or a subtitle file asks first. A finished movie names no episode in its AniList message.

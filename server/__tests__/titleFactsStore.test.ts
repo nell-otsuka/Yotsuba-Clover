@@ -9,6 +9,7 @@ import {
   FACTS_SHORT_TTL_MS,
   findNewSeason,
   findUpcoming,
+  listStartDates,
   TitleFactsStore,
 } from '../store/titleFactsStore.js';
 
@@ -29,6 +30,15 @@ describe('facts of a whole title', () => {
     });
     expect(countReleased(episodes, '2020-01-01')).toEqual({ seasonsCount: 3, episodesCount: 6 });
     expect(countReleased([], '2026-02-01')).toEqual({});
+  });
+
+  it('lists the start of each season, and of each part after a break', () => {
+    const episodes = [
+      ...season(0, ['2023-12-01']),
+      ...season(2, ['2026-04-01', '2026-04-08', '']),
+      ...season(1, ['2024-01-01', '2024-01-08', '2024-01-29', '2024-07-01']),
+    ];
+    expect(listStartDates(episodes)).toEqual(['2024-01-01', '2024-07-01', '2026-04-01']);
   });
 
   it('tells about a new season only to those who have the one before', () => {
@@ -67,6 +77,7 @@ describe('facts of a whole title', () => {
       releaseStatus,
       runtimeMin,
       upcoming: [],
+      startDates: [],
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);

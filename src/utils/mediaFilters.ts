@@ -2,10 +2,20 @@ import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/ar
 import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 import { isMovieFormat, localTodayIso } from './format';
+import { matchesSeasonFilter, SeasonFilter } from './releaseSeasons';
 
 export type LibraryStatusFilter = 'all' | 'ready' | 'saved';
 export type LibrarySortMode = 'added' | 'rating' | 'year' | 'title' | 'size';
 export type DiscoverLibraryFilter = 'all' | 'not-in-library' | 'in-library';
+
+/** The filters every list of titles has. */
+export interface MediaFilters {
+  genre: string;
+  season: SeasonFilter;
+  release: DiscoverStatusFilter;
+}
+
+export const NO_FILTERS: MediaFilters = { genre: 'All', season: 'all', release: 'all' };
 
 export function defaultCollectionSortDir(sort: LibrarySortMode): SortDirection {
   return sort === 'title' ? 'asc' : 'desc';
@@ -57,10 +67,8 @@ export function filterDiscoverItems(
   return items;
 }
 
-export interface InLibraryDiscoverFilter {
+export interface InLibraryDiscoverFilter extends MediaFilters {
   tab: 'all' | CategoryTab;
-  genre: string;
-  status: DiscoverStatusFilter;
   sort: DiscoverSortMode;
   dir: SortDirection;
   query: string;
@@ -117,6 +125,18 @@ function matchesGenreFilter(item: MediaItem, genre: string): boolean {
   return itemGenres.some((g) => parts.includes(g));
 }
 
+function matchesFilters(
+  item: MediaItem,
+  filter: MediaFilters,
+  todayIso = localTodayIso()
+): boolean {
+  return (
+    matchesGenreFilter(item, filter.genre) &&
+    matchesSeasonFilter(item, filter.season) &&
+    matchesStatusFilter(item, filter.release, todayIso)
+  );
+}
+
 /** Filters and sorts the user's library directly for Discover's "In library" mode. */
 export function filterDiscoverInLibrary(
   items: MediaItem[],
@@ -137,10 +157,7 @@ export function filterDiscoverInLibrary(
     if (filter.tab !== 'all') {
       list = list.filter((item) => item.category === filter.tab);
     }
-    list = list.filter(
-      (item) =>
-        matchesGenreFilter(item, filter.genre) && matchesStatusFilter(item, filter.status, todayIso)
-    );
+    list = list.filter((item) => matchesFilters(item, filter, todayIso));
   }
 
   const mult = filter.dir === 'asc' ? 1 : -1;
@@ -213,18 +230,14 @@ function itemSizeGB(item: MediaItem): number {
 export function filterAndSortLibrary(
   items: MediaItem[],
   statusFilter: LibraryStatusFilter,
-  selectedGenre: string,
+  filters: MediaFilters,
   sortMode: LibrarySortMode,
   sortDir: SortDirection = defaultCollectionSortDir(sortMode)
 ): MediaItem[] {
-  let list = [...items];
+  let list = items.filter((item) => matchesFilters(item, filters));
 
   if (statusFilter !== 'all') {
     list = list.filter((i) => i.libraryStatus === statusFilter);
-  }
-
-  if (selectedGenre !== 'All') {
-    list = list.filter((i) => i.genres.includes(selectedGenre));
   }
 
   const mult = sortDir === 'asc' ? 1 : -1;

@@ -12,6 +12,8 @@ export interface SelectOption<T extends string> {
 interface SelectMenuProps<T extends string> {
   ariaLabel: string;
   value: T;
+  /** What the button says when the value is not among the options shown. */
+  valueLabel?: string;
   options: SelectOption<T>[];
   onChange: (value: T) => void;
   align?: 'left' | 'right';
@@ -23,6 +25,7 @@ interface SelectMenuProps<T extends string> {
 export function SelectMenu<T extends string>({
   ariaLabel,
   value,
+  valueLabel,
   options,
   onChange,
   align = 'right',
@@ -143,7 +146,7 @@ export function SelectMenu<T extends string>({
         }`}
       >
         <span className="grid min-w-0 text-left">
-          <span className="truncate">{active?.label ?? value}</span>
+          <span className="truncate">{valueLabel ?? active?.label ?? value}</span>
           {/* The widest option sets the width, so the button and its list are always the same size */}
           {options.map((opt) => (
             <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-5">
