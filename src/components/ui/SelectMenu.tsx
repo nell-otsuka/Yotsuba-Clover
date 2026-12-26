@@ -18,6 +18,11 @@ interface SelectMenuProps<T extends string> {
   onChange: (value: T) => void;
   align?: 'left' | 'right';
   fullWidth?: boolean;
+  /**
+   * One field of a form in a dialog: as wide as its box, as large as the fields beside it, and its
+   * list is not cut off by the dialog.
+   */
+  isField?: boolean;
   triggerSuffix?: ReactNode;
   footer?: ReactNode;
 }
@@ -30,6 +35,7 @@ export function SelectMenu<T extends string>({
   onChange,
   align = 'right',
   fullWidth = false,
+  isField = false,
   triggerSuffix,
   footer,
 }: SelectMenuProps<T>) {
@@ -131,7 +137,7 @@ export function SelectMenu<T extends string>({
   };
 
   return (
-    <div ref={rootRef} className={`relative ${fullWidth ? 'w-full min-w-0 sm:w-auto' : ''}`}>
+    <div ref={rootRef} className={`relative ${isField ? 'w-full' : fullWidth ? 'w-full min-w-0 sm:w-auto' : ''}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -142,7 +148,11 @@ export function SelectMenu<T extends string>({
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
         className={`flex h-8 max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
-          fullWidth ? 'w-full justify-between sm:w-auto' : ''
+          isField
+            ? 'w-full justify-between pointer-coarse:text-base'
+            : fullWidth
+              ? 'w-full justify-between sm:w-auto'
+              : ''
         }`}
       >
         <span className="grid min-w-0 text-left">
@@ -166,6 +176,7 @@ export function SelectMenu<T extends string>({
 
       <PopoverPanel
         open={open}
+        floatFrom={isField ? rootRef : undefined}
         className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
           align === 'right' ? 'origin-top-right' : 'origin-top-left'
         }`}
@@ -190,6 +201,8 @@ export function SelectMenu<T extends string>({
                   closeMenu(true);
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium outline-none pointer-coarse:py-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-white/40 ${
+                  isField ? 'pointer-coarse:text-base' : ''
+                } ${
                   selected
                     ? 'bg-accent text-accent-fg'
                     : focused

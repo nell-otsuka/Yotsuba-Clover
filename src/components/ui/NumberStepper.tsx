@@ -17,7 +17,7 @@ interface NumberStepperProps {
 }
 
 const BUTTON =
-  'flex h-8 w-9 shrink-0 items-center justify-center text-zinc-300 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-35 pointer-coarse:h-10 pointer-coarse:w-11';
+  'flex h-full w-9 shrink-0 items-center justify-center text-zinc-300 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-35 pointer-coarse:w-11';
 
 /** A number that is changed one by one or typed. */
 export function NumberStepper({
@@ -47,7 +47,7 @@ export function NumberStepper({
   };
 
   return (
-    <div className="flex items-center overflow-hidden rounded-xl border border-white/10 bg-[#0e0e13]">
+    <div className="flex h-8 items-center overflow-hidden rounded-xl pointer-coarse:h-10 border border-white/10 bg-[#0e0e13]">
       <button
         type="button"
         aria-label={`Lower ${ariaLabel}`}

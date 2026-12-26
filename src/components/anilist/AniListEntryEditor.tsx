@@ -7,6 +7,7 @@ import {
 } from '../../api/anilistApi';
 import { ordinal, SCORES, STATUS_LABELS, withProgress, withStatus } from '../../utils/anilist';
 import { NumberStepper } from '../ui/NumberStepper';
+import { SelectMenu } from '../ui/SelectMenu';
 
 interface AniListEntryEditorProps {
   media: AniListMedia;
@@ -78,27 +79,16 @@ export function AniListEntryEditor({
 
   return (
     <div className="mt-4 flex flex-col gap-3">
-      <div role="radiogroup" aria-label="Status on AniList" className="grid grid-cols-3 gap-2">
-        {STATUSES.map((status) => {
-          const isActive = entry?.status === status;
-          return (
-            <button
-              key={status}
-              type="button"
-              role="radio"
-              aria-checked={isActive}
-              onClick={() => setStatus(status)}
-              className={`h-9 rounded-xl border px-1 text-xs font-medium transition-colors pointer-coarse:h-10 ${
-                isActive
-                  ? 'bg-accent text-accent-fg border-transparent'
-                  : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/10'
-              }`}
-            >
-              {STATUS_LABELS[status]}
-            </button>
-          );
-        })}
-      </div>
+      <Row label="Status">
+        <SelectMenu<AniListStatus | ''>
+          ariaLabel="Status on AniList"
+          value={entry?.status ?? ''}
+          valueLabel={entry ? undefined : 'Not on Your List'}
+          options={STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))}
+          onChange={(status) => status && setStatus(status)}
+          isField
+        />
+      </Row>
       {!isMovie && total !== 1 && (
         <Row label="Episode">
           <NumberStepper
