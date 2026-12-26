@@ -1,22 +1,19 @@
 import { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
-import { formatEpisodes, formatGB, formatSeasons, isInSeason } from './downloads';
+import { formatGB, isInSeason } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';
 export type SubtitleFilter = 'all' | 'wanted';
-export type ContentFilter = 'all' | 'whole' | 'single';
 export type ReleaseSort = 'seeders' | 'size';
 
 export interface ReleaseFilters {
   quality: QualityFilter;
   subtitles: SubtitleFilter;
-  content: ContentFilter;
   sort: ReleaseSort;
 }
 
 export const NO_FILTERS: ReleaseFilters = {
   quality: 'all',
   subtitles: 'all',
-  content: 'all',
   sort: 'seeders',
 };
 
@@ -24,48 +21,10 @@ const PROBLEM_LABELS: Partial<Record<ReleaseProblem, string>> = {
   dubbed: 'Dub only',
   burnedIn: 'Subtitles in the picture',
   fewSeeders: 'Few seeders',
-  tooBig: 'Not enough space',
 };
-
-export function filterReleases(releases: Release[], filters: ReleaseFilters): Release[] {
-  const shown = releases.filter(
-    (r) =>
-      (filters.quality === 'all' || r.resolution === Number(filters.quality)) &&
-      (filters.subtitles === 'all' || r.subtitles === 'wanted') &&
-      (filters.content === 'all' || (r.episodes === null) === (filters.content === 'whole'))
-  );
-  if (filters.sort === 'size') return shown.sort((a, b) => a.needsGB - b.needsGB);
-  return shown.sort((a, b) => b.seeders - a.seeders || a.needsGB - b.needsGB);
-}
 
 export function holdsEpisode({ episodes }: Release, episode: number): boolean {
   return episodes === null || episodes.includes(episode);
-}
-
-/**
- * "A better version needs 4.0 GB, 3.0 GB is free." when the disk keeps out a release that
- * ranks above Best choice. The releases come best first.
- */
-export function describeMissingSpace(
-  releases: Release[],
-  bestId: string | undefined,
-  needSpaceIds: string[],
-  freeGB: number | null
-): string | null {
-  const better = releases.findIndex((r) => needSpaceIds.includes(r.id));
-  const best = releases.findIndex((r) => r.id === bestId);
-  if (better === -1 || freeGB === null || (best !== -1 && best < better)) return null;
-  return `A better version needs ${formatGB(releases[better].needsGB)}, ${formatGB(freeGB)} is free.`;
-}
-
-/** True when only a part of the release is downloaded, so its size is an estimate. */
-export function isPartOfPack({ seasons, packSize }: Release, season: SeasonChoice): boolean {
-  return Boolean(packSize) || (season !== 'all' && seasons.length > 1);
-}
-
-/** "~37 GB" for one season of a bigger pack */
-export function formatNeededSize(release: Release, season: SeasonChoice): string {
-  return `${isPartOfPack(release, season) ? '~' : ''}${formatGB(release.needsGB)}`;
 }
 
 /** "Dec 1, 2026" */
@@ -89,14 +48,6 @@ export function describeQuality({ resolution }: Release): string {
   return resolution === 2160 ? '4K' : `${resolution}p`;
 }
 
-/** Answers an empty text for movies. */
-export function describeContent({ seasons, episodes }: Release): string {
-  // A special is always the one that was asked for
-  if (seasons.length === 0 || seasons[0] === 0) return '';
-  if (seasons.length > 1) return formatSeasons(seasons);
-  return episodes ? formatEpisodes(episodes) : 'Whole season';
-}
-
 /** Missing subtitles are listed as a problem. */
 export function describeLanguage(
   { audio, subtitles }: Release,
@@ -111,10 +62,14 @@ export function describeLanguage(
   return facts;
 }
 
-export function listProblems(release: Release, language: string): string[] {
-  return release.problems.flatMap((p) => {
+export function listProblems(
+  problems: ReleaseProblem[],
+  season: SeasonChoice,
+  language: string
+): string[] {
+  return problems.flatMap((p) => {
     if (p === 'noSubtitles') return `No ${language} subtitles`;
-    if (p === 'unconfirmed') return `${release.seasons[0] === 0 ? 'Special' : 'Season'} not certain`;
+    if (p === 'unconfirmed') return `${season === 0 ? 'Special' : 'Season'} not certain`;
     return PROBLEM_LABELS[p] ?? [];
   });
 }

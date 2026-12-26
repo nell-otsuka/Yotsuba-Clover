@@ -1,4 +1,12 @@
-import { DownloadOverview, MediaItem, RecentImport, ReleaseSearchState, SeasonChoice } from '../types';
+import {
+  DownloadOverview,
+  DownloadStart,
+  MediaItem,
+  RecentImport,
+  ReleaseContents,
+  ReleaseSearchState,
+  SeasonChoice,
+} from '../types';
 import { ApiError, apiFetch, readError } from './client';
 
 type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster' | 'folder'>;
@@ -6,8 +14,8 @@ type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster' | 'folder
 interface SearchOptions {
   /** Asks the sites again instead of using the last answer. */
   fresh: boolean;
-  /** Which special, when the season is 0. */
-  special?: number;
+  /** Which specials, when the season is 0. */
+  specials?: number[];
   signal: AbortSignal;
   onUpdate: (state: ReleaseSearchState) => void;
 }
@@ -38,7 +46,7 @@ export const downloadsApi = {
   searchReleases: async (
     item: Target,
     season: SeasonChoice,
-    { fresh, special, signal, onUpdate }: SearchOptions
+    { fresh, specials, signal, onUpdate }: SearchOptions
   ): Promise<void> => {
     const params = new URLSearchParams({
       tmdbId: String(item.tmdbId),
@@ -46,7 +54,7 @@ export const downloadsApi = {
       title: item.title,
     });
     if (season !== null) params.set('season', String(season));
-    if (special !== undefined) params.set('episode', String(special));
+    if (specials) params.set('episodes', specials.join(','));
     if (item.folder) params.set('folder', item.folder);
     if (fresh) params.set('fresh', '1');
     const res = await fetch(`/api/downloads/releases?${params}`, { credentials: 'include', signal });
@@ -91,11 +99,25 @@ export const downloadsApi = {
     if (!finished) throw new Error('The connection was lost during the search');
   },
 
+  /** The episodes inside a release. */
+  readContents: (
+    { tmdbId, format, title }: Target,
+    season: number,
+    releaseId: string,
+    signal: AbortSignal
+  ) => {
+    const values = { tmdbId: String(tmdbId), format, title, season: String(season), releaseId };
+    return apiFetch<ReleaseContents>(
+      `/api/downloads/releases/contents?${new URLSearchParams(values)}`,
+      { signal }
+    );
+  },
+
   /** Fails with status 409 when this is downloading already, unless it may be replaced. */
   start: (
     item: Target,
     season: SeasonChoice,
-    options: { releaseId: string; episode?: number; replace?: boolean; replacing?: boolean }
+    options: DownloadStart
   ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
 
   retry: (id: string) => actOn(id, 'retry'),

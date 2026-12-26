@@ -730,7 +730,7 @@ export default function App() {
           void openReleases(
             findItem(d),
             d.alsoSeasons ? 'all' : (d.season ?? undefined),
-            d.season === 0 ? d.episodes[0]?.number : undefined
+            d.episodes.length === 1 ? d.episodes[0].number : undefined
           ),
         onSearchSubtitles: downloads.searchSubtitles,
         onCancel: downloads.cancel,
@@ -1056,12 +1056,13 @@ export default function App() {
         downloads={downloads.downloads}
         freeGB={downloads.freeGB}
         onClose={() => setReleaseRequest(null)}
-        onPick={(item, season, release, episode) => {
+        onPick={(item, season, picks) => {
           setReleaseRequest(null);
+          const all = picks.some((p) => !p.episodes);
+          const episodes = all ? null : picks.flatMap((p) => p.episodes ?? []);
           void downloads.start(item, season, {
-            releaseId: release.id,
-            episode,
-            replacing: isReplacingRelease(item, season, release.episodes),
+            picks: picks.map(({ release, episodes }) => ({ releaseId: release.id, episodes })),
+            replacing: isReplacingRelease(item, season, episodes),
           });
         }}
       />

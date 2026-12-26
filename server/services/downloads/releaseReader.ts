@@ -51,7 +51,7 @@ export interface Release {
   episodes: number[] | null;
   /** False when the name does not really say which season it is. The files decide then. */
   confirmed: boolean;
-  /** About how many videos there are, when only one of them is wanted. */
+  /** About how many videos there are, when it holds more than the wanted specials. */
   packSize?: number;
 }
 
@@ -67,10 +67,10 @@ export function readRelease(
   result: IndexerResult,
   parsed: ParsedRelease,
   info: TitleInfo,
-  special?: Special
+  specials?: Special[]
 ): Release | null {
-  const contents = special
-    ? readSpecialContents(result.title, parsed, info, special)
+  const contents = specials
+    ? readSpecialContents(result.title, parsed, info, specials)
     : readContents(result.title, parsed, info);
   if (!contents) return null;
   return {
@@ -97,11 +97,24 @@ function readSpecialContents(
   name: string,
   parsed: ParsedRelease,
   info: TitleInfo,
-  special: Special
+  specials: Special[]
 ): Contents | null {
   if (hasMismatchedSeriesYear(name, info)) return null;
-  const found = readSpecial(name, parsed, info, special);
-  return found && { seasons: [0], episodes: [special.episode.episodeNumber], ...found };
+  const found = specials.flatMap((special) => {
+    const contents = readSpecial(name, parsed, info, special);
+    return contents ? [{ ...contents, number: special.episode.episodeNumber }] : [];
+  });
+  if (found.length === 0) return null;
+  // What it surely holds counts, and the rest only when nothing is sure
+  const sure = found.filter((f) => f.confirmed);
+  const held = sure.length > 0 ? sure : found;
+  const packSize = Math.max(...held.map((f) => f.packSize ?? 1));
+  return {
+    seasons: [0],
+    episodes: held.map((f) => f.number),
+    confirmed: sure.length > 0,
+    ...(packSize > 1 ? { packSize } : {}),
+  };
 }
 
 /** Such words belong to extras, unless the title itself is an OVA. */

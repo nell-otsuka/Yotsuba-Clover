@@ -81,12 +81,12 @@ export function listOutSpecials(group: SeasonGroup, today: string): EpisodeItem[
   return group.episodes.filter((e) => e.downloaded || !(e.airDate.slice(0, 10) > today));
 }
 
-/** The first one that is neither downloaded nor downloading, or else the latest one. */
-export function pickStartEpisode(
-  aired: EpisodeItem[],
+/** What is neither installed nor downloading. */
+export function listMissing(
+  episodes: EpisodeItem[],
   isDownloading: (episode: number) => boolean
-): number | undefined {
-  return (aired.find((e) => !e.downloaded && !isDownloading(e.number)) ?? aired.at(-1))?.number;
+): number[] {
+  return episodes.filter((e) => !e.downloaded && !isDownloading(e.number)).map((e) => e.number);
 }
 
 /** The first season with missing episodes that is not chosen already. */

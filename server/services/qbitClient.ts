@@ -150,6 +150,11 @@ export class QbitClient {
     form.set('autoTMM', 'false');
     form.set('contentLayout', 'Subfolder');
     form.set('stopCondition', 'MetadataReceived');
+    if ('file' in source) {
+      // Its list of files is known from the start. Older versions call it paused.
+      form.set('stopped', 'true');
+      form.set('paused', 'true');
+    }
     const res = await this.request('/api/v2/torrents/add', { method: 'POST', body: form });
     const answer = await res.text().catch(() => '');
     if (!res.ok || /^fails/i.test(answer))

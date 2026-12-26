@@ -17,8 +17,11 @@ import { SeerrClient } from '../services/seerrClient.js';
 import { AddedDateStore } from '../store/addedDateStore.js';
 import { ArtworkStore } from '../store/artworkStore.js';
 import { CatalogStore } from '../store/catalogStore.js';
+import { DownloadPick } from '../store/downloadStore.js';
 import { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
+/** A long season with a release for each episode. */
+const MAX_PICKS = 60;
 const VALID_FORMATS = new Set(['movie', 'anime-movie', 'tv', 'anime-series']);
 
 class BadRequestError extends Error {}
@@ -70,12 +73,34 @@ function readSeason(target: DownloadTarget, value: unknown): SeasonChoice | unde
   return Number.isInteger(season) && season >= 0 ? season : undefined;
 }
 
-/** Specials are searched and downloaded one at a time. */
-function readSpecial(season: SeasonChoice | undefined, value: unknown): number | undefined {
-  if (season !== 0) return undefined;
-  const episode = Number(value);
-  if (!Number.isInteger(episode) || episode <= 0) throw new BadRequestError('Choose a special');
-  return episode;
+function readNumbers(values: unknown[]): number[] {
+  const numbers = values.map(Number);
+  if (numbers.length === 0 || !numbers.every((n) => Number.isInteger(n) && n > 0)) {
+    throw new BadRequestError('Choose the episodes first');
+  }
+  return [...new Set(numbers)].sort((a, b) => a - b);
+}
+
+/** Specials are found by their own names, so the search has to know which ones. */
+function readSpecials(season: SeasonChoice | undefined, value: unknown): number[] | undefined {
+  return season === 0 ? readNumbers(String(value ?? '').split(',')) : undefined;
+}
+
+function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
+  const picks = Array.isArray(value) ? (value as unknown[]) : [];
+  if (picks.length === 0) throw new BadRequestError('Pick a release first');
+  // Only episodes of one season can come from several releases
+  if (picks.length > (typeof season === 'number' ? MAX_PICKS : 1)) {
+    throw new BadRequestError('Too many releases at once');
+  }
+  return picks.map((pick) => {
+    const { releaseId, episodes } = (pick ?? {}) as Record<string, unknown>;
+    if (!releaseId || typeof releaseId !== 'string') {
+      throw new BadRequestError('Pick a release first');
+    }
+    const all = typeof season !== 'number' || (season > 0 && episodes == null);
+    return { releaseId, episodes: all ? null : readNumbers(Array.isArray(episodes) ? episodes : []) };
+  });
 }
 
 function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
@@ -162,14 +187,14 @@ export function createDownloadsRoutes({
   router.get('/releases', requireAdminOrMod, async (req, res) => {
     let target: DownloadTarget;
     let season: SeasonChoice | undefined;
-    let special: number | undefined;
+    let specials: number[] | undefined;
     try {
       target = readTarget(req.query);
       season = readSeason(target, req.query.season);
       if (target.tmdbId <= 0 || season === undefined) {
         throw new BadRequestError('Choose a title and a season');
       }
-      special = readSpecial(season, req.query.episode);
+      specials = readSpecials(season, req.query.episodes);
     } catch (err) {
       sendError(res, err);
       return;
@@ -185,7 +210,7 @@ export function createDownloadsRoutes({
       const result = await manager.searchReleases(target, season, {
         signal: controller.signal,
         fresh: req.query.fresh === '1',
-        special,
+        specials,
         onUpdate: send,
       });
       send(result);
@@ -193,6 +218,20 @@ export function createDownloadsRoutes({
       send({ error: err instanceof Error ? err.message : 'The search failed' });
     }
     res.end();
+  });
+
+  /** The episodes inside a release. Opening it can take a moment when it is a magnet link. */
+  router.get('/releases/contents', requireAdmin, async (req, res) => {
+    const controller = new AbortController();
+    res.on('close', () => controller.abort());
+    await answer(async ({ query }) => {
+      const target = readTarget(query);
+      const season = readSeason(target, query.season);
+      if (target.tmdbId <= 0 || typeof season !== 'number') {
+        throw new BadRequestError('Choose a title and a season');
+      }
+      return manager.readContents(target, season, String(query.releaseId ?? ''), controller.signal);
+    })(req, res, () => undefined);
   });
 
   router.post(
@@ -204,12 +243,8 @@ export function createDownloadsRoutes({
       if (target.tmdbId <= 0 || season === undefined) {
         throw new BadRequestError('Choose a title and a season');
       }
-      if (!body.releaseId || typeof body.releaseId !== 'string') {
-        throw new BadRequestError('Pick a release first');
-      }
-      const releaseId = body.releaseId;
-      const special = readSpecial(season, body.episode);
-      const episodes = manager.episodesOf(releaseId, season, special);
+      const picks = readPicks(season, body.picks);
+      const episodes = manager.episodesOf(picks, season);
 
       // Downloads of other episodes of the same season keep going
       const { downloads } = await overview.read();
@@ -225,22 +260,13 @@ export function createDownloadsRoutes({
       const isOwnRunning = manager.isRunning(target, season, episodes);
       if (isOwnRunning || others.length > 0) {
         if (!body.replace) throw new AlreadyRunningError('This is already downloading');
-        // Re-validate the chosen release before clearing any existing download
-        manager.episodesOf(releaseId, season, special);
         for (const other of others) await remover.clear(target, toRunning(other));
         await manager.forget(target, season, episodes);
       }
       if (isMovieFormat(target.format) && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
-      if (body.replacing || special !== undefined) {
-        await manager.start(target, season, releaseId, {
-          ...(body.replacing ? { replacing: true } : {}),
-          special,
-        });
-      } else {
-        await manager.start(target, season, releaseId);
-      }
+      await manager.start(target, season, picks, { replacing: Boolean(body.replacing) });
     })
   );
 

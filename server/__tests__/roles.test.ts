@@ -281,13 +281,19 @@ describe('role permissions', () => {
   });
 
   it('asks before it replaces a running download', async () => {
+    const picks = [{ releaseId: 'abc' }];
     const start = (body: object) =>
       call('admin', 'POST', '/api/downloads', { tmdbId: 5, format: 'tv', season: 1, ...body });
-    expect((await start({ releaseId: 'abc' })).status).toBe(409);
+    expect((await start({ picks })).status).toBe(409);
     expect(mutation).not.toHaveBeenCalled();
-    expect((await start({ replace: true, releaseId: 'abc' })).status).toBe(200);
-    expect(mutation).toHaveBeenLastCalledWith(expect.objectContaining({ tmdbId: 5 }), 1, 'abc');
-    expect((await start({ season: 2, releaseId: 'abc' })).status).toBe(200);
+    expect((await start({ replace: true, picks })).status).toBe(200);
+    expect(mutation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tmdbId: 5 }),
+      1,
+      [{ releaseId: 'abc', episodes: null }],
+      { replacing: false }
+    );
+    expect((await start({ season: 2, picks })).status).toBe(200);
   });
 
   it('never downloads without a picked release', async () => {

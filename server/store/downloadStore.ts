@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { RankedRelease } from '../services/downloads/releaseRanking.js';
+import { Release } from '../services/downloads/releaseReader.js';
 import { WantedFile } from '../services/downloads/torrentFiles.js';
 import { DownloadTarget } from '../services/downloads/arrTitles.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
@@ -18,7 +18,7 @@ export type SubtitleState = 'searching' | 'found' | 'missing';
 
 export interface DownloadPart {
   hash: string;
-  release: RankedRelease;
+  release: Release;
   files: WantedFile[];
   /** Subtitle file indexes selected alongside the video files in this part. */
   subtitleIndexes?: number[];
@@ -39,6 +39,15 @@ export interface SavedReleaseRef {
   magnetUrl?: string;
 }
 
+/** A release the admin picked, and what of it. */
+export interface DownloadPick {
+  releaseId: string;
+  /** Exactly these are downloaded. Null for everything of the season in it, and for movies. */
+  episodes: number[] | null;
+  /** Kept so that trying again works after a restart, when the search is forgotten. */
+  release?: SavedReleaseRef;
+}
+
 export interface DownloadRecord {
   id: string;
   target: DownloadTarget;
@@ -51,14 +60,14 @@ export interface DownloadRecord {
   step: DownloadStep;
   startedAt: number;
   changedAt: number;
-  /** The release the admin picked. */
-  pickedId: string;
-  /** Minimal release metadata saved so retry works after restarts or cache expiration. */
-  pickedRelease?: SavedReleaseRef;
+  /** More than one when no single release has every episode. */
+  picks: DownloadPick[];
   /** The episodes of the season it holds, null for all of them and for movies. */
   episodes: number[] | null;
-  /** One torrent for a whole season, or one for each episode. */
+  /** One torrent for each picked release. */
   parts: DownloadPart[];
+  /** Wanted episodes that were in none of the releases. */
+  missing?: number[];
   /** What went wrong. */
   reason?: string;
   /** False when the original language is the chosen subtitle language. */
@@ -66,6 +75,16 @@ export interface DownloadRecord {
   subtitles?: SubtitleState;
   /** True when replacing an already-installed movie or season release. */
   replacing?: boolean;
+}
+
+/** Downloads that were saved when they always had one release. */
+type EarlierRecord = DownloadRecord & { pickedId?: string; pickedRelease?: SavedReleaseRef };
+
+function withPicks({ pickedId, pickedRelease, ...record }: EarlierRecord): DownloadRecord {
+  if (record.picks || !pickedId) return { ...record, picks: record.picks ?? [] };
+  // Specials were always picked by their number
+  const episodes = record.season === 0 ? record.episodes : null;
+  return { ...record, picks: [{ releaseId: pickedId, episodes, release: pickedRelease }] };
 }
 
 interface SavedDownloads {
@@ -95,7 +114,7 @@ export class DownloadStore {
     if (Array.isArray(saved?.records)) {
       for (const r of saved.records) {
         if (r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id) {
-          validRecords.push([r.id, r]);
+          validRecords.push([r.id, withPicks(r)]);
         }
       }
     }

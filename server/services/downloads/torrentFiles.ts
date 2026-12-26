@@ -9,7 +9,7 @@ import { hasMismatchedSeriesYear, readContents, Release } from './releaseReader.
 const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
 const SUBTITLE = /\.(?:ass|ssa|srt|sup|sub|idx|vtt)$/i;
 const EXTRA =
-  /(?:^|[\s_.([-])(?:sample|nc(?:op|ed)|creditless|menu|trailer|teaser|preview|pv|cm|promo|interview|commentary only)\d*(?=[\s_.)\]v-]|$)|(?:^|\/)(?:extras?|bonus|featurettes?|specials?|sps?|trailers?|samples?|nc|creditless)\//i;
+  /(?:^|[\s_.([/-])(?:sample|nc(?:op|ed)|creditless|menu|trailer|teaser|preview|pv|cm|promo|interview|commentary only)\d*(?=[\s_.)\]v-]|$)|(?:^|\/)(?:extras?|bonus|featurettes?|specials?|sps?|trailers?|samples?|nc|creditless)\//i;
 const MOVIE = /\b(?:movie|film|gekijou-?ban)\b|劇場版/i;
 const FEATURE_MIN_BYTES = 25 * 1024 ** 2;
 const GENERIC_FEATURE_STEM = /^(?:\d{3,6}|movie|feature|main)$/i;
@@ -29,6 +29,8 @@ export interface WantedFile {
 export interface FileMatch {
   files: WantedFile[];
   subtitleIndexes: number[];
+  /** Videos that are no known episode. */
+  unknown: QbitFileDto[];
   /** What the torrent holds instead, when nothing fits. */
   contains: string;
 }
@@ -38,8 +40,8 @@ export interface FileRequest {
   /** Null for movies. */
   season: number | null;
   episodeIds: Set<number>;
-  /** The one special that is wanted, when the season is 0. */
-  special?: Special;
+  /** The specials that are wanted, when the season is 0. */
+  specials?: Special[];
   release: Pick<Release, 'title' | 'seasons' | 'confirmed'>;
 }
 
@@ -50,11 +52,11 @@ export async function matchFiles(
   titles: Pick<ArrTitles, 'parse'>
 ): Promise<FileMatch> {
   const all = files.filter((f) => VIDEO.test(f.name));
-  const videos = request.special
+  const videos = request.specials
     ? all
     : all.filter((f) => !isExtraPath(f.name, request.info.names));
-  const matched = request.special
-    ? await matchSpecial(videos, request, request.special, titles)
+  const matched = request.specials
+    ? await matchSpecials(videos, request, request.specials, titles)
     : request.season === null
       ? matchMovie(videos, await parseAll(videos, request.info, titles), request.info)
       : await matchEpisodes(videos, request, titles);
@@ -104,27 +106,33 @@ function matchesSubtitle(subPath: string, videoPath: string): boolean {
   return subParts.includes(stem);
 }
 
-async function matchSpecial(
+async function matchSpecials(
   videos: QbitFileDto[],
   { info, release }: FileRequest,
-  special: Special,
+  specials: Special[],
   titles: Pick<ArrTitles, 'parse'>
 ): Promise<Omit<FileMatch, 'subtitleIndexes'>> {
   const parsed = await parseAll(videos, info, titles);
-  const file = findSpecialFile(videos, parsed, info, special, release.title, release.confirmed);
-  const { id, episodeNumber } = special.episode;
+  const found = specials.flatMap(({ episode, ...names }) => {
+    const special = { episode, ...names };
+    const file = findSpecialFile(videos, parsed, info, special, release.title, release.confirmed);
+    return file ? [{ file, episode: special.episode }] : [];
+  });
+  // A file that fits more than one of them is surely none
+  const sure = found.filter(({ file }) => found.filter((f) => f.file === file).length === 1);
+  const isKnown = (video: QbitFileDto) =>
+    sure.some(({ file }) => file === video) ||
+    isExtraPath(video.name, info.names) ||
+    readFileEpisodes(video.name, parsed.get(video.index), info, release).length > 0;
   return {
-    files: file
-      ? [
-          {
-            index: file.index,
-            path: file.name,
-            sizeBytes: file.size,
-            episodeIds: [id],
-            episodes: [episodeNumber],
-          },
-        ]
-      : [],
+    files: sure.map(({ file, episode }) => ({
+      index: file.index,
+      path: file.name,
+      sizeBytes: file.size,
+      episodeIds: [episode.id],
+      episodes: [episode.episodeNumber],
+    })),
+    unknown: videos.filter((video) => !isKnown(video)),
     contains: '',
   };
 }
@@ -137,8 +145,10 @@ async function matchEpisodes(
   const parsed = await parseAll(videos, info, titles);
   const byEpisode = new Map<number, WantedFile>();
   const found = new Set<number>();
+  const unknown: QbitFileDto[] = [];
   for (const video of videos) {
     const episodes = readFileEpisodes(video.name, parsed.get(video.index), info, release);
+    if (episodes.length === 0) unknown.push(video);
     episodes.forEach((e) => found.add(e.seasonNumber));
     const inSeason = episodes.filter((e) => e.seasonNumber === season);
     if (inSeason.length === 0 || !inSeason.some((e) => episodeIds.has(e.id))) continue;
@@ -159,7 +169,11 @@ async function matchEpisodes(
       }
     }
   }
-  return { files: [...new Set(byEpisode.values())], contains: describeSeasons([...found]) };
+  return {
+    files: [...new Set(byEpisode.values())],
+    unknown,
+    contains: describeSeasons([...found]),
+  };
 }
 
 /** Answers the episodes in a file, or nothing when it is not an episode of this series. */
@@ -255,6 +269,7 @@ function matchMovie(
     files: file
       ? [{ index: file.index, path: file.name, sizeBytes: file.size, episodeIds: [], episodes: [] }]
       : [],
+    unknown: [],
     contains:
       features.length > 1
         ? `${features.length} other movies`

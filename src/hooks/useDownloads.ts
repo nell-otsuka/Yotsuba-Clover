@@ -7,6 +7,7 @@ import {
   MediaItem,
   RecentImport,
   SeasonChoice,
+  DownloadStart,
 } from '../types';
 import { describePart, isRunning } from '../utils/downloads';
 import { NotifyFn } from './useToasts';
@@ -157,7 +158,7 @@ export function useDownloads({
   const start = async (
     item: MediaItem,
     season: SeasonChoice,
-    options: { releaseId: string; episode?: number; replace?: boolean; replacing?: boolean }
+    options: DownloadStart
   ): Promise<void> => {
     try {
       await downloadsApi.start(item, season, options);

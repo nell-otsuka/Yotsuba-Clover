@@ -1,4 +1,5 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
+import { mapLimit } from '../../utils/mapLimit.js';
 import { DEFAULT_LANGUAGE, getLanguage } from '../../utils/languages.js';
 import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
 import { SeerrClient } from '../seerrClient.js';
@@ -9,6 +10,9 @@ import { AnimeName, findAnimeNames, isOva, startedTogether } from './titleNames.
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
+/** AniList only answers a few questions a minute. */
+const MAX_OWN_NAMES = 6;
+const NAMES_AT_ONCE = 3;
 
 export interface DownloadTarget {
   tmdbId: number;
@@ -226,31 +230,52 @@ export class ArrTitles {
     };
   }
 
-  /** What tells one special of a series from the others. */
-  async describeSpecial(target: DownloadTarget, info: TitleInfo, number: number): Promise<Special> {
-    // Some have a name of their own on AniList, which does not turn up with the series
-    const own = info.episodes.find((e) => e.seasonNumber === 0 && e.episodeNumber === number);
-    const search = own?.title && shortName(own.title, info);
-    const [detail, ...found] = await Promise.all([
+  /**
+   * What tells specials of a series from the others. Leaves out those that Sonarr does not know
+   * under this number, unless none is left.
+   */
+  async describeSpecials(
+    target: DownloadTarget,
+    info: TitleInfo,
+    numbers: number[]
+  ): Promise<Special[]> {
+    const [detail, series] = await Promise.all([
       this.seerr.getMediaDetail('tv', target.tmdbId).catch(() => null),
       info.anime ? this.findEntries(target).catch(() => []) : [],
-      info.anime && search ? findAnimeNames(search).catch(() => []) : [],
     ]);
-    const entries = [...new Map(found.flat().map((entry) => [entry.id, entry])).values()];
-    const special = describeSpecial(info, number, entries);
-    if (!special) throw new Error('Sonarr does not know this special');
-    // Seerr can number specials like TMDB, and then the same number is another special
-    const shown = detail?.episodes.find((e) => e.season === 0 && e.number === number);
-    const { airDate, title } = special.episode;
-    const isOther =
-      shown?.airDate &&
-      airDate &&
-      !startedTogether(shown.airDate, airDate) &&
-      normalizeTitle(shown.title) !== normalizeTitle(title ?? '');
-    if (isOther) {
-      throw new Error('Sonarr has another special at this number. Set the metadata in Seerr to TheTVDB.');
+    // Some have a name of their own on AniList, which does not turn up with the series
+    const ownNames = numbers.flatMap((number) => {
+      const episode = info.episodes.find((e) => e.seasonNumber === 0 && e.episodeNumber === number);
+      return (episode?.title && shortName(episode.title, info)) || [];
+    });
+    const own: AnimeName[][] = [];
+    if (info.anime) {
+      await mapLimit([...new Set(ownNames)].slice(0, MAX_OWN_NAMES), NAMES_AT_ONCE, async (name) => {
+        own.push(await findAnimeNames(name).catch(() => []));
+      });
     }
-    return special;
+    const entries = [
+      ...new Map([...series, ...own.flat()].map((entry) => [entry.id, entry])).values(),
+    ];
+    let refusal = 'Sonarr does not know this special';
+    const specials = numbers.flatMap((number) => {
+      const special = describeSpecial(info, number, entries);
+      if (!special) return [];
+      // Seerr can number specials like TMDB, and then the same number is another special
+      const shown = detail?.episodes.find((e) => e.season === 0 && e.number === number);
+      const { airDate, title } = special.episode;
+      const isOther =
+        shown?.airDate &&
+        airDate &&
+        !startedTogether(shown.airDate, airDate) &&
+        normalizeTitle(shown.title) !== normalizeTitle(title ?? '');
+      if (!isOther) return [special];
+      refusal =
+        'Sonarr has another special at this number. Set the metadata in Seerr to TheTVDB.';
+      return [];
+    });
+    if (specials.length === 0) throw new Error(refusal);
+    return specials;
   }
 
   private async findEntries(target: DownloadTarget): Promise<AnimeName[]> {

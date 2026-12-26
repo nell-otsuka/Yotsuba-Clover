@@ -2,16 +2,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RecommendedRelease } from '../RecommendedRelease';
 import { ReleaseRow } from '../ReleaseRow';
+import { listChoices } from '../../../utils/releaseChoices';
 import { createRelease } from '../../../utils/__tests__/fixtures';
 
 const noop = () => {};
-const sampleRelease = createRelease({ title: '[Group] Sample Movie (1080p)' });
+const [sample] = listChoices([createRelease({ title: '[Group] Sample Movie (1080p)' })], {
+  season: null,
+  wanted: null,
+  isEverything: false,
+  freeGB: null,
+});
 
 describe('ReleaseRow and RecommendedRelease action labels', () => {
   it('labels row action Download when not replacing an installed target', () => {
     const html = renderToStaticMarkup(
       <ReleaseRow
-        release={sampleRelease}
+        choice={sample}
         season={null}
         needsSubtitles={false}
         isDownloading={false}
@@ -27,7 +33,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
   it('labels row action Replace when replacing an installed target', () => {
     const html = renderToStaticMarkup(
       <ReleaseRow
-        release={sampleRelease}
+        choice={sample}
         season={null}
         needsSubtitles={false}
         isDownloading={false}
@@ -43,7 +49,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
   it('shows Downloading or Replacing while active', () => {
     const downloadingHtml = renderToStaticMarkup(
       <ReleaseRow
-        release={sampleRelease}
+        choice={sample}
         season={null}
         needsSubtitles={false}
         isDownloading={true}
@@ -55,7 +61,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
 
     const replacingHtml = renderToStaticMarkup(
       <ReleaseRow
-        release={sampleRelease}
+        choice={sample}
         season={null}
         needsSubtitles={false}
         isDownloading={true}
@@ -69,7 +75,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
   it('forwards isReplacing in RecommendedRelease', () => {
     const html = renderToStaticMarkup(
       <RecommendedRelease
-        release={sampleRelease}
+        choice={sample}
         season={1}
         needsSubtitles={true}
         isDownloading={false}

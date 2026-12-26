@@ -4,7 +4,7 @@ import { QbitTorrentDto } from '../qbitClient.js';
 import { ArrTitles } from './arrTitles.js';
 import { DownloadManager, LivePart } from './downloadManager.js';
 import { readGroup, readResolution, readSource } from './releaseName.js';
-import { RankedRelease } from './releaseRanking.js';
+import { Release } from './releaseReader.js';
 
 const STUCK_MS = 30 * 60_000;
 const MB = 1024 ** 2;
@@ -17,8 +17,8 @@ const SERVICE_NAMES: Record<ArrSource, string> = { sonarr: 'Sonarr', radarr: 'Ra
 
 type MediaFormat = 'anime-series' | 'anime-movie' | 'movie' | 'tv';
 
-type ReleaseSummary = Pick<RankedRelease, 'title' | 'resolution' | 'source' | 'group'> &
-  Partial<Pick<RankedRelease, 'audio' | 'subtitles' | 'indexer'>>;
+type ReleaseSummary = Pick<Release, 'title' | 'resolution' | 'source' | 'group'> &
+  Partial<Pick<Release, 'audio' | 'subtitles' | 'indexer'>>;
 
 /** A download as the app shows it. Numbers that no service knows are left out. */
 export interface DownloadView {
@@ -42,6 +42,8 @@ export interface DownloadView {
   release?: ReleaseSummary;
   /** More than one when every episode comes from its own torrent. */
   releaseCount: number;
+  /** Wanted episodes that were in none of the releases. */
+  missing?: number[];
   sizeGB?: number;
   progressPct?: number;
   speedMBs?: number;
@@ -195,6 +197,7 @@ export class DownloadOverviewReader {
       isStuck,
       release: first?.release,
       releaseCount: record.parts.length,
+      ...(record.missing?.length ? { missing: record.missing } : {}),
       sizeGB: totalBytes > 0 ? toGB(totalBytes) : undefined,
       progressPct:
         isActive && live.length > 0 && totalBytes > 0
