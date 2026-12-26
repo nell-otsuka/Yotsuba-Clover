@@ -21,6 +21,8 @@ export type AniListMatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'igno
 export interface AniListEntry {
   status: AniListStatus;
   progress: number;
+  /** How often it was watched again, without the rewatch that is running. */
+  repeat?: number;
   /** In the score system of the user, 0 for none. Missing where nobody can change it. */
   score?: number;
 }
@@ -162,7 +164,15 @@ export const anilistApi = {
     apiFetch<{ entry: AniListEntry | null }>(
       `/api/anilist/entries/${mediaId}`,
       entry
-        ? { method: 'PUT', body: JSON.stringify({ ...entry, score: entry.score ?? 0, itemId }) }
+        ? {
+            method: 'PUT',
+            body: JSON.stringify({
+              ...entry,
+              repeat: entry.repeat ?? 0,
+              score: entry.score ?? 0,
+              itemId,
+            }),
+          }
         : { method: 'DELETE' }
     ),
 

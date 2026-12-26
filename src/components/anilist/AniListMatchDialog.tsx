@@ -8,17 +8,13 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { createEntrySaver } from '../../utils/entrySaver';
 import { ConfirmDialog, ConfirmRequest } from '../modals/ConfirmDialog';
 import { ModalShell } from '../modals/ModalShell';
-import { SelectMenu } from '../ui/SelectMenu';
 import { AniListEntryEditor } from './AniListEntryEditor';
 import { AniListMatch } from './AniListMatch';
 
 /** For a page about the title, where the entry can be changed too. */
 interface EntryEditing {
-  /** The title these seasons belong to. */
+  /** The title this entry belongs to. */
   itemId: string;
-  /** Every season with an entry of its own. */
-  seasons: number[];
-  onSeason: (season: number) => void;
   /** Shows the entry of another part of the season, by its first episode. */
   onEpisode: (episode: number) => void;
   /** Right after an entry was changed, and again when AniList did not take it. */
@@ -85,15 +81,7 @@ function DialogBody({
         <h2 className="min-w-0 flex-1 truncate font-display text-base font-bold text-white">
           {editing ? 'AniList' : query.title}
         </h2>
-        {editing && editing.seasons.length > 1 && !searching && (
-          <SelectMenu
-            ariaLabel="Season"
-            value={String(query.season)}
-            options={editing.seasons.map((n) => ({ value: String(n), label: `Season ${n}` }))}
-            onChange={(value) => editing.onSeason(Number(value))}
-          />
-        )}
-        {!editing && !query.isMovie && (
+        {!query.isMovie && (
           <span className="shrink-0 text-xs font-medium text-zinc-400">Season {query.season}</span>
         )}
         <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
@@ -193,7 +181,7 @@ function useEntry(
     remove: () =>
       setRequest({
         title: 'Remove From Your List?',
-        message: 'Its status, progress and score are deleted on AniList.',
+        message: 'Its status, progress, rewatches and score are deleted on AniList.',
         confirmLabel: 'Remove',
         onConfirm: () => change(null),
       }),

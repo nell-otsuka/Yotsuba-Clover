@@ -404,8 +404,8 @@ const readJson = async (q) => {
   return JSON.parse(body || '{}');
 };
 const anilistEntries = {
-  1: { status: 'COMPLETED', progress: 12, score: 8 },
-  2: { status: 'CURRENT', progress: 4, score: 0 },
+  1: { status: 'COMPLETED', progress: 12, repeat: 1, score: 8 },
+  2: { status: 'CURRENT', progress: 4, repeat: 0, score: 0 },
   3: null,
 };
 const j = (r, o, status = 200) => {

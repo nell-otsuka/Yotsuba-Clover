@@ -43,18 +43,15 @@ export interface AniListUpdate {
 }
 
 /** What the user set by hand. It counts as it is, also when it goes back. */
-export type AniListEdit = Required<Pick<AniListEntry, 'status' | 'progress' | 'score'>>;
+export type AniListEdit = Required<AniListEntry>;
 
 export function planAniListEdit(
-  entry: AniListEntry | null,
   edit: AniListEdit,
   totalEpisodes: number | null
 ): AniListUpdate {
-  const isSeenAgain = entry?.status === 'REPEATING' && edit.status === 'COMPLETED';
   return {
     ...edit,
     progress: totalEpisodes ? Math.min(edit.progress, totalEpisodes) : edit.progress,
-    ...(isSeenAgain ? { repeat: (entry.repeat ?? 0) + 1 } : {}),
   };
 }
 
