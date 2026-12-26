@@ -23,9 +23,9 @@ describe('EpisodeProgressList', () => {
       />
     );
     expect(html).toContain('id="ep-grid"');
-    expect(html).toContain('EP 1');
+    expect(html).toContain('Ep 1');
     expect(html).toContain('100%');
-    expect(html).toContain('EP 2');
+    expect(html).toContain('Ep 2');
     expect(html).toContain('40%');
   });
 });
@@ -43,7 +43,7 @@ describe('DownloadCard episode details', () => {
     expect(html).not.toContain('Show Details');
     expect(html).not.toContain('Hide details');
     expect(html).not.toContain('aria-expanded');
-    expect(html).not.toContain('EP 1');
+    expect(html).not.toContain('Ep 1');
   });
 
   it('collapses multi-episode progress by default with summary and aria attributes', () => {
@@ -65,7 +65,7 @@ describe('DownloadCard episode details', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toMatch(/aria-controls="[^"]+"/);
     expect(html).not.toContain('Hide details');
-    expect(html).not.toContain('EP 1');
+    expect(html).not.toContain('Ep 1');
   });
 
   it('shows only the episode count when zero episodes are complete', () => {

@@ -161,14 +161,22 @@ export function formatSeriesLength(
 
 type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>;
 
-/** For badges and tight rows: "EP 3", "S2 E3" or "SP 3". */
+/** Only where the whole word does not fit: "Ep 3", "S2 Ep 3" or "Special 3". */
 export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1): string {
-  if (season === 0) return `SP ${epNumber}`;
-  return hasSeveralSeasons(item, season) ? `S${season} E${epNumber}` : `EP ${epNumber}`;
+  return formatEpisodeName(item, epNumber, season).replace('Episode', 'Ep');
 }
 
-/** For buttons and sentences: "Episode 3", "S2 E3" or "Special 3". */
+/** "Episode 3", "S2 Episode 3" or "Special 3". */
 export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1): string {
   if (season === 0) return `Special ${epNumber}`;
-  return hasSeveralSeasons(item, season) ? `S${season} E${epNumber}` : `Episode ${epNumber}`;
+  return hasSeveralSeasons(item, season) ? `S${season} Episode ${epNumber}` : `Episode ${epNumber}`;
+}
+
+/** Whether someone typed this episode, as "S2 Episode 7", "s2 ep 7" or "S2E7". */
+export function isEpisodeQuery(query: string, epNumber: number, season = 1): boolean {
+  const typed = query
+    .toLowerCase()
+    .replace(/\s/g, '')
+    .replace(/ep(isode)?/, 'e');
+  return [`s${season}e${epNumber}`, `e${epNumber}`].some((name) => name.startsWith(typed));
 }

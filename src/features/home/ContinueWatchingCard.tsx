@@ -3,7 +3,7 @@ import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
-import { formatEpisodeCode } from '../../utils/format';
+import { formatEpisodeName } from '../../utils/format';
 import { formatTimeLeft } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 
@@ -25,7 +25,7 @@ export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchin
         {items.map((item) => {
           const season = item.resumeSeason ?? 1;
           const isRewatch = item.rewatch?.seasons.includes(season);
-          const code = item.resumeEpisode && formatEpisodeCode(item, item.resumeEpisode, season);
+          const code = item.resumeEpisode && formatEpisodeName(item, item.resumeEpisode, season);
           const details = [
             isRewatch && 'Rewatching',
             item.resumeMinutes ? formatTimeLeft(item) : !isRewatch && 'Next Episode',

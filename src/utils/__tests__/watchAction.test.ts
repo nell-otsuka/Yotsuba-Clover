@@ -17,7 +17,7 @@ describe('formatWatchLabel', () => {
   });
 
   it('names the season when there is more than one', () => {
-    expect(label({ seasonsCount: 2, resumeSeason: 2, resumeEpisode: 3 })).toBe('Watch S2 E3');
+    expect(label({ seasonsCount: 2, resumeSeason: 2, resumeEpisode: 3 })).toBe('Watch S2 Episode 3');
     expect(label({ resumeSeason: 0, resumeEpisode: 1, resumeMinutes: 5 })).toBe('Resume Special 1');
   });
 
@@ -38,10 +38,10 @@ describe('a missing next episode', () => {
   });
 
   it('is named, and nothing is offered to play', () => {
-    expect(formatWatchLabel(stuck)).toBe('S2 E7 Not Installed');
+    expect(formatWatchLabel(stuck)).toBe('S2 Episode 7 Not Installed');
     expect(canWatch(stuck)).toBe(false);
     const downloads = [createDownload({ season: 2 })];
-    expect(formatWatchLabel({ ...stuck, downloads })).toBe('S2 E7 Downloading');
+    expect(formatWatchLabel({ ...stuck, downloads })).toBe('S2 Episode 7 Downloading');
   });
 
   it('does not matter while something else goes on', () => {

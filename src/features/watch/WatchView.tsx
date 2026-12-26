@@ -31,7 +31,7 @@ import {
 } from '../../types';
 import { buildAniListQuery } from '../../utils/anilist';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
-import { formatEpisodeCode, formatEpisodeName, formatSeason, hasSeveralSeasons, isMovieFormat } from '../../utils/format';
+import { formatEpisodeName, formatSeason, hasSeveralSeasons, isMovieFormat } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import {
   getAdjacentEpisodes,
@@ -618,7 +618,7 @@ export function WatchView({
   }, []);
 
   const syncFileName = currentEpisode
-    ? `${item.title} ${formatEpisodeCode(item, currentEpisode.number, playingSeason)}`
+    ? `${item.title} ${formatEpisodeName(item, currentEpisode.number, playingSeason)}`
     : item.title;
 
   /** The exact time of the video once it has loaded, else the page's own copy. */
@@ -941,7 +941,7 @@ export function WatchView({
       if (!sync.connected) return;
       // A paused room would otherwise keep the last episode's position
       sync.sendAction(0, !player.isPlaying, true);
-      const code = formatEpisodeCode(item, nextEp, nextSeason);
+      const code = formatEpisodeName(item, nextEp, nextSeason);
       sync.pushSystem(`Switched to ${code}`);
       sync.pick({
         itemId: item.id,
@@ -962,7 +962,7 @@ export function WatchView({
     });
     if (reaction.kind === 'follow') {
       switchEpisode(reaction.episode, reaction.season);
-      const code = formatEpisodeCode(item, reaction.episode, reaction.season);
+      const code = formatEpisodeName(item, reaction.episode, reaction.season);
       sync.pushSystem(`${pick.username} switched to ${code}`);
     } else if (reaction.kind === 'tell') {
       sync.pushSystem(`${pick.username} is watching ${pick.label}`);
@@ -1263,7 +1263,7 @@ export function WatchView({
       <div className="flex items-center gap-2">
         {hasEpisodes && currentEpisode && (
           <EpisodePager
-            episodeCode={formatEpisodeCode(item, currentEpisode.number, playingSeason)}
+            episodeCode={formatEpisodeName(item, currentEpisode.number, playingSeason)}
             onPrevious={
               prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
             }
@@ -1697,7 +1697,7 @@ export function WatchView({
                 episode={currentEpisode}
                 episodeCode={
                   currentEpisode &&
-                  formatEpisodeCode(item, currentEpisode.number, playingSeason)
+                  formatEpisodeName(item, currentEpisode.number, playingSeason)
                 }
                 menu={moreMenu}
                 onOpenDetails={onBackToDetail}

@@ -32,7 +32,7 @@ export function TouchWatchInfo({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <MetaLine className="text-xs text-zinc-400">
-              <span className="font-mono font-semibold text-white [word-spacing:-0.3em]">{episodeCode}</span>
+              <span className="font-semibold tabular-nums text-white">{episodeCode}</span>
               {episode.durationMin > 0 && formatDurationMinutes(episode.durationMin)}
               {episode.airDate && formatReleaseDate(episode.airDate)}
             </MetaLine>

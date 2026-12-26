@@ -230,7 +230,7 @@ describe('EpisodeList rendering', () => {
     );
 
     expect(detailHtml).toContain('Specials');
-    expect(detailHtml).toContain('SP 1');
+    expect(detailHtml).toContain('Special 1');
     expect(detailHtml).toContain('OVA Special');
 
     const watchHtml = renderToStaticMarkup(
@@ -247,7 +247,7 @@ describe('EpisodeList rendering', () => {
     );
 
     expect(watchHtml).toContain('Specials');
-    expect(watchHtml).toContain('SP 1');
+    expect(watchHtml).toContain('Special 1');
     expect(watchHtml).toContain('aria-current="true"');
     expect(watchHtml).toContain('Playing');
   });

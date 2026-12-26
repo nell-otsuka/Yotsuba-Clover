@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { findScheduleMediaItem, mergeSchedule } from '../schedule';
+import { findScheduleMediaItem, mergeSchedule, splitSubtitle } from '../schedule';
 import { createItem } from './fixtures';
+
+it('reads the episode out of a release', () => {
+  expect(splitSubtitle('S2 E1 The Bell')).toEqual({ code: 'S2 Episode 1', name: 'The Bell' });
+  expect(splitSubtitle('S2 E1 The Bell', true).code).toBe('S2 Ep 1');
+  expect(splitSubtitle('E12')).toEqual({ code: 'Episode 12', name: '' });
+  expect(splitSubtitle('In Cinemas')).toEqual({ code: '', name: 'In Cinemas' });
+});
 
 describe('findScheduleMediaItem', () => {
   it('matches items by exact id', () => {

@@ -24,7 +24,7 @@ export function EpisodePager({ episodeCode, onPrevious, onNext }: EpisodePagerPr
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <span className="whitespace-nowrap px-1.5 font-mono text-[11px] font-semibold text-white [word-spacing:-0.3em]">{episodeCode}</span>
+      <span className="whitespace-nowrap px-1.5 text-xs font-semibold tabular-nums text-white">{episodeCode}</span>
       <button
         type="button"
         onClick={onNext}

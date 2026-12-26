@@ -13,7 +13,14 @@ import {
   isEpisodeDownloading,
   listSeasonDownloads,
 } from '../../utils/downloads';
-import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate, formatSeason } from '../../utils/format';
+import {
+  formatDurationMinutes,
+  formatEpisodeCode,
+  formatEpisodeName,
+  formatReleaseDate,
+  formatSeason,
+  isEpisodeQuery,
+} from '../../utils/format';
 import {
   describeInstalled,
   findNextInOrder,
@@ -85,10 +92,10 @@ export function EpisodeList({
       (ep) =>
         ep.title.toLowerCase().includes(query) ||
         String(ep.number).includes(query) ||
-        (isAll && formatEpisodeCode(item, ep.number, ep.season).toLowerCase().startsWith(query)) ||
+        (isAll && isEpisodeQuery(query, ep.number, ep.season)) ||
         (isCards && ep.overview.toLowerCase().includes(query))
     );
-  }, [shownEpisodes, query, isCards, isAll, item]);
+  }, [shownEpisodes, query, isCards, isAll]);
 
   // The list opens at the episode that is playing, or the one to watch next
   const findShown = (season = 1, episode?: number) =>
@@ -200,7 +207,7 @@ export function EpisodeList({
       .find((e) => e.number === ep.number)?.progressPct;
     const canPick =
       Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !isEpisodeDownloading(coming, ep.number);
-    const code = formatEpisodeCode(item, ep.number, season);
+    const code = (isCards ? formatEpisodeName : formatEpisodeCode)(item, ep.number, season);
 
     // One word on where the episode stands, always first in the line of details
     const status = isPlaying ? (
@@ -259,7 +266,7 @@ export function EpisodeList({
           <span className="absolute inset-0 bg-black/50 transition-opacity duration-300 group-hover:opacity-0" />
         )}
         <span
-          className={`absolute flex items-center gap-1 rounded-md bg-black/80 [word-spacing:-0.3em] font-mono font-bold text-white ${
+          className={`absolute flex items-center gap-1 rounded-md bg-black/80 font-semibold tabular-nums text-white ${
             isCards
               ? 'left-2 top-2 px-1.5 py-0.5 text-[10px]'
               : 'left-1 top-1 px-1 py-0.5 text-[9px]'
