@@ -9,7 +9,6 @@ import {
   getContinueWatching,
   getHeroSlides,
   getLibraryItems,
-  getRelatedMedia,
   isUnreleasedTitle,
 } from '../mediaFilters';
 import { ScheduleEvent } from '../../types';
@@ -319,12 +318,6 @@ describe('media filtering utilities', () => {
 
   it('leaves titles without a picture out of the banner', () => {
     expect(getHeroSlides([installed, createItem({ tmdbId: 5, backdrop: '' })], [])).toEqual([installed]);
-  });
-
-  it('returns related titles excluding the item itself', () => {
-    const related = getRelatedMedia(installed, all, 2);
-    expect(related).toHaveLength(2);
-    expect(related).not.toContain(installed);
   });
 
   it('keeps Continue Watching strictly within the current collection', () => {

@@ -21,6 +21,7 @@ import { createSystemRoutes } from './routes/systemRoutes.js';
 import { createUserRoutes } from './routes/userRoutes.js';
 import { createWatchPartyRoutes } from './routes/watchPartyRoutes.js';
 import { AniListClient } from './services/anilistClient.js';
+import { AnimeIds } from './services/animeIds.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
 import { AniListHistory } from './services/anilistHistory.js';
@@ -246,6 +247,8 @@ export function createApp(config: ServerConfig) {
       missing,
       sessions,
       seerr,
+      animeIds: new AnimeIds(config.dataDir),
+      canDiscover: ({ userId, isAdmin }) => profiles.getRole(userId, isAdmin) !== 'member',
       keyLoader,
       getLibraryUses,
       isReplacementActive: (mediaType, tmdbId) => downloads.isReplacing(mediaType, tmdbId),

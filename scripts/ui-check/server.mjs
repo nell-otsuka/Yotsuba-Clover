@@ -453,6 +453,19 @@ export const startServer = ({ dist, video, port = 0 }) =>
           }
           if (p === '/api/users') return j(r, { users });
           if (p === '/api/library') return j(r, { items });
+          if ((m = p.match(/^\/api\/library\/related\/\w+\/(\d+)/))) {
+            const other = (i) => ({
+              ...items[i],
+              id: `tmdb-tv-${8000 + i}`,
+              tmdbId: 8000 + i,
+              title: `Not Here ${i}`,
+              libraryStatus: 'discover',
+            });
+            const key = (t) => `${/movie/.test(t.format) ? 'movie' : 'tv'}:${t.tmdbId}`;
+            const near = [3, 5, 8].map((i) => ({ key: key(items[(+m[1] + i) % items.length]) }));
+            const far = [1, 4, 6].map((i) => ({ key: `tv:${8000 + i}`, item: other(i) }));
+            return j(r, { titles: near.flatMap((t, i) => [t, far[i]]) });
+          }
           if ((m = p.match(/^\/api\/library\/trailers\/\w+\/(\d+)/))) {
             const i = +m[1] - 9000;
             return j(r, { trailers: TRAILERS.slice(0, i === 2 ? 0 : i === 15 ? 1 : 5) });

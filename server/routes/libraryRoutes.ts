@@ -14,6 +14,8 @@ import {
 } from '../services/jellyfinClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
+import { AnimeIds } from '../services/animeIds.js';
+import { RelatedTitles } from '../services/relatedTitles.js';
 import { TrailerFinder } from '../services/trailers.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { LibraryTitle } from '../services/anilistLibraryMatch.js';
@@ -58,6 +60,9 @@ interface LibraryRoutesDeps {
   missing?: MissingEpisodes;
   sessions?: SessionStore;
   seerr: SeerrClient;
+  animeIds?: AnimeIds;
+  /** Whether someone can open titles that are not in the library. */
+  canDiscover?: (session: { userId: string; isAdmin: boolean }) => boolean;
   keyLoader?: ServiceKeyLoader;
   /** What an admin chose for the libraries, by their id. */
   getLibraryUses?: () => Record<string, LibraryUse>;
@@ -562,6 +567,8 @@ export function createLibraryRoutes({
   missing,
   sessions,
   seerr,
+  animeIds,
+  canDiscover,
   keyLoader,
   getLibraryUses,
   isReplacementActive,
@@ -570,6 +577,7 @@ export function createLibraryRoutes({
 }: LibraryRoutesDeps): Router {
   const router = Router();
   const trailers = new TrailerFinder(seerr);
+  const related = animeIds && new RelatedTitles(seerr, animeIds);
   const syncingArtwork = new Set<string>();
   const inFlightAddedDates = new Set<string>();
 
@@ -1206,6 +1214,24 @@ export function createLibraryRoutes({
       res.json({ trailers: await trailers.list(mediaType, tmdbId) });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load trailers';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.get('/related/:mediaType/:tmdbId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const mediaType = req.params.mediaType === 'movie' ? 'movie' : 'tv';
+    const tmdbId = Number(req.params.tmdbId);
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0) {
+      res.status(400).json({ error: 'Valid tmdbId required' });
+      return;
+    }
+    try {
+      const titles = (await related?.list(mediaType, tmdbId)) ?? [];
+      // Whoever cannot open Discover only gets what is in the library
+      const seesAll = Boolean(req.session && canDiscover?.(req.session));
+      res.json({ titles: seesAll ? titles : titles.map(({ key }) => ({ key })) });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load related titles';
       res.status(502).json({ error: message });
     }
   });

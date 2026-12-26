@@ -279,6 +279,7 @@ export function DetailView({
         onOpenItem={onOpenItem}
         onWatchItem={onWatchItem}
         onDownload={isAdmin ? onOpenReleases : undefined}
+        onToggleInCatalog={isAdmin ? onToggleInCatalog : undefined}
       />
     </div>
   );

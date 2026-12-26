@@ -953,6 +953,32 @@ export class SeerrClient {
     return detail.originalName ?? null;
   }
 
+  /** One title the way Discover shows it. */
+  async getTitle(mediaType: 'movie' | 'tv', tmdbId: number): Promise<DiscoverMediaDto | null> {
+    const raw = await this.getJson<SeerrResultDto & { genres?: { id: number }[] }>(
+      `${mediaType}/${tmdbId}`
+    );
+    return mapSeerrItem({ ...raw, mediaType, genreIds: raw.genres?.map((g) => g.id) }, mediaType);
+  }
+
+  /** What people who liked a title also liked. */
+  async getRecommended(mediaType: 'movie' | 'tv', tmdbId: number): Promise<DiscoverMediaDto[]> {
+    const endpoint = `/api/v1/${mediaType}/${tmdbId}/recommendations?page=1`;
+    return (await this.fetchPage(endpoint, mediaType, 1)).items;
+  }
+
+  /** The movies of the series a movie belongs to, with itself. */
+  async getSameCollection(tmdbId: number): Promise<DiscoverMediaDto[]> {
+    const { collection } = await this.getJson<{ collection?: { id: number } }>(`movie/${tmdbId}`);
+    if (!collection) return [];
+    const { parts } = await this.getJson<{ parts?: SeerrResultDto[] }>(
+      `collection/${collection.id}`
+    );
+    return (parts ?? [])
+      .map((part) => mapSeerrItem(part, 'movie'))
+      .filter((item): item is DiscoverMediaDto => Boolean(item?.poster));
+  }
+
   /** The videos TMDB has of a title in one language. */
   async getVideos(mediaType: 'movie' | 'tv', tmdbId: number, language = 'en') {
     const raw = await this.getJson<{

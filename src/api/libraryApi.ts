@@ -4,6 +4,7 @@ import {
   EpisodeItem,
   MediaFormat,
   MediaItem,
+  RelatedTitle,
   SavedWatchState,
   Trailer,
 } from '../types';
@@ -85,6 +86,9 @@ export const libraryApi = {
 
   getTrailers: (mediaType: 'movie' | 'tv', tmdbId: number) =>
     apiFetch<{ trailers: Trailer[] }>(`/api/library/trailers/${mediaType}/${tmdbId}`),
+
+  getRelated: (mediaType: 'movie' | 'tv', tmdbId: number) =>
+    apiFetch<{ titles: RelatedTitle[] }>(`/api/library/related/${mediaType}/${tmdbId}`),
 
   getRemoteImages: (jellyfinId: string, type: ArtworkType) =>
     apiFetch<{ images: RemoteArtworkOption[]; providers: string[] }>(
