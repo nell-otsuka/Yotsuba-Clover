@@ -5,10 +5,12 @@ import {
   describeInstalled,
   findNextSeason,
   findNextUp,
+  findNextInOrder,
   getAdjacentEpisodes,
   groupEpisodesBySeason,
   listOutSpecials,
   listAiredEpisodes,
+  orderByRelease,
   pickDefaultSeason,
   pickStartEpisode,
 } from '../seasons';
@@ -161,6 +163,42 @@ describe('season utilities', () => {
     expect(getAdjacentEpisodes(seen, 1, 1)).toMatchObject({ next: { number: 3 }, missing: null });
     const unseen = [ep(1, true, true), ep(2, false, false), ep(3, true, false)];
     expect(getAdjacentEpisodes(unseen, 1, 1)).toMatchObject({ next: null, missing: { number: 2 } });
+  });
+
+  it('puts everything in the order it came out', () => {
+    const ep = (season: number, number: number, airDate: string, patch = {}) => ({
+      ...mockEpisodes[0],
+      season,
+      number,
+      airDate,
+      downloaded: true,
+      watched: false,
+      ...patch,
+    });
+    const codes = (list: { season?: number; number: number }[]) =>
+      list.map((e) => `${e.season}x${e.number}`);
+    const all = [
+      ep(0, 1, '2020-03-01', { downloaded: false }),
+      ep(0, 2, '2020-06-01'),
+      ep(0, 3, ''),
+      ep(1, 1, '2020-01-05', { watched: true }),
+      ep(1, 2, '', { watched: true }),
+      ep(1, 3, '2020-06-01T10:00:00Z'),
+      ep(2, 1, '2021-01-05'),
+      ep(3, 1, ''),
+    ];
+    expect(codes(orderByRelease(all))).toEqual(
+      ['1x1', '1x2', '0x1', '1x3', '0x2', '0x3', '2x1', '3x1']
+    );
+    expect(findNextInOrder(orderByRelease(all))).toMatchObject({ season: 1, number: 3 });
+    expect(findNextInOrder(orderByRelease(all.map((e) => ({ ...e, watched: true }))))).toBeUndefined();
+
+    const around = (season: number, number: number) =>
+      getAdjacentEpisodes(all, season, number, '2022-01-01', true);
+    // The special that is not installed is passed over
+    expect(around(1, 2)).toMatchObject({ next: { season: 1, number: 3 }, missing: null });
+    expect(around(1, 3).next).toMatchObject({ season: 0, number: 2 });
+    expect(around(0, 3)).toMatchObject({ prev: { number: 2 }, next: { season: 2, number: 1 } });
   });
 
   it('opens a started season when everything installed was seen', () => {

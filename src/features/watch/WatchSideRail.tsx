@@ -26,11 +26,11 @@ interface WatchSideRailProps {
   tab: WatchRailTab;
   onSelectTab: (tab: WatchRailTab) => void;
   seasonGroups: SeasonGroup[];
-  browsingSeason: number;
+  browsingSeason: number | 'all';
   playingSeason: number;
   playingEpisode: number;
   playingPct?: number;
-  onSelectBrowsingSeason: (seasonNum: number) => void;
+  onSelectBrowsingSeason: (season: number | 'all') => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
   sync: SyncplayController;

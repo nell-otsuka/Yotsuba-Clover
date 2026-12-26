@@ -11,6 +11,7 @@ import {
   resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
 import { ActionMenu } from '../../components/ui/ActionMenu';
+import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -226,6 +227,8 @@ export function WatchView({
     })
   );
   const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
+  const [keepsReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
+  const showsAll = keepsReleaseOrder && seasonGroups.length > 1;
   const [epNum, setEpNum] = useState(() =>
     resolveInitialEpisode(seasonGroups, playingSeason, {
       initialEpisode,
@@ -819,8 +822,16 @@ export function WatchView({
     missing: missingEp,
     afterMissing: continueEp,
   } = useMemo(
-    () => getAdjacentEpisodes(item.episodes, playingSeason, epNum),
-    [item.episodes, playingSeason, epNum]
+    () =>
+      getAdjacentEpisodes(
+        item.episodes,
+        playingSeason,
+        epNum,
+        undefined,
+        // A rewatch goes through its seasons
+        showsAll && !item.rewatch
+      ),
+    [item.episodes, item.rewatch, playingSeason, epNum, showsAll]
   );
 
   // A rewatch of one season ends with it, and does not run on into the next one
@@ -1712,7 +1723,7 @@ export function WatchView({
             tab={railTab}
             onSelectTab={setRailTab}
             seasonGroups={seasonGroups}
-            browsingSeason={browsingSeason}
+            browsingSeason={showsAll ? 'all' : browsingSeason}
             playingSeason={playingSeason}
             playingEpisode={epNum}
             playingPct={
@@ -1720,7 +1731,10 @@ export function WatchView({
                 ? Math.min(100, (player.currentTime / durationSec) * 100)
                 : undefined
             }
-            onSelectBrowsingSeason={setBrowsingSeason}
+            onSelectBrowsingSeason={(season) => {
+              setInReleaseOrder(season === 'all');
+              if (season !== 'all') setBrowsingSeason(season);
+            }}
             onSelectEpisode={selectEpisode}
             onOpenReleases={onOpenReleases}
             sync={sync}

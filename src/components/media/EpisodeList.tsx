@@ -14,16 +14,23 @@ import {
   listSeasonDownloads,
 } from '../../utils/downloads';
 import { formatDurationMinutes, formatEpisodeCode, formatReleaseDate, formatSeason } from '../../utils/format';
-import { describeInstalled, findNextInSeason, SeasonGroup } from '../../utils/seasons';
+import {
+  describeInstalled,
+  findNextInOrder,
+  findNextInSeason,
+  orderByRelease,
+  SeasonGroup,
+} from '../../utils/seasons';
 import { getEpisodeDisplayState, localTodayIso } from './episodeDisplayState';
 
 interface EpisodeListProps {
   item: MediaItem;
   seasonGroups: SeasonGroup[];
-  activeSeason: number;
+  /** Or everything in the order it came out. */
+  activeSeason: number | 'all';
   /** Cards side by side on the title page, rows under each other next to the player. */
   layout: 'cards' | 'rows';
-  onSelectSeason: (seasonNum: number) => void;
+  onSelectSeason: (season: number | 'all') => void;
   onSelectEpisode: (ep: EpisodeItem, seasonNum: number) => void;
   /** Opens Pick Release for an episode that is out but not installed. Missing for viewers. */
   onPickRelease?: (seasonNum: number, epNumber: number) => void;
@@ -34,6 +41,8 @@ interface EpisodeListProps {
   headerActions?: ReactNode;
   todayIso?: string;
 }
+
+const keyOf = (episode: EpisodeItem) => `${episode.season ?? 1}-${episode.number}`;
 
 export function EpisodeList({
   item,
@@ -61,29 +70,35 @@ export function EpisodeList({
   const isCards = layout === 'cards';
   const isMultiSeason = seasonGroups.length > 1;
   const group = seasonGroups.find((g) => g.seasonNum === activeSeason) || seasonGroups[0];
+  const isAll = activeSeason === 'all' && isMultiSeason;
+  const shownSeason = isAll ? 'all' : group?.seasonNum;
+  const shownEpisodes = useMemo(
+    () => (isAll ? orderByRelease(seasonGroups.flatMap((g) => g.episodes)) : group?.episodes) ?? [],
+    [isAll, seasonGroups, group]
+  );
 
   const episodes = useMemo(() => {
-    const all = group?.episodes || [];
-    if (!query) return all;
-    return all.filter(
+    if (!query) return shownEpisodes;
+    return shownEpisodes.filter(
       (ep) =>
         ep.title.toLowerCase().includes(query) ||
         String(ep.number).includes(query) ||
+        (isAll && formatEpisodeCode(item, ep.number, ep.season).toLowerCase().startsWith(query)) ||
         (isCards && ep.overview.toLowerCase().includes(query))
     );
-  }, [group, query, isCards]);
+  }, [shownEpisodes, query, isCards, isAll, item]);
 
   // The list opens at the episode that is playing, or the one to watch next
-  const startEpisode = isCards
-    ? item.resumeEpisode !== undefined && (item.resumeSeason ?? 1) === group?.seasonNum
-      ? item.resumeEpisode
-      : (
-          group?.episodes.find((ep) => ep.downloaded && !ep.watched) ??
-          (group && findNextInSeason(group))
-        )?.number
-    : playingSeason === group?.seasonNum
-      ? playingEpisode
-      : undefined;
+  const findShown = (season = 1, episode?: number) =>
+    shownEpisodes.find((ep) => (ep.season ?? 1) === season && ep.number === episode);
+  const start = isCards
+    ? (findShown(item.resumeSeason, item.resumeEpisode) ??
+      (isAll
+        ? findNextInOrder(shownEpisodes)
+        : (shownEpisodes.find((ep) => ep.downloaded && !ep.watched) ??
+          (group && findNextInSeason(group)))))
+    : findShown(playingSeason, playingEpisode);
+  const startKey = start && keyOf(start);
 
   useEffect(() => {
     const start = startRef.current;
@@ -98,13 +113,13 @@ export function EpisodeList({
       list.scrollTop =
         start.offsetTop - first.offsetTop - (list.clientHeight - start.offsetHeight) / 2;
     }
-  }, [titleKey, group?.seasonNum, startEpisode, isCards, query]);
+  }, [titleKey, shownSeason, startKey, isCards, query]);
 
   if (!group) return null;
 
   const today = todayIso ?? localTodayIso();
-  const running = listSeasonDownloads(item.downloads, group.seasonNum);
-  const hasOverviews = isCards && group.episodes.some((ep) => ep.overview.trim());
+  const running = listSeasonDownloads(item.downloads, isAll ? 'all' : group.seasonNum);
+  const hasOverviews = isCards && shownEpisodes.some((ep) => ep.overview.trim());
 
   const controls = (
     <>
@@ -115,13 +130,16 @@ export function EpisodeList({
           <SelectMenu
             ariaLabel="Season"
             align="left"
-            value={String(group.seasonNum)}
-            valueLabel={isCards ? undefined : formatSeason(group.seasonNum)}
-            options={seasonGroups.map((g) => ({
-              value: String(g.seasonNum),
-              label: `${formatSeason(g.seasonNum)}${describeInstalled(g)}`,
-            }))}
-            onChange={(value) => onSelectSeason(Number(value))}
+            value={String(shownSeason)}
+            valueLabel={isCards || isAll ? undefined : formatSeason(group.seasonNum)}
+            options={[
+              ...seasonGroups.map((g) => ({
+                value: String(g.seasonNum),
+                label: `${formatSeason(g.seasonNum)}${describeInstalled(g)}`,
+              })),
+              { value: 'all', label: 'All' },
+            ]}
+            onChange={(value) => onSelectSeason(value === 'all' ? value : Number(value))}
           />
         </div>
       )}
@@ -159,7 +177,7 @@ export function EpisodeList({
         download.episodes.length > 0 &&
         `${formatEpisodes(
           download.episodes.map((e) => e.number),
-          group.seasonNum
+          typeof download.season === 'number' ? download.season : null
         )}: `}
       {describeStep(download, language)}
       {getProgress(download) !== undefined && ` ${getProgress(download)}%`}
@@ -174,11 +192,12 @@ export function EpisodeList({
     const isWatched = display.state === 'watched';
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
     const isUpcoming = !ep.downloaded && airDate > today;
-    const downloadPct = running
+    const coming = isAll ? listSeasonDownloads(running, season) : running;
+    const downloadPct = coming
       .flatMap((d) => d.episodes)
       .find((e) => e.number === ep.number)?.progressPct;
     const canPick =
-      Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !isEpisodeDownloading(running, ep.number);
+      Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !isEpisodeDownloading(coming, ep.number);
     const code = formatEpisodeCode(item, ep.number, season);
 
     // One word on where the episode stands, always first in the line of details
@@ -252,8 +271,8 @@ export function EpisodeList({
 
     return (
       <button
-        key={`${season}-${ep.number}`}
-        ref={ep.number === startEpisode ? startRef : undefined}
+        key={keyOf(ep)}
+        ref={keyOf(ep) === startKey ? startRef : undefined}
         type="button"
         disabled={!ep.downloaded && !canPick}
         aria-current={isPlaying ? 'true' : undefined}
@@ -302,7 +321,7 @@ export function EpisodeList({
           {downloadLines}
         </div>
         <div
-          key={group.seasonNum}
+          key={shownSeason}
           className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
         >
           {list.length > 0 ? list : empty}
@@ -332,7 +351,7 @@ export function EpisodeList({
       </div>
       {list.length > 0 ? (
         <ScrollRow
-          key={group.seasonNum}
+          key={shownSeason}
           label="Episodes"
           className="gap-3 sm:gap-4"
           arrowOffsetClass="top-[84px]"

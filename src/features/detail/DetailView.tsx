@@ -9,6 +9,7 @@ import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
@@ -86,6 +87,7 @@ export function DetailView({
 }: DetailViewProps) {
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const [chosenSeason, setChosenSeason] = useState<number | null>(null);
+  const [inReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
   const activeSeason = chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = item.downloads?.filter(isOpen) ?? [];
 
@@ -231,8 +233,12 @@ export function DetailView({
             item={item}
             seasonGroups={seasonGroups}
             activeSeason={activeSeason}
+            showsAll={inReleaseOrder && seasonGroups.length > 1}
             isAdmin={isAdmin}
-            onSelectSeason={setChosenSeason}
+            onSelectSeason={(season) => {
+              setInReleaseOrder(season === 'all');
+              if (season !== 'all') setChosenSeason(season);
+            }}
             onWatchEpisode={onWatchEpisode}
             onDeleteSeason={onDeleteSeason}
             onOpenReleases={onOpenReleases}
