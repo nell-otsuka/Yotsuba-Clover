@@ -1,6 +1,7 @@
 import { arrRequest, fetchFrom } from '../arrRequest.js';
 import { TorrentSource } from '../qbitClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
+import { Live, readLive } from '../../utils/live.js';
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const MAX_REDIRECTS = 5;
@@ -40,9 +41,13 @@ interface SearchRecord extends Omit<IndexerResult, 'categories'> {
 
 export class ProwlarrClient {
   constructor(
-    private readonly baseUrl: string,
+    private readonly address: Live<string>,
     private readonly keyLoader: ServiceKeyLoader
   ) {}
+
+  private get baseUrl(): string {
+    return readLive(this.address);
+  }
 
   private get apiKey(): string {
     const { prowlarr } = this.keyLoader.getKeys();

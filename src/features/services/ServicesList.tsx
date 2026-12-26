@@ -1,0 +1,190 @@
+import { useState } from 'react';
+import { ChevronDown, Loader2 } from 'lucide-react';
+import { FoundService, GeneralSettings, ServiceId } from '../../api/settingsApi';
+import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
+import { Services, useServices } from '../../hooks/useServices';
+import { AniListWay } from './AniListWay';
+import { ServiceForm } from './ServiceForm';
+import { SERVICE_INFO, SERVICE_ORDER } from './serviceInfo';
+
+interface ServicesListProps {
+  settings: GeneralSettings;
+  onUpdateSettings: (patch: Partial<GeneralSettings>) => void;
+  /** After a service was added, changed or removed. */
+  onChanged: () => void;
+}
+
+const LIST =
+  'flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]';
+const BUTTON =
+  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50';
+
+const withoutScheme = (address: string) => address.replace(/^https?:\/\//, '');
+
+/** Every service this host can use. Used by the first setup and by Settings. */
+export function ServicesList({ settings, onUpdateSettings, onChanged }: ServicesListProps) {
+  const { services, found, loadError, save, remove } = useServices(onChanged);
+  const [openId, setOpenId] = useState<ServiceId | null>(null);
+  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+
+  if (loadError) return <p className="text-xs text-red-300">{loadError}</p>;
+  if (!services) {
+    return <Loader2 className="mx-auto h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />;
+  }
+
+  const askRemove = (id: ServiceId) => {
+    const { name } = SERVICE_INFO[id];
+    setQuestion({
+      title: `Remove ${name}?`,
+      message: `Yotsuba stops using it and forgets how to reach it. ${name} itself stays as it is.`,
+      confirmLabel: 'Remove',
+      onConfirm: () => {
+        setOpenId(null);
+        void remove(id);
+      },
+    });
+  };
+
+  const open = (id: ServiceId) => setOpenId((shown) => (shown === id ? null : id));
+
+  return (
+    <div className="flex flex-col gap-5">
+      <FoundServices found={found} save={save} onOpen={setOpenId} />
+
+      <div className={LIST}>
+        {SERVICE_ORDER.map((id) => {
+          const service = services.find((s) => s.id === id);
+          if (!service) return null;
+          const { name, use } = SERVICE_INFO[id];
+          const isOpen = openId === id;
+          const address = id === 'storage' ? undefined : service.fields.address;
+          return (
+            <div key={id} id={`service-${id}`}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => open(id)}
+                className="flex h-16 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-white/[0.03]"
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${service.isOn ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate text-xs font-medium ${service.isOn ? 'text-zinc-100' : 'text-zinc-400'}`}
+                  >
+                    {name}
+                    <span className="sr-only">{service.isOn ? ' On' : ' Off'}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-zinc-500">{use}</span>
+                </span>
+                {service.isOn && address && (
+                  <span className="hidden max-w-[45%] truncate text-[11px] text-zinc-500 sm:block">
+                    {withoutScheme(address)}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {isOpen && (
+                <>
+                  <ServiceForm
+                    key={`${service.isOn}`}
+                    service={service}
+                    foundAt={found?.find((f) => f.id === id)?.address}
+                    onSave={async (entry) => {
+                      const error = await save(id, entry);
+                      if (!error && id !== 'anilist') setOpenId(null);
+                      return error;
+                    }}
+                    onRemove={service.isOn && id !== 'jellyfin' ? () => askRemove(id) : undefined}
+                  />
+                  {id === 'anilist' && service.isOn && (
+                    <AniListWay
+                      settings={settings}
+                      hasSecret={service.fields.password === 'set'}
+                      onUpdate={onUpdateSettings}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
+    </div>
+  );
+}
+
+interface FoundServicesProps {
+  found: FoundService[] | null;
+  save: Services['save'];
+  onOpen: (id: ServiceId) => void;
+}
+
+/** Services that run nearby. The ones that need nothing else are added with one press. */
+function FoundServices({ found, save, onOpen }: FoundServicesProps) {
+  const [isAdding, setIsAdding] = useState(false);
+  if (!found) {
+    return (
+      <p className="flex h-8 items-center gap-2 text-xs text-zinc-400" role="status">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        Looking for services nearby
+      </p>
+    );
+  }
+  if (found.length === 0) return null;
+  const ready = found.filter((service) => !service.needsMore);
+
+  const add = async (services: FoundService[]) => {
+    setIsAdding(true);
+    for (const { id, address } of services) {
+      if (await save(id, { address })) onOpen(id);
+    }
+    setIsAdding(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex h-8 items-center justify-between gap-3">
+        <h2 className="font-display text-base font-bold text-white">Found Nearby</h2>
+        {ready.length > 1 && (
+          <button
+            type="button"
+            disabled={isAdding}
+            onClick={() => void add(ready)}
+            className="bg-accent text-accent-fg inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-50"
+          >
+            {isAdding && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Add All
+          </button>
+        )}
+      </div>
+      <div className={LIST}>
+        {found.map((service) => (
+          <div key={service.id} className="flex h-16 items-center justify-between gap-3 px-4">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-zinc-100">
+                {SERVICE_INFO[service.id].name}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                {withoutScheme(service.address)}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isAdding}
+              onClick={() => (service.needsMore ? onOpen(service.id) : void add([service]))}
+              className={BUTTON}
+            >
+              {service.needsMore ? 'Set Up' : 'Add'}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

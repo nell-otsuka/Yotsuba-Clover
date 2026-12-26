@@ -44,6 +44,7 @@ import { JellyfinClient } from './services/jellyfinClient.js';
 import { QbitClient } from './services/qbitClient.js';
 import { SeerrClient } from './services/seerrClient.js';
 import { ServiceKeyLoader } from './services/serviceKeyLoader.js';
+import { ServiceSetup } from './services/serviceSetup.js';
 import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
@@ -55,6 +56,7 @@ import { ArtworkStore } from './store/artworkStore.js';
 import { CatalogStore } from './store/catalogStore.js';
 import { DownloadStore } from './store/downloadStore.js';
 import { ServerSettingsStore } from './store/serverSettingsStore.js';
+import { ServiceSettingsStore } from './store/serviceSettingsStore.js';
 import { SessionStore } from './store/sessionStore.js';
 import { SubtitleFitStore } from './store/subtitleFitStore.js';
 import { TitleFactsStore } from './store/titleFactsStore.js';
@@ -69,43 +71,48 @@ export function createApp(config: ServerConfig) {
   app.use(ensureBody);
   app.use(cookieParser());
 
-  const services = listServices(config);
+  // An admin can change `config` while the server runs, so nothing may keep a copy of its values
   const serverSettings = new ServerSettingsStore(config.dataDir);
-  const arrUrls = { sonarr: config.sonarrUrl, radarr: config.radarrUrl };
-  const jellyfin = new JellyfinClient(config.jellyfinUrl);
+  const arrUrls = {
+    get sonarr() {
+      return config.sonarrUrl;
+    },
+    get radarr() {
+      return config.radarrUrl;
+    },
+    get prowlarr() {
+      return config.prowlarrUrl;
+    },
+  };
+  const jellyfin = new JellyfinClient(() => config.jellyfinUrl);
   const keyLoader = new ServiceKeyLoader(
     config.homeserverRoot,
     config.dockerComposeProject,
-    (service) => service === 'jellyfin' || services.includes(service)
+    (service) => service === 'jellyfin' || listServices(config).includes(service),
+    () => config.apiKeys
   );
-  const qbit = new QbitClient(config.qbitUrl, config.qbitLogin);
-  const seerr = new SeerrClient(config.seerrUrl, keyLoader);
+  const qbit = new QbitClient(
+    () => config.qbitUrl,
+    () => config.qbitLogin
+  );
+  const services = new ServiceSetup(
+    config,
+    new ServiceSettingsStore(config.dataDir),
+    keyLoader,
+    () => {
+      keyLoader.forget();
+      qbit.forgetLogin();
+    }
+  );
+  const seerr = new SeerrClient(() => config.seerrUrl, keyLoader);
   const anilist = new AniListClient();
-  const arr = new ArrClient(
-    {
-      sonarr: config.sonarrUrl,
-      radarr: config.radarrUrl,
-      prowlarr: config.prowlarrUrl,
-    },
-    keyLoader
-  );
-  const vpn = new VpnService({
-    gluetunContainer: config.gluetunContainer,
-    qbitContainer: config.qbitContainer,
-    gluetunUrl: config.gluetunUrl,
-    gluetunApiKey: config.gluetunApiKey,
-  });
-  const space = new StorageSpace(config.storagePath, arrUrls, keyLoader);
+  const arr = new ArrClient(arrUrls, keyLoader);
+  const vpn = new VpnService(config);
+  const space = new StorageSpace(() => config.storagePath, arrUrls, keyLoader);
   const system = new SystemService(
     {
       readSpace: () => space.read(),
-      seerrUrl: config.seerrUrl,
-      qbitUrl: config.qbitUrl,
-      sonarrUrl: config.sonarrUrl,
-      radarrUrl: config.radarrUrl,
-      prowlarrUrl: config.prowlarrUrl,
-      bazarrUrl: config.bazarrUrl,
-      syncplayServer: config.syncplayServer,
+      services: config,
     },
     jellyfin,
     seerr,
@@ -124,10 +131,11 @@ export function createApp(config: ServerConfig) {
     jellyfin
   );
 
-  const bazarr = new BazarrClient(config.bazarrUrl, keyLoader, getSubtitleLanguage);
+  const bazarr = new BazarrClient(() => config.bazarrUrl, keyLoader, getSubtitleLanguage);
   const titles = new ArrTitles(arrUrls, keyLoader, seerr, getSubtitleLanguage);
-  const prowlarr = new ProwlarrClient(config.prowlarrUrl, keyLoader);
+  const prowlarr = new ProwlarrClient(() => config.prowlarrUrl, keyLoader);
   const downloadStore = new DownloadStore(config.dataDir);
+  const subtitleFollower = new SubtitleFollower(bazarr, () => void subtitleGuard.sweep());
   const downloads = new DownloadManager({
     store: downloadStore,
     titles,
@@ -139,9 +147,7 @@ export function createApp(config: ServerConfig) {
     importer: new LibraryImporter(titles, qbit),
     remover,
     qbit,
-    subtitles: config.bazarrUrl
-      ? new SubtitleFollower(bazarr, () => void subtitleGuard.sweep())
-      : null,
+    getSubtitles: () => (config.bazarrUrl ? subtitleFollower : null),
     readSpace: () => space.read(),
     getQuality: () => serverSettings.get().quality,
     keepsSeeding,
@@ -172,15 +178,13 @@ export function createApp(config: ServerConfig) {
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const subtitleFits = new SubtitleFitStore(config.dataDir);
   const subtitleGuard = new SubtitleGuard({
-    isOn: () => serverSettings.get().checkSubtitles,
+    isOn: () => Boolean(config.bazarrUrl) && serverSettings.get().checkSubtitles,
     bazarr,
     jellyfin,
     keyLoader,
     fits: subtitleFits,
   });
-  const profiles = new UserProfileStore(config.dataDir, {
-    syncplayServer: config.syncplayServer,
-  });
+  const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
   const anilistHistory = new AniListHistory({
     anilist,
@@ -212,7 +216,8 @@ export function createApp(config: ServerConfig) {
       sessions,
       profiles,
       keyLoader,
-      readHost: createHostInfoReader(services, jellyfin, serverSettings),
+      setup: { services, isDone: () => serverSettings.get().setupDone },
+      readHost: createHostInfoReader(() => listServices(config), jellyfin, serverSettings),
     }));
   app.use(
     '/api/users',
@@ -306,10 +311,10 @@ export function createApp(config: ServerConfig) {
     '/api/settings',
     createSettingsRoutes({
       settings: serverSettings,
+      services,
       jellyfin,
       bazarr,
-      openSubtitlesApiKey: config.openSubtitlesApiKey,
-      canSignInOnAniList: Boolean(config.anilistClientId && config.anilistClientSecret),
+      getOpenSubtitlesApiKey: () => config.openSubtitlesApiKey,
       requireAuth,
       requireAdmin,
     })
@@ -327,12 +332,11 @@ export function createApp(config: ServerConfig) {
       rewatches,
       sessions,
       signIn: new AniListSignIn({
-        clientId: config.anilistClientId,
-        clientSecret: config.anilistClientSecret,
+        getClient: () => config,
         getChoice: () => serverSettings.get(),
       }),
       requireAuth,
-      anilistClientId: config.anilistClientId,
+      getClientId: () => config.anilistClientId,
     })
   );
 
@@ -371,11 +375,12 @@ if (isMain) {
   } = createApp(config);
   const server = http.createServer(app);
   attachSyncplayBridge(server, sessions, partyBoard, profiles, {
-    configuredServer: config.syncplayServer,
+    configuredServer: () => config.syncplayServer,
+    acceptsAnyCertificate: () => config.syncplayInsecureTls,
   });
   void keyLoader.ensureKeys();
-  if (config.sonarrUrl || config.radarrUrl) importWatcher.start();
-  if (config.bazarrUrl) subtitleGuard.start();
+  importWatcher.start();
+  subtitleGuard.start();
   downloads.resume();
   server.listen(config.port, config.host, () => {
     console.log(`[yotsuba-server] listening on http://${config.host}:${config.port}`);

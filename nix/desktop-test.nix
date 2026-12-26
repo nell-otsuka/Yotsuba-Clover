@@ -19,7 +19,8 @@
     machine.wait_for_x()
     machine.execute("yotsuba-clover >&2 &")
     machine.wait_for_window("Yotsuba Clover")
-    machine.wait_for_text("Jellyfin account")
+    # There is no Jellyfin here, so a new server asks for it first
+    machine.wait_for_text("Where Is Jellyfin", timeout=300)
     machine.screenshot("sign-in")
   '';
 }

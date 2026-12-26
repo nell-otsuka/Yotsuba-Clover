@@ -1,5 +1,5 @@
 import { ComponentType, useEffect, useRef } from 'react';
-import { PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
+import { Blocks, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -9,6 +9,7 @@ import { UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
+import { ServicesList } from '../services/ServicesList';
 import { AniListSection } from './AniListSection';
 import { DesktopAppSection } from './DesktopAppSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
@@ -32,6 +33,8 @@ interface SettingsViewProps {
   hostChoices: HostChoices | null;
   generalSaving: boolean;
   onUpdateGeneral: (patch: Partial<GeneralSettings>) => void;
+  /** After a service was added, changed or removed. */
+  onServicesChanged: () => void;
   onChooseExternalPlayer: () => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (dataUrl: string) => void;
@@ -51,6 +54,8 @@ const NAV_ITEMS: {
   label: string;
   icon: ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  /** Moderators do not see it. */
+  fullAdminOnly?: boolean;
   needs?: 'syncplay' | 'anilist';
 }[] = [
   { id: 'profile', label: 'Profile & Appearance', icon: User },
@@ -58,6 +63,7 @@ const NAV_ITEMS: {
   { id: 'syncplay', label: 'Syncplay', icon: Users, needs: 'syncplay' },
   { id: 'anilist', label: 'AniList', icon: AniListIcon, needs: 'anilist' },
   { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
+  { id: 'services', label: 'Services', icon: Blocks, adminOnly: true, fullAdminOnly: true },
   { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];
 
@@ -72,6 +78,7 @@ export function SettingsView({
   hostChoices,
   generalSaving,
   onUpdateGeneral,
+  onServicesChanged,
   onChooseExternalPlayer,
   onUpdateProfile,
   onUploadAvatar,
@@ -87,10 +94,15 @@ export function SettingsView({
   const isAdmin = currentUser.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const features = useFeatures();
-  const navItems = NAV_ITEMS.filter((n) => !n.needs || features[n.needs]);
+  const navItems = NAV_ITEMS.filter(
+    (n) => (!n.needs || features[n.needs]) && (!n.fullAdminOnly || isAdmin)
+  );
 
   const activeSection: SettingsSectionId =
-    !canViewAdmin && (section === 'users' || section === 'general') ? 'profile' : section;
+    (section === 'services' && !isAdmin) ||
+    (!canViewAdmin && (section === 'users' || section === 'general'))
+      ? 'profile'
+      : section;
 
   // On phones the sections are one scrolling row: keep the open one in view
   const tabsRef = useRef<HTMLElement>(null);
@@ -208,6 +220,19 @@ export function SettingsView({
             onResetPassword={onResetUserPassword}
             onDeleteUser={onDeleteUser}
           />
+        )}
+        {activeSection === 'services' && (
+          <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
+            <ServicesList
+              settings={generalSettings}
+              onUpdateSettings={onUpdateGeneral}
+              onChanged={onServicesChanged}
+            />
+            <p className="text-[11px] text-zinc-500">
+              The port, the data folder and the Docker project stay in the .env file, because
+              Yotsuba needs them to start.
+            </p>
+          </section>
         )}
         {activeSection === 'general' && canViewAdmin && (
           <GeneralSettingsSection

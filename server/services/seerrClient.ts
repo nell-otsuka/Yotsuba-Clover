@@ -8,6 +8,7 @@ import {
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
+import { Live, readLive } from '../utils/live.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
@@ -488,11 +489,15 @@ export class SeerrClient {
   private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
 
   constructor(
-    private readonly baseUrl: string,
+    private readonly address: Live<string>,
     private readonly keyLoader: ServiceKeyLoader,
     pageSize = DISCOVER_PAGE_SIZE
   ) {
     this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
+  }
+
+  private get baseUrl(): string {
+    return readLive(this.address);
   }
 
   /** False when this host has no Seerr. */

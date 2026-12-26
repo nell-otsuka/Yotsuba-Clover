@@ -10,13 +10,15 @@ import { VpnService } from '../services/vpnService.js';
 
 const DEFAULT_OPTS = {
   readSpace: () => readDiskSpace('.'),
-  seerrUrl: 'http://seerr',
-  qbitUrl: 'http://qbit',
-  sonarrUrl: 'http://sonarr',
-  radarrUrl: 'http://radarr',
-  prowlarrUrl: 'http://prowlarr',
-  bazarrUrl: 'http://bazarr',
-  syncplayServer: '',
+  services: {
+    seerrUrl: 'http://seerr',
+    qbitUrl: 'http://qbit',
+    sonarrUrl: 'http://sonarr',
+    radarrUrl: 'http://radarr',
+    prowlarrUrl: 'http://prowlarr',
+    bazarrUrl: 'http://bazarr',
+    syncplayServer: '',
+  },
 };
 
 const DEFAULT_KEYS = {
@@ -29,7 +31,7 @@ const DEFAULT_KEYS = {
 };
 
 function makeService(overrides?: {
-  opts?: Partial<typeof DEFAULT_OPTS>;
+  services?: Partial<typeof DEFAULT_OPTS.services>;
   jfOk?: boolean;
   seerrOk?: boolean;
   seerrVersion?: string;
@@ -44,7 +46,7 @@ function makeService(overrides?: {
   const seerrOk = overrides?.seerrOk ?? true;
   const qbitOk = overrides?.qbitOk ?? true;
   return new SystemService(
-    { ...DEFAULT_OPTS, ...overrides?.opts },
+    { ...DEFAULT_OPTS, services: { ...DEFAULT_OPTS.services, ...overrides?.services } },
     {
       ping: async () => jfOk,
       getBaseUrl: () => 'http://jf:8096',
@@ -240,7 +242,7 @@ describe('SystemService', () => {
   it('only lists what this host uses', async () => {
     const off = { seerrUrl: '', qbitUrl: '', sonarrUrl: '', radarrUrl: '', prowlarrUrl: '', bazarrUrl: '' };
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
-    const status = await makeService({ opts: off, vpn: null, seasonsMatch: false }).getStatus();
+    const status = await makeService({ services: off, vpn: null, seasonsMatch: false }).getStatus();
     expect(status.services.map((s) => s.id)).toEqual(['jellyfin']);
     expect(status).toMatchObject({ allHealthy: true, seasonsMatch: true, vpnNode: null });
   });
@@ -254,7 +256,7 @@ describe('SystemService', () => {
         s.listen(0, '127.0.0.1', () => resolve(`127.0.0.1:${(s.address() as net.AddressInfo).port}`))
       );
     const card = async (syncplayServer: string) =>
-      (await makeService({ opts: { syncplayServer } }).getStatus()).services.find(
+      (await makeService({ services: { syncplayServer } }).getStatus()).services.find(
         (s) => s.id === 'syncplay'
       );
     const address = await listen(server);
@@ -412,12 +414,14 @@ describe('SystemService', () => {
     const service = new SystemService(
       {
         readSpace: () => readDiskSpace('./definitely-missing-storage-path-xyz'),
-        seerrUrl: '',
-        qbitUrl: '',
-        sonarrUrl: '',
-        radarrUrl: '',
-        prowlarrUrl: '',
-        bazarrUrl: '',
+        services: {
+          seerrUrl: '',
+          qbitUrl: '',
+          sonarrUrl: '',
+          radarrUrl: '',
+          prowlarrUrl: '',
+          bazarrUrl: '',
+        },
       },
       {} as JellyfinClient,
       {} as SeerrClient,

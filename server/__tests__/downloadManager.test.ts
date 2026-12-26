@@ -134,7 +134,7 @@ describe('DownloadManager', () => {
           hashes.forEach((h) => torrents.delete(h));
         },
       },
-      subtitles: { follow: followSubtitles },
+      getSubtitles: () => ({ follow: followSubtitles }),
       readSpace: () => readDiskSpace(dir),
       getQuality: () => 1080,
       keepsSeeding: () => keepsSeeding,

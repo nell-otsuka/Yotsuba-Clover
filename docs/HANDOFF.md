@@ -1,9 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1200 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1214 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
-- **AniList Sign-In (#528):** The host picks in the first setup or Settings -> General whether people sign in on AniList or copy a token (`AniListWay.tsx`, `anilistSignIn` and `appAddress` in the settings). Signing in needs `ANILIST_CLIENT_SECRET`, and without it people keep copying a token.
+- **Services in Settings (#529):** Admins add, check, change and remove every service in Settings -> Services and in the first setup (`src/features/services/`), and it applies at once.
+  - `serviceSetup.ts` changes the one `config` object in place, so read addresses and keys from it when they are needed (`Live` in `utils/live.ts`) and never copy them at the start. `serviceChecks.ts` tries a service before it is saved and says what is wrong.
+  - `ServiceSettingsStore` keeps the changes in `services.json`, each with a hash of the `.env` line it replaces. When that line changes later, `.env` wins again. Keys are never sent to the app, only `set` or `found`.
+  - Jellyfin cannot be removed, and can only move to one that knows the admin who moves it. `/api/auth/setup` lets a visitor say where Jellyfin is only while the setup is not done, nobody has ever signed in, and Jellyfin does not answer.
+- **AniList Sign-In (#528):** The host picks in the first setup or Settings -> Services whether people sign in on AniList or copy a token (`AniListWay.tsx`, `anilistSignIn` and `appAddress` in the settings). Signing in needs `ANILIST_CLIENT_SECRET`, and without it people keep copying a token.
   - `anilistSignIn.ts` uses the authorization code, not the token in the address: Chrome keeps a visited address in its history even when the page replaces it at once. The code works once and only the server sees the token.
   - A request belongs to one session, is answered once and ends after 15 minutes. In a browser that is not signed in as that person (the desktop app opens the normal browser, an installed app on iPhone too), `/connect-anilist` first shows both names and asks for a yes. Without that, a link from someone else could take a list.
   - AniList knows one redirect URL per client, so a host has one way or the other, never both.

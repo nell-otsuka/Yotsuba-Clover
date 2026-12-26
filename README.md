@@ -128,11 +128,11 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to `ghcr.io/nell-
 ```bash
 cp .env.example .env
 cp docker-compose.example.yml docker-compose.yml
-# Set JELLYFIN_URL and the services you use in .env, and the line marked CHANGE in docker-compose.yml
+# Edit the line marked CHANGE in docker-compose.yml
 docker compose up -d
 ```
 
-Then open `http://<your computer>:5175` and sign in with a Jellyfin admin account. The first time, it asks which library is which, the subtitle language and the download quality. All of it can be changed later in Settings -> General.
+Then open `http://<your computer>:5175` and sign in with a Jellyfin admin account. The first time, it asks where Jellyfin is when it cannot reach it, finds the services that run nearby, and asks which library is which, the subtitle language and the download quality. All of it can be changed later in Settings.
 
 ### NixOS
 
@@ -161,7 +161,7 @@ The app asks when a new version is ready and installs it. With Nix, update the f
 ```bash
 git clone https://github.com/nell-otsuka/Yotsuba-Clover.git
 cd Yotsuba-Clover
-cp .env.example .env   # Set JELLYFIN_URL
+cp .env.example .env
 npm ci
 npm run build
 npm start
@@ -178,17 +178,17 @@ curl http://127.0.0.1:5175/api/health
 <details>
 <summary><strong>Environment variables</strong></summary>
 
-All variables are documented in [`.env.example`](.env.example).
+Services can be added, changed and removed in Settings -> Services without a restart. The variables are another way to set them, documented in [`.env.example`](.env.example). The last change wins, in Settings or in `.env`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL (required) |
+| `JELLYFIN_URL` | `http://127.0.0.1:8096` | Jellyfin server URL |
 | `PORT` / `HOST` | `5175` / `0.0.0.0` | Listen port and bind address |
 | `SEERR_URL`, `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `QBIT_URL` | - | Addresses of optional services, with matching `*_API_KEY` values. A service without an address is off |
 | `QBIT_USERNAME` / `QBIT_PASSWORD` | `admin` / - | Only needed when qBittorrent asks for a login |
 | `GLUETUN_URL` / `GLUETUN_API_KEY` | - | Gluetun control server for VPN status without Docker access |
 | `SYNCPLAY_SERVER` | - | Syncplay server for watch parties, for example the public `syncplay.pl:8999`. Off when blank |
-| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank. Settings > General shows the redirect URL to enter at AniList |
+| `ANILIST_CLIENT_ID` | - | AniList OAuth2 client ID. Off when blank. Settings -> Services shows the redirect URL to enter at AniList |
 | `ANILIST_CLIENT_SECRET` | - | Secret of the same client. Lets people sign in on AniList instead of copying a token |
 | `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
 | `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |

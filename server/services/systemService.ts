@@ -155,13 +155,16 @@ export class SystemService {
   constructor(
     private readonly opts: {
       readSpace: () => DiskSpace | null;
-      seerrUrl: string;
-      qbitUrl: string;
-      sonarrUrl: string;
-      radarrUrl: string;
-      prowlarrUrl: string;
-      bazarrUrl: string;
-      syncplayServer: string;
+      /** The part of the settings with the address of each service, blank when it is off. */
+      services: {
+        seerrUrl: string;
+        qbitUrl: string;
+        sonarrUrl: string;
+        radarrUrl: string;
+        prowlarrUrl: string;
+        bazarrUrl: string;
+        syncplayServer: string;
+      };
     },
     private readonly jellyfin: JellyfinClient,
     private readonly seerr: SeerrClient,
@@ -267,13 +270,13 @@ export class SystemService {
       await Promise.all([
         this.checkJellyfin(keys.jellyfin),
         this.vpn.getStatus(),
-        whenOn(this.opts.qbitUrl, () => this.checkQbit()),
-        whenOn(this.opts.sonarrUrl, () => this.checkSonarr(keys.sonarr)),
-        whenOn(this.opts.radarrUrl, () => this.checkRadarr(keys.radarr)),
-        whenOn(this.opts.prowlarrUrl, () => this.checkProwlarr(keys.prowlarr)),
-        whenOn(this.opts.bazarrUrl, () => this.checkBazarr(keys.bazarr)),
-        whenOn(this.opts.seerrUrl, () => this.checkSeerr()),
-        whenOn(this.opts.syncplayServer, () => this.checkSyncplay()),
+        whenOn(this.opts.services.qbitUrl, () => this.checkQbit()),
+        whenOn(this.opts.services.sonarrUrl, () => this.checkSonarr(keys.sonarr)),
+        whenOn(this.opts.services.radarrUrl, () => this.checkRadarr(keys.radarr)),
+        whenOn(this.opts.services.prowlarrUrl, () => this.checkProwlarr(keys.prowlarr)),
+        whenOn(this.opts.services.bazarrUrl, () => this.checkBazarr(keys.bazarr)),
+        whenOn(this.opts.services.seerrUrl, () => this.checkSeerr()),
+        whenOn(this.opts.services.syncplayServer, () => this.checkSyncplay()),
       ]);
 
     const gluetun: LiveServiceHealth | null = vpn && {
@@ -329,7 +332,7 @@ export class SystemService {
   }
 
   private async checkQbit(): Promise<LiveServiceHealth> {
-    const url = this.opts.qbitUrl;
+    const url = this.opts.services.qbitUrl;
     const [ping, transfer, active] = await Promise.all([
       this.qbit.ping(),
       this.qbit.getTransferInfo(),
@@ -350,32 +353,32 @@ export class SystemService {
   }
 
   private async checkSonarr(apiKey: string): Promise<LiveServiceHealth> {
-    const { probe, count } = await this.checkArr(this.opts.sonarrUrl, 'series', apiKey);
+    const { probe, count } = await this.checkArr(this.opts.services.sonarrUrl, 'series', apiKey);
     return {
       id: 'sonarr',
       name: 'Sonarr',
       role: 'Series Automation',
       status: probe.ok ? 'healthy' : 'warning',
-      detail: probeDetail(this.opts.sonarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
+      detail: probeDetail(this.opts.services.sonarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
       ...(count !== null
         ? probeFooter(probe, 'Series', String(count))
         : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
-      url: this.opts.sonarrUrl,
+      url: this.opts.services.sonarrUrl,
     };
   }
 
   private async checkRadarr(apiKey: string): Promise<LiveServiceHealth> {
-    const { probe, count } = await this.checkArr(this.opts.radarrUrl, 'movie', apiKey);
+    const { probe, count } = await this.checkArr(this.opts.services.radarrUrl, 'movie', apiKey);
     return {
       id: 'radarr',
       name: 'Radarr',
       role: 'Movie Automation',
       status: probe.ok ? 'healthy' : 'warning',
-      detail: probeDetail(this.opts.radarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
+      detail: probeDetail(this.opts.services.radarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
       ...(count !== null
         ? probeFooter(probe, 'Movies', String(count))
         : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
-      url: this.opts.radarrUrl,
+      url: this.opts.services.radarrUrl,
     };
   }
 
@@ -396,7 +399,7 @@ export class SystemService {
   }
 
   private async checkProwlarr(apiKey: string): Promise<LiveServiceHealth> {
-    const url = this.opts.prowlarrUrl;
+    const url = this.opts.services.prowlarrUrl;
     const headers = { 'X-Api-Key': apiKey };
     const [probe, indexers] = await Promise.all([
       probeHttp(`${url}/api/v1/system/status`, headers),
@@ -431,7 +434,7 @@ export class SystemService {
   }
 
   private async checkBazarr(apiKey: string): Promise<LiveServiceHealth> {
-    const url = this.opts.bazarrUrl;
+    const url = this.opts.services.bazarrUrl;
     const [probe, providers] = await Promise.all([
       probeHttp(`${url}/api/system/status`, { 'X-API-KEY': apiKey }),
       this.getCachedMetric('bazarr-providers', () => this.fetchBazarrProviderSummary(url, apiKey)),
@@ -458,7 +461,7 @@ export class SystemService {
   }
 
   private async checkSeerr(): Promise<{ card: LiveServiceHealth; seasonsMatch: boolean }> {
-    const url = this.opts.seerrUrl;
+    const url = this.opts.services.seerrUrl;
     let keyRejected = false;
     const [{ value: ping, latencyMs }, seasonsMatch] = await Promise.all([
       timedCall(() => this.seerr.ping()),
@@ -492,8 +495,8 @@ export class SystemService {
   }
 
   private async checkSyncplay(): Promise<LiveServiceHealth> {
-    const address = this.opts.syncplayServer;
-    const answer = await this.getCachedMetric('syncplay', async () => {
+    const address = this.opts.services.syncplayServer;
+    const answer = await this.getCachedMetric(`syncplay ${address}`, async () => {
       const probe = await probeSyncplay(address);
       return probe.ok ? probe : null;
     });

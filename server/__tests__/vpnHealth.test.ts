@@ -40,13 +40,15 @@ describe('VPN health', () => {
     service = new SystemService(
       {
         readSpace: () => readDiskSpace('.'),
-        seerrUrl: '',
-        qbitUrl: '',
-        sonarrUrl: '',
-        radarrUrl: '',
-        prowlarrUrl: '',
-        bazarrUrl: '',
-        syncplayServer: '',
+        services: {
+          seerrUrl: '',
+          qbitUrl: '',
+          sonarrUrl: '',
+          radarrUrl: '',
+          prowlarrUrl: '',
+          bazarrUrl: '',
+          syncplayServer: '',
+        },
       },
       { ping: async () => true, getBaseUrl: () => '' } as unknown as JellyfinClient,
       {

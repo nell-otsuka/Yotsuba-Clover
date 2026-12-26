@@ -10,6 +10,16 @@ interface SessionInfo {
 export const authApi = {
   getMe: () => apiFetch<{ user: UserAccount | null } & SessionInfo>('/api/auth/me'),
 
+  /** What has to be known before the first sign-in. `found` is where Jellyfin seems to be. */
+  getSetup: () =>
+    apiFetch<{ isNew: boolean; needsJellyfin: boolean; found: string }>('/api/auth/setup'),
+
+  setJellyfin: (address: string) =>
+    apiFetch<{ ok: boolean }>('/api/auth/setup', {
+      method: 'PUT',
+      body: JSON.stringify({ address }),
+    }),
+
   login: (username: string, password: string) =>
     apiFetch<{ user: UserAccount } & SessionInfo>('/api/auth/login', {
       method: 'POST',

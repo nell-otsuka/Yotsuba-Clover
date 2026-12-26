@@ -3,6 +3,7 @@ import { arrRequest, ArrSource, fetchFrom } from './arrRequest.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { Timing } from './subtitles/subtitleFit.js';
 import { mapLimit } from '../utils/mapLimit.js';
+import { Live, readLive } from '../utils/live.js';
 
 interface BazarrVideo {
   sonarrEpisodeId?: number;
@@ -122,10 +123,14 @@ export interface EpisodeNumber {
 
 export class BazarrClient {
   constructor(
-    private readonly baseUrl: string,
+    private readonly address: Live<string>,
     private readonly keyLoader: ServiceKeyLoader,
     private readonly getLanguageCode: () => string = () => DEFAULT_LANGUAGE
   ) {}
+
+  private get baseUrl(): string {
+    return readLive(this.address);
+  }
 
   /** Full subtitles in the chosen language, not only signs or foreign lines. */
   private isWanted(subtitle?: { code2?: string; forced?: boolean } | null): boolean {

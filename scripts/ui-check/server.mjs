@@ -375,6 +375,25 @@ function openRoom(socket) {
   });
 }
 
+const listServices = (isNew) =>
+  Object.entries({
+    jellyfin: { address: 'http://192.0.2.20:8096', apiKey: 'found' },
+    seerr: { address: 'http://192.0.2.20:5055', apiKey: 'found' },
+    sonarr: { address: 'http://192.0.2.20:8989', apiKey: 'set' },
+    radarr: { address: 'http://192.0.2.20:7878', apiKey: 'found' },
+    prowlarr: { address: 'http://192.0.2.20:9696', apiKey: 'found' },
+    bazarr: { address: 'http://192.0.2.20:6767', apiKey: 'found' },
+    qbit: { address: 'http://192.0.2.20:8080', username: 'mika', password: 'set' },
+    gluetun: { address: '', apiKey: '', container: '', secondContainer: '' },
+    syncplay: { address: 'syncplay.pl:8999', insecure: '' },
+    anilist: { username: '12345', password: 'set' },
+    opensubtitles: { apiKey: '' },
+    storage: { address: '' },
+  }).map(([id, fields]) => {
+    const isOff = isNew && id !== 'jellyfin';
+    const shown = isOff ? Object.fromEntries(Object.keys(fields).map((k) => [k, ''])) : fields;
+    return { id, isOn: Object.values(shown).some(Boolean), fields: shown };
+  });
 export const startServer = ({ dist, video, port = 0 }) =>
   new Promise((done) => {
     const server = http
@@ -569,8 +588,30 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 { id: 'c', name: 'Shows', type: 'tv', use: 'normal' },
                 { id: 'd', name: 'Home Videos and Family', type: 'mixed', use: 'hidden' },
               ],
-              canSignInOnAniList: true,
             });
+          if (p === '/api/auth/setup')
+            return j(r, {
+              isNew: /new=1/.test(q.headers.cookie || ''),
+              needsJellyfin: /new=1/.test(q.headers.cookie || ''),
+              found: 'http://192.0.2.20:8096',
+            });
+          if (p === '/api/settings/services/found')
+            return j(
+              r,
+              isNew
+                ? [
+                    { id: 'sonarr', address: 'http://192.0.2.20:8989', needsMore: false },
+                    { id: 'radarr', address: 'http://192.0.2.20:7878', needsMore: false },
+                    { id: 'qbit', address: 'http://192.0.2.20:8080', needsMore: true },
+                  ]
+                : []
+            );
+          if (p === '/api/settings/services') return j(r, listServices(isNew));
+          if (p.startsWith('/api/settings/services/')) {
+            if (q.method === 'DELETE') return j(r, listServices(isNew));
+            r.writeHead(400, { 'content-type': 'application/json' });
+            return r.end(JSON.stringify({ error: 'The API key is wrong' }));
+          }
           if (p === '/api/settings/subtitles')
             return j(r, { username: 'mika', status: 'on', checksLogin: true });
           if (p === '/api/anilist/config')

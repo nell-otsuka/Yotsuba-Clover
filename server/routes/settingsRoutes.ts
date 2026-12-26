@@ -4,6 +4,7 @@ import { BazarrClient } from '../services/bazarrClient.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { readLibraries } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
+import { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
 import { ServerSettingsStore } from '../store/serverSettingsStore.js';
 import { LANGUAGES } from '../utils/languages.js';
 
@@ -14,13 +15,12 @@ type SubtitleAccounts = Pick<
 
 interface SettingsRoutesDeps {
   settings: ServerSettingsStore;
+  services: ServiceSetup;
   bazarr: SubtitleAccounts;
   /** This server's OpenSubtitles.com app key, used to check an account before saving it. */
-  openSubtitlesApiKey: string;
+  getOpenSubtitlesApiKey: () => string;
   /** Where the login check goes; only tests change it. */
   openSubtitlesApi?: string;
-  /** The server knows the secret that signing in on AniList needs. */
-  canSignInOnAniList?: boolean;
   jellyfin?: Pick<JellyfinClient, 'getUserViews'>;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -34,10 +34,10 @@ function readText(value: unknown): string {
 
 export function createSettingsRoutes({
   settings,
+  services,
   bazarr,
-  openSubtitlesApiKey,
+  getOpenSubtitlesApiKey,
   openSubtitlesApi,
-  canSignInOnAniList = false,
   jellyfin,
   requireAuth,
   requireAdmin,
@@ -49,7 +49,7 @@ export function createSettingsRoutes({
     res.json({
       username,
       status: !username ? 'off' : loginFailed ? 'wrong' : 'on',
-      checksLogin: Boolean(openSubtitlesApiKey),
+      checksLogin: Boolean(getOpenSubtitlesApiKey()),
     });
   };
 
@@ -74,9 +74,10 @@ export function createSettingsRoutes({
       return;
     }
     try {
-      if (openSubtitlesApiKey) {
+      const appKey = getOpenSubtitlesApiKey();
+      if (appKey) {
         const login = await checkOpenSubtitlesLogin(
-          openSubtitlesApiKey,
+          appKey,
           username,
           password,
           openSubtitlesApi
@@ -102,6 +103,40 @@ export function createSettingsRoutes({
     }
   });
 
+  router.get('/services', requireAdmin, async (_req, res) => {
+    res.json(await services.list());
+  });
+
+  /** Services nearby that are not in use yet. */
+  router.get('/services/found', requireAdmin, async (_req, res) => {
+    res.json(await services.find());
+  });
+
+  router.put('/services/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const id = String(req.params.id);
+    if (!services.isService(id)) {
+      res.status(404).json({ error: 'Unknown service' });
+      return;
+    }
+    try {
+      const typed = (req.body ?? {}) as Partial<Record<ServiceField, unknown>>;
+      await services.save(id, typed, req.session!);
+      res.json(await services.list());
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Not saved' });
+    }
+  });
+
+  router.delete('/services/:id', requireAdmin, async (req, res) => {
+    const id = String(req.params.id);
+    if (!services.isService(id) || id === 'jellyfin') {
+      res.status(400).json({ error: 'This service cannot be removed' });
+      return;
+    }
+    services.remove(id);
+    res.json(await services.list());
+  });
+
   /** What an admin can choose from. */
   router.get('/choices', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const { userId, jellyfinToken } = req.session!;
@@ -109,7 +144,6 @@ export function createSettingsRoutes({
     res.json({
       languages: LANGUAGES,
       libraries: readLibraries(views, settings.get().libraries),
-      canSignInOnAniList,
     });
   });
 

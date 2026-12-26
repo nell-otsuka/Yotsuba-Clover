@@ -8,6 +8,7 @@ import {
 } from '../services/jellyfinClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { HostInfoReader } from '../services/hostInfo.js';
+import { ServiceSetup } from '../services/serviceSetup.js';
 import { SignInGuard } from '../services/signInGuard.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
@@ -18,6 +19,7 @@ interface AuthRoutesDeps {
   profiles: UserProfileStore;
   keyLoader?: ServiceKeyLoader;
   readHost: HostInfoReader;
+  setup?: { services: ServiceSetup; isDone: () => boolean };
 }
 
 export function createAuthRoutes({
@@ -26,9 +28,37 @@ export function createAuthRoutes({
   profiles,
   keyLoader,
   readHost,
+  setup,
 }: AuthRoutesDeps): Router {
   const router = Router();
   const signInGuard = new SignInGuard();
+
+  /** Until someone has signed in, whoever opens the app can say where Jellyfin is. Never later. */
+  const findOpenSetup = async () => {
+    if (!setup || setup.isDone() || sessions.wasUsed) return null;
+    return (await jellyfin.ping()) ? null : setup;
+  };
+
+  router.get('/setup', async (_req, res) => {
+    const isNew = Boolean(setup && !setup.isDone());
+    const [found] = (await (await findOpenSetup())?.services.find(['jellyfin'])) ?? [];
+    res.json({ isNew, needsJellyfin: Boolean(await findOpenSetup()), found: found?.address ?? '' });
+  });
+
+  router.put('/setup', async (req, res) => {
+    const open = await findOpenSetup();
+    if (!open) {
+      res.status(403).json({ error: 'An administrator can change this in Settings' });
+      return;
+    }
+    try {
+      const { address } = (req.body ?? {}) as { address?: unknown };
+      await open.services.save('jellyfin', { address });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Not saved' });
+    }
+  });
 
   router.get('/me', async (req: AuthenticatedRequest, res) => {
     const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;

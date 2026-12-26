@@ -260,10 +260,12 @@ export default function App() {
 
   const refreshLibraryRef = useRef<(() => Promise<MediaItem[] | null>) | null>(null);
   const system = useSystemState(notify, currentUser, () => void refreshLibraryRef.current?.());
-  const general = useGeneralSettings(currentUser, notify, () => {
+  const handleHostChanged = () => {
     void refreshHost().catch(() => {});
     void refreshLibraryRef.current?.();
-  });
+    void system.refreshSystem();
+  };
+  const general = useGeneralSettings(currentUser, notify, handleHostChanged);
   const library = useLibrary({
     notify,
     onRefreshSystem: () => void system.refreshSystem(),
@@ -747,6 +749,8 @@ export default function App() {
           settings={general.settings}
           choices={general.choices}
           saving={general.saving}
+          onLoadChoices={general.loadChoices}
+          onServicesChanged={handleHostChanged}
           onUpdate={(patch) => void general.updateSettings(patch)}
         />
         <ToastStack toasts={toasts} onDismiss={dismiss} />
@@ -980,6 +984,7 @@ export default function App() {
                 hostChoices={general.choices}
                 generalSaving={general.saving}
                 onUpdateGeneral={(patch) => void general.updateSettings(patch)}
+                onServicesChanged={handleHostChanged}
                 onChooseExternalPlayer={external.choose}
                 onLibraryChanged={() => void library.refreshLibrary()}
                 currentUser={currentUser}

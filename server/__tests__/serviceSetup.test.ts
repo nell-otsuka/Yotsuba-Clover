@@ -1,0 +1,138 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listServices, readServices, ServerConfig } from '../config.js';
+import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import { ServiceSetup } from '../services/serviceSetup.js';
+import { ServiceSettingsStore } from '../store/serviceSettingsStore.js';
+
+describe('ServiceSetup', () => {
+  let dir: string;
+  let server: http.Server;
+  let address: string;
+  const onChanged = vi.fn();
+
+  /** Starts like the server does, with what `.env` says. */
+  const start = (env: Record<string, string> = {}) => {
+    const store = new ServiceSettingsStore(dir, env);
+    const config = readServices((name) => env[name]) as ServerConfig;
+    const keys = new ServiceKeyLoader(
+      dir,
+      'none',
+      (service) => service === 'jellyfin' || listServices(config).includes(service),
+      () => config.apiKeys
+    );
+    vi.spyOn(keys, 'find').mockResolvedValue('');
+    vi.spyOn(keys, 'ensureKeys').mockImplementation(async () => config.apiKeys);
+    return { config, keys, setup: new ServiceSetup(config, store, keys, onChanged) };
+  };
+
+  const stateOf = async (setup: ServiceSetup, id: string) =>
+    (await setup.list()).find((s) => s.id === id);
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-services-'));
+    onChanged.mockClear();
+    server = http.createServer((req, res) => {
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
+      if (req.url === '/api/v3/system/status') {
+        if (req.headers['x-api-key'] !== 'good') return send(401, {});
+        return send(200, { appName: 'Sonarr' });
+      }
+      if (req.url === '/') return void res.end('<title>Sonarr</title>');
+      if (req.url === '/System/Info/Public') return send(200, { ProductName: 'Jellyfin Server' });
+      if (req.url?.endsWith('/u1')) {
+        return send(String(req.headers.authorization).includes('Token="mine"') ? 200 : 401, {});
+      }
+      send(404, {});
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('adds a service that works at once, and after a restart', async () => {
+    const { config, setup } = start();
+    await setup.save('sonarr', { address: ` ${address.replace('http://', '')}/ `, apiKey: 'good' });
+    expect(config).toMatchObject({ sonarrUrl: address, apiKeys: { sonarr: 'good' } });
+    expect(listServices(config)).toEqual(['sonarr']);
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(start().config.sonarrUrl).toBe(address);
+  });
+
+  it('never tells a key, only where it comes from', async () => {
+    const { setup, config } = start();
+    await setup.save('sonarr', { address, apiKey: 'good' });
+    expect(await stateOf(setup, 'sonarr')).toEqual({
+      id: 'sonarr',
+      isOn: true,
+      fields: { address, apiKey: 'set' },
+    });
+    config.apiKeys.radarr = 'from a file';
+    expect((await stateOf(setup, 'radarr'))?.fields.apiKey).toBe('found');
+    expect(JSON.stringify(await setup.list())).not.toMatch(/good|from a file/);
+  });
+
+  it('keeps nothing that does not work, and says why', async () => {
+    const { config, setup } = start({ SONARR_URL: 'http://old:1' });
+    const wrong = (id: 'sonarr' | 'radarr', typed: object) => setup.save(id, typed);
+    await expect(wrong('sonarr', { address, apiKey: 'bad' })).rejects.toThrow('key is wrong');
+    await expect(wrong('sonarr', { address })).rejects.toThrow('Enter the API key');
+    await expect(wrong('radarr', { address, apiKey: 'good' })).rejects.toThrow(
+      'This is Sonarr, not Radarr'
+    );
+    await expect(wrong('sonarr', { address: '' })).rejects.toThrow('Enter the address');
+    await expect(wrong('sonarr', { address: 'http://a:b@host' })).rejects.toThrow(
+      'only the address'
+    );
+    await expect(wrong('sonarr', { address: 'http://127.0.0.1:1', apiKey: 'x' })).rejects.toThrow(
+      'Sonarr does not answer'
+    );
+    expect(config.sonarrUrl).toBe('http://old:1');
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('keeps the key when only the address changes, and uses a key it finds', async () => {
+    const { config, setup, keys } = start({ SONARR_URL: 'http://old:1', SONARR_API_KEY: 'good' });
+    await setup.save('sonarr', { address, apiKey: '' });
+    expect(config).toMatchObject({ sonarrUrl: address, apiKeys: { sonarr: 'good' } });
+
+    setup.remove('sonarr');
+    vi.mocked(keys.find).mockResolvedValue('good');
+    await setup.save('sonarr', { address });
+    expect(config.sonarrUrl).toBe(address);
+    expect(config.apiKeys.sonarr).toBe('');
+  });
+
+  it('turns a service of .env off, until .env itself is changed', async () => {
+    const env = { SONARR_URL: address, SONARR_API_KEY: 'good' };
+    const { config, setup } = start(env);
+    setup.remove('sonarr');
+    expect(listServices(config)).toEqual([]);
+    expect(start(env).config.sonarrUrl).toBe('');
+    expect(start({ ...env, SONARR_URL: 'http://new:1' }).config.sonarrUrl).toBe('http://new:1');
+  });
+
+  it('only moves to a Jellyfin that knows the admin, and never removes it', async () => {
+    const { config, setup } = start({ JELLYFIN_URL: 'http://old:8096' });
+    const move = (jellyfinToken: string) =>
+      setup.save('jellyfin', { address }, { userId: 'u1', jellyfinToken });
+    await expect(move('other')).rejects.toThrow('another Jellyfin');
+    expect(config.jellyfinUrl).toBe('http://old:8096');
+    await move('mine');
+    expect(config.jellyfinUrl).toBe(address);
+    expect(() => setup.remove('jellyfin')).toThrow('needs Jellyfin');
+  });
+});
