@@ -294,6 +294,7 @@ export function createApp(config: ServerConfig) {
     createDiscoverRoutes({
       seerr,
       anime: new AnimeDiscover(seerr, animeIds),
+      history: anilistHistory,
       jellyfin,
       catalog,
       getLibraryUses,

@@ -1,5 +1,11 @@
-import { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
+import {
+  DiscoverSortMode,
+  DiscoverStatusFilter,
+  ListStatusFilter,
+  SortDirection,
+} from '../api/arrApi';
 import { CategoryTab, Download, MediaItem, NavTab } from '../types';
+import { LIST_STATUSES } from './anilist';
 import { Features } from './features';
 import { attachDownloads, isRunning, isSameTitle } from './downloads';
 import { isMovieFormat } from './format';
@@ -124,6 +130,11 @@ function parseReleaseStatus(raw: string | null): DiscoverStatusFilter {
   return raw === 'upcoming' || raw === 'releasing' || raw === 'finished' ? raw : 'all';
 }
 
+/** Lowercase in the address, like the other filters. */
+function parseListStatus(raw: string | null): ListStatusFilter {
+  return LIST_STATUSES.find((status) => status.toLowerCase() === raw) ?? 'all';
+}
+
 function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
   const statusRaw = params.get('status');
   const status: LibraryStatusFilter =
@@ -146,8 +157,9 @@ function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
 
   const season = parseSeasonFilter(params.get('season'));
   const release = parseReleaseStatus(params.get('release'));
+  const list = parseListStatus(params.get('list'));
 
-  return { status, genre, season, release, sort, dir, page };
+  return { status, genre, season, release, list, sort, dir, page };
 }
 
 function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
@@ -162,6 +174,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
   const sort: DiscoverSortMode = sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
   const release = parseReleaseStatus(params.get('release') ?? params.get('status'));
   const season = parseSeasonFilter(params.get('season'));
+  const list = parseListStatus(params.get('list'));
   const dirRaw = params.get('dir');
   const dir: SortDirection =
     dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : defaultDiscoverSortDir(sort, release);
@@ -175,7 +188,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
         : 'all';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, season, release, sort, dir, q, library, page };
+  return { tab, genre, season, release, list, sort, dir, q, library, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -186,6 +199,7 @@ export function formatRoute(route: AppRoute): string {
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
       if (route.query.season !== 'all') params.set('season', route.query.season);
       if (route.query.release !== 'all') params.set('release', route.query.release);
+      if (route.query.list !== 'all') params.set('list', route.query.list.toLowerCase());
       if (route.query.sort !== 'added') params.set('sort', route.query.sort);
       if (route.query.dir !== defaultCollectionSortDir(route.query.sort)) {
         params.set('dir', route.query.dir);
@@ -201,6 +215,7 @@ export function formatRoute(route: AppRoute): string {
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
       if (route.query.season !== 'all') params.set('season', route.query.season);
       if (route.query.release !== 'all') params.set('release', route.query.release);
+      if (route.query.list !== 'all') params.set('list', route.query.list.toLowerCase());
       if (route.query.sort !== 'newest') params.set('sort', route.query.sort);
       if (route.query.dir !== defaultDiscoverSortDir(route.query.sort, route.query.release)) {
         params.set('dir', route.query.dir);

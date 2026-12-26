@@ -881,6 +881,7 @@ export function createLibraryRoutes({
         ),
       ]);
 
+      const findStatuses = await history?.createStatusFinder(session.userId);
       res.json({
         items: listed.map((item) => {
           const known = facts?.get(refOf(item));
@@ -889,6 +890,7 @@ export function createLibraryRoutes({
           return {
             ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
             shelved: filled?.shelved.has(item.id) || undefined,
+            listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };

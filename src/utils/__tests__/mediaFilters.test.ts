@@ -62,7 +62,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', season: 'all', release: 'all', sort: 'rating', dir: 'desc', query: '' },
+        { tab: 'all', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'rating', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([releasedAnime, upcomingMovie]);
@@ -70,7 +70,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'movies', genre: 'Fantasy', season: 'all', release: 'upcoming', sort: 'newest', dir: 'asc', query: '' },
+        { tab: 'movies', genre: 'Fantasy', season: 'all', release: 'upcoming', list: 'all', sort: 'newest', dir: 'asc', query: '' },
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
@@ -78,7 +78,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', season: 'all', release: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
+        { tab: 'all', genre: 'All', season: 'all', release: 'all', list: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
@@ -122,14 +122,14 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         [sciFiMovie, oldMovie, upcomingMovie],
-        { tab: 'movies', genre: 'Sci-Fi', season: 'all', release: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'movies', genre: 'Sci-Fi', season: 'all', release: 'releasing', list: 'all', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([sciFiMovie]);
     expect(
       filterDiscoverInLibrary(
         [canceledShow, releasedAnime],
-        { tab: 'tv', genre: 'All', season: 'all', release: 'finished', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'tv', genre: 'All', season: 'all', release: 'finished', list: 'all', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([canceledShow]);
@@ -137,7 +137,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         [upcomingMovie, releasedAnime, sciFiMovie],
-        { tab: 'all', genre: 'Drama', season: 'all', release: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'all', genre: 'Drama', season: 'all', release: 'releasing', list: 'all', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([releasedAnime]);
@@ -171,6 +171,24 @@ describe('media filtering utilities', () => {
     expect(list({ season: '2024-winter' })).toEqual(['B']);
     expect(list({ season: '2026-spring', release: 'finished' })).toEqual(['A']);
     expect(list({ season: '2026-spring', genre: 'Comedy' })).toEqual([]);
+  });
+
+  it('finds a title by every status its seasons have on AniList', () => {
+    const base = { category: 'anime', libraryStatus: 'ready' } as const;
+    const both = createItem({ ...base, title: 'A', listStatuses: ['COMPLETED', 'PLANNING'] });
+    const seen = createItem({ ...base, title: 'B', listStatuses: ['COMPLETED'] });
+    const unlisted = createItem({ ...base, title: 'C' });
+    const list = (status: typeof NO_FILTERS.list) =>
+      filterAndSortLibrary(
+        [both, seen, unlisted],
+        'all',
+        { ...NO_FILTERS, list: status },
+        'title'
+      ).map((item) => item.title);
+    expect(list('PLANNING')).toEqual(['A']);
+    expect(list('COMPLETED')).toEqual(['A', 'B']);
+    expect(list('DROPPED')).toEqual([]);
+    expect(list('all')).toEqual(['A', 'B', 'C']);
   });
 
   it('sorts by Date Added, Rating, Release Date, and Title in both ASC and DESC', () => {

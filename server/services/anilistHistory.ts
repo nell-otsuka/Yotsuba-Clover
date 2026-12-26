@@ -188,6 +188,38 @@ export class AniListHistory {
     return this.deps.store.get(userId).entries;
   }
 
+  /** The entries with one status. */
+  async listIds(userId: string, status: AniListStatus): Promise<number[]> {
+    const entries = await this.readList(userId);
+    return entries.filter((entry) => entry.status === status).map(({ id }) => id);
+  }
+
+  /**
+   * Finds every status a title has on the list, by `tv:<TMDB id>` or `movie:<TMDB id>`. There can be
+   * several, since a season is an entry of its own.
+   */
+  async createStatusFinder(
+    userId: string
+  ): Promise<(key: string) => AniListStatus[] | undefined> {
+    const { profiles, store, getListedIds } = this.deps;
+    if (!profiles.getPrefs(userId).anilistToken) return () => undefined;
+    await this.refreshBriefly(userId);
+    const byId = new Map(store.get(userId).entries.map((entry) => [entry.id, entry.status]));
+    const chosen = new Map<string, number[]>();
+    for (const [part, { mediaId }] of Object.entries(profiles.getAniListMatches(userId))) {
+      const [, kind, tmdbId] = /^tmdb-(tv|movie)-(\d+):/.exec(part) ?? [];
+      if (kind && mediaId) {
+        const key = `${kind}:${tmdbId}`;
+        chosen.set(key, [...(chosen.get(key) ?? []), mediaId]);
+      }
+    }
+    return (key) => {
+      const ids = [...(chosen.get(key) ?? []), ...(getListedIds?.(key) ?? [])];
+      const statuses = new Set(ids.flatMap((id) => byId.get(id) ?? []));
+      return statuses.size > 0 ? [...statuses] : undefined;
+    };
+  }
+
   /** Keeps the copy right after an episode was saved on AniList. */
   noteSaved(userId: string, mediaId: number, status: AniListStatus | null, progress: number) {
     this.writes.set(userId, (this.writes.get(userId) ?? 0) + 1);
@@ -244,6 +276,16 @@ export class AniListHistory {
     })().finally(() => this.reading.delete(userId));
     this.reading.set(userId, read);
     return read;
+  }
+
+  /** Goes on with the last copy when AniList is slow or cannot be read. */
+  private async refreshBriefly(userId: string): Promise<void> {
+    if (Date.now() < (this.retryAt.get(userId) ?? 0)) return;
+    const refreshed = this.refresh(userId).catch((err) => {
+      this.retryAt.set(userId, Date.now() + LIST_RETRY_MS);
+      console.warn('[anilist] could not read the list, using the last copy:', err);
+    });
+    await Promise.race([refreshed, new Promise((done) => setTimeout(done, LIST_WAIT_MS))]);
   }
 
   private matchAll(userId: string, libraries: LoadedLibrary[]): MatchedTitle[] {
@@ -464,13 +506,7 @@ export class AniListHistory {
         if (!entries.some((entry) => entry.shelvedAt)) return none;
         return { ...none, shelved: listShelved(this.matchAll(userId, libraries)) };
       }
-      if (Date.now() >= (this.retryAt.get(userId) ?? 0)) {
-        const refreshed = this.refresh(userId).catch((err) => {
-          this.retryAt.set(userId, Date.now() + LIST_RETRY_MS);
-          console.warn('[anilist] could not read the list, using the last copy:', err);
-        });
-        await Promise.race([refreshed, new Promise((done) => setTimeout(done, LIST_WAIT_MS))]);
-      }
+      await this.refreshBriefly(userId);
       this.forgetMissing(userId, libraries);
       const titles = this.matchAll(userId, libraries);
       this.seenElsewhere.set(

@@ -32,6 +32,7 @@ interface DiscoverViewProps {
   isAdmin: boolean;
   items: MediaItem[];
   downloads: Download[];
+  aniListConnected: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
@@ -59,6 +60,7 @@ export function DiscoverView({
   isAdmin,
   items,
   downloads,
+  aniListConnected,
   onOpenItem,
   onWatchItem,
   onDownload,
@@ -93,6 +95,8 @@ export function DiscoverView({
 
   const isSearching = searchQuery.trim().length > 0;
   const supportsServerFilters = !isSearching && activeTab !== 'all';
+  const hasListFilter = aniListConnected && activeTab === 'anime';
+  const list = hasListFilter ? query.list : 'all';
   const isInLibraryMode = libraryFilter === 'in-library';
 
   // Keep input synced with external route changes (e.g., Back/Forward, tab switch, Reset Filters)
@@ -142,6 +146,7 @@ export function DiscoverView({
         sort: supportsServerFilters ? sortMode : undefined,
         dir: supportsServerFilters ? sortDir : undefined,
         status: supportsServerFilters ? release : undefined,
+        list: supportsServerFilters ? list : undefined,
         library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
         page,
       })
@@ -170,6 +175,7 @@ export function DiscoverView({
     genre,
     season,
     release,
+    list,
     sortMode,
     sortDir,
     libraryFilter,
@@ -192,6 +198,7 @@ export function DiscoverView({
       genre,
       season,
       release,
+      list,
       sort: sortMode,
       dir: sortDir,
       query: searchQuery,
@@ -205,6 +212,7 @@ export function DiscoverView({
     genre,
     season,
     release,
+    list,
     sortMode,
     sortDir,
     searchQuery,
@@ -279,7 +287,13 @@ export function DiscoverView({
           onChange={(library) => onQueryChange({ ...query, library, page: 1 })}
         />
       </div>
-      <div className="relative w-full max-sm:-order-1 xl:w-44">
+      <div
+        className={`relative w-full xl:w-44 ${
+          hasListFilter && supportsServerFilters
+            ? 'max-sm:-order-2 max-xl:col-span-full'
+            : 'max-sm:-order-1'
+        }`}
+      >
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
           type="text"
@@ -334,6 +348,7 @@ export function DiscoverView({
             });
           }}
           showFilters={supportsServerFilters}
+          showListFilter={hasListFilter}
           genres={effectiveGenres}
           filters={query}
           onChangeFilters={(patch) =>
@@ -423,6 +438,7 @@ export function DiscoverView({
             genre !== 'All' ||
             season !== 'all' ||
             release !== 'all' ||
+            list !== 'all' ||
             libraryFilter !== 'all') && (
             <div className="mt-4">
               <button

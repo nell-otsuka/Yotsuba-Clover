@@ -1,3 +1,4 @@
+import type { AniListStatus } from '../api/anilistApi';
 import { Download } from './downloads';
 import { CategoryTab } from './user';
 
@@ -127,6 +128,8 @@ export interface MediaItem {
   rewatch?: { seasons: number[] };
   /** Paused or dropped on AniList, and not played here since. */
   shelved?: boolean;
+  /** Every status its seasons have on AniList. */
+  listStatuses?: AniListStatus[];
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];

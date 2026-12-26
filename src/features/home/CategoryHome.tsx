@@ -40,6 +40,7 @@ interface CategoryHomeProps {
   canViewAdmin: boolean;
   items: MediaItem[];
   allItems: MediaItem[];
+  aniListConnected: boolean;
   schedule: ScheduleEvent[];
   loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
@@ -58,6 +59,7 @@ export function CategoryHome({
   canViewAdmin,
   items,
   allItems,
+  aniListConnected,
   schedule,
   loading = false,
   onOpenItem,
@@ -79,6 +81,8 @@ export function CategoryHome({
 
   const libraryItems = useMemo(() => getLibraryItems(items), [items]);
   const heroSlides = useMemo(() => getHeroSlides(items), [items]);
+  const hasListFilter = aniListConnected && libraryItems.some((i) => i.category === 'anime');
+  const list = hasListFilter ? query.list : 'all';
   const genres = useMemo(() => extractTopGenres(libraryItems), [libraryItems]);
   const firstYear = useMemo(
     () =>
@@ -93,11 +97,11 @@ export function CategoryHome({
       filterAndSortLibrary(
         libraryItems,
         statusFilter,
-        { genre, season, release },
+        { genre, season, release, list },
         sortMode,
         sortDir
       ),
-    [libraryItems, statusFilter, genre, season, release, sortMode, sortDir]
+    [libraryItems, statusFilter, genre, season, release, list, sortMode, sortDir]
   );
   const paged = useMemo(
     () => getPageSlice(filteredItems, query.page, COLLECTION_PAGE_SIZE),
@@ -176,6 +180,7 @@ export function CategoryHome({
             ]}
             activeTab={statusFilter}
             onSelectTab={setStatusFilter}
+            showListFilter={hasListFilter}
             genres={genres}
             filters={query}
             onChangeFilters={(patch) => onQueryChange({ ...query, ...patch, page: 1 })}

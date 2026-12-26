@@ -92,32 +92,42 @@ const WITH_OWN_PAGE = new Set(['TV', 'TV_SHORT', 'ONA', 'MOVIE']);
 const STATUS = { releasing: 'RELEASING', finished: 'FINISHED', upcoming: 'NOT_YET_RELEASED' };
 const SORT = { popular: 'POPULARITY', rating: 'SCORE', newest: 'START_DATE' };
 
-type Filters = Record<string, string | number>;
+type Filters = Record<string, string | number | number[]>;
+
+export interface AnimeDiscoverOptions extends DiscoverOptions {
+  /** Only these entries, from the list of a user. */
+  ids?: number[];
+}
 
 export function buildAnimeFilters(
-  { genre = '', sort = 'newest', dir, status = 'all', season }: DiscoverOptions,
+  { genre = '', sort = 'newest', dir, status = 'all', season, ids }: AnimeDiscoverOptions,
   today = new Date().toISOString().slice(0, 10)
 ): Filters {
   const order = (dir ?? defaultDiscoverSortDir(sort, status)) === 'asc' ? '' : '_DESC';
   const range = seasonRange(season);
-  // Without a season, the newest are those that are out
-  const isOut = sort === 'newest' && !range && status !== 'upcoming';
+  // Without a season, the newest are those that are out. A list is always shown whole
+  const isOut = !ids && sort === 'newest' && !range && status !== 'upcoming';
   const before = range ? toDayNumber(range.to, 1) : isOut ? toDayNumber(today, 1) : undefined;
   return {
-    ...(GENRES.includes(genre) ? { genre } : { tag: genre, minimumTagRank: MIN_TAG_RANK }),
+    ...(ids ? { id_in: ids } : {}),
+    ...(GENRES.includes(genre) ? { genre } : {}),
+    ...(genre && genre !== 'All' && !GENRES.includes(genre)
+      ? { tag: genre, minimumTagRank: MIN_TAG_RANK }
+      : {}),
     sort: `${SORT[sort]}${order}`,
     ...(status !== 'all' ? { status: STATUS[status] } : {}),
     ...(range ? { startDate_greater: toDayNumber(range.from, -1) } : {}),
     // Entries without any date come first otherwise
-    ...(!range && sort === 'newest' && order === '' ? { startDate_greater: 19000101 } : {}),
+    ...(!ids && !range && sort === 'newest' && order === '' ? { startDate_greater: 19000101 } : {}),
     ...(before ? { startDate_lesser: before } : {}),
-    ...(sort === 'rating' && status !== 'upcoming'
+    ...(!ids && sort === 'rating' && status !== 'upcoming'
       ? { popularity_greater: MIN_POPULARITY_FOR_RATING }
       : {}),
   };
 }
 
 const TYPES: Record<string, string> = {
+  id_in: '[Int]',
   genre: 'String',
   tag: 'String',
   minimumTagRank: 'Int',
@@ -149,7 +159,7 @@ function isFirstPart(entry: Pick<DatedEntry, 'startDate'>, releaseDate: string):
   return Math.abs(start - Date.parse(releaseDate)) <= SAME_START_MS;
 }
 
-/** Discover for one genre or tag of anime, which only AniList knows. */
+/** Discover for what only AniList knows: genres and tags of anime, and the list of a user. */
 export class AnimeDiscover {
   private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
   private readonly titles = new TitleAnswers<DiscoverMediaDto | null>(TITLE_TTL_MS, 2000);
@@ -162,16 +172,21 @@ export class AnimeDiscover {
     this.paginator = new DiscoverPaginator(pageSize, KEPT_MS);
   }
 
-  async list(page: number, options: DiscoverOptions): Promise<DiscoverPageDto> {
+  async list(page: number, options: AnimeDiscoverOptions): Promise<DiscoverPageDto> {
+    const genres = listAnimeGenres(options.genre);
+    // AniList would answer with everything
+    if (options.ids?.length === 0) return { items: [], page: 1, totalPages: 1, genres };
     const filters = buildAnimeFilters(options);
-    const needsFirst = options.sort !== 'popular' && options.sort !== 'rating';
+    const isByDate = options.sort !== 'popular' && options.sort !== 'rating';
+    // On a list, a later season stands for the title as well
+    const needsFirst = !options.ids && (isByDate || Boolean(options.season));
     const packed = await this.paginator.getPage(
       JSON.stringify(filters),
       page,
-      (upstream) => this.fetchPage(filters, upstream, needsFirst || Boolean(options.season)),
+      (upstream) => this.fetchPage(filters, upstream, needsFirst),
       options.exclude
     );
-    return { ...packed, genres: listAnimeGenres(options.genre) };
+    return { ...packed, genres };
   }
 
   private async fetchPage(
