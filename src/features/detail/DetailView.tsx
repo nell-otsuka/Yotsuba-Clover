@@ -339,8 +339,6 @@ export function DetailView({
         }
         editing={{
           itemId: item.id,
-          seasons: isMovie ? [] : seasonGroups.map((g) => g.seasonNum).filter(Boolean),
-          onSeason: (season) => setAniListOpen({ season }),
           onEpisode: (episode) => setAniListOpen((open) => open && { ...open, episode }),
           onEntryShown: aniList.showEntry,
           onEntrySaved: onAniListChanged,

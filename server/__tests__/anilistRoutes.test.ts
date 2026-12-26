@@ -146,16 +146,16 @@ describe('AniList routes', () => {
   });
 
   it('changes an entry by hand, but only one of a title here', async () => {
-    const edit = { status: 'PAUSED', progress: 4, score: 7.5, itemId: 'jf-abc' };
+    const edit = { status: 'PAUSED', progress: 4, repeat: 2, score: 7.5, itemId: 'jf-abc' };
     const put = (body: unknown) => post('/api/anilist/entries/9756', body, 'PUT');
     expect((await put(edit)).status).toBe(404);
     const saved = { mediaId: 9756, localTitle: 'x', season: 1, confirmed: true };
     profiles.setAniListMatch('u1', 'jf-1:1', saved);
     expect((await put(edit)).body).toEqual({
-      entry: { status: 'PAUSED', progress: 4, score: 7.5 },
+      entry: { status: 'PAUSED', progress: 4, repeat: 2, score: 7.5 },
     });
     expect(change.mock.calls[0][2]).toBe('abc');
-    for (const wrong of [{ status: 'SEEN' }, { progress: -1 }, { progress: 1.5 }, { score: 101 }]) {
+    for (const wrong of [{ status: 'SEEN' }, { progress: -1 }, { repeat: -1 }, { score: 101 }]) {
       expect((await put({ ...edit, ...wrong })).status).toBe(400);
     }
     expect(anilist.saveEdit).toHaveBeenCalledTimes(1);

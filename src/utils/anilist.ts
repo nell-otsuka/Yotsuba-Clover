@@ -118,6 +118,22 @@ export const SCORES: Record<AniListScoreFormat, { max: number; step: number; nam
   POINT_3: { max: 3, step: 1, names: ['Bad', 'Okay', 'Good'] },
 };
 
+/** Seen to the end, which counts a rewatch. */
+function complete(entry: AniListEntry | null, progress: number): AniListEntry {
+  return {
+    ...entry,
+    status: 'COMPLETED',
+    progress,
+    ...(entry?.status === 'REPEATING' ? { repeat: (entry.repeat ?? 0) + 1 } : {}),
+  };
+}
+
+/** `1st`, `2nd`, `11th` */
+export function ordinal(n: number): string {
+  const isTeen = n % 100 > 10 && n % 100 < 14;
+  return `${n}${(!isTeen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th'}`;
+}
+
 /** An entry with another status, and the progress that goes with it. */
 export function withStatus(
   entry: AniListEntry | null,
@@ -125,7 +141,7 @@ export function withStatus(
   total: number | null
 ): AniListEntry {
   const progress = entry?.progress ?? 0;
-  if (status === 'COMPLETED') return { ...entry, status, progress: total ?? progress };
+  if (status === 'COMPLETED') return complete(entry, total ?? progress);
   // Nothing is left to watch at the end, so it starts over
   const isAtEnd = entry?.status === 'COMPLETED' || (total !== null && progress >= total);
   const startsOver = isAtEnd && ['CURRENT', 'PLANNING', 'REPEATING'].includes(status);
@@ -138,7 +154,7 @@ export function withProgress(
   progress: number,
   total: number | null
 ): AniListEntry {
-  if (total && progress >= total) return { ...entry, status: 'COMPLETED', progress: total };
+  if (total && progress >= total && entry?.status !== 'COMPLETED') return complete(entry, total);
   const isOver = !entry || entry.status === 'COMPLETED' || entry.status === 'PLANNING';
   return {
     ...entry,

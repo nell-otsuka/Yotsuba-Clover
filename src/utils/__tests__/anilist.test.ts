@@ -3,6 +3,7 @@ import { AniListEntry, AniListMatchResponse } from '../../api/anilistApi';
 import { EpisodeItem, MediaItem } from '../../types';
 import { groupEpisodesBySeason } from '../seasons';
 import {
+  ordinal,
   aniListDetails,
   aniListEntryLabel,
   aniListPlanLabel,
@@ -100,7 +101,11 @@ describe('AniList labels', () => {
     expect(withProgress(at('PLANNING', 0), 1, 12)).toEqual(at('CURRENT', 1));
     expect(withProgress(at('COMPLETED', 12), 11, 12)).toEqual(at('CURRENT', 11));
     expect(withProgress(at('PAUSED', 4), 5, 12)).toEqual(at('PAUSED', 5));
-    expect(withProgress(at('REPEATING', 11), 12, 12)).toEqual(at('COMPLETED', 12));
+    expect(withProgress(at('REPEATING', 11), 12, 12)).toEqual({ ...at('COMPLETED', 12), repeat: 1 });
+    const third = { ...at('REPEATING', 4), repeat: 2 };
+    expect(withStatus(third, 'COMPLETED', 12)).toEqual({ ...at('COMPLETED', 12), repeat: 3 });
+    expect(withStatus(third, 'DROPPED', 12)).toEqual({ ...at('DROPPED', 4), repeat: 2 });
+    expect([1, 2, 3, 4, 11, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '22nd']);
     expect(withProgress(null, 3, null)).toEqual(at('CURRENT', 3));
   });
 });

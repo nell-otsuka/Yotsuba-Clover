@@ -74,11 +74,12 @@ const MAX_SCORE = 100;
 const MAX_PROGRESS = 100_000;
 
 function readEdit(body: unknown): AniListEdit | null {
-  const { status, progress, score } = (body || {}) as Record<string, unknown>;
-  const isCount = Number.isInteger(progress) && Number(progress) >= 0;
+  const { status, progress, repeat, score } = (body || {}) as Record<string, unknown>;
+  const isCount = (value: unknown): value is number =>
+    Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_PROGRESS;
   const isScore = typeof score === 'number' && score >= 0 && score <= MAX_SCORE;
-  if (!STATUSES.has(status) || !isCount || Number(progress) > MAX_PROGRESS || !isScore) return null;
-  return { status: status as AniListStatus, progress: Number(progress), score };
+  if (!STATUSES.has(status) || !isCount(progress) || !isCount(repeat) || !isScore) return null;
+  return { status: status as AniListStatus, progress, repeat, score };
 }
 
 const ITEM_ID = /^jf-([\w-]{1,100})$/;
@@ -630,7 +631,7 @@ export function createAniListRoutes({
     const session = req.session!;
     try {
       const itemId = readItemId(req.body.itemId);
-      const { status, progress, score } = await rewatches.change(
+      const { status, progress, repeat, score } = await rewatches.change(
         session,
         mediaId,
         itemId,
@@ -640,7 +641,7 @@ export function createAniListRoutes({
           return saved;
         }
       );
-      res.json({ entry: { status, progress, score } });
+      res.json({ entry: { status, progress, repeat, score } });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }

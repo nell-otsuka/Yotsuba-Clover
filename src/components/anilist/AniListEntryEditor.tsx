@@ -5,7 +5,7 @@ import {
   AniListScoreFormat,
   AniListStatus,
 } from '../../api/anilistApi';
-import { SCORES, STATUS_LABELS, withProgress, withStatus } from '../../utils/anilist';
+import { ordinal, SCORES, STATUS_LABELS, withProgress, withStatus } from '../../utils/anilist';
 import { NumberStepper } from '../ui/NumberStepper';
 
 interface AniListEntryEditorProps {
@@ -25,16 +25,19 @@ const STATUSES: AniListStatus[] = [
   'REPEATING',
 ];
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-zinc-300">{label}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm text-zinc-300">{label}</span>
+        {note && <span className="text-xs text-zinc-500">{note}</span>}
+      </span>
       <div className="w-44">{children}</div>
     </div>
   );
 }
 
-/** Status, progress and score of one entry on the user's list. */
+/** Status, progress, rewatches and score of one entry on the user's list. */
 export function AniListEntryEditor({
   media,
   entry,
@@ -43,23 +46,34 @@ export function AniListEntryEditor({
   onChange,
 }: AniListEntryEditorProps) {
   const total = media.episodes;
+  const isRewatching = entry?.status === 'REPEATING';
   const { max, step, names } = SCORES[scoreFormat];
   const score = entry?.score ?? 0;
-  // Completed raises the progress, so changing one's mind brings back what it was
-  const progressBefore = useRef<number | null>(null);
+  // Completed changes the progress and the rewatches, so changing one's mind brings both back
+  const beforeRef = useRef<AniListEntry | null>(null);
+  const isCompleted = entry?.status === 'COMPLETED';
+  const before = isCompleted && beforeRef.current ? { ...beforeRef.current, score } : null;
+
+  const change = (next: AniListEntry) => {
+    if (next.status === 'COMPLETED' && !isCompleted) beforeRef.current = entry;
+    onChange(next);
+  };
 
   const setStatus = (status: AniListStatus) => {
     if (status === entry?.status) return;
-    const next = withStatus(entry, status, total);
-    if (status === 'COMPLETED') progressBefore.current = entry?.progress ?? 0;
-    else if (
-      entry?.status === 'COMPLETED' &&
-      status !== 'REPEATING' &&
-      progressBefore.current !== null
-    ) {
-      next.progress = progressBefore.current;
-    }
-    onChange(next);
+    if (before && status === before.status) return change(before);
+    // What was just completed starts over, anything else goes on where it was
+    const isRewatch = status === 'REPEATING' && before?.status !== 'REPEATING';
+    change(withStatus(isRewatch ? entry : (before ?? entry), status, total));
+  };
+
+  const setProgress = (progress: number) =>
+    change(withProgress(before?.status === 'REPEATING' ? before : entry, progress, total));
+
+  const setRepeat = (repeat: number) => {
+    if (!entry) return;
+    beforeRef.current = null;
+    onChange({ ...entry, repeat });
   };
 
   return (
@@ -92,10 +106,21 @@ export function AniListEntryEditor({
             value={entry?.progress ?? 0}
             max={total ?? undefined}
             suffix={total ? `/ ${total}` : undefined}
-            onChange={(progress) => onChange(withProgress(entry, progress, total))}
+            onChange={setProgress}
           />
         </Row>
       )}
+      <Row
+        label="Rewatches"
+        note={isRewatching ? `This is the ${ordinal((entry.repeat ?? 0) + 1)}` : undefined}
+      >
+        <NumberStepper
+          ariaLabel="Rewatches"
+          value={entry?.repeat ?? 0}
+          disabled={!entry}
+          onChange={setRepeat}
+        />
+      </Row>
       <Row label="Score">
         <NumberStepper
           ariaLabel="Score"

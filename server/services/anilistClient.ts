@@ -41,6 +41,7 @@ export interface AniListScrobbleResult {
   /** The entry as it is on AniList after this call. */
   progress: number;
   status: AniListStatus | null;
+  repeat?: number;
   score?: number;
   /** False when the entry was already at or past this episode and was left untouched. */
   changed: boolean;
@@ -336,8 +337,9 @@ export class AniListClient {
         if (entry?.status !== 'REPEATING') return null;
         return { status: 'COMPLETED', progress: media.episodes ?? entry.progress };
       }
-      // Counted already, only the answer was lost
-      if (rewatch.repeat !== undefined && repeat > rewatch.repeat) return null;
+      // Counted already, only the answer was lost. Otherwise the user raised the number on AniList
+      const isCounted = rewatch.repeat !== undefined && repeat > rewatch.repeat;
+      if (isCounted && entry?.status === 'COMPLETED') return null;
       onCount(repeat);
       return planAniListUpdate(entry, {
         episode: rewatch.progress,
@@ -354,8 +356,8 @@ export class AniListClient {
     mediaId: number,
     edit: AniListEdit,
   ): Promise<AniListScrobbleResult> {
-    return this.change(token, mediaId, (entry, media) =>
-      planAniListEdit(entry, edit, media.episodes),
+    return this.change(token, mediaId, (_, media) =>
+      planAniListEdit(edit, media.episodes),
     );
   }
 
@@ -399,7 +401,7 @@ export class AniListClient {
       `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $repeat: Int, $score: Float) {
         SaveMediaListEntry(
           mediaId: $mediaId, progress: $progress, status: $status, repeat: $repeat, score: $score
-        ) { status progress score }
+        ) { status progress repeat score }
       }`,
       { mediaId, ...update },
     );
@@ -408,6 +410,7 @@ export class AniListClient {
       title,
       progress: saved.SaveMediaListEntry.progress,
       status: saved.SaveMediaListEntry.status,
+      repeat: saved.SaveMediaListEntry.repeat,
       score: saved.SaveMediaListEntry.score,
       changed: true,
     };

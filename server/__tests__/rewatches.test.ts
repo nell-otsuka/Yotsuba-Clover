@@ -222,9 +222,14 @@ describe('watching again', () => {
   it.each([true, false])('starts and ends with a status set by hand', async (anilistHistory) => {
     connect({ anilistHistory });
     await open();
-    const set = (status: AniListEntry['status'], progress: number) =>
+    const set = (status: AniListEntry['status'], progress: number, repeat = 1) =>
       rewatches.change(user, 2, 'show', async () => {
-        const saved = await new AniListClient().saveEdit('tok', 2, { status, progress, score: 8 });
+        const saved = await new AniListClient().saveEdit('tok', 2, {
+          status,
+          progress,
+          repeat,
+          score: 8,
+        });
         history.noteSaved('u1', 2, saved.status, saved.progress);
         return saved;
       });
@@ -235,7 +240,7 @@ describe('watching again', () => {
 
     await finish('s2e1', 'tmdb-tv-9:2', 2, 1);
     expect(online.list.get(2)).toMatchObject({ status: 'REPEATING', progress: 1 });
-    await set('COMPLETED', 3);
+    await set('COMPLETED', 3, 2);
     expect(online.list.get(2)).toMatchObject({ status: 'COMPLETED', progress: 3, repeat: 2 });
     expect(isRunning()).toBe(false);
     await open();
@@ -385,6 +390,22 @@ describe('watching again', () => {
       online.list.set(1, { status: 'COMPLETED', progress: 3, repeat: 2 });
       expect((await open()).show.rewatch).toBeUndefined();
       expect(online.list.get(1)?.repeat).toBe(2);
+    });
+
+    it('counts every rewatch, also when the number was raised on AniList meanwhile', async () => {
+      const watchAgain = async (between?: () => void) => {
+        await rewatches.start(user, 'show', [1]);
+        await play('s1e1');
+        await open();
+        between?.();
+        await play('s1e3');
+        await open();
+        return online.list.get(1);
+      };
+      expect(await watchAgain()).toEqual({ status: 'COMPLETED', progress: 3, repeat: 2 });
+      expect(await watchAgain()).toEqual({ status: 'COMPLETED', progress: 3, repeat: 3 });
+      const raise = () => void online.list.set(1, { ...online.list.get(1)!, repeat: 6 });
+      expect(await watchAgain(raise)).toEqual({ status: 'COMPLETED', progress: 3, repeat: 7 });
     });
 
     it('does not follow AniList without the history switch', async () => {
