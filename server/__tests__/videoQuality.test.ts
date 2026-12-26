@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { applyVideoQuality, videoQualities } from '../services/videoQuality.js';
+import {
+  applyVideoQuality,
+  readSourceVideo,
+  takeSourceVideo,
+  videoQualities,
+  writeSourceVideo,
+} from '../services/videoQuality.js';
 
-const ids = (Width: number, Height: number, BitRate?: number) =>
-  videoQualities({ Type: 'Video', Index: 0, Width, Height, BitRate }).map((q) => q.id);
+const list = (Width: number, Height: number, BitRate?: number) =>
+  videoQualities(readSourceVideo({ Type: 'Video', Index: 0, Width, Height, BitRate }));
+const ids = (...video: Parameters<typeof list>) => list(...video).map((q) => q.id);
 
 describe('videoQualities', () => {
   it('only offers what is smaller than the video', () => {
@@ -11,10 +18,14 @@ describe('videoQualities', () => {
     expect(ids(640, 360, 500_000)).toEqual(['original']);
   });
 
-  it('leaves out what would not save data on a small file', () => {
-    expect(ids(1920, 1080, 1_500_000)).toEqual(['original', '360p']);
-    expect(ids(1920, 1080, 3_000_000)).toEqual(['original', '480p', '360p']);
-    expect(ids(1920, 1080)).toEqual(['original', '720p', '480p', '360p']);
+  it('always lists every smaller size, with a rate that follows the original', () => {
+    const rates = (bitrate?: number) => list(1920, 1080, bitrate).map((q) => q.detail);
+    expect(rates(6_000_000)).toEqual(['6 Mbps', '4 Mbps', '1.5 Mbps', '0.7 Mbps']);
+    expect(rates(3_000_000)).toEqual(['3 Mbps', '2 Mbps', '1.3 Mbps', '0.7 Mbps']);
+    // 720p gets a bit more than its share, or Jellyfin would shrink it
+    expect(rates(1_400_000)).toEqual(['1.4 Mbps', '1.2 Mbps', '0.6 Mbps', '0.5 Mbps']);
+    expect(rates(800_000)).toEqual(['0.8 Mbps', '0.8 Mbps', '0.4 Mbps', '0.3 Mbps']);
+    expect(rates()).toEqual([undefined, '4 Mbps', '1.5 Mbps', '0.7 Mbps']);
   });
 
   it('counts a wide movie by its width', () => {
@@ -27,24 +38,25 @@ describe('videoQualities', () => {
 
   it('says what the original is', () => {
     const original = (Width: number, Height: number, BitRate?: number) => {
-      const [first] = videoQualities({ Type: 'Video', Index: 0, Width, Height, BitRate });
+      const [first] = list(Width, Height, BitRate);
       return [first.label, first.detail];
     };
     expect(original(1440, 1080, 8_240_000)).toEqual(['1080p Original', '8.2 Mbps']);
     expect(original(1920, 800, 14_600_000)).toEqual(['1080p Original', '15 Mbps']);
     expect(original(3840, 1600)).toEqual(['4K Original', undefined]);
-    expect(videoQualities(undefined)[0].label).toBe('Original');
+    expect(videoQualities(readSourceVideo(undefined))[0].label).toBe('Original');
   });
 
   it('offers Original alone when the size is unknown', () => {
-    expect(videoQualities(undefined).map((q) => q.id)).toEqual(['original']);
+    expect(videoQualities(readSourceVideo(undefined)).map((q) => q.id)).toEqual(['original']);
   });
 });
 
 describe('applyVideoQuality', () => {
-  const params = (quality: string | null) => {
+  const params = (quality: string | null, bitrate = 6_000_000) => {
     const p = new URLSearchParams();
-    applyVideoQuality(p, quality);
+    writeSourceVideo(p, { height: 1080, bitrate });
+    applyVideoQuality(p, quality, takeSourceVideo(p));
     return Object.fromEntries(p);
   };
 
@@ -62,5 +74,13 @@ describe('applyVideoQuality', () => {
       MaxWidth: '1280',
       MaxHeight: '720',
     });
+  });
+
+  it('asks for the rate that the list shows', () => {
+    expect(params('480p', 1_500_000).VideoBitrate).toBe('666667');
+    expect(params('720p', 1_400_000).VideoBitrate).toBe('1203333');
+    const old = new URLSearchParams();
+    applyVideoQuality(old, '480p', takeSourceVideo(old));
+    expect(old.get('VideoBitrate')).toBe('1500000');
   });
 });
