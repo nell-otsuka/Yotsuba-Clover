@@ -2,6 +2,10 @@
 export const PRIMARY_BUTTON_CLASS =
   'bg-accent text-accent-fg inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 text-sm font-semibold shadow-lg transition-colors';
 
+/** The same place and size, while there is nothing to do. */
+export const IDLE_BUTTON_CLASS =
+  'inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl bg-white/[0.06] px-5 text-sm font-semibold text-zinc-400';
+
 /** What stands beside it. */
 export const SECONDARY_BUTTON_CLASS =
   'glass-pill inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium text-zinc-200 transition-colors hover:text-white';

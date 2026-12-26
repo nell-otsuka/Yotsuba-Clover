@@ -50,7 +50,8 @@ export type AppRoute =
   | { kind: 'downloads' }
   | { kind: 'system' }
   | { kind: 'settings'; section: SettingsSectionId }
-  | { kind: 'title'; itemId: string }
+  /** With the page of one season, or of every episode in the order they came out. */
+  | { kind: 'title'; itemId: string; season?: number | 'all' }
   | { kind: 'watch'; itemId: string; season?: number; episode?: number };
 
 export interface ParsedRoute {
@@ -218,8 +219,10 @@ export function formatRoute(route: AppRoute): string {
       return '/system';
     case 'settings':
       return `/settings/${route.section}`;
-    case 'title':
-      return `/title/${encodeURIComponent(route.itemId)}`;
+    case 'title': {
+      const base = `/title/${encodeURIComponent(route.itemId)}`;
+      return route.season === undefined ? base : `${base}?s=${route.season}`;
+    }
     case 'watch': {
       const params = new URLSearchParams();
       if (route.season !== undefined && Number.isInteger(route.season) && route.season >= 0) {
@@ -279,7 +282,9 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
     } else if (first === 'title' && second) {
       const itemId = safeDecode(second);
       if (itemId) {
-        return finish({ kind: 'title', itemId });
+        const s = params.get('s');
+        const season = s === 'all' ? s : parseNonNegativeInt(s);
+        return finish({ kind: 'title', itemId, ...(season === undefined ? {} : { season }) });
       }
     } else if (first === 'watch' && second) {
       const itemId = safeDecode(second);

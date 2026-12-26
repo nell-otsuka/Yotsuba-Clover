@@ -1,6 +1,5 @@
 import { MediaItem } from '../types';
-import { isRunning } from './downloads';
-import { Features } from './features';
+import { isEpisodeDownloading, listSeasonDownloads } from './downloads';
 import { formatDurationMinutes, formatEpisodeName } from './format';
 
 /** Whether everything installed was seen, so watching it means watching it again. */
@@ -13,13 +12,15 @@ export function isSeen(item: MediaItem): boolean {
   );
 }
 
-/** The episode to get next, for who can: everything installed was seen, but not the season. */
-export function findEpisodeToPick(
-  item: MediaItem,
-  { canPick }: Pick<Features, 'canPick'>
-): MediaItem['nextMissing'] {
-  const isPickable = isSeen(item) && canPick(item.format) && !item.downloads?.some(isRunning);
-  return isPickable ? item.nextMissing : undefined;
+/** The very next episode, when it is out but not installed. A running rewatch waits for nothing. */
+export function findWaiting(item: MediaItem): MediaItem['nextMissing'] {
+  const goesOn = item.rewatch || item.resumeMinutes || item.resumeEpisode !== undefined;
+  return goesOn ? undefined : item.nextMissing;
+}
+
+/** Whether something installed is left to watch, so it can be offered to play right away. */
+export function canWatch(item: MediaItem): boolean {
+  return item.libraryStatus === 'ready' && !isSeen(item) && !findWaiting(item);
 }
 
 /** "12m left", or nothing when it was not started or its length is unknown. */
@@ -30,6 +31,12 @@ export function formatTimeLeft(item: MediaItem): string {
 
 /** What the watch button of a title says, the same in every view. */
 export function formatWatchLabel(item: MediaItem): string {
+  const waiting = findWaiting(item);
+  if (waiting) {
+    const running = listSeasonDownloads(item.downloads, waiting.season);
+    const state = isEpisodeDownloading(running, waiting.episode) ? 'Downloading' : 'Not Installed';
+    return `${formatEpisodeName(item, waiting.episode, waiting.season)} ${state}`;
+  }
   if (isSeen(item)) return 'Rewatch';
   const episode = item.resumeEpisode
     ? formatEpisodeName(item, item.resumeEpisode, item.resumeSeason)

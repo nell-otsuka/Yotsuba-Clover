@@ -142,6 +142,12 @@ describe('parseRoute & formatRoute', () => {
     const title = parseRoute('/title/jf-abc123');
     expect(title).toEqual({ route: { kind: 'title', itemId: 'jf-abc123' }, canonical: true });
     expect(formatRoute(title.route)).toBe('/title/jf-abc123');
+    for (const season of [0, 2, 'all'] as const) {
+      const route = { kind: 'title', itemId: 'jf-abc123', season } as const;
+      const url = `/title/jf-abc123?s=${season}`;
+      expect(formatRoute(route)).toBe(url);
+      expect(parseRoute('/title/jf-abc123', `?s=${season}`)).toEqual({ route, canonical: true });
+    }
 
     const watchMovie = parseRoute('/watch/jf-movie1');
     expect(watchMovie).toEqual({

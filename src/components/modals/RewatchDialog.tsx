@@ -15,6 +15,8 @@ export interface RewatchRequest {
   /** With its episodes, for a series. */
   item: MediaItem;
   inMpv: boolean;
+  /** Only this one, from its own page. */
+  season?: number;
 }
 
 interface RewatchDialogProps {
@@ -47,7 +49,9 @@ export function RewatchDialog({
   const startRef = useRef<HTMLButtonElement>(null);
 
   const groups = groupEpisodesBySeason(shown?.item.episodes);
-  const seasons = !shown || isMovieFormat(shown.item.format) ? [1] : listSeen(groups).seasons;
+  const only = shown?.season;
+  const seen = listSeen(only === undefined ? groups : groups.filter((g) => g.seasonNum === only));
+  const seasons = !shown || isMovieFormat(shown.item.format) ? [1] : seen.seasons;
   const isOnAniList = aniListSyncs && shown?.item.category === 'anime' && seasons.length > 0;
   const { match } = useAniListSync({
     enabled: mounted && isOnAniList,
@@ -58,7 +62,7 @@ export function RewatchDialog({
     onNotify,
   });
   // Something is left to watch, so nobody asked to play what was seen
-  const offersPlay = Boolean(shown && isSeen(shown.item));
+  const offersPlay = only === undefined ? Boolean(shown && isSeen(shown.item)) : seen.isAll;
 
   const isKnown = choice !== ALL && seasons.includes(Number(choice));
   const chosen = isKnown ? [Number(choice)] : seasons;

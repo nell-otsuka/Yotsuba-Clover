@@ -73,6 +73,27 @@ const eps = (i) =>
       sizeGB: 1.2,
     }))
   );
+/** The fourth title and every fifth one have a season that is announced. */
+const listComing = (i) =>
+  i % 5 && i !== 3
+    ? []
+    : Array.from({ length: 12 }, (_, k) => ({
+        season: 3,
+        number: k + 1,
+        title: `Episode ${k + 1}`,
+        overview: '',
+        durationMin: 24,
+        airDate: iso(90 + k * 7).slice(0, 10),
+        still: '',
+        downloaded: false,
+        watched: false,
+      }));
+const seasonsOf = (i) =>
+  [0, 1, 2, 3].map((number) => ({
+    number,
+    poster: `/art/${i + number * 6}/p`,
+    overview: number === 2 ? 'The island has been found, and now it wants its lamps back.' : '',
+  }));
 const SPECIALS = [
   ['The Lamp Festival', true],
   ['Lost Letters (1)', true],
@@ -508,7 +529,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
             const i = +m[1],
               mv = /movie/.test(T[i][2]);
             return j(r, {
-              episodes: mv ? [] : [...listSpecials(i), ...eps(i)],
+              episodes: mv ? [] : [...listSpecials(i), ...eps(i)].filter((e) => e.downloaded),
               seasonsCount: mv ? undefined : 2,
               episodesCount: mv ? undefined : 24,
               sizeGB: 28.8,
@@ -530,7 +551,10 @@ export const startServer = ({ dist, video, port = 0 }) =>
             return j(r, {
               ...it,
               mediaType: m[1],
-              episodes: /movie/.test(it.format) ? [] : [...listSpecials(+m[2] - 9000), ...eps(+m[2] - 9000)],
+              seasons: seasonsOf(+m[2] - 9000),
+              episodes: /movie/.test(it.format)
+                ? []
+                : [listSpecials, eps, listComing].flatMap((list) => list(+m[2] - 9000)),
             });
           }
           if (/artwork-search/.test(p))

@@ -20,8 +20,20 @@ export interface LiveScheduleEventDto {
 const CALENDAR_DAYS = 365;
 const CALENDAR_TIMEOUT_MS = 15_000;
 const SYNC_TIMEOUT_MS = 30_000;
+const POSTERS_TIMEOUT_MS = 4000;
+const POSTERS_TTL_MS = 60_000;
+
+type SonarrSeries = {
+  tmdbId?: number;
+  seasons?: {
+    seasonNumber: number;
+    images?: { coverType: string; remoteUrl?: string }[];
+  }[];
+};
 
 export class ArrClient {
+  private series?: { at: number; list: Promise<SonarrSeries[]> };
+
   constructor(
     private readonly urls: {
       sonarr: string;
@@ -159,6 +171,34 @@ export class ArrClient {
     return [...byTitle.values()]
       .flatMap((own) => pickUpcoming(own))
       .sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
+  }
+
+  /** The poster of each season of a series that is in Sonarr. */
+  async getSeasonPosters(tmdbId: number): Promise<Map<number, string>> {
+    const key = this.keyLoader.getKeys().sonarr;
+    if (!key) return new Map();
+    if (!this.series || Date.now() - this.series.at > POSTERS_TTL_MS) {
+      const list = arrRequest<SonarrSeries[]>(
+        `${this.urls.sonarr}/api/v3/series?includeSeasonImages=true`,
+        key,
+        { service: 'Sonarr', timeoutMs: POSTERS_TIMEOUT_MS }
+      );
+      this.series = { at: Date.now(), list };
+    }
+    const { list } = this.series;
+    try {
+      const seasons = (await list).find((s) => s.tmdbId === tmdbId)?.seasons ?? [];
+      return new Map(
+        seasons.flatMap(({ seasonNumber, images }) => {
+          const url = images?.find((i) => i.coverType === 'poster')?.remoteUrl;
+          return url ? [[seasonNumber, url] as const] : [];
+        })
+      );
+    } catch {
+      // Only a picture, so the one of the whole title is shown until it answers again
+      if (this.series?.list === list) this.series = undefined;
+      return new Map();
+    }
   }
 
   async syncProwlarrIndexers(): Promise<void> {

@@ -42,6 +42,13 @@ export interface SavedWatchState {
   episodes?: { jellyfinEpisodeId: string; watched: boolean; progressPct?: number }[];
 }
 
+/** What a season has of its own. Either text is empty when it has none. */
+export interface SeasonInfo {
+  number: number;
+  poster: string;
+  overview: string;
+}
+
 export interface Trailer {
   /** Missing when it is for the whole series, or not certain. */
   season?: number;
@@ -123,6 +130,8 @@ export interface MediaItem {
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
+  /** Known once the title was opened. */
+  seasons?: SeasonInfo[];
   episodes?: EpisodeItem[];
 }
 

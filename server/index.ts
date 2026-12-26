@@ -242,6 +242,7 @@ export function createApp(config: ServerConfig) {
   app.use(
     '/api/library',
     createLibraryRoutes({
+      arr,
       jellyfin,
       catalog,
       artwork,

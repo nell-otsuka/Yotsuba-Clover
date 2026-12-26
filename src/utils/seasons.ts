@@ -13,7 +13,7 @@ export interface SeasonGroup {
 }
 
 /** Not installed although it is out. Without a date, it counts as out. */
-function isMissing(episode: EpisodeItem, today: string): boolean {
+export function isMissing(episode: EpisodeItem, today: string): boolean {
   return !episode.downloaded && !(episode.airDate.slice(0, 10) > today);
 }
 
@@ -87,6 +87,11 @@ export function listMissing(
   isDownloading: (episode: number) => boolean
 ): number[] {
   return episodes.filter((e) => !e.downloaded && !isDownloading(e.number)).map((e) => e.number);
+}
+
+/** Several seasons have a page each. Specials alone do not divide a title. */
+export function hasSeasonPages(groups: SeasonGroup[]): boolean {
+  return groups.filter((g) => g.seasonNum > 0).length > 1;
 }
 
 /** The first season with missing episodes that is not chosen already. */

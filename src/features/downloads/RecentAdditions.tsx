@@ -4,6 +4,7 @@ import { ScrollRow } from '../../components/ui/ScrollRow';
 import { CardWatchButton } from '../../components/ui/WatchButton';
 import { MediaItem } from '../../types';
 import { describePart, formatAgo, RecentAddition } from '../../utils/downloads';
+import { canWatch } from '../../utils/watchAction';
 
 const REFRESH_NOW_MS = 30_000;
 
@@ -42,7 +43,7 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
           <CardCover
             src={item?.poster}
             className="aspect-[2/3]"
-            actions={item && <CardWatchButton item={item} onWatch={onWatchItem} />}
+            actions={item && canWatch(item) && <CardWatchButton item={item} onWatch={onWatchItem} />}
           />
           <div className="pointer-events-none relative mt-2.5 flex flex-col gap-0.5 px-0.5">
             <h3 className="truncate text-[13px] font-medium text-zinc-100">

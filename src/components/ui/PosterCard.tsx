@@ -1,11 +1,13 @@
-import { AlertTriangle, Bookmark, Download, Tv2, Film } from 'lucide-react';
+import { Bookmark, Download, Tv2, Film } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { canWatch } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 import { CARD_BUTTON_CLASS, CardCover } from './CardCover';
+import { DownloadBadge } from './DownloadBadge';
 import { RatingLabel } from './RatingLabel';
 import { CardWatchButton } from './WatchButton';
 
@@ -50,7 +52,7 @@ export function PosterCard({
         className="aspect-[2/3]"
         progressPct={isReady ? resumePercent(item) : 0}
         actions={
-          isReady && onWatch ? (
+          onWatch && canWatch(item) ? (
             <CardWatchButton item={item} onWatch={onWatch} />
           ) : !isReady ? (
             <>
@@ -93,18 +95,7 @@ export function PosterCard({
           ) : null
         }
       >
-        {download && (
-          <div className="absolute left-2 top-2">
-            <span className="flex items-center gap-1 rounded-md border border-white/20 bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md">
-              {download.needsAttention ? (
-                <AlertTriangle className="h-2.5 w-2.5 text-amber-400" />
-              ) : (
-                <span className="bg-accent h-1.5 w-1.5 animate-pulse rounded-full" />
-              )}
-              {download.label}
-            </span>
-          </div>
-        )}
+        <DownloadBadge download={download} />
       </CardCover>
 
       {/* Metadata footer */}

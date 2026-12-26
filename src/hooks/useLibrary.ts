@@ -48,6 +48,7 @@ export function mergeRefreshedItem(
   return {
     ...fresh,
     episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
+    seasons: fresh.seasons ?? old.seasons,
     seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
     episodesCount: fresh.episodesCount ?? old.episodesCount,
     releaseDate: fresh.releaseDate || old.releaseDate,
@@ -378,6 +379,7 @@ export function useLibrary({
 
         const patch: Partial<MediaItem> = {
           episodes: mergedEpisodes,
+          seasons: tmdbDetail?.seasons ?? item.seasons,
           seasonsCount: tmdbDetail?.seasonsCount ?? item.seasonsCount,
           episodesCount: tmdbDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,

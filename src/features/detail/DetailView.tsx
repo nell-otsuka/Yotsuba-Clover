@@ -15,12 +15,20 @@ import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
-import { isMovieFormat } from '../../utils/format';
-import { groupEpisodesBySeason, listSeen, pickDefaultSeason } from '../../utils/seasons';
+import { formatSeason, isMovieFormat } from '../../utils/format';
+import { toSeasonItem } from '../../utils/seasonItem';
+import {
+  groupEpisodesBySeason,
+  hasSeasonPages,
+  listSeen,
+  pickDefaultSeason,
+} from '../../utils/seasons';
+import { findWaiting, isSeen } from '../../utils/watchAction';
 import { CastStrip } from './CastStrip';
 import { DetailActionBar } from './DetailActionBar';
 import { DetailFacts } from './DetailFacts';
 import { SeasonEpisodesPanel } from './SeasonEpisodesPanel';
+import { SeasonRow } from './SeasonRow';
 import { TrailerRow } from './TrailerRow';
 
 const NO_ANILIST_QUERY: AniListMatchQuery = {
@@ -33,6 +41,9 @@ const NO_ANILIST_QUERY: AniListMatchQuery = {
 
 interface DetailViewProps {
   item: MediaItem;
+  /** Shows the page of one season, or every episode in the order they came out. */
+  season?: number | 'all';
+  onOpenSeason: (item: MediaItem, season: number | 'all') => void;
   allItems: MediaItem[];
   isAdmin: boolean;
   canViewAdmin: boolean;
@@ -46,9 +57,14 @@ interface DetailViewProps {
   onBack: () => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
-  onWatchEpisode: (item: MediaItem, epNumber: number, seasonNumber: number) => void;
+  onWatchEpisode: (
+    item: MediaItem,
+    epNumber: number | undefined,
+    seasonNumber: number,
+    inMpv?: boolean
+  ) => void;
   /** Asks before it starts. */
-  onRewatch: (item: MediaItem) => void;
+  onRewatch: (item: MediaItem, season?: number, inMpv?: boolean) => void;
   onStopRewatch: (item: MediaItem) => Promise<unknown>;
   onPlayMpv: (item: MediaItem) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
@@ -62,6 +78,8 @@ interface DetailViewProps {
 
 export function DetailView({
   item,
+  season,
+  onOpenSeason,
   allItems,
   isAdmin,
   canViewAdmin,
@@ -88,8 +106,18 @@ export function DetailView({
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const [chosenSeason, setChosenSeason] = useState<number | null>(null);
   const [inReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
-  const activeSeason = chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
-  const downloads = item.downloads?.filter(isOpen) ?? [];
+  const isDivided = hasSeasonPages(seasonGroups);
+  const seasonGroup = isDivided ? seasonGroups.find((g) => g.seasonNum === season) : undefined;
+  const pageSeason = seasonGroup?.seasonNum;
+  /** What the page is about: the whole title, or one season in its form. */
+  const shown = useMemo(
+    () => (seasonGroup ? toSeasonItem(item, seasonGroup) : item),
+    [item, seasonGroup]
+  );
+  const showsAll = isDivided ? season === 'all' : inReleaseOrder && seasonGroups.length > 1;
+  const activeSeason =
+    pageSeason ?? chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
+  const downloads = shown.downloads?.filter(isOpen) ?? [];
 
   const [aniListOpen, setAniListOpen] = useState<{ season: number; episode?: number } | null>(null);
   const isMovie = isMovieFormat(item.format);
@@ -99,7 +127,9 @@ export function DetailView({
     item.category === 'anime' &&
     (isMovie ||
       isAnnounced ||
-      seasonGroups.some((g) => g.seasonNum === activeSeason && g.seasonNum));
+      // Every season has its own entry, so the page of a divided title has none
+      ((!isDivided || pageSeason !== undefined) &&
+        seasonGroups.some((g) => g.seasonNum === activeSeason && g.seasonNum)));
   const buildQuery = (season: number, episode?: number) =>
     buildAniListQuery(
       item,
@@ -122,7 +152,26 @@ export function DetailView({
   const aniListLabel = aniList.match && aniListShortLabel(aniList.match);
 
   const [stopRequest, setStopRequest] = useState<ConfirmRequest | null>(null);
-  const hasSeen = item.watched || listSeen(seasonGroups).seasons.length > 0;
+  const seenSeasons = listSeen(seasonGroups).seasons;
+  const hasSeen =
+    pageSeason === undefined
+      ? item.watched || seenSeasons.length > 0
+      : seenSeasons.includes(pageSeason);
+
+  const watch = (inMpv: boolean) => {
+    if (pageSeason === undefined) return inMpv ? onPlayMpv(item) : onWatchItem(item);
+    if (isSeen(shown)) return onRewatch(item, pageSeason, inMpv);
+    setInReleaseOrder(false);
+    const first = seasonGroup?.episodes.find((e) => e.downloaded)?.number;
+    onWatchEpisode(item, shown.resumeEpisode ?? first, pageSeason, inMpv);
+  };
+
+  /** The release for what is missing next, or for the season that is shown. */
+  const openReleases = () => {
+    const waiting = chosenSeason === null ? findWaiting(shown) : undefined;
+    const chosen = pageSeason ?? chosenSeason ?? undefined;
+    onOpenReleases(item, waiting?.season ?? chosen, waiting?.episode);
+  };
 
   const stopRewatch = async () => {
     await onStopRewatch(item);
@@ -145,38 +194,44 @@ export function DetailView({
 
       <section className="grid grid-cols-[116px_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[150px_minmax(0,1fr)] md:gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[230px_minmax(0,1fr)]">
         <div className="self-start overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.95)] md:rounded-2xl">
-          <MediaImage src={item.poster} className="aspect-[2/3] w-full" />
+          <MediaImage src={shown.poster} className="aspect-[2/3] w-full" />
         </div>
 
         <div className="contents md:flex md:flex-col md:gap-5">
           <div className="self-center md:self-auto">
-            <MediaMetaBar item={item} />
+            <MediaMetaBar item={shown} />
 
             <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
               {item.title}
             </h1>
+            {(seasonGroup || (isDivided && showsAll)) && (
+              <p className="mt-1 font-display text-lg font-bold tracking-tight text-zinc-300 sm:text-2xl">
+                {seasonGroup ? formatSeason(seasonGroup.seasonNum) : 'All Episodes'}
+              </p>
+            )}
 
             <GenreTags genres={item.genres} className="mt-3" />
           </div>
 
-          {item.overview.trim() && (
+          {shown.overview.trim() && (
             <p className="col-span-2 max-w-3xl text-sm leading-relaxed text-zinc-300 md:-mt-1">
-              {item.overview}
+              {shown.overview}
             </p>
           )}
 
           <DetailActionBar
-            item={item}
+            item={shown}
+            isSeason={Boolean(seasonGroup)}
             hasPlayableMedia={
               isMovie ||
               // The list knows what is installed before the episodes are here
               (item.episodes
-                ? seasonGroups.some((g) => g.downloadedCount > 0)
+                ? (seasonGroup ? [seasonGroup] : seasonGroups).some((g) => g.downloadedCount > 0)
                 : Boolean(item.installedEpisodes))
             }
             isAdmin={isAdmin}
             hasExternalPlayers={hasExternalPlayers}
-            onRewatch={hasSeen ? () => onRewatch(item) : undefined}
+            onRewatch={hasSeen ? () => onRewatch(item, pageSeason) : undefined}
             onStopRewatch={() =>
               setStopRequest({
                 title: 'Stop Rewatch?',
@@ -186,23 +241,22 @@ export function DetailView({
                 onConfirm: () => void stopRewatch(),
               })
             }
-            onWatch={onWatchItem}
-            onPlayMpv={onPlayMpv}
-            // A season picked in the episode panel is the one to download
-            onOpenReleases={(it) => onOpenReleases(it, chosenSeason ?? undefined)}
+            onWatch={() => watch(false)}
+            onPlayMpv={() => watch(true)}
+            onOpenReleases={openReleases}
             onOpenArtwork={onOpenArtwork}
             onEditCollections={onEditCollections}
             onDeleteTitle={onDeleteTitle}
-            onFetchSubtitles={onFetchSubtitles}
+            onFetchSubtitles={() => onFetchSubtitles(item)}
             onToggleInCatalog={onToggleInCatalog}
           />
 
           <div className="col-span-2">
             <DetailFacts
-              item={item}
-              seasonGroups={seasonGroups}
+              item={shown}
+              seasonGroups={seasonGroup ? [seasonGroup] : seasonGroups}
               canViewAdmin={canViewAdmin}
-              isRewatch={Boolean(item.rewatch) && aniList.match?.entry?.status !== 'REPEATING'}
+              isRewatch={Boolean(shown.rewatch) && aniList.match?.entry?.status !== 'REPEATING'}
               aniList={
                 aniListQuery &&
                 aniListLabel && (
@@ -233,21 +287,37 @@ export function DetailView({
         </div>
 
         <div className="col-span-full min-w-0 empty:hidden">
-          <SeasonEpisodesPanel
-            key={item.id}
-            item={item}
-            seasonGroups={seasonGroups}
-            activeSeason={activeSeason}
-            showsAll={inReleaseOrder && seasonGroups.length > 1}
-            isAdmin={isAdmin}
-            onSelectSeason={(season) => {
-              setInReleaseOrder(season === 'all');
-              if (season !== 'all') setChosenSeason(season);
-            }}
-            onWatchEpisode={onWatchEpisode}
-            onDeleteSeason={onDeleteSeason}
-            onOpenReleases={onOpenReleases}
-          />
+          {isDivided && !seasonGroup && !showsAll ? (
+            <SeasonRow
+              item={item}
+              seasonGroups={seasonGroups}
+              onOpenSeason={(opened) => onOpenSeason(item, opened)}
+            />
+          ) : (
+            <SeasonEpisodesPanel
+              key={item.id}
+              item={item}
+              seasonGroups={seasonGroups}
+              activeSeason={activeSeason}
+              showsAll={showsAll}
+              isAdmin={isAdmin}
+              onSelectSeason={
+                isDivided
+                  ? undefined
+                  : (chosen) => {
+                      setInReleaseOrder(chosen === 'all');
+                      if (chosen !== 'all') setChosenSeason(chosen);
+                    }
+              }
+              onWatchEpisode={(it, episode, episodeSeason) => {
+                // The player goes on in the order of the page it was opened from
+                if (isDivided) setInReleaseOrder(showsAll);
+                onWatchEpisode(it, episode, episodeSeason);
+              }}
+              onDeleteSeason={onDeleteSeason}
+              onOpenReleases={onOpenReleases}
+            />
+          )}
         </div>
       </section>
 
@@ -257,6 +327,7 @@ export function DetailView({
           mediaType={isMovie ? 'movie' : 'tv'}
           tmdbId={item.tmdbId}
           hasSeasons={(item.seasonsCount ?? 1) > 1}
+          season={pageSeason}
         />
       ) : null}
 

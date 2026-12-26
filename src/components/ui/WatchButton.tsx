@@ -1,47 +1,38 @@
-import { Download, Play, RotateCcw } from 'lucide-react';
-import { useFeatures } from '../../hooks/useFeatures';
+import { Play, RotateCcw } from 'lucide-react';
 import { MediaItem } from '../../types';
-import { formatEpisodeCode } from '../../utils/format';
-import {
-  findEpisodeToPick,
-  formatTimeLeft,
-  formatWatchLabel,
-  isSeen,
-} from '../../utils/watchAction';
-import { CARD_BUTTON_CLASS } from './CardCover';
-import { PRIMARY_BUTTON_CLASS } from './buttonClasses';
+import { findWaiting, formatTimeLeft, formatWatchLabel, isSeen } from '../../utils/watchAction';
+import { CARD_BUTTON_CLASS, PlayIcon } from './CardCover';
+import { IDLE_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
 interface WatchButtonProps {
   item: MediaItem;
   onWatch: (item: MediaItem) => void;
 }
 
-/** What the button does right now: watch, watch again, or get the next episode. */
-function useWatchAction(item: MediaItem) {
-  const toPick = findEpisodeToPick(item, useFeatures());
-  if (toPick) {
-    const code = formatEpisodeCode(item, toPick.episode, toPick.season);
-    return { Icon: Download, isPlay: false, label: 'Pick Release', detail: code };
+/** The main button of a title. It only ever watches, and rests while the next episode is missing. */
+export function WatchButton({ item, onWatch }: WatchButtonProps) {
+  const label = formatWatchLabel(item);
+  if (findWaiting(item)) {
+    return (
+      <button
+        type="button"
+        disabled
+        className={`${IDLE_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
+      >
+        <span className="truncate">{label}</span>
+      </button>
+    );
   }
   const isAgain = isSeen(item);
-  return {
-    Icon: isAgain ? RotateCcw : Play,
-    isPlay: !isAgain,
-    label: formatWatchLabel(item),
-    detail: formatTimeLeft(item),
-  };
-}
-
-/** The main button of a title that can be watched. */
-export function WatchButton({ item, onWatch }: WatchButtonProps) {
-  const { Icon, isPlay, label, detail } = useWatchAction(item);
+  const Icon = isAgain ? RotateCcw : Play;
+  const detail = formatTimeLeft(item);
   return (
     <button
       type="button"
       onClick={() => onWatch(item)}
       className={`${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
     >
-      <Icon className={`h-4 w-4 shrink-0 ${isPlay ? 'fill-current' : ''}`} />
+      <Icon className={`h-4 w-4 shrink-0 ${isAgain ? '' : 'fill-current'}`} />
       <span className="truncate">
         {label}
         {/* The name of an episode needs the room on phones */}
@@ -56,10 +47,9 @@ export function WatchButton({ item, onWatch }: WatchButtonProps) {
   );
 }
 
-/** The same on a card, with its name as a tooltip. */
+/** The play button on a card, for a title that `canWatch`. */
 export function CardWatchButton({ item, onWatch }: WatchButtonProps) {
-  const { Icon, isPlay, label, detail } = useWatchAction(item);
-  const name = isPlay ? label : [label, detail].filter(Boolean).join(' ');
+  const label = formatWatchLabel(item);
   return (
     <button
       type="button"
@@ -67,11 +57,11 @@ export function CardWatchButton({ item, onWatch }: WatchButtonProps) {
         e.stopPropagation();
         onWatch(item);
       }}
-      aria-label={name}
-      title={name}
+      aria-label={label}
+      title={label}
       className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS}`}
     >
-      <Icon className={`h-5 w-5 ${isPlay ? 'ml-0.5 fill-current' : ''}`} />
+      <PlayIcon />
     </button>
   );
 }

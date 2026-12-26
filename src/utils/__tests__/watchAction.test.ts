@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findEpisodeToPick, formatTimeLeft, formatWatchLabel, isSeen } from '../watchAction';
-import { createItem } from './fixtures';
+import { canWatch, formatTimeLeft, formatWatchLabel, isSeen } from '../watchAction';
+import { createDownload, createItem } from './fixtures';
 
 describe('formatWatchLabel', () => {
   const label = (patch: Parameters<typeof createItem>[0]) => formatWatchLabel(createItem(patch));
@@ -30,15 +30,24 @@ describe('formatWatchLabel', () => {
   });
 });
 
-describe('findEpisodeToPick', () => {
-  const nextMissing = { season: 2, episode: 7 };
-  const canPick = () => true;
+describe('a missing next episode', () => {
+  const stuck = createItem({
+    seasonsCount: 2,
+    watched: true,
+    nextMissing: { season: 2, episode: 7 },
+  });
 
-  it('goes on with the episode to get, only for who can and when nothing is left to watch', () => {
-    const item = createItem({ watched: true, nextMissing });
-    expect(findEpisodeToPick(item, { canPick })).toEqual(nextMissing);
-    expect(findEpisodeToPick(item, { canPick: () => false })).toBeUndefined();
-    expect(findEpisodeToPick({ ...item, resumeEpisode: 3 }, { canPick })).toBeUndefined();
+  it('is named, and nothing is offered to play', () => {
+    expect(formatWatchLabel(stuck)).toBe('S2 E7 Not Installed');
+    expect(canWatch(stuck)).toBe(false);
+    const downloads = [createDownload({ season: 2 })];
+    expect(formatWatchLabel({ ...stuck, downloads })).toBe('S2 E7 Downloading');
+  });
+
+  it('does not matter while something else goes on', () => {
+    expect(canWatch({ ...stuck, resumeEpisode: 3 })).toBe(true);
+    expect(canWatch({ ...stuck, rewatch: { seasons: [1] } })).toBe(true);
+    expect(canWatch(createItem({ watched: true }))).toBe(false);
   });
 });
 

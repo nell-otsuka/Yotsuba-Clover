@@ -281,6 +281,8 @@ export interface TmdbDetailDto {
   /** The season that started last. */
   latestSeason?: { number: number; startedAt: string };
   cast: CastMemberDto[];
+  /** What the seasons have of their own, specials included. */
+  seasons?: { number: number; poster: string; overview: string }[];
   episodes: TmdbDetailEpisodeDto[];
   /** Set when some seasons could not be loaded, so nothing may be counted from them. */
   incomplete?: true;
@@ -741,7 +743,12 @@ export class SeerrClient {
       credits?: {
         cast?: { id?: number; name?: string; character?: string; profilePath?: string | null }[];
       };
-      seasons?: { seasonNumber: number; episodeCount?: number }[];
+      seasons?: {
+        seasonNumber: number;
+        episodeCount?: number;
+        posterPath?: string | null;
+        overview?: string;
+      }[];
     };
 
     const studioNames = (raw.productionCompanies?.length
@@ -881,6 +888,11 @@ export class SeerrClient {
       runtimeMin: defaultRuntime,
       ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(regular)),
       cast,
+      seasons: raw.seasons?.map((season) => ({
+        number: season.seasonNumber,
+        poster: normalizeTmdbImage(season.posterPath, 'w500'),
+        overview: season.overview ?? '',
+      })),
       episodes,
     };
 

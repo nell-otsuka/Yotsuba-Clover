@@ -18,10 +18,12 @@ import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
-import { findEpisodeToPick, isSeen } from '../../utils/watchAction';
+import { findWaiting, isSeen } from '../../utils/watchAction';
 
 interface DetailActionBarProps {
   item: MediaItem;
+  /** For one season, without what belongs to the whole title. */
+  isSeason?: boolean;
   hasPlayableMedia: boolean;
   isAdmin: boolean;
   hasExternalPlayers: boolean;
@@ -40,6 +42,7 @@ interface DetailActionBarProps {
 
 export function DetailActionBar({
   item,
+  isSeason,
   hasPlayableMedia,
   isAdmin,
   hasExternalPlayers,
@@ -59,8 +62,31 @@ export function DetailActionBar({
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
 
+  if (isSeason && !hasPlayableMedia) {
+    const isUpcoming = item.releaseStatus === 'Upcoming';
+    // A running download shows its own card below
+    if (item.downloads?.some(isRunning)) return null;
+    return (
+      <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
+        {canDownload && !isUpcoming ? (
+          <button
+            onClick={() => onOpenReleases(item)}
+            className={`${PRIMARY_BUTTON_CLASS} max-sm:flex-1`}
+          >
+            <Download className="h-4 w-4" />
+            Pick Release
+          </button>
+        ) : (
+          <p className="text-sm font-medium text-zinc-400">
+            {isUpcoming ? 'Not Released' : 'Not Installed'}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   if (item.libraryStatus === 'ready') {
-    const isPicking = Boolean(findEpisodeToPick(item, features));
+    const isWaiting = Boolean(findWaiting(item));
     const readyActions: MenuAction[] = [];
     if (hasExternalPlayers) {
       readyActions.push({
@@ -71,18 +97,18 @@ export function DetailActionBar({
     }
     if (item.rewatch) {
       readyActions.push({ label: 'Stop Rewatch', icon: Square, onSelect: onStopRewatch });
-    } else if (onRewatch && (isPicking || !isSeen(item))) {
+    } else if (onRewatch && (isWaiting || !isSeen(item))) {
       readyActions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: onRewatch });
     }
     if (isAdmin) {
-      if (onOpenArtwork && item.jellyfinId) {
+      if (!isSeason && onOpenArtwork && item.jellyfinId) {
         readyActions.push({
           label: 'Change Artwork',
           icon: ImageIcon,
           onSelect: () => onOpenArtwork(item),
         });
       }
-      if (onEditCollections) {
+      if (!isSeason && onEditCollections) {
         readyActions.push({
           label: 'Edit Collections',
           icon: LibraryBig,
@@ -94,7 +120,7 @@ export function DetailActionBar({
         icon: Subtitles,
         onSelect: () => onFetchSubtitles(item),
       });
-      if (features.canDelete(item.format)) {
+      if (!isSeason && features.canDelete(item.format)) {
         readyActions.push({
           label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
           icon: Trash2,
@@ -119,8 +145,7 @@ export function DetailActionBar({
           </div>
         )}
 
-        {/* The main button does that already */}
-        {canDownload && !isPicking && (
+        {canDownload && (
           <button
             onClick={() => onOpenReleases(item)}
             aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}

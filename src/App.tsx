@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { libraryApi } from './api/libraryApi';
 import { MoreLikeThis } from './components/media/MoreLikeThis';
@@ -57,7 +57,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
-import { findEpisodeToPick, isSeen } from './utils/watchAction';
+import { isSeen } from './utils/watchAction';
 import {
   canAccessRoute,
   homeRoute,
@@ -117,7 +117,7 @@ export default function App() {
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
-  const features = useMemo(() => readFeatures(host, isAdmin), [host, isAdmin]);
+  const features = useMemo(() => readFeatures(host), [host]);
 
   const {
     route,
@@ -429,6 +429,7 @@ export default function App() {
   }, [currentUser, needsSetup, canViewAdmin, features, route, replaceRoute]);
 
   const { libraryLoaded, loadItemDetail } = library;
+  const routeSeason = route.kind === 'title' ? route.season : undefined;
 
   // Hydrate detail metadata on title/watch visits and resolve direct Discover links after refresh
   const hydratedDetailRef = useRef<string | null>(null);
@@ -446,7 +447,7 @@ export default function App() {
         resolvedItem.id !== routeItemId &&
         !parseTmdbItemId(routeItemId)
       ) {
-        replaceRoute({ kind: 'title', itemId: resolvedItem.id });
+        replaceRoute({ kind: 'title', itemId: resolvedItem.id, season: routeSeason });
         return;
       }
       if (
@@ -513,6 +514,7 @@ export default function App() {
           libraryStatus: 'discover',
           inWatchlist: false,
           cast: detail.cast,
+          seasons: detail.seasons,
           episodes: detail.episodes,
         };
         hydratedDetailRef.current = detailHydrationKey(routeItemId, hydrated);
@@ -534,6 +536,7 @@ export default function App() {
     features,
     route.kind,
     routeItemId,
+    routeSeason,
     resolvedItem,
     libraryLoaded,
     downloads.isLoaded,
@@ -565,6 +568,15 @@ export default function App() {
     setMobileNavOpen(false);
   }, [route.kind]);
 
+  /** From the page of a season back to its title, and from there to the collection. */
+  const leaveTitle = useCallback(() => {
+    if (route.kind === 'title' && route.season !== undefined) {
+      goUpTo({ kind: 'title', itemId: route.itemId });
+    } else {
+      goBackOr(itemHome);
+    }
+  }, [route, goUpTo, goBackOr, itemHome]);
+
   // Global keyboard shortcuts (Ctrl+K, Escape)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -580,7 +592,7 @@ export default function App() {
         else if (subtitlesRequest) setSubtitlesRequest(null);
         else if (hasEscapeHandlers() || isEditableElement(document.activeElement)) return;
         else if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
-        else if (selectedItem) goBackOr(itemHome);
+        else if (selectedItem) leaveTitle();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -594,9 +606,8 @@ export default function App() {
     watchingItem,
     selectedItem,
     pushRoute,
-    goBackOr,
+    leaveTitle,
     goUpTo,
-    itemHome,
   ]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
@@ -695,17 +706,15 @@ export default function App() {
   };
 
   /** Asks how to watch something again that was seen already. */
-  const askRewatch = async (item: MediaItem, inMpv = false) => {
+  const askRewatch = async (item: MediaItem, inMpv = false, season?: number) => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
-    if (full) setRewatchRequest({ item: full, inMpv });
+    if (full) setRewatchRequest({ item: full, inMpv, season });
   };
 
-  /** What every watch button does: goes on, gets what is next, or asks when all of it was seen. */
+  /** What every watch button does: goes on, or asks when all of it was seen. */
   const watchTitle = (item: MediaItem, inMpv = false) => {
     if (inMpv && !external.requireMpv()) return;
-    const toPick = inMpv ? undefined : findEpisodeToPick(item, features);
-    if (toPick) void openReleases(item, toPick.season, toPick.episode);
-    else if (isSeen(item)) void askRewatch(item, inMpv);
+    if (isSeen(item)) void askRewatch(item, inMpv);
     else watchItem(item, item.resumeEpisode, item.resumeSeason, inMpv);
   };
 
@@ -917,16 +926,20 @@ export default function App() {
               </div>
             ) : route.kind === 'title' && selectedItem ? (
               <DetailView
+                // Another season is another page
+                key={route.season ?? 'title'}
                 item={selectedItem}
+                season={route.season}
+                onOpenSeason={(it, season) => pushRoute({ kind: 'title', itemId: it.id, season })}
                 allItems={items}
                 isAdmin={isAdmin}
                 canViewAdmin={canViewAdmin}
                 downloadActions={downloadActions}
-                onBack={() => goBackOr(itemHome)}
+                onBack={leaveTitle}
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
-                onWatchEpisode={(it, ep, season) => watchItem(it, ep, season)}
-                onRewatch={(it) => void askRewatch(it)}
+                onWatchEpisode={watchItem}
+                onRewatch={(it, season, inMpv) => void askRewatch(it, inMpv, season)}
                 onStopRewatch={(it) => library.changeRewatch(it, null)}
                 hasExternalPlayers={Boolean(external.players)}
                 aniListConnected={currentUser.anilistConnected}
@@ -963,7 +976,6 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
                 onDownload={(it) => void openReleases(it)}
-                onOpenReleases={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
               />
@@ -1109,7 +1121,14 @@ export default function App() {
       <RewatchDialog
         request={rewatchRequest}
         aniListSyncs={currentUser.anilistConnected && currentUser.anilistAutoSync}
-        onJustPlay={({ item, inMpv }) => watchItem(item, undefined, undefined, inMpv)}
+        onJustPlay={({ item, inMpv, season }) =>
+          watchItem(
+            item,
+            item.episodes?.find((e) => e.downloaded && (e.season ?? 1) === season)?.number,
+            season,
+            inMpv
+          )
+        }
         onStart={({ item, inMpv }, seasons) =>
           void library.changeRewatch(item, seasons).then((started) => {
             if (started) watchItem(started, started.resumeEpisode, started.resumeSeason, inMpv);

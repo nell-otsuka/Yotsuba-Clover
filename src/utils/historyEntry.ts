@@ -16,7 +16,10 @@ export function readHistoryEntry(raw: unknown): HistoryEntry {
   };
 }
 
-/** Going "up" to a page is a step back when that page is right below, so history never loops. */
+/**
+ * Going "up" to a page, or to one of its seasons, is a step back when that is right below, so
+ * history never loops.
+ */
 export function isRightBelow(entry: HistoryEntry, url: string): boolean {
-  return entry.idx > 0 && entry.from === url;
+  return entry.idx > 0 && (entry.from === url || Boolean(entry.from?.startsWith(`${url}?`)));
 }
