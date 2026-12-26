@@ -42,6 +42,8 @@ export interface SavedWatchState {
 }
 
 export interface Trailer {
+  /** Missing when it is for the whole series, or not certain. */
+  season?: number;
   /** The id of the video on YouTube. */
   key: string;
   name: string;
