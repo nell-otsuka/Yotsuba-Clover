@@ -36,6 +36,8 @@ export interface Download {
     group: string | null;
   };
   releaseCount: number;
+  /** Wanted episodes that were in none of the releases. */
+  missing?: number[];
   sizeGB?: number;
   progressPct?: number;
   speedMBs?: number;
@@ -71,7 +73,6 @@ export type ReleaseProblem =
   | 'noSubtitles'
   | 'unknownSubtitles'
   | 'fewSeeders'
-  | 'tooBig'
   | 'moreThanSeason'
   | 'unconfirmed';
 
@@ -80,8 +81,6 @@ export interface Release {
   title: string;
   indexer: string;
   sizeGB: number;
-  /** Less than the whole size when only one season of it is downloaded, and estimated then. */
-  needsGB: number;
   seeders: number;
   /** When the site got it, null when the site does not say. */
   uploadedAt: string | null;
@@ -94,17 +93,29 @@ export interface Release {
   seasons: number[];
   /** Null when it holds whole seasons. */
   episodes: number[] | null;
-  /** About how many videos there are, when only one of them is wanted. */
-  packSize?: number;
+  /** About how many episodes there are, to tell how big a part of them is. */
+  videoCount: number;
   problems: ReleaseProblem[];
 }
 
+/** What a release holds of one season. */
+export interface ReleaseContents {
+  /** One for each file, which can hold more than one episode. */
+  files: { episodes: number[]; sizeGB: number }[];
+  /** Videos that are no known episode. */
+  unknown: { name: string; sizeGB: number }[];
+}
+
+/** What to download: releases, and which of their episodes. Null for everything of the season. */
+export interface DownloadStart {
+  picks: { releaseId: string; episodes: number[] | null }[];
+  replace?: boolean;
+  replacing?: boolean;
+}
+
 export interface ReleaseSearchState {
+  /** Best first. */
   releases: Release[];
-  /** Releases fit to be the Best choice, best first. */
-  choiceIds: string[];
-  /** Releases that would be fit too, if there was enough free space. */
-  needSpaceIds: string[];
   /** False when the original language is the chosen subtitle language. */
   needsSubtitles: boolean;
   sites: { name: string; state: 'searching' | 'done' | 'failed' }[];

@@ -20,6 +20,7 @@ type ManagerDeps = ConstructorParameters<typeof DownloadManager>[0];
 
 const target = { tmdbId: 46195, format: 'anime-series', title: 'Monogatari' };
 const MB = 1024 ** 2;
+const pick = (releaseId: string, episodes: number[] | null = null) => [{ releaseId, episodes }];
 const episode = (name: string, number: number) => `R/${name} - 0${number}.mkv`;
 const season1 = [1, 2, 3].map((n) => episode('Bakemonogatari', n));
 const season2 = [1, 2].map((n) => episode('Nisemonogatari', n));
@@ -75,6 +76,7 @@ describe('DownloadManager', () => {
       titles,
       search: {
         search,
+        describe: async () => info,
         findRelease: (id: string) => releases.find((r) => r.id === id),
         findResult: (id: string) =>
           releases.some((r) => r.id === id) ? { infoHash: id } : undefined,
@@ -190,7 +192,7 @@ describe('DownloadManager', () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it('goes from the search to the library, one step after the other', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     expect(record().step).toBe('checking');
     await reach('waiting');
 
@@ -208,7 +210,7 @@ describe('DownloadManager', () => {
 
   it('leaves a finished torrent in qBittorrent when it should keep seeding', async () => {
     keepsSeeding = true;
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     const { ownerTag } = (manager as unknown as { deps: ManagerDeps }).deps.store;
     torrents.get('good')!.tags = `${ownerTag}-1a2b3c4d`;
@@ -235,7 +237,7 @@ describe('DownloadManager', () => {
       })
     );
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     await vi.waitFor(() => expect(waitForLibrary).toHaveBeenCalledTimes(1));
@@ -256,7 +258,7 @@ describe('DownloadManager', () => {
     });
     importFiles.mockRejectedValueOnce(new Error('Sonarr offline'));
 
-    await manager.start(target, 1, 'good', { replacing: true });
+    await manager.start(target, 1, pick('good'), { replacing: true });
     expect(manager.isReplacing('tv', target.tmdbId)).toBe(true);
     expect(manager.isReplacing('movie', target.tmdbId)).toBe(false);
     await reach('waiting');
@@ -304,7 +306,7 @@ describe('DownloadManager', () => {
     });
     getReplacedItemIds.mockResolvedValueOnce(['jf-old-movie']);
 
-    await manager.start(movieTarget, null, 'film', { replacing: true });
+    await manager.start(movieTarget, null, pick('film'), { replacing: true });
     await vi.waitFor(() => expect(manager.list()[0].step).toBe('waiting'));
     await finish('film');
     await vi.waitFor(() => expect(manager.list()[0].step).toBe('ready'));
@@ -325,7 +327,7 @@ describe('DownloadManager', () => {
 
   it('downloads exactly the release that was picked, whatever its quality', async () => {
     releases.push(createRelease({ id: 'second', resolution: 720, subtitles: 'other' }));
-    await manager.start(target, 1, 'second');
+    await manager.start(target, 1, pick('second'));
     await reach('waiting');
     expect([...torrents.keys()]).toEqual(['second']);
   });
@@ -333,7 +335,7 @@ describe('DownloadManager', () => {
   it('says why a picked release was refused', async () => {
     releases = [createRelease({ id: 'wrong' })];
     contents.wrong = season2;
-    await manager.start(target, 1, 'wrong');
+    await manager.start(target, 1, pick('wrong'));
     await reach('failed');
     expect(record().reason).toBe('This release contains Season 2, not Season 1');
     expect(torrents.size).toBe(0);
@@ -341,14 +343,14 @@ describe('DownloadManager', () => {
 
   it('does not blame the releases when qBittorrent is off', async () => {
     inspect.mockRejectedValue(new UnreachableError('qBittorrent does not answer'));
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('failed');
     expect(record().reason).toBe('qBittorrent does not answer');
   });
 
   it('keeps a failed import and tries only that part again', async () => {
     importFiles.mockRejectedValueOnce(new Error('Sonarr does not answer'));
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     await reach('failed');
@@ -362,7 +364,7 @@ describe('DownloadManager', () => {
 
   it('downloads the same release again on retry', async () => {
     releases.push(createRelease({ id: 'second', seeders: 500 }));
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     torrents.clear();
     await look();
@@ -373,20 +375,107 @@ describe('DownloadManager', () => {
   });
 
   it('does not start the same season twice', async () => {
-    await manager.start(target, 1, 'good');
-    await expect(manager.start(target, 1, 'good')).rejects.toThrow(AlreadyRunningError);
-    await manager.start(target, 2, 'good').catch(() => {});
+    await manager.start(target, 1, pick('good'));
+    await expect(manager.start(target, 1, pick('good'))).rejects.toThrow(AlreadyRunningError);
+    await manager.start(target, 2, pick('good')).catch(() => {});
     expect(manager.list()).toHaveLength(2);
   });
 
   it('downloads other episodes of the same season side by side', async () => {
     releases = [1, 2].map((n) => createRelease({ id: `ep${n}`, episodes: [n] }));
     contents = { ep1: [season1[0]], ep2: [season1[1]] };
-    await manager.start(target, 1, 'ep1');
-    await manager.start(target, 1, 'ep2');
+    await manager.start(target, 1, pick('ep1'));
+    await manager.start(target, 1, pick('ep2'));
     await vi.waitFor(() => expect(manager.list().map((r) => r.step)).toEqual(['waiting', 'waiting']));
     expect([...torrents.keys()].sort()).toEqual(['ep1', 'ep2']);
     expect(manager.list().map((r) => r.episodes).sort()).toEqual([[1], [2]]);
+  });
+
+  describe('chosen episodes', () => {
+    const [first, second, third] = [1, 2, 3].map((n) => ({ releaseId: `ep${n}`, episodes: [n] }));
+
+    beforeEach(() => {
+      releases = [
+        createRelease({ id: 'good' }),
+        ...[1, 2, 3].map((n) => createRelease({ id: `ep${n}`, episodes: [n] })),
+      ];
+      contents = { good: season1, ep1: [season1[0]], ep2: [season1[1]], ep3: [season1[2]] };
+    });
+
+    it('takes only those out of a pack', async () => {
+      await manager.start(target, 1, pick('good', [1, 3]));
+      await reach('waiting');
+      expect([...torrents.get('good')!.wanted]).toEqual([0, 2]);
+      expect(manager.isRunning(target, 1, [2])).toBe(false);
+    });
+
+    it('leaves the rest open when a release does not have all of them', async () => {
+      contents.good = season1.slice(0, 2);
+      await manager.start(target, 1, pick('good', [1, 2, 3]));
+      await reach('waiting');
+      expect(record().missing).toEqual([3]);
+      expect(manager.isRunning(target, 1, [3])).toBe(false);
+    });
+
+    it('comes from several releases as one download, and one bad release stops nothing', async () => {
+      contents.ep2 = season2;
+      await manager.start(target, 1, [first, second, third]);
+      await reach('waiting');
+      expect(manager.list()).toHaveLength(1);
+      expect([...torrents.keys()]).toEqual(['ep1', 'ep3']);
+      expect(record()).toMatchObject({ episodes: [1, 3], missing: [2] });
+    });
+
+    it('adds what is finished to the library while a slow release goes on', async () => {
+      await manager.start(target, 1, [first, second]);
+      await reach('waiting');
+      await finish('ep1');
+      await reach('downloading');
+      expect(importFiles.mock.calls.map((call) => call[3][0].episodes)).toEqual([[1]]);
+
+      await manager.cancel(record().id);
+      expect(removerCancel.mock.calls[0][1]).toMatchObject({
+        torrentHashes: ['ep2'],
+        libraryFileIds: [],
+      });
+    });
+
+    it('goes on with all of them after a restart and after a failure', async () => {
+      await manager.start(target, 1, [first, second]);
+      await reach('waiting');
+      await finish('ep1');
+      await reach('downloading');
+      torrents.delete('ep2');
+      await look();
+      expect(record().step).toBe('failed');
+
+      inspect.mockClear();
+      await manager.retry(record().id);
+      await reach('waiting');
+      expect(inspect).toHaveBeenCalledTimes(1);
+
+      const saved = record();
+      saved.step = 'checking';
+      saved.parts = [];
+      (manager as unknown as { deps: ManagerDeps }).deps.store.save();
+      manager = createManager();
+      manager.resume();
+      await reach('waiting');
+      expect(record().parts.map((p) => p.hash)).toEqual(['ep1', 'ep2']);
+    });
+
+    it('shows what is inside a release and leaves nothing behind', async () => {
+      contents.good = [...season1, 'R/Something Else.mkv', 'R/NCOP.mkv'];
+      const signal = new AbortController().signal;
+      const found = await manager.readContents(target, 1, 'good', signal);
+      expect(found.files.map((f) => f.episodes)).toEqual([[1], [2], [3]]);
+      expect(found.unknown.map((f) => f.name)).toEqual(['Something Else.mkv']);
+      expect(torrents.size).toBe(0);
+
+      inspect.mockClear();
+      expect(await manager.readContents(target, 1, 'good', signal)).toBe(found);
+      expect(inspect).not.toHaveBeenCalled();
+    });
   });
 
   it('does not download an episode twice', async () => {
@@ -394,15 +483,15 @@ describe('DownloadManager', () => {
       createRelease({ id: 'ep1', episodes: [1] }),
       createRelease({ id: 'first', episodes: [1, 2] }),
     ];
-    await manager.start(target, 1, 'ep1');
-    await expect(manager.start(target, 1, 'first')).rejects.toThrow(AlreadyRunningError);
-    await expect(manager.start(target, 1, 'good')).rejects.toThrow('no longer listed');
+    await manager.start(target, 1, pick('ep1'));
+    await expect(manager.start(target, 1, pick('first'))).rejects.toThrow(AlreadyRunningError);
+    await expect(manager.start(target, 1, pick('good'))).rejects.toThrow('no longer listed');
   });
 
   it('cancels one season and leaves the other in the same torrent', async () => {
     releases = [createRelease({ id: 'big', seasons: [1, 2] })];
-    await manager.start(target, 1, 'big');
-    await manager.start(target, 2, 'big');
+    await manager.start(target, 1, pick('big'));
+    await manager.start(target, 2, pick('big'));
     await reach('waiting');
     await reach('waiting', 2);
     expect([...torrents.get('big')!.wanted].sort()).toEqual([0, 1, 2, 3, 4]);
@@ -416,9 +505,9 @@ describe('DownloadManager', () => {
   it('downloads every season of one release and gives each its own download', async () => {
     releases = [createRelease({ id: 'big', seasons: [1, 2] })];
     info.episodes.filter((e) => e.seasonNumber === 2).forEach((e) => (e.hasFile = true));
-    await manager.start(target, 'all', 'big');
+    await manager.start(target, 'all', pick('big'));
     expect(manager.list()).toHaveLength(1);
-    await expect(manager.start(target, 2, 'big')).rejects.toThrow(AlreadyRunningError);
+    await expect(manager.start(target, 2, pick('big'))).rejects.toThrow(AlreadyRunningError);
 
     await reach('waiting');
     await reach('waiting', 2);
@@ -441,7 +530,7 @@ describe('DownloadManager', () => {
   it('downloads nothing when a season is missing from the files', async () => {
     releases = [createRelease({ id: 'big', seasons: [1, 2] })];
     contents = { big: season1 };
-    await manager.start(target, 'all', 'big');
+    await manager.start(target, 'all', pick('big'));
     await reach('failed');
     expect(record().reason).toBe('This release contains Season 1, not Season 2');
     expect(manager.list()).toHaveLength(1);
@@ -456,7 +545,7 @@ describe('DownloadManager', () => {
 
   it('stops every season with a cancel before the files are checked', async () => {
     releases = [createRelease({ id: 'big', seasons: [1, 2] })];
-    await manager.start(target, 'all', 'big');
+    await manager.start(target, 'all', pick('big'));
     await manager.cancel(record().id);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(manager.list()).toEqual([]);
@@ -466,7 +555,7 @@ describe('DownloadManager', () => {
   it('removes what was just added when a cancel comes during the import', async () => {
     let finishImport = (_ids: number[]) => {};
     importFiles.mockReturnValue(new Promise<number[]>((resolve) => (finishImport = resolve)));
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     const cancelled = manager.cancel(record().id);
@@ -481,7 +570,7 @@ describe('DownloadManager', () => {
   });
 
   it('starts nothing after a cancel during the search', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await manager.cancel(record().id);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(manager.list()).toEqual([]);
@@ -490,7 +579,7 @@ describe('DownloadManager', () => {
   });
 
   it('notices a torrent that was removed in qBittorrent', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     torrents.clear();
     await look();
@@ -498,7 +587,7 @@ describe('DownloadManager', () => {
   });
 
   it('continues after a restart', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     manager = createManager();
     expect(record().step).toBe('waiting');
@@ -516,7 +605,7 @@ describe('DownloadManager', () => {
       step: 'checking',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'good',
+      picks: [{ releaseId: 'good', episodes: null }],
       episodes: null,
       parts: [
         {
@@ -549,7 +638,7 @@ describe('DownloadManager', () => {
       step: 'checking',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'orphan',
+      picks: [{ releaseId: 'orphan', episodes: null }],
       episodes: null,
       parts: [],
     });
@@ -563,7 +652,7 @@ describe('DownloadManager', () => {
   });
 
   it('preserves record parts when qBit delete fails and preserves record when remover.cancel fails', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
 
     deleteTorrentsImpl.mockRejectedValueOnce(new Error('qbit error'));
@@ -576,7 +665,7 @@ describe('DownloadManager', () => {
   });
 
   it('isolates a single getFiles failure without marking qBittorrent offline', async () => {
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     getFilesImpl.mockRejectedValueOnce(new Error('bad torrent'));
     await look();
@@ -596,7 +685,7 @@ describe('DownloadManager', () => {
     );
     followSubtitles.mockResolvedValueOnce(true);
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     await reach('ready');
@@ -627,7 +716,7 @@ describe('DownloadManager', () => {
       step: 'failed',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'good',
+      picks: [{ releaseId: 'good', episodes: null }],
       episodes: null,
       parts: [],
     });
@@ -648,7 +737,7 @@ describe('DownloadManager', () => {
       step: 'waiting',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'h1',
+      picks: [{ releaseId: 'h1', episodes: null }],
       episodes: null,
       parts: [
         {
@@ -667,7 +756,7 @@ describe('DownloadManager', () => {
       step: 'waiting',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'h2',
+      picks: [{ releaseId: 'h2', episodes: null }],
       episodes: null,
       parts: [
         {
@@ -686,7 +775,7 @@ describe('DownloadManager', () => {
       step: 'waiting',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'h2',
+      picks: [{ releaseId: 'h2', episodes: null }],
       episodes: null,
       parts: [
         {
@@ -719,8 +808,7 @@ describe('DownloadManager', () => {
       step: 'failed',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: hash,
-      pickedRelease: {
+      picks: [{ releaseId: hash, episodes: null, release: {
         id: hash,
         title: '[Group] Bakemonogatari S01 (BD 1080p)',
         indexer: 'Nyaa',
@@ -729,7 +817,7 @@ describe('DownloadManager', () => {
         episodes: null,
         confirmed: true,
         infoHash: hash,
-      },
+      } }],
       episodes: null,
       parts: [],
     });
@@ -744,7 +832,7 @@ describe('DownloadManager', () => {
   it('clears subtitle searching state without pinning ready record as missing on Bazarr outage', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     followSubtitles.mockRejectedValueOnce(new Error('Bazarr does not answer'));
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     await reach('ready');
@@ -760,14 +848,14 @@ describe('DownloadManager', () => {
       | undefined;
     expect(checker).toBeTypeOf('function');
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     expect(checker!(target)).toBe(true);
     expect(manager.hasOtherDownloads(target, record(1).id)).toBe(false);
 
     releases = [createRelease({ id: 'second', seasons: [2] })];
     contents.second = season2;
-    await manager.start(target, 2, 'second');
+    await manager.start(target, 2, pick('second'));
     await reach('waiting', 2);
 
     let sawOtherDuringCancel = false;
@@ -795,7 +883,7 @@ describe('DownloadManager', () => {
       step: 'failed',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'good',
+      picks: [{ releaseId: 'good', episodes: null }],
       episodes: null,
       parts: [
         {
@@ -826,7 +914,7 @@ describe('DownloadManager', () => {
     let finishImport = (_ids: number[]) => {};
     importFiles.mockReturnValueOnce(new Promise<number[]>((resolve) => (finishImport = resolve)));
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await reach('waiting');
     await finish('good');
     await vi.waitFor(() => expect(record().step).toBe('importing'));
@@ -857,7 +945,7 @@ describe('DownloadManager', () => {
       });
     });
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await enteredSetWanted;
     const cancelling = manager.cancel(record().id);
     releaseSetWanted();
@@ -880,13 +968,13 @@ describe('DownloadManager', () => {
       step: 'checking' as const,
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'good',
+      picks: [{ releaseId: 'good', episodes: null }],
       episodes: null,
       parts: [],
     };
     const part = {
       hash: 'good',
-      release: { ...createRelease({ id: 'good' }), needsGB: 1, problems: [] },
+      release: createRelease({ id: 'good' }),
       files: [{ index: 0, path: season1[0], sizeBytes: 300 * MB, episodes: [1], episodeIds: [1001] }],
       imported: false,
       libraryFileIds: [],
@@ -895,7 +983,8 @@ describe('DownloadManager', () => {
       inspect: () => Promise<{ parts: (typeof part)[] }>;
       take: (
         r: typeof rec,
-        rel: typeof part.release,
+        pick: (typeof rec.picks)[number],
+        found: { release: typeof part.release },
         i: typeof info,
         s: AbortSignal
       ) => Promise<unknown>;
@@ -905,7 +994,10 @@ describe('DownloadManager', () => {
       return { parts: [part] };
     };
 
-    await expect(internal.take(rec, part.release, info, controller.signal)).rejects.toThrow();
+    const { signal } = controller;
+    await expect(
+      internal.take(rec, rec.picks[0], { release: part.release }, info, signal)
+    ).rejects.toThrow();
     expect(rec.parts).toEqual([]);
     expect(startImpl).not.toHaveBeenCalled();
     expect(torrents.size).toBe(0);
@@ -922,7 +1014,7 @@ describe('DownloadManager', () => {
       });
     });
 
-    await manager.start(target, 1, 'good');
+    await manager.start(target, 1, pick('good'));
     await enteredStart;
     const cancelling = manager.cancel(record().id);
     releaseStart();
@@ -941,7 +1033,7 @@ describe('DownloadManager', () => {
       } as unknown as ArrTitles).read();
 
     it('shows the real numbers of a running download', async () => {
-      await manager.start(target, 1, 'good');
+      await manager.start(target, 1, pick('good'));
       await reach('waiting');
       Object.assign(torrents.get('good')!, { progress: 0.5, dlspeed: 2 * MB });
       await look();
@@ -960,7 +1052,7 @@ describe('DownloadManager', () => {
     });
 
     it('leaves out numbers that nobody knows', async () => {
-      await manager.start(target, 1, 'good');
+      await manager.start(target, 1, pick('good'));
       await reach('waiting');
       const [view] = (await read()).downloads;
       for (const key of ['progressPct', 'speedMBs', 'etaSeconds', 'seeders'] as const) {
@@ -1064,7 +1156,7 @@ describe('DownloadManager', () => {
         step: 'downloading',
         startedAt: Date.now(),
         changedAt: Date.now(),
-        pickedId: 'zero',
+        picks: [{ releaseId: 'zero', episodes: null }],
         episodes: null,
         parts: [
           {
@@ -1095,7 +1187,7 @@ describe('DownloadManager', () => {
       step: 'downloading',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'pack',
+      picks: [{ releaseId: 'pack', episodes: null }],
       episodes: [1],
       parts: [
         {
@@ -1116,7 +1208,7 @@ describe('DownloadManager', () => {
       step: 'downloading',
       startedAt: Date.now(),
       changedAt: Date.now(),
-      pickedId: 'pack',
+      picks: [{ releaseId: 'pack', episodes: null }],
       episodes: [1],
       parts: [
         {

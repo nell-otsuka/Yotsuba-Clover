@@ -123,13 +123,13 @@ describe('downloadsRoutes', () => {
     expect((await fetch(`${base}/api/downloads/releases?tmdbId=0&format=movie`)).status).toBe(400);
     expect((await fetch(`${base}/api/downloads/releases?tmdbId=5&format=tv&season=0`)).status).toBe(400);
 
-    expect((await post('/api/downloads', { tmdbId: -1, format: 'movie', releaseId: 'r1' })).status).toBe(400);
-    expect((await post('/api/downloads', { tmdbId: 1, format: 'book', releaseId: 'r1' })).status).toBe(400);
-    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: null, releaseId: 'r1' })).status).toBe(400);
-    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 'abc', releaseId: 'r1' })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: -1, format: 'movie', picks: [{ releaseId: 'r1' }] })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: 1, format: 'book', picks: [{ releaseId: 'r1' }] })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: null, picks: [{ releaseId: 'r1' }] })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 'abc', picks: [{ releaseId: 'r1' }] })).status).toBe(400);
 
     expect((await post('/api/downloads/free', { tmdbId: 0, format: 'movie' })).status).toBe(400);
-    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 0, releaseId: 'r1' })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 0, picks: [{ releaseId: 'r1' }] })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: '' })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: 'NaN' })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: -1 })).status).toBe(400);
@@ -137,12 +137,20 @@ describe('downloadsRoutes', () => {
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'movie', season: 1 })).status).toBe(400);
   });
 
-  it('starts one special at a time', async () => {
-    const body = { tmdbId: 5, format: 'tv', title: 'Show', season: 0, episode: 7, releaseId: 'r1' };
-    expect((await post('/api/downloads', body)).status).toBe(200);
-    expect(manager.start).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 5 }), 0, 'r1', {
-      special: 7,
-    });
+  it('starts exactly the picked episodes', async () => {
+    const body = { tmdbId: 5, format: 'tv', title: 'Show', season: 0 };
+    const picks = [{ releaseId: 'r1', episodes: [7, 2] }];
+    expect((await post('/api/downloads', { ...body, picks })).status).toBe(200);
+    expect(manager.start).toHaveBeenCalledWith(
+      expect.objectContaining({ tmdbId: 5 }),
+      0,
+      [{ releaseId: 'r1', episodes: [2, 7] }],
+      { replacing: false }
+    );
+    const twice = [{ releaseId: 'r1' }, { releaseId: 'r2' }];
+    expect((await post('/api/downloads', { ...body, season: 'all', picks: twice })).status).toBe(400);
+    const wrong = [{ releaseId: 'r1', episodes: ['x'] }];
+    expect((await post('/api/downloads', { ...body, season: 1, picks: wrong })).status).toBe(400);
   });
 
   it('treats season null on /free as deleting the whole title, not season 0', async () => {
@@ -167,7 +175,7 @@ describe('downloadsRoutes', () => {
       tmdbId: 5,
       format: 'tv',
       season: 1,
-      releaseId: 'expired',
+      picks: [{ releaseId: 'expired' }],
       replace: true,
     });
     expect(res.status).toBe(404);
@@ -207,7 +215,7 @@ describe('downloadsRoutes', () => {
       tmdbId: 5,
       format: 'tv',
       season: 1,
-      releaseId: 'new-rel',
+      picks: [{ releaseId: 'new-rel' }],
       replace: true,
     });
     expect(res.status).toBe(200);
@@ -242,14 +250,14 @@ describe('downloadsRoutes', () => {
     const okReplace = await post('/api/downloads', {
       tmdbId: 10,
       format: 'movie',
-      releaseId: 'r2',
+      picks: [{ releaseId: 'r2' }],
       replacing: true,
     });
     expect(okReplace.status).toBe(200);
     expect(manager.start).toHaveBeenCalledWith(
       expect.objectContaining({ tmdbId: 10, format: 'movie' }),
       null,
-      'r2',
+      [{ releaseId: 'r2', episodes: null }],
       { replacing: true }
     );
     expect(subtitleVisibility.getHidden('movie-1')).toEqual(['emb:2']);

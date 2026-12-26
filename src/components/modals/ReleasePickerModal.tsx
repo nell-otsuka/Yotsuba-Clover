@@ -4,7 +4,7 @@ import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { usePresence } from '../../hooks/usePresence';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
 import { ModalShell } from './ModalShell';
-import { Download, MediaItem, Release, SeasonChoice } from '../../types';
+import { Download, MediaItem, SeasonChoice } from '../../types';
 import {
   formatGB,
   isEpisodeDownloading,
@@ -15,7 +15,14 @@ import {
 import { formatSeason, isMovieFormat, localTodayIso } from '../../utils/format';
 import {
   describeMissingSpace,
-  filterReleases,
+  filterChoices,
+  findBestChoice,
+  listChoices,
+  listChosen,
+  ReleaseChoice,
+  ReleasePick,
+} from '../../utils/releaseChoices';
+import {
   formatInstalledBadge,
   getInstalledSizeGB,
   holdsEpisode,
@@ -27,8 +34,9 @@ import {
   groupEpisodesBySeason,
   listAiredEpisodes,
   listOutSpecials,
-  pickStartEpisode,
+  listMissing,
 } from '../../utils/seasons';
+import { EpisodeChooser } from '../releases/EpisodeChooser';
 import { RecommendedRelease } from '../releases/RecommendedRelease';
 import { ReleaseFilterBar } from '../releases/ReleaseFilterBar';
 import { ReleaseRow } from '../releases/ReleaseRow';
@@ -41,7 +49,7 @@ export interface ReleasePickerRequest {
   item: MediaItem;
   /** Without one, the first season that is not complete is shown. */
   season?: number | 'all';
-  /** The one to start with, for specials and seasons that are still airing. */
+  /** Without one, everything that is missing of the season is shown. */
   episode?: number;
 }
 
@@ -49,8 +57,7 @@ interface PickerProps {
   downloads: Download[];
   freeGB: number | null;
   onClose: () => void;
-  /** `special` is set when it is for one special. */
-  onPick: (item: MediaItem, season: SeasonChoice, release: Release, special?: number) => void;
+  onPick: (item: MediaItem, season: SeasonChoice, picks: ReleasePick[]) => void;
 }
 
 interface ReleasePickerModalProps extends PickerProps {
@@ -98,48 +105,67 @@ function ReleasePicker({
   );
   const [chosenEpisode, setChosenEpisode] = useState<number | null>(requestedEpisode ?? null);
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [contentOverridden, setContentOverridden] = useState(false);
+  const [opened, setOpened] = useState<ReleaseChoice | null>(null);
   const running = listSeasonDownloads(
     downloads.filter((d) => isSameTitle(d, item)),
     season
   );
   const runningIds = running.flatMap((d) => d.torrentHashes);
 
-  // Specials, and a season that is still airing, are picked one episode at a time
+  // Everything that is out, or only one of them
   const isSpecials = season === 0;
   const group = seasons.find((s) => s.seasonNum === season);
-  const pickFrom = isSpecials ? listOutSpecials : listAiredEpisodes;
-  const aired = group ? pickFrom(group, localTodayIso()) : null;
-  const episodes = aired && aired.length > 0 ? aired : null;
-  const episode = episodes
-    ? episodes.some((e) => e.number === chosenEpisode)
-      ? chosenEpisode
-      : (pickStartEpisode(episodes, (n) => isEpisodeDownloading(running, n)) ?? null)
-    : null;
-  const special = isSpecials ? (episode ?? undefined) : undefined;
+  const today = localTodayIso();
+  const aired = group && (isSpecials ? listOutSpecials : listAiredEpisodes)(group, today);
+  const isAiring = Boolean(aired) && !isSpecials;
+  const out = group ? (aired ?? group.episodes) : [];
+  const outNumbers = out.map((e) => e.number);
+  const missing = listMissing(out, (n) => isEpisodeDownloading(running, n));
+  const episode =
+    outNumbers.length === 1
+      ? outNumbers[0]
+      : chosenEpisode !== null && outNumbers.includes(chosenEpisode)
+        ? chosenEpisode
+        : null;
+  // What is installed already is only downloaded again when nothing else is left
+  const wanted =
+    episode !== null
+      ? [episode]
+      : outNumbers.length > 0
+        ? missing.length > 0
+          ? missing
+          : outNumbers
+        : null;
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(
     item,
     season,
-    special
+    isSpecials ? (episode !== null ? [episode] : outNumbers) : undefined
   );
   const isReplacingTarget =
     season === null
       ? item.libraryStatus === 'ready'
       : isReplacingRelease(item, season, episode !== null ? [episode] : null);
   const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season) : null;
-  const shown = episode === null ? releases : releases.filter((r) => holdsEpisode(r, episode));
-  const hasWholeSeason = shown.some((r) => r.episodes === null);
-  // One release for every season always holds whole seasons
-  const isOneSeason = typeof season === 'number' && !isSpecials;
-  const effectiveContent = contentOverridden
-    ? filters.content
-    : isOneSeason && episode === null && (isSearching || hasWholeSeason)
-      ? 'whole'
-      : 'all';
-  const effectiveFilters = { ...filters, content: effectiveContent };
-  const bestId = search.choiceIds.find((id) => shown.some((r) => r.id === id));
-  const bestRelease = shown.find((r) => r.id === bestId);
-  const rows = filterReleases(shown, effectiveFilters);
+  const choices = listChoices(releases, {
+    season,
+    wanted,
+    isEverything: !isAiring && wanted?.length === outNumbers.length,
+    freeGB,
+  });
+  const best = findBestChoice(choices);
+  const rows = filterChoices(choices, filters);
+  const isComing = (choice: ReleaseChoice) => {
+    const episodes = listChosen(choice);
+    return (
+      runningIds.includes(choice.id) &&
+      (!episodes || episodes.every((n) => isEpisodeDownloading(running, n)))
+    );
+  };
+  const isReplacing = (choice: ReleaseChoice) =>
+    isReplacingRelease(item, season, listChosen(choice));
+  const canChoose = ({ picks }: ReleaseChoice) =>
+    typeof season === 'number' &&
+    (picks.length > 1 || outNumbers.filter((n) => holdsEpisode(picks[0].release, n)).length > 1);
   const seasonOptions = [
     { value: 'all', label: 'All Seasons' },
     ...seasons.map((s) => ({
@@ -150,13 +176,17 @@ function ReleasePicker({
   const changeSeason = (value: string) => {
     setSeason(value === 'all' ? value : Number(value));
     setChosenEpisode(null);
-    setContentOverridden(false);
   };
-  const episodeOptions = episodes?.map((e) => ({
-    value: String(e.number),
-    label: isSpecials ? `${e.number}. ${e.title}` : `Episode ${e.number}`,
-  }));
-  const pick = (release: Release) => onPick(item, season, release, special);
+  const showsEpisodes = outNumbers.length > 1;
+  const episodeOptions = [
+    { value: 'all', label: isAiring || isSpecials ? 'All Available' : 'All Episodes' },
+    ...out.map((e) => ({
+      value: String(e.number),
+      label: isSpecials ? `${e.number}. ${e.title}` : `Episode ${e.number}`,
+    })),
+  ];
+  const changeEpisode = (value: string) => setChosenEpisode(value === 'all' ? null : Number(value));
+  const pick = (choice: ReleaseChoice) => onPick(item, season, choice.picks);
 
   return (
     <>
@@ -182,7 +212,9 @@ function ReleasePicker({
               <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}</span>
             </div>
           </div>
-          <div className="hidden min-w-0 items-center gap-2 sm:flex [&>div]:max-w-64">
+          <div
+            className={`hidden min-w-0 items-center gap-2 [&>div]:max-w-44 ${opened ? '' : 'sm:flex'}`}
+          >
             {seasons.length > 1 && (
               <SelectMenu
                 ariaLabel="Season"
@@ -191,12 +223,12 @@ function ReleasePicker({
                 onChange={changeSeason}
               />
             )}
-            {episodes && episode !== null && (
+            {showsEpisodes && (
               <SelectMenu
                 ariaLabel={isSpecials ? 'Special' : 'Episode'}
-                value={String(episode)}
-                options={episodeOptions ?? []}
-                onChange={(value) => setChosenEpisode(Number(value))}
+                value={episode === null ? 'all' : String(episode)}
+                options={episodeOptions}
+                onChange={changeEpisode}
               />
             )}
           </div>
@@ -204,6 +236,7 @@ function ReleasePicker({
             type="button"
             onClick={search.searchAgain}
             disabled={isSearching}
+            hidden={Boolean(opened)}
             aria-label="Search Again"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:text-white sm:hidden"
           >
@@ -214,9 +247,9 @@ function ReleasePicker({
           </button>
         </div>
 
-        {(seasons.length > 1 || (episodes && episode !== null)) && (
+        {!opened && (seasons.length > 1 || showsEpisodes) && (
           <div
-            className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && episodes && episode !== null ? 'grid-cols-2' : 'grid-cols-1'}`}
+            className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && showsEpisodes ? 'grid-cols-2' : 'grid-cols-1'}`}
           >
             {seasons.length > 1 && (
               <SelectMenu
@@ -228,21 +261,37 @@ function ReleasePicker({
                 onChange={changeSeason}
               />
             )}
-            {episodes && episode !== null && (
+            {showsEpisodes && (
               <SelectMenu
                 ariaLabel={isSpecials ? 'Special' : 'Episode'}
                 fullWidth
-                value={String(episode)}
-                options={episodeOptions ?? []}
-                onChange={(value) => setChosenEpisode(Number(value))}
+                value={episode === null ? 'all' : String(episode)}
+                options={episodeOptions}
+                onChange={changeEpisode}
               />
             )}
           </div>
         )}
       </header>
 
+      {opened && typeof season === 'number' && (
+        <EpisodeChooser
+          key={opened.id}
+          item={item}
+          season={season}
+          choice={opened}
+          running={running}
+          freeGB={freeGB}
+          onBack={() => setOpened(null)}
+          onPick={(picks) => onPick(item, season, picks)}
+        />
+      )}
+
       {/* On phones everything below the title scrolls as one page, so the list gets the whole screen */}
-      <div className="flex min-h-0 flex-1 flex-col cramped:block cramped:overflow-y-auto cramped:overscroll-contain">
+      <div
+        hidden={Boolean(opened)}
+        className="flex min-h-0 flex-1 flex-col cramped:block cramped:overflow-y-auto cramped:overscroll-contain"
+      >
         <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 max-sm:border-b-0 max-sm:pb-0 sm:px-5">
           <div className="flex min-h-8 items-center justify-between gap-3">
             <SearchSites sites={search.sites} isSearching={isSearching} />
@@ -269,34 +318,29 @@ function ReleasePicker({
           </div>
 
           {!error && isSearching && <ReleaseSkeleton isBest />}
-          {!isSearching && !error && shown.length > 0 && (
+          {!isSearching && !error && choices.length > 0 && (
             <RecommendedRelease
-              release={bestRelease}
+              choice={best}
               season={season}
               needsSubtitles={needsSubtitles}
-              isDownloading={runningIds.includes(bestId ?? '')}
-              isReplacing={
-                bestRelease ? isReplacingRelease(item, season, bestRelease.episodes) : false
-              }
-              note={describeMissingSpace(shown, bestId, search.needSpaceIds, freeGB)}
+              isDownloading={best ? isComing(best) : false}
+              isReplacing={best ? isReplacing(best) : false}
+              note={describeMissingSpace(choices, best, freeGB)}
+              onChoose={best && canChoose(best) ? setOpened : undefined}
               onPick={pick}
             />
           )}
 
           <ReleaseFilterBar
-            filters={effectiveFilters}
-            isSeries={isOneSeason}
+            filters={filters}
             needsSubtitles={needsSubtitles}
-            onChange={(next) => {
-              if (next.content !== effectiveContent) setContentOverridden(true);
-              setFilters(next);
-            }}
+            onChange={setFilters}
           />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 cramped:overflow-visible sm:px-5 pointer-fine:sm:pr-3.5">
           <p role="status" className="sr-only">
-            {isSearching ? 'Searching' : `${shown.length} releases found`}
+            {isSearching ? 'Searching' : `${choices.length} releases found`}
           </p>
           {error ? (
             <p
@@ -313,30 +357,25 @@ function ReleasePicker({
             </div>
           ) : rows.length > 0 ? (
             <ul className="flex flex-col gap-2" aria-label="Releases">
-              {rows.map((release) => (
+              {rows.map((choice) => (
                 // On phones the best choice is right above, so it is not repeated
-                <li key={release.id} className={release.id === bestId ? 'max-sm:hidden' : ''}>
+                <li key={choice.id} className={choice === best ? 'max-sm:hidden' : ''}>
                   <ReleaseRow
-                    release={release}
+                    choice={choice}
                     season={season}
                     needsSubtitles={needsSubtitles}
-                    isDownloading={runningIds.includes(release.id)}
-                    isReplacing={isReplacingRelease(item, season, release.episodes)}
+                    isDownloading={isComing(choice)}
+                    isReplacing={isReplacing(choice)}
+                    onChoose={canChoose(choice) ? setOpened : undefined}
                     onPick={pick}
                   />
                 </li>
               ))}
             </ul>
-          ) : shown.length > 0 ? (
+          ) : choices.length > 0 ? (
             <div className="flex flex-col items-center gap-3 py-10">
               <p className="text-sm text-zinc-300">No release matches these filters</p>
-              <button
-                onClick={() => {
-                  setContentOverridden(true);
-                  setFilters(NO_FILTERS);
-                }}
-                className={SMALL_BUTTON_CLASS}
-              >
+              <button onClick={() => setFilters(NO_FILTERS)} className={SMALL_BUTTON_CLASS}>
                 Reset Filters
               </button>
             </div>
@@ -348,10 +387,12 @@ function ReleasePicker({
                     season === null
                       ? 'this movie'
                       : isSpecials
-                        ? 'this special'
+                        ? episode === null
+                          ? 'these specials'
+                          : 'this special'
                         : episode === null
-                        ? `Season ${season}`
-                        : `Episode ${episode}`
+                          ? `Season ${season}`
+                          : `Episode ${episode}`
                   }`}
             </p>
           )}

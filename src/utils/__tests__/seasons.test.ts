@@ -12,7 +12,7 @@ import {
   listAiredEpisodes,
   orderByRelease,
   pickDefaultSeason,
-  pickStartEpisode,
+  listMissing,
 } from '../seasons';
 
 const mockEpisodes: EpisodeItem[] = [
@@ -86,13 +86,13 @@ describe('airing seasons', () => {
     expect(listAiredEpisodes(airing(['', ''], [1, 2]), '2026-12-13')).toBeNull();
   });
 
-  it('starts with the first episode neither downloaded nor downloading, or the latest one', () => {
+  it('lists what is neither installed nor downloading', () => {
     const group = airing(['2026-10-01', '2026-10-08', '2026-10-15', '2027-01-01'], [1]);
     const aired = listAiredEpisodes(group, '2026-12-13')!;
-    expect(pickStartEpisode(aired, () => false)).toBe(2);
-    expect(pickStartEpisode(aired, (n) => n === 2)).toBe(3);
+    expect(listMissing(aired, () => false)).toEqual([2, 3]);
+    expect(listMissing(aired, (n) => n === 2)).toEqual([3]);
     const done = airing(['2026-10-01', '2026-10-08', '2027-01-01'], [1, 2]);
-    expect(pickStartEpisode(listAiredEpisodes(done, '2026-12-13')!, () => false)).toBe(2);
+    expect(listMissing(listAiredEpisodes(done, '2026-12-13')!, () => false)).toEqual([]);
   });
 });
 

@@ -241,7 +241,7 @@ const downloads = [
     etaSeconds: 1620,
     seeders: 23,
   }),
-  dl(13, 'importing', { sizeGB: 9.8, progressPct: 100 }),
+  dl(13, 'importing', { missing: [7], sizeGB: 9.8, progressPct: 100 }),
   dl(27, 'failed', {
     reason: 'No release has enough seeders',
     releaseCount: 0,
@@ -283,16 +283,16 @@ const rel = Array.from({ length: 9 }, (_, k) => ({
   title: `[${['Harbour', 'Tidal', 'Quill'][k % 3]}] ${T[6][0]} S01 ${k % 2 ? '1080p WEB-DL' : '1080p BluRay'} x265 10bit`,
   indexer: ['Nyaa', 'AnimeTosho', 'TorrentLeech'][k % 3],
   sizeGB: 18.4 - k,
-  needsGB: 18.4 - k,
   seeders: 120 - k * 13,
   uploadedAt: iso(-40 - k * 9),
   resolution: k > 6 ? 720 : 1080,
   source: k % 2 ? 'WEB-DL' : 'BluRay',
   group: 'Harbour',
   audio: k % 4 === 3 ? 'dual' : 'original',
-  subtitles: k === 5 ? 'unknown' : 'english',
+  subtitles: k === 5 ? 'unknown' : 'wanted',
   seasons: [1],
   episodes: null,
+  videoCount: 12,
   problems: k === 5 ? ['unknownSubtitles'] : k > 6 ? ['quality'] : [],
 }));
 // Packs with both seasons, one of them bigger than the free space
@@ -306,6 +306,24 @@ const packs = [
   sizeGB,
   seeders,
   seasons: [1, 2],
+  videoCount: 24,
+}));
+// A season that comes out one by one: a pack of its first half, and single episodes of two groups
+const singles = [
+  [[1, 2, 3, 4, 5, 6, 7, 8, 9], 'Tidal'],
+  ...[9, 10, 12].map((n) => [[n], 'Harbour']),
+  ...[10, 11, 12].map((n) => [[n], 'Tidal']),
+].map(([episodes, group], k) => ({
+  ...rel[0],
+  id: `s2-${k}`,
+  title: `[${group}] ${T[6][0]} S02E${episodes.map((n) => String(n).padStart(2, '0')).join('-')} 1080p WEB-DL x265 10bit`,
+  sizeGB: 1.3 * episodes.length,
+  seeders: 90 - k * 7,
+  source: 'WEB-DL',
+  group,
+  seasons: [2],
+  episodes,
+  videoCount: episodes.length,
 }));
 /** Like the real search: "all" only lists packs, one season also lists what is in them. */
 const findReleases = (season) =>
@@ -314,14 +332,15 @@ const findReleases = (season) =>
         ...r,
         title: `[Harbour] ${T[6][0]} ${k % 2 ? 'S00 Specials' : 'Lost Letters - 02'} 1080p BluRay`,
         sizeGB: k % 2 ? 9.6 : 0.8,
-        needsGB: 0.8,
         seasons: [0],
+        episodes: k % 2 ? [1, 2, 3, 4] : [2],
+        videoCount: k % 2 ? 12 : 1,
         problems: k === 5 ? ['unconfirmed'] : [],
       }))
     : season === 'all'
-    ? packs.map((r, k) => ({ ...r, needsGB: r.sizeGB, problems: k ? ['tooBig'] : [] }))
+    ? packs
     : season
-      ? [...packs.map((r) => ({ ...r, needsGB: r.sizeGB / 2 })), ...rel]
+      ? [...packs, ...(season === '2' ? singles : rel)]
       : rel.map((r) => ({ ...r, seasons: [] }));
 const parties = [
   {
@@ -562,14 +581,25 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 addedAt: iso(-k * 0.6),
               })),
             });
+          if (p === '/api/downloads/releases/contents') {
+            const { season, releaseId } = Object.fromEntries(new URL(q.url, 'http://x').searchParams);
+            await new Promise((done) => setTimeout(done, 700));
+            const found = findReleases(season).find((x) => x.id === releaseId);
+            const numbers = found.episodes ?? Array.from({ length: 12 }, (_, k) => k + 1);
+            return j(r, {
+              files: numbers.map((n) => ({
+                episodes: [n],
+                sizeGB: found.sizeGB / found.videoCount + (n % 3) / 10,
+              })),
+              unknown: [{ name: 'The Making of the Lanterns.mkv', sizeGB: 0.6 }],
+            });
+          }
           if (p === '/api/downloads/releases') {
             r.writeHead(200, { 'content-type': 'application/x-ndjson' });
             const found = findReleases(new URL(q.url, 'http://x').searchParams.get('season'));
             const line = (states, releases) =>
               JSON.stringify({
                 releases,
-                choiceIds: releases.slice(0, 2).map((x) => x.id),
-                needSpaceIds: [],
                 needsSubtitles: true,
                 sites: ['Nyaa', 'AnimeTosho', 'TorrentLeech'].map((name, k) => ({
                   name,

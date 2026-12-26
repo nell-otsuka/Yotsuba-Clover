@@ -43,7 +43,6 @@ export const createRelease = (patch: Partial<Release> = {}): Release => ({
   title: '[Group] Sample Show S01 (BD 1080p)',
   indexer: 'Nyaa',
   sizeGB: 12,
-  needsGB: 12,
   seeders: 40,
   resolution: 1080,
   source: 'Blu-ray',
@@ -52,6 +51,7 @@ export const createRelease = (patch: Partial<Release> = {}): Release => ({
   subtitles: 'wanted',
   seasons: [1],
   episodes: null,
+  videoCount: 12,
   problems: [],
   ...patch,
 });

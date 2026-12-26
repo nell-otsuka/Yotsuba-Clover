@@ -46,8 +46,8 @@ export class ReleaseSearch {
     opts: {
       signal?: AbortSignal;
       fresh?: boolean;
-      /** The special that is wanted, when the season is 0. */
-      special?: number;
+      /** The specials that are wanted, when the season is 0. */
+      specials?: number[];
       onUpdate?: (state: SearchState, info: TitleInfo) => void;
     } = {}
   ): Promise<FinishedSearch> {
@@ -55,23 +55,19 @@ export class ReleaseSearch {
       target.format,
       target.tmdbId,
       season,
-      opts.special ?? '',
+      opts.specials?.join(',') ?? '',
       this.titles.getSubtitleLanguage(),
     ].join(':');
     this.forgetOld();
     const remembered = this.finished.get(key);
     if (remembered && !opts.fresh) return remembered.search;
 
-    const describePromise = this.titles.describe(target).then((described) => {
-      if (described.added && described.arrId) this.onSeriesAdded(described.arrId);
-      return described;
-    });
-    const [indexers, info] = await Promise.all([this.prowlarr.getIndexers(), describePromise]);
+    const [indexers, info] = await Promise.all([
+      this.prowlarr.getIndexers(),
+      this.describe(target),
+    ]);
     if (indexers.length === 0) throw new Error('No torrent sites are set up in Prowlarr');
-    const special =
-      opts.special === undefined
-        ? undefined
-        : await this.titles.describeSpecial(target, info, opts.special);
+    const specials = opts.specials && (await this.titles.describeSpecials(target, info, opts.specials));
 
     const found = new Map<string, FoundRelease>();
     const seen = new Set<string>();
@@ -86,7 +82,7 @@ export class ReleaseSearch {
     };
     update();
 
-    const queries = special ? buildSpecialQueries(info, special) : buildQueries(info, season);
+    const queries = specials ? buildSpecialQueries(info, specials) : buildQueries(info, season);
     await Promise.all(
       indexers.map(async (indexer, i) => {
         const since = Date.now() - 1000;
@@ -102,15 +98,12 @@ export class ReleaseSearch {
             if (fresh.length === 0) return;
             await mapLimit(fresh, PARSE_AT_ONCE, async (result) => {
               const name = info.source === 'radarr' ? withoutAddedSeason(result.title) : result.title;
-              const release = readRelease(result, await this.titles.parse(info.source, name), info, special);
-              if (!release || (!special && !holdsSeason(release, season, info))) return;
+              const release = readRelease(result, await this.titles.parse(info.source, name), info, specials);
+              if (!release || (!specials && !holdsSeason(release, season, info))) return;
               const known = found.get(release.id);
               if (known && known.release.seeders >= release.seeders) return;
               found.set(release.id, { release, result });
-              // What is known about its seasons stays, a special only needs the link
-              if (!special || !this.results.has(release.id)) {
-                this.results.set(release.id, { at: Date.now(), release, result });
-              }
+              this.results.set(resultKey(release.id, season), { at: Date.now(), release, result });
             });
             update();
           })
@@ -129,14 +122,20 @@ export class ReleaseSearch {
     return search;
   }
 
+  async describe(target: DownloadTarget): Promise<TitleInfo> {
+    const info = await this.titles.describe(target);
+    if (info.added && info.arrId) this.onSeriesAdded(info.arrId);
+    return info;
+  }
+
   /** A release that a recent search found. */
-  findRelease(releaseId: string): Release | undefined {
-    return this.results.get(releaseId)?.release;
+  findRelease(releaseId: string, season: SeasonChoice): Release | undefined {
+    return this.results.get(resultKey(releaseId, season))?.release;
   }
 
   /** The links stay on the server, because they contain the key of Prowlarr. */
-  findResult(releaseId: string): IndexerResult | undefined {
-    return this.results.get(releaseId)?.result;
+  findResult(releaseId: string, season: SeasonChoice): IndexerResult | undefined {
+    return this.results.get(resultKey(releaseId, season))?.result;
   }
 
   private forgetOld(): void {
@@ -145,6 +144,10 @@ export class ReleaseSearch {
     for (const [id, { at }] of this.results) if (now - at > 12 * REMEMBER_MS) this.results.delete(id);
   }
 }
+
+/** The same release is read in another way for its specials. */
+const resultKey = (releaseId: string, season: SeasonChoice) =>
+  season === 0 ? `specials:${releaseId}` : releaseId;
 
 const clean = (title: string) =>
   title.replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -156,19 +159,25 @@ function listGeneralNames(info: TitleInfo): string[] {
 }
 
 /** Specials are named after themselves, or only said to be an OVA or a special. */
-export function buildSpecialQueries(info: TitleInfo, special: Special): string[] {
+export function buildSpecialQueries(info: TitleInfo, specials: Special[]): string[] {
   const general = listGeneralNames(info);
   const holdsSeries = (name: string) =>
     general.some((g) => name.toLowerCase().includes(g.toLowerCase()));
-  const own = special.names
-    .filter((n) => isLatin(n.title))
-    .map((n) => clean(n.title))
-    .map((n) => (holdsSeries(n) || !general[0] ? n : `${general[0]} ${n}`));
+  const count = new Map<string, number>();
+  for (const { title } of specials.flatMap((s) => s.names).filter((n) => isLatin(n.title))) {
+    const name = clean(title);
+    const query = holdsSeries(name) || !general[0] ? name : `${general[0]} ${name}`;
+    count.set(query, (count.get(query) ?? 0) + 1);
+  }
+  // A name that several of them share finds more at once
+  const own = [...count].sort(([, a], [, b]) => b - a).map(([query]) => query);
   const main = general.at(-1);
+  const [only] = specials.length === 1 ? specials : [];
+  const number = only ? `E${pad(only.episode.episodeNumber)}` : '';
   return unique([
-    ...own.slice(0, 3),
-    ...general.slice(0, 2).map((g) => `${g} OVA`),
-    ...(main ? [`${main} S00E${pad(special.episode.episodeNumber)}`, `${main} Specials`] : []),
+    ...own.slice(0, only ? 3 : 2),
+    ...general.slice(0, only ? 2 : 1).map((g) => `${g} OVA`),
+    ...(main ? [`${main} S00${number}`, `${main} Specials`] : []),
   ]);
 }
 

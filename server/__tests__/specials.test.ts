@@ -68,7 +68,7 @@ const read = (title: string, number: number) => {
     { title, indexer: 'x', size: 1024 ** 3, guid: title, categories: [] },
     {},
     info,
-    special(number)
+    [special(number)]
   );
   return release && { sure: release.confirmed, pack: release.packSize !== undefined };
 };
@@ -114,7 +114,7 @@ describe('specials', () => {
   });
 
   it('searches by the names of the special and by what it is', () => {
-    expect(buildSpecialQueries(info, special(1))).toEqual([
+    expect(buildSpecialQueries(info, [special(1)])).toEqual([
       'Harbour Lights The Cartographer',
       'Minato no Hikari Chizu Shi',
       'Harbour Lights OVA',
@@ -138,13 +138,41 @@ describe('specials', () => {
           info,
           season: 0,
           episodeIds: new Set([number]),
-          special: special(number),
+          specials: [special(number)],
           release: { title, seasons: [0], confirmed },
         },
         { parse: async () => ({}) }
       );
       return found.map((f) => [f.path, f.episodeIds, f.episodes]);
     };
+
+    it('reads which specials a release holds, and prefers those it surely has', () => {
+      const held = (title: string) => {
+        const result = { title, indexer: 'x', size: 1, guid: title, categories: [] };
+        const release = readRelease(result, {}, info, [1, 2, 3].map(special));
+        return release && [release.episodes, release.confirmed];
+      };
+      expect(held('Harbour Lights - Lost Letters 1080p')).toEqual([[2, 3], true]);
+      expect(held('Harbour Lights - The Cartographer 1080p')).toEqual([[1], true]);
+      expect(held('Harbour Lights - 05 1080p')).toBeNull();
+    });
+
+    it('gives a file to nobody when it could be several of them', async () => {
+      const [file] = ['OVA/Harbour Lights OVA.mkv'].map((name, index) => ({ index, name, size: 1 }));
+      const { files: found, unknown } = await matchFiles(
+        [file] as never,
+        {
+          info,
+          season: 0,
+          episodeIds: new Set(),
+          specials: [special(1), special(3)],
+          release: { title: 'Harbour Lights OVA', seasons: [0], confirmed: true },
+        },
+        { parse: async () => ({}) }
+      );
+      expect(found).toEqual([]);
+      expect(unknown).toEqual([file]);
+    });
 
     it('takes the right one out of a pack', async () => {
       const pack = [

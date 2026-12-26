@@ -6,6 +6,7 @@ import {
   describePart,
   describeStep,
   formatEpisodeProgressSummary,
+  formatEpisodes,
   getProgress,
   hasEpisodeProgressDetails,
   isRunning,
@@ -128,6 +129,13 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
             <ActionMenu ariaLabel={`More actions for ${download.title}`} actions={menu} />
           </div>
         </div>
+
+        {download.missing && season !== null && (
+          <p className="mt-1.5 text-xs leading-relaxed text-amber-200">
+            {formatEpisodes(download.missing, season)}{' '}
+            {download.missing.length === 1 ? 'was' : 'were'} not in the release
+          </p>
+        )}
 
         {download.reason && (
           <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{download.reason}</p>

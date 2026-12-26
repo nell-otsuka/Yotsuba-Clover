@@ -1,5 +1,5 @@
 import { ArrEpisode } from './arrTitles.js';
-import { listAiredSeasons, Release, SeasonChoice } from './releaseReader.js';
+import { hasAired, Release, SeasonChoice } from './releaseReader.js';
 
 /** Space that has to stay free after a download. */
 export const DISK_RESERVE_GB = 2;
@@ -11,12 +11,8 @@ export type ReleaseProblem =
   | 'noSubtitles'
   | 'unknownSubtitles'
   | 'fewSeeders'
-  | 'tooBig'
   | 'moreThanSeason'
   | 'unconfirmed';
-
-/** With one of these, a release is never the Best choice. */
-const BLOCKING: ReleaseProblem[] = ['quality', 'dubbed', 'burnedIn', 'fewSeeders', 'tooBig'];
 
 export interface RankingContext {
   season: SeasonChoice;
@@ -25,51 +21,23 @@ export interface RankingContext {
   inOwnLanguage: boolean;
   /** The resolution the Best release must have. */
   quality: number;
-  /** Null when the disk cannot be read. */
-  freeGB: number | null;
   minSeeders: number;
 }
 
 export interface RankedRelease extends Release {
-  /** What will be downloaded, which is less than the whole release when it has several seasons. */
-  needsGB: number;
+  /** About how many episodes there are, to tell how big a part of them is. */
+  videoCount: number;
   problems: ReleaseProblem[];
 }
 
-export interface Ranking {
-  /** Best first. */
-  releases: RankedRelease[];
-  /** Releases fit to be the Best choice, best first. */
-  choiceIds: string[];
-  /** Releases that would be fit too, if there was enough free space. */
-  needSpaceIds: string[];
-}
-
-export function rankReleases(releases: Release[], context: RankingContext): Ranking {
-  const ranked = releases
+/** Best first. */
+export function rankReleases(releases: Release[], context: RankingContext): RankedRelease[] {
+  return releases
     .map((release) => describe(release, context))
     .sort((a, b) => compareReleases(a, b, context));
-  return {
-    releases: ranked,
-    choiceIds: ranked.filter(canRecommend).map((r) => r.id),
-    needSpaceIds: ranked.filter(needsSpaceOnly).map((r) => r.id),
-  };
-}
-
-function needsSpaceOnly({ problems }: RankedRelease): boolean {
-  return problems.includes('tooBig') && problems.filter(isBlocking).length === 1;
-}
-
-function canRecommend(release: RankedRelease): boolean {
-  return !release.problems.some(isBlocking);
-}
-
-function isBlocking(problem: ReleaseProblem): boolean {
-  return BLOCKING.includes(problem);
 }
 
 function describe(release: Release, context: RankingContext): RankedRelease {
-  const needsGB = shareOfSeason(release, context);
   const problems: ReleaseProblem[] = [];
   if (release.resolution !== context.quality) problems.push('quality');
   if (release.audio === 'dubbed') problems.push('dubbed');
@@ -79,23 +47,20 @@ function describe(release: Release, context: RankingContext): RankedRelease {
     else if (release.subtitles !== 'wanted') problems.push('noSubtitles');
   }
   if (release.seeders < context.minSeeders) problems.push('fewSeeders');
-  if (context.freeGB !== null && needsGB + DISK_RESERVE_GB > context.freeGB) problems.push('tooBig');
   if (context.season !== 'all' && release.seasons.length > 1) problems.push('moreThanSeason');
   if (!release.confirmed) problems.push('unconfirmed');
-  return { ...release, needsGB, problems };
+  return { ...release, videoCount: countVideos(release, context), problems };
 }
 
-/** Only the files of the chosen seasons, or the one special, are downloaded. */
-function shareOfSeason(
-  { sizeGB, seasons, packSize }: Release,
+function countVideos(
+  { seasons, episodes: held, packSize }: Release,
   { season, episodes }: RankingContext
 ): number {
-  if (packSize) return Number((sizeGB / packSize).toFixed(2));
-  if (season === null || seasons.length < 2) return sizeGB;
-  const count = (wanted: number[]) => episodes.filter((e) => wanted.includes(e.seasonNumber)).length;
-  const total = count(seasons);
-  const chosen = season === 'all' ? listAiredSeasons(episodes) : [season];
-  return total > 0 ? Number(((sizeGB * count(chosen)) / total).toFixed(2)) : sizeGB;
+  if (packSize) return packSize;
+  if (season === null) return 1;
+  if (held) return held.length;
+  const inSeasons = episodes.filter((e) => seasons.includes(e.seasonNumber));
+  return Math.max(1, inSeasons.filter(hasAired).length || inSeasons.length);
 }
 
 /** Inside the hard rules, the most seeded release wins. Source and size only break ties. */

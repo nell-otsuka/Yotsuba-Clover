@@ -1,27 +1,30 @@
-import { Release, SeasonChoice } from '../../types';
+import { SeasonChoice } from '../../types';
+import { ReleaseChoice } from '../../utils/releaseChoices';
 import { ReleaseRow } from './ReleaseRow';
 
 interface RecommendedReleaseProps {
-  release: Release | undefined;
+  choice: ReleaseChoice | undefined;
   season: SeasonChoice;
   needsSubtitles: boolean;
   isDownloading: boolean;
   isReplacing?: boolean;
   /** Says when a better release does not fit on the disk. */
   note: string | null;
-  onPick: (release: Release) => void;
+  onChoose?: (choice: ReleaseChoice) => void;
+  onPick: (choice: ReleaseChoice) => void;
 }
 
 export function RecommendedRelease({
-  release,
+  choice,
   season,
   needsSubtitles,
   isDownloading,
   isReplacing = false,
   note,
+  onChoose,
   onPick,
 }: RecommendedReleaseProps) {
-  if (!release) {
+  if (!choice) {
     return (
       <div className="flex h-[124px] shrink-0 flex-col justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3">
         <div className="text-sm font-semibold text-white">No Best Choice</div>
@@ -34,13 +37,14 @@ export function RecommendedRelease({
 
   return (
     <ReleaseRow
-      release={release}
+      choice={choice}
       season={season}
       needsSubtitles={needsSubtitles}
       isDownloading={isDownloading}
       isReplacing={isReplacing}
       isBest
       note={note}
+      onChoose={onChoose}
       onPick={onPick}
     />
   );
