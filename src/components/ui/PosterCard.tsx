@@ -3,7 +3,7 @@ import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeriesLength, isMovieFormat } from '../../utils/format';
-import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { isInLibrary, isUnreleasedTitle } from '../../utils/mediaFilters';
 import { canWatch } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
 import { CARD_BUTTON_CLASS, CardCover } from './CardCover';
@@ -14,6 +14,8 @@ import { CardWatchButton } from './WatchButton';
 interface PosterCardProps {
   item: MediaItem;
   showFullDate?: boolean;
+  /** Where titles of the library stand between others. */
+  marksLibrary?: boolean;
   onOpen: (item: MediaItem) => void;
   onWatch?: (item: MediaItem) => void;
   /** Opens Pick Release. */
@@ -24,6 +26,7 @@ interface PosterCardProps {
 export function PosterCard({
   item,
   showFullDate = false,
+  marksLibrary = false,
   onOpen,
   onWatch,
   onDownload,
@@ -96,6 +99,15 @@ export function PosterCard({
         }
       >
         <DownloadBadge download={download} />
+        {marksLibrary && isInLibrary(item) && !download && (
+          <span
+            role="img"
+            aria-label="In Library"
+            className="absolute left-2 top-2 rounded-md bg-black/80 p-1.5 text-white"
+          >
+            <Bookmark className="h-3 w-3 fill-current" />
+          </span>
+        )}
       </CardCover>
 
       {/* Metadata footer */}

@@ -86,6 +86,7 @@ function RelatedRow({
           <div key={title.id} className={CARD_CLASS}>
             <PosterCard
               item={title}
+              marksLibrary
               onOpen={onOpenItem}
               onWatch={onWatchItem}
               onDownload={onDownload}
