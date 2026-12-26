@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { AniListMatchQuery } from '../../api/anilistApi';
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
@@ -13,7 +13,6 @@ import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
-import { AniListIcon } from '../../components/ui/AniListIcon';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
 import { formatSeason, isMovieFormat } from '../../utils/format';
@@ -212,6 +211,19 @@ export function DetailView({
             )}
 
             <GenreTags genres={item.genres} className="mt-3" />
+
+            {hasAniList && (
+              <button
+                type="button"
+                onClick={() => setAniListOpen({ season: activeSeason })}
+                className={`relative mt-3 block whitespace-nowrap text-xs font-medium transition-colors after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:text-white ${
+                  aniList.match?.state === 'unsure' ? 'text-amber-200' : 'text-zinc-100'
+                }`}
+              >
+                {/* The place is kept until AniList answered */}
+                {['AniList', aniListLabel].filter(Boolean).join(': ')}
+              </button>
+            )}
           </div>
 
           {shown.overview.trim() && (
@@ -258,22 +270,6 @@ export function DetailView({
               seasonGroups={seasonGroup ? [seasonGroup] : seasonGroups}
               canViewAdmin={canViewAdmin}
               isRewatch={Boolean(shown.rewatch) && aniList.match?.entry?.status !== 'REPEATING'}
-              aniList={
-                aniListLabel && (
-                  <button
-                    type="button"
-                    onClick={() => setAniListOpen({ season: activeSeason })}
-                    aria-label={`AniList: ${aniListLabel}`}
-                    className={`-my-2 inline-flex items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium transition-colors hover:text-white ${
-                      aniList.match?.state === 'unsure' ? 'text-amber-200' : 'text-zinc-100'
-                    }`}
-                  >
-                    <AniListIcon />
-                    {aniListLabel}
-                    <ChevronRight className="-ml-0.5 h-3.5 w-3.5 text-zinc-400" />
-                  </button>
-                )
-              }
             />
           </div>
 
