@@ -394,6 +394,7 @@ export function DiscoverView({
                 key={item.id}
                 item={item}
                 showFullDate
+                marksLibrary={!isInLibraryMode}
                 onOpen={onOpenItem}
                 onWatch={onWatchItem}
                 onDownload={isAdmin ? onDownload : undefined}
