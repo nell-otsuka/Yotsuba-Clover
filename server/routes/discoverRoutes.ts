@@ -86,6 +86,7 @@ export function createDiscoverRoutes({
     const sortRaw = String(req.query.sort || 'newest');
     const dirRaw = String(req.query.dir || '');
     const statusRaw = String(req.query.status || 'all');
+    const season = String(req.query.season || '');
     const libraryRaw = String(req.query.library || 'all');
     const page = Math.max(1, Number(req.query.page) || 1);
 
@@ -115,7 +116,7 @@ export function createDiscoverRoutes({
 
       const result = q
         ? await seerr.search(q, page, exclude)
-        : await seerr.discover(tab, page, { genre, sort, dir, status, exclude });
+        : await seerr.discover(tab, page, { genre, sort, dir, status, season, exclude });
       res.json(result);
     } catch (err) {
       res

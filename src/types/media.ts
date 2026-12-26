@@ -60,6 +60,8 @@ export interface MediaItem {
   overview: string;
   genres: string[];
   runtimeMin: number;
+  /** The day each part of a series started. */
+  startDates?: string[];
   /** The whole title, also what is not installed. Unknown for some titles. */
   episodesCount?: number;
   seasonsCount?: number;

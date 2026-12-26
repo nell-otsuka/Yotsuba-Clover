@@ -11,6 +11,8 @@ export const FACTS_SHORT_TTL_MS = 24 * HOUR_MS;
 export const FACTS_LONG_TTL_MS = 7 * 24 * HOUR_MS;
 /** How long a season that started counts as news. */
 const NEW_SEASON_MS = 30 * 24 * HOUR_MS;
+/** Longer than any holiday week without an episode. */
+const BREAK_MS = 45 * 24 * HOUR_MS;
 const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
 const PARALLEL_TITLES = 3;
 
@@ -26,6 +28,8 @@ export interface TitleFacts {
   seasonsCount?: number;
   episodesCount?: number;
   latestSeason?: { number: number; startedAt: string };
+  /** The day each part of a series started. A break within a season makes a new part. */
+  startDates?: string[];
   /** Everything with a date that is still to come. */
   upcoming?: UpcomingRelease[];
   refreshedAt: string;
@@ -43,7 +47,7 @@ export interface TitleRef {
 
 export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now()): boolean {
   const refreshedMs = Date.parse(facts?.refreshedAt ?? '');
-  if (!facts?.upcoming || !Number.isFinite(refreshedMs)) return true;
+  if (!facts?.upcoming || !facts.startDates || !Number.isFinite(refreshedMs)) return true;
   const changesSoon =
     facts.releaseStatus === 'Upcoming' || facts.releaseStatus === 'Releasing' || !facts.runtimeMin;
   return nowMs - refreshedMs >= (changesSoon ? FACTS_SHORT_TTL_MS : FACTS_LONG_TTL_MS);
@@ -74,6 +78,19 @@ export function findUpcoming(
 function onlyFuture<T extends { airDate: string }>(releases: T[], nowMs = Date.now()): T[] {
   const today = new Date(nowMs).toISOString().slice(0, 10);
   return releases.filter((release) => release.airDate >= today);
+}
+
+/** The day each season started, and each part of a season that came back after a break. */
+export function listStartDates(episodes: { season: number; airDate: string }[]): string[] {
+  const starts = new Set<string>();
+  const lastDay = new Map<number, string>();
+  const dated = episodes.filter((ep) => ep.season > 0 && ep.airDate);
+  for (const { season, airDate } of dated.sort((a, b) => a.airDate.localeCompare(b.airDate))) {
+    const last = lastDay.get(season);
+    if (!last || Date.parse(airDate) - Date.parse(last) > BREAK_MS) starts.add(airDate);
+    lastDay.set(season, airDate);
+  }
+  return [...starts];
 }
 
 function listReleases(detail: TmdbDetailDto): UpcomingRelease[] {
@@ -156,6 +173,7 @@ export class TitleFactsStore {
       seasonsCount: detail.seasonsCount,
       episodesCount: detail.episodesCount,
       latestSeason: detail.latestSeason,
+      startDates: listStartDates(detail.episodes),
       upcoming: onlyFuture(listReleases(detail)),
       refreshedAt: new Date().toISOString(),
     });

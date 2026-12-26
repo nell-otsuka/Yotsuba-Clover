@@ -73,11 +73,10 @@ export function CategoryHome({
   });
   const heroIndex = heroState.category === category ? heroState.index : 0;
   const gridTopRef = useRef<HTMLDivElement>(null);
-  const { status: statusFilter, genre: selectedGenre, sort: sortMode, dir: sortDir } = query;
+  const { status: statusFilter, genre, season, release, sort: sortMode, dir: sortDir } = query;
 
   const setStatusFilter = (status: LibraryStatusFilter) =>
     onQueryChange({ ...query, status, page: 1 });
-  const setSelectedGenre = (genre: string) => onQueryChange({ ...query, genre, page: 1 });
   const setSortMode = (sort: LibrarySortMode) =>
     onQueryChange({ ...query, sort, dir: defaultCollectionSortDir(sort), page: 1 });
   const setSortDir = (dir: SortDirection) => onQueryChange({ ...query, dir, page: 1 });
@@ -85,9 +84,24 @@ export function CategoryHome({
   const libraryItems = useMemo(() => getLibraryItems(items), [items]);
   const heroSlides = useMemo(() => getHeroSlides(libraryItems, items), [libraryItems, items]);
   const genres = useMemo(() => extractTopGenres(libraryItems), [libraryItems]);
+  const firstYear = useMemo(
+    () =>
+      libraryItems.reduce(
+        (first, item) => Math.min(first, Number(item.year) || first),
+        new Date().getFullYear()
+      ),
+    [libraryItems]
+  );
   const filteredItems = useMemo(
-    () => filterAndSortLibrary(libraryItems, statusFilter, selectedGenre, sortMode, sortDir),
-    [libraryItems, statusFilter, selectedGenre, sortMode, sortDir]
+    () =>
+      filterAndSortLibrary(
+        libraryItems,
+        statusFilter,
+        { genre, season, release },
+        sortMode,
+        sortDir
+      ),
+    [libraryItems, statusFilter, genre, season, release, sortMode, sortDir]
   );
   const paged = useMemo(
     () => getPageSlice(filteredItems, query.page, COLLECTION_PAGE_SIZE),
@@ -168,8 +182,9 @@ export function CategoryHome({
             activeTab={statusFilter}
             onSelectTab={setStatusFilter}
             genres={genres}
-            selectedGenre={selectedGenre}
-            onSelectGenre={setSelectedGenre}
+            filters={query}
+            onChangeFilters={(patch) => onQueryChange({ ...query, ...patch, page: 1 })}
+            firstYear={firstYear}
             sortOptions={[
               { value: 'added', label: 'Date Added' },
               { value: 'rating', label: 'Rating' },

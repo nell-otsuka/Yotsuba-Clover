@@ -22,6 +22,7 @@ export interface DiscoverBrowseParams {
   sort?: DiscoverSortMode;
   dir?: SortDirection;
   status?: DiscoverStatusFilter;
+  season?: string;
   library?: 'all' | 'not-in-library' | 'in-library';
   page?: number;
 }
@@ -34,13 +35,14 @@ export interface DiscoverBrowseResponse {
 }
 
 export const discoverApi = {
-  browse: ({ tab, query, genre, sort, dir, status, library, page }: DiscoverBrowseParams) => {
+  browse: ({ tab, query, genre, sort, dir, status, season, library, page }: DiscoverBrowseParams) => {
     const params = new URLSearchParams({ tab });
     if (query?.trim()) params.set('q', query.trim());
     if (genre && genre !== 'All') params.set('genre', genre);
     if (sort && sort !== 'newest') params.set('sort', sort);
     if (dir) params.set('dir', dir);
     if (status && status !== 'all') params.set('status', status);
+    if (season && season !== 'all') params.set('season', season);
     if (library === 'not-in-library') params.set('library', library);
     if (page && page > 1) params.set('page', String(page));
     return apiFetch<DiscoverBrowseResponse>(`/api/discover?${params.toString()}`);

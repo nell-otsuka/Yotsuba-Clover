@@ -3,6 +3,7 @@ import {
   extractTopGenres,
   filterAndSortLibrary,
   filterDiscoverInLibrary,
+  NO_FILTERS,
   filterDiscoverItems,
   getComingSoon,
   getContinueWatching,
@@ -62,7 +63,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', status: 'all', sort: 'rating', dir: 'desc', query: '' },
+        { tab: 'all', genre: 'All', season: 'all', release: 'all', sort: 'rating', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([releasedAnime, upcomingMovie]);
@@ -70,7 +71,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'movies', genre: 'Fantasy', status: 'upcoming', sort: 'newest', dir: 'asc', query: '' },
+        { tab: 'movies', genre: 'Fantasy', season: 'all', release: 'upcoming', sort: 'newest', dir: 'asc', query: '' },
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
@@ -78,7 +79,7 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         library,
-        { tab: 'all', genre: 'All', status: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
+        { tab: 'all', genre: 'All', season: 'all', release: 'all', sort: 'newest', dir: 'desc', query: 'gollum' },
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
@@ -122,14 +123,14 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         [sciFiMovie, oldMovie, upcomingMovie],
-        { tab: 'movies', genre: 'Sci-Fi', status: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'movies', genre: 'Sci-Fi', season: 'all', release: 'releasing', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([sciFiMovie]);
     expect(
       filterDiscoverInLibrary(
         [canceledShow, releasedAnime],
-        { tab: 'tv', genre: 'All', status: 'finished', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'tv', genre: 'All', season: 'all', release: 'finished', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([canceledShow]);
@@ -137,15 +138,40 @@ describe('media filtering utilities', () => {
     expect(
       filterDiscoverInLibrary(
         [upcomingMovie, releasedAnime, sciFiMovie],
-        { tab: 'all', genre: 'Drama', status: 'releasing', sort: 'newest', dir: 'desc', query: '' },
+        { tab: 'all', genre: 'Drama', season: 'all', release: 'releasing', sort: 'newest', dir: 'desc', query: '' },
         '2026-12-15'
       )
     ).toEqual([releasedAnime]);
   });
 
   it('filters by Installed and Not Installed', () => {
-    expect(filterAndSortLibrary(all, 'ready', 'All', 'rating')).toEqual([installed]);
-    expect(filterAndSortLibrary(all, 'saved', 'All', 'title')).toEqual([saved]);
+    expect(filterAndSortLibrary(all, 'ready', NO_FILTERS, 'rating')).toEqual([installed]);
+    expect(filterAndSortLibrary(all, 'saved', NO_FILTERS, 'title')).toEqual([saved]);
+  });
+
+  it('combines genre, season and status', () => {
+    const base = { genres: ['Drama'], releaseStatus: 'Finished' };
+    const spring = createItem({ ...base, title: 'A', releaseDate: '2026-03-28' });
+    const sequel = createItem({
+      ...base,
+      title: 'B',
+      releaseDate: '2024-01-05',
+      startDates: ['2024-01-05', '2026-06-10'],
+      releaseStatus: 'Releasing',
+    });
+    const summer = createItem({ ...base, title: 'C', releaseDate: '2026-06-28' });
+    const list = (filters: Partial<typeof NO_FILTERS>) =>
+      filterAndSortLibrary(
+        [spring, sequel, summer],
+        'all',
+        { ...NO_FILTERS, ...filters },
+        'title'
+      ).map((item) => item.title);
+    expect(list({ season: '2026-spring' })).toEqual(['A', 'B']);
+    expect(list({ season: '2026' })).toEqual(['A', 'B', 'C']);
+    expect(list({ season: '2024-winter' })).toEqual(['B']);
+    expect(list({ season: '2026-spring', release: 'finished' })).toEqual(['A']);
+    expect(list({ season: '2026-spring', genre: 'Comedy' })).toEqual([]);
   });
 
   it('sorts by Date Added, Rating, Release Date, and Title in both ASC and DESC', () => {
@@ -175,42 +201,42 @@ describe('media filtering utilities', () => {
     });
     const sample = [older, newer, mid];
 
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'added', 'desc')).toEqual([
       newer,
       mid,
       older,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'added', 'asc')).toEqual([
       older,
       mid,
       newer,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'rating', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'rating', 'desc')).toEqual([
       newer,
       mid,
       older,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'rating', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'rating', 'asc')).toEqual([
       older,
       mid,
       newer,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'year', 'desc')).toEqual([
       newer,
       mid,
       older,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'year', 'asc')).toEqual([
       older,
       mid,
       newer,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'title', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'title', 'asc')).toEqual([
       newer,
       older,
       mid,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'title', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'title', 'desc')).toEqual([
       mid,
       older,
       newer,
@@ -225,14 +251,14 @@ describe('media filtering utilities', () => {
     const zeroB = createItem({ tmdbId: 45, title: 'Beta Empty', sizeGB: undefined, libraryStatus: 'saved' });
     const sample = [zeroB, small, zeroA, large, medium];
 
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'size', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'size', 'desc')).toEqual([
       large,
       medium,
       small,
       zeroA,
       zeroB,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'size', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'size', 'asc')).toEqual([
       small,
       medium,
       large,
@@ -265,22 +291,22 @@ describe('media filtering utilities', () => {
     });
     const sample = [undated, newer, older];
 
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'year', 'asc')).toEqual([
       older,
       newer,
       undated,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'year', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'year', 'desc')).toEqual([
       newer,
       older,
       undated,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'asc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'added', 'asc')).toEqual([
       older,
       newer,
       undated,
     ]);
-    expect(filterAndSortLibrary(sample, 'all', 'All', 'added', 'desc')).toEqual([
+    expect(filterAndSortLibrary(sample, 'all', NO_FILTERS, 'added', 'desc')).toEqual([
       newer,
       older,
       undated,

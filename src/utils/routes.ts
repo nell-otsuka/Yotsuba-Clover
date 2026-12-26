@@ -9,27 +9,27 @@ import {
   DiscoverLibraryFilter,
   LibrarySortMode,
   LibraryStatusFilter,
+  MediaFilters,
+  NO_FILTERS,
 } from './mediaFilters';
+import { parseSeasonFilter } from './releaseSeasons';
 
 export type SettingsSectionId =
   'profile' | 'playback' | 'syncplay' | 'anilist' | 'users' | 'general';
 
 export type DiscoverTab = 'all' | CategoryTab;
 
-export interface CollectionQuery {
+export interface CollectionQuery extends MediaFilters {
   status: LibraryStatusFilter;
-  genre: string;
   sort: LibrarySortMode;
   dir: SortDirection;
   page: number;
 }
 
-export interface DiscoverQuery {
+export interface DiscoverQuery extends MediaFilters {
   tab: DiscoverTab;
-  genre: string;
   sort: DiscoverSortMode;
   dir: SortDirection;
-  status: DiscoverStatusFilter;
   q: string;
   library: DiscoverLibraryFilter;
   page: number;
@@ -52,7 +52,7 @@ export interface ParsedRoute {
 
 export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
   status: 'all',
-  genre: 'All',
+  ...NO_FILTERS,
   sort: 'added',
   dir: 'desc',
   page: 1,
@@ -60,10 +60,9 @@ export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
 
 export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
   tab: 'all',
-  genre: 'All',
+  ...NO_FILTERS,
   sort: 'newest',
   dir: 'desc',
-  status: 'all',
   q: '',
   library: 'all',
   page: 1,
@@ -105,6 +104,10 @@ function safeDecode(segment: string): string | null {
   }
 }
 
+function parseReleaseStatus(raw: string | null): DiscoverStatusFilter {
+  return raw === 'upcoming' || raw === 'releasing' || raw === 'finished' ? raw : 'all';
+}
+
 function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
   const statusRaw = params.get('status');
   const status: LibraryStatusFilter =
@@ -125,7 +128,10 @@ function parseCollectionQuery(params: URLSearchParams): CollectionQuery {
 
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { status, genre, sort, dir, page };
+  const season = parseSeasonFilter(params.get('season'));
+  const release = parseReleaseStatus(params.get('release'));
+
+  return { status, genre, season, release, sort, dir, page };
 }
 
 function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
@@ -138,14 +144,11 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
 
   const sortRaw = params.get('sort');
   const sort: DiscoverSortMode = sortRaw === 'popular' || sortRaw === 'rating' ? sortRaw : 'newest';
-  const statusRaw = params.get('status');
-  const status: DiscoverStatusFilter =
-    statusRaw === 'upcoming' || statusRaw === 'releasing' || statusRaw === 'finished'
-      ? statusRaw
-      : 'all';
+  const release = parseReleaseStatus(params.get('release') ?? params.get('status'));
+  const season = parseSeasonFilter(params.get('season'));
   const dirRaw = params.get('dir');
   const dir: SortDirection =
-    dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : defaultDiscoverSortDir(sort, status);
+    dirRaw === 'asc' || dirRaw === 'desc' ? dirRaw : defaultDiscoverSortDir(sort, release);
   const q = params.get('q') || '';
   const libraryRaw = params.get('library');
   const library: DiscoverLibraryFilter =
@@ -156,7 +159,7 @@ function parseDiscoverQuery(params: URLSearchParams): DiscoverQuery {
         : 'all';
   const page = parsePositiveInt(params.get('page')) ?? 1;
 
-  return { tab, genre, sort, dir, status, q, library, page };
+  return { tab, genre, season, release, sort, dir, q, library, page };
 }
 
 export function formatRoute(route: AppRoute): string {
@@ -165,6 +168,8 @@ export function formatRoute(route: AppRoute): string {
       const params = new URLSearchParams();
       if (route.query.status !== 'all') params.set('status', route.query.status);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
+      if (route.query.season !== 'all') params.set('season', route.query.season);
+      if (route.query.release !== 'all') params.set('release', route.query.release);
       if (route.query.sort !== 'added') params.set('sort', route.query.sort);
       if (route.query.dir !== defaultCollectionSortDir(route.query.sort)) {
         params.set('dir', route.query.dir);
@@ -177,11 +182,12 @@ export function formatRoute(route: AppRoute): string {
       const params = new URLSearchParams();
       if (route.query.tab !== 'all') params.set('tab', route.query.tab);
       if (route.query.genre && route.query.genre !== 'All') params.set('genre', route.query.genre);
+      if (route.query.season !== 'all') params.set('season', route.query.season);
+      if (route.query.release !== 'all') params.set('release', route.query.release);
       if (route.query.sort !== 'newest') params.set('sort', route.query.sort);
-      if (route.query.dir !== defaultDiscoverSortDir(route.query.sort, route.query.status)) {
+      if (route.query.dir !== defaultDiscoverSortDir(route.query.sort, route.query.release)) {
         params.set('dir', route.query.dir);
       }
-      if (route.query.status !== 'all') params.set('status', route.query.status);
       if (route.query.q) params.set('q', route.query.q);
       if (route.query.library !== 'all') params.set('library', route.query.library);
       if (route.query.page > 1) params.set('page', String(route.query.page));

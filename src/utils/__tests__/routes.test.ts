@@ -22,15 +22,23 @@ describe('parseRoute & formatRoute', () => {
   });
 
   it('parses and formats collection routes with filters, sorting, direction, and page', () => {
-    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&sort=rating&dir=asc&page=3');
+    const parsed = parseRoute('/movies', '?status=ready&genre=Sci-Fi&season=2026-spring&release=finished&sort=rating&dir=asc&page=3');
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'collection',
       category: 'movies',
-      query: { status: 'ready', genre: 'Sci-Fi', sort: 'rating', dir: 'asc', page: 3 },
+      query: {
+        status: 'ready',
+        genre: 'Sci-Fi',
+        season: '2026-spring',
+        release: 'finished',
+        sort: 'rating',
+        dir: 'asc',
+        page: 3,
+      },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/movies?status=ready&genre=Sci-Fi&sort=rating&dir=asc&page=3'
+      '/movies?status=ready&genre=Sci-Fi&season=2026-spring&release=finished&sort=rating&dir=asc&page=3'
     );
 
     const bySize = parseRoute('/anime', '?sort=size');
@@ -38,7 +46,7 @@ describe('parseRoute & formatRoute', () => {
     expect(bySize.route).toEqual({
       kind: 'collection',
       category: 'anime',
-      query: { status: 'all', genre: 'All', sort: 'size', dir: 'desc', page: 1 },
+      query: { ...DEFAULT_COLLECTION_QUERY, sort: 'size' },
     });
     expect(formatRoute(bySize.route)).toBe('/anime?sort=size');
   });
@@ -63,7 +71,7 @@ describe('parseRoute & formatRoute', () => {
   });
 
   it('falls back invalid collection query values to defaults', () => {
-    const parsed = parseRoute('/anime', '?status=bogus&sort=nope&page=-2');
+    const parsed = parseRoute('/anime', '?status=bogus&season=2026-monsoon&release=soon&sort=nope&page=-2');
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({
       kind: 'collection',
@@ -75,7 +83,7 @@ describe('parseRoute & formatRoute', () => {
   it('parses and formats discover routes with tab, genre, sort, dir, status, query, library, and page', () => {
     const parsed = parseRoute(
       '/discover',
-      '?tab=anime&genre=Drama&sort=rating&dir=asc&status=upcoming&q=frieren&library=not-in-library&page=2'
+      '?tab=anime&genre=Drama&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
     );
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
@@ -83,16 +91,17 @@ describe('parseRoute & formatRoute', () => {
       query: {
         tab: 'anime',
         genre: 'Drama',
+        season: '2027',
+        release: 'upcoming',
         sort: 'rating',
         dir: 'asc',
-        status: 'upcoming',
         q: 'frieren',
         library: 'not-in-library',
         page: 2,
       },
     });
     expect(formatRoute(parsed.route)).toBe(
-      '/discover?tab=anime&genre=Drama&sort=rating&dir=asc&status=upcoming&q=frieren&library=not-in-library&page=2'
+      '/discover?tab=anime&genre=Drama&season=2027&release=upcoming&sort=rating&dir=asc&q=frieren&library=not-in-library&page=2'
     );
 
     const legacy = parseRoute('/discover', '?hideInLibrary=1');
@@ -104,7 +113,7 @@ describe('parseRoute & formatRoute', () => {
 
     expect(DEFAULT_DISCOVER_QUERY.sort).toBe('newest');
     expect(DEFAULT_DISCOVER_QUERY.dir).toBe('desc');
-    expect(DEFAULT_DISCOVER_QUERY.status).toBe('all');
+    expect(DEFAULT_DISCOVER_QUERY.release).toBe('all');
   });
 
   it('parses top-level utility routes', () => {
