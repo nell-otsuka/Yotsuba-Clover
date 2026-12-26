@@ -108,7 +108,7 @@ export function AniListMatch({
             </MetaLine>
             {!editor && (
               <div className="mt-0.5 text-[11px] text-zinc-300 roomy:text-sm">
-                {aniListEntryLabel(match)}
+                {aniListEntryLabel(match, isMovie)}
               </div>
             )}
           </div>

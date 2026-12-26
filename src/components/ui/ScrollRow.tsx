@@ -1,6 +1,6 @@
-import { CSSProperties, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDragScroll } from '../../hooks/useDragScroll';
+import { useScrollEdges } from '../../hooks/useScrollEdges';
 
 interface ScrollRowProps {
   label: string;
@@ -10,8 +10,6 @@ interface ScrollRowProps {
   arrowOffsetClass?: string;
 }
 
-const EDGE_TOLERANCE_PX = 2;
-
 export function ScrollRow({
   label,
   children,
@@ -19,31 +17,10 @@ export function ScrollRow({
   arrowOffsetClass = 'top-1/2',
 }: ScrollRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const [canLeft, setCanLeft] = useState(false);
-  const [canRight, setCanRight] = useState(false);
-  const isDragging = useDragScroll(scrollerRef);
-
-  const updateScrollState = useCallback(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    setCanLeft(el.scrollLeft > EDGE_TOLERANCE_PX);
-    setCanRight(maxScroll > EDGE_TOLERANCE_PX && el.scrollLeft < maxScroll - EDGE_TOLERANCE_PX);
-  }, []);
-
-  useEffect(() => {
-    updateScrollState();
-    const el = scrollerRef.current;
-    if (!el) return;
-
-    const ro = new ResizeObserver(updateScrollState);
-    ro.observe(el);
-    window.addEventListener('resize', updateScrollState);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', updateScrollState);
-    };
-  }, [updateScrollState, children]);
+  const { canLeft, canRight, isDragging, update, fadeStyle } = useScrollEdges(
+    scrollerRef,
+    children
+  );
 
   const scrollByDirection = (dir: -1 | 1) => {
     const el = scrollerRef.current;
@@ -62,12 +39,6 @@ export function ScrollRow({
     }
   };
 
-  // One gradient whose edges grow and shrink, so the fades ease in and out
-  const fadeStyle = {
-    '--fade-left': canLeft ? '48px' : '0px',
-    '--fade-right': canRight ? '48px' : '0px',
-  } as CSSProperties;
-
   return (
     <div className="group/scroll relative flow-root">
       <div
@@ -75,7 +46,7 @@ export function ScrollRow({
         role="region"
         aria-label={label}
         tabIndex={0}
-        onScroll={updateScrollState}
+        onScroll={update}
         onKeyDown={handleKeyDown}
         style={fadeStyle}
         className={`scroll-row-fade no-scrollbar -mx-3.5 -mt-1 px-3.5 pt-1 pointer-coarse:sm:-mx-7 pointer-coarse:sm:px-7 pointer-fine:sm:-mx-1 pointer-fine:sm:px-1 flex items-start overflow-x-auto pb-2 outline-none focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:rounded-xl ${isDragging ? 'cursor-grabbing select-none' : ''} ${className}`}

@@ -13,6 +13,8 @@ import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
 import { MediaItem } from '../../types';
+import { AniListIcon } from '../../components/ui/AniListIcon';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
 import { formatSeason, isMovieFormat } from '../../utils/format';
@@ -148,7 +150,8 @@ export function DetailView({
     fromCopy: true,
     onNotify,
   });
-  const aniListLabel = aniList.match && aniListShortLabel(aniList.match);
+  const aniListLabel =
+    aniListQuery && aniList.match && aniListShortLabel(aniList.match, aniListQuery.isMovie);
 
   const [stopRequest, setStopRequest] = useState<ConfirmRequest | null>(null);
   const seenSeasons = listSeen(seasonGroups).seasons;
@@ -257,16 +260,17 @@ export function DetailView({
               canViewAdmin={canViewAdmin}
               isRewatch={Boolean(shown.rewatch) && aniList.match?.entry?.status !== 'REPEATING'}
               aniList={
-                aniListQuery &&
                 aniListLabel && (
                   <button
                     type="button"
                     onClick={() => setAniListOpen({ season: activeSeason })}
-                    className={`underline-offset-2 transition-colors hover:text-white hover:underline ${
-                      aniList.match?.state === 'unsure' ? 'text-amber-200' : ''
-                    }`}
+                    aria-label={`AniList: ${aniListLabel}`}
+                    className={SMALL_BUTTON_CLASS}
                   >
-                    AniList: {aniListLabel}
+                    <AniListIcon />
+                    <span className={aniList.match?.state === 'unsure' ? 'text-amber-200' : ''}>
+                      {aniListLabel}
+                    </span>
                   </button>
                 )
               }
