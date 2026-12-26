@@ -4,7 +4,8 @@ import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
 import { SeerrClient } from '../seerrClient.js';
 import { ServiceKeyLoader } from '../serviceKeyLoader.js';
 import { KnownTitle, normalizeTitle } from './releaseName.js';
-import { AnimeName, findAnimeNames, startedTogether } from './titleNames.js';
+import { describeSpecial, shortName, Special } from './specials.js';
+import { AnimeName, findAnimeNames, isOva, startedTogether } from './titleNames.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
@@ -20,6 +21,7 @@ export interface ArrEpisode {
   id: number;
   seasonNumber: number;
   episodeNumber: number;
+  title?: string;
   absoluteEpisodeNumber?: number;
   airDate?: string;
   airDateUtc?: string;
@@ -45,6 +47,8 @@ export interface TitleInfo {
   episodes: ArrEpisode[];
   /** True when the series was only added to read release names. */
   added: boolean;
+  /** The title itself is an OVA, so its releases may say so. */
+  isOva?: boolean;
 }
 
 interface ArrRecord {
@@ -150,12 +154,14 @@ export class ArrTitles {
     const anime = target.format === 'anime-movie';
     const names = [movie.title, movie.originalTitle, ...(movie.alternateTitles ?? []).map((t) => t.title)];
     const romanized: string[] = [];
+    const own: AnimeName[] = [];
     if (anime) {
       const search = movie.originalTitle || movie.title;
       for (const entry of await findAnimeNames(search).catch(() => [])) {
         if (!sharesTitle(entry.titles, names)) continue;
         names.push(...entry.titles);
         romanized.push(entry.titles[0]);
+        own.push(entry);
       }
     }
     return {
@@ -169,6 +175,7 @@ export class ArrTitles {
       arrId: existing?.id,
       episodes: [],
       added: false,
+      isOva: own.length > 0 && own.every(isOva),
     };
   }
 
@@ -195,7 +202,9 @@ export class ArrTitles {
       names.push({ title, season: season > 0 ? season : null });
     }
     const other = names.slice(2).find((n) => n.season === null);
-    const romanized = anime ? await this.findRomanizedNames(target, names, episodes) : [];
+    const { found: romanized, own } = anime
+      ? await this.findRomanizedNames(target, names, episodes)
+      : { found: [], own: [] };
     names.push(...romanized);
     const second = romanized.find((n) => n.season === null) ?? other;
 
@@ -210,24 +219,59 @@ export class ArrTitles {
       arrId,
       episodes,
       added: isAdded,
+      isOva: own.length > 0 && own.every(isOva),
     };
+  }
+
+  /** What tells one special of a series from the others. */
+  async describeSpecial(target: DownloadTarget, info: TitleInfo, number: number): Promise<Special> {
+    // Some have a name of their own on AniList, which does not turn up with the series
+    const own = info.episodes.find((e) => e.seasonNumber === 0 && e.episodeNumber === number);
+    const search = own?.title && shortName(own.title, info);
+    const [detail, ...found] = await Promise.all([
+      this.seerr.getMediaDetail('tv', target.tmdbId).catch(() => null),
+      info.anime ? this.findEntries(target).catch(() => []) : [],
+      info.anime && search ? findAnimeNames(search).catch(() => []) : [],
+    ]);
+    const entries = [...new Map(found.flat().map((entry) => [entry.id, entry])).values()];
+    const special = describeSpecial(info, number, entries);
+    if (!special) throw new Error('Sonarr does not know this special');
+    // Seerr can number specials like TMDB, and then the same number is another special
+    const shown = detail?.episodes.find((e) => e.season === 0 && e.number === number);
+    const { airDate, title } = special.episode;
+    const isOther =
+      shown?.airDate &&
+      airDate &&
+      !startedTogether(shown.airDate, airDate) &&
+      normalizeTitle(shown.title) !== normalizeTitle(title ?? '');
+    if (isOther) {
+      throw new Error('Sonarr has another special at this number. Set the metadata in Seerr to TheTVDB.');
+    }
+    return special;
+  }
+
+  private async findEntries(target: DownloadTarget): Promise<AnimeName[]> {
+    const original = await this.seerr.getOriginalTitle(target.tmdbId).catch(() => null);
+    return findAnimeNames(original || target.title);
   }
 
   private async findRomanizedNames(
     target: DownloadTarget,
     names: KnownTitle[],
     episodes: ArrEpisode[]
-  ): Promise<KnownTitle[]> {
+  ): Promise<{ found: KnownTitle[]; own: AnimeName[] }> {
     const original = await this.seerr.getOriginalTitle(target.tmdbId).catch(() => null);
     const general = [...names.filter((n) => n.season === null).map((n) => n.title), original ?? ''];
     const entries = await findAnimeNames(original || target.title).catch(() => [] as AnimeName[]);
     const found: KnownTitle[] = [];
+    const own: AnimeName[] = [];
     const seasonEntries: AnimeName[] = [];
     for (const entry of entries) {
       if (sharesTitle(entry.titles, general)) {
+        own.push(entry);
         general.push(...entry.titles);
         found.push(...entry.titles.map((title) => ({ title, season: null })));
-      } else {
+      } else if (!isOva(entry)) {
         seasonEntries.push(entry);
       }
     }
@@ -238,7 +282,7 @@ export class ArrTitles {
       if (!started || !sharesTitleFamily(titles, general)) continue;
       found.push(...titles.map((title) => ({ title, season: started.seasonNumber })));
     }
-    return found;
+    return { found, own };
   }
 
   async findExisting(source: ArrSource, tmdbId: number): Promise<ArrRecord | undefined> {

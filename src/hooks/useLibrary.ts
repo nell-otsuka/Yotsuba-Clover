@@ -13,7 +13,7 @@ import {
   WatchThresholds,
 } from '../types';
 import { fitEvents, fitItems } from '../utils/categories';
-import { isMovieFormat } from '../utils/format';
+import { formatSeason, isMovieFormat } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import {
   applySavedWatchState,
@@ -436,7 +436,7 @@ export function useLibrary({
           watched: episodes && areAllSeen(episodes),
           ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
         });
-        notify(`Season ${seasonNum} Deleted`, item.title, 'success');
+        notify(`${formatSeason(seasonNum)} Deleted`, item.title, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => void refreshLibrary(), 2500);
       })

@@ -36,7 +36,8 @@ export interface AniListScrobbleResult {
   changed: boolean;
 }
 
-const MEDIA_FIELDS = `id format episodes seasonYear startDate { year }
+const MEDIA_FIELDS = `id format episodes seasonYear
+  startDate { year month day } endDate { year month day }
   title { romaji english native } synonyms coverImage { medium }`;
 
 interface RawMedia {
@@ -44,7 +45,8 @@ interface RawMedia {
   format: string | null;
   episodes: number | null;
   seasonYear: number | null;
-  startDate: { year: number | null } | null;
+  startDate: Partial<RawDate> | null;
+  endDate?: RawDate | null;
   title: { romaji: string | null; english: string | null; native: string | null };
   synonyms: string[] | null;
   coverImage: { medium: string | null } | null;
@@ -56,6 +58,8 @@ function toMedia(raw: RawMedia): AniListMedia {
     format: raw.format,
     episodes: raw.episodes,
     year: raw.startDate?.year ?? raw.seasonYear ?? null,
+    startDate: toDay(raw.startDate),
+    endDate: toDay(raw.endDate),
     title: raw.title,
     synonyms: raw.synonyms,
     cover: raw.coverImage?.medium ?? null,
@@ -82,7 +86,7 @@ interface RawDate {
 }
 
 /** `2021-01-08`, or undefined when the day is not known. */
-function toDay(date: RawDate | null): string | undefined {
+function toDay(date?: Partial<RawDate> | null): string | undefined {
   if (!date?.year || !date.month || !date.day) return undefined;
   const two = (n: number) => String(n).padStart(2, '0');
   return `${date.year}-${two(date.month)}-${two(date.day)}`;
@@ -108,7 +112,7 @@ function toListEntry(raw: RawListEntry): ListEntry {
     format: media.format,
     episodes: media.episodes,
     year: media.year,
-    startDate: toDay(raw.media.startDate),
+    startDate: media.startDate,
     neighbours: raw.media.relations.edges
       .filter((e) => e.node.type === 'ANIME' && ['PREQUEL', 'SEQUEL'].includes(e.relationType))
       .map((e) => e.node.id),

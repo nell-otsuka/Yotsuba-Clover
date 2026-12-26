@@ -9,6 +9,7 @@ import {
   isEpisodeDownloading,
   formatAgo,
   formatDuration,
+  describePart,
   formatEpisodes,
   formatSpeed,
   isOpen,
@@ -316,6 +317,9 @@ describe('texts', () => {
   it('joins episodes that follow each other', () => {
     expect(formatEpisodes([3, 1, 2, 5])).toBe('Episodes 1-3, 5');
     expect(formatEpisodes([4])).toBe('Episode 4');
+    expect(describePart(2, [], [4])).toEqual(['Season 2', 'Episode 4']);
+    expect(describePart(0, [], [7])).toEqual(['Special 7']);
+    expect(describePart(0)).toEqual(['Specials']);
   });
 
   it('rounds durations', () => {

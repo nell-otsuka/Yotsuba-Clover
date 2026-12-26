@@ -32,7 +32,7 @@ interface WatchSideRailProps {
   playingPct?: number;
   onSelectBrowsingSeason: (seasonNum: number) => void;
   onSelectEpisode: (epNum: number, seasonNum: number) => void;
-  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
   sync: SyncplayController;
   syncFileName: string;
   unreadDividerMessageId?: number | null;
@@ -84,9 +84,11 @@ export function WatchSideRail({
       onOpenReleases={onOpenReleases}
     />
   );
+  // Specials are a list of their own
+  const episodeCount = item.episodes?.filter((ep) => (ep.season ?? 1) > 0).length;
   const episodesHeading = (
     <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">
-      Episodes ({item.episodes?.length})
+      Episodes ({episodeCount})
     </div>
   );
   const room = (
@@ -150,7 +152,7 @@ export function WatchSideRail({
               tab === 'episodes' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
-            Episodes ({item.episodes?.length})
+            Episodes ({episodeCount})
           </button>
           <button
             onClick={() => onSelectTab('syncplay')}

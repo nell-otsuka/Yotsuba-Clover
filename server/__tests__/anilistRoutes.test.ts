@@ -249,4 +249,63 @@ describe('AniList routes', () => {
     expect(profiles.getPrefs('u1').anilistConnected).toBe(false);
     expect(profiles.getPrefs('u1').anilistToken).toBeUndefined();
   });
+
+  describe('specials', () => {
+    const ova: AniListMedia = {
+      id: 77,
+      format: 'OVA',
+      episodes: 2,
+      year: 2014,
+      startDate: '2014-12-09',
+      endDate: '2015-04-09',
+      title: { english: 'Harbour Lights: Lost Letters' },
+    };
+    const special = {
+      ...query,
+      key: 'tmdb-tv-5:0',
+      title: 'Harbour Lights',
+      year: 2015,
+      season: 0,
+      episode: 8,
+      specials: [
+        { number: 3, airDate: '2013-12-09' },
+        { number: 7, airDate: '2014-12-09' },
+        { number: 8, airDate: '2015-04-09' },
+      ],
+    };
+
+    beforeEach(() => {
+      anilist.searchAnime.mockResolvedValue([ova]);
+      anilist.getEntryState.mockResolvedValue({ media: ova, entry: null } as never);
+    });
+
+    it('are matched one by one, by the days they aired', async () => {
+      const { body } = await post('/api/anilist/match', special);
+      expect(body).toMatchObject({
+        state: 'auto',
+        partKey: 'tmdb-tv-5:0@8',
+        plan: { progress: 2, status: 'COMPLETED' },
+      });
+      await post('/api/anilist/scrobble', { key: special.key, episodeNumber: 8, isMovie: false });
+      expect(anilist.saveWatched).toHaveBeenCalledWith('tok', 77, { episode: 2, isMovie: false });
+      anilist.saveWatched.mockClear();
+      await post('/api/anilist/scrobble', { key: special.key, episodeNumber: 3, isMovie: false });
+      expect(anilist.saveWatched).not.toHaveBeenCalled();
+    });
+
+    it('ask first when the name is another one', async () => {
+      anilist.searchAnime.mockResolvedValue([{ ...ova, title: { english: 'Something Else' } }]);
+      const { body } = await post('/api/anilist/match', special);
+      expect(body.state).toBe('unsure');
+      expect(profiles.getAniListMatches('u1')).toEqual({});
+    });
+
+    it('take the entry the user picks, also when the days say nothing', async () => {
+      const body = { ...special, episode: 3, mediaId: 77 };
+      expect((await post('/api/anilist/match', body, 'PUT')).status).toBe(200);
+      expect(Object.keys(profiles.getAniListMatches('u1'))).toEqual(['tmdb-tv-5:0@3']);
+      await post('/api/anilist/scrobble', { key: special.key, episodeNumber: 3, isMovie: false });
+      expect(anilist.saveWatched).toHaveBeenCalledWith('tok', 77, { episode: 1, isMovie: false });
+    });
+  });
 });

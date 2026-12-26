@@ -53,7 +53,7 @@ describe('ContinueWatchingCard', () => {
         onWatch={noop}
       />
     );
-    expect(html).toContain('S0 E1');
+    expect(html).toContain('SP 1');
     expect(html).toContain('38m left');
     expect(html).not.toContain('S1 E1');
   });

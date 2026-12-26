@@ -7,6 +7,7 @@ import {
   findNextUp,
   getAdjacentEpisodes,
   groupEpisodesBySeason,
+  listOutSpecials,
   listAiredEpisodes,
   pickStartEpisode,
 } from '../seasons';
@@ -171,7 +172,7 @@ describe('season utilities', () => {
     expect(atStartOfS1.next?.title).toBe('S1E2');
   });
 
-  it('keeps Season 0 Specials separate from Season 1', () => {
+  it('keeps specials apart, after the seasons', () => {
     const withSpecials: EpisodeItem[] = [
       {
         season: 0,
@@ -187,7 +188,7 @@ describe('season utilities', () => {
       ...mockEpisodes.slice(0, 1),
     ];
     const groups = groupEpisodesBySeason(withSpecials);
-    expect(groups.map((g) => g.seasonNum)).toEqual([0, 1]);
+    expect(groups.map((g) => g.seasonNum)).toEqual([1, 0]);
     expect(getAdjacentEpisodes(withSpecials, 0, 1).next).toBeNull();
   });
 });
@@ -218,7 +219,20 @@ describe('what is installed of a series', () => {
   );
 
   it('says Installed only when no aired episode is missing', () => {
-    expect(groups.map(describeInstalled)).toEqual([', Installed', ', 1 / 2', ', Installed', '']);
+    expect(groups.map(describeInstalled)).toEqual([', 1 / 2', ', Installed', '', ', Installed']);
+  });
+
+  it('never proposes specials as the next season', () => {
+    const specials = groupEpisodesBySeason([ep(0, 1, '2024-01-01', false)], today);
+    expect(findNextSeason(specials)).toBeUndefined();
+  });
+
+  it('lists specials without a date as out', () => {
+    const [group] = groupEpisodesBySeason(
+      [ep(0, 1, '', false), ep(0, 2, '2024-01-01', false), ep(0, 3, '2026-07-01', false)],
+      today
+    );
+    expect(listOutSpecials(group, today).map((e) => e.number)).toEqual([1, 2]);
   });
 
   it('leaves out specials and announced seasons', () => {

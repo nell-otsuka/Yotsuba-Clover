@@ -43,6 +43,8 @@ export interface AniListMatchQuery {
   episode: number;
   /** The number the season starts at. */
   firstEpisode?: number;
+  /** Every special of the series, when it is one of them. */
+  specials?: { number: number; airDate: string; title: string }[];
 }
 
 export interface AniListHistoryOverview {

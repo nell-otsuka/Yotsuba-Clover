@@ -18,7 +18,7 @@ describe('formatWatchLabel', () => {
 
   it('names the season when there is more than one', () => {
     expect(label({ seasonsCount: 2, resumeSeason: 2, resumeEpisode: 3 })).toBe('Watch S2 E3');
-    expect(label({ resumeSeason: 0, resumeEpisode: 1, resumeMinutes: 5 })).toBe('Resume S0 E1');
+    expect(label({ resumeSeason: 0, resumeEpisode: 1, resumeMinutes: 5 })).toBe('Resume Special 1');
   });
 
   it('does not offer a rewatch while one is running', () => {

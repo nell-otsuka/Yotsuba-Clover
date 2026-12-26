@@ -2,9 +2,10 @@ import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
-import { AniListMedia, MatchQuery, pickAniListMatch } from '../services/anilistMatcher.js';
-import { findSavedPart, firstEpisodeOf, partKey } from '../services/anilistParts.js';
+import { AniListMedia, MatchQuery, normalizeTitle, pickAniListMatch } from '../services/anilistMatcher.js';
+import { findSavedPart, firstEpisodeOf, isSpecialsKey, partKey } from '../services/anilistParts.js';
 import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
+import { findSpecialEntry } from '../services/downloads/specials.js';
 import { Rewatches } from '../services/rewatches.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SavedAniListMatch } from '../types.js';
@@ -14,6 +15,8 @@ const MATCH_KEY = /^[\w-]{1,100}:\d{1,3}$/;
 const PART_KEY = /^[\w-]{1,100}:\d{1,3}(@\d{1,4})?$/;
 /** More parts than any season has. */
 const MAX_PARTS = 6;
+/** More specials than any series has. */
+const MAX_SPECIALS = 500;
 
 type MatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'ignored';
 
@@ -34,6 +37,54 @@ interface KeyedMatchQuery extends MatchQuery {
   episode: number;
   /** The number the season starts at. */
   firstEpisode: number;
+  /** Every special of the series, to tell which of them an entry covers. */
+  specials: SpecialDate[];
+}
+
+interface SpecialDate {
+  number: number;
+  airDate: string;
+  title: string;
+}
+
+function readSpecials(value: unknown): SpecialDate[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_SPECIALS).flatMap((raw) => {
+    const { number, airDate, title } = (raw ?? {}) as Record<string, unknown>;
+    return Number.isInteger(number) && typeof airDate === 'string'
+      ? [{ number: Number(number), airDate: airDate.slice(0, 10), title: String(title ?? '').slice(0, 200) }]
+      : [];
+  });
+}
+
+/** The library number that would be episode 1 of the entry, so a special keeps its place in it. */
+function startOfSpecial(media: AniListMedia, { specials, episode }: KeyedMatchQuery): number {
+  const found = findSpecialEntry([media], specials, episode);
+  return episode - (found?.position ?? 1) + 1;
+}
+
+/** Which entry a special belongs to, by the days they aired. Sure when the name fits as well. */
+function pickSpecial(query: KeyedMatchQuery, candidates: AniListMedia[]) {
+  const found = findSpecialEntry(candidates, query.specials, query.episode);
+  if (!found) return { media: null, sure: false };
+  const { title, synonyms } = found.entry;
+  const known = [title.romaji, title.english, title.native, ...(synonyms ?? [])]
+    .filter((name): name is string => Boolean(name))
+    .map(normalizeTitle);
+  const wanted = [query.title, query.originalTitle ?? '']
+    .map(normalizeTitle)
+    .filter(Boolean);
+  return {
+    media: found.entry,
+    sure: known.some((name) => wanted.some((w) => name.startsWith(w))),
+  };
+}
+
+/** The library episode an entry begins with. */
+function startOf(media: AniListMedia, query: KeyedMatchQuery): number {
+  return isSpecialsKey(query.key)
+    ? startOfSpecial(media, query)
+    : firstEpisodeOf(media, query.firstEpisode);
 }
 
 function readMatchQuery(body: unknown): KeyedMatchQuery | null {
@@ -56,6 +107,7 @@ function readMatchQuery(body: unknown): KeyedMatchQuery | null {
     season,
     episode: Number(b.episode) || 1,
     firstEpisode: Number(b.firstEpisode) || 1,
+    specials: readSpecials(b.specials),
   };
 }
 
@@ -74,7 +126,7 @@ function savedFrom(
     format: media.format,
     year: media.year,
     confirmed,
-    ...(startsAt > 1 ? { startsAt } : {}),
+    ...(startsAt === 1 ? {} : { startsAt }),
   };
 }
 
@@ -224,7 +276,9 @@ export function createAniListRoutes({
         query.episode
       );
       const saved = part?.match;
-      let key = part?.key ?? query.key;
+      const isSpecial = isSpecialsKey(query.key);
+      const firstKey = isSpecial ? partKey(query.key, query.episode) : query.key;
+      let key = part?.key ?? firstKey;
       if (saved?.mediaId === null) {
         res.json({ state: 'ignored', partKey: key } satisfies MatchResponse);
         return;
@@ -258,7 +312,12 @@ export function createAniListRoutes({
       if (!saved) {
         const search = query.season > 1 ? `${query.title} season ${query.season}` : query.title;
         candidates = await anilist.searchAnime(token, search);
-        let picked = pickAniListMatch(query, candidates);
+        const pick = isSpecial ? pickSpecial : pickAniListMatch;
+        let picked = pick(query, candidates);
+        if (!picked.media && isSpecial) {
+          candidates = await anilist.searchAnime(token, `${query.title} OVA`);
+          picked = pick(query, candidates);
+        }
         if (!picked.media && query.season > 1) {
           candidates = await anilist.searchAnime(token, query.title);
           picked = pickAniListMatch(query, candidates);
@@ -269,8 +328,8 @@ export function createAniListRoutes({
           if (picked.sure) {
             profiles.setAniListMatch(
               userId,
-              query.key,
-              savedFrom(picked.media, query, false, firstEpisodeOf(picked.media, query.firstEpisode))
+              firstKey,
+              savedFrom(picked.media, query, false, startOf(picked.media, query))
             );
           }
         }
@@ -281,10 +340,10 @@ export function createAniListRoutes({
       }
 
       let { media, entry } = await anilist.getEntryState(token, mediaId);
-      let startsAt = part?.startsAt ?? firstEpisodeOf(media, query.firstEpisode);
+      let startsAt = part?.startsAt ?? startOf(media, query);
       // Past the end of this entry, the season goes on in the one after it
       const isSaved = state === 'auto' || state === 'confirmed';
-      for (let i = 0; isSaved && !query.isMovie && i < MAX_PARTS; i += 1) {
+      for (let i = 0; isSaved && !query.isMovie && !isSpecial && i < MAX_PARTS; i += 1) {
         if (!media.episodes || query.episode < startsAt + media.episodes) break;
         startsAt += media.episodes;
         key = partKey(query.key, startsAt);
@@ -332,14 +391,19 @@ export function createAniListRoutes({
     if (!token) return;
     const query = readMatchQuery(req.body);
     const { mediaId, partKey: rawKey } = req.body as { mediaId?: unknown; partKey?: unknown };
-    const key = typeof rawKey === 'string' && PART_KEY.test(rawKey) ? rawKey : query?.key;
+    const isSpecial = Boolean(query && isSpecialsKey(query.key));
+    const key = isSpecial
+      ? partKey(query!.key, query!.episode)
+      : typeof rawKey === 'string' && PART_KEY.test(rawKey)
+        ? rawKey
+        : query?.key;
     const isPart = key !== query?.key && key?.startsWith(`${query?.key}@`);
     if (!query || !key || !(mediaId === null || (Number.isInteger(mediaId) && Number(mediaId) > 0))) {
       res.status(400).json({ error: 'Invalid match' });
       return;
     }
     try {
-      const partStart = isPart ? Number(key.split('@')[1]) : undefined;
+      const partStart = isPart && !isSpecial ? Number(key.split('@')[1]) : undefined;
       let match: SavedAniListMatch = {
         mediaId: null,
         localTitle: query.title,
@@ -353,7 +417,7 @@ export function createAniListRoutes({
           media,
           query,
           true,
-          partStart ?? firstEpisodeOf(media, query.firstEpisode)
+          partStart ?? startOf(media, query)
         );
       }
       profiles.setAniListMatch(req.session!.userId, isPart ? key : query.key, match);

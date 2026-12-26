@@ -12,6 +12,9 @@ export interface AniListMedia {
   format: string | null;
   episodes: number | null;
   year: number | null;
+  /** The first and last day it aired, as `2021-01-08`. */
+  startDate?: string;
+  endDate?: string;
   title: { romaji?: string | null; english?: string | null; native?: string | null };
   synonyms?: string[] | null;
   cover?: string | null;

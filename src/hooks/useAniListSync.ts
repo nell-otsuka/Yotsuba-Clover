@@ -125,6 +125,8 @@ export function useAniListSync({
   const matchMediaId = match?.media?.id ?? null;
   const currentMediaIdRef = useRef<number | null>(matchMediaId);
   currentMediaIdRef.current = matchMediaId;
+  const isOneOffRef = useRef(false);
+  isOneOffRef.current = query.isMovie || match?.media?.episodes === 1;
   const partKeyRef = useRef<string | undefined>(undefined);
   partKeyRef.current = match?.partKey;
   const currentSyncKey = buildAniListSyncKey(key, episode, matchMediaId);
@@ -215,7 +217,7 @@ export function useAniListSync({
         if (res.result && (res.result.changed || manual)) {
           onNotify(
             res.result.changed ? 'AniList Updated' : 'AniList Already Up to Date',
-            q.isMovie
+            isOneOffRef.current
               ? res.result.title
               : `Episode ${res.result.progress} of ${res.result.title}`,
             res.result.changed ? 'success' : 'neutral'

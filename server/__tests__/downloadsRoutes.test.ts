@@ -129,11 +129,20 @@ describe('downloadsRoutes', () => {
     expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 'abc', releaseId: 'r1' })).status).toBe(400);
 
     expect((await post('/api/downloads/free', { tmdbId: 0, format: 'movie' })).status).toBe(400);
-    expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: 0 })).status).toBe(400);
+    expect((await post('/api/downloads', { tmdbId: 1, format: 'tv', season: 0, releaseId: 'r1' })).status).toBe(400);
+    expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: '' })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: 'NaN' })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: -1 })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'tv', season: 1.5 })).status).toBe(400);
     expect((await post('/api/downloads/free', { tmdbId: 1, format: 'movie', season: 1 })).status).toBe(400);
+  });
+
+  it('starts one special at a time', async () => {
+    const body = { tmdbId: 5, format: 'tv', title: 'Show', season: 0, episode: 7, releaseId: 'r1' };
+    expect((await post('/api/downloads', body)).status).toBe(200);
+    expect(manager.start).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 5 }), 0, 'r1', {
+      special: 7,
+    });
   });
 
   it('treats season null on /free as deleting the whole title, not season 0', async () => {

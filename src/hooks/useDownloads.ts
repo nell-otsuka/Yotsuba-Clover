@@ -8,7 +8,7 @@ import {
   RecentImport,
   SeasonChoice,
 } from '../types';
-import { formatSeasons, isRunning } from '../utils/downloads';
+import { describePart, isRunning } from '../utils/downloads';
 import { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -24,8 +24,10 @@ interface UseDownloadsOptions {
   onAlreadyRunning: (replace: () => void) => void;
 }
 
-const nameOf = ({ title, season, alsoSeasons = [] }: Download) =>
-  season === null ? title : `${title} ${formatSeasons([season, ...alsoSeasons])}`;
+const nameOf = ({ title, season, alsoSeasons, episodes }: Download) =>
+  season === null
+    ? title
+    : `${title} ${describePart(season, alsoSeasons, season === 0 ? episodes.map((e) => e.number) : [])[0]}`;
 
 /** Detects unexpected disappeared downloads before clearing suppressed IDs. */
 export function hasUnannouncedGone(
@@ -155,7 +157,7 @@ export function useDownloads({
   const start = async (
     item: MediaItem,
     season: SeasonChoice,
-    options: { releaseId: string; replace?: boolean; replacing?: boolean }
+    options: { releaseId: string; episode?: number; replace?: boolean; replacing?: boolean }
   ): Promise<void> => {
     try {
       await downloadsApi.start(item, season, options);

@@ -7,7 +7,7 @@ import {
   RecentImport,
   SeasonChoice,
 } from '../types';
-import { formatDurationMinutes, isMovieFormat } from './format';
+import { formatDurationMinutes, formatSeason, isMovieFormat } from './format';
 
 const RUNNING_STEPS: DownloadStep[] = [
   'searching',
@@ -246,11 +246,22 @@ export function formatNumbers(numbers: number[]): string {
 
 /** "Season 1" or "Seasons 1-5" */
 export function formatSeasons(seasons: number[]): string {
-  return `${seasons.length === 1 ? 'Season' : 'Seasons'} ${formatNumbers(seasons)}`;
+  if (seasons.length === 1) return formatSeason(seasons[0]);
+  return `Seasons ${formatNumbers(seasons)}`;
 }
 
-export function formatEpisodes(numbers: number[]): string {
-  return `${numbers.length === 1 ? 'Episode' : 'Episodes'} ${formatNumbers(numbers)}`;
+/** "Episodes 1-3", or "Special 7" when they belong to no season. */
+export function formatEpisodes(numbers: number[], season: number | null = null): string {
+  const what = season === 0 ? 'Special' : 'Episode';
+  return `${numbers.length === 1 ? what : `${what}s`} ${formatNumbers(numbers)}`;
+}
+
+/** The season and episodes a download is for. Specials have no season to name. */
+export function describePart(season: number, alsoSeasons: number[] = [], episodes: number[] = []) {
+  return [
+    (season > 0 || episodes.length === 0) && formatSeasons([season, ...alsoSeasons]),
+    episodes.length > 0 && formatEpisodes(episodes, season),
+  ].filter((part) => typeof part === 'string');
 }
 
 export function hasEpisodeProgressDetails(download: Download): boolean {

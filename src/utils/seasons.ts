@@ -45,7 +45,8 @@ export function groupEpisodesBySeason(
   });
 
   return Array.from(map.entries())
-    .sort((a, b) => a[0] - b[0])
+    // Specials come after the seasons
+    .sort(([a], [b]) => (a || Infinity) - (b || Infinity) || 0)
     .map(([seasonNum, eps]) => {
       const downloadedCount = eps.filter((e) => e.downloaded).length;
       return {
@@ -75,6 +76,11 @@ export function listAiredEpisodes(group: SeasonGroup, today: string): EpisodeIte
   return aired.length === group.episodes.length ? null : aired;
 }
 
+/** The specials that are out. Many of them have no date. */
+export function listOutSpecials(group: SeasonGroup, today: string): EpisodeItem[] {
+  return group.episodes.filter((e) => e.downloaded || !(e.airDate.slice(0, 10) > today));
+}
+
 /** The first one that is neither downloaded nor downloading, or else the latest one. */
 export function pickStartEpisode(
   aired: EpisodeItem[],
@@ -86,7 +92,7 @@ export function pickStartEpisode(
 /** The first season with missing episodes that is not chosen already. */
 export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): number | undefined {
   const today = localTodayIso();
-  const open = groups.filter((g) => !g.allReady && !taken.includes(g.seasonNum));
+  const open = groups.filter((g) => g.seasonNum > 0 && !g.allReady && !taken.includes(g.seasonNum));
   // An announced season has nothing to pick yet
   return (open.find((g) => g.episodes.some((e) => isMissing(e, today))) ?? open[0])?.seasonNum;
 }

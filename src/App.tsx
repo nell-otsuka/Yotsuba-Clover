@@ -676,9 +676,13 @@ export default function App() {
     else watchItem(item, item.resumeEpisode, item.resumeSeason, inMpv);
   };
 
-  const openReleases = async (item: MediaItem, season?: number | 'all') => {
+  const openReleases = async (
+    item: MediaItem,
+    season?: number | 'all',
+    episode?: number
+  ) => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
-    if (full) setReleaseRequest({ item: full, season });
+    if (full) setReleaseRequest({ item: full, season, episode });
   };
 
   const findItem = (download: Download) =>
@@ -687,7 +691,12 @@ export default function App() {
   const downloadActions = isAdmin
     ? {
         onRetry: downloads.retry,
-        onPickRelease: (d: Download) => void openReleases(findItem(d), d.alsoSeasons ? 'all' : (d.season ?? undefined)),
+        onPickRelease: (d: Download) =>
+          void openReleases(
+            findItem(d),
+            d.alsoSeasons ? 'all' : (d.season ?? undefined),
+            d.season === 0 ? d.episodes[0]?.number : undefined
+          ),
         onSearchSubtitles: downloads.searchSubtitles,
         onCancel: downloads.cancel,
         onDismiss: downloads.dismiss,
@@ -836,7 +845,7 @@ export default function App() {
                   onBackToDetail={() => goUpTo({ kind: 'title', itemId: watchingItem.id })}
                   onWatchProgress={library.recordWatchProgress}
                   onSaveProgress={library.saveWatchProgress}
-                  onOpenReleases={(it, season) => void openReleases(it, season)}
+                  onOpenReleases={(it, season, ep) => void openReleases(it, season, ep)}
                   hasExternalPlayers={Boolean(external.players)}
                   startInMpv={
                     watchInMpv ||
@@ -882,7 +891,7 @@ export default function App() {
                 onNotify={notify}
                 onPlayMpv={(it) => watchTitle(it, true)}
                 onDeleteSeason={askDeleteSeason}
-                onOpenReleases={(it, season) => void openReleases(it, season)}
+                onOpenReleases={(it, season, ep) => void openReleases(it, season, ep)}
                 onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
                 onDeleteTitle={askDeleteTitle}
                 onFetchSubtitles={(it) => setSubtitlesRequest({ item: it })}
@@ -997,10 +1006,11 @@ export default function App() {
         downloads={downloads.downloads}
         freeGB={downloads.freeGB}
         onClose={() => setReleaseRequest(null)}
-        onPick={(item, season, release) => {
+        onPick={(item, season, release, episode) => {
           setReleaseRequest(null);
           void downloads.start(item, season, {
             releaseId: release.id,
+            episode,
             replacing: isReplacingRelease(item, season, release.episodes),
           });
         }}

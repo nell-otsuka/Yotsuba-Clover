@@ -93,7 +93,8 @@ export function ReleaseRow({
             <span className="tabular-nums text-zinc-400 sm:hidden">{release.seeders} seeders</span>
             {isPart && (
               <span className="text-zinc-400">
-                Only Season {season} of the {formatGB(release.sizeGB)} pack
+                Only {release.packSize ? 'this special' : `Season ${season}`} of the{' '}
+                {formatGB(release.sizeGB)} pack
               </span>
             )}
             {note && (

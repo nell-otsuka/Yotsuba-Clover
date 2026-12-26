@@ -50,7 +50,7 @@ interface DetailViewProps {
   onStopRewatch: (item: MediaItem) => Promise<unknown>;
   onPlayMpv: (item: MediaItem) => void;
   onDeleteSeason: (item: MediaItem, seasonNum: number) => void;
-  onOpenReleases: (item: MediaItem, season?: number) => void;
+  onOpenReleases: (item: MediaItem, season?: number, episode?: number) => void;
   onOpenArtwork?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;

@@ -85,7 +85,7 @@ interface WatchViewProps {
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   /** Saves the position in Jellyfin and shows what it saved. */
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
-  onOpenReleases: (item: MediaItem, seasonNum: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
   hasExternalPlayers: boolean;
   startInMpv: boolean;
   onRequireMpv: () => boolean;

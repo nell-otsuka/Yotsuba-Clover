@@ -94,6 +94,8 @@ export interface Release {
   seasons: number[];
   /** Null when it holds whole seasons. */
   episodes: number[] | null;
+  /** About how many videos there are, when only one of them is wanted. */
+  packSize?: number;
   problems: ReleaseProblem[];
 }
 

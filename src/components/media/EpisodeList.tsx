@@ -26,7 +26,7 @@ interface EpisodeListProps {
   onSelectSeason: (seasonNum: number) => void;
   onSelectEpisode: (ep: EpisodeItem, seasonNum: number) => void;
   /** Opens Pick Release for an episode that is out but not installed. Missing for viewers. */
-  onPickRelease?: (seasonNum: number) => void;
+  onPickRelease?: (seasonNum: number, epNumber: number) => void;
   playingSeason?: number;
   playingEpisode?: number;
   /** How far the video is right now, so the bar moves with it. */
@@ -154,7 +154,10 @@ export function EpisodeList({
     <p key={download.id} className="text-xs tabular-nums text-zinc-300">
       {running.length > 1 &&
         download.episodes.length > 0 &&
-        `${formatEpisodes(download.episodes.map((e) => e.number))}: `}
+        `${formatEpisodes(
+          download.episodes.map((e) => e.number),
+          group.seasonNum
+        )}: `}
       {describeStep(download, language)}
       {getProgress(download) !== undefined && ` ${getProgress(download)}%`}
     </p>
@@ -251,7 +254,7 @@ export function EpisodeList({
         type="button"
         disabled={!ep.downloaded && !canPick}
         aria-current={isPlaying ? 'true' : undefined}
-        onClick={() => (ep.downloaded ? onSelectEpisode(ep, season) : onPickRelease?.(season))}
+        onClick={() => (ep.downloaded ? onSelectEpisode(ep, season) : onPickRelease?.(season, ep.number))}
         className={`group shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none ${
           ep.downloaded ? '' : 'opacity-60'
         } ${

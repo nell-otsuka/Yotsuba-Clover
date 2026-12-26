@@ -15,7 +15,7 @@ const EMPTY: ReleaseSearchState = {
 };
 
 /** Searches as long as it is shown. Another season starts over. Results come all at once, so nothing moves. */
-export function useReleaseSearch(item: MediaItem, season: SeasonChoice) {
+export function useReleaseSearch(item: MediaItem, season: SeasonChoice, special?: number) {
   // Most likely answer until the server knows the language, so that the filters stay in place
   const [state, setState] = useState(() => ({
     ...EMPTY,
@@ -41,6 +41,7 @@ export function useReleaseSearch(item: MediaItem, season: SeasonChoice) {
       downloadsApi
         .searchReleases({ tmdbId, format, title, poster: '' }, season, {
           fresh,
+          special,
           signal: controller.signal,
           onUpdate: (update) => {
             if (!controller.signal.aborted) setState(update);
@@ -51,7 +52,7 @@ export function useReleaseSearch(item: MediaItem, season: SeasonChoice) {
           setError(err instanceof Error ? err.message : 'The search failed');
         });
     },
-    [tmdbId, format, title, season]
+    [tmdbId, format, title, season, special]
   );
 
   useEffect(() => {
