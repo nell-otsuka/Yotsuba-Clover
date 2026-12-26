@@ -7,6 +7,7 @@ import {
   DEFAULT_DISCOVER_QUERY,
   DEFAULT_ROUTE,
   formatRoute,
+  homeRoute,
   parseRoute,
   parseTmdbItemId,
   routeForTab,
@@ -14,11 +15,11 @@ import {
 } from '../routes';
 
 describe('parseRoute & formatRoute', () => {
-  it('canonicalizes root to the anime collection', () => {
+  it('leaves it to the host which collection the root is', () => {
     const parsed = parseRoute('/');
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual(DEFAULT_ROUTE);
-    expect(formatRoute(parsed.route)).toBe('/anime');
+    expect(canAccessRoute(parsed.route, true, readFeatures(FULL_HOST))).toBe(false);
   });
 
   it('parses and formats collection routes with filters, sorting, direction, and page', () => {
@@ -26,7 +27,7 @@ describe('parseRoute & formatRoute', () => {
     expect(parsed.canonical).toBe(true);
     expect(parsed.route).toEqual({
       kind: 'collection',
-      category: 'movies',
+      id: 'movies',
       query: {
         status: 'ready',
         genre: 'Sci-Fi',
@@ -45,7 +46,7 @@ describe('parseRoute & formatRoute', () => {
     expect(bySize.canonical).toBe(true);
     expect(bySize.route).toEqual({
       kind: 'collection',
-      category: 'anime',
+      id: 'anime',
       query: { ...DEFAULT_COLLECTION_QUERY, sort: 'size' },
     });
     expect(formatRoute(bySize.route)).toBe('/anime?sort=size');
@@ -56,7 +57,7 @@ describe('parseRoute & formatRoute', () => {
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({
       kind: 'collection',
-      category: 'tv',
+      id: 'tv',
       query: DEFAULT_COLLECTION_QUERY,
     });
     expect(formatRoute(parsed.route)).toBe('/tv');
@@ -65,7 +66,7 @@ describe('parseRoute & formatRoute', () => {
     expect(legacyRecent.canonical).toBe(false);
     expect(legacyRecent.route).toEqual({
       kind: 'collection',
-      category: 'tv',
+      id: 'tv',
       query: DEFAULT_COLLECTION_QUERY,
     });
   });
@@ -75,7 +76,7 @@ describe('parseRoute & formatRoute', () => {
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({
       kind: 'collection',
-      category: 'anime',
+      id: 'anime',
       query: DEFAULT_COLLECTION_QUERY,
     });
   });
@@ -183,7 +184,7 @@ describe('parseRoute & formatRoute', () => {
     expect(anime.canonical).toBe(false);
     expect(anime.route).toEqual({
       kind: 'collection',
-      category: 'anime',
+      id: 'anime',
       query: DEFAULT_COLLECTION_QUERY,
     });
     expect(formatRoute(anime.route)).toBe('/anime');
@@ -194,7 +195,7 @@ describe('parseRoute & formatRoute', () => {
     expect(formatRoute(title.route)).toBe('/title/123');
   });
 
-  it('routes unknown paths and malformed encoding to the anime page', () => {
+  it('routes unknown paths and malformed encoding to the start page', () => {
     expect(parseRoute('/does-not-exist')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
     expect(parseRoute('/anime/extra')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
     expect(parseRoute('/title/%E0%A4%A')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
@@ -215,7 +216,7 @@ describe('canAccessRoute', () => {
     ];
     for (const r of closed) expect(canAccessRoute(r, true, jellyfinOnly)).toBe(false);
     expect(canAccessRoute({ kind: 'system' }, true, jellyfinOnly)).toBe(true);
-    expect(canAccessRoute(DEFAULT_ROUTE, true, jellyfinOnly)).toBe(true);
+    expect(canAccessRoute(homeRoute(jellyfinOnly), true, jellyfinOnly)).toBe(true);
   });
 
   it('allows admins and moderators everywhere', () => {
@@ -241,13 +242,18 @@ describe('canAccessRoute', () => {
     expect(canAccessRoute({ kind: 'settings', section: 'general' }, false, everything)).toBe(false);
     expect(canAccessRoute({ kind: 'settings', section: 'profile' }, false, everything)).toBe(true);
     expect(canAccessRoute({ kind: 'schedule' }, false, everything)).toBe(true);
-    expect(canAccessRoute(DEFAULT_ROUTE, false, everything)).toBe(true);
+    expect(canAccessRoute(homeRoute(everything), false, everything)).toBe(true);
   });
 });
 
 describe('route helpers', () => {
   it('builds fresh routes for sidebar tabs without filters', () => {
     expect(formatRoute(routeForTab('anime'))).toBe('/anime');
+    expect(formatRoute(routeForTab('late-night'))).toBe('/collection/late-night');
+    expect(parseRoute('/collection/late-night')).toEqual({
+      route: routeForTab('late-night'),
+      canonical: true,
+    });
     expect(formatRoute(routeForTab('discover'))).toBe('/discover');
     expect(formatRoute(routeForTab('settings'))).toBe('/settings/profile');
   });
@@ -255,7 +261,6 @@ describe('route helpers', () => {
   it('maps routes back to sidebar active tabs', () => {
     expect(routeToActiveTab({ kind: 'title', itemId: 'jf-1' }, 'movies')).toBe('movies');
     expect(routeToActiveTab({ kind: 'watch', itemId: 'jf-1' }, 'tv')).toBe('tv');
-    expect(routeToActiveTab({ kind: 'title', itemId: 'jf-1' })).toBe('anime');
     expect(routeToActiveTab({ kind: 'settings', section: 'anilist' })).toBe('settings');
   });
 

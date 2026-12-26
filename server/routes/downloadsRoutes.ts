@@ -57,6 +57,7 @@ function readTarget(values: Record<string, unknown>): DownloadTarget {
     format,
     title: String(values.title || ''),
     poster: values.poster ? String(values.poster) : undefined,
+    folder: values.folder ? String(values.folder) : undefined,
   };
 }
 

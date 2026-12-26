@@ -1,8 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1214 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
+> Updated: 2026-12-26 | Latest change on `main`: `v0.6.0-alpha.1`, the app follows what each host has and wants (services, libraries, language, quality) and asks for it on the first start | Tests: 1228 | Release: `v0.6.0-alpha.1` (Alpha pre-release: server image, server download, desktop apps)
 
 ## Latest Highlights (PR #346 - #415, Issue #418)
+- **Collections (#530):** Admins make, change, order and delete the pages that hold titles in Settings -> Collections and in the first setup (`src/features/collections/`). They are saved as `collections` in the server settings, and `null` means the usual three (Anime, Movies, TV Shows, only those with a library).
+  - `src/utils/collections.ts` sorts titles in: all rules have to fit, one choice of each is enough, and `added` / `removed` hold titles picked by hand (by TMDB id, so they stay after a title is installed). A title can be in several. Its page belongs to the one it was opened from, Storage counts it once in the first one.
+  - `category` and `format` of a title still say what it is, and AniList, languages and release search only follow those. Never decide something like that by collection. Discover keeps Anime, Movies and TV Shows, because it can only ask Seerr for those.
+  - `shownTo` hides a page, it is not a permission: what someone may watch is set in Jellyfin. The server only sends each person their own pages, and one page always stays for everyone.
+  - `movieFolder` / `seriesFolder` say where new downloads go (`findSaveFolder` in the app, `chooseFolder` in `arrTitles.ts`). Collections made in Jellyfin can be copied into one. The usual three keep their short addresses, others are at `/collection/<id>`.
 - **Services in Settings (#529):** Admins add, check, change and remove every service in Settings -> Services and in the first setup (`src/features/services/`), and it applies at once.
   - `serviceSetup.ts` changes the one `config` object in place, so read addresses and keys from it when they are needed (`Live` in `utils/live.ts`) and never copy them at the start. `serviceChecks.ts` tries a service before it is saved and says what is wrong.
   - `ServiceSettingsStore` keeps the changes in `services.json`, each with a hash of the `.env` line it replaces. When that line changes later, `.env` wins again. Keys are never sent to the app, only `set` or `found`.

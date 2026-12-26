@@ -313,6 +313,7 @@ export function createApp(config: ServerConfig) {
       settings: serverSettings,
       services,
       jellyfin,
+      titles,
       bazarr,
       getOpenSubtitlesApiKey: () => config.openSubtitlesApiKey,
       requireAuth,

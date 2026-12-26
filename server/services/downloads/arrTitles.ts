@@ -15,6 +15,8 @@ export interface DownloadTarget {
   format: string;
   title: string;
   poster?: string;
+  /** Where it is saved when it is new. Without one, the usual place. */
+  folder?: string;
 }
 
 export interface ArrEpisode {
@@ -92,7 +94,8 @@ function guessFolder(
   const [{ path }] = (fitting.length > 0 ? fitting : [...folders]).sort(
     (a, b) => isIn(b.path).length - isIn(a.path).length
   );
-  const used = isIn(path).map((t) => t.qualityProfileId);
+  const neighbours = isIn(path);
+  const used = (neighbours.length > 0 ? neighbours : titles).map((t) => t.qualityProfileId);
   const uses = (id: number) => used.filter((u) => u === id).length;
   const [profile] = [...profiles].sort((a, b) => uses(b.id) - uses(a.id));
   return { rootFolderPath: path, qualityProfileId: profile.id };
@@ -328,7 +331,7 @@ export class ArrTitles {
     if (!lookup) throw new Error('Sonarr could not find this series');
     const anime = target.format === 'anime-series';
     const settings = await this.seerr.getSeriesDefaults(anime).catch(() => null);
-    const folder = await this.chooseFolder('sonarr', anime, settings);
+    const folder = await this.chooseFolder('sonarr', anime, settings, target.folder);
     const added = await this.request<ArrRecord>('sonarr', 'series', {
       method: 'POST',
       body: {
@@ -355,7 +358,12 @@ export class ArrTitles {
       if (existing) return existing.id;
       const lookup = await this.request<ArrRecord>('radarr', `movie/lookup/tmdb?tmdbId=${target.tmdbId}`);
       const settings = await this.seerr.getMovieDefaults().catch(() => null);
-      const folder = await this.chooseFolder('radarr', target.format === 'anime-movie', settings);
+      const folder = await this.chooseFolder(
+        'radarr',
+        target.format === 'anime-movie',
+        settings,
+        target.folder
+      );
       const added = await this.request<ArrRecord>('radarr', 'movie', {
         method: 'POST',
         body: {
@@ -377,7 +385,8 @@ export class ArrTitles {
   private async chooseFolder(
     source: ArrSource,
     anime: boolean,
-    defaults: { rootFolderPath: string; qualityProfileId: number } | null
+    defaults: { rootFolderPath: string; qualityProfileId: number } | null,
+    ownFolder?: string
   ): Promise<{ rootFolderPath: string; qualityProfileId: number }> {
     const serviceName = source === 'sonarr' ? 'Sonarr' : 'Radarr';
     const [folders, profiles, titles] = await Promise.all([
@@ -385,6 +394,11 @@ export class ArrTitles {
       this.request<{ id: number; name: string }[]>(source, 'qualityprofile'),
       this.request<ArrRecord[]>(source, source === 'radarr' ? 'movie' : 'series'),
     ]);
+    if (ownFolder) {
+      const own = folders.find((f) => samePath(f.path, ownFolder));
+      if (!own) throw new Error(`The folder "${ownFolder}" was not found in ${serviceName}`);
+      if (profiles.length > 0) return guessFolder([own], profiles, titles, anime);
+    }
     const isAnime = (text: string) => /anime/i.test(text);
     if (!this.seerr.isOn && folders.length > 0 && profiles.length > 0) {
       return guessFolder(folders, profiles, titles, anime);
@@ -422,6 +436,13 @@ export class ArrTitles {
       );
     }
     return { rootFolderPath, qualityProfileId };
+  }
+
+  /** The folders titles can be saved in. */
+  async listFolders(source: ArrSource): Promise<string[]> {
+    if (!this.sources.includes(source)) return [];
+    const folders = await this.request<{ path: string }[]>(source, 'rootfolder');
+    return folders.map(({ path }) => path);
   }
 
   /** Sonarr loads the episodes of a new series in the background. */

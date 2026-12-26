@@ -1,7 +1,7 @@
 import { DownloadOverview, MediaItem, RecentImport, ReleaseSearchState, SeasonChoice } from '../types';
 import { ApiError, apiFetch, readError } from './client';
 
-type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster'>;
+type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster' | 'folder'>;
 
 interface SearchOptions {
   /** Asks the sites again instead of using the last answer. */
@@ -12,7 +12,13 @@ interface SearchOptions {
   onUpdate: (state: ReleaseSearchState) => void;
 }
 
-const targetOf = ({ tmdbId, format, title, poster }: Target) => ({ tmdbId, format, title, poster });
+const targetOf = ({ tmdbId, format, title, poster, folder }: Target) => ({
+  tmdbId,
+  format,
+  title,
+  poster,
+  folder,
+});
 
 const post = <T = { ok: boolean }>(path: string, body?: object) =>
   apiFetch<T>(path, {
@@ -41,6 +47,7 @@ export const downloadsApi = {
     });
     if (season !== null) params.set('season', String(season));
     if (special !== undefined) params.set('episode', String(special));
+    if (item.folder) params.set('folder', item.folder);
     if (fresh) params.set('fresh', '1');
     const res = await fetch(`/api/downloads/releases?${params}`, { credentials: 'include', signal });
     if (!res.ok || !res.body) throw new ApiError(await readError(res), res.status);

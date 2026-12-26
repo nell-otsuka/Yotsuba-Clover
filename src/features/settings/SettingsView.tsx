@@ -1,18 +1,28 @@
 import { ComponentType, useEffect, useRef } from 'react';
-import { Blocks, PlayCircle, Shield, SlidersHorizontal, User, Users } from 'lucide-react';
+import {
+  Blocks,
+  LibraryBig,
+  PlayCircle,
+  Shield,
+  SlidersHorizontal,
+  User,
+  Users,
+} from 'lucide-react';
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { useFeatures } from '../../hooks/useFeatures';
 import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
-import { UserAccount, UserRole } from '../../types';
+import { MediaItem, UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
+import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
 import { AniListSection } from './AniListSection';
 import { DesktopAppSection } from './DesktopAppSection';
 import { GeneralSettingsSection } from './GeneralSettingsSection';
+import { LibrarySettings } from './HostSettings';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
 import { ScreenshotSection } from './ScreenshotSection';
@@ -32,7 +42,8 @@ interface SettingsViewProps {
   generalSettings: GeneralSettings;
   hostChoices: HostChoices | null;
   generalSaving: boolean;
-  onUpdateGeneral: (patch: Partial<GeneralSettings>) => void;
+  onUpdateGeneral: (patch: Partial<GeneralSettings>) => Promise<boolean>;
+  items: MediaItem[];
   /** After a service was added, changed or removed. */
   onServicesChanged: () => void;
   onChooseExternalPlayer: () => void;
@@ -63,6 +74,13 @@ const NAV_ITEMS: {
   { id: 'syncplay', label: 'Syncplay', icon: Users, needs: 'syncplay' },
   { id: 'anilist', label: 'AniList', icon: AniListIcon, needs: 'anilist' },
   { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
+  {
+    id: 'collections',
+    label: 'Collections',
+    icon: LibraryBig,
+    adminOnly: true,
+    fullAdminOnly: true,
+  },
   { id: 'services', label: 'Services', icon: Blocks, adminOnly: true, fullAdminOnly: true },
   { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
 ];
@@ -78,6 +96,7 @@ export function SettingsView({
   hostChoices,
   generalSaving,
   onUpdateGeneral,
+  items,
   onServicesChanged,
   onChooseExternalPlayer,
   onUpdateProfile,
@@ -99,7 +118,7 @@ export function SettingsView({
   );
 
   const activeSection: SettingsSectionId =
-    (section === 'services' && !isAdmin) ||
+    ((section === 'services' || section === 'collections') && !isAdmin) ||
     (!canViewAdmin && (section === 'users' || section === 'general'))
       ? 'profile'
       : section;
@@ -220,6 +239,23 @@ export function SettingsView({
             onResetPassword={onResetUserPassword}
             onDeleteUser={onDeleteUser}
           />
+        )}
+        {activeSection === 'collections' && hostChoices && (
+          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
+            <CollectionsList
+              settings={generalSettings}
+              choices={hostChoices}
+              items={items}
+              accounts={accounts}
+              saving={generalSaving}
+              onUpdate={onUpdateGeneral}
+            />
+            <LibrarySettings
+              settings={generalSettings}
+              choices={hostChoices}
+              onUpdate={onUpdateGeneral}
+            />
+          </section>
         )}
         {activeSection === 'services' && (
           <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">

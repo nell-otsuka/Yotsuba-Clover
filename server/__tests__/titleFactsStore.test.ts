@@ -79,10 +79,12 @@ describe('facts of a whole title', () => {
       upcoming: [],
       startDates: [],
       episodes: {},
+      language: 'ja',
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);
     expect(areFactsStale({ ...facts('Finished', 0), upcoming: undefined }, now)).toBe(true);
+    expect(areFactsStale({ ...facts('Finished', 0), language: undefined }, now)).toBe(true);
     expect(areFactsStale(facts('Releasing', FACTS_SHORT_TTL_MS), now)).toBe(true);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS), now)).toBe(false);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS, 0), now)).toBe(true);

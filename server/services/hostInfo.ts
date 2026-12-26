@@ -4,6 +4,7 @@ import { listLanguageCodes } from '../store/subtitleVisibilityStore.js';
 import { CategoryTab } from '../types.js';
 import { getLanguage, Language } from '../utils/languages.js';
 import { JellyfinClient } from './jellyfinClient.js';
+import { Collection, listCollections } from './collections.js';
 import { listCategories, readLibraries } from './mediaLibraries.js';
 
 /** What this host has and wants. The app shows only what fits to it. */
@@ -12,6 +13,8 @@ export interface HostInfo {
   services: OptionalService[];
   /** Categories that have a library. */
   categories: CategoryTab[];
+  /** The collections this person sees, in order. */
+  collections: Collection[];
   /** With every code a video file can use for it. */
   subtitleLanguage: Language & { codes: string[] };
   /** False until an admin has been through the first setup. */
@@ -26,11 +29,13 @@ export function createHostInfoReader(
   settings: ServerSettingsStore
 ): HostInfoReader {
   return async (userId, token) => {
-    const { libraries, subtitleLanguage, setupDone } = settings.get();
+    const { libraries, collections, subtitleLanguage, setupDone } = settings.get();
     const views = await jellyfin.getUserViews(userId, token).catch(() => []);
+    const categories = listCategories(readLibraries(views, libraries));
     return {
       services: getServices(),
-      categories: listCategories(readLibraries(views, libraries)),
+      categories,
+      collections: listCollections(collections, categories, userId),
       subtitleLanguage: {
         ...getLanguage(subtitleLanguage),
         codes: listLanguageCodes(subtitleLanguage),

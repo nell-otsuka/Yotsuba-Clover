@@ -1,12 +1,9 @@
-import { CategoryTab, MediaItem } from '../types';
+import { MediaItem } from '../types';
 
 export const BYTES_PER_GB = 1024 ** 3;
 
 export type StoragePressureTone = 'neutral' | 'warning' | 'critical';
-export type StorageCategoryFilter = 'all' | CategoryTab;
 export type StorageSortMode = 'largest' | 'smallest' | 'least-recently-watched';
-
-export const STORAGE_CATEGORIES: CategoryTab[] = ['anime', 'movies', 'tv'];
 
 /**
  * Classifies remaining disk space into a display pressure tone.
@@ -115,7 +112,7 @@ export function computeStorageBreakdown(
 }
 
 export interface CategoryStorageSlice {
-  category: CategoryTab;
+  id: string;
   bytes: number;
   gb: number;
   count: number;
@@ -141,30 +138,33 @@ export interface CategoryStorageBreakdown {
   freePct: number;
   pressureTone: StoragePressureTone;
   totalInstalledCount: number;
-  categories: Record<CategoryTab, CategoryStorageSlice>;
+  /** One for each group, in the same order. */
+  slices: CategoryStorageSlice[];
 }
 
 const MIN_CATEGORY_SLIVER_PCT = 0.5;
 
-/** Breaks host disk usage down across anime, movies, tv, other files, and free space. */
+/** A collection and the titles counted in it. No title is in two groups. */
+export interface StorageGroup {
+  id: string;
+  items: Pick<MediaItem, 'libraryStatus' | 'sizeGB' | 'artworkBytes'>[];
+}
+
+/** Breaks host disk usage down across collections, other files, and free space. */
 export function computeCategoryStorageBreakdown(
-  items: Pick<MediaItem, 'category' | 'libraryStatus' | 'sizeGB' | 'artworkBytes'>[],
+  groups: StorageGroup[],
   totalSpaceGB: number,
   freeSpaceGB: number
 ): CategoryStorageBreakdown {
-  const rawBytes: Record<CategoryTab, number> = { anime: 0, movies: 0, tv: 0 };
-  const counts: Record<CategoryTab, number> = { anime: 0, movies: 0, tv: 0 };
+  const rawBytes = groups.map(({ items }) =>
+    items.reduce((sum, item) => sum + totalItemBytes(item), 0)
+  );
+  const counts = groups.map(
+    ({ items }) => items.filter((item) => item.libraryStatus === 'ready').length
+  );
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-  for (const item of items) {
-    const cat = item.category;
-    if (cat !== 'anime' && cat !== 'movies' && cat !== 'tv') continue;
-    rawBytes[cat] += totalItemBytes(item);
-    if (item.libraryStatus === 'ready') {
-      counts[cat] += 1;
-    }
-  }
-
-  const mediaBytes = rawBytes.anime + rawBytes.movies + rawBytes.tv;
+  const mediaBytes = sum(rawBytes);
   const rawMediaGB = mediaBytes / BYTES_PER_GB;
   const base = computeStorageBreakdown(totalSpaceGB, freeSpaceGB, rawMediaGB);
   const safeTotal = Math.max(0, Number.isFinite(totalSpaceGB) ? totalSpaceGB : 0);
@@ -172,14 +172,17 @@ export function computeCategoryStorageBreakdown(
   const rawUsedPct = safeTotal > 0 ? Math.min(100, (base.usedGB / safeTotal) * 100) : 0;
   const freePct = safeTotal > 0 ? Math.max(0, 100 - base.usedPct) : 0;
   const pressureTone = storagePressureTone(freeSpaceGB, totalSpaceGB);
-  const totalInstalledCount = counts.anime + counts.movies + counts.tv;
+  const totalInstalledCount = sum(counts);
 
-  const widthPcts: Record<CategoryTab, number> = { anime: 0, movies: 0, tv: 0 };
+  const widthPcts = groups.map(() => 0);
   if (safeTotal > 0 && mediaBytes > 0 && rawUsedPct > 0) {
-    const active = STORAGE_CATEGORIES.filter((cat) => rawBytes[cat] > 0);
+    const active = groups.map((_, cat) => cat).filter((cat) => rawBytes[cat] > 0);
     const minTotal = active.length * MIN_CATEGORY_SLIVER_PCT;
     const canEnforceMin = rawUsedPct >= minTotal;
-    const targetMediaWidth = Math.min(rawUsedPct, Math.max(base.mediaWidthPct, canEnforceMin ? minTotal : 0));
+    const targetMediaWidth = Math.min(
+      rawUsedPct,
+      Math.max(base.mediaWidthPct, canEnforceMin ? minTotal : 0)
+    );
 
     if (canEnforceMin) {
       const small = active.filter(
@@ -189,7 +192,7 @@ export function computeCategoryStorageBreakdown(
       const large = active.filter((cat) => !smallSet.has(cat));
       const reserved = small.length * MIN_CATEGORY_SLIVER_PCT;
       const remaining = Math.max(0, targetMediaWidth - reserved);
-      const largeBytes = large.reduce((sum, cat) => sum + rawBytes[cat], 0);
+      const largeBytes = sum(large.map((cat) => rawBytes[cat]));
 
       for (const cat of small) {
         widthPcts[cat] = MIN_CATEGORY_SLIVER_PCT;
@@ -204,16 +207,16 @@ export function computeCategoryStorageBreakdown(
     }
   }
 
-  const totalMediaWidth = widthPcts.anime + widthPcts.movies + widthPcts.tv;
+  const totalMediaWidth = sum(widthPcts);
   const otherWidthPct = safeTotal > 0 ? Math.max(0, rawUsedPct - totalMediaWidth) : 0;
 
-  const buildSlice = (cat: CategoryTab): CategoryStorageSlice => {
+  const slices = groups.map(({ id }, cat): CategoryStorageSlice => {
     const bytes = rawBytes[cat];
     const gb = bytes / BYTES_PER_GB;
     const pct = safeTotal > 0 ? Math.round((gb / safeTotal) * 100) : 0;
     const mediaPct = mediaBytes > 0 ? Math.round((bytes / mediaBytes) * 100) : 0;
     return {
-      category: cat,
+      id,
       bytes,
       gb,
       count: counts[cat],
@@ -221,7 +224,7 @@ export function computeCategoryStorageBreakdown(
       mediaPct,
       widthPct: widthPcts[cat],
     };
-  };
+  });
 
   return {
     usedGB: base.usedGB,
@@ -237,28 +240,22 @@ export function computeCategoryStorageBreakdown(
     freePct,
     pressureTone,
     totalInstalledCount,
-    categories: {
-      anime: buildSlice('anime'),
-      movies: buildSlice('movies'),
-      tv: buildSlice('tv'),
-    },
+    slices,
   };
 }
 
 export interface StorageFilterOptions {
-  category: StorageCategoryFilter;
   query: string;
   sort: StorageSortMode;
 }
 
-/** Filters and sorts installed storage items by category, title query, and sort mode. */
+/** Filters and sorts installed storage items by title query and sort mode. */
 export function filterAndSortStorageItems(
   items: MediaItem[],
-  { category, query, sort }: StorageFilterOptions
+  { query, sort }: StorageFilterOptions
 ): MediaItem[] {
   const needle = query.trim().toLowerCase();
   const filtered = items.filter((item) => {
-    if (category !== 'all' && item.category !== category) return false;
     if (!needle) return true;
     return (
       item.title.toLowerCase().includes(needle) ||

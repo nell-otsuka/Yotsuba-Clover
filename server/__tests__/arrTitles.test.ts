@@ -117,7 +117,9 @@ describe('ArrTitles', () => {
   it.each([
     ['movie', '/films', 4],
     ['anime-movie', '/anime-films', 7],
-  ])('puts a new %s where most of the others are when there is no Seerr', async (format, path, profile) => {
+    ['movie', '/anime-films', 7, '/anime-films/'],
+    ['movie', '/old', 4, '/old'],
+  ])('puts a new %s in %s when there is no Seerr', async (format, path, profile, folder?: string) => {
     const posted: unknown[] = [];
     vi.stubGlobal(
       'fetch',
@@ -143,10 +145,23 @@ describe('ArrTitles', () => {
         throw new Error('Seerr is not connected');
       }),
     });
-    await titles.addMovie({ tmdbId: 10, format, title: 'Film' } as never);
+    await titles.addMovie({ tmdbId: 10, format, title: 'Film', folder } as never);
     expect(posted).toEqual([
       expect.objectContaining({ rootFolderPath: path, qualityProfileId: profile }),
     ]);
+  });
+
+  it('says so when the chosen folder is gone', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        Response.json(url.endsWith('/rootfolder') ? [{ path: '/films' }] : [])
+      )
+    );
+    const titles = makeTitles({ getMovieDefaults: vi.fn(async () => null) });
+    await expect(
+      titles.addMovie({ tmdbId: 10, format: 'movie', title: 'Film', folder: '/gone' })
+    ).rejects.toThrow('The folder "/gone" was not found in Radarr');
   });
 
   it('queries Radarr by ?tmdbId= and serializes concurrent addMovie calls', async () => {

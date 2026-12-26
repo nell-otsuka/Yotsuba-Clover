@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Clock, Film, Sparkles, Tv } from 'lucide-react';
+import { Calendar, Clock } from 'lucide-react';
+import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { useFeatures } from '../../hooks/useFeatures';
-import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
+import { MediaItem, ScheduleEvent } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
+import { isEventInCollection } from '../../utils/collections';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
 import { findScheduleMediaItem, splitSubtitle } from '../../utils/schedule';
-
-const ICONS = { anime: Sparkles, movies: Film, tv: Tv };
 
 interface ScheduleViewProps {
   events: ScheduleEvent[];
@@ -16,14 +16,19 @@ interface ScheduleViewProps {
 }
 
 export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps) {
-  const { categories } = useFeatures();
-  const tabs: { id: 'all' | CategoryTab; label: string; icon: typeof Calendar }[] = [
-    { id: 'all', label: 'All Upcoming', icon: Calendar },
-    ...categories.map((id) => ({ id, label: CATEGORY_LABELS[id], icon: ICONS[id] })),
+  const { collections } = useFeatures();
+  const tabs = [
+    { id: 'all', name: 'All Upcoming', icon: '' },
+    ...collections.map(({ id, name, icon }) => ({ id, name, icon })),
   ];
-  const [filter, setFilter] = useState<'all' | CategoryTab>('all');
+  const [filter, setFilter] = useState('all');
   const visible = useMemo(() => {
-    const filtered = filter === 'all' ? events : events.filter((e) => e.category === filter);
+    const collection = collections.find((c) => c.id === filter);
+    const filtered = collection
+      ? events.filter((e) =>
+          isEventInCollection(e, findScheduleMediaItem(allItems, e.mediaId), collection)
+        )
+      : events;
     return [...filtered].sort((a, b) => {
       const ta = Date.parse(a.airDate);
       const tb = Date.parse(b.airDate);
@@ -34,7 +39,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
       if (validB) return 1;
       return a.airDate.localeCompare(b.airDate);
     });
-  }, [events, filter]);
+  }, [events, allItems, collections, filter]);
 
   const days = useMemo(() => {
     const byDay = new Map<string, ScheduleEvent[]>();
@@ -48,19 +53,19 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
   return (
     <div className="flex flex-col gap-5 pb-14">
       {tabs.length > 2 && (
-        <div className="grid auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-fit">
+        <div className="no-scrollbar grid auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-fit">
           {tabs.map((f) => {
-            const Icon = f.icon;
+            const Icon = f.icon ? CollectionIcon : Calendar;
             return (
               <button
                 key={f.id}
                 onClick={() => setFilter(f.id)}
-                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
+                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
                   filter === f.id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 max-sm:hidden" />
-                {f.label}
+                <Icon name={f.icon} className="h-3.5 w-3.5 max-sm:hidden" />
+                {f.name}
               </button>
             );
           })}
@@ -115,7 +120,7 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
                             <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-                              {ev.category}
+                              {CATEGORY_LABELS[ev.category]}
                             </span>
                             <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
                               <Clock className="h-3 w-3 text-zinc-400" />

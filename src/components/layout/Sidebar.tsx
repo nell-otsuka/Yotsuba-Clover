@@ -1,8 +1,5 @@
 import { useRef } from 'react';
 import {
-  Sparkles,
-  Film,
-  Tv,
   Compass,
   Download,
   Calendar,
@@ -17,9 +14,9 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { useSwipeToOpen } from '../../hooks/useSwipeToOpen';
 import { NavTab, UserAccount } from '../../types';
-import { CATEGORY_LABELS } from '../../utils/categories';
 import { canViewAdminPages } from '../../utils/roles';
 import { BrandIcon } from '../ui/BrandIcon';
+import { CollectionIcon } from '../ui/CollectionIcon';
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -32,8 +29,6 @@ interface SidebarProps {
   onOpenMobile?: () => void;
   onCloseMobile?: () => void;
 }
-
-const CATEGORY_ICONS = { anime: Sparkles, movies: Film, tv: Tv };
 
 const UTILITY_TABS: {
   id: NavTab;
@@ -61,11 +56,7 @@ export function Sidebar({
 }: SidebarProps) {
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const features = useFeatures();
-  const primaryTabs = features.categories.map((id) => ({
-    id,
-    label: CATEGORY_LABELS[id],
-    icon: CATEGORY_ICONS[id],
-  }));
+  const homeTab = features.collections[0]?.id ?? '';
   const visibleUtilityTabs = UTILITY_TABS.filter(
     (t) => (!t.adminOnly || canViewAdmin) && (!t.needs || features[t.needs])
   );
@@ -127,7 +118,7 @@ export function Sidebar({
           <div className="flex flex-col gap-2 px-2.5 pt-4">
             <button
               type="button"
-              onClick={() => onSelect(features.categories[0])}
+              onClick={() => onSelect(homeTab)}
               className="mb-3 flex h-10 w-full items-center overflow-hidden rounded-xl text-left transition-colors hover:bg-white/[0.05]"
             >
               <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
@@ -139,15 +130,14 @@ export function Sidebar({
             </button>
 
             <div className="flex flex-col gap-1">
-              {primaryTabs.map((t) => {
-                const Icon = t.icon;
+              {features.collections.map((t) => {
                 const active = activeTab === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => onSelect(t.id)}
-                    title={t.label}
+                    title={t.name}
                     aria-current={active ? 'page' : undefined}
                     className={`flex h-10 w-full items-center overflow-hidden rounded-xl transition-colors ${
                       active
@@ -156,13 +146,13 @@ export function Sidebar({
                     }`}
                   >
                     <div className="flex h-10 w-[47px] shrink-0 items-center justify-center">
-                      <Icon
+                      <CollectionIcon name={t.icon}
                         className={`h-[18px] w-[18px] ${active ? 'text-accent' : ''}`}
                         strokeWidth={active ? 2.2 : 1.75}
                       />
                     </div>
                     <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
-                      {t.label}
+                      {t.name}
                     </span>
                   </button>
                 );
@@ -251,7 +241,7 @@ export function Sidebar({
             <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-1.5">
               <button
                 type="button"
-                onClick={() => handleSelect(features.categories[0])}
+                onClick={() => handleSelect(homeTab)}
                 className="flex items-center gap-2.5 text-left"
               >
                 <BrandIcon className="text-accent h-[22px] w-[22px]" />
@@ -274,8 +264,7 @@ export function Sidebar({
               className="flex flex-1 flex-col justify-between overflow-y-auto p-3"
             >
               <div className="flex flex-col gap-1">
-                {primaryTabs.map((t) => {
-                  const Icon = t.icon;
+                {features.collections.map((t) => {
                   const active = activeTab === t.id;
                   return (
                     <button
@@ -289,11 +278,11 @@ export function Sidebar({
                           : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
                       }`}
                     >
-                      <Icon
+                      <CollectionIcon name={t.icon}
                         className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-accent' : ''}`}
                         strokeWidth={active ? 2.2 : 1.75}
                       />
-                      <span>{t.label}</span>
+                      <span>{t.name}</span>
                     </button>
                   );
                 })}

@@ -1,3 +1,4 @@
+import { Collection } from '../utils/collections';
 import { OptionalService } from '../utils/features';
 import { apiFetch } from './client';
 
@@ -9,6 +10,8 @@ export interface GeneralSettings {
   quality: 2160 | 1080 | 720;
   checkSubtitles: boolean;
   libraries: Record<string, LibraryUse>;
+  /** What an admin set up, or null for the usual ones. */
+  collections: Collection[] | null;
   /** People connect AniList by signing in there. Otherwise they copy and paste a token. */
   anilistSignIn: boolean;
   /** Where people open the app. Blank until it is needed. */
@@ -24,6 +27,14 @@ export interface MediaLibrary {
   name: string;
   type: 'movies' | 'tv' | 'mixed';
   use: LibraryUse;
+}
+
+/** What a collection can be filled from and where its downloads can go. */
+export interface CollectionChoices {
+  /** Collections made in Jellyfin. */
+  boxSets: { id: string; name: string }[];
+  movieFolders: string[];
+  seriesFolders: string[];
 }
 
 /** What an admin can choose from. */
@@ -65,6 +76,11 @@ export interface SubtitleAccount {
 
 export const settingsApi = {
   getGeneral: () => apiFetch<GeneralSettings>('/api/settings/general'),
+  getCollectionChoices: () => apiFetch<CollectionChoices>('/api/settings/collections'),
+
+  getBoxSetTitles: (id: string) =>
+    apiFetch<{ titles: string[] }>(`/api/settings/collections/${encodeURIComponent(id)}`),
+
   getChoices: () => apiFetch<HostChoices>('/api/settings/choices'),
   updateGeneral: (patch: Partial<GeneralSettings>) =>
     apiFetch<GeneralSettings>('/api/settings/general', {

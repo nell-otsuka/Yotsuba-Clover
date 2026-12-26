@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
 import { SortDirection } from '../../api/arrApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
@@ -7,7 +7,8 @@ import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { useFeatures } from '../../hooks/useFeatures';
-import { CategoryTab, MediaItem, ScheduleEvent } from '../../types';
+import { MediaItem, ScheduleEvent } from '../../types';
+import { Collection, isEventInCollection } from '../../utils/collections';
 import {
   defaultCollectionSortDir,
   extractTopGenres,
@@ -19,6 +20,7 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
+import { findScheduleMediaItem } from '../../utils/schedule';
 import { COLLECTION_PAGE_SIZE, getPageSlice } from '../../utils/pagination';
 import { CollectionQuery, DEFAULT_COLLECTION_QUERY } from '../../utils/routes';
 import { ComingSoonCard } from './ComingSoonCard';
@@ -30,7 +32,7 @@ const GRID_COLUMNS =
   'grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6';
 
 interface CategoryHomeProps {
-  category: CategoryTab;
+  collection: Collection;
   query: CollectionQuery;
   onQueryChange: (next: CollectionQuery) => void;
   bannerRotationSec: number;
@@ -49,7 +51,7 @@ interface CategoryHomeProps {
 }
 
 export function CategoryHome({
-  category,
+  collection,
   query,
   onQueryChange,
   bannerRotationSec,
@@ -67,11 +69,7 @@ export function CategoryHome({
   onGoToSchedule,
 }: CategoryHomeProps) {
   const { discover } = useFeatures();
-  const [heroState, setHeroState] = useState<{ category: CategoryTab; index: number }>({
-    category,
-    index: 0,
-  });
-  const heroIndex = heroState.category === category ? heroState.index : 0;
+  const [heroIndex, setHeroIndex] = useState(0);
   const gridTopRef = useRef<HTMLDivElement>(null);
   const { status: statusFilter, genre, season, release, sort: sortMode, dir: sortDir } = query;
 
@@ -137,15 +135,16 @@ export function CategoryHome({
     [libraryItems]
   );
   const upcomingSchedule = useMemo(
-    () => getComingSoon(schedule, category, HOME_ROW_SIZE),
-    [schedule, category]
+    () =>
+      getComingSoon(
+        schedule.filter((event) =>
+          isEventInCollection(event, findScheduleMediaItem(allItems, event.mediaId), collection)
+        ),
+        HOME_ROW_SIZE
+      ),
+    [schedule, allItems, collection]
   );
   const isCollectionEmpty = libraryItems.length === 0;
-
-  const handleSelectHero = useCallback(
-    (index: number) => setHeroState({ category, index }),
-    [category]
-  );
 
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
@@ -157,7 +156,7 @@ export function CategoryHome({
         activeIndex={heroIndex}
         bannerRotationSec={bannerRotationSec}
         isAdmin={isAdmin}
-        onSelect={handleSelectHero}
+        onSelect={setHeroIndex}
         onWatch={onWatchItem}
         onOpen={onOpenItem}
         onOpenReleases={onOpenReleases}

@@ -15,7 +15,14 @@ import {
 import { parseSeasonFilter } from './releaseSeasons';
 
 export type SettingsSectionId =
-  'profile' | 'playback' | 'syncplay' | 'anilist' | 'users' | 'services' | 'general';
+  | 'profile'
+  | 'playback'
+  | 'syncplay'
+  | 'anilist'
+  | 'users'
+  | 'services'
+  | 'collections'
+  | 'general';
 
 export type DiscoverTab = 'all' | CategoryTab;
 
@@ -36,7 +43,8 @@ export interface DiscoverQuery extends MediaFilters {
 }
 
 export type AppRoute =
-  | { kind: 'collection'; category: CategoryTab; query: CollectionQuery }
+  /** An empty id is the start page, before it is known which collection comes first. */
+  | { kind: 'collection'; id: string; query: CollectionQuery }
   | { kind: 'discover'; query: DiscoverQuery }
   | { kind: 'schedule' }
   | { kind: 'downloads' }
@@ -70,7 +78,7 @@ export const DEFAULT_DISCOVER_QUERY: DiscoverQuery = {
 
 export const DEFAULT_ROUTE: AppRoute = {
   kind: 'collection',
-  category: 'anime',
+  id: '',
   query: DEFAULT_COLLECTION_QUERY,
 };
 
@@ -81,10 +89,14 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
   'anilist',
   'users',
   'services',
+  'collections',
   'general',
 ]);
 
-const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'general']);
+const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'collections', 'general']);
+
+/** The collections every host starts with, from before there were others. */
+const SHORT_ADDRESSES = new Set(['', 'anime', 'movies', 'tv']);
 
 function parsePositiveInt(raw: string | null): number | undefined {
   if (!raw || !/^\d+$/.test(raw)) return undefined;
@@ -179,7 +191,8 @@ export function formatRoute(route: AppRoute): string {
       }
       if (route.query.page > 1) params.set('page', String(route.query.page));
       const qs = params.toString();
-      return qs ? `/${route.category}?${qs}` : `/${route.category}`;
+      const path = SHORT_ADDRESSES.has(route.id) ? `/${route.id}` : `/collection/${route.id}`;
+      return qs ? `${path}?${qs}` : path;
     }
     case 'discover': {
       const params = new URLSearchParams();
@@ -235,7 +248,7 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
 
   if (segments.length === 0) {
     return {
-      route: { kind: 'collection', category: 'anime', query: parseCollectionQuery(params) },
+      route: { kind: 'collection', id: '', query: parseCollectionQuery(params) },
       canonical: false,
     };
   }
@@ -243,14 +256,11 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
   const [first, second, ...rest] = segments;
 
   if (rest.length === 0) {
-    if (first === 'anime' || first === 'movies' || first === 'tv') {
-      if (!second) {
-        return finish({
-          kind: 'collection',
-          category: first,
-          query: parseCollectionQuery(params),
-        });
-      }
+    if (SHORT_ADDRESSES.has(first) && !second) {
+      return finish({ kind: 'collection', id: first, query: parseCollectionQuery(params) });
+    } else if (first === 'collection' && second) {
+      const id = safeDecode(second);
+      if (id) return finish({ kind: 'collection', id, query: parseCollectionQuery(params) });
     } else if (first === 'discover' && !second) {
       return finish({ kind: 'discover', query: parseDiscoverQuery(params) });
     } else if (first === 'schedule' && !second) {
@@ -284,9 +294,9 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
   return { route: DEFAULT_ROUTE, canonical: false };
 }
 
-/** The start page: the first category with a library. */
-export function homeRoute({ categories }: Features): AppRoute {
-  return routeForTab(categories[0]);
+/** The start page: the first collection. */
+export function homeRoute({ collections }: Features): AppRoute {
+  return routeForTab(collections[0]?.id ?? '');
 }
 
 export function canAccessRoute(
@@ -299,7 +309,9 @@ export function canAccessRoute(
   if (route.kind === 'schedule' && !features.schedule) return false;
   if (route.kind === 'settings' && route.section === 'syncplay' && !features.syncplay) return false;
   if (route.kind === 'settings' && route.section === 'anilist' && !features.anilist) return false;
-  if (route.kind === 'collection' && !features.categories.includes(route.category)) return false;
+  if (route.kind === 'collection' && !features.collections.some((c) => c.id === route.id)) {
+    return false;
+  }
   if (canViewAdmin) return true;
   if (route.kind === 'discover' || route.kind === 'downloads' || route.kind === 'system') {
     return false;
@@ -312,10 +324,6 @@ export function canAccessRoute(
 
 export function routeForTab(tab: NavTab): AppRoute {
   switch (tab) {
-    case 'anime':
-    case 'movies':
-    case 'tv':
-      return { kind: 'collection', category: tab, query: { ...DEFAULT_COLLECTION_QUERY } };
     case 'discover':
       return { kind: 'discover', query: { ...DEFAULT_DISCOVER_QUERY } };
     case 'schedule':
@@ -326,13 +334,15 @@ export function routeForTab(tab: NavTab): AppRoute {
       return { kind: 'system' };
     case 'settings':
       return { kind: 'settings', section: 'profile' };
+    default:
+      return { kind: 'collection', id: tab, query: { ...DEFAULT_COLLECTION_QUERY } };
   }
 }
 
-export function routeToActiveTab(route: AppRoute, itemCategory?: CategoryTab): NavTab {
+export function routeToActiveTab(route: AppRoute, itemCollection = ''): NavTab {
   switch (route.kind) {
     case 'collection':
-      return route.category;
+      return route.id;
     case 'discover':
     case 'schedule':
     case 'downloads':
@@ -341,7 +351,7 @@ export function routeToActiveTab(route: AppRoute, itemCategory?: CategoryTab): N
       return route.kind;
     case 'title':
     case 'watch':
-      return itemCategory ?? 'anime';
+      return itemCollection;
   }
 }
 

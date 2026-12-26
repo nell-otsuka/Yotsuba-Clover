@@ -302,11 +302,10 @@ const SOON_MS = 21 * 86_400_000;
 /** The schedule also knows what is months away, which is not soon. */
 export function getComingSoon(
   schedule: ScheduleEvent[],
-  category: CategoryTab,
   limit = 4
 ): ScheduleEvent[] {
   const isSoon = (event: ScheduleEvent) => Date.parse(event.airDate) - Date.now() <= SOON_MS;
-  return schedule.filter((s) => s.category === category && isSoon(s)).slice(0, limit);
+  return schedule.filter(isSoon).slice(0, limit);
 }
 
 export function getRelatedMedia(item: MediaItem, allItems: MediaItem[], limit = 6): MediaItem[] {

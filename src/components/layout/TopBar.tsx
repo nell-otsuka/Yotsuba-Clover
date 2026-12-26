@@ -1,8 +1,14 @@
 import { Menu, Search, Shuffle } from 'lucide-react';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { useFeatures } from '../../hooks/useFeatures';
-import { CATEGORY_LABELS } from '../../utils/categories';
-import { ExternalRoomRequest, NavTab, SavedRoom, UserAccount, WatchParty } from '../../types';
+import {
+  ExternalRoomRequest,
+  NavTab,
+  SavedRoom,
+  UserAccount,
+  UtilityTab,
+  WatchParty,
+} from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
 import { WatchPartiesMenu } from './WatchPartiesMenu';
@@ -26,10 +32,7 @@ interface TopBarProps {
   onOpenMobileNav?: () => void;
 }
 
-const TAB_TITLES: Record<NavTab, string> = {
-  anime: 'Anime',
-  movies: 'Movies',
-  tv: 'TV Shows',
+const TAB_TITLES: Record<UtilityTab, string> = {
   discover: 'Discover',
   downloads: 'Downloads',
   schedule: 'Schedule',
@@ -57,10 +60,12 @@ export function TopBar({
   mobileNavOpen = false,
   onOpenMobileNav,
 }: TopBarProps) {
-  const { discover, categories } = useFeatures();
+  const { discover, collections } = useFeatures();
+  const title =
+    collections.find((c) => c.id === activeTab)?.name ?? TAB_TITLES[activeTab as UtilityTab];
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const searchable = [
-    ...categories.map((c) => CATEGORY_LABELS[c]),
+    ...collections.map((c) => c.name),
     ...(canViewAdmin && discover ? ['Discover'] : []),
   ];
 
@@ -79,7 +84,7 @@ export function TopBar({
           </button>
         )}
         <span className="truncate font-display text-lg font-bold sm:text-base tracking-tight text-white">
-          {TAB_TITLES[activeTab]}
+          {title}
         </span>
       </div>
 

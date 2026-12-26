@@ -92,6 +92,10 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 
 **Keep the task list current:** If you make a task list for a piece of work, ALWAYS keep it up to date. Mark each step the moment it starts or finishes, and rewrite the list when the plan changes. Never leave it showing an old state.
 
+**Work in order:** Finish the running issue, then take the next one in the list. When the owner reports something new or says "new issue", only create the issue, add it to the end of the list, and go on with the running work. Start it earlier only when the owner says so. This also counts for audits and plans.
+
+**Issues before the investigation:** An issue may be created before anything was looked into. Say in it that it will be investigated later, write down what was seen, the ideas and the open questions, and never name a cause that was not checked in the code.
+
 **Track work as GitHub Issues:** Create clean, well-scoped GitHub Issues (`gh issue create`) for all planned features, bugs, and non-trivial changes unless a tweak is truly too tiny to be worth tracking. Link PRs with `Closes #<number>` so issues stay synced automatically.
 
 1. Always branch off up-to-date `main` (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).
