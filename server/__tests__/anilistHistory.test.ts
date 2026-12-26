@@ -247,6 +247,27 @@ describe('AniList history', () => {
     expect((await open()).shelved.size).toBe(0);
   });
 
+  it('follows what is paused by hand, also without using the history', async () => {
+    await history.readList('u1');
+    jellyfin.data.set('e3', { PlaybackPositionTicks: 5, LastPlayedDate: SEEN_AT });
+    expect((await open()).shelved.size).toBe(0);
+    history.noteSaved('u1', 1, 'PAUSED', 2);
+    const { shelved, seen } = await open();
+    expect([...shelved]).toEqual(['jf-show']);
+    expect(seen).toEqual([]);
+    history.noteSaved('u1', 1, 'CURRENT', 2);
+    expect((await open()).shelved.size).toBe(0);
+    history.noteRemoved('u1', 1);
+    expect(store.get('u1').entries).toEqual([]);
+  });
+
+  it('keeps what was paused long ago and played here since', async () => {
+    list = [listed({ status: 'PAUSED' })];
+    jellyfin.data.set('e3', { LastPlayedDate: '2024-01-01T00:00:00Z' });
+    await history.readList('u1');
+    expect((await open()).shelved.size).toBe(0);
+  });
+
   it('uses the last copy while AniList does not answer, without asking all the time', async () => {
     await history.turnOn(user);
     store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });

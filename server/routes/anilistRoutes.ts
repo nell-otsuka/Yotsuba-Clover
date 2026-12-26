@@ -3,8 +3,15 @@ import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { AniListApiError, AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, MatchQuery, normalizeTitle, pickAniListMatch } from '../services/anilistMatcher.js';
-import { findSavedPart, firstEpisodeOf, isSpecialsKey, partKey } from '../services/anilistParts.js';
-import { AniListEntry, AniListUpdate, planAniListUpdate } from '../services/anilistProgress.js';
+import { findSavedPart, firstEpisodeOf, isSpecialsKey, listSavedParts, partKey } from '../services/anilistParts.js';
+import {
+  AniListEdit,
+  AniListEntry,
+  AniListScoreFormat,
+  AniListStatus,
+  AniListUpdate,
+  planAniListUpdate,
+} from '../services/anilistProgress.js';
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
 import { Rewatches } from '../services/rewatches.js';
@@ -32,6 +39,9 @@ interface MatchResponse {
   entry?: AniListEntry | null;
   /** What saving the current episode would change, or null when nothing would. */
   plan?: AniListUpdate | null;
+  scoreFormat?: AniListScoreFormat;
+  /** The first episode of each saved entry, when the season has more than one. */
+  parts?: number[];
   candidates?: AniListMedia[];
 }
 
@@ -50,6 +60,31 @@ interface SpecialDate {
   airDate: string;
   title: string;
 }
+
+const STATUSES = new Set<unknown>([
+  'CURRENT',
+  'PLANNING',
+  'COMPLETED',
+  'DROPPED',
+  'PAUSED',
+  'REPEATING',
+] satisfies AniListStatus[]);
+/** The highest score of any score system. */
+const MAX_SCORE = 100;
+const MAX_PROGRESS = 100_000;
+
+function readEdit(body: unknown): AniListEdit | null {
+  const { status, progress, score } = (body || {}) as Record<string, unknown>;
+  const isCount = Number.isInteger(progress) && Number(progress) >= 0;
+  const isScore = typeof score === 'number' && score >= 0 && score <= MAX_SCORE;
+  if (!STATUSES.has(status) || !isCount || Number(progress) > MAX_PROGRESS || !isScore) return null;
+  return { status: status as AniListStatus, progress: Number(progress), score };
+}
+
+const ITEM_ID = /^jf-([\w-]{1,100})$/;
+/** The title in the library. Missing when it is not installed. */
+const readItemId = (value: unknown) =>
+  typeof value === 'string' ? ITEM_ID.exec(value)?.[1] : undefined;
 
 function readSpecials(value: unknown): SpecialDate[] {
   if (!Array.isArray(value)) return [];
@@ -430,7 +465,8 @@ export function createAniListRoutes({
         return;
       }
 
-      let { media, entry } = await anilist.getEntryState(token, mediaId);
+      const first = await anilist.getEntryState(token, mediaId);
+      let { media, entry } = first;
       let startsAt = part?.startsAt ?? startOf(media, query);
       // Past the end of this entry, the season goes on in the one after it
       const isSaved = state === 'auto' || state === 'confirmed';
@@ -453,7 +489,16 @@ export function createAniListRoutes({
         isMovie: query.isMovie,
         isRewatch: rewatches.isNews(userId, query.key, media.id),
       });
-      res.json({ state, partKey: key, media, entry, plan, candidates } satisfies MatchResponse);
+      const starts = listSavedParts(
+        profiles.getAniListMatches(userId),
+        query.key,
+        query.legacyKey
+      ).flatMap(({ match, startsAt }) => (match.mediaId ? [Math.max(1, startsAt)] : []));
+      const parts = !isSpecial && starts.length > 1 ? starts : undefined;
+      res.json({
+        ...{ state, partKey: key, media, entry, plan, parts, candidates },
+        scoreFormat: first.scoreFormat,
+      } satisfies MatchResponse);
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }
@@ -513,6 +558,61 @@ export function createAniListRoutes({
       }
       profiles.setAniListMatch(req.session!.userId, isPart ? key : query.key, match);
       res.json({ ok: true });
+    } catch (err) {
+      handleAniListError(req, res, err, 'AniList is unavailable');
+    }
+  });
+
+  /** Only entries that belong to a title here can be changed. */
+  const readSavedId = (req: AuthenticatedRequest, res: Response): number | null => {
+    const mediaId = Number(req.params.mediaId);
+    const matches = Object.values(profiles.getAniListMatches(req.session!.userId));
+    if (mediaId > 0 && matches.some((match) => match.mediaId === mediaId)) return mediaId;
+    res.status(404).json({ error: 'Confirm the AniList entry first' });
+    return null;
+  };
+
+  // The user changes an entry by hand, which always counts
+  router.put('/entries/:mediaId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const token = tokenFor(req, res);
+    const mediaId = token && readSavedId(req, res);
+    if (!token || !mediaId) return;
+    const edit = readEdit(req.body);
+    if (!edit) {
+      res.status(400).json({ error: 'Invalid entry' });
+      return;
+    }
+    const session = req.session!;
+    try {
+      const itemId = readItemId(req.body.itemId);
+      const { status, progress, score } = await rewatches.change(
+        session,
+        mediaId,
+        itemId,
+        async () => {
+          const saved = await anilist.saveEdit(token, mediaId, edit);
+          history.noteSaved(session.userId, mediaId, saved.status, saved.progress);
+          return saved;
+        }
+      );
+      res.json({ entry: { status, progress, score } });
+    } catch (err) {
+      handleAniListError(req, res, err, 'AniList is unavailable');
+    }
+  });
+
+  router.delete('/entries/:mediaId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const token = tokenFor(req, res);
+    const mediaId = token && readSavedId(req, res);
+    if (!token || !mediaId) return;
+    const session = req.session!;
+    try {
+      await rewatches.change(session, mediaId, undefined, async () => {
+        await anilist.removeEntry(token, mediaId);
+        history.noteRemoved(session.userId, mediaId);
+        return { status: null };
+      });
+      res.json({ entry: null });
     } catch (err) {
       handleAniListError(req, res, err, 'AniList is unavailable');
     }

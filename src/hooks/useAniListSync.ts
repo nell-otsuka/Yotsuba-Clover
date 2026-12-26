@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AniListMatchQuery, AniListMatchResponse, anilistApi } from '../api/anilistApi';
+import { AniListEntry, AniListMatchQuery, AniListMatchResponse, anilistApi } from '../api/anilistApi';
 import { ApiError } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { NotifyFn } from './useToasts';
@@ -304,6 +304,13 @@ export function useAniListSync({
       });
   }, [handleDisconnect, reload]);
 
+  /** Shows an entry that was changed somewhere else on the page. */
+  const showEntry = useCallback((mediaId: number, entry: AniListEntry | null) => {
+    setMatchEntry((prev) =>
+      prev?.data.media?.id === mediaId ? { ...prev, data: { ...prev.data, entry } } : prev
+    );
+  }, []);
+
   const search = useCallback(
     async (q: string) => {
       try {
@@ -331,6 +338,7 @@ export function useAniListSync({
     choose: (mediaId: number | null) => void choose(mediaId),
     /** Drops the saved choice so the title is matched again. */
     forget,
+    showEntry,
     search,
   };
 }

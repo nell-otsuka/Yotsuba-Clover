@@ -44,6 +44,11 @@ describe('AniList routes', () => {
       media: id === madoka.id ? madoka : spinoff,
       entry: { status: 'COMPLETED' as const, progress: 12 },
     })),
+    saveEdit: vi.fn(async (_t: string, mediaId: number, edit: object) => ({
+      ...{ mediaId, title: 'x', changed: true },
+      ...edit,
+    })),
+    removeEntry: vi.fn(async () => undefined),
     saveWatched: vi.fn(async () => ({
       mediaId: 9756,
       title: 'x',
@@ -59,6 +64,8 @@ describe('AniList routes', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then(async (r) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> }));
+
+  const change = vi.fn((_u: unknown, _m: number, _i: string | undefined, save: () => unknown) => save());
 
   const query = {
     key: 'jf-1:1',
@@ -89,8 +96,8 @@ describe('AniList routes', () => {
       createAniListRoutes({
         anilist: anilist as unknown as AniListClient,
         profiles,
-        history: { noteSaved: () => {}, forgetList: () => {} } as unknown as AniListHistory,
-        rewatches: { saveEpisode: async () => null, isNews: () => false, forgetEntries: () => {} } as unknown as Rewatches,
+        history: { noteSaved: () => {}, noteRemoved: () => {}, forgetList: () => {} } as unknown as AniListHistory,
+        rewatches: { change, saveEpisode: async () => null, isNews: () => false, forgetEntries: () => {} } as unknown as Rewatches,
         sessions: { get: () => null },
         signIn: { isOn: () => false } as unknown as AniListSignIn,
         requireAuth,
@@ -103,6 +110,25 @@ describe('AniList routes', () => {
   afterEach(() => {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('changes an entry by hand, but only one of a title here', async () => {
+    const edit = { status: 'PAUSED', progress: 4, score: 7.5, itemId: 'jf-abc' };
+    const put = (body: unknown) => post('/api/anilist/entries/9756', body, 'PUT');
+    expect((await put(edit)).status).toBe(404);
+    const saved = { mediaId: 9756, localTitle: 'x', season: 1, confirmed: true };
+    profiles.setAniListMatch('u1', 'jf-1:1', saved);
+    expect((await put(edit)).body).toEqual({
+      entry: { status: 'PAUSED', progress: 4, score: 7.5 },
+    });
+    expect(change.mock.calls[0][2]).toBe('abc');
+    for (const wrong of [{ status: 'SEEN' }, { progress: -1 }, { progress: 1.5 }, { score: 101 }]) {
+      expect((await put({ ...edit, ...wrong })).status).toBe(400);
+    }
+    expect(anilist.saveEdit).toHaveBeenCalledTimes(1);
+    const removed = await post('/api/anilist/entries/9756', undefined, 'DELETE');
+    expect(removed.body).toEqual({ entry: null });
+    expect(anilist.removeEntry).toHaveBeenCalledWith('tok', 9756);
   });
 
   it('never writes for a title without a saved match', async () => {

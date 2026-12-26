@@ -377,6 +377,7 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
       syncNow: () => {},
       choose: () => {},
       forget: () => {},
+      showEntry: () => {},
       reload: () => {},
       search: async () => [],
     } satisfies ReturnType<typeof useAniListSync>;

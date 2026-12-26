@@ -1,8 +1,10 @@
 import {
+  AniListEntry,
   AniListHistoryOverview,
   AniListMatchQuery,
   AniListMatchResponse,
   AniListMedia,
+  AniListScoreFormat,
   AniListStatus,
 } from '../api/anilistApi';
 import { MediaItem } from '../types';
@@ -38,7 +40,7 @@ export function buildAniListQuery(
   };
 }
 
-const STATUS_LABELS: Record<AniListStatus, string> = {
+export const STATUS_LABELS: Record<AniListStatus, string> = {
   CURRENT: 'Watching',
   PLANNING: 'Planning',
   COMPLETED: 'Completed',
@@ -84,6 +86,44 @@ export function aniListShortLabel(match: AniListMatchResponse): string {
   if (match.state === 'unsure') return 'Confirm Match';
   if (match.state === 'none') return 'No Match';
   return aniListEntryLabel(match);
+}
+
+/** Every way to give a score, from the lowest to the highest. */
+export const SCORES: Record<AniListScoreFormat, { max: number; step: number; names?: string[] }> = {
+  POINT_100: { max: 100, step: 1 },
+  POINT_10_DECIMAL: { max: 10, step: 0.1 },
+  POINT_10: { max: 10, step: 1 },
+  POINT_5: { max: 5, step: 1 },
+  POINT_3: { max: 3, step: 1, names: ['Bad', 'Okay', 'Good'] },
+};
+
+/** An entry with another status, and the progress that goes with it. */
+export function withStatus(
+  entry: AniListEntry | null,
+  status: AniListStatus,
+  total: number | null
+): AniListEntry {
+  const progress = entry?.progress ?? 0;
+  if (status === 'COMPLETED') return { ...entry, status, progress: total ?? progress };
+  // Nothing is left to watch at the end, so it starts over
+  const isAtEnd = entry?.status === 'COMPLETED' || (total !== null && progress >= total);
+  const startsOver = isAtEnd && ['CURRENT', 'PLANNING', 'REPEATING'].includes(status);
+  return { ...entry, status, progress: startsOver ? 0 : progress };
+}
+
+/** An entry with another progress, and the status that goes with it. */
+export function withProgress(
+  entry: AniListEntry | null,
+  progress: number,
+  total: number | null
+): AniListEntry {
+  if (total && progress >= total) return { ...entry, status: 'COMPLETED', progress: total };
+  const isOver = !entry || entry.status === 'COMPLETED' || entry.status === 'PLANNING';
+  return {
+    ...entry,
+    status: isOver && progress > 0 ? 'CURRENT' : (entry?.status ?? 'PLANNING'),
+    progress,
+  };
 }
 
 /** What saving the current episode will do, in a few words. */

@@ -18,12 +18,26 @@ export interface AniListMedia {
  */
 export type AniListMatchState = 'confirmed' | 'auto' | 'unsure' | 'none' | 'ignored';
 
+export interface AniListEntry {
+  status: AniListStatus;
+  progress: number;
+  /** In the score system of the user, 0 for none. Missing where nobody can change it. */
+  score?: number;
+}
+
+/** How a user gives scores on AniList. */
+export type AniListScoreFormat =
+  'POINT_100' | 'POINT_10_DECIMAL' | 'POINT_10' | 'POINT_5' | 'POINT_3';
+
 export interface AniListMatchResponse {
   state: AniListMatchState;
   /** Where a choice for this episode is saved: one season can be several entries on AniList. */
   partKey: string;
   media?: AniListMedia;
-  entry?: { status: AniListStatus; progress: number } | null;
+  entry?: AniListEntry | null;
+  scoreFormat?: AniListScoreFormat;
+  /** The first episode of each entry, when the season has more than one. */
+  parts?: number[];
   /** What saving the current episode would change, or null when nothing would. */
   plan?: { progress?: number; status?: 'CURRENT' | 'COMPLETED' | 'REPEATING' } | null;
   candidates?: AniListMedia[];
@@ -138,6 +152,15 @@ export const anilistApi = {
       method: 'DELETE',
     });
   },
+
+  /** `itemId` lets a rewatch start or end here too. `null` takes the title off the list. */
+  saveEntry: (mediaId: number, entry: AniListEntry | null, itemId: string) =>
+    apiFetch<{ entry: AniListEntry | null }>(
+      `/api/anilist/entries/${mediaId}`,
+      entry
+        ? { method: 'PUT', body: JSON.stringify({ ...entry, score: entry.score ?? 0, itemId }) }
+        : { method: 'DELETE' }
+    ),
 
   scrobble: (payload: {
     key: string;

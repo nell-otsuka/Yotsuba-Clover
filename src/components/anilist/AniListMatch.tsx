@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
 import { AniListMedia } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
@@ -20,6 +20,10 @@ interface AniListMatchProps {
   onSearching: (searching: boolean) => void;
   /** Only in the player, where the current episode can be saved. */
   playing?: { autoSync: boolean; thresholdPct: number };
+  /** Changes the entry. It says what the entry is, so that is not said twice. */
+  editor?: ReactNode;
+  /** Takes the title off the list, when it is on it. */
+  onRemove?: () => void;
 }
 
 const BUTTON =
@@ -45,6 +49,8 @@ export function AniListMatch({
   searching,
   onSearching,
   playing,
+  editor,
+  onRemove,
 }: AniListMatchProps) {
   const touch = useTouchDevice();
   const { match, loading, error, disconnected, busy } = sync;
@@ -93,14 +99,18 @@ export function AniListMatch({
             <MetaLine tight className="text-[11px] text-zinc-500 roomy:text-sm">
               {aniListDetails(match.media)}
             </MetaLine>
-            <div className="mt-0.5 text-[11px] text-zinc-300 roomy:text-sm">
-              {aniListEntryLabel(match)}
-            </div>
+            {!editor && (
+              <div className="mt-0.5 text-[11px] text-zinc-300 roomy:text-sm">
+                {aniListEntryLabel(match)}
+              </div>
+            )}
           </div>
         </div>
       ) : (
         <p className="text-zinc-300">No AniList entry found for this title.</p>
       )}
+
+      {editor}
 
       {(needsUser || planLabel) && (
         <p
@@ -143,7 +153,7 @@ export function AniListMatch({
           </button>
         )}
         <button type="button" onClick={() => onSearching(true)} className={BUTTON}>
-          Change
+          {editor ? 'Rematch' : 'Change'}
         </button>
         <button
           type="button"
@@ -153,6 +163,16 @@ export function AniListMatch({
         >
           Don't Sync
         </button>
+        {onRemove && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onRemove}
+            className="rounded-lg border border-transparent roomy:border-white/10 px-2 py-1 text-[11px] roomy:justify-center roomy:px-2 roomy:py-2.5 roomy:text-sm text-zinc-500 transition-colors hover:bg-white/10 hover:text-red-300"
+          >
+            Remove
+          </button>
+        )}
       </div>
     </>
   ) : loading ? (

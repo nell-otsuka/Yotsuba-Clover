@@ -20,6 +20,19 @@ export function partKey(key: string, startsAt: number): string {
   return `${key}@${startsAt}`;
 }
 
+/** The saved entries of a season, in order. */
+export function listSavedParts(
+  matches: Record<string, SavedAniListMatch>,
+  key: string,
+  legacyKey: string | undefined
+): SavedPart[] {
+  const firstKey = matches[key] || !legacyKey ? key : legacyKey;
+  return Object.entries(matches)
+    .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))
+    .map(([k, match]) => ({ key: k, startsAt: match.startsAt ?? 1, match }))
+    .sort((a, b) => a.startsAt - b.startsAt);
+}
+
 /** The saved entry that covers an episode. */
 export function findSavedPart(
   matches: Record<string, SavedAniListMatch>,
@@ -32,11 +45,7 @@ export function findSavedPart(
     const match = matches[own];
     return match && { key: own, startsAt: match.startsAt ?? 1, match };
   }
-  const firstKey = matches[key] || !legacyKey ? key : legacyKey;
-  const parts = Object.entries(matches)
-    .filter(([k]) => k === firstKey || k.startsWith(`${key}@`))
-    .map(([k, match]) => ({ key: k, startsAt: match.startsAt ?? 1, match }))
-    .sort((a, b) => a.startsAt - b.startsAt);
+  const parts = listSavedParts(matches, key, legacyKey);
   // An episode before the first part, like episode 0, still belongs to it
   return parts.filter((p) => p.startsAt <= episode).at(-1) ?? parts[0];
 }

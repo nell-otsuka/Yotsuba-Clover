@@ -1,6 +1,14 @@
 import { ListEntry } from './anilistLibraryMatch.js';
 import { AniListMedia, normalizeTitle } from './anilistMatcher.js';
-import { AniListEntry, AniListStatus, AniListUpdate, planAniListUpdate } from './anilistProgress.js';
+import {
+  AniListEdit,
+  AniListEntry,
+  AniListScoreFormat,
+  AniListStatus,
+  AniListUpdate,
+  planAniListEdit,
+  planAniListUpdate,
+} from './anilistProgress.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
@@ -14,6 +22,7 @@ export interface AniListEntryState {
   media: AniListMedia;
   /** Null when the title is not on the user's list. */
   entry: AniListEntry | null;
+  scoreFormat?: AniListScoreFormat;
 }
 
 export class AniListApiError extends Error {
@@ -32,6 +41,7 @@ export interface AniListScrobbleResult {
   /** The entry as it is on AniList after this call. */
   progress: number;
   status: AniListStatus | null;
+  score?: number;
   /** False when the entry was already at or past this episode and was left untouched. */
   changed: boolean;
 }
@@ -237,18 +247,24 @@ export class AniListClient {
   async getEntryState(token: string, mediaId: number): Promise<AniListEntryState> {
     const data = await this.gql<{
       Media: (RawMedia & { mediaListEntry: AniListEntry | null }) | null;
+      Viewer?: { mediaListOptions: { scoreFormat: AniListScoreFormat } | null } | null;
     }>(
       token,
       `query ($mediaId: Int) {
         Media(id: $mediaId, type: ANIME) {
           ${MEDIA_FIELDS}
-          mediaListEntry { status progress repeat }
+          mediaListEntry { status progress repeat score }
         }
+        Viewer { mediaListOptions { scoreFormat } }
       }`,
       { mediaId },
     );
     if (!data.Media) throw new Error('Could not read the AniList entry');
-    return { media: toMedia(data.Media), entry: data.Media.mediaListEntry };
+    return {
+      media: toMedia(data.Media),
+      entry: data.Media.mediaListEntry,
+      scoreFormat: data.Viewer?.mediaListOptions?.scoreFormat,
+    };
   }
 
   /** The entry that continues a series, when AniList knows it. */
@@ -320,6 +336,33 @@ export class AniListClient {
     });
   }
 
+  /** Saves what the user set by hand. */
+  async saveEdit(
+    token: string,
+    mediaId: number,
+    edit: AniListEdit,
+  ): Promise<AniListScrobbleResult> {
+    return this.change(token, mediaId, (entry, media) =>
+      planAniListEdit(entry, edit, media.episodes),
+    );
+  }
+
+  /** Takes a title off the user's list. */
+  async removeEntry(token: string, mediaId: number): Promise<void> {
+    const data = await this.gql<{ Media: { mediaListEntry: { id: number } | null } | null }>(
+      token,
+      `query ($mediaId: Int) { Media(id: $mediaId, type: ANIME) { mediaListEntry { id } } }`,
+      { mediaId },
+    );
+    if (!data.Media) throw new Error('Could not read the AniList entry');
+    if (!data.Media.mediaListEntry) return;
+    await this.gql(
+      token,
+      `mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }`,
+      { id: data.Media.mediaListEntry.id },
+    );
+  }
+
   /** Reads an entry, and writes what `plan` wants to change. */
   private async change(
     token: string,
@@ -341,11 +384,10 @@ export class AniListClient {
 
     const saved = await this.gql<{ SaveMediaListEntry: AniListEntry }>(
       token,
-      `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $repeat: Int) {
-        SaveMediaListEntry(mediaId: $mediaId, progress: $progress, status: $status, repeat: $repeat) {
-          status
-          progress
-        }
+      `mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $repeat: Int, $score: Float) {
+        SaveMediaListEntry(
+          mediaId: $mediaId, progress: $progress, status: $status, repeat: $repeat, score: $score
+        ) { status progress score }
       }`,
       { mediaId, ...update },
     );
@@ -354,6 +396,7 @@ export class AniListClient {
       title,
       progress: saved.SaveMediaListEntry.progress,
       status: saved.SaveMediaListEntry.status,
+      score: saved.SaveMediaListEntry.score,
       changed: true,
     };
   }

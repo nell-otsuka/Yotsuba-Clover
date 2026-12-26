@@ -192,13 +192,24 @@ export class AniListHistory {
     const { entries, fetchedAt } = this.deps.store.get(userId);
     if (!fetchedAt) return;
     const isListed = entries.some((entry) => entry.id === mediaId);
+    const now = new Date().toISOString();
     this.deps.store.update(userId, {
-      entries: entries.map((entry) =>
-        entry.id === mediaId ? { ...entry, progress, status: status ?? entry.status } : entry
-      ),
+      entries: entries.map((entry) => {
+        if (entry.id !== mediaId) return entry;
+        const next = { ...entry, progress, status: status ?? entry.status };
+        next.shelvedAt = SHELVED.has(next.status) ? (entry.shelvedAt ?? now) : undefined;
+        return next;
+      }),
       // A title that was just added is not in the copy yet
       ...(isListed ? {} : { fetchedAt: undefined }),
     });
+  }
+
+  /** Keeps the copy right after a title was taken off the list. */
+  noteRemoved(userId: string, mediaId: number) {
+    this.writes.set(userId, (this.writes.get(userId) ?? 0) + 1);
+    const { entries } = this.deps.store.get(userId);
+    this.deps.store.update(userId, { entries: entries.filter(({ id }) => id !== mediaId) });
   }
 
   /** Reads the list again when the copy is old. Rejects when AniList cannot be read. */
@@ -222,7 +233,10 @@ export class AniListHistory {
       const now = new Date().toISOString();
       const before = new Map((isMine ? copy.entries : []).map((entry) => [entry.id, entry]));
       for (const entry of entries) {
-        if (SHELVED.has(entry.status)) entry.shelvedAt = before.get(entry.id)?.shelvedAt ?? now;
+        if (!SHELVED.has(entry.status)) continue;
+        const known = before.get(entry.id);
+        // On a list that is new here, it can have been paused long before it was played here
+        entry.shelvedAt = known ? (known.shelvedAt ?? now) : entry.seenAt;
       }
       store.update(userId, { username: anilistUsername, fetchedAt: now, entries });
     })().finally(() => this.reading.delete(userId));
@@ -231,41 +245,53 @@ export class AniListHistory {
   }
 
   private matchAll(userId: string, libraries: LoadedLibrary[]): MatchedTitle[] {
-    const list = new AniListIndex(this.deps.store.get(userId).entries);
-    const saved = this.deps.profiles.getAniListMatches(userId);
+    const matchOne = this.createMatcher(userId);
     return libraries
       .filter(({ library }) => library.use === 'anime')
       .flatMap(({ items, episodesBySeries }) =>
-        items.map((item) => {
-          const episodes = item.Type === 'Movie' ? [item] : (episodesBySeries.get(item.Id) ?? []);
-          const title = toTitle(item, episodes);
-          const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
-          const known = title.isMovie ? undefined : this.deps.getKnownEpisodes?.(tmdbId);
-          const compared = listMissing(known, episodes);
-          const missing = (compared ?? []).map(toKnownEpisode);
-          const all = [...title.episodes, ...missing];
-          all.sort((a, b) => a.season - b.season || a.number - b.number);
-          const match = matchTitle(
-            { ...title, isWhole: Boolean(compared), episodes: all },
-            list,
-            saved
-          );
-          const seasons = new Set(title.episodes.map((ep) => ep.season));
-          return {
-            title,
-            items: new Map(episodes.map((ep) => [ep.Id, ep])),
-            match: {
-              parts: match.parts.filter((part) => seasons.has(part.season)),
-              unsure: match.unsure.filter((season) => seasons.has(season)),
-              // Only what is installed is kept, and listed in Settings
-              found: Object.fromEntries(
-                Object.entries(match.found).filter(([, found]) => seasons.has(found.season))
-              ),
-            },
-            seenElsewhere: listSeenAt(match, missing),
-          };
-        })
+        items.map((item) =>
+          matchOne(item, item.Type === 'Movie' ? [item] : (episodesBySeries.get(item.Id) ?? []))
+        )
       );
+  }
+
+  private createMatcher(userId: string) {
+    const list = new AniListIndex(this.deps.store.get(userId).entries);
+    const saved = this.deps.profiles.getAniListMatches(userId);
+    return (item: JellyfinItemDto, episodes: JellyfinItemDto[]): MatchedTitle => {
+      const title = toTitle(item, episodes);
+      const tmdbId = Number(item.ProviderIds?.Tmdb || 0);
+      const known = title.isMovie ? undefined : this.deps.getKnownEpisodes?.(tmdbId);
+      const compared = listMissing(known, episodes);
+      const missing = (compared ?? []).map(toKnownEpisode);
+      const all = [...title.episodes, ...missing];
+      all.sort((a, b) => a.season - b.season || a.number - b.number);
+      const match = matchTitle({ ...title, isWhole: Boolean(compared), episodes: all }, list, saved);
+      const seasons = new Set(title.episodes.map((ep) => ep.season));
+      return {
+        title,
+        items: new Map(episodes.map((ep) => [ep.Id, ep])),
+        match: {
+          parts: match.parts.filter((part) => seasons.has(part.season)),
+          unsure: match.unsure.filter((season) => seasons.has(season)),
+          // Only what is installed is kept, and listed in Settings
+          found: Object.fromEntries(
+            Object.entries(match.found).filter(([, found]) => seasons.has(found.season))
+          ),
+        },
+        seenElsewhere: listSeenAt(match, missing),
+      };
+    };
+  }
+
+  /** One title next to the user's list as it is now. `episodes` is the movie itself for a movie. */
+  async match(
+    userId: string,
+    item: JellyfinItemDto,
+    episodes: JellyfinItemDto[]
+  ): Promise<MatchedTitle> {
+    await this.refresh(userId);
+    return this.createMatcher(userId)(item, episodes);
   }
 
   /** What was seen of a title in the library that is not installed, by the key of the title. */
@@ -423,8 +449,14 @@ export class AniListHistory {
    */
   async fill(user: User, libraries: LoadedLibrary[]): Promise<FilledHistory> {
     const { userId } = user;
-    if (!this.isOn(userId)) return { shelved: new Set(), titles: [] };
+    const none = { shelved: new Set<string>(), titles: [] };
     try {
+      if (!this.isOn(userId)) {
+        // Nothing is marked then, but what was paused or dropped still leaves Continue Watching
+        const { entries } = this.deps.store.get(userId);
+        if (!entries.some((entry) => entry.shelvedAt)) return none;
+        return { ...none, shelved: listShelved(this.matchAll(userId, libraries)) };
+      }
       if (Date.now() >= (this.retryAt.get(userId) ?? 0)) {
         const refreshed = this.refresh(userId).catch((err) => {
           this.retryAt.set(userId, Date.now() + LIST_RETRY_MS);
@@ -439,11 +471,11 @@ export class AniListHistory {
         new Map(titles.map(({ title, seenElsewhere }) => [title.key, seenElsewhere]))
       );
       void this.apply(user, titles);
-      return { shelved: new Set(titles.filter(isShelved).map(({ title }) => title.id)), titles };
+      return { shelved: listShelved(titles), titles };
     } catch (err) {
       // The library is more important than its marks
       console.warn('[anilist] could not mark what was seen:', err);
-      return { shelved: new Set(), titles: [] };
+      return none;
     }
   }
 
@@ -524,6 +556,10 @@ function describeSeason(title: LibraryTitle, season: number): UnsureSeason {
     episode: first?.number ?? 1,
     firstEpisode: first?.number ?? 1,
   };
+}
+
+function listShelved(titles: MatchedTitle[]): Set<string> {
+  return new Set(titles.filter(isShelved).map(({ title }) => title.id));
 }
 
 /** Paused or dropped on AniList, and not played here since. */
