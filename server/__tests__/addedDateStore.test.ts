@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLibraryRoutes } from '../routes/libraryRoutes.js';
+import { TitleFactsStore } from '../store/titleFactsStore.js';
 import { JellyfinClient } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -111,6 +112,10 @@ describe('AddedDateStore', () => {
         jellyfin,
         catalog: new CatalogStore(dir),
         addedDates,
+        facts: {
+          refresh: async () => {},
+          get: () => ({ rating: 8, episodes: { '1:1': '2024-01-06' } }),
+        } as unknown as TitleFactsStore,
         seerr: {} as SeerrClient,
         requireAuth: (req, _res, next) => {
           (req as unknown as { session: object }).session = {
@@ -132,6 +137,9 @@ describe('AddedDateStore', () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { items: Array<{ id: string; addedAt: string }> };
       expect(body.items).toHaveLength(1);
+      // The app has its own form for episodes and cannot open a title with this one
+      expect(body.items[0]).toMatchObject({ rating: 8 });
+      expect(body.items[0]).not.toHaveProperty('episodes');
       expect(body.items[0].addedAt).toBe('2024-11-20T08:00:00.000Z');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));

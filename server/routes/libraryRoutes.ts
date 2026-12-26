@@ -532,7 +532,8 @@ function withFacts<T extends { runtimeMin: number; year: string; genres: string[
   facts: TitleFacts | undefined
 ): T & Partial<TitleFacts> {
   if (!facts) return item;
-  const { refreshedAt: _, latestSeason: __, ...known } = facts;
+  // The app loads the episodes of a title when it is opened, in another form
+  const { refreshedAt: _, latestSeason: __, episodes: ___, ...known } = facts;
   const shown = Object.fromEntries(Object.entries(known).filter(([, value]) => value !== undefined));
   return {
     ...item,
