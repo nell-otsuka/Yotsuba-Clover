@@ -404,7 +404,6 @@ export function useLibrary({
             ? item.runtimeMin || tmdbDetail?.runtimeMin || 0
             : (tmdbDetail?.runtimeMin ?? (item.runtimeMin || 0)),
           cast: item.cast.length > 0 ? item.cast : tmdbDetail?.cast || [],
-          trailers: tmdbDetail?.trailers ?? item.trailers,
           year: item.year || tmdbDetail?.year || '',
           rating: tmdbDetail ? tmdbDetail.rating : item.rating,
           ratingVotes: tmdbDetail ? tmdbDetail.ratingVotes : item.ratingVotes,

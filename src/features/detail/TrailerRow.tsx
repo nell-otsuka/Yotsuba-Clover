@@ -1,20 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { libraryApi } from '../../api/libraryApi';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { usePresence } from '../../hooks/usePresence';
 import { Trailer } from '../../types';
 
+const CARD_CLASS = 'w-[248px] shrink-0 sm:w-[300px]';
+
+/** Shown at once when a title is opened again. */
+const known = new Map<string, Trailer[]>();
+
 interface TrailerRowProps {
-  trailers: Trailer[];
+  mediaType: 'movie' | 'tv';
+  tmdbId: number;
 }
 
-export function TrailerRow({ trailers }: TrailerRowProps) {
+export function TrailerRow({ mediaType, tmdbId }: TrailerRowProps) {
+  const id = `${mediaType}:${tmdbId}`;
+  const [trailers, setTrailers] = useState(known.get(id));
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<Trailer | null>(null);
   const { mounted, closing } = usePresence(open, 140);
 
-  if (trailers.length === 0) return null;
+  useEffect(() => {
+    let isCurrent = true;
+    void libraryApi
+      .getTrailers(mediaType, tmdbId)
+      .then((res) => {
+        known.set(id, res.trailers);
+        return res.trailers;
+      })
+      .catch(() => known.get(id) ?? [])
+      .then((list) => isCurrent && setTrailers(list));
+    return () => {
+      isCurrent = false;
+    };
+  }, [id, mediaType, tmdbId]);
+
+  if (trailers?.length === 0) return null;
 
   return (
     <section className="flex flex-col gap-3">
@@ -22,7 +46,14 @@ export function TrailerRow({ trailers }: TrailerRowProps) {
         Trailers
       </h2>
       <ScrollRow label="Trailers" className="gap-4" arrowOffsetClass="top-[70px] sm:top-[85px]">
-        {trailers.map((trailer) => (
+        {!trailers &&
+          [0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className={`${CARD_CLASS} animate-pulse`}>
+              <div className="aspect-video rounded-xl bg-white/[0.06]" />
+              <div className="mt-2.5 h-5 w-2/3 rounded bg-white/[0.06]" />
+            </div>
+          ))}
+        {trailers?.map((trailer) => (
           <button
             key={trailer.key}
             type="button"
@@ -30,7 +61,7 @@ export function TrailerRow({ trailers }: TrailerRowProps) {
               setPlaying(trailer);
               setOpen(true);
             }}
-            className="group w-[248px] shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:w-[300px]"
+            className={`group ${CARD_CLASS} rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40`}
           >
             <CardCover
               src={`https://i.ytimg.com/vi/${trailer.key}/hqdefault.jpg`}
@@ -41,7 +72,10 @@ export function TrailerRow({ trailers }: TrailerRowProps) {
                 </span>
               }
             />
-            <span className="mt-2.5 block truncate px-0.5 text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
+            <span
+              title={trailer.name}
+              className="mt-2.5 block truncate px-0.5 text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white"
+            >
               {trailer.name}
             </span>
           </button>

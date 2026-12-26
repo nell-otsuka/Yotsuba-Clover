@@ -42,7 +42,6 @@ export interface TmdbDetailResponse {
   seasonsCount?: number;
   episodesCount?: number;
   cast: CastMember[];
-  trailers: Trailer[];
   episodes: EpisodeItem[];
 }
 
@@ -82,6 +81,9 @@ export const libraryApi = {
 
   getTmdbDetail: (mediaType: 'movie' | 'tv', tmdbId: number) =>
     apiFetch<TmdbDetailResponse>(`/api/library/tmdb/${mediaType}/${tmdbId}`),
+
+  getTrailers: (mediaType: 'movie' | 'tv', tmdbId: number) =>
+    apiFetch<{ trailers: Trailer[] }>(`/api/library/trailers/${mediaType}/${tmdbId}`),
 
   getRemoteImages: (jellyfinId: string, type: ArtworkType) =>
     apiFetch<{ images: RemoteArtworkOption[]; providers: string[] }>(

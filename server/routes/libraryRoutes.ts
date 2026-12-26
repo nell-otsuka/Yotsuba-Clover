@@ -14,6 +14,7 @@ import {
 } from '../services/jellyfinClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
 import { resolveReleaseStatus, SeerrClient } from '../services/seerrClient.js';
+import { TrailerFinder } from '../services/trailers.js';
 import { AniListHistory } from '../services/anilistHistory.js';
 import { loadLibraries } from '../services/libraryLoader.js';
 import { LibraryUse } from '../services/mediaLibraries.js';
@@ -539,6 +540,7 @@ export function createLibraryRoutes({
   requireAdmin,
 }: LibraryRoutesDeps): Router {
   const router = Router();
+  const trailers = new TrailerFinder(seerr);
   const syncingArtwork = new Set<string>();
   const inFlightAddedDates = new Set<string>();
 
@@ -1133,6 +1135,21 @@ export function createLibraryRoutes({
       res.json(detail);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load TMDB detail';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.get('/trailers/:mediaType/:tmdbId', requireAuth, async (req, res) => {
+    const mediaType = req.params.mediaType === 'movie' ? 'movie' : 'tv';
+    const tmdbId = Number(req.params.tmdbId);
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0) {
+      res.status(400).json({ error: 'Valid tmdbId required' });
+      return;
+    }
+    try {
+      res.json({ trailers: await trailers.list(mediaType, tmdbId) });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load trailers';
       res.status(502).json({ error: message });
     }
   });

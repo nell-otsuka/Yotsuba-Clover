@@ -103,8 +103,6 @@ export interface MediaItem {
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
-  /** Known once the title page was opened. */
-  trailers?: Trailer[];
   episodes?: EpisodeItem[];
 }
 

@@ -7,7 +7,7 @@ import {
   UpstreamPage,
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
-import { listTrailers, RelatedVideo, TrailerDto } from './trailers.js';
+import type { RelatedVideo } from './trailers.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
@@ -283,7 +283,6 @@ export interface TmdbDetailDto {
   /** The season that started last. */
   latestSeason?: { number: number; startedAt: string };
   cast: CastMemberDto[];
-  trailers: TrailerDto[];
   episodes: TmdbDetailEpisodeDto[];
   /** Set when some seasons could not be loaded, so nothing may be counted from them. */
   incomplete?: true;
@@ -755,7 +754,6 @@ export class SeerrClient {
         cast?: { id?: number; name?: string; character?: string; profilePath?: string | null }[];
       };
       seasons?: { seasonNumber: number; episodeCount?: number }[];
-      relatedVideos?: RelatedVideo[];
     };
 
     const studioNames = (raw.productionCompanies?.length
@@ -891,7 +889,6 @@ export class SeerrClient {
       runtimeMin: defaultRuntime,
       ...(hasSeasonFailure ? { incomplete: true as const } : countReleased(episodes)),
       cast,
-      trailers: listTrailers(raw.relatedVideos),
       episodes,
     };
 
@@ -944,6 +941,21 @@ export class SeerrClient {
   async getOriginalTitle(tmdbId: number): Promise<string | null> {
     const detail = await this.getJson<{ originalName?: string }>(`tv/${tmdbId}`);
     return detail.originalName ?? null;
+  }
+
+  /** The videos TMDB has of a title in one language. */
+  async getVideos(mediaType: 'movie' | 'tv', tmdbId: number, language = 'en') {
+    const raw = await this.getJson<{
+      originalTitle?: string;
+      originalName?: string;
+      originalLanguage?: string;
+      relatedVideos?: RelatedVideo[];
+    }>(`${mediaType}/${tmdbId}?language=${encodeURIComponent(language)}`);
+    return {
+      videos: raw.relatedVideos ?? [],
+      originalTitle: raw.originalTitle ?? raw.originalName ?? '',
+      language: raw.originalLanguage,
+    };
   }
 
   /** Posters or backdrops of a title (main and seasons), and what tells it apart from others. */

@@ -247,7 +247,13 @@ export function DetailView({
         </div>
       </section>
 
-      <TrailerRow key={`trailers-${item.id}`} trailers={item.trailers ?? []} />
+      {item.tmdbId ? (
+        <TrailerRow
+          key={`trailers-${item.id}`}
+          mediaType={isMovie ? 'movie' : 'tv'}
+          tmdbId={item.tmdbId}
+        />
+      ) : null}
 
       <CastStrip cast={item.cast} />
 

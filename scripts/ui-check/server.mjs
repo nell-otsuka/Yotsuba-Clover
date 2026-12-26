@@ -69,6 +69,15 @@ const eps = (i) =>
       sizeGB: 1.2,
     }))
   );
+// Free films, since only YouTube has something to play here
+const TRAILERS = [
+  { key: 'aqz-KE-bpKQ', name: 'Official Trailer' },
+  { key: 'eRsGyueVLvQ', name: 'Trailer 2: The Long Way Home Through the Northern Mountains' },
+  { key: 'R6MlUcmOul8', name: 'Teaser' },
+  { key: 'WhWc3b3KhnY', name: 'Announcement Teaser' },
+  { key: 'TLkA0RELQ1g', name: 'First Look' },
+];
+
 const items = T.map(([title, category, format], i) => {
   const movie = /movie/.test(format);
   return {
@@ -102,14 +111,6 @@ const items = T.map(([title, category, format], i) => {
     sizeGB: movie ? 14.2 : 28.8,
     audioLabel: 'Japanese',
     subtitleLabel: 'English',
-    // Free films, since only YouTube has something to play here
-    trailers: [
-      { key: 'aqz-KE-bpKQ', name: 'Official Trailer' },
-      { key: 'eRsGyueVLvQ', name: 'Trailer 2: The Long Way Home Through the Northern Mountains' },
-      { key: 'R6MlUcmOul8', name: 'Teaser' },
-      { key: 'WhWc3b3KhnY', name: 'Announcement Teaser' },
-      { key: 'TLkA0RELQ1g', name: 'First Look' },
-    ].slice(0, i === 2 ? 0 : i === 15 ? 1 : 5),
     ...(i % 5 === 0
       ? {
           // The sixth title goes on with its next episode
@@ -371,6 +372,10 @@ export const startServer = ({ dist, video, port = 0 }) =>
           }
           if (p === '/api/users') return j(r, { users });
           if (p === '/api/library') return j(r, { items });
+          if ((m = p.match(/^\/api\/library\/trailers\/\w+\/(\d+)/))) {
+            const i = +m[1] - 9000;
+            return j(r, { trailers: TRAILERS.slice(0, i === 2 ? 0 : i === 15 ? 1 : 5) });
+          }
           if ((m = p.match(/^\/api\/library\/j(\d+)\/detail/))) {
             const i = +m[1],
               mv = /movie/.test(T[i][2]);
