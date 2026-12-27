@@ -2,17 +2,32 @@ export const THRESHOLDS = {
   maxTsxLines: 350,
   maxSrcTsLines: 300,
   maxServerTsLines: 400,
+  maxArchMjsLines: 300,
+  maxFunctionLines: 80,
+  maxComponentLines: 150,
+  maxComplexity: 15,
+  maxComponentComplexity: 20,
+  maxNestingDepth: 4,
   maxViewHooks: 8,
+  maxComponentProps: 12,
+  maxParams: 6,
   minTinyNonTriviaLines: 15,
-  minCloneLines: 25,
+  minCloneTokens: 60,
+  minCloneSpanLines: 10,
   minExceptionReasonChars: 25,
   minExceptionReasonWords: 4,
+  minDisableReasonChars: 20,
+  minDisableReasonWords: 3,
 };
 
 export const RULES = {
-  'ds/no-hardcoded-surface-hex': {
+  'ds/no-arbitrary-hex-color': {
     category: 'design-system',
-    description: 'Use shared surface tokens/components instead of hardcoded dark hex colors.',
+    description: 'Use shared color tokens/components instead of arbitrary hex or rgb/hsl/oklch literals.',
+  },
+  'ds/no-hardcoded-brand-palette': {
+    category: 'design-system',
+    description: 'Use accent tokens instead of hardcoded pink/rose/fuchsia/purple/violet/indigo palette classes.',
   },
   'ds/no-raw-overlay-backdrop': {
     category: 'design-system',
@@ -24,15 +39,55 @@ export const RULES = {
   },
   'ds/no-invented-selection-styles': {
     category: 'design-system',
-    description: 'Use bg-accent text-accent-fg for active selections; avoid accent borders or grey active pills.',
+    description: 'Use bg-accent text-accent-fg for active selections; avoid accent borders/rings or grey active pills.',
+  },
+  'ds/no-focus-within-hover-lock': {
+    category: 'design-system',
+    description: 'Use focus-visible / has-[:focus-visible] instead of focus-within: to avoid click-lock bugs.',
+  },
+  'ds/no-layout-shift-transitions': {
+    category: 'design-system',
+    description: 'Avoid transition-all and active:scale- jiggle on interactive controls.',
+  },
+  'ds/no-inline-cursor-pointer': {
+    category: 'design-system',
+    description: 'Cursor pointers are applied globally in src/index.css; remove inline cursor-pointer.',
+  },
+  'ds/no-arbitrary-z-index': {
+    category: 'design-system',
+    description: 'Keep z-[...] inside layout/overlay primitives and never use z-[>=100].',
+  },
+  'ds/no-smooth-page-scroll': {
+    category: 'design-system',
+    description: 'Avoid behavior: smooth on scrollTo/scrollIntoView (and scrollBy outside ScrollRow).',
+  },
+  'ds/swipe-only-on-sheets': {
+    category: 'design-system',
+    description: 'Restrict useSwipeToClose to edge-anchored sheets, drawers, and toasts.',
+  },
+  'ds/no-inline-meta-separators': {
+    category: 'design-system',
+    description: 'Use MetaLine instead of literal middot, bullet, or pipe separators in JSX text.',
+  },
+  'soc/no-circular-deps': {
+    category: 'soc',
+    description: 'Eliminate runtime circular import dependencies across modules.',
+  },
+  'soc/no-cross-feature-internals': {
+    category: 'soc',
+    description: 'Features may only import another feature via its public index.ts/index.tsx entry (or import type).',
   },
   'soc/ui-no-domain-imports': {
     category: 'soc',
     description: 'UI primitives in src/components/ui/ cannot import features, api clients, or domain hooks.',
   },
+  'soc/components-no-feature-imports': {
+    category: 'soc',
+    description: 'Shared components in src/components/ cannot runtime-import src/features/.',
+  },
   'soc/view-no-direct-api': {
     category: 'soc',
-    description: 'TSX components/views cannot runtime-import src/api/ directly; move calls into hooks.',
+    description: 'TSX components/views and src/App.tsx cannot runtime-import src/api/ directly; move calls into hooks.',
   },
   'soc/no-raw-fetch-outside-api': {
     category: 'soc',
@@ -52,15 +107,39 @@ export const RULES = {
   },
   'soc/server-layer-boundaries': {
     category: 'soc',
-    description: 'Server stores cannot import routes; server utils cannot import routes, services, or stores.',
+    description: 'Enforce strict server layering (no store->routes, services->routes, routes->routes, utils->higher).',
+  },
+  'soc/no-cross-runtime-imports': {
+    category: 'soc',
+    description: 'Keep browser and Node runtimes isolated (no src->server/node:, no server->src/browser globals).',
   },
   'mod/max-file-lines': {
     category: 'modularity',
-    description: 'Keep files below category line caps (tsx <= 350, src ts <= 300, server ts <= 400).',
+    description: 'Keep files below category line caps (tsx <= 350, src ts/mjs <= 300, server ts <= 400).',
+  },
+  'mod/max-function-lines': {
+    category: 'modularity',
+    description: 'Keep non-component functions <= 80 lines and React components <= 150 lines.',
+  },
+  'mod/max-complexity': {
+    category: 'modularity',
+    description: 'Keep cyclomatic complexity <= 15 (<= 20 for React components), including JSX expressions.',
+  },
+  'mod/max-nesting-depth': {
+    category: 'modularity',
+    description: 'Keep nested control-flow depth <= 4 (extract helpers or use early returns).',
   },
   'mod/max-view-hooks': {
     category: 'modularity',
-    description: 'Keep stateful/effect hook calls <= 8 per component; extract logic into focused hooks.',
+    description: 'Keep stateful/effect/ref hook calls <= 8 per component; extract logic into focused hooks.',
+  },
+  'mod/max-component-props': {
+    category: 'modularity',
+    description: 'Keep top-level props <= 12 per React component (checked via TypeChecker and destructuring).',
+  },
+  'mod/max-params': {
+    category: 'modularity',
+    description: 'Keep non-component function parameter lists <= 6; group related arguments into an object.',
   },
   'mod/no-tiny-single-use-module': {
     category: 'modularity',
@@ -68,7 +147,7 @@ export const RULES = {
   },
   'dup/no-copy-paste-blocks': {
     category: 'duplication',
-    description: 'Extract duplicated blocks of 25+ normalized non-trivial lines into shared helpers/components.',
+    description: 'Extract duplicated token sequences (60+ normalized tokens, 10+ lines) into shared helpers.',
   },
   'dead/no-orphan-files': {
     category: 'dead-code',
@@ -78,13 +157,45 @@ export const RULES = {
     category: 'dead-code',
     description: 'Remove unused runtime exports across src/, server/, scripts/, and tests.',
   },
+  'ts/no-explicit-any': {
+    category: 'type-safety',
+    description: 'Avoid : any annotations and as any casts; use concrete types or unknown.',
+  },
+  'ts/no-double-cast': {
+    category: 'type-safety',
+    description: 'Avoid as unknown as T double casts; narrow types properly with guards.',
+  },
+  'ts/no-floating-promises': {
+    category: 'type-safety',
+    description: 'Handle every Promise (await, void, .catch, or 2-arg .then), including logical expressions.',
+  },
+  'ts/no-misused-promises': {
+    category: 'type-safety',
+    description: 'Avoid always-Promise boolean conditions and async callbacks passed to .forEach().',
+  },
+  'ts/no-silent-empty-catch': {
+    category: 'type-safety',
+    description: 'Handle errors or leave an explicit comment explaining why a catch block is empty.',
+  },
+  'ts/no-unexplained-disable': {
+    category: 'type-safety',
+    description: 'Rule-specific eslint-disable comments must include "-- <reason>" explaining the constraint.',
+  },
+  'ts/consistent-type-imports': {
+    category: 'type-safety',
+    description: 'Use import type for imports referenced only in TypeScript type positions.',
+  },
   'meta/no-silent-disable': {
     category: 'meta',
-    description: 'Blanket eslint-disable comments and disables targeting arch rules are banned.',
+    description: 'Blanket eslint-disable, arch-targeting disables, @ts-ignore/@ts-nocheck, and unexplained @ts-expect-error are banned.',
   },
   'meta/invalid-exception': {
     category: 'meta',
-    description: 'arch-exception comments must be valid, justified, specific, and actively used.',
+    description: 'arch-exception comments must be valid, justified, specific, line-scoped, and actively used.',
+  },
+  'meta/no-baseline-increase': {
+    category: 'meta',
+    description: 'arch-baseline.json may never increase existing rule counts, add entries under existing rules, or reappear after zero-debt deletion.',
   },
 };
 
@@ -93,6 +204,7 @@ export const FILE_LEVEL_RULES = new Set([
   'mod/no-tiny-single-use-module',
   'dead/no-orphan-files',
   'dup/no-copy-paste-blocks',
+  'soc/no-circular-deps',
 ]);
 
 export const DOMAIN_HOOK_NAMES = new Set([
@@ -114,6 +226,7 @@ export const STATEFUL_HOOK_NAMES = new Set([
   'useLayoutEffect',
   'useCallback',
   'useMemo',
+  'useRef',
 ]);
 
 export const ENTRY_FILES = new Set([
@@ -122,22 +235,16 @@ export const ENTRY_FILES = new Set([
   'server/index.ts',
   'server/types.ts',
   'server/version.ts',
+  'scripts/arch-check/run.mjs',
 ]);
 
 export const TOKEN_FILES = new Set([
   'src/components/ui/overlayClasses.ts',
   'src/components/ui/buttonClasses.ts',
   'src/components/ui/tokens.ts',
+  'scripts/arch-check/rules.mjs',
+  'scripts/arch-check/patterns.mjs',
 ]);
-
-export const HARDCODED_SURFACE_HEX_RE = /#(?:08080b|0e0e13|111117|0a0a0f|09090b|18181b|14141b)\b/i;
-export const RAW_OVERLAY_BG_RE = /bg-black\/(?:60|70|75|80|\[0?\.[678]\d*\])/;
-export const BACKDROP_BLUR_RE = /\bbackdrop-blur(?:-[a-z0-9[\].]+)?\b/;
-export const INVENTED_SELECTION_RE = /\bborder-\[var\(--accent\)\](?:\/\d+)?|\bborder-accent\b|bg-white\/\[0\.12\]/;
-
-export const BOILERPLATE_EXACT_RE =
-  /^(?:todo|fixme|fix later|temporary|temp|legacy|needed|workaround|just for now|hack|wip|tbd|placeholder|ignore|not needed|keep as is|later)\b/i;
-export const BOILERPLATE_CONTAINS_RE = /\b(?:todo|fixme|wip|tbd|placeholder|just for now)\b/i;
 
 export function isTestFile(rel) {
   return (
