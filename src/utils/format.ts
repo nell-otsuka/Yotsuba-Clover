@@ -149,16 +149,6 @@ export function hasSeveralSeasons(
   return (item.seasonsCount ?? 1) > 1 || season !== 1;
 }
 
-/** The size of the whole series for a card: seasons, or episodes when there is only one. */
-export function formatSeriesLength(
-  item: Pick<MediaItem, 'seasonsCount' | 'episodesCount'>
-): string {
-  const { seasonsCount = 0, episodesCount = 0 } = item;
-  if (seasonsCount > 1) return `${seasonsCount} Seasons`;
-  if (episodesCount > 0) return episodesCount === 1 ? '1 Episode' : `${episodesCount} Episodes`;
-  return '';
-}
-
 type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>;
 
 /** Only where the whole word does not fit: "Ep 3", "S2 Ep 3" or "Special 3". */

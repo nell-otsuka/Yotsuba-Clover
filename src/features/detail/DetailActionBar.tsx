@@ -17,7 +17,7 @@ import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/u
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
-import { isRunning, summarizeDownloads } from '../../utils/downloads';
+import { formatGB, isRunning, summarizeDownloads } from '../../utils/downloads';
 import { formatSeason, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import { SeasonGroup, sumSize } from '../../utils/seasons';
@@ -49,7 +49,7 @@ interface DetailActionBarProps {
   onDeleteSeason?: (season: number) => void;
 }
 
-const describeSize = (sizeGB?: number) => (sizeGB ? ` (${sizeGB.toFixed(1)} GB)` : '');
+const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '');
 
 export function DetailActionBar({
   item,

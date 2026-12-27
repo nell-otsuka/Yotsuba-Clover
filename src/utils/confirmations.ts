@@ -1,10 +1,10 @@
 import { ConfirmRequest } from '../components/modals/ConfirmDialog';
 import { Download, MediaItem, SeasonChoice } from '../types';
-import { formatEpisodes, isInSeason, listSeasonDownloads, nameDownload } from './downloads';
+import { formatEpisodes, formatGB, isInSeason, listSeasonDownloads, nameDownload } from './downloads';
 import { formatSeason, isMovieFormat } from './format';
 
 function describeSpace(sizeGB: number): string {
-  return sizeGB >= 0.1 ? ` This frees ${sizeGB.toFixed(1)} GB.` : '';
+  return sizeGB >= 0.1 ? ` This frees ${formatGB(sizeGB)}.` : '';
 }
 
 /** What is on its way goes too. */

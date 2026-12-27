@@ -111,7 +111,7 @@ function formatIndexerNames(names: string[]): string {
 function formatBytesPerSec(bytesPerSec: number): string {
   if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 KB/s';
   const mb = bytesPerSec / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
+  if (mb >= 1) return `${Number(mb.toFixed(1))} MB/s`;
   return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
 }
 

@@ -62,11 +62,11 @@ describe('listChoices', () => {
   it('takes only the missing episodes of a pack, and all of it for the whole season', () => {
     const [part] = list([pack()], [2, 3]);
     expect(part.picks[0].episodes).toEqual([2, 3]);
-    expect(formatNeededSize(part)).toBe('~4.0 GB');
-    expect(describePack(part)).toBe('Part of a 8.0 GB pack');
+    expect(formatNeededSize(part)).toBe('~4 GB');
+    expect(describePack(part)).toBe('Part of a pack of 8 GB');
     const [all] = list([pack()], [1, 2, 3, 4], { isEverything: true });
     expect(all.picks[0].episodes).toBeNull();
-    expect(formatNeededSize(all)).toBe('8.0 GB');
+    expect(formatNeededSize(all)).toBe('8 GB');
     expect(describeChoice(all, 1)).toBe('Whole Season');
     // Specials are always asked for by number
     const specials = list([pack({ seasons: [0] })], [1, 2], { season: 0, isEverything: true });
@@ -100,7 +100,7 @@ describe('findBestChoice', () => {
     const best = findBestChoice(choices);
     expect(best?.id).toBe('small');
     expect(describeMissingSpace(choices, best)).toBe(
-      'A better version needs 40.0 GB, 20.0 GB is free.'
+      'A better version needs 40 GB, 20 GB is free.'
     );
     const roomy = list([big], null);
     expect(describeMissingSpace(roomy, findBestChoice(roomy))).toBeNull();
