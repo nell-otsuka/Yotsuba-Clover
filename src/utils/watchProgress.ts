@@ -5,6 +5,7 @@ import {
   SavedWatchState,
   WatchThresholds,
 } from '../types';
+import type { MarkChoice } from '../api/libraryApi';
 import { isMovieFormat } from './format';
 import { findNextUp, groupEpisodesBySeason, listSeen } from './seasons';
 
@@ -129,6 +130,24 @@ export function applyWatchProgress(
     resumeEpisode: targetEp,
     lastPlayedAt: nowIso,
   };
+}
+
+/** The library patch for marking by hand, until the server answers. */
+export function applyMark(item: MediaItem, choice: MarkChoice): Partial<MediaItem> {
+  const { watched, season, episodes: chosen } = choice;
+  if (isMovieFormat(item.format)) {
+    return { ...NO_RESUME_POINT, watched: watched || undefined };
+  }
+  if (!item.episodes) return {};
+  const isChosen = (ep: EpisodeItem) => {
+    const own = ep.season ?? 1;
+    if (chosen) return chosen.some((c) => c.season === own && c.number === ep.number);
+    return season === undefined ? own > 0 : own === season;
+  };
+  const episodes = item.episodes.map((ep) =>
+    ep.downloaded && isChosen(ep) ? { ...ep, watched, progressPct: undefined } : ep
+  );
+  return { episodes, watched: areAllSeen(episodes) };
 }
 
 /** How far the resume point is, in percent. 0 when that is not known. */

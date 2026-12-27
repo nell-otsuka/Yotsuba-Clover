@@ -1,5 +1,6 @@
 import {
   Bookmark,
+  BookmarkMinus,
   Download,
   ExternalLink,
   Trash2,
@@ -10,14 +11,16 @@ import {
   Square,
   Subtitles,
 } from 'lucide-react';
+import { MARK_NOT_WATCHED, MARK_WATCHED } from '../../components/media/markActions';
 import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { isRunning, summarizeDownloads } from '../../utils/downloads';
-import { isMovieFormat } from '../../utils/format';
+import { formatSeason, isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
+import { SeasonGroup, sumSize } from '../../utils/seasons';
 import { findWaiting, isSeen } from '../../utils/watchAction';
 
 interface DetailActionBarProps {
@@ -38,7 +41,15 @@ interface DetailActionBarProps {
   onDeleteTitle: (item: MediaItem) => void;
   onFetchSubtitles: (item: MediaItem) => void;
   onToggleInCatalog: (item: MediaItem) => void;
+  /** What can be marked by hand, missing when there is nothing left to mark that way. */
+  onMarkWatched?: () => void;
+  onMarkNotWatched?: () => void;
+  /** Seasons that can be deleted on their own. */
+  deletableSeasons?: SeasonGroup[];
+  onDeleteSeason?: (season: number) => void;
 }
+
+const describeSize = (sizeGB?: number) => (sizeGB ? ` (${sizeGB.toFixed(1)} GB)` : '');
 
 export function DetailActionBar({
   item,
@@ -56,6 +67,10 @@ export function DetailActionBar({
   onDeleteTitle,
   onFetchSubtitles,
   onToggleInCatalog,
+  onMarkWatched,
+  onMarkNotWatched,
+  deletableSeasons = [],
+  onDeleteSeason,
 }: DetailActionBarProps) {
   const features = useFeatures();
   const canDownload = isAdmin && features.canDownload(item.format);
@@ -100,6 +115,8 @@ export function DetailActionBar({
     } else if (onRewatch && (isWaiting || !isSeen(item))) {
       readyActions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: onRewatch });
     }
+    if (onMarkWatched) readyActions.push({ ...MARK_WATCHED, onSelect: onMarkWatched });
+    if (onMarkNotWatched) readyActions.push({ ...MARK_NOT_WATCHED, onSelect: onMarkNotWatched });
     if (isAdmin) {
       if (!isSeason && onOpenArtwork && item.jellyfinId) {
         readyActions.push({
@@ -120,9 +137,19 @@ export function DetailActionBar({
         icon: Subtitles,
         onSelect: () => onFetchSubtitles(item),
       });
+      if (features.canDelete(item.format)) {
+        for (const { seasonNum, episodes } of deletableSeasons) {
+          readyActions.push({
+            label: `Delete ${formatSeason(seasonNum)}${describeSize(sumSize(episodes))}`,
+            icon: Trash2,
+            isDangerous: true,
+            onSelect: () => onDeleteSeason?.(seasonNum),
+          });
+        }
+      }
       if (!isSeason && features.canDelete(item.format)) {
         readyActions.push({
-          label: `Delete Files${item.sizeGB ? ` (${item.sizeGB.toFixed(1)} GB)` : ''}`,
+          label: `Delete Files${describeSize(item.sizeGB)}`,
           icon: Trash2,
           isDangerous: true,
           onSelect: () => onDeleteTitle(item),
@@ -188,6 +215,14 @@ export function DetailActionBar({
     });
   }
 
+  if (item.inWatchlist) {
+    savedActions.push({
+      label: 'Remove from Library',
+      icon: BookmarkMinus,
+      onSelect: () => onToggleInCatalog(item),
+    });
+  }
+
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {canPick && (
@@ -199,19 +234,26 @@ export function DetailActionBar({
           Pick Release
         </button>
       )}
-      <button
-        onClick={() => onToggleInCatalog(item)}
-        aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-        title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-        className={`${canPick || item.inWatchlist ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} ${
-          canPick ? 'max-sm:w-11 max-sm:px-0' : 'max-sm:min-w-0 max-sm:flex-1'
-        }`}
-      >
-        <Bookmark className={`h-4 w-4 ${item.inWatchlist ? 'fill-current' : ''}`} />
-        <span className={canPick ? 'max-sm:hidden' : ''}>
-          {item.inWatchlist ? 'In Library' : 'Add to Library'}
-        </span>
-      </button>
+      {item.inWatchlist ? (
+        <p className="inline-flex h-11 items-center gap-2 px-1.5 text-sm font-medium text-zinc-300">
+          <Bookmark className="h-4 w-4 fill-current" />
+          In Library
+        </p>
+      ) : (
+        <button
+          onClick={() => onToggleInCatalog(item)}
+          aria-label="Add to Library"
+          title="Add to Library"
+          className={
+            canPick
+              ? `${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`
+              : `${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`
+          }
+        >
+          <Bookmark className="h-4 w-4" />
+          <span className={canPick ? 'max-sm:hidden' : ''}>Add to Library</span>
+        </button>
+      )}
       <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
   );

@@ -26,6 +26,7 @@ import { AniListFinder } from './services/anilistFinder.js';
 import { AnimeIds } from './services/animeIds.js';
 import { MissingEpisodes } from './services/missingEpisodes.js';
 import { Rewatches } from './services/rewatches.js';
+import { WatchMarks } from './services/watchMarks.js';
 import { AniListHistory } from './services/anilistHistory.js';
 import { AniListSignIn } from './services/anilistSignIn.js';
 import { ArrClient } from './services/arrClient.js';
@@ -212,6 +213,7 @@ export function createApp(config: ServerConfig) {
     history: anilistHistory,
     store: rewatchStore,
   });
+  const marks = new WatchMarks({ jellyfin, profiles, anilist, history: anilistHistory, rewatches });
   const partyBoard = new PartyBoard();
   const { requireAuth, requireAdmin, requireAdminOrMod } = createAuthMiddleware(
     sessions,
@@ -253,6 +255,8 @@ export function createApp(config: ServerConfig) {
       facts: titleFacts,
       history: anilistHistory,
       rewatches,
+      marks,
+      profiles,
       missing,
       sessions,
       seerr,

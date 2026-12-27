@@ -153,20 +153,18 @@ export function filterDiscoverInLibrary(
   todayIso = localTodayIso()
 ): MediaItem[] {
   const q = filter.query.trim().toLowerCase();
-  const isSearching = q.length > 0;
   let list = items.filter(
     (item) => isInLibrary(item) && (filter.tab === 'all' || item.category === filter.tab)
   );
 
-  if (isSearching) {
+  if (q) {
     list = list.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
         Boolean(item.originalTitle?.toLowerCase().includes(q))
     );
-  } else {
-    list = list.filter((item) => matchesFilters(item, filter, todayIso));
   }
+  list = list.filter((item) => matchesFilters(item, filter, todayIso));
 
   const mult = filter.dir === 'asc' ? 1 : -1;
   if (filter.sort === 'rating') {

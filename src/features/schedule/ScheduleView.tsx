@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Calendar, Clock, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
@@ -14,18 +14,29 @@ import { findScheduleMediaItem, splitSubtitle } from '../../utils/schedule';
 interface ScheduleViewProps {
   events: ScheduleEvent[];
   allItems: MediaItem[];
+  /** All of them when missing. */
+  openCollection?: string;
+  onSelectCollection: (id?: string) => void;
   onOpenItem: (item: MediaItem) => void;
   state: ScheduleState;
   onRetry: () => void;
 }
 
-export function ScheduleView({ events, allItems, onOpenItem, state, onRetry }: ScheduleViewProps) {
+export function ScheduleView({
+  events,
+  allItems,
+  openCollection,
+  onSelectCollection,
+  onOpenItem,
+  state,
+  onRetry,
+}: ScheduleViewProps) {
   const { collections } = useFeatures();
   const tabs = [
     { id: 'all', name: 'All Upcoming', icon: '' },
     ...collections.map(({ id, name, icon }) => ({ id, name, icon })),
   ];
-  const [filter, setFilter] = useState('all');
+  const filter = collections.some((c) => c.id === openCollection) ? openCollection! : 'all';
   const visible = useMemo(() => {
     const collection = collections.find((c) => c.id === filter);
     const filtered = collection
@@ -63,7 +74,7 @@ export function ScheduleView({ events, allItems, onOpenItem, state, onRetry }: S
             return (
               <button
                 key={f.id}
-                onClick={() => setFilter(f.id)}
+                onClick={() => onSelectCollection(f.id === 'all' ? undefined : f.id)}
                 className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
                   filter === f.id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
                 }`}

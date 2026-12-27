@@ -96,7 +96,9 @@ export function DiscoverView({
   // Nobody knows how popular a title of the library is
   const sortMode = query.library === 'in-library' && sort === 'popular' ? 'newest' : sort;
   const isSearching = searchQuery.trim().length > 0;
-  const supportsServerFilters = !isSearching && activeTab !== 'all';
+  const hasFilters = activeTab !== 'all';
+  // Results of a search come best match first
+  const isByMatch = isSearching && query.library !== 'in-library';
   const hasListFilter = aniListConnected && activeTab === 'anime';
   const list = hasListFilter ? query.list : 'all';
   const isInLibraryMode = libraryFilter === 'in-library';
@@ -143,12 +145,12 @@ export function DiscoverView({
       .browse({
         tab: activeTab,
         query: searchQuery,
-        genre: supportsServerFilters ? genre : undefined,
-        season: supportsServerFilters ? season : undefined,
-        sort: supportsServerFilters ? sortMode : undefined,
-        dir: supportsServerFilters ? sortDir : undefined,
-        status: supportsServerFilters ? release : undefined,
-        list: supportsServerFilters ? list : undefined,
+        genre: hasFilters ? genre : undefined,
+        season: hasFilters ? season : undefined,
+        sort: hasFilters && !isByMatch ? sortMode : undefined,
+        dir: hasFilters && !isByMatch ? sortDir : undefined,
+        status: hasFilters ? release : undefined,
+        list: hasFilters ? list : undefined,
         library: libraryFilter === 'not-in-library' ? 'not-in-library' : undefined,
         page,
       })
@@ -183,7 +185,8 @@ export function DiscoverView({
     libraryFilter,
     isInLibraryMode,
     page,
-    supportsServerFilters,
+    hasFilters,
+    isByMatch,
     retryNonce,
   ]);
 
@@ -291,9 +294,7 @@ export function DiscoverView({
       </div>
       <div
         className={`relative w-full xl:w-44 ${
-          hasListFilter && supportsServerFilters
-            ? 'max-sm:-order-2 max-xl:col-span-full'
-            : 'max-sm:-order-1'
+          hasListFilter ? 'max-sm:-order-2 max-xl:col-span-full' : 'max-sm:-order-1'
         }`}
       >
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
@@ -347,7 +348,7 @@ export function DiscoverView({
               page: 1,
             });
           }}
-          showFilters={supportsServerFilters}
+          showFilters={hasFilters}
           showListFilter={hasListFilter}
           genres={effectiveGenres}
           filters={query}
@@ -360,15 +361,17 @@ export function DiscoverView({
             })
           }
           sortOptions={
-            isInLibraryMode
-              ? DISCOVER_SORT_OPTIONS.filter((option) => option.value !== 'popular')
-              : DISCOVER_SORT_OPTIONS
+            isByMatch
+              ? [{ value: sortMode, label: 'Best Match' }]
+              : isInLibraryMode
+                ? DISCOVER_SORT_OPTIONS.filter((option) => option.value !== 'popular')
+                : DISCOVER_SORT_OPTIONS
           }
           sortValue={sortMode}
           onSelectSort={(sort) =>
             onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, release), page: 1 })
           }
-          sortDir={sortDir}
+          sortDir={isByMatch ? undefined : sortDir}
           onSelectSortDir={(dir) => onQueryChange({ ...query, dir, page: 1 })}
           sortAriaLabel="Sort discover results"
           trailing={trailingControls}

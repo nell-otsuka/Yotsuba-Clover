@@ -9,6 +9,8 @@ export interface RewatchedEpisode {
   isDone?: boolean;
   /** Where it stopped, while it is not done. */
   ticks?: number;
+  /** Marked as not watched by hand, which counts more than the list on AniList. */
+  isUnseen?: boolean;
 }
 
 export interface Rewatch {

@@ -13,6 +13,7 @@ import {
   orderByRelease,
   pickDefaultSeason,
   listMissing,
+  listDeletableSeasons,
 } from '../seasons';
 
 const mockEpisodes: EpisodeItem[] = [
@@ -288,7 +289,23 @@ describe('what is installed of a series', () => {
   );
 
   it('says Installed only when the whole season is there', () => {
-    expect(groups.map(describeInstalled)).toEqual([', 1 / 2', ', 1 / 2', '', ', Installed']);
+    expect(groups.map(describeInstalled)).toEqual([
+      ', 1 / 2 Installed',
+      ', 1 / 2 Installed',
+      '',
+      ', Installed',
+    ]);
+  });
+
+  it('lets a season go on its own while another one stays', () => {
+    const seasons = (...eps: EpisodeItem[]) =>
+      listDeletableSeasons(groupEpisodesBySeason(eps, today)).map((g) => g.seasonNum);
+    const [s1, s2, missing] = [ep(1, 1, '', true), ep(2, 1, '', true), ep(2, 1, '', false)];
+    const special = ep(0, 1, '', true);
+    expect(seasons(s1, s2)).toEqual([1, 2]);
+    expect(seasons(s1, missing)).toEqual([]);
+    expect(seasons(s1, special)).toEqual([0]);
+    expect(seasons(special)).toEqual([]);
   });
 
   it('never proposes specials as the next season', () => {

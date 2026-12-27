@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { EpisodeList } from '../EpisodeList';
 import { getEpisodeDisplayState, localTodayIso } from '../episodeDisplayState';
-import { SeasonEpisodesPanel } from '../../../features/detail/SeasonEpisodesPanel';
 import { WatchEpisodeSidebar } from '../../../features/watch/WatchEpisodeSidebar';
 import { EpisodeItem } from '../../../types';
 import { SeasonGroup } from '../../../utils/seasons';
@@ -254,102 +253,6 @@ describe('EpisodeList rendering', () => {
 });
 
 describe('Episode list wrappers', () => {
-  it('keeps Delete Season button in SeasonEpisodesPanel for admins on multi-season downloaded titles', () => {
-    const html = renderToStaticMarkup(
-      <SeasonEpisodesPanel
-        item={createItem()}
-        seasonGroups={[
-          createGroup([createEpisode({ season: 1, number: 1 })], 1),
-          createGroup([createEpisode({ season: 2, number: 1 })], 2),
-        ]}
-        activeSeason={2}
-        showsAll={false}
-        isAdmin={true}
-        onSelectSeason={noop}
-        onWatchEpisode={noop}
-        onDeleteSeason={noop}
-        onOpenReleases={() => {}}
-      />
-    );
-
-    expect(html).toContain('Delete Season 2');
-  });
-
-  it('hides Delete Season for Season 0 and when only one regular season is installed', () => {
-    const s0AndS1 = [
-      createGroup([createEpisode({ season: 0, number: 1 })], 0),
-      createGroup([createEpisode({ season: 1, number: 1 })], 1),
-    ];
-    const onS0 = renderToStaticMarkup(
-      <SeasonEpisodesPanel
-        item={createItem()}
-        seasonGroups={s0AndS1}
-        activeSeason={0}
-        showsAll={false}
-        isAdmin={true}
-        onSelectSeason={noop}
-        onWatchEpisode={noop}
-        onDeleteSeason={noop}
-        onOpenReleases={() => {}}
-      />
-    );
-    expect(onS0).not.toContain('Delete Season');
-
-    const onSoleRegular = renderToStaticMarkup(
-      <SeasonEpisodesPanel
-        item={createItem()}
-        seasonGroups={s0AndS1}
-        activeSeason={1}
-        showsAll={false}
-        isAdmin={true}
-        onSelectSeason={noop}
-        onWatchEpisode={noop}
-        onDeleteSeason={noop}
-        onOpenReleases={() => {}}
-      />
-    );
-    expect(onSoleRegular).not.toContain('Delete Season');
-
-    const s1InstalledS2Missing = [
-      createGroup([createEpisode({ season: 1, number: 1, downloaded: true })], 1),
-      createGroup([createEpisode({ season: 2, number: 1, downloaded: false })], 2),
-    ];
-    const withUninstalledS2 = renderToStaticMarkup(
-      <SeasonEpisodesPanel
-        item={createItem()}
-        seasonGroups={s1InstalledS2Missing}
-        activeSeason={1}
-        showsAll={false}
-        isAdmin={true}
-        onSelectSeason={noop}
-        onWatchEpisode={noop}
-        onDeleteSeason={noop}
-        onOpenReleases={() => {}}
-      />
-    );
-    expect(withUninstalledS2).not.toContain('Delete Season');
-
-    const s0S1S2 = [
-      createGroup([createEpisode({ season: 0, number: 1 })], 0),
-      createGroup([createEpisode({ season: 1, number: 1 })], 1),
-      createGroup([createEpisode({ season: 2, number: 1 })], 2),
-    ];
-    const onS0WithTwoRegular = renderToStaticMarkup(
-      <SeasonEpisodesPanel
-        item={createItem()}
-        seasonGroups={s0S1S2}
-        activeSeason={0}
-        showsAll={false}
-        isAdmin={true}
-        onSelectSeason={noop}
-        onWatchEpisode={noop}
-        onDeleteSeason={noop}
-        onOpenReleases={() => {}}
-      />
-    );
-    expect(onS0WithTwoRegular).not.toContain('Delete Season');
-  });
-
   it('keeps undownloaded episodes clickable for admins and disabled for non-admins in WatchEpisodeSidebar', () => {
     const groups = [
       createGroup([createEpisode({ number: 1, downloaded: false, title: 'Missing Ep' })], 1),

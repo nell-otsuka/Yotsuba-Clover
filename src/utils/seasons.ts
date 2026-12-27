@@ -1,4 +1,5 @@
-import { EpisodeItem } from '../types';
+import { Download, EpisodeItem } from '../types';
+import { listSeasonDownloads } from './downloads';
 import { localTodayIso } from './format';
 
 export interface SeasonGroup {
@@ -25,10 +26,24 @@ export function countSeasons(groups: SeasonGroup[], today = localTodayIso()) {
   return { out: out.length, installed: out.filter((g) => g.downloadedCount > 0).length };
 }
 
+/** Seasons that can go on their own. Deleting the only one is deleting the title. */
+export function listDeletableSeasons(groups: SeasonGroup[], downloads?: Download[]): SeasonGroup[] {
+  const installed = groups.filter((g) => g.downloadedCount > 0);
+  const regular = installed.filter((g) => g.seasonNum > 0).length;
+  return installed.filter(
+    (g) =>
+      regular > (g.seasonNum > 0 ? 1 : 0) && listSeasonDownloads(downloads, g.seasonNum).length === 0
+  );
+}
+
+export function sumSize(episodes: EpisodeItem[]): number {
+  return episodes.reduce((sum, e) => sum + ((e.downloaded && e.sizeGB) || 0), 0);
+}
+
 /** What a season menu says after the name: nothing, how much, or that all of it is there. */
 export function describeInstalled(group: SeasonGroup): string {
   if (group.downloadedCount === 0) return '';
-  return group.partial ? `, ${group.downloadedCount} / ${group.total}` : ', Installed';
+  return group.partial ? `, ${group.downloadedCount} / ${group.total} Installed` : ', Installed';
 }
 
 export function groupEpisodesBySeason(

@@ -160,7 +160,7 @@ export function AniListMatch({
           </button>
         )}
         <button type="button" onClick={() => onSearching(true)} className={BUTTON}>
-          {editor ? 'Rematch' : 'Change'}
+          Rematch
         </button>
         <button
           type="button"

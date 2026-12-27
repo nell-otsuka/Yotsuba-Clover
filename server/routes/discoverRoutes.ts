@@ -138,17 +138,18 @@ export function createDiscoverRoutes({
           ? exclude
           : (item: DiscoverMediaDto) => item.category !== tab || Boolean(exclude?.(item));
       const ids =
-        list && tab === 'anime' && !q
+        list && tab === 'anime'
           ? await history?.listIds(req.session!.userId, list)
           : undefined;
       const options = { genre, sort, dir, status, season, exclude, ids };
-      const byAniList = tab === 'anime' && (ids || (genre && genre !== 'All'));
-      const result = q
-        ? await seerr.search(q, page, isHidden)
-        : byAniList && anime
-          ? await anime.list(page, options)
-          : await seerr.discover(tab, page, options);
-      res.json(tab === 'anime' && !q ? { ...result, genres: listAnimeGenres(genre) } : result);
+      const byAniList = tab === 'anime' && (ids || (genre && genre !== 'All') || (q && (season || status !== 'all')));
+      const result =
+        byAniList && anime
+          ? await anime.list(page, q ? { ...options, query: q } : options)
+          : q
+            ? await seerr.search(q, page, isHidden, { tab, genre, status, season })
+            : await seerr.discover(tab, page, options);
+      res.json(tab === 'anime' ? { ...result, genres: listAnimeGenres(genre) } : result);
     } catch (err) {
       res
         .status(502)

@@ -42,6 +42,16 @@ export function deleteSeasonRequest(
   };
 }
 
+/** For several episodes at once, since the marks cannot be brought back. */
+export function markNotWatchedRequest(count: number, onConfirm: () => void): ConfirmRequest {
+  return {
+    title: `Mark ${count} Episodes as Not Watched?`,
+    message: 'Where you stopped in them is cleared too.',
+    confirmLabel: 'Mark',
+    onConfirm,
+  };
+}
+
 function countEpisodes(count: number, isSpecial = false): string {
   const what = isSpecial ? 'special' : 'episode';
   return `${count} ${what}${count === 1 ? '' : 's'}`;

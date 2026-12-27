@@ -13,6 +13,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
+import type { MarkChoice } from '../../api/libraryApi';
 import { MediaItem } from '../../types';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
@@ -20,6 +21,7 @@ import { formatSeason, isMovieFormat } from '../../utils/format';
 import { toSeasonItem } from '../../utils/seasonItem';
 import {
   groupEpisodesBySeason,
+  listDeletableSeasons,
   hasSeasonPages,
   listSeen,
   pickDefaultSeason,
@@ -73,7 +75,9 @@ interface DetailViewProps {
   onOpenArtwork?: (item: MediaItem) => void;
   onEditCollections?: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
-  onFetchSubtitles: (item: MediaItem) => void;
+  /** For one season on its own page. */
+  onFetchSubtitles: (item: MediaItem, season?: number) => void;
+  onMark: (item: MediaItem, choice: MarkChoice) => void;
   onToggleInCatalog: (item: MediaItem) => void;
 }
 
@@ -102,6 +106,7 @@ export function DetailView({
   onEditCollections,
   onDeleteTitle,
   onFetchSubtitles,
+  onMark,
   onToggleInCatalog,
 }: DetailViewProps) {
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
@@ -158,6 +163,21 @@ export function DetailView({
     pageSeason === undefined
       ? item.watched || seenSeasons.length > 0
       : seenSeasons.includes(pageSeason);
+
+  const shownEpisodes = seasonGroup
+    ? seasonGroup.episodes
+    : (item.episodes ?? []).filter((e) => (e.season ?? 1) > 0);
+  const marks = isMovie
+    ? { canMark: !item.watched, canUnmark: Boolean(item.watched || item.resumeMinutes) }
+    : {
+        canMark: shownEpisodes.some((e) => e.downloaded && !e.watched),
+        canUnmark: shownEpisodes.some((e) => e.downloaded && (e.watched || e.progressPct)),
+      };
+  const markAll = (watched: boolean) => onMark(item, { watched, season: pageSeason });
+
+  const deletableSeasons = listDeletableSeasons(seasonGroups, item.downloads).filter(
+    (g) => !isDivided || g.seasonNum === pageSeason
+  );
 
   const watch = (inMpv: boolean) => {
     if (pageSeason === undefined) return inMpv ? onPlayMpv(item) : onWatchItem(item);
@@ -259,8 +279,12 @@ export function DetailView({
             onOpenArtwork={onOpenArtwork}
             onEditCollections={onEditCollections}
             onDeleteTitle={onDeleteTitle}
-            onFetchSubtitles={() => onFetchSubtitles(item)}
+            onFetchSubtitles={() => onFetchSubtitles(item, pageSeason)}
             onToggleInCatalog={onToggleInCatalog}
+            onMarkWatched={marks.canMark ? () => markAll(true) : undefined}
+            onMarkNotWatched={marks.canUnmark ? () => markAll(false) : undefined}
+            deletableSeasons={deletableSeasons}
+            onDeleteSeason={(deleted) => onDeleteSeason(item, deleted)}
           />
 
           <div className="col-span-2">
@@ -312,7 +336,7 @@ export function DetailView({
                 if (isDivided) setInReleaseOrder(showsAll);
                 onWatchEpisode(it, episode, episodeSeason);
               }}
-              onDeleteSeason={onDeleteSeason}
+              onMark={(choice) => onMark(item, choice)}
               onOpenReleases={onOpenReleases}
             />
           )}

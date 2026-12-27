@@ -53,7 +53,7 @@ export type AppRoute =
   /** An empty id is the start page, before it is known which collection comes first. */
   | { kind: 'collection'; id: string; query: CollectionQuery }
   | { kind: 'discover'; query: DiscoverQuery }
-  | { kind: 'schedule' }
+  | { kind: 'schedule'; collection?: string }
   | { kind: 'downloads' }
   | { kind: 'system'; tab?: 'storage' }
   | { kind: 'settings'; section: SettingsSectionId }
@@ -237,7 +237,9 @@ export function formatRoute(route: AppRoute): string {
       return qs ? `/discover?${qs}` : '/discover';
     }
     case 'schedule':
-      return '/schedule';
+      return route.collection
+        ? `/schedule/${encodeURIComponent(route.collection)}`
+        : '/schedule';
     case 'downloads':
       return '/downloads';
     case 'system':
@@ -291,8 +293,9 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
       if (id) return finish({ kind: 'collection', id, query: parseCollectionQuery(params) });
     } else if (first === 'discover' && !second) {
       return finish({ kind: 'discover', query: parseDiscoverQuery(params) });
-    } else if (first === 'schedule' && !second) {
-      return finish({ kind: 'schedule' });
+    } else if (first === 'schedule') {
+      const collection = second && safeDecode(second);
+      return finish({ kind: 'schedule', ...(collection ? { collection } : {}) });
     } else if (first === 'downloads' && !second) {
       return finish({ kind: 'downloads' });
     } else if (first === 'system' && !second) {

@@ -45,7 +45,8 @@ interface MediaFilterBarProps<T extends string, S extends string> {
   sortOptions: SortOption<S>[];
   sortValue: S;
   onSelectSort: (sort: S) => void;
-  sortDir: SortDirection;
+  /** Missing when the order cannot be turned around. */
+  sortDir?: SortDirection;
   onSelectSortDir: (dir: SortDirection) => void;
   sortAriaLabel?: string;
   /** Shown at the far right. On phones, it goes first. */
@@ -161,41 +162,47 @@ export function MediaFilterBar<T extends string, S extends string>({
                 options={sortOptions}
                 onChange={onSelectSort}
                 triggerSuffix={
-                  sortDir === 'asc' ? (
+                  !sortDir ? undefined : sortDir === 'asc' ? (
                     <ArrowUp className="h-3 w-3 text-zinc-400" />
                   ) : (
                     <ArrowDown className="h-3 w-3 text-zinc-400" />
                   )
                 }
                 footer={
-                  <div className="grid grid-cols-2 gap-1" role="group" aria-label="Sort direction">
-                    <button
-                      type="button"
-                      aria-pressed={sortDir === 'asc'}
-                      onClick={() => onSelectSortDir('asc')}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                        sortDir === 'asc'
-                          ? 'bg-accent text-accent-fg'
-                          : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                      }`}
+                  sortDir && (
+                    <div
+                      className="grid grid-cols-2 gap-1"
+                      role="group"
+                      aria-label="Sort direction"
                     >
-                      <ArrowUp className="h-3 w-3" />
-                      Asc
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={sortDir === 'desc'}
-                      onClick={() => onSelectSortDir('desc')}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                        sortDir === 'desc'
-                          ? 'bg-accent text-accent-fg'
-                          : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                      }`}
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                      Desc
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        aria-pressed={sortDir === 'asc'}
+                        onClick={() => onSelectSortDir('asc')}
+                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                          sortDir === 'asc'
+                            ? 'bg-accent text-accent-fg'
+                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                        }`}
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                        Asc
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={sortDir === 'desc'}
+                        onClick={() => onSelectSortDir('desc')}
+                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                          sortDir === 'desc'
+                            ? 'bg-accent text-accent-fg'
+                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                        }`}
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                        Desc
+                      </button>
+                    </div>
+                  )
                 }
               />
             </>

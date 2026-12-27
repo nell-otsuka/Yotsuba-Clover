@@ -50,15 +50,16 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
               key={group.seasonNum}
               type="button"
               onClick={() => onOpenSeason(group.seasonNum)}
-              className={`group w-[164px] shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:w-[168px] ${
-                group.downloadedCount > 0 ? '' : 'opacity-60'
-              }`}
+              className="group w-[164px] shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:w-[168px]"
             >
               <CardCover
                 src={season.poster}
                 className="aspect-[2/3]"
                 progressPct={isDone ? 0 : (seen / group.total) * 100}
               >
+                {group.downloadedCount === 0 && (
+                  <span className="absolute inset-0 bg-black/50 transition-opacity duration-300 group-hover:opacity-0" />
+                )}
                 <DownloadBadge download={download} />
                 {seen > 0 && !download && (
                   <span
@@ -69,7 +70,7 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
                     {isDone ? (
                       <Check className="h-3 w-3" strokeWidth={3} />
                     ) : (
-                      `${seen} / ${group.total}`
+                      `${seen} / ${group.total} Watched`
                     )}
                   </span>
                 )}

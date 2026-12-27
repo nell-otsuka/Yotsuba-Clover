@@ -1234,7 +1234,8 @@ export function WatchView({
       isMovie={isAnimeMovie}
       autoSync={currentUser.anilistAutoSync}
       thresholdPct={anilistThresholdPct}
-      controlsVisible={controlsVisible}
+      open={openMenu === 'anilist'}
+      onToggle={(open) => setOpenMenu(open ? 'anilist' : null)}
     />
   );
 
@@ -1512,8 +1513,6 @@ export function WatchView({
 
               <ScreenshotNotePill note={screenshot.note} />
 
-              {!touch && anilistPanel}
-
               <PlayerControls
                 menusRef={playerMenusRef}
                 visible={controlsVisible}
@@ -1537,10 +1536,17 @@ export function WatchView({
                           controlsVisible ? setMouseActive(false) : bumpControlsVisibility(),
                         onActivity: bumpControlsVisibility,
                         onHold: player.setBoosted,
-                        extraActions: anilistPanel,
                       }
                     : null
                 }
+                aniList={anilistPanel}
+                nowPlaying={{
+                  title: item.title,
+                  details: currentEpisode && [
+                    formatEpisodeName(item, currentEpisode.number, playingSeason),
+                    currentEpisode.title,
+                  ],
+                }}
                 skipAction={skipAction}
                 pager={
                   player.isFullscreen && (prevEpObj || nextEpObj)
@@ -1573,7 +1579,6 @@ export function WatchView({
                 audioTrack={activeAudioId}
                 speedIdx={player.speedIdx}
                 speedLocked={inWatchParty}
-                autoPlay={player.autoPlay}
                 autoSkipSegments={player.autoSkipSegments}
                 autoNext={player.autoNext}
                 theaterMode={effectiveTheaterMode}
@@ -1635,7 +1640,6 @@ export function WatchView({
                   saveVideoQuality(id);
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
-                onToggleAutoPlay={player.toggleAutoPlay}
                 onToggleAutoSkipSegments={player.toggleAutoSkipSegments}
                 onToggleAutoNext={player.toggleAutoNext}
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
@@ -1685,11 +1689,13 @@ export function WatchView({
                   myUsername={sync.assignedUsername}
                   roomName={sync.roomName}
                   serverAddress={sync.serverAddress}
+                  needsPassword={sync.needsPassword}
                   isReady={sync.isReady}
                   peers={sync.peers}
                   currentFileName={syncFileName}
                   onToggleReady={sync.toggleReady}
                   onLeave={sync.leave}
+                  onSaveRooms={(savedSyncplayRooms) => onUpdateProfile({ savedSyncplayRooms })}
                   trailing={
                     <button
                       type="button"

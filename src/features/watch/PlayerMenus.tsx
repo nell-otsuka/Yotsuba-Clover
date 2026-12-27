@@ -9,7 +9,7 @@ import { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
 import { PlayerSheet } from './PlayerSheet';
 
-export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | null;
+export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | 'anilist' | null;
 
 export interface TrackOption {
   id: string;
@@ -37,8 +37,6 @@ interface PlayerMenusProps {
   speedIdx: number;
   speedLocked?: boolean;
   onSelectSpeedIdx: (idx: number) => void;
-  autoPlay: boolean;
-  onToggleAutoPlay: () => void;
   autoSkipSegments: boolean;
   onToggleAutoSkipSegments: () => void;
   autoNext: boolean;
@@ -68,8 +66,6 @@ export function PlayerMenus({
   speedIdx,
   speedLocked = false,
   onSelectSpeedIdx,
-  autoPlay,
-  onToggleAutoPlay,
   autoSkipSegments,
   onToggleAutoSkipSegments,
   autoNext,
@@ -83,6 +79,27 @@ export function PlayerMenus({
   const activeSub = subOptions.find((s) => s.id === subTrack);
   const subtitleLabel = `Subtitles: ${activeSub?.label || 'Off'}`;
   const activeAudio = audioOptions.find((a) => a.id === audioTrack);
+
+  const speedRow = (
+    <div className="flex items-center justify-between px-2.5 py-1 pointer-coarse:px-3">
+      <span className="text-xs text-zinc-200 pointer-coarse:text-sm">Speed</span>
+      <div className="flex items-center gap-1">
+        {PLAYBACK_SPEEDS.map((s, idx) => (
+          <button
+            key={s}
+            onClick={() => onSelectSpeedIdx(idx)}
+            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold pointer-coarse:min-w-11 pointer-coarse:rounded-lg pointer-coarse:py-2.5 pointer-coarse:text-xs transition-colors ${
+              speedIdx === idx
+                ? 'bg-accent text-accent-fg'
+                : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            {s}x
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -247,10 +264,10 @@ export function PlayerMenus({
           onClose={() => onToggleMenu(null)}
           className="w-64 overflow-y-auto p-1.5"
         >
-          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:hidden">
-            Playback Settings
-          </div>
-          <ToggleRow label="Autoplay" checked={autoPlay} onChange={onToggleAutoPlay} />
+          {/* The speed is back to normal with the next one. All else is kept */}
+          {!speedLocked && <GroupLabel>This Video</GroupLabel>}
+          {!speedLocked && speedRow}
+          <GroupLabel>All Videos</GroupLabel>
           {/* In a room everyone stays together, so nothing is skipped or sped up */}
           {!speedLocked && (
             <ToggleRow
@@ -262,7 +279,9 @@ export function PlayerMenus({
           <ToggleRow label="Auto Next Episode" checked={autoNext} onChange={onToggleAutoNext} />
           {!hideTrackMenus && qualities.length > 1 && (
             <>
-              <div className="mt-3 px-2.5 pb-1 text-xs text-zinc-400 pointer-coarse:px-3">Quality</div>
+              <div className="px-2.5 pb-1 pt-1.5 text-xs text-zinc-200 pointer-coarse:px-3 pointer-coarse:text-sm">
+                Quality
+              </div>
               {qualities.map((q) => (
                 <button
                   key={q.id}
@@ -279,28 +298,6 @@ export function PlayerMenus({
               ))}
             </>
           )}
-          {!speedLocked && (
-            <>
-              <div className="mt-2 flex items-center justify-between px-2.5 py-1 pointer-coarse:px-3">
-                <span className="text-xs text-zinc-400">Speed</span>
-                <div className="flex items-center gap-1">
-                  {PLAYBACK_SPEEDS.map((s, idx) => (
-                    <button
-                      key={s}
-                      onClick={() => onSelectSpeedIdx(idx)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold pointer-coarse:min-w-11 pointer-coarse:rounded-lg pointer-coarse:py-2.5 pointer-coarse:text-xs transition-colors ${
-                        speedIdx === idx
-                          ? 'bg-accent text-accent-fg'
-                          : 'text-zinc-400 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      {s}x
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
         </MenuPanel>
       </div>
     </>
@@ -312,6 +309,8 @@ interface MenuPanelProps {
   title: string;
   onClose: () => void;
   className: string;
+  /** Sheets only: room for a list under a text field. */
+  tall?: boolean;
   /** Sheets only: the popover has its own row for these. */
   onBack?: () => void;
   action?: ReactNode;
@@ -319,11 +318,27 @@ interface MenuPanelProps {
 }
 
 /** A small popover above the controls, or a sheet on phones and tablets. */
-function MenuPanel({ open, title, onClose, className, onBack, action, children }: MenuPanelProps) {
+export function MenuPanel({
+  open,
+  title,
+  onClose,
+  className,
+  tall,
+  onBack,
+  action,
+  children,
+}: MenuPanelProps) {
   const touch = useTouchDevice();
   if (touch) {
     return (
-      <PlayerSheet open={open} title={title} onClose={onClose} onBack={onBack} action={action}>
+      <PlayerSheet
+        open={open}
+        title={title}
+        tall={tall}
+        onClose={onClose}
+        onBack={onBack}
+        action={action}
+      >
         {children}
       </PlayerSheet>
     );
@@ -392,6 +407,14 @@ function SubtitleSettings({
       </div>
       <ToggleRow label="Honorifics" help="For example -san and -chan" checked={keepHonorifics} onChange={onToggleHonorifics} />
       <ToggleRow label="Sound Descriptions" help="For example [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
+    </div>
+  );
+}
+
+function GroupLabel({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:px-3 pointer-coarse:text-xs">
+      {children}
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function AniListHistoryRow({
       if (!next && !takeBack && overview?.marked) {
         setQuestion({
           title: 'Keep What Was Marked?',
-          message: `${countOf(overview.marked, 'episode')} were marked as seen from AniList. What you watched here always stays.`,
+          message: `${countOf(overview.marked, 'episode')} were marked as watched from AniList. What you watched here always stays.`,
           confirmLabel: 'Remove Marks',
           onConfirm: () => void save(false, true),
         });

@@ -18,6 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { PlaybackQuality, PlaybackTrickplay } from '../../api/playbackApi';
+import { MetaLine } from '../../components/ui/MetaLine';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
@@ -26,7 +27,7 @@ import { PlayerSkipAction, SkipButton } from './SkipButton';
 import { TouchPlayerLayout } from './TouchPlayerLayout';
 import { TrickplayTooltip } from './TrickplayTooltip';
 
-export interface TouchControls extends Pick<
+export type TouchControls = Pick<
   ComponentProps<typeof TouchPlayerLayout>,
   | 'title'
   | 'subtitle'
@@ -39,9 +40,7 @@ export interface TouchControls extends Pick<
   | 'onToggleControls'
   | 'onActivity'
   | 'onHold'
-> {
-  extraActions?: ReactNode;
-}
+>;
 
 interface PlayerControlsProps {
   menusRef: RefObject<HTMLDivElement | null>;
@@ -67,7 +66,6 @@ interface PlayerControlsProps {
   onSelectQuality: (id: string) => void;
   speedIdx: number;
   speedLocked?: boolean;
-  autoPlay: boolean;
   autoSkipSegments: boolean;
   autoNext: boolean;
   theaterMode: boolean;
@@ -99,7 +97,6 @@ interface PlayerControlsProps {
   onToggleSoundDescriptions: (keep: boolean) => void;
   onSelectAudio: (t: string) => void;
   onSelectSpeedIdx: (idx: number) => void;
-  onToggleAutoPlay: () => void;
   onToggleAutoSkipSegments: () => void;
   onToggleAutoNext: () => void;
   onToggleTheater: () => void;
@@ -110,6 +107,10 @@ interface PlayerControlsProps {
   /** Set in fullscreen, where the bar above the player cannot be seen. */
   pager?: { onPrevious?: () => void; onNext?: () => void } | null;
   onControlsHoverChange?: (hovered: boolean) => void;
+  /** The button of the AniList menu. */
+  aniList?: ReactNode;
+  /** Shown at the top in fullscreen, where the page around the player cannot be seen. */
+  nowPlaying?: { title: string; details: ReactNode };
   inMpv?: boolean;
   /** Set on phones and tablets, which get their own layout. */
   touch?: TouchControls | null;
@@ -139,7 +140,6 @@ export function PlayerControls({
   onSelectQuality,
   speedIdx,
   speedLocked = false,
-  autoPlay,
   autoSkipSegments,
   autoNext,
   theaterMode,
@@ -170,7 +170,6 @@ export function PlayerControls({
   onToggleSoundDescriptions,
   onSelectAudio,
   onSelectSpeedIdx,
-  onToggleAutoPlay,
   onToggleAutoSkipSegments,
   onToggleAutoNext,
   onToggleTheater,
@@ -180,6 +179,8 @@ export function PlayerControls({
   skipAction = null,
   pager = null,
   onControlsHoverChange,
+  aniList,
+  nowPlaying,
   inMpv = false,
   touch = null,
 }: PlayerControlsProps) {
@@ -269,8 +270,6 @@ export function PlayerControls({
       speedIdx={speedIdx}
       speedLocked={speedLocked}
       onSelectSpeedIdx={onSelectSpeedIdx}
-      autoPlay={autoPlay}
-      onToggleAutoPlay={onToggleAutoPlay}
       autoSkipSegments={autoSkipSegments}
       onToggleAutoSkipSegments={onToggleAutoSkipSegments}
       autoNext={autoNext}
@@ -342,7 +341,7 @@ export function PlayerControls({
         onToggleFullscreen={onToggleFullscreen}
         actions={
           <>
-            {touch.extraActions}
+            {aniList}
             {muted && (
               <button
                 type="button"
@@ -371,6 +370,16 @@ export function PlayerControls({
         openMenu ? 'z-40' : 'z-20'
       }`}
     >
+      {isFullscreen && nowPlaying && (
+        <div
+          className={`absolute inset-x-0 top-0 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-6 pb-14 pt-5 transition-opacity duration-200 ${
+            visible ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <p className="truncate font-display text-lg font-bold text-white">{nowPlaying.title}</p>
+          <MetaLine className="mt-0.5 text-sm text-zinc-300">{nowPlaying.details}</MetaLine>
+        </div>
+      )}
       <div className="absolute bottom-24 right-5 z-10">{skipButton}</div>
       <div
         onClick={(e) => e.stopPropagation()}
@@ -483,6 +492,8 @@ export function PlayerControls({
           </div>
 
           <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            {aniList}
+
             {screenshotButton}
 
             {menus}

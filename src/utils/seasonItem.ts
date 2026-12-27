@@ -1,6 +1,6 @@
 import { EpisodeItem, MediaItem } from '../types';
 import { localTodayIso } from './format';
-import { isMissing, SeasonGroup } from './seasons';
+import { isMissing, SeasonGroup, sumSize } from './seasons';
 
 type WatchFields = Pick<
   MediaItem,
@@ -86,7 +86,7 @@ export function toSeasonItem(
     releaseStatus: releaseStatusOf(item, group, today),
     seasonsCount: 1,
     episodesCount: group.total,
-    sizeGB: episodes.reduce((sum, e) => sum + ((e.downloaded && e.sizeGB) || 0), 0),
+    sizeGB: sumSize(episodes),
     artworkBytes: undefined,
     downloads: item.downloads?.filter(
       (d) => d.season === season || d.alsoSeasons?.includes(season)
