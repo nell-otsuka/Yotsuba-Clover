@@ -1,8 +1,8 @@
-import { ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Users } from 'lucide-react';
-import { SyncplayController } from '../../hooks/useSyncplay';
-import { MediaItem, SavedRoom, UserAccount } from '../../types';
-import { SeasonGroup } from '../../utils/seasons';
+import type { SyncplayController } from '../../hooks/useSyncplay';
+import type { MediaItem, SavedRoom, UserAccount } from '../../types';
+import type { SeasonGroup } from '../../utils/seasons';
 import { StackedRoom } from './StackedRoom';
 import { SyncplayPanel } from './SyncplayPanel';
 import { WatchEpisodeSidebar } from './WatchEpisodeSidebar';

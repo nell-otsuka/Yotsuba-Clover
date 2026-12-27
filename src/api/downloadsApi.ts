@@ -1,4 +1,4 @@
-import {
+import type {
   DownloadOverview,
   DownloadStart,
   MediaItem,

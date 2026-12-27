@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { AniListMatch } from '../../components/anilist/AniListMatch';
-import { useAniListSync } from '../../hooks/useAniListSync';
+import type { useAniListSync } from '../../hooks/useAniListSync';
 import { aniListShortLabel } from '../../utils/anilist';
 import { MenuPanel } from './PlayerMenus';
 

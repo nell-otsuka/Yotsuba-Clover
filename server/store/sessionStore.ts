@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SessionRecord } from '../types.js';
+import type { SessionRecord } from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 

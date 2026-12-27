@@ -1,4 +1,4 @@
-import { CastMemberDto, CategoryTab } from '../types.js';
+import type { CastMemberDto, CategoryTab } from '../types.js';
 import { fetchFrom } from './arrRequest.js';
 import { mergeCast } from './castList.js';
 import {
@@ -7,7 +7,7 @@ import {
   MAX_UPSTREAM_PAGES,
   UpstreamPage,
 } from './discoverPaginator.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
 import {
   normalizeTitleWords,

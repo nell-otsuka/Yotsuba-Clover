@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
+import type { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 
 export function DesktopAppSection({ update }: { update: DesktopUpdate }) {
   const { app, checking, check } = update;

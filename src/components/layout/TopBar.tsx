@@ -1,7 +1,7 @@
 import { Menu, Search, Shuffle } from 'lucide-react';
-import { SyncplayController } from '../../hooks/useSyncplay';
+import type { SyncplayController } from '../../hooks/useSyncplay';
 import { useFeatures } from '../../hooks/useFeatures';
-import {
+import type {
   ExternalRoomRequest,
   NavTab,
   SavedRoom,

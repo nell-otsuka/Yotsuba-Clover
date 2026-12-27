@@ -4,7 +4,7 @@ import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem, ScheduleEvent, ScheduleState } from '../../types';
+import type { MediaItem, ScheduleEvent, ScheduleState } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { isEventInCollection } from '../../utils/collections';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';

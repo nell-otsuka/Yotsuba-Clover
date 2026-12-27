@@ -10,7 +10,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { useFeatures } from '../../hooks/useFeatures';
 import { usePresence } from '../../hooks/usePresence';
-import { MediaItem, UserAccount } from '../../types';
+import type { MediaItem, UserAccount } from '../../types';
 import {
   Collection,
   CollectionKind,

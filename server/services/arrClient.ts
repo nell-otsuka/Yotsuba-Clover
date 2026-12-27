@@ -1,7 +1,7 @@
-import { CategoryTab } from '../types.js';
+import type { CategoryTab } from '../types.js';
 import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { arrRequest } from './arrRequest.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 export interface LiveScheduleEventDto {
   id: string;

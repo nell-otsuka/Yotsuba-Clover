@@ -3,7 +3,7 @@ import {
   buildRetryImageUrl,
   canRetryImageUrl,
   IMAGE_RETRY_DELAYS_MS,
-} from '../../utils/mediaImage';
+} from '../../utils/format';
 
 interface MediaImageProps {
   src?: string | null;

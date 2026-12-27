@@ -1,13 +1,13 @@
-import { Rewatch, RewatchEntry, RewatchStore } from '../store/rewatchStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { AniListClient, AniListScrobbleResult } from './anilistClient.js';
+import type { Rewatch, RewatchEntry, RewatchStore } from '../store/rewatchStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import { AniListHistory, MatchedTitle, toTitle } from './anilistHistory.js';
 import { LibraryEpisode, LibraryTitle, MatchedPart, partOf } from './anilistLibraryMatch.js';
 import { findSavedPart } from './anilistParts.js';
-import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
-import { LoadedLibrary } from './libraryLoader.js';
-import { AniListStatus } from './anilistProgress.js';
-import { RewatchView } from './watchState.js';
+import type { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
+import type { LoadedLibrary } from './libraryLoader.js';
+import type { AniListStatus } from './anilistProgress.js';
+import type { RewatchView } from './watchState.js';
 
 /** After a failure, AniList gets this much time to recover. */
 const RETRY_MS = 60_000;

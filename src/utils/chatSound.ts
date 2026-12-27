@@ -37,7 +37,7 @@ export async function playChatNotificationSound(
   try {
     const AudioContextCtor =
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextCtor) return;
     if (!audioCtx || audioCtx.state === 'closed') {
       audioCtx = new AudioContextCtor();

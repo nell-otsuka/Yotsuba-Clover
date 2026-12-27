@@ -1,5 +1,5 @@
 import { Play, RotateCcw } from 'lucide-react';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { findWaiting, formatTimeLeft, formatWatchLabel, isSeen } from '../../utils/watchAction';
 import { CARD_BUTTON_CLASS, PlayIcon } from './CardCover';
 import { IDLE_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';

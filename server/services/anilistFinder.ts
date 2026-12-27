@@ -1,4 +1,4 @@
-import { AniListClient } from './anilistClient.js';
+import type { AniListClient } from './anilistClient.js';
 import {
   AniListMedia,
   daysApart,
@@ -7,7 +7,7 @@ import {
   pickAniListMatch,
   SAME_START_DAYS,
 } from './anilistMatcher.js';
-import { AnimeIds, ListedEntry } from './animeIds.js';
+import type { AnimeIds, ListedEntry } from './animeIds.js';
 
 export interface SeasonQuery extends MatchQuery {
   /** `tv:<TMDB id>` or `movie:<TMDB id>`, when it is known. */

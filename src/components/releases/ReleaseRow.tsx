@@ -6,7 +6,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
-import { JoinedSeasons, SeasonChoice } from '../../types';
+import type { JoinedSeasons, SeasonChoice } from '../../types';
 import { countOf } from '../../utils/anilist';
 import { describeEpisodes } from '../../utils/downloads';
 import { describeChoice, formatNeededSize, ReleaseChoice } from '../../utils/releaseChoices';

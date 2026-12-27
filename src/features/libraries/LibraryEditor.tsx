@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Folder, Plus, Trash2, X } from 'lucide-react';
-import { CollectionChoices, LibraryUse, MediaLibrary } from '../../api/settingsApi';
+import type { CollectionChoices, LibraryUse, MediaLibrary } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';

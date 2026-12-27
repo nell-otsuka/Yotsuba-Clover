@@ -21,25 +21,25 @@ import {
   usualRuntime,
 } from '../services/seerrClient.js';
 import { classifySpecials, hasStandaloneSpecials } from '../services/specialsClassifier.js';
-import { AnimeIds } from '../services/animeIds.js';
+import type { AnimeIds } from '../services/animeIds.js';
 import { AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
 import { findJoined, withJoined } from '../services/joinedSeasons.js';
 import { RelatedTitles } from '../services/relatedTitles.js';
 import { TrailerFinder } from '../services/trailers.js';
-import { AniListHistory } from '../services/anilistHistory.js';
-import { LibraryTitle } from '../services/anilistLibraryMatch.js';
+import type { AniListHistory } from '../services/anilistHistory.js';
+import type { LibraryTitle } from '../services/anilistLibraryMatch.js';
 import { loadLibraries } from '../services/libraryLoader.js';
-import { LibraryUse } from '../services/mediaLibraries.js';
+import type { LibraryUse } from '../services/mediaLibraries.js';
 import { episodeKey, MissingEpisode, MissingEpisodes } from '../services/missingEpisodes.js';
-import { Rewatches } from '../services/rewatches.js';
-import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import type { Rewatches } from '../services/rewatches.js';
+import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import {
   progressPercent,
   RewatchView,
   readSavedWatchState,
   titleWatchState,
 } from '../services/watchState.js';
-import { MarkChoice, WatchMarks } from '../services/watchMarks.js';
+import type { MarkChoice, WatchMarks } from '../services/watchMarks.js';
 import { mergeCast } from '../services/castList.js';
 import { sumBytes, toGB } from '../services/seriesSize.js';
 import {
@@ -48,7 +48,7 @@ import {
   ArtworkStore,
   normalizeArtworkContentType,
 } from '../store/artworkStore.js';
-import { AddedDateEntry, AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
+import type { AddedDateEntry, AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
 import {
   CatalogMediaEntry,
   catalogMediaType,
@@ -56,9 +56,9 @@ import {
   tmdbMediaKey,
 } from '../store/catalogStore.js';
 import { findNewSeason, findUpcoming, TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { CastMemberDto, CategoryTab } from '../types.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { CastMemberDto, CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
   jellyfin: JellyfinClient;

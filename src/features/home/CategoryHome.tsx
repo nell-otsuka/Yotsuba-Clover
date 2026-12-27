@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
-import { SortDirection } from '../../api/arrApi';
+import type { SortDirection } from '../../api/arrApi';
 import type { MarkChoice } from '../../api/libraryApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
@@ -9,7 +9,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem, ScheduleEvent } from '../../types';
+import type { MediaItem, ScheduleEvent } from '../../types';
 import { Collection, isEventInCollection } from '../../utils/collections';
 import {
   defaultCollectionSortDir,

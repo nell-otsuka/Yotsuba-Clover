@@ -1,5 +1,5 @@
-import { SavedAniListMatch } from '../types.js';
-import { AniListMedia } from './anilistMatcher.js';
+import type { SavedAniListMatch } from '../types.js';
+import type { AniListMedia } from './anilistMatcher.js';
 
 /**
  * One season in the library can be several entries on AniList, one after the other. The first is

@@ -10,7 +10,7 @@ import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDi
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem, UserAccount } from '../../types';
+import type { MediaItem, UserAccount } from '../../types';
 import {
   Collection,
   createCollectionId,

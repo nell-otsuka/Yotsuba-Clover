@@ -2,7 +2,7 @@ import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { AniListClient, mediaTitle } from '../services/anilistClient.js';
 import { AniListFinder, findStart, SeasonQuery } from '../services/anilistFinder.js';
-import { AniListHistory } from '../services/anilistHistory.js';
+import type { AniListHistory } from '../services/anilistHistory.js';
 import { AniListMedia, normalizeTitle } from '../services/anilistMatcher.js';
 import { findSavedPart, firstEpisodeOf, isSpecialsKey, listSavedParts, partKey, SavedPart } from '../services/anilistParts.js';
 import {
@@ -15,13 +15,13 @@ import {
 } from '../services/anilistProgress.js';
 import { AniListApiError } from '../services/anilistRequest.js';
 import { joinEntries, SeasonPart, splitEdit } from '../services/anilistSeason.js';
-import { AniListSignIn } from '../services/anilistSignIn.js';
+import type { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
-import { Rewatches } from '../services/rewatches.js';
+import type { Rewatches } from '../services/rewatches.js';
 import { saveSeen } from '../services/watchMarks.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { SavedAniListMatch } from '../types.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { SavedAniListMatch } from '../types.js';
 
 /** `<library item id>:<season>`, with `@<episode>` for a later part of that season */
 const MATCH_KEY = /^[\w-]{1,100}:\d{1,3}$/;

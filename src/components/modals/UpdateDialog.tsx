@@ -1,4 +1,4 @@
-import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
+import type { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { usePresence } from '../../hooks/usePresence';
 import { ModalShell } from './ModalShell';
 

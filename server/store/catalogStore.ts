@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { CategoryTab } from '../types.js';
+import type { CategoryTab } from '../types.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 export type CatalogMediaType = 'movie' | 'tv';

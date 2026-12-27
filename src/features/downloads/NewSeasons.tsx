@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatSeason } from '../../utils/format';
 
 interface NewSeasonsProps {

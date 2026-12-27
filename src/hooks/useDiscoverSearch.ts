@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { discoverApi } from '../api/arrApi';
-import { MediaItem } from '../types';
+import type { MediaItem } from '../types';
 
 const DEBOUNCE_MS = 250;
 const MIN_LENGTH = 2;

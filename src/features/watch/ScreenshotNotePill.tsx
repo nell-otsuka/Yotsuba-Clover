@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import { ScreenshotNote } from '../../hooks/useScreenshot';
+import type { ScreenshotNote } from '../../hooks/useScreenshot';
 
 /** Says what happened to a screenshot, above everything else in the player. */
 export function ScreenshotNotePill({ note }: { note: ScreenshotNote | null }) {

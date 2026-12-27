@@ -1,6 +1,6 @@
 import { Ban, Download as DownloadIcon, LucideIcon, RefreshCw, Subtitles, Trash2, X } from 'lucide-react';
-import { Download } from '../../types';
-import { MenuAction } from '../ui/ActionMenu';
+import type { Download } from '../../types';
+import type { MenuAction } from '../ui/ActionMenu';
 
 export interface DownloadActions {
   onRetry: (download: Download) => void;

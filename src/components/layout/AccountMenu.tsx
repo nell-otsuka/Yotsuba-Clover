@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { UserAccount } from '../../types';
+import type { UserAccount } from '../../types';
 import { formatUsername } from '../../utils/roles';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { UserAvatar } from '../ui/UserAvatar';

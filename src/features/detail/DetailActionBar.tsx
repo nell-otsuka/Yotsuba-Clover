@@ -15,7 +15,7 @@ import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatGB, isRunning, nameSeason, summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';

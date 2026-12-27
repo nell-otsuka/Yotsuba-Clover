@@ -1,6 +1,6 @@
 import { Bookmark, Download, Film, HardDrive, Tv2 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, isMovieFormat } from '../../utils/format';
 import { isInLibrary, isUnreleasedTitle } from '../../utils/mediaFilters';

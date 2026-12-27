@@ -1,4 +1,4 @@
-import { CastMemberDto } from '../types.js';
+import type { CastMemberDto } from '../types.js';
 
 export interface CastCredit extends CastMemberDto {
   /** The person's id at the source, when it has one. */

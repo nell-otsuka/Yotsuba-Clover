@@ -1,4 +1,4 @@
-import { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
 
 /** Routes read fields from the body, so requests without one get an empty object. */
 export const ensureBody: RequestHandler = (req, res, next) => {

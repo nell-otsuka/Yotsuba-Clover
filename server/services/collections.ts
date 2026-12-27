@@ -1,6 +1,6 @@
-import { CategoryTab } from '../types.js';
+import type { CategoryTab } from '../types.js';
 
-export const COLLECTION_KINDS = ['anime-series', 'anime-movie', 'movie', 'tv'] as const;
+const COLLECTION_KINDS = ['anime-series', 'anime-movie', 'movie', 'tv'] as const;
 export type CollectionKind = (typeof COLLECTION_KINDS)[number];
 
 /**

@@ -1,5 +1,5 @@
-import { JoinedSeasons, SeasonChoice } from '../../types';
-import { ReleaseChoice } from '../../utils/releaseChoices';
+import type { JoinedSeasons, SeasonChoice } from '../../types';
+import type { ReleaseChoice } from '../../utils/releaseChoices';
 import { ReleaseRow } from './ReleaseRow';
 
 interface RecommendedReleaseProps {

@@ -25,7 +25,7 @@ export function parseCues(raw: string): Cue[] {
 }
 
 /** What is spoken in a cue, without tags, sound descriptions, music and links. */
-export function spokenText(text: string): string {
+function spokenText(text: string): string {
   return text
     .replace(/<[^>]*>|\{[^}]*\}/g, '')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, '')

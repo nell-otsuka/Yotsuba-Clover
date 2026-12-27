@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Loader2, Server } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
-import { UserAccount } from '../../types';
+import type { UserAccount } from '../../types';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
 interface LoginScreenProps {

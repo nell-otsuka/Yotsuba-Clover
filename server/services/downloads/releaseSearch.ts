@@ -1,8 +1,8 @@
 import { mapLimit } from '../../utils/mapLimit.js';
 import { withoutAddedSeason } from './releaseName.js';
-import { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
-import { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
-import { Special } from './specials.js';
+import type { ArrTitles, DownloadTarget, TitleInfo } from './arrTitles.js';
+import type { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
+import type { Special } from './specials.js';
 import { holdsSeason, listAiredSeasons, readRelease, Release, SeasonChoice } from './releaseReader.js';
 
 const REMEMBER_MS = 5 * 60_000;

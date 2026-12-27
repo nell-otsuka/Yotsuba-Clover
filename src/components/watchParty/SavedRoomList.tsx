@@ -1,5 +1,5 @@
 import { Bookmark, Lock } from 'lucide-react';
-import { SavedRoom } from '../../types';
+import type { SavedRoom } from '../../types';
 
 interface SavedRoomListProps {
   rooms: SavedRoom[];

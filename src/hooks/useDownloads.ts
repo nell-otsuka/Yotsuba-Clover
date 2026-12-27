@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NO_ANSWER } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
-import {
+import type {
   Download,
   DownloadOverview,
   MediaItem,
@@ -11,7 +11,7 @@ import {
 } from '../types';
 import { isRunning, isSameTitle, nameDownload } from '../utils/downloads';
 import { usePatience } from './usePatience';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
 const IDLE_POLL_MS = 8000;

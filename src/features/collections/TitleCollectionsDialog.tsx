@@ -6,7 +6,7 @@ import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { usePresence } from '../../hooks/usePresence';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { Collection, isInCollection, setInCollection } from '../../utils/collections';
 
 interface TitleCollectionsDialogProps {

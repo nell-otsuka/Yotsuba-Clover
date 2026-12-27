@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ToastNotice } from '../types';
+import type { ToastNotice } from '../types';
 
 export type NotifyFn = (
   title: string,

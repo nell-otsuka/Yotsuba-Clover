@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CardCover } from '../../components/ui/CardCover';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { CardWatchButton } from '../../components/ui/WatchButton';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { describePart, formatAgo, RecentAddition } from '../../utils/downloads';
 import { canWatch } from '../../utils/watchAction';
 

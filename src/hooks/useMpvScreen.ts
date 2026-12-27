@@ -1,6 +1,6 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
-import { SyncMessage } from '../types';
+import type { SyncMessage } from '../types';
 import { endedTooEarly, MpvExpected, MpvTracks, readMpv, SETTLE_MS } from '../utils/mpvSync';
 import { MpvChange, mpvScreen, MpvState } from '../utils/tauriDesktop';
 

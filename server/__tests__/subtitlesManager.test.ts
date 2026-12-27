@@ -12,9 +12,9 @@ import { BazarrClient } from '../services/bazarrClient.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { JellyfinClient, JellyfinItemDto } from '../services/jellyfinClient.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { normalizeSubtitleLanguage } from '../utils/languages.js';
 import {
   cleanSubtitleTitle,
-  normalizeSubtitleLanguage,
   subtitleTrackKey,
   subtitleTrackSignature,
   SubtitleVisibilityStore,

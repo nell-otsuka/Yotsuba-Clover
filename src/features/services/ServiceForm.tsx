@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
-import { ServiceEntry, ServiceState } from '../../api/settingsApi';
+import type { ServiceEntry, ServiceState } from '../../api/settingsApi';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { SERVICE_INFO } from './serviceInfo';
 

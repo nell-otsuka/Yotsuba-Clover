@@ -1,4 +1,4 @@
-import { AniListEdit, AniListEntry } from './anilistProgress.js';
+import type { AniListEdit, AniListEntry } from './anilistProgress.js';
 
 /**
  * AniList can have one season as several entries, one after the other. Here it is always one: what

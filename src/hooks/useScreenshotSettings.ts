@@ -5,7 +5,7 @@ import {
   ScreenshotSettings,
   setScreenshotSaving,
 } from '../utils/tauriDesktop';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 /** Screenshot folder settings kept by the desktop app. Null in the browser. */
 export function useScreenshotSettings(notify: NotifyFn) {

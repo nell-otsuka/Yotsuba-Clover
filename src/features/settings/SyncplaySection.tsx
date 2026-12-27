@@ -6,7 +6,7 @@ import { SliderBar } from '../../components/ui/SliderBar';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { UserAccount } from '../../types';
+import type { UserAccount } from '../../types';
 import { MAX_POPUP_LIMIT, MIN_POPUP_LIMIT } from '../../utils/chat';
 import { normalizeChatColor } from '../../utils/chatColor';
 import { ChatPopupModes, normalizeChatPopupModes } from '../../utils/chatPopupSetting';

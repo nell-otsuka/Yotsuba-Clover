@@ -1,4 +1,4 @@
-import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
+import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 import { isMovieFormat } from './format';
 
 export const CATEGORIES: CategoryTab[] = ['anime', 'movies', 'tv'];

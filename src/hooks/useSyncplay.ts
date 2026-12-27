@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
+import type { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
 import { playChatNotificationSound } from '../utils/chatSound';
 import { forgetRoomReturn, saveRoomReturn, takeRoomReturn } from '../utils/roomReturn';
 import {
@@ -7,7 +7,7 @@ import {
   getLatestIncomingMessageId,
   hasUnreadIncomingMessages,
 } from '../utils/syncplayUnread';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 export interface SyncplayPeerInfo {
   username: string;
@@ -375,6 +375,12 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
             paused?: boolean;
             rate?: number;
             t?: number;
+            itemId?: string;
+            season?: number;
+            episode?: number;
+            label?: string;
+            chosen?: boolean;
+            syncToRoom?: boolean;
           };
 
           if (msg.type === 'connected') {
@@ -446,8 +452,16 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
               };
             }
           } else if (msg.type === 'picked') {
-            const pick = msg as unknown as RoomPick;
-            if (pick.itemId && pick.label && pick.username) {
+            if (msg.itemId && msg.label && msg.username) {
+              const pick: RoomPick = {
+                itemId: msg.itemId,
+                label: msg.label,
+                username: msg.username,
+                chosen: Boolean(msg.chosen),
+                ...(typeof msg.season === 'number' ? { season: msg.season } : {}),
+                ...(typeof msg.episode === 'number' ? { episode: msg.episode } : {}),
+                ...(typeof msg.syncToRoom === 'boolean' ? { syncToRoom: msg.syncToRoom } : {}),
+              };
               if (bindingRef.current) {
                 bindingRef.current.onPicked(pick);
               } else {

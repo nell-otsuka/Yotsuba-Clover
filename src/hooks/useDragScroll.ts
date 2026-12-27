@@ -1,7 +1,7 @@
 import { RefObject, useEffect, useState } from 'react';
 
 /** How far the mouse must move before a press becomes a drag instead of a click. */
-export const DRAG_THRESHOLD_PX = 5;
+const DRAG_THRESHOLD_PX = 5;
 
 /** Lets a mouse drag scroll a row sideways. A drag never also counts as a click. */
 export function useDragScroll(ref: RefObject<HTMLElement | null>): boolean {

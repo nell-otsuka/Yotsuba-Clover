@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { QbitLogin } from './services/qbitClient.js';
+import type { QbitLogin } from './services/qbitClient.js';
 
 export interface ServerConfig {
   port: number;
@@ -112,7 +112,7 @@ export function readServices(read: ReadVariable = readEnv) {
 }
 
 /** Zero-dependency .env loader (does not overwrite existing environment variables). */
-export function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): void {
+function loadDotEnv(envFilePath = path.resolve(process.cwd(), '.env')): void {
   try {
     if (!fs.existsSync(envFilePath)) return;
     const content = fs.readFileSync(envFilePath, 'utf8');

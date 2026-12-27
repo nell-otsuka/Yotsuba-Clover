@@ -1,9 +1,9 @@
-import { OptionalService } from '../config.js';
-import { ServerSettingsStore } from '../store/serverSettingsStore.js';
-import { listLanguageCodes } from '../store/subtitleVisibilityStore.js';
-import { CategoryTab } from '../types.js';
+import type { OptionalService } from '../config.js';
+import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
+import { listLanguageCodes } from '../utils/languages.js';
+import type { CategoryTab } from '../types.js';
 import { getLanguage, Language } from '../utils/languages.js';
-import { JellyfinClient } from './jellyfinClient.js';
+import type { JellyfinClient } from './jellyfinClient.js';
 import { Collection, listCollections } from './collections.js';
 import { listCategories, readLibraries } from './mediaLibraries.js';
 

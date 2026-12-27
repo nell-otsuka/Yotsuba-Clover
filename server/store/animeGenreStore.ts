@@ -6,8 +6,8 @@ import {
   findUnlinkedEntries,
   startOf,
 } from '../services/anilistPublic.js';
-import { AnimeIds } from '../services/animeIds.js';
-import { AnimeRun } from '../services/joinedSeasons.js';
+import type { AnimeIds } from '../services/animeIds.js';
+import type { AnimeRun } from '../services/joinedSeasons.js';
 import { sleep } from '../utils/sleep.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 

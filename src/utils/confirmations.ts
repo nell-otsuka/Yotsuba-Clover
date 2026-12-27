@@ -1,5 +1,5 @@
-import { ConfirmRequest } from '../components/modals/ConfirmDialog';
-import { Download, MediaItem, SeasonChoice } from '../types';
+import type { ConfirmRequest } from '../components/modals/ConfirmDialog';
+import type { Download, MediaItem, SeasonChoice } from '../types';
 import {
   describePart,
   formatGB,

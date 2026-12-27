@@ -1,4 +1,4 @@
-import { CategoryTab, MediaItem, ScheduleEvent, ServiceHealth } from '../types';
+import type { CategoryTab, MediaItem, ScheduleEvent, ServiceHealth } from '../types';
 import type { AniListStatus } from './anilistApi';
 import { apiFetch } from './client';
 

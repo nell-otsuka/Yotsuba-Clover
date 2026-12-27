@@ -1,4 +1,4 @@
-import { SubtitleSize } from '../types';
+import type { SubtitleSize } from '../types';
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
 /** Codes that only Bazarr uses. */

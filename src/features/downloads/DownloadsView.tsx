@@ -1,10 +1,10 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Activity, AlertTriangle, Compass, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
-import { DownloadActions } from '../../components/downloads/downloadActions';
+import type { DownloadActions } from '../../components/downloads/downloadActions';
 import { DownloadCard } from '../../components/downloads/DownloadCard';
 import { useFeatures } from '../../hooks/useFeatures';
-import { Download, MediaItem, RecentImport } from '../../types';
+import type { Download, MediaItem, RecentImport } from '../../types';
 import {
   formatSpeed,
   isOpen,

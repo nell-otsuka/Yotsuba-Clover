@@ -1,4 +1,4 @@
-import {
+import type {
   CastMember,
   CategoryTab,
   EpisodeItem,
@@ -9,6 +9,7 @@ import {
   SavedWatchState,
   SeasonInfo,
   Trailer,
+  WatchParty,
 } from '../types';
 import { apiFetch } from './client';
 
@@ -170,4 +171,8 @@ export const libraryApi = {
     apiFetch<{ ok: boolean }>(`/api/library/catalog/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+};
+
+export const watchPartyApi = {
+  list: async () => (await apiFetch<{ parties: WatchParty[] }>('/api/watch-parties')).parties,
 };

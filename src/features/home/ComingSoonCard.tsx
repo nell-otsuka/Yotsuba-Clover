@@ -1,7 +1,7 @@
 import { ArrowRight, Calendar } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
-import { MediaItem, ScheduleEvent } from '../../types';
+import type { MediaItem, ScheduleEvent } from '../../types';
 import { formatCountdown } from '../../utils/format';
 import { findScheduleMediaItem, splitSubtitle } from '../../utils/schedule';
 

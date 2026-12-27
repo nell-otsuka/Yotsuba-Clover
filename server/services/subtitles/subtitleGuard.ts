@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { SubtitleFitStatus, SubtitleFitStore } from '../../store/subtitleFitStore.js';
+import type { SubtitleFitStatus, SubtitleFitStore } from '../../store/subtitleFitStore.js';
 import { subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
 import { sleep } from '../../utils/sleep.js';
-import { BazarrClient, SubtitleFile } from '../bazarrClient.js';
-import { JellyfinClient, JellyfinItemDto } from '../jellyfinClient.js';
-import { ServiceKeyLoader } from '../serviceKeyLoader.js';
+import type { BazarrClient, SubtitleFile } from '../bazarrClient.js';
+import type { JellyfinClient, JellyfinItemDto } from '../jellyfinClient.js';
+import type { ServiceKeyLoader } from '../serviceKeyLoader.js';
 import { parseCues } from './cues.js';
 import { readSpeechLevels, SPEECH_HZ, SPEECH_SAMPLE_RATE } from './speech.js';
 import { FitResult, fitSubtitle } from './subtitleFit.js';

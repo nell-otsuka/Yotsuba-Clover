@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldReloadForMissingView } from '../lazyView';
+import { shouldReloadForMissingView } from '../../components/ui/lazyView';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();

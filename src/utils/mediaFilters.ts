@@ -1,5 +1,5 @@
-import { DiscoverSortMode, DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../api/arrApi';
-import { CategoryTab, MediaItem, ScheduleEvent } from '../types';
+import type { DiscoverSortMode, DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../api/arrApi';
+import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
 import { isMovieFormat, localTodayIso } from './format';
 import { matchesSeasonFilter, SeasonFilter } from './releaseSeasons';

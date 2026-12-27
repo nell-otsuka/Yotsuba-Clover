@@ -1,4 +1,4 @@
-import { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
+import type { MediaItem, Release, ReleaseProblem, SeasonChoice } from '../types';
 import { formatGB, isInSeason } from './downloads';
 
 export type QualityFilter = 'all' | '2160' | '1080' | '720';

@@ -1,4 +1,4 @@
-import { MediaItem, ScheduleEvent } from '../types';
+import type { MediaItem, ScheduleEvent } from '../types';
 import { hasSeveralSeasons, isMovieFormat, shownNumber } from './format';
 import { parseTmdbItemId } from './routes';
 

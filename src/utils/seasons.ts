@@ -1,4 +1,4 @@
-import { Download, EpisodeItem, MediaItem } from '../types';
+import type { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
 import { localTodayIso, shownNumber, shownSeason } from './format';
 

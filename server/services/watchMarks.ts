@@ -1,9 +1,9 @@
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { AniListClient, AniListScrobbleResult } from './anilistClient.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import { AniListHistory, toTitle } from './anilistHistory.js';
 import { findSavedPart, SavedPart } from './anilistParts.js';
-import { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
-import { Rewatches } from './rewatches.js';
+import type { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
+import type { Rewatches } from './rewatches.js';
 
 const MARKS_AT_ONCE = 6;
 /** The answer does not wait longer than this for AniList. */

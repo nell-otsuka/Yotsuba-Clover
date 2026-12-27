@@ -5,7 +5,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useKeptState } from '../../hooks/useKeptState';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { findCollection, isInCollection } from '../../utils/collections';
 import { formatGB } from '../../utils/downloads';
 import { formatReadableType, isMovieFormat } from '../../utils/format';

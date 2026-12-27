@@ -1,10 +1,10 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { sleep } from '../../utils/sleep.js';
-import { ArrSource } from '../arrRequest.js';
-import { QbitClient, QbitTorrentDto } from '../qbitClient.js';
-import { ArrTitles } from './arrTitles.js';
+import type { ArrSource } from '../arrRequest.js';
+import type { QbitClient, QbitTorrentDto } from '../qbitClient.js';
+import type { ArrTitles } from './arrTitles.js';
 import { hasAired } from './releaseReader.js';
-import { WantedFile } from './torrentFiles.js';
+import type { WantedFile } from './torrentFiles.js';
 
 const COMMAND_POLL_MS = 1000;
 const MANUAL_IMPORT_TIMEOUT_MS = 5 * 60_000;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MediaItem } from '../types';
+import type { MediaItem } from '../types';
 
 const STORAGE_KEY = 'yotsuba_release_order';
 const MAX_KEPT = 300;

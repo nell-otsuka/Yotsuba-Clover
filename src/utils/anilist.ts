@@ -1,4 +1,4 @@
-import {
+import type {
   AniListEntry,
   AniListHistoryOverview,
   AniListMatchQuery,
@@ -7,8 +7,8 @@ import {
   AniListScoreFormat,
   AniListStatus,
 } from '../api/anilistApi';
-import { MediaItem } from '../types';
-import { SeasonGroup } from './seasons';
+import type { MediaItem } from '../types';
+import type { SeasonGroup } from './seasons';
 
 /** The seasons before one, or none when it is not sure that every episode of them is there. */
 function seasonsBefore(groups: SeasonGroup[], season: number): AniListMatchQuery['before'] {

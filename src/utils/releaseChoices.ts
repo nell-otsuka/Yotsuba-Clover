@@ -1,4 +1,4 @@
-import { JoinedSeasons, Release, ReleaseProblem, SeasonChoice } from '../types';
+import type { JoinedSeasons, Release, ReleaseProblem, SeasonChoice } from '../types';
 import { describeEpisodes, formatGB, formatSeasons } from './downloads';
 import { describeQuality, holdsEpisode, ReleaseFilters } from './releases';
 
@@ -47,7 +47,7 @@ export function estimateGB({ sizeGB, videoCount }: Release, episodes: number[] |
   return episodes ? sizeGB * Math.min(1, episodes.length / Math.max(1, videoCount)) : sizeGB;
 }
 
-export function isPartOf({ videoCount }: Release, episodes: number[] | null): boolean {
+function isPartOf({ videoCount }: Release, episodes: number[] | null): boolean {
   return episodes !== null && episodes.length < videoCount;
 }
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ListEntry } from '../services/anilistLibraryMatch.js';
+import type { ListEntry } from '../services/anilistLibraryMatch.js';
 import { normalizeUserId } from '../utils/userId.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 

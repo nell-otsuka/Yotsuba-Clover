@@ -1,11 +1,11 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { Description } from '../../components/ui/Description';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MetaLine } from '../../components/ui/MetaLine';
-import { EpisodeItem, MediaItem } from '../../types';
+import type { EpisodeItem, MediaItem } from '../../types';
 import { episodeTitle, formatDurationMinutes, formatReleaseDate } from '../../utils/format';
 
 interface TouchWatchInfoProps {

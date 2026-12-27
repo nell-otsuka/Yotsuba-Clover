@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { sleep } from '../../utils/sleep.js';
-import { QbitClient, QbitFileDto, TorrentSource } from '../qbitClient.js';
-import { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
+import type { QbitClient, QbitFileDto, TorrentSource } from '../qbitClient.js';
+import type { IndexerResult, ProwlarrClient } from './prowlarrClient.js';
 
 export const TORRENT_CATEGORY = 'yotsuba';
 const ADD_TIMEOUT_MS = 20_000;

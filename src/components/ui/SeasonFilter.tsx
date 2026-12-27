@@ -1,4 +1,4 @@
-import { SeasonFilter as Season } from '../../utils/releaseSeasons';
+import type { SeasonFilter as Season } from '../../utils/releaseSeasons';
 import { FilterField } from './FilterButton';
 import { SelectMenu } from './SelectMenu';
 

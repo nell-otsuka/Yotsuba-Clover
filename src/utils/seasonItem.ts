@@ -1,4 +1,4 @@
-import { EpisodeItem, MediaItem } from '../types';
+import type { EpisodeItem, MediaItem } from '../types';
 import { isInShownSeason } from './downloads';
 import { localTodayIso, shownSeason } from './format';
 import { isMissing, isOptionalRecap, listAnnounced, SeasonGroup, sumSize } from './seasons';

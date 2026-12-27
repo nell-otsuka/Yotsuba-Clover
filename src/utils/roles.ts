@@ -1,4 +1,4 @@
-import { UserRole } from '../types';
+import type { UserRole } from '../types';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Admin',

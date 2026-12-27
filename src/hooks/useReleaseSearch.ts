@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { downloadsApi } from '../api/downloadsApi';
-import { MediaItem, ReleaseSearchState, SeasonChoice } from '../types';
+import type { MediaItem, ReleaseSearchState, SeasonChoice } from '../types';
 
 /** After this time, the results so far can be shown without waiting for the slow sites. */
 const PATIENCE_SECONDS = 8;

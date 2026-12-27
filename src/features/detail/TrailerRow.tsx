@@ -4,7 +4,7 @@ import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/Card
 import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { usePresence } from '../../hooks/usePresence';
-import { Trailer } from '../../types';
+import type { Trailer } from '../../types';
 import { formatSeason } from '../../utils/format';
 
 const CARD_CLASS = 'w-[248px] shrink-0 sm:w-[300px]';

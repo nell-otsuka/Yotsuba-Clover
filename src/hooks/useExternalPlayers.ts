@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { playbackApi, resolvePlayableJellyfinId } from '../api/playbackApi';
-import { MediaItem, UserAccount } from '../types';
+import type { MediaItem, UserAccount } from '../types';
 import { formatEpisodeName } from '../utils/format';
 import {
   chooseExternalPlayer,
@@ -8,7 +8,7 @@ import {
   getExternalPlayers,
   launchExternalPlayer,
 } from '../utils/tauriDesktop';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 const NO_ANSWER = 'MPV does not answer. Close it and try again.';
 

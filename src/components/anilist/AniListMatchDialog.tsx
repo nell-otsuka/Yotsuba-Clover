@@ -5,7 +5,7 @@ import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../ui/overlayClasses'
 import { AniListEntry, AniListMatchQuery, AniListMedia, anilistApi } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
-import { NotifyFn } from '../../hooks/useToasts';
+import type { NotifyFn } from '../../hooks/useToasts';
 import { formatSeason } from '../../utils/format';
 import { createEntrySaver } from '../../utils/entrySaver';
 import { ConfirmDialog, ConfirmRequest } from '../modals/ConfirmDialog';

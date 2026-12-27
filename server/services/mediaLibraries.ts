@@ -1,5 +1,5 @@
-import { CategoryTab } from '../types.js';
-import { JellyfinViewDto } from './jellyfinClient.js';
+import type { CategoryTab } from '../types.js';
+import type { JellyfinViewDto } from './jellyfinClient.js';
 
 /** What an admin chose for a library. `normal` follows its type in Jellyfin. */
 export type LibraryUse = 'normal' | 'anime' | 'hidden';

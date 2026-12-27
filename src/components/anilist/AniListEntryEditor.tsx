@@ -1,5 +1,5 @@
 import { ReactNode, useRef } from 'react';
-import {
+import type {
   AniListEntry,
   AniListMedia,
   AniListScoreFormat,

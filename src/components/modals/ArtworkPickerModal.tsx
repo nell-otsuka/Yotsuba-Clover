@@ -4,7 +4,7 @@ import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
 import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';

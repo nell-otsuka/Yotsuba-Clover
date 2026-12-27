@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { ArrowLeft, Bookmark, Loader2, LogIn } from 'lucide-react';
-import { ExternalRoomRequest, SavedRoom } from '../../types';
+import type { ExternalRoomRequest, SavedRoom } from '../../types';
 import { isSameRoom } from '../../utils/savedRooms';
 
 interface RoomJoinFormProps {

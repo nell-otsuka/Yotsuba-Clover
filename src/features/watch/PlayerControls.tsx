@@ -17,10 +17,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { PlaybackQuality, PlaybackTrickplay } from '../../api/playbackApi';
+import type { PlaybackQuality, PlaybackTrickplay } from '../../api/playbackApi';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { SliderBar } from '../../components/ui/SliderBar';
-import { SubtitleSize } from '../../types';
+import type { SubtitleSize } from '../../types';
 import { formatTime } from '../../utils/format';
 import { PlayerMenus, PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { PlayerSkipAction, SkipButton } from './SkipButton';

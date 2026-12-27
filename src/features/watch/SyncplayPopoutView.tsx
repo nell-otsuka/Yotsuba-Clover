@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
 import { ACCENT_PRESETS } from '../../data/accounts';
-import { UserAccount } from '../../types';
+import type { UserAccount } from '../../types';
 import { buildFaviconDataUrl } from '../../utils/brandIcon';
 import {
   advancePopoutLiveness,

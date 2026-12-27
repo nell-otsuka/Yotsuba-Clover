@@ -1,4 +1,4 @@
-import { MediaFormat } from '../types';
+import type { MediaFormat } from '../types';
 import { apiFetch } from './client';
 
 export interface SubtitleProviderStatus {

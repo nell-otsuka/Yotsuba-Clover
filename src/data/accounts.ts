@@ -1,4 +1,4 @@
-import { AccentId } from '../types';
+import type { AccentId } from '../types';
 
 export interface AccentPreset {
   id: AccentId;

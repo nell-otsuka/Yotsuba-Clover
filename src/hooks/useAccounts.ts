@@ -6,7 +6,7 @@ import { ACCENT_PRESETS } from '../data/accounts';
 import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { FULL_HOST, HostInfo } from '../utils/features';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 const RETRY_MS = 3000;
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -21,17 +21,23 @@ const readDataUrl = (file: File) =>
 /** Tells the other tabs that someone signed in or out. */
 const ACCOUNT_CHANNEL = 'yotsuba-account';
 
+function copyProfileField<K extends keyof UserAccount>(
+  target: UserAccount,
+  source: UserAccount,
+  key: K
+): void {
+  target[key] = source[key];
+}
+
 export function mergeConfirmedProfileFields(
   base: UserAccount,
   serverUser: UserAccount,
   patch: Partial<UserAccount>
 ): UserAccount {
   const next: UserAccount = { ...base };
-  const mutable = next as unknown as Record<string, unknown>;
-  const serverRecord = serverUser as unknown as Record<string, unknown>;
-  for (const key of Object.keys(patch)) {
-    if (key in serverRecord) {
-      mutable[key] = serverRecord[key];
+  for (const key of Object.keys(patch) as (keyof UserAccount)[]) {
+    if (key in serverUser) {
+      copyProfileField(next, serverUser, key);
     }
   }
   return next;

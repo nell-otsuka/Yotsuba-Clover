@@ -1,7 +1,7 @@
-import { ArtworkStore } from '../store/artworkStore.js';
-import { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
+import type { ArtworkStore } from '../store/artworkStore.js';
+import type { CatalogMediaEntry, CatalogStore } from '../store/catalogStore.js';
 import { isMovieFormat } from './arrRequest.js';
-import { SeerrClient } from './seerrClient.js';
+import type { SeerrClient } from './seerrClient.js';
 
 export type KeptTitle = Omit<CatalogMediaEntry, 'poster' | 'backdrop' | 'addedAt'>;
 

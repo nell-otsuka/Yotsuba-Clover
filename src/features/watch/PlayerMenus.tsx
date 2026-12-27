@@ -1,11 +1,11 @@
 import { ReactNode, useState } from 'react';
 import { AudioLines, ChevronLeft, Settings, Subtitles } from 'lucide-react';
-import { PlaybackQuality } from '../../api/playbackApi';
+import type { PlaybackQuality } from '../../api/playbackApi';
 import { PopoverPanel } from '../../components/ui/PopoverPanel';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
-import { SubtitleSize } from '../../types';
+import type { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
 import { SheetPanel } from '../../components/ui/SheetPanel';
 

@@ -1,4 +1,4 @@
-import { ComponentType, createElement, lazy, useState } from 'react';
+import { type ComponentType, createElement, lazy, useState } from 'react';
 
 const RELOAD_KEY = 'yotsuba_view_reload_at';
 const RELOAD_COOLDOWN_MS = 30_000;
@@ -24,7 +24,7 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
   let loaded: ComponentType<P> | null = null;
   const preload = async () => (loaded = await load());
 
-  const LazyView = lazy(async () => {
+  const LazyView = lazy<ComponentType<P>>(async () => {
     try {
       return { default: await preload() };
     } catch (err) {
@@ -38,12 +38,13 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
       window.location.reload();
       return new Promise<never>(() => undefined);
     }
-  }) as unknown as ComponentType<P>;
+  });
 
   function View(props: P) {
     // Fixed for the life of the page, since switching components would reset its state
-    const [Target] = useState(() => loaded ?? LazyView);
-    return createElement(Target, props);
+    const [preloaded] = useState<ComponentType<P> | null>(() => loaded);
+    if (preloaded) return createElement(preloaded, props);
+    return createElement(LazyView, props);
   }
   return Object.assign(View, { preload });
 }

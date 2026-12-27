@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import type { MediaItem } from '../types';
 import { describeEpisodeDownload, listSeasonDownloads } from './downloads';
 import { formatDurationMinutes, formatEpisodeName } from './format';
 

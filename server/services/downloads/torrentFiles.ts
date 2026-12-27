@@ -1,6 +1,6 @@
 import { mapLimit } from '../../utils/mapLimit.js';
-import { QbitFileDto } from '../qbitClient.js';
-import { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
+import type { QbitFileDto } from '../qbitClient.js';
+import type { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { formatGB } from './releaseRanking.js';
 import { findKnownTitles, KnownTitle, normalizeTitle, stripKnownTitles } from './releaseName.js';
 import { findSpecialFile, Special } from './specials.js';
@@ -177,7 +177,7 @@ async function matchEpisodes(
 }
 
 /** Answers the episodes in a file, or nothing when it is not an episode of this series. */
-export function readFileEpisodes(
+function readFileEpisodes(
   path: string,
   parsed: ParsedRelease | undefined,
   info: TitleInfo,

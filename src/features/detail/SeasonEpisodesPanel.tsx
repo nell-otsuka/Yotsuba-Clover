@@ -1,8 +1,8 @@
 import type { MarkChoice } from '../../api/libraryApi';
 import { EpisodeList } from '../../components/media/EpisodeList';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { useFeatures } from '../../hooks/useFeatures';
-import { SeasonGroup } from '../../utils/seasons';
+import type { SeasonGroup } from '../../utils/seasons';
 
 interface SeasonEpisodesPanelProps {
   item: MediaItem;

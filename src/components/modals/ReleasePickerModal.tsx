@@ -4,7 +4,7 @@ import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { usePresence } from '../../hooks/usePresence';
 import { useReleaseSearch } from '../../hooks/useReleaseSearch';
 import { ModalShell } from './ModalShell';
-import { Download, MediaItem, SeasonChoice } from '../../types';
+import type { Download, MediaItem, SeasonChoice } from '../../types';
 import {
   formatGB,
   isEpisodeDownloading,

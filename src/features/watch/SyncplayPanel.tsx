@@ -1,6 +1,6 @@
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
-import { SavedRoom, SyncMessage, UserAccount } from '../../types';
+import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
+import type { SavedRoom, SyncMessage, UserAccount } from '../../types';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 

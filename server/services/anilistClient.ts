@@ -1,4 +1,4 @@
-import { ListEntry } from './anilistLibraryMatch.js';
+import type { ListEntry } from './anilistLibraryMatch.js';
 import { AniListMedia, normalizeTitle } from './anilistMatcher.js';
 import { AniListApiError, fetchAniList } from './anilistRequest.js';
 import {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, Check, Download as DownloadIcon } from 'lucide-react';
 import { downloadsApi } from '../../api/downloadsApi';
-import { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
+import type { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
 import {
   describeEpisodes,
   formatGB,

@@ -1,7 +1,7 @@
-import { SavedAniListMatch } from '../types.js';
+import type { SavedAniListMatch } from '../types.js';
 import { daysApart, namesSeason, normalizeTitle, SAME_START_DAYS } from './anilistMatcher.js';
 import { partKey } from './anilistParts.js';
-import { AniListStatus } from './anilistProgress.js';
+import type { AniListStatus } from './anilistProgress.js';
 
 /**
  * Finds the entries of a user's own AniList list that belong to a title in the library.

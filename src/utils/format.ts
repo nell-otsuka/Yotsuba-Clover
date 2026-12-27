@@ -1,4 +1,4 @@
-import { EpisodeItem, MediaFormat, MediaItem } from '../types';
+import type { EpisodeItem, MediaFormat, MediaItem } from '../types';
 
 export function isMovieFormat(format: MediaFormat): boolean {
   return format === 'movie' || format === 'anime-movie';
@@ -217,4 +217,25 @@ export function isEpisodeQuery(query: string, epNumber: number, season = 1): boo
     .replace(/\s/g, '')
     .replace(/ep(isode)?/, 'e');
   return [`s${season}e${epNumber}`, `e${epNumber}`].some((name) => name.startsWith(typed));
+}
+
+/** Spreads cards over rows as evenly as possible. Returns how many share the row, for each card. */
+export function fillRows(count: number, perRow: number): number[] {
+  const rows = Math.ceil(count / perRow);
+  const sizes = Array.from({ length: rows }, (_, row) =>
+    Math.floor((count + rows - 1 - row) / rows)
+  );
+  return sizes.flatMap((size) => Array<number>(size).fill(size));
+}
+
+export const IMAGE_RETRY_DELAYS_MS = [3000, 6000, 12000];
+
+export function buildRetryImageUrl(src: string, attempt: number): string {
+  if (attempt <= 0) return src;
+  const sep = src.includes('?') ? '&' : '?';
+  return `${src}${sep}r=${attempt}`;
+}
+
+export function canRetryImageUrl(src: string): boolean {
+  return src.startsWith('/api/library/image/');
 }

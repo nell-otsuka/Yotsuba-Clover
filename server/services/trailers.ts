@@ -195,7 +195,7 @@ export function readNamedSeason(name: string, seasons: SeasonDays[]): number | u
 }
 
 /** The season that was running on a day. */
-export function seasonOn(day: string, seasons: SeasonDays[]): number | undefined {
+function seasonOn(day: string, seasons: SeasonDays[]): number | undefined {
   const at = Date.parse(day);
   return seasons.find(
     ({ start, end }) =>

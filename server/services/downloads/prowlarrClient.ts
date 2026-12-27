@@ -1,6 +1,6 @@
 import { arrRequest, fetchFrom } from '../arrRequest.js';
-import { TorrentSource } from '../qbitClient.js';
-import { ServiceKeyLoader } from '../serviceKeyLoader.js';
+import type { TorrentSource } from '../qbitClient.js';
+import type { ServiceKeyLoader } from '../serviceKeyLoader.js';
 import { Live, readLive } from '../../utils/live.js';
 
 const SEARCH_TIMEOUT_MS = 60_000;

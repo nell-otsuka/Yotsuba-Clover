@@ -1,4 +1,4 @@
-import { WatchParty } from '../../types';
+import type { WatchParty } from '../../types';
 import { partyStatus } from '../../utils/watchParty';
 import { MetaLine } from '../ui/MetaLine';
 

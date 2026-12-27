@@ -13,7 +13,7 @@ import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReadableType } from '../../utils/format';
 import { filterAndSortLibrary, NO_FILTERS, withLibraryTitles } from '../../utils/mediaFilters';

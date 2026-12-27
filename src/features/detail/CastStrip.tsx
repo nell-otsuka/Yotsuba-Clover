@@ -1,6 +1,6 @@
 import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
-import { CastMember } from '../../types';
+import type { CastMember } from '../../types';
 
 interface CastStripProps {
   cast: CastMember[];

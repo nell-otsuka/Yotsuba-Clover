@@ -1,6 +1,6 @@
 import { sleep } from '../../utils/sleep.js';
-import { ArrSource } from '../arrRequest.js';
-import { BazarrClient } from '../bazarrClient.js';
+import type { ArrSource } from '../arrRequest.js';
+import type { BazarrClient } from '../bazarrClient.js';
 
 const SEARCH_MS = 15 * 60_000;
 const POLL_MS = 30_000;

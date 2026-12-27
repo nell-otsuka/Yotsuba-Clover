@@ -1,4 +1,4 @@
-import { MediaItem, SavedWatchState } from '../types';
+import type { MediaItem, SavedWatchState } from '../types';
 import { ORIGINAL_QUALITY } from '../utils/videoQuality';
 import { apiFetch } from './client';
 
@@ -92,7 +92,7 @@ export function browserSupportsHevc(bitDepth = 8): boolean {
   }
 }
 
-export function browserSupportsMkv(): boolean {
+function browserSupportsMkv(): boolean {
   if (typeof document === 'undefined') return false;
   try {
     const video = document.createElement('video');
@@ -103,7 +103,7 @@ export function browserSupportsMkv(): boolean {
   }
 }
 
-export function canDirectPlayContainer(
+function canDirectPlayContainer(
   container: string | undefined,
   mkvSupported = browserSupportsMkv()
 ): boolean {

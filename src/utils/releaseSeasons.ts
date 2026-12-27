@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import type { MediaItem } from '../types';
 
 const SEASON_NAMES = ['Winter', 'Spring', 'Summer', 'Fall'] as const;
 
@@ -7,23 +7,6 @@ export type SeasonFilter = string;
 
 export function parseSeasonFilter(raw: string | null): SeasonFilter {
   return raw && /^(19|20)\d{2}(-(winter|spring|summer|fall))?$/.test(raw) ? raw : 'all';
-}
-
-/** "Spring 2026", or "2026" for a whole year. */
-function formatSeasonFilter(season: SeasonFilter): string {
-  if (season === 'all') return 'Any';
-  const [year, name] = season.split('-');
-  return name ? `${name[0].toUpperCase()}${name.slice(1)} ${year}` : year;
-}
-
-/** What can be picked for one year. */
-export function listSeasonOptions(year: number): { value: SeasonFilter; label: string }[] {
-  return ['all', ...SEASON_NAMES.map((name) => `${year}-${name.toLowerCase()}`), String(year)].map(
-    (value) => ({
-      value,
-      label: value === String(year) ? `All of ${year}` : formatSeasonFilter(value),
-    })
-  );
 }
 
 /** Shows of a season often start a few days before its quarter, like on the server. */

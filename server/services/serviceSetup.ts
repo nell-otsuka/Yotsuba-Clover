@@ -1,13 +1,13 @@
 import { readServices, ServiceApiKeys, ServerConfig, withScheme } from '../config.js';
-import {
+import type {
   ServiceSettingsStore,
   ServiceValues,
   ServiceVariable,
 } from '../store/serviceSettingsStore.js';
-import { SessionRecord } from '../types.js';
+import type { SessionRecord } from '../types.js';
 import { JellyfinClient } from './jellyfinClient.js';
 import { checkService, isServiceAt, ServiceEntry, ServiceId } from './serviceChecks.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { parseSyncplayAddress } from './syncplayBridge.js';
 
 const FIND_TIMEOUT_MS = 2000;
@@ -63,7 +63,7 @@ const FIELDS: Record<ServiceId, [ServiceField, ServiceVariable][]> = {
   opensubtitles: [['apiKey', 'OPENSUBTITLES_API_KEY']],
   storage: [['address', 'STORAGE_PATH']],
 };
-export const SERVICE_IDS = Object.keys(FIELDS) as ServiceId[];
+const SERVICE_IDS = Object.keys(FIELDS) as ServiceId[];
 
 const SECRETS: ServiceField[] = ['apiKey', 'password'];
 /** Services with an address that is not a web page. */

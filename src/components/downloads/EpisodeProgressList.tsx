@@ -1,4 +1,4 @@
-import { DownloadEpisode } from '../../types';
+import type { DownloadEpisode } from '../../types';
 
 interface EpisodeProgressListProps {
   episodes: DownloadEpisode[];

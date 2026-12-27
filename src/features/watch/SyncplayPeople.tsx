@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useScrollEdges } from '../../hooks/useScrollEdges';
-import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
-import { UserAccount } from '../../types';
+import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
+import type { UserAccount } from '../../types';
 import { normalizeChatColor } from '../../utils/chatColor';
 import { peerFileNote } from '../../utils/watchParty';
 
