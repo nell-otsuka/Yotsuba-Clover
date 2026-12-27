@@ -15,6 +15,7 @@ export interface JellyfinMediaSegmentDto {
 }
 
 export interface SkipSegments {
+  recap: TimeSegment | null;
   intro: TimeSegment | null;
   outro: TimeSegment | null;
 }
@@ -23,6 +24,8 @@ const TICKS_PER_SEC = 10_000_000;
 /** An anime opening or ending runs about a minute and a half. */
 const TYPICAL_SONG_SEC = 90;
 
+const RECAP_CHAPTER_RE =
+  /^(?:recap|previously(?:\s+on.*)?|last\s+time(?:\s+on.*)?|summary|story\s+so\s+far)$/i;
 const EXPLICIT_OP_RE =
   /^(?:op(?:\s*\d+)?|opening(?:\s*\d+|\s+(?:theme|song|sequence|credits))?)$/i;
 const FALLBACK_INTRO_RE = /^(?:intro|theme|title\s*sequence)$/i;
@@ -31,6 +34,11 @@ const EXPLICIT_ED_RE =
 const FALLBACK_OUTRO_RE = /^(?:outro|credits|end\s*credits|closing\s*credits)$/i;
 
 const length = (s: TimeSegment) => s.endSec - s.startSec;
+
+function looksLikeRecap(s: TimeSegment, durationSec: number): boolean {
+  const len = length(s);
+  return len >= 10 && len <= 300 && (durationSec <= 0 || s.startSec < durationSec * 0.4);
+}
 
 function looksLikeOpening(s: TimeSegment, durationSec: number): boolean {
   const len = length(s);
@@ -67,6 +75,7 @@ export function extractSegmentsFromMediaSegments(
   items: JellyfinMediaSegmentDto[] | undefined,
   durationSec = 0,
 ): SkipSegments {
+  const recaps: TimeSegment[] = [];
   const intros: TimeSegment[] = [];
   const outros: TimeSegment[] = [];
   for (const seg of items || []) {
@@ -76,10 +85,16 @@ export function extractSegmentsFromMediaSegments(
       endSec: Math.round(seg.EndTicks / TICKS_PER_SEC),
     };
     const type = (seg.Type || '').toLowerCase();
+    if (type === 'recap' && looksLikeRecap(range, durationSec)) recaps.push(range);
     if (type === 'intro' && looksLikeOpening(range, durationSec)) intros.push(range);
     if (type === 'outro' && looksLikeEnding(range, durationSec)) outros.push(range);
   }
-  return { intro: closestToSong(intros), outro: closestToSong(outros) };
+  recaps.sort((a, b) => a.startSec - b.startSec);
+  return {
+    recap: recaps[0] ?? null,
+    intro: closestToSong(intros),
+    outro: closestToSong(outros),
+  };
 }
 
 interface ChapterSegments extends SkipSegments {
@@ -92,7 +107,13 @@ export function extractSegmentsFromChapters(
   chapters: JellyfinChapterDto[] | undefined,
   durationSec: number,
 ): ChapterSegments {
-  const none = { intro: null, outro: null, explicitIntro: false, explicitOutro: false };
+  const none = {
+    recap: null,
+    intro: null,
+    outro: null,
+    explicitIntro: false,
+    explicitOutro: false,
+  };
   if (!chapters || chapters.length === 0 || durationSec <= 0) return none;
 
   const sorted = chapters
@@ -112,11 +133,13 @@ export function extractSegmentsFromChapters(
   };
 
   // A chapter called "Intro" is often a prologue in anime, so OP / Opening wins over it
+  const recap = (s: TimeSegment) => looksLikeRecap(s, durationSec);
   const opening = (s: TimeSegment) => looksLikeOpening(s, durationSec);
   const ending = (s: TimeSegment) => looksLikeEnding(s, durationSec);
   const explicitIntro = find(EXPLICIT_OP_RE, opening);
   const explicitOutro = find(EXPLICIT_ED_RE, ending);
   return {
+    recap: find(RECAP_CHAPTER_RE, recap),
     intro: explicitIntro ?? find(FALLBACK_INTRO_RE, opening),
     outro: explicitOutro ?? find(FALLBACK_OUTRO_RE, ending),
     explicitIntro: Boolean(explicitIntro),
@@ -125,8 +148,8 @@ export function extractSegmentsFromChapters(
 }
 
 /**
- * The opening and ending to skip. Chapters named OP or ED are exact, so they come first. Then
- * Jellyfin's segments, then chapters with looser names such as "Intro" or "Credits".
+ * The recap, opening and ending to skip. Chapters named OP or ED are exact, so they come first.
+ * Then Jellyfin's segments, then chapters with looser names such as "Intro" or "Credits".
  */
 export function pickSkipSegments(
   chapters: JellyfinChapterDto[] | undefined,
@@ -136,6 +159,7 @@ export function pickSkipSegments(
   const fromChapters = extractSegmentsFromChapters(chapters, durationSec);
   const fromSegments = extractSegmentsFromMediaSegments(mediaSegments, durationSec);
   return {
+    recap: fromSegments.recap ?? fromChapters.recap,
     intro: fromChapters.explicitIntro
       ? fromChapters.intro
       : (fromSegments.intro ?? fromChapters.intro),

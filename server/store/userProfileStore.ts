@@ -124,6 +124,7 @@ export class UserProfileStore {
       subtitleSoundDescriptions: true,
       autoPlay: true,
       autoSkipSegments: true,
+      skipRecaps: false,
       autoNext: true,
       seekThumbnails: true,
       syncplayEnabled: true,
@@ -145,6 +146,7 @@ export class UserProfileStore {
     if (!SUBTITLE_SIZES.includes(merged.subtitleSize)) merged.subtitleSize = 'normal';
     merged.subtitleHonorifics = merged.subtitleHonorifics !== false;
     merged.subtitleSoundDescriptions = merged.subtitleSoundDescriptions !== false;
+    merged.skipRecaps = merged.skipRecaps === true;
     if (typeof merged.chatColor !== 'string' || !HEX_COLOR_RE.test(merged.chatColor)) {
       merged.chatColor = DEFAULT_CHAT_COLOR;
     }
@@ -261,6 +263,7 @@ export class UserProfileStore {
       subtitleSoundDescriptions: prefs.subtitleSoundDescriptions,
       autoPlay: prefs.autoPlay,
       autoSkipSegments: prefs.autoSkipSegments,
+      skipRecaps: prefs.skipRecaps,
       autoNext: prefs.autoNext,
       seekThumbnails: prefs.seekThumbnails,
       syncplayEnabled: Boolean(this.defaults.syncplayServer) && prefs.syncplayEnabled,

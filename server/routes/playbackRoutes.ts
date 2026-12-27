@@ -340,12 +340,12 @@ export function createPlaybackRoutes({
         ? Math.round(jfItem.UserData!.PlaybackPositionTicks! / TICKS_PER_SEC)
         : 0;
 
-      // Openings and endings from the chapters and Jellyfin's segments (from its plugins, if any)
+      // Recaps, openings and endings from the chapters and Jellyfin's segments (from its plugins, if any)
       let mediaSegments: JellyfinMediaSegmentDto[] | undefined;
       const segAbort = createRequestAbort(res, MEDIA_SEGMENTS_TIMEOUT_MS);
       try {
         const segRes = await fetch(
-          `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro`,
+          `${baseUrl}/MediaSegments/${encodeURIComponent(resolvedId)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro&includeSegmentTypes=Recap`,
           {
             headers: { Authorization: jellyfin.authHeader(session.jellyfinToken) },
             signal: segAbort.signal,
@@ -359,7 +359,7 @@ export function createPlaybackRoutes({
       } finally {
         segAbort.cleanup();
       }
-      const { intro, outro } = pickSkipSegments(jfItem.Chapters, mediaSegments, durationSec);
+      const { recap, intro, outro } = pickSkipSegments(jfItem.Chapters, mediaSegments, durationSec);
 
       // Extract Jellyfin Trickplay sprite metadata if available for seekbar hover previews
       let trickplay: {
@@ -416,6 +416,7 @@ export function createPlaybackRoutes({
         audioTracks,
         subtitleTracks,
         subtitlesInFile: streams.filter((s) => s.Type === 'Subtitle' && !s.IsExternal).length,
+        recap,
         intro,
         outro,
         trickplay,

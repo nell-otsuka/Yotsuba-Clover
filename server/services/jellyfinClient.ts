@@ -155,6 +155,9 @@ export interface JellyfinItemDto {
   IndexNumber?: number;
   /** Last episode in a file that holds several. */
   IndexNumberEnd?: number;
+  AirsBeforeSeasonNumber?: number;
+  AirsBeforeEpisodeNumber?: number;
+  AirsAfterSeasonNumber?: number;
   LocationType?: string;
   SeriesId?: string;
   SeriesName?: string;
@@ -519,7 +522,7 @@ export class JellyfinClient {
     return data.Items || [];
   }
 
-  /** Every episode in a library, with only what is needed to size each series. */
+  /** Every episode in a library, with what is needed to size each series and classify specials. */
   async getLibraryEpisodes(
     userId: string,
     token: string,
@@ -529,7 +532,8 @@ export class JellyfinClient {
       ParentId: parentId,
       IncludeItemTypes: 'Episode',
       Recursive: 'true',
-      Fields: 'MediaSources',
+      Fields:
+        'Overview,MediaSources,PremiereDate,AirsBeforeSeasonNumber,AirsBeforeEpisodeNumber,AirsAfterSeasonNumber',
       EnableImages: 'false',
     });
     const res = await this.request(
@@ -575,7 +579,8 @@ export class JellyfinClient {
   ): Promise<JellyfinItemDto[]> {
     const params = new URLSearchParams({
       UserId: userId,
-      Fields: 'Overview,MediaSources,PremiereDate',
+      Fields:
+        'Overview,MediaSources,PremiereDate,AirsBeforeSeasonNumber,AirsBeforeEpisodeNumber,AirsAfterSeasonNumber',
     });
     const res = await this.request(
       `${this.baseUrl}/Shows/${encodeURIComponent(seriesId)}/Episodes?${params.toString()}`,

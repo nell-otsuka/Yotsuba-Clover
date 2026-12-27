@@ -94,6 +94,7 @@ export const PREF_VALIDATORS: Record<string, PrefValidator> = {
   subtitleSoundDescriptions: (v) => (typeof v === 'boolean' ? v : undefined),
   autoPlay: (v) => (typeof v === 'boolean' ? v : undefined),
   autoSkipSegments: (v) => (typeof v === 'boolean' ? v : undefined),
+  skipRecaps: (v) => (typeof v === 'boolean' ? v : undefined),
   autoNext: (v) => (typeof v === 'boolean' ? v : undefined),
   seekThumbnails: (v) => (typeof v === 'boolean' ? v : undefined),
   syncplayEnabled: (v) => (typeof v === 'boolean' ? v : undefined),

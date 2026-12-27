@@ -1,12 +1,14 @@
 import { daysApart, SAME_START_DAYS } from './anilistMatcher.js';
 
-/** An AniList entry, as far as it is needed to tell whether it is a whole series. */
+/** An AniList entry, as far as it is needed to tell whether it is a whole series or a movie. */
 export interface AnimeRun {
   format: string | null;
   episodes: number | null;
   /** The first and last day it aired, or blank. */
   start: string;
   end: string;
+  /** Present on MOVIE entries to filter theatrical films out of Season 0 specials. */
+  titles?: string[];
 }
 
 /** The running numbers of every season that is only a part of one run. */
