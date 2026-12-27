@@ -133,6 +133,8 @@ export interface MediaItem {
   /** What is downloading for this title, or went wrong. */
   downloads?: Download[];
   cast: CastMember[];
+  /** Everything below was asked for. Until then the page keeps its place. */
+  isDetailLoaded?: boolean;
   /** Known once the title was opened. */
   seasons?: SeasonInfo[];
   episodes?: EpisodeItem[];

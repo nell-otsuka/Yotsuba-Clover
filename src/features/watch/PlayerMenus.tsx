@@ -43,6 +43,8 @@ interface PlayerMenusProps {
   onToggleAutoNext: () => void;
   onManageSubtitles?: () => void;
   hideTrackMenus?: boolean;
+  /** The menus open once the tracks and qualities are known, so they never grow while open. */
+  isLoading?: boolean;
 }
 
 export function PlayerMenus({
@@ -72,6 +74,7 @@ export function PlayerMenus({
   onToggleAutoNext,
   onManageSubtitles,
   hideTrackMenus = false,
+  isLoading = false,
 }: PlayerMenusProps) {
   const [subSettingsOpen, setSubSettingsOpen] = useState(false);
   const showSubMenu = !hideTrackMenus && (subOptions.length > 1 || Boolean(onManageSubtitles));
@@ -119,7 +122,7 @@ export function PlayerMenus({
             <Subtitles className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
           </button>
           <MenuPanel
-            open={openMenu === 'sub'}
+            open={openMenu === 'sub' && !isLoading}
             title={subSettingsOpen ? 'Subtitle Settings' : 'Subtitles'}
             onClose={() => onToggleMenu(null)}
             onBack={subSettingsOpen ? () => setSubSettingsOpen(false) : undefined}
@@ -215,7 +218,7 @@ export function PlayerMenus({
             <AudioLines className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
           </button>
           <MenuPanel
-            open={openMenu === 'audio'}
+            open={openMenu === 'audio' && !isLoading}
             title="Audio Track"
             onClose={() => onToggleMenu(null)}
             className="w-56 overflow-y-auto p-1.5"
@@ -259,7 +262,7 @@ export function PlayerMenus({
           <Settings className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
         </button>
         <MenuPanel
-          open={openMenu === 'settings'}
+          open={openMenu === 'settings' && !isLoading}
           title="Playback Settings"
           onClose={() => onToggleMenu(null)}
           className="w-64 overflow-y-auto p-1.5"

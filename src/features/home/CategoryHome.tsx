@@ -4,6 +4,7 @@ import { SortDirection } from '../../api/arrApi';
 import type { MarkChoice } from '../../api/libraryApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
+import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
@@ -21,6 +22,7 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
+import { recallHomeRows, rememberHomeRows } from '../../utils/homeRows';
 import { findScheduleMediaItem } from '../../utils/schedule';
 import { COLLECTION_PAGE_SIZE, getPageSlice } from '../../utils/pagination';
 import { CollectionQuery, DEFAULT_COLLECTION_QUERY } from '../../utils/routes';
@@ -43,6 +45,7 @@ interface CategoryHomeProps {
   allItems: MediaItem[];
   aniListConnected: boolean;
   schedule: ScheduleEvent[];
+  isScheduleLoading: boolean;
   loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
@@ -64,6 +67,7 @@ export function CategoryHome({
   allItems,
   aniListConnected,
   schedule,
+  isScheduleLoading,
   loading = false,
   onOpenItem,
   onWatchItem,
@@ -152,10 +156,22 @@ export function CategoryHome({
     [schedule, allItems, collection]
   );
   const isCollectionEmpty = libraryItems.length === 0;
+  const isFirstLoad = isCollectionEmpty && loading;
+
+  // Rows that come later keep their place when they were there last time
+  const [lastRows] = useState(() => recallHomeRows(collection.id));
+  const hasWatching = continueWatching.length > 0;
+  const hasSoon = upcomingSchedule.length > 0;
+  /** On the first visit the list waits for the rows above it. */
+  const isListWaiting = isFirstLoad || (!lastRows && isScheduleLoading && !hasSoon);
+  useEffect(() => {
+    if (loading || isScheduleLoading) return;
+    rememberHomeRows(collection.id, { watching: hasWatching, soon: hasSoon });
+  }, [loading, isScheduleLoading, collection.id, hasWatching, hasSoon]);
 
   return (
     <div className="flex flex-col gap-7 pb-14 sm:gap-9">
-      {isCollectionEmpty && loading && (
+      {isFirstLoad && (
         <div className="-mx-3.5 -mt-[72px] h-[508px] animate-pulse bg-white/[0.03] sm:-mx-7 sm:-mt-[88px] sm:h-[520px] lg:h-[clamp(504px,68vh,720px)]" />
       )}
       <HeroCarousel
@@ -174,6 +190,12 @@ export function CategoryHome({
         onMark={onMark}
         onLeave={onLeaveContinueWatching}
       />
+      {isFirstLoad && lastRows?.watching && (
+        <CardRowSkeleton title="Continue Watching" kind="video" />
+      )}
+      {isScheduleLoading && !hasSoon && lastRows?.soon && (
+        <CardRowSkeleton title="Coming Soon" kind="event" />
+      )}
       <ComingSoonCard
         events={upcomingSchedule}
         allItems={allItems}
@@ -182,7 +204,8 @@ export function CategoryHome({
       />
 
       <div ref={gridTopRef} className="flex flex-col gap-4">
-        {!isCollectionEmpty && (
+        {isListWaiting && <div className="h-9 animate-pulse rounded-xl bg-white/[0.03]" />}
+        {!isCollectionEmpty && !isListWaiting && (
           <MediaFilterBar<LibraryStatusFilter, LibrarySortMode>
             tabs={[
               { id: 'all', label: 'All', count: counts.all },
@@ -211,10 +234,9 @@ export function CategoryHome({
           />
         )}
 
-        {isCollectionEmpty ? (
-          loading ? (
-            <PosterGridSkeleton className={GRID_COLUMNS} />
-          ) : (
+        {isListWaiting ? (
+          <PosterGridSkeleton className={GRID_COLUMNS} />
+        ) : isCollectionEmpty ? (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
               <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
               {canViewAdmin && discover && (
@@ -226,7 +248,6 @@ export function CategoryHome({
                 </div>
               )}
             </div>
-          )
         ) : paged.items.length > 0 ? (
           <>
             <div className={`grid ${GRID_COLUMNS}`}>

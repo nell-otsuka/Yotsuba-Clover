@@ -90,6 +90,7 @@ describe('Layout accessibility and layering', () => {
         onOpenProfileSettings={noop}
         onSignOut={noop}
         parties={[]}
+        arePartiesLoaded
         sync={fakeSync}
         inPlayer={false}
         onJoinParty={noop}

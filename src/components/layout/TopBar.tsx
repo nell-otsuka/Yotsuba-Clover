@@ -21,6 +21,7 @@ interface TopBarProps {
   onOpenProfileSettings: () => void;
   onSignOut: () => void;
   parties: WatchParty[];
+  arePartiesLoaded: boolean;
   sync: SyncplayController;
   inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
@@ -50,6 +51,7 @@ export function TopBar({
   onOpenProfileSettings,
   onSignOut,
   parties,
+  arePartiesLoaded,
   sync,
   inPlayer,
   onJoinParty,
@@ -116,6 +118,7 @@ export function TopBar({
         {currentUser.syncplayEnabled && (
           <WatchPartiesMenu
             parties={parties}
+            arePartiesLoaded={arePartiesLoaded}
             currentUser={currentUser}
             sync={sync}
             inPlayer={inPlayer}

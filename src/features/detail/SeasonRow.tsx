@@ -70,7 +70,7 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
                     {isDone ? (
                       <Check className="h-3 w-3" strokeWidth={3} />
                     ) : (
-                      `${seen} / ${group.total} Watched`
+                      `${seen} / ${group.total}`
                     )}
                   </span>
                 )}

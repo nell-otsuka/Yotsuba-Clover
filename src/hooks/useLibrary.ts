@@ -49,6 +49,7 @@ export function mergeRefreshedItem(
 ): MediaItem {
   return {
     ...fresh,
+    isDetailLoaded: old.isDetailLoaded,
     episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
     seasons: fresh.seasons ?? old.seasons,
     seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
@@ -374,7 +375,10 @@ export function useLibrary({
             void loadItemDetailRef.current(itemsRef.current.find((m) => m.id === item.id) || item);
           }, RETRY_MS);
         }
-        if (!jfDetail && !tmdbDetail) return null;
+        if (!jfDetail && !tmdbDetail) {
+          if (!noAnswer) patchItem(item, { isDetailLoaded: true });
+          return null;
+        }
 
         let mergedEpisodes = item.episodes;
         if (jfDetail && jfDetail.episodes.length > 0) {
@@ -406,6 +410,7 @@ export function useLibrary({
         if (keepsLocal) mergedEpisodes = keepEpisodeProgress(mergedEpisodes, current.episodes);
 
         const patch: Partial<MediaItem> = {
+          isDetailLoaded: true,
           episodes: mergedEpisodes,
           seasons: tmdbDetail?.seasons ?? item.seasons,
           seasonsCount: tmdbDetail?.seasonsCount ?? item.seasonsCount,

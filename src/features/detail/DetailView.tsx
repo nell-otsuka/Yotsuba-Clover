@@ -7,10 +7,13 @@ import { DownloadActions } from '../../components/downloads/downloadActions';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import { Description } from '../../components/ui/Description';
+import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { useReleaseOrder } from '../../hooks/useReleaseOrder';
+import { usePatience } from '../../hooks/usePatience';
+import { useTrailers } from '../../hooks/useTrailers';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { NotifyFn } from '../../hooks/useToasts';
 import type { MarkChoice } from '../../api/libraryApi';
@@ -127,6 +130,12 @@ export function DetailView({
 
   const [aniListOpen, setAniListOpen] = useState<{ season: number } | null>(null);
   const isMovie = isMovieFormat(item.format);
+  const isLoading = !item.isDetailLoaded && !item.episodes;
+  const isPatient = usePatience(item.id);
+  const hasManySeasons = (item.seasonsCount ?? 1) > 1;
+  const allTrailers = useTrailers(isMovie ? 'movie' : 'tv', item.tmdbId);
+  const trailers =
+    pageSeason === undefined ? allTrailers : allTrailers?.filter((t) => t.season === pageSeason);
   const isAnnounced = item.episodes?.length === 0;
   const hasAniList =
     aniListConnected &&
@@ -154,6 +163,10 @@ export function DetailView({
     fromCopy: true,
     onNotify,
   });
+  /** Its line is there from the start, so nothing below it moves. */
+  const showsAniList =
+    hasAniList ||
+    (isLoading && aniListConnected && item.category === 'anime' && !hasManySeasons);
   const aniListLabel =
     aniListQuery && aniList.match && aniListShortLabel(aniList.match, aniListQuery.isMovie);
 
@@ -233,9 +246,10 @@ export function DetailView({
 
             <GenreTags genres={item.genres} className="mt-3" />
 
-            {hasAniList && (
+            {showsAniList && (
               <button
                 type="button"
+                disabled={!hasAniList}
                 onClick={() => setAniListOpen({ season: activeSeason })}
                 className={`relative mt-3 block whitespace-nowrap text-xs font-medium transition-colors after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:text-white hover:underline underline-offset-4 pointer-coarse:underline ${
                   aniList.match?.state === 'unsure' ? 'text-amber-200' : 'text-zinc-100'
@@ -253,11 +267,12 @@ export function DetailView({
 
           <DetailActionBar
             item={shown}
+            isLoading={isLoading && isPatient}
             isSeason={Boolean(seasonGroup)}
             hasPlayableMedia={
               isMovie ||
               // The list knows what is installed before the episodes are here
-              (item.episodes
+              (seasonGroups.length > 0
                 ? (seasonGroup ? [seasonGroup] : seasonGroups).some((g) => g.downloadedCount > 0)
                 : Boolean(item.installedEpisodes))
             }
@@ -309,7 +324,12 @@ export function DetailView({
         </div>
 
         <div className="col-span-full min-w-0 empty:hidden">
-          {isDivided && !seasonGroup && !showsAll ? (
+          {isLoading && !isMovie ? (
+            <CardRowSkeleton
+              title={hasManySeasons ? 'Seasons' : 'Episodes'}
+              kind={hasManySeasons ? 'poster' : 'video'}
+            />
+          ) : isDivided && !seasonGroup && !showsAll ? (
             <SeasonRow
               item={item}
               seasonGroups={seasonGroups}
@@ -343,17 +363,10 @@ export function DetailView({
         </div>
       </section>
 
-      {item.tmdbId ? (
-        <TrailerRow
-          key={`trailers-${item.id}`}
-          mediaType={isMovie ? 'movie' : 'tv'}
-          tmdbId={item.tmdbId}
-          hasSeasons={(item.seasonsCount ?? 1) > 1}
-          season={pageSeason}
-        />
-      ) : null}
-
-      <CastStrip cast={item.cast} />
+      {/* The page fills from the top down, so what is on screen never moves */}
+      {!isLoading && (
+        <TrailerRow key={`trailers-${item.id}`} trailers={trailers} hasSeasons={hasManySeasons} />
+      )}
 
       <AniListMatchDialog
         query={
@@ -361,6 +374,7 @@ export function DetailView({
         }
         editing={{
           itemId: item.id,
+          isUnsure: aniList.match?.state === 'unsure' || aniList.match?.state === 'none',
           onEntryShown: aniList.showEntry,
           onEntrySaved: onAniListChanged,
         }}
@@ -374,14 +388,17 @@ export function DetailView({
 
       <ConfirmDialog request={stopRequest} onClose={() => setStopRequest(null)} />
 
-      <MoreLikeThis
-        item={item}
-        allItems={allItems}
-        onOpenItem={onOpenItem}
-        onWatchItem={onWatchItem}
-        onDownload={isAdmin ? onOpenReleases : undefined}
-        onToggleInCatalog={isAdmin ? onToggleInCatalog : undefined}
-      />
+      <div className={isLoading || !trailers ? 'hidden' : 'contents'}>
+        <CastStrip cast={item.cast} />
+        <MoreLikeThis
+          item={item}
+          allItems={allItems}
+          onOpenItem={onOpenItem}
+          onWatchItem={onWatchItem}
+          onDownload={isAdmin ? onOpenReleases : undefined}
+          onToggleInCatalog={isAdmin ? onToggleInCatalog : undefined}
+        />
+      </div>
     </div>
   );
 }
