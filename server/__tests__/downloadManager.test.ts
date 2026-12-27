@@ -36,6 +36,9 @@ describe('DownloadManager', () => {
   let manager: DownloadManager;
   const importFiles = vi.fn();
   const removerCancel = vi.fn();
+  const deleteFiles = vi.fn();
+  const measureFiles = vi.fn();
+  const clearOther = vi.fn();
   const setActiveDownloadChecker = vi.fn();
   const inspect = vi.fn();
   const followSubtitles = vi.fn();
@@ -54,6 +57,7 @@ describe('DownloadManager', () => {
   const arrRequest = vi.fn();
 
   let keepsSeeding = false;
+  let fileBytes = 300 * MB;
 
   const createManager = () => {
     const titles = { parse, removeUnused, addMovie, request: arrRequest } as unknown as ArrTitles;
@@ -67,7 +71,7 @@ describe('DownloadManager', () => {
       contents[hash].map((name, index) => ({
         index,
         name,
-        size: 300 * MB,
+        size: fileBytes,
         progress: torrents.get(hash)?.progress ?? 0,
         priority: 1,
       }));
@@ -92,7 +96,13 @@ describe('DownloadManager', () => {
         },
       },
       importer: { findSaveFolder: async () => '/data', import: importFiles, followUpcoming },
-      remover: { cancel: removerCancel, setActiveDownloadChecker },
+      remover: {
+        cancelOwn: removerCancel,
+        deleteFiles,
+        measureFiles,
+        clear: clearOther,
+        setActiveDownloadChecker,
+      },
       qbit: {
         getTorrents: async () => {
           if (isQbitDown) throw new UnreachableError('qBittorrent does not answer');
@@ -168,8 +178,12 @@ describe('DownloadManager', () => {
     torrents = new Map();
     isQbitDown = false;
     keepsSeeding = false;
+    fileBytes = 300 * MB;
     importFiles.mockReset().mockResolvedValue([1, 2, 3]);
     removerCancel.mockReset().mockResolvedValue(undefined);
+    deleteFiles.mockReset().mockResolvedValue(undefined);
+    measureFiles.mockReset().mockResolvedValue(0);
+    clearOther.mockReset().mockResolvedValue(undefined);
     setActiveDownloadChecker.mockReset();
     inspect.mockReset().mockResolvedValue(undefined);
     followSubtitles.mockReset().mockResolvedValue(true);
@@ -247,8 +261,11 @@ describe('DownloadManager', () => {
     await reach('ready');
   });
 
-  it('captures pre-import snapshot and clears replaced subtitle IDs only after import succeeds', async () => {
+  it('deletes the old files once the new release is checked, and only then downloads', async () => {
     const order: string[] = [];
+    inspect.mockImplementation(async () => void order.push('check'));
+    deleteFiles.mockImplementation(async () => void order.push('delete'));
+    startImpl.mockImplementation(async () => void order.push('download'));
     getReplacedItemIds.mockImplementation(async () => {
       order.push('lookup');
       return ['ep-1', 'ep-2', 'ep-3'];
@@ -262,21 +279,20 @@ describe('DownloadManager', () => {
     expect(manager.isReplacing('tv', target.tmdbId)).toBe(true);
     expect(manager.isReplacing('movie', target.tmdbId)).toBe(false);
     await reach('waiting');
+    expect(order).toEqual(['check', 'lookup', 'delete', 'clear', 'download']);
+    expect(deleteFiles).toHaveBeenCalledWith(target, {
+      arrId: 7,
+      episodeIds: [1001, 1002, 1003],
+      except: [],
+    });
     await finish('good');
     await reach('failed');
-    expect(onItemsReplaced).not.toHaveBeenCalled();
     expect(manager.isReplacing('tv', target.tmdbId)).toBe(false);
 
-    // Retry succeeds and clears the pre-import IDs right after import completes
-    order.length = 0;
-    importFiles.mockImplementationOnce(async () => {
-      order.push('import');
-      return [10, 11, 12];
-    });
     await manager.retry(record().id);
     await look();
     await reach('ready');
-    expect(order).toEqual(['lookup', 'import', 'clear']);
+    expect(deleteFiles).toHaveBeenCalledTimes(1);
     expect(getReplacedItemIds).toHaveBeenLastCalledWith({
       tmdbId: target.tmdbId,
       mediaType: 'tv',
@@ -284,6 +300,102 @@ describe('DownloadManager', () => {
       episodes: [1, 2, 3],
     });
     expect(onItemsReplaced).toHaveBeenCalledWith(['ep-1', 'ep-2', 'ep-3']);
+  });
+
+  it('deletes nothing for a release that turns out to be wrong or too big', async () => {
+    contents.good = ['R/Something Else.mkv'];
+    await manager.start(target, 1, pick('good'), { replacing: true });
+    await reach('failed');
+    expect(deleteFiles).not.toHaveBeenCalled();
+    expect(startImpl).not.toHaveBeenCalled();
+  });
+
+  it('counts the space of the files that go', async () => {
+    const huge = 400 * 1024 ** 3;
+    getFilesImpl.mockResolvedValue(undefined);
+    fileBytes = huge;
+    await manager.start(target, 1, pick('good'), { replacing: true });
+    await reach('failed');
+    expect(record().reason).toContain('needs 1200 GB, 500 GB is free');
+    expect(deleteFiles).not.toHaveBeenCalled();
+
+    measureFiles.mockResolvedValue(3 * huge);
+    await manager.retry(record().id);
+    await reach('waiting');
+    expect(deleteFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the running download for another release, with what it installed', async () => {
+    const [first, second] = [1, 2].map((n) => ({ releaseId: `ep${n}`, episodes: [n] }));
+    releases = [
+      createRelease({ id: 'good' }),
+      ...[1, 2].map((n) => createRelease({ id: `ep${n}`, episodes: [n] })),
+    ];
+    contents = { good: season1, ep1: [season1[0]], ep2: [season1[1]] };
+    await manager.start(target, 1, [first, second]);
+    await reach('waiting');
+    await finish('ep1');
+    await reach('downloading');
+
+    await expect(manager.start(target, 1, pick('good'))).rejects.toThrow(AlreadyRunningError);
+    const endsOthers = [{ seasons: [1], torrentHashes: ['abc'] }];
+    await manager.start(target, 1, pick('good'), { replace: true, endsOthers });
+    await vi.waitFor(() => expect(manager.list()).toHaveLength(1));
+    await reach('waiting');
+    expect([...torrents.keys()]).toEqual(['good']);
+    expect(clearOther).toHaveBeenCalledWith(target, endsOthers[0]);
+    expect(deleteFiles).toHaveBeenCalledWith(
+      target,
+      expect.objectContaining({ episodeIds: [1001, 1002, 1003] })
+    );
+  });
+
+  it('keeps the running download when the other release is no good', async () => {
+    releases.push(createRelease({ id: 'second' }));
+    contents.second = ['R/Something Else.mkv'];
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    await manager.start(target, 1, pick('second'), { replace: true });
+    await vi.waitFor(() =>
+      expect(manager.list().map((r) => r.step).sort()).toEqual(['failed', 'waiting'])
+    );
+    expect(torrents.has('good')).toBe(true);
+  });
+
+  it('takes one episode out of a pack and lets the rest go on', async () => {
+    releases.push(createRelease({ id: 'ep2', episodes: [2] }));
+    contents.ep2 = [season1[1]];
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    await manager.start(target, 1, pick('ep2'), { replace: true });
+    await vi.waitFor(() => expect(manager.list().map((r) => r.step)).toEqual(['waiting', 'waiting']));
+    expect(manager.list().map((r) => r.episodes)).toEqual(expect.arrayContaining([[1, 3], [2]]));
+    expect([...torrents.get('good')!.wanted].sort()).toEqual([0, 2]);
+    expect(deleteFiles).not.toHaveBeenCalled();
+  });
+
+  it('goes on with what is there on retry', async () => {
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    torrents.get('good')!.state = 'error';
+    await look();
+    expect(record().step).toBe('failed');
+    await manager.retry(record().id);
+    await reach('waiting');
+    expect(deleteTorrentsImpl).not.toHaveBeenCalled();
+    expect(inspect).toHaveBeenCalledTimes(1);
+    expect(torrents.get('good')!.state).toBe('downloading');
+  });
+
+  it('only hides what is finished', async () => {
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    expect(() => manager.dismiss(record().id)).toThrow('Only finished downloads');
+    await finish('good');
+    await reach('ready');
+    manager.dismiss(record().id);
+    expect(manager.list()).toEqual([]);
+    expect(removerCancel).not.toHaveBeenCalled();
   });
 
   it('passes pre-import movie snapshot to waitForLibrary when replacing a movie', async () => {
@@ -434,10 +546,12 @@ describe('DownloadManager', () => {
       expect(importFiles.mock.calls.map((call) => call[3][0].episodes)).toEqual([[1]]);
 
       await manager.cancel(record().id);
+      // What was installed already goes too
       expect(removerCancel.mock.calls[0][1]).toMatchObject({
-        torrentHashes: ['ep2'],
-        libraryFileIds: [],
+        episodeIds: [1001, 1002],
+        libraryFileIds: [1, 2, 3],
       });
+      expect(torrents.size).toBe(0);
     });
 
     it('goes on with all of them after a restart and after a failure', async () => {
@@ -498,7 +612,7 @@ describe('DownloadManager', () => {
 
     await manager.cancel(record().id);
     expect([...torrents.get('big')!.wanted].sort()).toEqual([3, 4]);
-    expect(removerCancel).toHaveBeenCalledWith(target, expect.objectContaining({ seasons: [1], torrentHashes: [] }));
+    expect(removerCancel).toHaveBeenCalledWith(target, expect.objectContaining({ season: 1, episodeIds: null }));
     expect(record(2).step).toBe('waiting');
   });
 
@@ -562,8 +676,9 @@ describe('DownloadManager', () => {
     finishImport([91, 92]);
     await cancelled;
     expect(removerCancel).toHaveBeenCalledWith(target, {
-      seasons: [1],
-      torrentHashes: ['good'],
+      arrId: 7,
+      season: 1,
+      episodeIds: null,
       libraryFileIds: [91, 92],
     });
     expect(manager.list()).toEqual([]);
@@ -661,7 +776,12 @@ describe('DownloadManager', () => {
 
     removerCancel.mockRejectedValueOnce(new Error('sonarr error'));
     await expect(manager.cancel(record().id)).rejects.toThrow('sonarr error');
-    expect(manager.list()).toHaveLength(1);
+    expect(record()).toMatchObject({
+      step: 'failed',
+      reason: 'This was not cancelled completely. sonarr error',
+    });
+    await manager.cancel(record().id);
+    expect(manager.list()).toEqual([]);
   });
 
   it('isolates a single getFiles failure without marking qBittorrent offline', async () => {

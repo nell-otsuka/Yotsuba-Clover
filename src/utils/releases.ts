@@ -74,11 +74,17 @@ export function listProblems(
   });
 }
 
-export function getInstalledSizeGB(item: MediaItem, season: SeasonChoice): number | null {
+export function getInstalledSizeGB(
+  item: MediaItem,
+  season: SeasonChoice,
+  only: number[] | null = null
+): number | null {
   if (season === null) {
     return item.libraryStatus === 'ready' && item.sizeGB && item.sizeGB > 0 ? item.sizeGB : null;
   }
-  const episodes = item.episodes?.filter((ep) => isInSeason(ep, season)) ?? [];
+  const episodes =
+    item.episodes?.filter((ep) => isInSeason(ep, season) && (!only || only.includes(ep.number))) ??
+    [];
   const sum = episodes.reduce(
     (total, ep) => (ep.downloaded && ep.sizeGB && ep.sizeGB > 0 ? total + ep.sizeGB : total),
     0

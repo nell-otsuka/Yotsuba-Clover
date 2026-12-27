@@ -103,6 +103,11 @@ function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
   });
 }
 
+function readKept(value: unknown): KeptTitle | undefined {
+  const kept = value as KeptTitle | undefined;
+  return kept?.id && kept.title ? kept : undefined;
+}
+
 function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
   return async (req, res) => {
     try {
@@ -172,8 +177,6 @@ export function createDownloadsRoutes({
     if (!found) throw new NotFoundError('This download no longer exists');
     return found;
   };
-
-  const isOwn = (id: string) => manager.list().some((r) => r.id === id);
 
   router.get('/', requireAdminOrMod, answer(() => overview.read()));
 
@@ -257,16 +260,19 @@ export function createDownloadsRoutes({
           !['ready', 'failed'].includes(d.step) &&
           sharesEpisodes(listEpisodes(d), episodes)
       );
-      const isOwnRunning = manager.isRunning(target, season, episodes);
-      if (isOwnRunning || others.length > 0) {
-        if (!body.replace) throw new AlreadyRunningError('This is already downloading');
-        for (const other of others) await remover.clear(target, toRunning(other));
-        await manager.forget(target, season, episodes);
+      if (others.length > 0 && !body.replace) {
+        throw new AlreadyRunningError('This is already downloading');
       }
       if (isMovieFormat(target.format) && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
-      await manager.start(target, season, picks, { replacing: Boolean(body.replacing) });
+      // What is there already only goes once the new release is checked
+      await manager.start(target, season, picks, {
+        replacing: Boolean(body.replacing),
+        replace: Boolean(body.replace),
+        endsOthers: others.map(toRunning),
+        kept: readKept(body.keepInCatalog),
+      });
     })
   );
 
@@ -281,8 +287,13 @@ export function createDownloadsRoutes({
     requireAdmin,
     answer(async ({ params }) => {
       const id = String(params.id);
-      if (isOwn(id)) {
+      const own = manager.list().find((r) => r.id === id);
+      if (own) {
         await manager.cancel(id);
+        const source = isMovieFormat(own.target.format) ? 'radarr' : 'sonarr';
+        if (own.kept && !(await titles.findExisting(source, own.target.tmdbId))) {
+          await keepTitle(catalog, seerr, own.kept, artwork);
+        }
         return;
       }
       const other = await findOther(id);
@@ -299,7 +310,7 @@ export function createDownloadsRoutes({
   router.delete(
     '/:id',
     requireAdmin,
-    answer(({ params }) => manager.dismiss(String(params.id)))
+    answer(async ({ params }) => manager.dismiss(String(params.id)))
   );
 
   router.post(
@@ -361,8 +372,7 @@ export function createDownloadsRoutes({
         }
         season = parsed;
       }
-      const kept = body.keepInCatalog as KeptTitle | undefined;
-      const keepEntry = Boolean(kept?.id && kept.title);
+      const kept = readKept(body.keepInCatalog);
       const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
       const removedItemIds = await lookupRemovedItemIds(target, season);
       await manager.forget(target, season);
@@ -371,7 +381,7 @@ export function createDownloadsRoutes({
         if (isMovieFormat(target.format)) {
           addedDates?.remove('movie', target.tmdbId);
         }
-        if (!keepEntry) {
+        if (!kept) {
           artwork?.remove(mediaType, target.tmdbId);
           catalog.removeByTmdb(target.tmdbId, mediaType);
         }
@@ -379,7 +389,7 @@ export function createDownloadsRoutes({
         await remover.deleteSeason(target, season);
       }
       if (removedItemIds.length > 0) subtitleVisibility?.removeItems(removedItemIds);
-      if (!keepEntry || !kept) return { ok: true };
+      if (!kept) return { ok: true };
       const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
       return { ok: true, poster, backdrop, artworkBytes };
     })

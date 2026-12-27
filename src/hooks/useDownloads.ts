@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
 import {
   Download,
@@ -9,7 +8,7 @@ import {
   SeasonChoice,
   DownloadStart,
 } from '../types';
-import { describePart, isRunning } from '../utils/downloads';
+import { isRunning, nameDownload } from '../utils/downloads';
 import { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -21,14 +20,7 @@ interface UseDownloadsOptions {
   notify: NotifyFn;
   canView: boolean;
   onFinished: () => void;
-  /** Called when a season or movie is downloading already. */
-  onAlreadyRunning: (replace: () => void) => void;
 }
-
-const nameOf = ({ title, season, alsoSeasons, episodes }: Download) =>
-  season === null
-    ? title
-    : `${title} ${describePart(season, alsoSeasons, season === 0 ? episodes.map((e) => e.number) : [])[0]}`;
 
 /** Detects unexpected disappeared downloads before clearing suppressed IDs. */
 export function hasUnannouncedGone(
@@ -47,13 +39,10 @@ export function hasUnannouncedGone(
   return isGone;
 }
 
-export function useDownloads({
-  notify,
-  canView,
-  onFinished,
-  onAlreadyRunning,
-}: UseDownloadsOptions) {
+export function useDownloads({ notify, canView, onFinished }: UseDownloadsOptions) {
   const [overview, setOverview] = useState<DownloadOverview | null>(null);
+  /** Shown right away, before the server says so itself. */
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const [recent, setRecent] = useState<RecentImport[]>([]);
   const [isServerAnswering, setIsServerAnswering] = useState(true);
   const steps = useRef<Map<string, Download['step']> | null>(null);
@@ -88,10 +77,14 @@ export function useDownloads({
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
         if (d.step === 'ready') {
-          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', nameOf(d), 'success');
+          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', nameDownload(d), 'success');
         }
         if (d.step === 'failed') {
-          notify(d.replacing ? 'Replacement Failed' : 'Download Failed', [nameOf(d), d.reason].filter(Boolean).join(': '), 'warning');
+          notify(
+            d.replacing ? 'Replacement Failed' : 'Download Failed',
+            [nameDownload(d), d.reason].filter(Boolean).join(': '),
+            'warning'
+          );
         }
       }
       const isGone = hasUnannouncedGone(before, nextSteps, suppressedGoneIdsRef.current);
@@ -154,6 +147,16 @@ export function useDownloads({
     }
   };
 
+  const cancel = async (d: Download): Promise<void> => {
+    const mark = (isOn: boolean) =>
+      setCancelling((ids) => new Set(isOn ? [...ids, d.id] : [...ids].filter((id) => id !== d.id)));
+    mark(true);
+    await act(() => downloadsApi.cancel(d.id), 'Could Not Cancel', d.id);
+    mark(false);
+    // Episodes that were installed are gone
+    onFinishedRef.current();
+  };
+
   /** Downloads the release picked in Pick Release. */
   const start = async (
     item: MediaItem,
@@ -164,10 +167,6 @@ export function useDownloads({
       await downloadsApi.start(item, season, options);
       await refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        onAlreadyRunning(() => void start(item, season, { ...options, replace: true }));
-        return;
-      }
       notify(
         'Could Not Start Download',
         err instanceof Error ? err.message : 'Server error',
@@ -176,14 +175,20 @@ export function useDownloads({
     }
   };
 
+  const known = overview ?? NOTHING;
+
   return {
-    ...(overview ?? NOTHING),
+    ...known,
+    downloads:
+      cancelling.size === 0
+        ? known.downloads
+        : known.downloads.map((d) => (cancelling.has(d.id) ? { ...d, isCancelling: true } : d)),
     recent,
     isLoaded: overview !== null,
     isServerAnswering,
     start,
     retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
-    cancel: (d: Download) => void act(() => downloadsApi.cancel(d.id), 'Could Not Cancel', d.id),
+    cancel: (d: Download) => void cancel(d),
     dismiss: (d: Download) =>
       void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove It', d.id),
     searchSubtitles: (d: Download) =>

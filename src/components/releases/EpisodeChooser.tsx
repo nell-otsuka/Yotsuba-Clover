@@ -9,7 +9,7 @@ import {
   isEpisodeDownloading,
 } from '../../utils/downloads';
 import { estimateGB, isTooBig, ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
-import { describeQuality } from '../../utils/releases';
+import { describeQuality, getInstalledSizeGB } from '../../utils/releases';
 import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
@@ -109,7 +109,9 @@ export function EpisodeChooser({
     tick(isTicked(row) ? chosen.filter((r) => r !== row) : [...chosen, row]);
 
   const needsGB = chosen.reduce((sum, row) => sum + row.sizeGB, 0);
-  const tooBig = isTooBig(needsGB, freeGB);
+  const numbers = chosen.flatMap((row) => row.numbers);
+  const oldGB = getInstalledSizeGB(item, season, numbers) ?? 0;
+  const tooBig = isTooBig(needsGB, freeGB === null ? null : freeGB + oldGB);
   const isReplacing = chosen.some((row) => row.numbers.some((n) => episodeOf(n)?.downloaded));
   // "From Episode 5" when exactly everything from one on is ticked
   const from = open.findIndex(isTicked);
@@ -279,10 +281,7 @@ export function EpisodeChooser({
               ? 'Opening the release'
               : chosen.length === 0
                 ? 'Nothing selected'
-                : formatEpisodes(
-                    chosen.flatMap((row) => row.numbers),
-                    season
-                  )}
+                : formatEpisodes(numbers, season)}
           </div>
           <div className={`text-xs ${tooBig ? 'text-amber-300' : 'text-zinc-400'}`}>
             {rows.length > 0 && `${known ? '~' : ''}${formatGB(needsGB)}`}

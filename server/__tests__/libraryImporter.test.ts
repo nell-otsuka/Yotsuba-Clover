@@ -33,26 +33,6 @@ const sampleFile: WantedFile = {
 };
 
 describe('LibraryImporter', () => {
-  it('throws when replacing is true and no pending replacement files are found', async () => {
-    const request = vi.fn(async (_source: string, path: string) => {
-      if (path === 'downloadclient') {
-        return [{ enable: true, implementation: 'QBittorrent', fields: [{ name: 'host', value: 'qbit' }] }];
-      }
-      if (path === 'remotepathmapping') return [];
-      if (path.startsWith('manualimport')) return [];
-      if (path.startsWith('moviefile')) return [{ id: 55 }];
-      return [];
-    });
-    const importer = new LibraryImporter(
-      { request, getEpisodes: vi.fn(async () => []) } as unknown as ArrTitles,
-      {} as QbitClient
-    );
-
-    await expect(
-      importer.import('radarr', 10, makeTorrent(), [sampleFile], { replacing: true })
-    ).rejects.toThrow(/replacement files/);
-  });
-
   it('resolves single-file content_path to parent folder and normalizes slashes and host case', async () => {
     const seenUrls: string[] = [];
     let importCalled = false;
@@ -188,7 +168,7 @@ describe('LibraryImporter', () => {
     expect(putOrder.indexOf('ep:1:false')).toBeLessThan(putOrder.indexOf('series'));
   });
 
-  it('rejects partial season replace when any existing episode keeps its old file ID', async () => {
+  it('fails when an episode still has its old file', async () => {
     const files: WantedFile[] = [
       { index: 0, path: 'Release/E01.mkv', sizeBytes: 500, episodes: [1], episodeIds: [101] },
       { index: 1, path: 'Release/E02.mkv', sizeBytes: 500, episodes: [2], episodeIds: [102] },
@@ -227,11 +207,11 @@ describe('LibraryImporter', () => {
     );
 
     await expect(
-      importer.import('sonarr', 7, makeTorrent(), files, { replacing: true })
+      importer.import('sonarr', 7, makeTorrent(), files)
     ).rejects.toThrow(/could not add the files/);
   });
 
-  it('accepts partial season replace when every wanted episode gets a new file ID', async () => {
+  it('accepts new files for every episode', async () => {
     const files: WantedFile[] = [
       { index: 0, path: 'Release/E01.mkv', sizeBytes: 500, episodes: [1], episodeIds: [101] },
       { index: 1, path: 'Release/E02.mkv', sizeBytes: 500, episodes: [2], episodeIds: [102] },
@@ -269,7 +249,48 @@ describe('LibraryImporter', () => {
       {} as QbitClient
     );
 
-    const ids = await importer.import('sonarr', 7, makeTorrent(), files, { replacing: true });
+    const ids = await importer.import('sonarr', 7, makeTorrent(), files);
     expect(ids).toEqual([11, 20]);
+  });
+
+  it('finishes an import that was interrupted, and tells what was added when it fails', async () => {
+    const files: WantedFile[] = [1, 2].map((n) => ({
+      index: n,
+      path: `Release/E0${n}.mkv`,
+      sizeBytes: 500,
+      episodes: [n],
+      episodeIds: [100 + n],
+    }));
+    const fileOf = new Map([[101, 11]]);
+    let works = false;
+    let polls = 0;
+    const request = vi.fn(async (_source: string, path: string) => {
+      if (path.startsWith('manualimport')) {
+        return [{ path: '/downloads/yotsuba/Release/E02.mkv', quality: {}, languages: [] }];
+      }
+      if (path === 'command') return { id: 6 };
+      if (path === 'command/6') {
+        fileOf.set(102, works ? 23 : 22);
+        if (!works) return { status: 'failed', message: 'Disk full' };
+        if (polls++ === 0) throw new Error('Sonarr does not answer');
+        return { status: 'completed' };
+      }
+      return [];
+    });
+    const getEpisodes = vi.fn(async () =>
+      [101, 102].map((id) => ({ id, hasFile: fileOf.has(id), episodeFileId: fileOf.get(id) ?? 0 }))
+    );
+    const importer = new LibraryImporter(
+      { request, getEpisodes } as unknown as ArrTitles,
+      {} as QbitClient
+    );
+    const onPartlyAdded = vi.fn();
+    await expect(
+      importer.import('sonarr', 7, makeTorrent(), files, { onPartlyAdded })
+    ).rejects.toThrow('Disk full');
+    expect(onPartlyAdded).toHaveBeenCalledWith([11, 22]);
+
+    works = true;
+    expect(await importer.import('sonarr', 7, makeTorrent(), files)).toEqual([11, 23]);
   });
 });

@@ -35,8 +35,8 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const progressPct = getProgress(download);
   const isProblem = needsAttention(download);
   const running = isRunning(download);
-  const numbers = running ? describeNumbers(download) : [];
-  const showEpisodeDetails = hasEpisodeProgressDetails(download);
+  const numbers = running && !download.isCancelling ? describeNumbers(download) : [];
+  const showEpisodeDetails = !download.isCancelling && hasEpisodeProgressDetails(download);
   const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
   const part =
     season === null

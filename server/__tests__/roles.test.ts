@@ -19,7 +19,7 @@ import { ArrClient } from '../services/arrClient.js';
 import { BazarrClient } from '../services/bazarrClient.js';
 import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
-import { DownloadManager } from '../services/downloads/downloadManager.js';
+import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { SeerrClient } from '../services/seerrClient.js';
@@ -177,9 +177,11 @@ describe('role permissions', () => {
         manager: {
           searchReleases: async () => ({ releases: [] }),
           list: () => [{ id: 'd1' }],
-          start: mutation,
+          start: async (...args: [unknown, number, unknown, { replace: boolean }]) => {
+            if (args[1] === 1 && !args[3].replace) throw new AlreadyRunningError();
+            return mutation(...args);
+          },
           episodesOf: () => null,
-          isRunning: (_target: unknown, season: number) => season === 1,
           retry: mutation,
           cancel: mutation,
           dismiss: mutation,
@@ -291,7 +293,7 @@ describe('role permissions', () => {
       expect.objectContaining({ tmdbId: 5 }),
       1,
       [{ releaseId: 'abc', episodes: null }],
-      { replacing: false }
+      expect.objectContaining({ replacing: false, replace: true })
     );
     expect((await start({ season: 2, picks })).status).toBe(200);
   });

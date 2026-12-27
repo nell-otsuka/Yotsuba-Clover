@@ -28,7 +28,7 @@ export function isOwnTorrent(torrent: { category: string; tags: string }, ownerT
   return torrent.category === TORRENT_CATEGORY && ownTags(torrent, ownerTag).length > 0;
 }
 
-/** Marks finished torrents that stay in qBittorrent. They are never deleted from here again. */
+/** Marks finished torrents that stay in qBittorrent until their files are deleted. */
 export const seedingTag = (ownerTag: string) => `seeding-${ownerTag}`;
 
 export function isSeeding(torrent: { tags: string }, ownerTag: string): boolean {

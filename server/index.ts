@@ -129,7 +129,7 @@ export function createApp(config: ServerConfig) {
   const keepsSeeding = () => serverSettings.get().keepSeeding;
   const getLibraryUses = () => serverSettings.get().libraries;
   const getSubtitleLanguage = () => serverSettings.get().subtitleLanguage;
-  const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin, keepsSeeding);
+  const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);
   const importWatcher = new ImportWatcher(
     arrUrls,
     keyLoader,

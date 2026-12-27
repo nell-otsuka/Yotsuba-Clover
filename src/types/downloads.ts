@@ -46,6 +46,9 @@ export interface Download {
   episodes: DownloadEpisode[];
   subtitles?: 'searching' | 'found' | 'missing';
   replacing?: boolean;
+  /** How many episodes of it are in the library. */
+  installedCount?: number;
+  isCancelling?: boolean;
   torrentHashes: string[];
 }
 

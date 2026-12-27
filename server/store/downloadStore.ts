@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Release } from '../services/downloads/releaseReader.js';
 import { WantedFile } from '../services/downloads/torrentFiles.js';
 import { DownloadTarget } from '../services/downloads/arrTitles.js';
+import { KeptTitle } from '../services/keptTitle.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 export type DownloadStep =
@@ -75,6 +76,12 @@ export interface DownloadRecord {
   subtitles?: SubtitleState;
   /** True when replacing an already-installed movie or season release. */
   replacing?: boolean;
+  /** Downloads of Sonarr and Radarr that end once the files of this one are checked. */
+  endsOthers?: { seasons: number[]; torrentHashes: string[] }[];
+  /** This download made Sonarr wait for the next episodes of the season. */
+  followsSeason?: boolean;
+  /** Keeps a replaced title in the library when a cancel leaves no files of it. */
+  kept?: KeptTitle;
 }
 
 /** Downloads that were saved when they always had one release. */

@@ -30,11 +30,12 @@ export function listActions(download: Download, actions: DownloadActions): Choic
   const cancel = act('Cancel Download', Ban, actions.onCancel, true);
   const dismiss = act('Remove from List', X, actions.onDismiss);
 
+  if (download.isCancelling) return { main: null, menu: [] };
   if (download.isStuck) return { main: pick, menu: [cancel] };
   switch (download.step) {
     case 'failed':
       return download.startedBy === 'app'
-        ? { main: retry, menu: [pick, dismiss] }
+        ? { main: retry, menu: [pick, cancel] }
         : { main: pick, menu: [cancel] };
     case 'ready':
       return { main: download.subtitles === 'missing' ? subtitles : null, menu: [pick, dismiss] };

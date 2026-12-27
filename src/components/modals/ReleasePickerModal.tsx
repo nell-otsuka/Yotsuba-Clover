@@ -51,6 +51,8 @@ export interface ReleasePickerRequest {
   season?: number | 'all';
   /** Without one, everything that is missing of the season is shown. */
   episode?: number;
+  /** This download goes for the new release, so its episodes are picked again. */
+  instead?: Download;
 }
 
 interface PickerProps {
@@ -87,7 +89,7 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
 }
 
 function ReleasePicker({
-  request: { item, season: requestedSeason, episode: requestedEpisode },
+  request: { item, season: requestedSeason, episode: requestedEpisode, instead },
   downloads,
   freeGB,
   onClose,
@@ -107,7 +109,7 @@ function ReleasePicker({
   const [filters, setFilters] = useState(NO_FILTERS);
   const [opened, setOpened] = useState<ReleaseChoice | null>(null);
   const running = listSeasonDownloads(
-    downloads.filter((d) => isSameTitle(d, item)),
+    downloads.filter((d) => isSameTitle(d, item) && d.id !== instead?.id),
     season
   );
   const runningIds = running.flatMap((d) => d.torrentHashes);
@@ -127,15 +129,21 @@ function ReleasePicker({
       : chosenEpisode !== null && outNumbers.includes(chosenEpisode)
         ? chosenEpisode
         : null;
+  const again =
+    instead && instead.season === season && !instead.alsoSeasons
+      ? outNumbers.filter((n) => instead.episodes.some((e) => e.number === n))
+      : [];
   // What is installed already is only downloaded again when nothing else is left
   const wanted =
     episode !== null
       ? [episode]
-      : outNumbers.length > 0
-        ? missing.length > 0
-          ? missing
-          : outNumbers
-        : null;
+      : again.length > 0
+        ? again
+        : outNumbers.length > 0
+          ? missing.length > 0
+            ? missing
+            : outNumbers
+          : null;
   const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(
     item,
     season,
@@ -151,6 +159,9 @@ function ReleasePicker({
     wanted,
     isEverything: !isAiring && wanted?.length === outNumbers.length,
     freeGB,
+    measureOld: (episodes) =>
+      (getInstalledSizeGB(item, season, episodes) ?? 0) +
+      (again.length > 0 || season === null ? (instead?.sizeGB ?? 0) : 0),
   });
   const best = findBestChoice(choices);
   const rows = filterChoices(choices, filters);
@@ -325,7 +336,7 @@ function ReleasePicker({
               needsSubtitles={needsSubtitles}
               isDownloading={best ? isComing(best) : false}
               isReplacing={best ? isReplacing(best) : false}
-              note={describeMissingSpace(choices, best, freeGB)}
+              note={describeMissingSpace(choices, best)}
               onChoose={best && canChoose(best) ? setOpened : undefined}
               onPick={pick}
             />
@@ -381,19 +392,21 @@ function ReleasePicker({
             </div>
           ) : (
             <p className="py-10 text-center text-sm text-zinc-300">
-              {season === 'all'
-                ? 'No release holds every season'
-                : `No release found for ${
-                    season === null
-                      ? 'this movie'
-                      : isSpecials
-                        ? episode === null
-                          ? 'these specials'
-                          : 'this special'
-                        : episode === null
-                          ? `Season ${season}`
-                          : `Episode ${episode}`
-                  }`}
+              {search.sites.length > 0 && search.sites.every((s) => s.state === 'failed')
+                ? 'No site answered'
+                : season === 'all'
+                  ? 'No release holds every season'
+                  : `No release found for ${
+                      season === null
+                        ? 'this movie'
+                        : isSpecials
+                          ? episode === null
+                            ? 'these specials'
+                            : 'this special'
+                          : episode === null
+                            ? `Season ${season}`
+                            : `Episode ${episode}`
+                    }`}
             </p>
           )}
         </div>
