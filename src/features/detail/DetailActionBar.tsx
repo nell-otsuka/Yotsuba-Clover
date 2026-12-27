@@ -1,6 +1,5 @@
 import {
   Bookmark,
-  BookmarkMinus,
   Download,
   ExternalLink,
   Trash2,
@@ -215,14 +214,6 @@ export function DetailActionBar({
     });
   }
 
-  if (item.inWatchlist) {
-    savedActions.push({
-      label: 'Remove from Library',
-      icon: BookmarkMinus,
-      onSelect: () => onToggleInCatalog(item),
-    });
-  }
-
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {canPick && (
@@ -234,26 +225,19 @@ export function DetailActionBar({
           Pick Release
         </button>
       )}
-      {item.inWatchlist ? (
-        <p className="inline-flex h-11 items-center gap-2 px-1.5 text-sm font-medium text-zinc-300">
-          <Bookmark className="h-4 w-4 fill-current" />
-          In Library
-        </p>
-      ) : (
-        <button
-          onClick={() => onToggleInCatalog(item)}
-          aria-label="Add to Library"
-          title="Add to Library"
-          className={
-            canPick
-              ? `${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`
-              : `${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`
-          }
-        >
-          <Bookmark className="h-4 w-4" />
-          <span className={canPick ? 'max-sm:hidden' : ''}>Add to Library</span>
-        </button>
-      )}
+      <button
+        onClick={() => onToggleInCatalog(item)}
+        aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+        title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+        className={`${canPick || item.inWatchlist ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} ${
+          canPick ? 'max-sm:w-11 max-sm:px-0' : 'max-sm:min-w-0 max-sm:flex-1'
+        }`}
+      >
+        <Bookmark className={`h-4 w-4 ${item.inWatchlist ? 'fill-current' : ''}`} />
+        <span className={canPick ? 'max-sm:hidden' : ''}>
+          {item.inWatchlist ? 'In Library' : 'Add to Library'}
+        </span>
+      </button>
       <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
   );
