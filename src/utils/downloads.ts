@@ -315,6 +315,7 @@ function formatElapsed(seconds: number): string {
 }
 
 export function formatGB(value: number): string {
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} TB`;
   return `${value.toFixed(1)} GB`;
 }
 

@@ -1,4 +1,5 @@
 import { MediaItem } from '../types';
+import { formatGB } from './downloads';
 
 export const BYTES_PER_GB = 1024 ** 3;
 
@@ -52,7 +53,7 @@ export function totalItemBytes(item: {
   return mediaBytes + artworkBytes;
 }
 
-/** Formats a byte count cleanly into KB, MB, or GB. */
+/** Formats a byte count cleanly into KB, MB, GB or TB. */
 export function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
   if (bytes < 1024 * 1024) {
@@ -61,7 +62,7 @@ export function formatStorageBytes(bytes: number): string {
   if (bytes < BYTES_PER_GB) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
-  return `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
+  return formatGB(bytes / BYTES_PER_GB);
 }
 
 /** Splits total host disk usage into media library vs other host files. */

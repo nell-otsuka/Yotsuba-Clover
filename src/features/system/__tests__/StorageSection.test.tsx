@@ -56,7 +56,7 @@ describe('StorageSection', () => {
     expect(html).toContain('3');
     expect(html).toContain('titles');
     expect(html).toContain('60.6 GB');
-    expect(html).toContain('120.0 GB free of 500 GB');
+    expect(html).toContain('120.0 GB free of 500.0 GB');
     expect(html).toContain('Anime: 28.4 GB');
     expect(html).toContain('Movies: 18.2 GB');
     expect(html).toContain('TV Shows: 14.0 GB');
@@ -101,7 +101,7 @@ describe('StorageSection', () => {
   it('shows unclamped media total in the header when raw media exceeds reported used disk space', () => {
     const html = renderView({ totalSpaceGB: 100, freeSpaceGB: 90 });
     expect(html).toContain('60.6 GB');
-    expect(html).toContain('90.0 GB free of 100 GB');
+    expect(html).toContain('90.0 GB free of 100.0 GB');
   });
 
   it('hides Pick Release and Delete buttons for non-admins', () => {

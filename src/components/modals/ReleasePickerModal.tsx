@@ -23,7 +23,7 @@ import {
   ReleasePick,
 } from '../../utils/releaseChoices';
 import {
-  formatInstalledBadge,
+  formatInstalledSize,
   getInstalledSizeGB,
   holdsEpisode,
   NO_FILTERS,
@@ -43,6 +43,7 @@ import { ReleaseRow } from '../releases/ReleaseRow';
 import { ReleaseSkeleton } from '../releases/ReleaseSkeleton';
 import { SearchSites } from '../releases/SearchSites';
 import { MediaImage } from '../ui/MediaImage';
+import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
 
 export interface ReleasePickerRequest {
@@ -216,14 +217,12 @@ function ReleasePicker({
             >
               {item.title}
             </h2>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-zinc-400">
+            <MetaLine tight className="mt-0.5 text-xs tabular-nums text-zinc-400">
               {isReplacingTarget && (
-                <span className="inline-flex items-center rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-emerald-300">
-                  {formatInstalledBadge(installedGB)}
-                </span>
+                <span className="text-zinc-200">{formatInstalledSize(installedGB)}</span>
               )}
-              <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} left for downloads`}</span>
-            </div>
+              {freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}
+            </MetaLine>
           </div>
           <div
             className={`hidden min-w-0 items-center gap-2 [&>div]:max-w-44 ${opened ? '' : 'sm:flex'}`}

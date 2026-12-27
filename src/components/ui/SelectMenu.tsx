@@ -150,9 +150,9 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
+        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
           isField
-            ? 'w-full justify-between pointer-coarse:text-base'
+            ? `w-full justify-between ${isTall ? 'text-sm' : 'pointer-coarse:text-base'}`
             : fullWidth
               ? 'w-full justify-between sm:w-auto'
               : ''

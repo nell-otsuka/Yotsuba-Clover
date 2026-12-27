@@ -43,6 +43,24 @@ describe('PosterCard upcoming title actions', () => {
     }
   });
 
+  it('marks what is installed everywhere, and what is only saved between other titles', () => {
+    const markOf = (libraryStatus: 'ready' | 'saved' | 'discover', marksSaved: boolean) =>
+      /role="img" aria-label="([^"]+)"/.exec(
+        renderToStaticMarkup(
+          <PosterCard
+            item={createItem({ libraryStatus, inWatchlist: libraryStatus !== 'discover' })}
+            marksSaved={marksSaved}
+            onOpen={noop}
+          />
+        )
+      )?.[1];
+    expect(markOf('ready', false)).toBe('Installed');
+    expect(markOf('ready', true)).toBe('Installed');
+    expect(markOf('saved', true)).toBe('In Library');
+    expect(markOf('saved', false)).toBeUndefined();
+    expect(markOf('discover', true)).toBeUndefined();
+  });
+
   it('keeps Watch Now button on installed Upcoming titles', () => {
     const html = renderCard({
       libraryStatus: 'ready',

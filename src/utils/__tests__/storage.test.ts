@@ -53,6 +53,7 @@ describe('formatStorageBytes and totalItemBytes', () => {
     expect(formatStorageBytes(420 * 1024)).toBe('420 KB');
     expect(formatStorageBytes(1.5 * 1024 * 1024)).toBe('1.5 MB');
     expect(formatStorageBytes(3.8 * BYTES_PER_GB)).toBe('3.8 GB');
+    expect(formatStorageBytes(3.6 * 1024 * BYTES_PER_GB)).toBe('3.6 TB');
   });
 
   it('counts artwork bytes for Not Installed titles and combines both for downloaded titles', () => {

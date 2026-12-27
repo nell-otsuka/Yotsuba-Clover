@@ -367,7 +367,7 @@ const parties = [
   {
     name: "Haru's room",
     server: 'syncplay.pl:8999',
-    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea S1 E5' },
+    playing: { itemId: 'jf-0', season: 1, episode: 5, label: 'Lanterns of the Quiet Sea S1 Ep 5' },
     people: ['Haru', 'Nadia'],
     position: 300,
     paused: false,

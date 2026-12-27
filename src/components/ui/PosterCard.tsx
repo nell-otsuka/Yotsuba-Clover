@@ -1,4 +1,4 @@
-import { Bookmark, Download, Tv2, Film } from 'lucide-react';
+import { Bookmark, Download, Film, HardDrive, Tv2 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
@@ -14,8 +14,8 @@ import { CardWatchButton } from './WatchButton';
 interface PosterCardProps {
   item: MediaItem;
   showFullDate?: boolean;
-  /** Where titles of the library stand between others. */
-  marksLibrary?: boolean;
+  /** Also marks what is only saved, where titles of the library stand between others. */
+  marksSaved?: boolean;
   onOpen: (item: MediaItem) => void;
   onWatch?: (item: MediaItem) => void;
   /** Opens Pick Release. */
@@ -26,7 +26,7 @@ interface PosterCardProps {
 export function PosterCard({
   item,
   showFullDate = false,
-  marksLibrary = false,
+  marksSaved = false,
   onOpen,
   onWatch,
   onDownload,
@@ -99,13 +99,18 @@ export function PosterCard({
         }
       >
         <DownloadBadge download={download} />
-        {marksLibrary && isInLibrary(item) && !download && (
+        {!download && (isReady || (marksSaved && isInLibrary(item))) && (
           <span
             role="img"
-            aria-label="In Library"
+            aria-label={isReady ? 'Installed' : 'In Library'}
+            title={isReady ? 'Installed' : 'In Library'}
             className="absolute left-2 top-2 rounded-md bg-black/80 p-1.5 text-white"
           >
-            <Bookmark className="h-3 w-3 fill-current" />
+            {isReady ? (
+              <HardDrive className="h-3 w-3" />
+            ) : (
+              <Bookmark className="h-3 w-3 fill-current" />
+            )}
           </span>
         )}
       </CardCover>
@@ -118,9 +123,9 @@ export function PosterCard({
         <div className="flex items-center gap-1 text-[11px] text-zinc-500 @[160px]:gap-1.5">
           <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-white/[0.06] px-1 py-0.5 text-[10px] @[160px]:px-1.5 font-medium text-zinc-300">
             {isMovie ? (
-              <Film className="hidden h-2.5 w-2.5 @[160px]:block" />
+              <Film className="hidden h-2.5 w-2.5 @[180px]:block" />
             ) : (
-              <Tv2 className="hidden h-2.5 w-2.5 @[160px]:block" />
+              <Tv2 className="hidden h-2.5 w-2.5 @[180px]:block" />
             )}
             {formatTag}
           </span>

@@ -92,7 +92,7 @@ export function getInstalledSizeGB(
   return sum > 0 ? sum : null;
 }
 
-export function formatInstalledBadge(installedGB: number | null | undefined): string {
+export function formatInstalledSize(installedGB: number | null | undefined): string {
   return installedGB && installedGB > 0 ? `${formatGB(installedGB)} installed` : 'Installed';
 }
 
