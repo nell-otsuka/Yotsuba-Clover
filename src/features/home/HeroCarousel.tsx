@@ -297,7 +297,7 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => goTo((shownIndex - 1 + count) % count, -1)}
-              aria-label="Previous showcase"
+              aria-label="Previous Title"
               className="hidden h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white sm:flex"
             >
               <ChevronLeft className="h-5 w-5" />
@@ -321,7 +321,7 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => goTo((shownIndex + 1) % count, 1)}
-              aria-label="Next showcase"
+              aria-label="Next Title"
               className="hidden h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white sm:flex"
             >
               <ChevronRight className="h-5 w-5" />

@@ -298,16 +298,16 @@ export function filterAndSortStorageItems(
 
 /** Formats an ISO last-played timestamp into a short relative label. */
 export function formatLastWatched(lastPlayedAt?: string, nowMs = Date.now()): string {
-  if (!lastPlayedAt) return 'Never watched';
+  if (!lastPlayedAt) return 'Not watched by you';
   const ts = Date.parse(lastPlayedAt);
-  if (Number.isNaN(ts)) return 'Never watched';
+  if (Number.isNaN(ts)) return 'Not watched by you';
   const diffMs = Math.max(0, nowMs - ts);
   const days = Math.floor(diffMs / 86_400_000);
-  if (days < 1) return 'Watched today';
-  if (days === 1) return 'Watched yesterday';
-  if (days < 30) return `Watched ${days} days ago`;
+  if (days < 1) return 'Watched by you today';
+  if (days === 1) return 'Watched by you yesterday';
+  if (days < 30) return `Watched by you ${days} days ago`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `Watched ${months} mo ago`;
-  const years = Math.floor(days / 365);
-  return `Watched ${years} yr ago`;
+  if (months < 12) return `Watched by you ${months} ${months === 1 ? 'month' : 'months'} ago`;
+  const years = Math.max(1, Math.floor(days / 365));
+  return `Watched by you ${years} ${years === 1 ? 'year' : 'years'} ago`;
 }

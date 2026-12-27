@@ -98,8 +98,8 @@ export function PosterCard({
         {!download && (isReady ? marksInstalled : isInLibrary(item)) && (
           <span
             role="img"
-            aria-label={isReady ? 'Installed' : 'In Library'}
-            title={isReady ? 'Installed' : 'In Library'}
+            aria-label={isReady ? 'Installed' : marksInstalled ? 'In Library' : 'Not Installed'}
+            title={isReady ? 'Installed' : marksInstalled ? 'In Library' : 'Not Installed'}
             className="absolute left-2 top-2 rounded-md bg-black/80 p-1.5 text-white"
           >
             {isReady ? (

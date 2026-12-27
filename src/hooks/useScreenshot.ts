@@ -65,7 +65,10 @@ export function useScreenshot(playerRef: RefObject<HTMLElement | null>, touch = 
   const takeScreenshot = useCallback(
     async (fileName: string) => {
       const video = playerRef.current?.querySelector('video');
-      if (!video) return;
+      if (!video) {
+        show('No Video Is Loaded', true);
+        return;
+      }
       const pngPromise = captureVideoFrame(video);
       const copyPromise = touch ? Promise.resolve(false) : copyToClipboard(pngPromise);
 
@@ -106,5 +109,5 @@ export function useScreenshot(playerRef: RefObject<HTMLElement | null>, touch = 
     [playerRef, show, touch]
   );
 
-  return { takeScreenshot, note };
+  return { takeScreenshot, note, show };
 }

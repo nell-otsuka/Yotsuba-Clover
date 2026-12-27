@@ -6,7 +6,7 @@ import { BrandIcon } from '../../components/ui/BrandIcon';
 const PROBLEMS: Record<string, string> = {
   expired: 'This took too long, or it was used already. Start again in Yotsuba.',
   cancelled: 'You did not approve it on AniList. You can close this page.',
-  failed: 'AniList did not answer as expected. Try again in Yotsuba.',
+  failed: 'AniList did not finish the sign-in. Try again in Yotsuba.',
 };
 
 type Step =

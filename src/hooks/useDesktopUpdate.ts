@@ -5,8 +5,6 @@ import { NotifyFn } from './useToasts';
 const LATER_KEY = 'yotsuba-update-later';
 const CHECK_AGAIN_MS = 6 * 60 * 60 * 1000;
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
 /** New versions of the desktop app. Everything stays null in the browser. */
 export function useDesktopUpdate(notify: NotifyFn) {
   const [app, setApp] = useState<AppVersion | null>(null);
@@ -45,9 +43,10 @@ export function useDesktopUpdate(notify: NotifyFn) {
       const found = await checkForUpdate();
       setVersion(found);
       if (found) setAsking(true);
-      else notify('Up to Date', 'This is the newest version', 'success');
+      else notify('Up to Date', undefined, 'success');
     } catch (err) {
-      notify('Could Not Check for Updates', errorText(err), 'warning');
+      console.warn('[update] check failed:', err);
+      notify('Could Not Check for Updates', 'The update server does not answer', 'warning');
     } finally {
       setChecking(false);
     }
@@ -64,7 +63,8 @@ export function useDesktopUpdate(notify: NotifyFn) {
       await installUpdate(setProgress);
     } catch (err) {
       setProgress(null);
-      notify('Could Not Update', errorText(err), 'warning');
+      console.warn('[update] install failed:', err);
+      notify('Could Not Update', 'Try again, or download it on GitHub', 'warning');
     }
   }, [notify]);
 

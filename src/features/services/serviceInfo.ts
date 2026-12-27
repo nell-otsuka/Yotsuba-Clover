@@ -103,7 +103,7 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
   },
   gluetun: {
     name: 'Gluetun',
-    use: 'VPN of the downloads',
+    use: 'VPN for downloads',
     fields: [
       { ...address(8000), isOptional: true },
       { ...apiKey, isOptional: true },

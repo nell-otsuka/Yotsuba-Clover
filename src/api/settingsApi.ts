@@ -51,6 +51,8 @@ export interface CollectionChoices {
 export interface HostChoices {
   languages: { code: string; name: string }[];
   libraries: MediaLibrary[];
+  /** The libraries are missing, because Jellyfin does not answer. */
+  isJellyfinAway?: boolean;
   /** Jellyfin still looks for titles, for example of a new library. */
   isScanning: boolean;
 }

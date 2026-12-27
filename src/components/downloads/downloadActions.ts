@@ -1,4 +1,4 @@
-import { Ban, Download as DownloadIcon, LucideIcon, RefreshCw, Subtitles, X } from 'lucide-react';
+import { Ban, Download as DownloadIcon, LucideIcon, RefreshCw, Subtitles, Trash2, X } from 'lucide-react';
 import { Download } from '../../types';
 import { MenuAction } from '../ui/ActionMenu';
 
@@ -13,6 +13,8 @@ export interface DownloadActions {
 interface Choices {
   /** The next sensible thing to do, if there is one. */
   main: MenuAction | null;
+  /** Another way out, beside the first one. */
+  second?: MenuAction;
   menu: MenuAction[];
 }
 
@@ -28,6 +30,7 @@ export function listActions(download: Download, actions: DownloadActions): Choic
   const pick = act('Pick Release', DownloadIcon, actions.onPickRelease);
   const subtitles = act('Search Subtitles', Subtitles, actions.onSearchSubtitles);
   const cancel = act('Cancel Download', Ban, actions.onCancel, true);
+  const remove = act('Remove Download', Trash2, actions.onCancel, true);
   const dismiss = act('Remove from List', X, actions.onDismiss);
 
   if (download.isCancelling) return { main: null, menu: [] };
@@ -35,8 +38,8 @@ export function listActions(download: Download, actions: DownloadActions): Choic
   switch (download.step) {
     case 'failed':
       return download.startedBy === 'app'
-        ? { main: retry, menu: [pick, cancel] }
-        : { main: pick, menu: [cancel] };
+        ? { main: retry, second: pick, menu: [remove] }
+        : { main: pick, menu: [remove] };
     case 'ready':
       return { main: download.subtitles === 'missing' ? subtitles : null, menu: [pick, dismiss] };
     case 'importing':

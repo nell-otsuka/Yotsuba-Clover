@@ -30,11 +30,11 @@ const STEP_LABELS: Record<DownloadStep, string> = {
 };
 
 const REPLACING_STEP_LABELS: Record<DownloadStep, string> = {
-  searching: 'Looking for a replacement release',
-  checking: 'Checking replacement files',
-  waiting: 'Waiting to replace release',
-  downloading: 'Downloading replacement',
-  importing: 'Replacing release',
+  searching: 'Looking for a release',
+  checking: 'Checking the files',
+  waiting: 'Waiting to start',
+  downloading: 'Downloading the new release',
+  importing: 'Replacing the old release',
   ready: 'Release replaced',
   failed: 'Replacement failed',
 };
@@ -93,7 +93,7 @@ export function getProgress(download: Download): number | undefined {
 }
 
 export function describeStep(download: Download, language: string): string {
-  if (download.isCancelling) return 'Cancelling';
+  if (download.isCancelling) return download.step === 'failed' ? 'Removing' : 'Cancelling';
   if (download.isStuck) return 'Stuck';
   if (download.step === 'ready' && download.subtitles === 'missing')
     return `No ${language} subtitles yet`;
@@ -172,7 +172,7 @@ export function describeEpisodeDownload(running: Download[], episode: number): s
   const own = running.filter((d) => isEpisodeDownloading([d], episode));
   const download = own.find((d) => !d.isStuck) ?? own[0];
   if (!download) return null;
-  if (download.isCancelling) return 'Cancelling';
+  if (download.isCancelling) return download.step === 'failed' ? 'Removing' : 'Cancelling';
   if (download.isStuck) return 'Stuck';
   const pct = download.episodes.find((e) => e.number === episode)?.progressPct;
   if (download.step !== 'downloading' || pct === undefined) return SHORT_LABELS[download.step];

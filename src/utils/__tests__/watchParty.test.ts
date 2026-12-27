@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WatchParty } from '../../types';
 import {
-  isInParty,
   ownRoomName,
   partyStatus,
   peerFileNote,
@@ -22,8 +21,9 @@ describe('watch party helpers', () => {
   });
 
   it('says how many watch and where the room is', () => {
-    expect(partyStatus(party)).toEqual(['2 watching', '12:30']);
+    expect(partyStatus(party)).toEqual(['2 watching', 'At 12:30']);
     expect(partyStatus({ ...party, paused: true })).toEqual(['2 watching', 'Paused at 12:30']);
+    expect(partyStatus({ ...party, playing: null })).toEqual(['2 people']);
   });
 
   it('shows what others play only when it says something', () => {
@@ -34,10 +34,5 @@ describe('watch party helpers', () => {
       '[Sub] Frieren 04.mkv',
     );
     expect(peerFileNote({ inApp: false }, here)).toBeNull();
-  });
-
-  it('knows who is in the room whatever the case', () => {
-    expect(isInParty(party, 'haru')).toBe(true);
-    expect(isInParty(party, 'Sam')).toBe(false);
   });
 });

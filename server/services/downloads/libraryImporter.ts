@@ -128,7 +128,7 @@ export class LibraryImporter {
     const movedIds =
       moved.length > 0 ? await this.listCompleteFileIds(source, arrId, moved, opts.signal) : [];
     if (moved.length > 0 && movedIds.length === 0) {
-      throw new Error(`${name} cannot find the downloaded files in ${folder}`);
+      throw new Error(`${name} cannot see the folder ${folder}. Check its download client settings.`);
     }
     if (pending.length === 0) return movedIds;
 
@@ -151,7 +151,7 @@ export class LibraryImporter {
       }, opts.signal);
       const afterIds = await this.listCompleteFileIds(source, arrId, open, opts.signal);
       if (afterIds.length === 0 || afterIds.some((id) => beforeIds.has(id))) {
-        throw new Error(`${name} could not add the files to the library. Its log shows the reason.`);
+        throw new Error(`${name} could not add the files. Look in ${name} under System, Events.`);
       }
       return [...new Set([...movedIds, ...afterIds])];
     } catch (err) {
@@ -275,10 +275,10 @@ export class LibraryImporter {
       }
       const { status, message } = answer;
       if (status === 'completed') return;
-      if (status !== 'queued' && status !== 'started') throw new Error(message || 'The import failed');
+      if (status !== 'queued' && status !== 'started') throw new Error(message || 'Adding to the library failed');
       await sleep(COMMAND_POLL_MS, signal);
     }
-    throw new Error('The import takes too long');
+    throw new Error('Adding to the library took too long. Try again.');
   }
 
   /** Sonarr and the torrent client can know the same folder under different names. */

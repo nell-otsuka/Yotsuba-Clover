@@ -87,10 +87,8 @@ export function WatchSideRail({
       onOpenReleases={onOpenReleases}
     />
   );
-  // Specials are a list of their own
-  const episodeCount = item.episodes?.filter((ep) => (ep.season ?? 1) > 0).length;
   const episodesHeading = (
-    <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">Episodes ({episodeCount})</div>
+    <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">Episodes</div>
   );
   const room = (
     <SyncplayPanel
@@ -99,6 +97,7 @@ export function WatchSideRail({
       currentFileName={syncFileName}
       connected={sync.connected}
       connecting={sync.connecting}
+      isReturning={sync.isReturning}
       roomName={sync.roomName}
       serverAddress={sync.serverAddress}
       needsPassword={sync.needsPassword}
@@ -166,7 +165,7 @@ export function WatchSideRail({
               tab === 'episodes' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
-            Episodes ({episodeCount})
+            Episodes
           </button>
           <button
             onClick={() => onSelectTab('syncplay')}

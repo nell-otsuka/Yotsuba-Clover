@@ -170,7 +170,7 @@ export function SyncplayChat({
         <button
           type="submit"
           disabled={!chatInput.trim()}
-          aria-label="Send message"
+          aria-label="Send Message"
           className="bg-accent text-accent-fg flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-35"
         >
           <Send className="h-3.5 w-3.5" />

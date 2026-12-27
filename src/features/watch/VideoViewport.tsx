@@ -1,6 +1,6 @@
-import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { AlertCircle, Loader2, Lock, Play, RefreshCw } from 'lucide-react';
+import { AlertCircle, Download, Loader2, Lock, Play, RefreshCw } from 'lucide-react';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -32,9 +32,11 @@ const SUBTITLE_RETRY_MS = 5000;
 /** A position this old may have been passed on another device since. */
 const FRESH_MS = 60_000;
 
-function describeFailure(status: number | undefined): string {
+// eslint-disable-next-line react-refresh/only-export-components
+export function describeFailure(status: number | undefined): string {
   if (status === 404) return 'The file of this video was not found';
-  return status ? 'Jellyfin could not play this video' : 'The server does not answer';
+  if (status === 503) return 'Jellyfin does not answer';
+  return status ? 'Jellyfin could not play this video' : 'Yotsuba does not answer';
 }
 
 /** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
@@ -72,6 +74,8 @@ interface VideoViewportProps {
   loadingStream: boolean;
   streamError?: string | null;
   onRetryStream?: () => void;
+  /** There is no file to play, which is no error. */
+  notInstalled?: { title: string; onPickRelease?: () => void } | null;
   fallbackImage: string;
   isPlaying: boolean;
   controlsVisible: boolean;
@@ -110,6 +114,7 @@ interface VideoViewportProps {
   onSpinnerChange?: (shown: boolean) => void;
   /** The video cannot go on, and a message with Try Again takes the place of the Play button. */
   onFailedChange?: (failed: boolean) => void;
+  onSubtitlesFailed?: () => void;
   onEnded: (itemId?: string) => void;
   /** Saves the position in Jellyfin. */
   saveProgress: (report: ProgressReport) => Promise<void>;
@@ -120,6 +125,7 @@ export function VideoViewport({
   loadingStream,
   streamError = null,
   onRetryStream,
+  notInstalled = null,
   fallbackImage,
   isPlaying,
   controlsVisible,
@@ -146,6 +152,7 @@ export function VideoViewport({
   onLoadingChange,
   onSpinnerChange,
   onFailedChange,
+  onSubtitlesFailed,
   onEnded,
   saveProgress,
   videoElementRef,
@@ -156,6 +163,8 @@ export function VideoViewport({
   saveProgressRef.current = saveProgress;
   const onPipChangeRef = useRef(onPipChange);
   onPipChangeRef.current = onPipChange;
+  const onSubtitlesFailedRef = useRef(onSubtitlesFailed);
+  onSubtitlesFailedRef.current = onSubtitlesFailed;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [inPip, setInPip] = useState(false);
   const setVideoElement = useCallback(
@@ -442,7 +451,10 @@ export function VideoViewport({
     trackEl.addEventListener('load', onCueChange);
     let retryTimer: number | undefined;
     const onError = () => {
-      if (subtitleAttempt >= SUBTITLE_RETRIES) return;
+      if (subtitleAttempt >= SUBTITLE_RETRIES) {
+        onSubtitlesFailedRef.current?.();
+        return;
+      }
       retryTimer = window.setTimeout(() => setSubtitleAttempt((n) => n + 1), SUBTITLE_RETRY_MS);
     };
     trackEl.addEventListener('error', onError);
@@ -641,7 +653,11 @@ export function VideoViewport({
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />
         {streamError && !loadingStream ? (
-          <PlayError message={streamError} onRetry={onRetryStream} />
+          notInstalled ? (
+            <NotInstalled {...notInstalled} />
+          ) : (
+            <PlayError message={streamError} onRetry={onRetryStream} />
+          )
         ) : (
           <button
             onClick={handleSurfaceClick}
@@ -823,27 +839,48 @@ export function VideoViewport({
 
 function PlayError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
+    <PlayerCard icon={<AlertCircle className="h-7 w-7 text-amber-400" />}>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold text-white">Could Not Load the Video</p>
+        <p className="text-xs text-zinc-300">{message}</p>
+      </div>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className={CARD_ACTION_CLASS}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          Try Again
+        </button>
+      )}
+    </PlayerCard>
+  );
+}
+
+function NotInstalled({ title, onPickRelease }: { title: string; onPickRelease?: () => void }) {
+  return (
+    <PlayerCard icon={<Download className="h-7 w-7 text-zinc-400" />}>
+      <p className="text-sm font-semibold text-white">{title}</p>
+      {onPickRelease && (
+        <button type="button" onClick={onPickRelease} className={CARD_ACTION_CLASS}>
+          Pick Release
+        </button>
+      )}
+    </PlayerCard>
+  );
+}
+
+const CARD_ACTION_CLASS =
+  'mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]';
+
+/** Takes the place of the Play button. */
+function PlayerCard({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
     <div
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
     >
       <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
-        <AlertCircle className="h-7 w-7 text-amber-400" />
-        <div className="flex flex-col gap-1">
-          <p className="text-sm font-semibold text-white">Could Not Load the Video</p>
-          <p className="text-xs text-zinc-300">{message}</p>
-        </div>
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Try Again
-          </button>
-        )}
+        {icon}
+        {children}
       </div>
     </div>
   );

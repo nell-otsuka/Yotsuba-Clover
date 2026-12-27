@@ -44,6 +44,14 @@ export interface MpvScreenOptions {
   saveProgress: (report: ProgressReport) => Promise<void>;
 }
 
+/** What the desktop app says when MPV does not react, in words that help. */
+function describeMpvError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return /timed out|connect to MPV|MPV closed/i.test(message)
+    ? 'MPV does not answer. Close it and try again.'
+    : message;
+}
+
 export function shouldApplyMpvSeek(
   ready: boolean,
   request: { sec: number; nonce: number } | null,
@@ -149,7 +157,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
       setOpenItem(itemId);
     };
     open().catch((err: unknown) => {
-      if (!cancelled) latest.current.onFailed(err instanceof Error ? err.message : String(err));
+      if (!cancelled) latest.current.onFailed(describeMpvError(err));
     });
     return () => {
       cancelled = true;

@@ -53,6 +53,8 @@ const WS_PING_INTERVAL_MS = 30_000;
 /** How long to wait for a Syncplay server to accept the connection before giving up. */
 const CONNECT_TIMEOUT_MS = 10_000;
 /** Maximum buffered bytes allowed per server line before disconnecting. */
+const NO_ANSWER = 'The Syncplay server does not answer';
+const WRONG_SERVER = 'This server does not work with Syncplay. Check the address.';
 const MAX_SERVER_BUFFER_BYTES = 64 * 1024;
 /** Maximum incoming WebSocket message size from a browser client. */
 const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
@@ -334,7 +336,7 @@ class SyncplayConnection {
     sock.on('data', (chunk: string) => {
       if (this.tcp !== sock) return;
       if (this.buffer.length + chunk.length > MAX_SERVER_BUFFER_BYTES && chunk.indexOf('\n') === -1) {
-        this.sendWs({ type: 'error', message: 'Syncplay server sent an oversized message.' });
+        this.sendWs({ type: 'error', message: WRONG_SERVER });
         this.disconnect();
         return;
       }
@@ -342,7 +344,7 @@ class SyncplayConnection {
       let newlineIdx = this.buffer.indexOf('\n');
       while (newlineIdx !== -1) {
         if (newlineIdx > MAX_SERVER_BUFFER_BYTES) {
-          this.sendWs({ type: 'error', message: 'Syncplay server sent an oversized message.' });
+          this.sendWs({ type: 'error', message: WRONG_SERVER });
           this.disconnect();
           return;
         }
@@ -353,7 +355,7 @@ class SyncplayConnection {
         newlineIdx = this.buffer.indexOf('\n');
       }
       if (this.buffer.length > MAX_SERVER_BUFFER_BYTES) {
-        this.sendWs({ type: 'error', message: 'Syncplay server sent an oversized message.' });
+        this.sendWs({ type: 'error', message: WRONG_SERVER });
         this.disconnect();
       }
     });
@@ -364,7 +366,7 @@ class SyncplayConnection {
         type: 'error',
         message: unknownAddress
           ? 'This Syncplay server could not be found. It may be offline.'
-          : 'Could not reach the Syncplay server.',
+          : NO_ANSWER,
       });
       this.disconnect();
     });
@@ -373,7 +375,7 @@ class SyncplayConnection {
       if (this.handshakeDone) {
         this.sendWs({ type: 'disconnected' });
       } else {
-        this.sendWs({ type: 'error', message: 'Could not connect to the Syncplay server.' });
+        this.sendWs({ type: 'error', message: NO_ANSWER });
       }
       this.disconnect();
     });
@@ -386,7 +388,7 @@ class SyncplayConnection {
     } catch {
       this.sendWs({
         type: 'error',
-        message: 'Received a malformed message from the Syncplay server.',
+        message: WRONG_SERVER,
       });
       this.disconnect();
       return;
@@ -394,7 +396,7 @@ class SyncplayConnection {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       this.sendWs({
         type: 'error',
-        message: 'Received an invalid message from the Syncplay server.',
+        message: WRONG_SERVER,
       });
       this.disconnect();
       return;
@@ -414,7 +416,7 @@ class SyncplayConnection {
         this.disconnect();
       }
     } catch {
-      this.sendWs({ type: 'error', message: 'Syncplay server sent an unexpected message.' });
+      this.sendWs({ type: 'error', message: WRONG_SERVER });
       this.disconnect();
     }
   }
@@ -463,12 +465,12 @@ class SyncplayConnection {
     if (cmd.tabId) this.replaceOldConnection(cmd.tabId);
     const parsed = parseSyncplayAddress(cmd.server || '');
     if (!parsed) {
-      this.sendWs({ type: 'error', message: 'Invalid Syncplay server address.' });
+      this.sendWs({ type: 'error', message: 'This is not a server address. Example: syncplay.pl:8999' });
       return;
     }
     const { host, port } = parsed;
     if (!isAllowedSyncplayHost(host, this.configuredServer, port)) {
-      this.sendWs({ type: 'error', message: 'This Syncplay server address is not allowed.' });
+      this.sendWs({ type: 'error', message: 'This address is private. An admin can set it as the server in Settings.' });
       return;
     }
     const room = cmd.room?.trim() || 'Watch Party';
@@ -508,7 +510,7 @@ class SyncplayConnection {
     this.connectTimer = setTimeout(() => {
       this.connectTimer = null;
       if (!this.handshakeDone) {
-        this.sendWs({ type: 'error', message: 'Could not reach the Syncplay server.' });
+        this.sendWs({ type: 'error', message: NO_ANSWER });
         this.disconnect();
       }
     }, CONNECT_TIMEOUT_MS);

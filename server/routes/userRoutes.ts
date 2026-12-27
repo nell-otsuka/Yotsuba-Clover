@@ -189,7 +189,7 @@ export function createUserRoutes({
     const { dataUrl } = req.body as { dataUrl?: string };
     const match = dataUrl?.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
     if (!match) {
-      res.status(400).json({ error: 'Expected base64 PNG, JPEG, or WebP data URL' });
+      res.status(400).json({ error: 'Choose a PNG, JPEG or WebP picture' });
       return;
     }
 
@@ -212,7 +212,7 @@ export function createUserRoutes({
       newPassword?: string;
     };
     if (typeof newPassword !== 'string' || newPassword.length < 4) {
-      res.status(400).json({ error: 'New password must be at least 4 characters' });
+      res.status(400).json({ error: 'The new password needs at least 4 characters' });
       return;
     }
 
@@ -309,7 +309,7 @@ export function createUserRoutes({
     const userId = String(req.params.userId);
     const { newPassword = '' } = (req.body || {}) as { newPassword?: string };
     if (typeof newPassword !== 'string' || newPassword.length < 4) {
-      res.status(400).json({ error: 'New password must be at least 4 characters' });
+      res.status(400).json({ error: 'The new password needs at least 4 characters' });
       return;
     }
 

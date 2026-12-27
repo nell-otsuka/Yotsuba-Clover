@@ -41,7 +41,7 @@ interface Content {
 const CONTENTS: Record<string, Content> = {
   tv: { label: 'TV Shows', type: 'tv', use: 'normal' },
   movies: { label: 'Movies', type: 'movies', use: 'normal' },
-  mixed: { label: 'Movies & TV', type: 'mixed', use: 'normal' },
+  mixed: { label: 'Movies & TV Shows', type: 'mixed', use: 'normal' },
   'anime-tv': { label: 'Anime Series', type: 'tv', use: 'anime' },
   'anime-movies': { label: 'Anime Movies', type: 'movies', use: 'anime' },
   'anime-mixed': { label: 'Anime Series & Movies', type: 'mixed', use: 'anime' },
@@ -53,7 +53,7 @@ function listContents({ id, type }: MediaLibrary): [string, Content][] {
   if (!id) return all;
   return [
     ...all.filter(([, content]) => content.type === type),
-    ['hidden', { label: 'Hidden', type, use: 'hidden' }],
+    ['hidden', { label: 'Hidden in Yotsuba', type, use: 'hidden' }],
   ];
 }
 
@@ -77,7 +77,7 @@ export function LibraryEditor({ library, onClose, ...rest }: LibraryEditorProps)
       title: 'Discard Changes?',
       message: 'What you changed in this library is not saved yet.',
       confirmLabel: 'Discard',
-      cancelLabel: 'Back',
+      cancelLabel: 'Cancel',
       onConfirm: onClose,
     });
   };
@@ -238,11 +238,11 @@ function EditorBody({
 
         {!library.id && (
           <div className={LIST}>
-            <SettingRow title="Add to Sidebar">
+            <SettingRow title="Add a Collection for It">
               <ToggleSwitch
                 checked={draft.inSidebar}
                 onChange={(inSidebar) => change({ inSidebar })}
-                ariaLabel="Add to Sidebar"
+                ariaLabel="Add a Collection for It"
               />
             </SettingRow>
           </div>

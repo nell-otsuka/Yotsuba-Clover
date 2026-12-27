@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { NO_ANSWER } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
 import {
   Download,
@@ -164,7 +165,7 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
       return true;
     } catch (err) {
       if (suppressGoneId) suppressedGoneIdsRef.current.delete(suppressGoneId);
-      notify(failedTitle, err instanceof Error ? err.message : 'Server error', 'warning');
+      notify(failedTitle, err instanceof Error ? err.message : NO_ANSWER, 'warning');
       return false;
     }
   };
@@ -173,7 +174,8 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
     const mark = (isOn: boolean) =>
       setCancelling((ids) => new Set(isOn ? [...ids, d.id] : [...ids].filter((id) => id !== d.id)));
     mark(true);
-    await act(() => downloadsApi.cancel(d.id), 'Could Not Cancel', d.id);
+    const failedTitle = d.step === 'failed' ? 'Could Not Remove Download' : 'Could Not Cancel';
+    await act(() => downloadsApi.cancel(d.id), failedTitle, d.id);
     mark(false);
     // Episodes that were installed are gone
     onFinishedRef.current();
@@ -191,7 +193,7 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
     } catch (err) {
       notify(
         'Could Not Start Download',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : NO_ANSWER,
         'warning'
       );
     }
@@ -214,7 +216,7 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
     retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
     cancel: (d: Download) => void cancel(d),
     dismiss: (d: Download) =>
-      void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove It', d.id),
+      void act(() => downloadsApi.dismiss(d.id), 'Could Not Remove from List', d.id),
     searchSubtitles: (d: Download) =>
       void act(() => downloadsApi.searchSubtitles(d.id), 'Could Not Search Subtitles'),
   };

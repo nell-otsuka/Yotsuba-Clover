@@ -55,7 +55,7 @@ export const discoverApi = {
 };
 
 export const scheduleApi = {
-  getCalendar: () => apiFetch<{ events: ScheduleEvent[] }>('/api/schedule'),
+  getCalendar: () => apiFetch<{ events: ScheduleEvent[]; isComplete: boolean }>('/api/schedule'),
 };
 
 export const systemApi = {

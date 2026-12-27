@@ -152,6 +152,7 @@ export class ProwlarrClient {
     if (!link) throw new Error('This release has no download link');
     if (link.startsWith('magnet:')) return { magnet: link };
 
+    const refusal = `${result.indexer} did not give the torrent. Pick another release.`;
     const base = new URL(this.baseUrl);
     let url = new URL(link, base);
     if (isProwlarrLocalUrl(url, base)) {
@@ -166,11 +167,11 @@ export class ProwlarrClient {
       });
       if (res.status >= 300 && res.status < 400) {
         const location = res.headers.get('location');
-        if (!location) throw new Error(`${result.indexer} did not give the torrent (${res.status})`);
+        if (!location) throw new Error(refusal);
         if (location.startsWith('magnet:')) return { magnet: location };
         const next = new URL(location, url);
         if (next.protocol !== 'http:' && next.protocol !== 'https:') {
-          throw new Error(`${result.indexer} redirected to an unsupported URL`);
+          throw new Error(refusal);
         }
         if (isProwlarrLocalUrl(next, base)) {
           next.protocol = base.protocol;
@@ -179,9 +180,9 @@ export class ProwlarrClient {
         url = next;
         continue;
       }
-      if (!res.ok) throw new Error(`${result.indexer} did not give the torrent (${res.status})`);
+      if (!res.ok) throw new Error(refusal);
       return { file: await res.blob() };
     }
-    throw new Error(`${result.indexer} redirected too many times`);
+    throw new Error(refusal);
   }
 }

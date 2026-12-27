@@ -13,6 +13,7 @@ import {
 import { ServiceId } from '../../api/settingsApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { TabStrip } from '../../components/ui/TabStrip';
+import { useFeatures } from '../../hooks/useFeatures';
 import { SystemAction } from '../../hooks/useSystemState';
 import { ServiceHealth } from '../../types';
 import { fillRows } from '../../utils/fillRows';
@@ -51,6 +52,10 @@ interface SystemViewProps {
   isAdmin: boolean;
   canSwitchVpn: boolean;
   services: ServiceHealth[];
+  /** Whose cards show before the first answer. */
+  expectedServices: ServiceHealth[];
+  /** False while the last refresh got no answer, so nothing is known for sure. */
+  isAnswering: boolean;
   health: HealthSummary;
   seasonsMatch: boolean;
   busyAction?: SystemAction | null;
@@ -69,6 +74,8 @@ export function SystemView({
   isAdmin,
   canSwitchVpn,
   services,
+  expectedServices,
+  isAnswering,
   health,
   seasonsMatch,
   busyAction = null,
@@ -78,8 +85,16 @@ export function SystemView({
   onMatchSeasons,
   onOpenSettings,
 }: SystemViewProps) {
+  const features = useFeatures();
+  const isFirstCheck = services.length === 0;
+  const setUp = ['jellyfin', ...features.services.filter((id) => id !== 'anilist')] as ServiceId[];
+  const expected: ServiceHealth[] =
+    expectedServices.length > 0
+      ? expectedServices
+      : setUp.map((id) => ({ id, name: SERVICE_INFO[id].name, status: 'healthy', detail: '' }));
+  const known = isFirstCheck ? expected : services;
   // In the order of Settings
-  const shown = SERVICE_ORDER.flatMap((id) => services.filter((s) => s.id === id));
+  const shown = SERVICE_ORDER.flatMap((id) => known.filter((s) => s.id === id));
   const desktopRows = fillRows(shown.length, 3);
   const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
 
@@ -90,7 +105,7 @@ export function SystemView({
 
   /** What can be done with a service that answers, or to bring it back. */
   const listActions = ({ id, status }: ServiceHealth): CardAction[] => {
-    if (id === 'gluetun' && canSwitchVpn) {
+    if (id === 'gluetun' && (canSwitchVpn || isFirstCheck)) {
       return [{ id: 'vpn', label: 'Reconnect VPN', icon: ShieldCheck, run: onReconnectVpn }];
     }
     if (status !== 'healthy') return [];
@@ -98,7 +113,7 @@ export function SystemView({
       return [{ id: 'scan', label: 'Scan Library', icon: FolderSync, run: onScanJellyfin }];
     }
     if (id === 'prowlarr') {
-      return [{ id: 'indexers', label: 'Sync Indexers', icon: RefreshCw, run: onSyncProwlarr }];
+      return [{ id: 'indexers', label: 'Sync Torrent Sites', icon: RefreshCw, run: onSyncProwlarr }];
     }
     return [];
   };
@@ -161,11 +176,17 @@ export function SystemView({
             </section>
           )}
 
-          <section className="grid grid-cols-12 gap-2.5 sm:gap-3">
+          <section
+            aria-busy={isFirstCheck && isAnswering}
+            className="grid grid-cols-12 gap-2.5 sm:gap-3"
+          >
             {shown.map((svc, index) => {
               const actions = isAdmin ? listActions(svc) : [];
               const needsFix = isAdmin && svc.status === 'warning';
               const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+              const status = isAnswering ? svc.status : 'unknown';
+              const detail = isAnswering ? svc.detail : 'Not checked';
+              const isChecking = isFirstCheck && isAnswering;
               const href = isAdmin ? resolveServiceHref(svc.url, hostname) : null;
               return (
                 <div
@@ -193,21 +214,24 @@ export function SystemView({
                         {SERVICE_INFO[svc.id as ServiceId].use}
                       </p>
                     </div>
-                    {svc.status === 'healthy' ? (
+                    {isChecking ? (
+                      <span className="mt-0.5 h-4 w-4 shrink-0 animate-pulse rounded-full bg-white/[0.06]" />
+                    ) : status === 'healthy' ? (
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                    ) : svc.status === 'unknown' ? (
+                    ) : status === 'unknown' ? (
                       <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
                     ) : (
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                     )}
                   </div>
 
-                  <p
-                    className="line-clamp-2 text-[11px] leading-4 text-zinc-400"
-                    title={svc.detail}
-                  >
-                    {svc.detail}
-                  </p>
+                  {isChecking ? (
+                    <div className="h-4 w-2/5 animate-pulse rounded bg-white/[0.06]" />
+                  ) : (
+                    <p className="line-clamp-2 text-[11px] leading-4 text-zinc-400" title={detail}>
+                      {detail}
+                    </p>
+                  )}
 
                   {(needsFix || actions.length > 0) && (
                     <div className="mt-auto flex gap-2 pt-1">
@@ -216,7 +240,7 @@ export function SystemView({
                           key={id}
                           type="button"
                           onClick={run}
-                          disabled={busyAction !== null}
+                          disabled={busyAction !== null || isFirstCheck}
                           className={`${SMALL_BUTTON_CLASS} min-w-0 flex-1`}
                         >
                           {busyAction === id ? (
@@ -227,15 +251,28 @@ export function SystemView({
                           {label}
                         </button>
                       ))}
-                      {needsFix && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenSettings(svc.id as ServiceId)}
-                          className={`${SMALL_BUTTON_CLASS} min-w-0 flex-1`}
-                        >
-                          Fix in Settings
-                        </button>
-                      )}
+                      {needsFix &&
+                        (svc.fixInService && (href || isFirstCheck) ? (
+                          <a
+                            href={href ?? undefined}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`${SMALL_BUTTON_CLASS} min-w-0 flex-1 ${
+                              isFirstCheck ? 'pointer-events-none opacity-50' : ''
+                            }`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                            Open {svc.name}
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenSettings(svc.id as ServiceId)}
+                            className={`${SMALL_BUTTON_CLASS} min-w-0 flex-1`}
+                          >
+                            Fix in Settings
+                          </button>
+                        ))}
                     </div>
                   )}
                 </div>

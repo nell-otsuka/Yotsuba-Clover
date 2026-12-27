@@ -6,12 +6,14 @@ export function ownRoomName(displayName: string): string {
   return `${displayName}'s room`;
 }
 
-/** "2 watching" and "12:30", or "1 watching" and "Paused at 12:30". */
+/** "2 watching" and "At 12:30" or "Paused at 12:30", or "1 person" while nothing plays. */
 export function partyStatus(party: WatchParty): string[] {
-  const where = party.paused
-    ? `Paused at ${formatTime(party.position)}`
-    : formatTime(party.position);
-  return [`${party.people.length} watching`, where];
+  const count = party.people.length;
+  if (!party.playing) return [count === 1 ? '1 person' : `${count} people`];
+  return [
+    `${count} watching`,
+    `${party.paused ? 'Paused at' : 'At'} ${formatTime(party.position)}`,
+  ];
 }
 
 /**
@@ -27,10 +29,4 @@ export function peerFileNote(
   if (!file) return null;
   if (peer.inApp && file.toLowerCase() === currentFileName.trim().toLowerCase()) return null;
   return file;
-}
-
-/** Whether this person is in the room already. */
-export function isInParty(party: WatchParty, displayName: string): boolean {
-  const name = displayName.toLowerCase();
-  return party.people.some((person) => person.toLowerCase() === name);
 }

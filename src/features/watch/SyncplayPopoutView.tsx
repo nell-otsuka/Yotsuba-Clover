@@ -44,7 +44,8 @@ export function SyncplayPopoutView() {
   const wasVisibleRef = useRef(false);
 
   useEffect(() => {
-    document.title = state.connected && state.roomName ? `Syncplay Chat in ${state.roomName}` : 'Syncplay Chat';
+    document.title =
+      state.connected && state.roomName ? `Chat in ${state.roomName}` : 'Syncplay Chat';
   }, [state.connected, state.roomName]);
 
   useEffect(() => {
@@ -182,9 +183,9 @@ export function SyncplayPopoutView() {
           <Users className="h-5 w-5" />
         </div>
         <div className="space-y-1">
-          <h1 className="font-display text-sm font-bold text-white">No active Syncplay session</h1>
+          <h1 className="font-display text-sm font-bold text-white">Not in a Room</h1>
           <p className="max-w-[240px] text-xs text-zinc-400">
-            Join a room in the main window and chat will appear here automatically.
+            Join a room in the main window
           </p>
         </div>
       </div>

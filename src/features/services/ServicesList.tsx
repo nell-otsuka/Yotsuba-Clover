@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import {
   FoundService,
@@ -31,6 +32,12 @@ const LIST =
 const BUTTON =
   'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50';
 
+/** Not a program of the host. */
+const isOnline = (id: ServiceId) => id === 'anilist' || id === 'syncplay';
+
+const scrollToService = (id: ServiceId) =>
+  document.getElementById(`service-${id}`)?.scrollIntoView({ block: 'center' });
+
 const withoutScheme = (address: string) => address.replace(/^https?:\/\//, '');
 
 /** Every service this host can use. Used by the first setup and by Settings. */
@@ -43,6 +50,7 @@ export function ServicesList({
 }: ServicesListProps) {
   const { services, found, loadError, save, remove } = useServices(onChanged);
   const [openId, setOpenId] = useState<ServiceId | null>(openFirst);
+  const [removeError, setRemoveError] = useState('');
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
   const hasBazarr = Boolean(services?.find((s) => s.id === 'bazarr')?.isOn);
@@ -52,7 +60,7 @@ export function ServicesList({
   useEffect(() => {
     if (!isLoaded || !openFirst) return;
     setOpenId(openFirst);
-    document.getElementById(`service-${openFirst}`)?.scrollIntoView({ block: 'center' });
+    scrollToService(openFirst);
   }, [isLoaded, openFirst]);
 
   if (loadError) return <p className="text-xs text-red-300">{loadError}</p>;
@@ -83,6 +91,12 @@ export function ServicesList({
     return state?.status === 'warning' ? state.detail : '';
   };
 
+  const removeAndClose = async (work: () => Promise<string>) => {
+    const error = await work();
+    setRemoveError(error);
+    if (!error) setOpenId(null);
+  };
+
   const saveOpenSubtitles = async ({ username, password, apiKey }: ServiceEntry) => {
     const error = apiKey
       ? await save('opensubtitles', { apiKey })
@@ -98,13 +112,12 @@ export function ServicesList({
       title: 'Remove OpenSubtitles?',
       message: 'Bazarr stops looking for subtitles there. Subtitles you have stay.',
       confirmLabel: 'Remove',
-      onConfirm: () => {
-        setOpenId(null);
-        void subtitles.remove();
-        if (services.find((s) => s.id === 'opensubtitles')?.fields.apiKey) {
-          void remove('opensubtitles');
-        }
-      },
+      onConfirm: () =>
+        void removeAndClose(async () => {
+          const error = await subtitles.remove();
+          const hasKey = services.find((s) => s.id === 'opensubtitles')?.fields.apiKey;
+          return error || !hasKey ? error : remove('opensubtitles');
+        }),
     });
 
   const askRemove = (id: ServiceId) => {
@@ -112,20 +125,27 @@ export function ServicesList({
     const { name } = SERVICE_INFO[id];
     setQuestion({
       title: `Remove ${name}?`,
-      message: `Yotsuba stops using it and forgets how to reach it. ${name} itself stays as it is.`,
+      message: `What needs it disappears for everyone.${isOnline(id) ? '' : ` ${name} itself stays as it is.`}`,
       confirmLabel: 'Remove',
-      onConfirm: () => {
-        setOpenId(null);
-        void remove(id);
-      },
+      onConfirm: () => void removeAndClose(() => remove(id)),
     });
   };
 
-  const open = (id: ServiceId) => setOpenId((shown) => (shown === id ? null : id));
+  const open = (id: ServiceId) => {
+    setRemoveError('');
+    setOpenId((shown) => (shown === id ? null : id));
+  };
+  const setUp = (id: ServiceId) => {
+    flushSync(() => {
+      setRemoveError('');
+      setOpenId(id);
+    });
+    scrollToService(id);
+  };
 
   return (
     <div className="flex flex-col gap-5">
-      <FoundServices found={found} save={save} onOpen={setOpenId} />
+      <FoundServices found={found} save={save} onOpen={setOpenId} onSetUp={setUp} />
 
       <div className={LIST}>
         {SERVICE_ORDER.map((id) => {
@@ -183,7 +203,9 @@ export function ServicesList({
                     key={`${service.isOn}`}
                     service={service}
                     foundAt={found?.find((f) => f.id === id)?.address}
+                    removeError={removeError}
                     onSave={async (entry) => {
+                      setRemoveError('');
                       const error = await (id === 'opensubtitles'
                         ? saveOpenSubtitles(entry)
                         : save(id, entry));
@@ -212,10 +234,12 @@ interface FoundServicesProps {
   found: FoundService[] | null;
   save: Services['save'];
   onOpen: (id: ServiceId) => void;
+  /** Opens it and goes there. */
+  onSetUp: (id: ServiceId) => void;
 }
 
 /** Services that run nearby. The ones that need nothing else are added with one press. */
-function FoundServices({ found, save, onOpen }: FoundServicesProps) {
+function FoundServices({ found, save, onOpen, onSetUp }: FoundServicesProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<ServiceId, string>>>({});
   if (!found) {
@@ -271,7 +295,7 @@ function FoundServices({ found, save, onOpen }: FoundServicesProps) {
             <button
               type="button"
               disabled={isAdding}
-              onClick={() => (service.needsMore ? onOpen(service.id) : void add([service]))}
+              onClick={() => (service.needsMore ? onSetUp(service.id) : void add([service]))}
               className={BUTTON}
             >
               {service.needsMore ? 'Set Up' : 'Add'}

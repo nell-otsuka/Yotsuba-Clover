@@ -67,6 +67,11 @@ function isDayOnly(event: AirDateEvent): boolean {
   return event.source === 'radarr' || event.source === 'library';
 }
 
+/** Whether the clock time of an episode is over. */
+export function hasAired(event: AirDateEvent, now = new Date()): boolean {
+  return !isDayOnly(event) && Date.parse(event.airDate) <= now.getTime();
+}
+
 export function formatCountdown(event: AirDateEvent, now = new Date()): string {
   const airMs = Date.parse(event.airDate);
   if (Number.isNaN(airMs)) return 'Soon';
@@ -76,10 +81,16 @@ export function formatCountdown(event: AirDateEvent, now = new Date()): string {
     return days === 1 ? 'Tomorrow' : formatDaysAhead(days);
   }
   const hours = Math.round((airMs - now.getTime()) / HOUR_MS);
-  if (airMs <= now.getTime()) return 'Aired';
+  if (hasAired(event, now)) return 'Aired';
   if (hours < 24) return `In ${Math.max(1, hours)}h`;
   const days = Math.floor(hours / 24);
-  if (days >= 7) return formatDaysAhead(days);
+  if (days >= 7) {
+    // By the calendar, like everything that only has a day
+    const today = Date.parse(localTodayIso(now));
+    return formatDaysAhead(
+      Math.round((Date.parse(localTodayIso(new Date(airMs))) - today) / DAY_MS)
+    );
+  }
   return hours % 24 > 0 ? `In ${days}d ${hours % 24}h` : `In ${days}d`;
 }
 

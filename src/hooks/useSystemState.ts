@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LiveSystemStatus, systemApi } from '../api/arrApi';
-import { UserAccount } from '../types';
+import { NO_ANSWER } from '../api/client';
+import { ServiceHealth, UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
 import { summarizeServices } from '../utils/serviceHealth';
 import { NotifyFn } from './useToasts';
+
+/** The services of the last answer, so their cards have a place before the next one. */
+const SERVICES_KEY = 'yotsuba-system-services';
+
+function readLastServices(): ServiceHealth[] {
+  try {
+    return (JSON.parse(localStorage.getItem(SERVICES_KEY) ?? '[]') as ServiceHealth[]) ?? [];
+  } catch {
+    return [];
+  }
+}
 
 export type SystemAction = 'vpn' | 'scan' | 'indexers' | 'seasons';
 
@@ -15,6 +27,7 @@ export function useSystemState(
   const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [status, setStatus] = useState<LiveSystemStatus | null>(null);
   const [isAnswering, setIsAnswering] = useState(true);
+  const [expectedServices] = useState(readLastServices);
   const [busyAction, setBusyAction] = useState<SystemAction | null>(null);
   const reqSeqRef = useRef(0);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -38,6 +51,15 @@ export function useSystemState(
       if (seq !== reqSeqRef.current) return;
       setStatus(next);
       setIsAnswering(true);
+      // Their addresses and numbers are not kept
+      const shapes = next.services.map(({ id, name, status, fixInService }) => ({
+        id,
+        name,
+        status,
+        fixInService,
+        detail: '',
+      }));
+      localStorage.setItem(SERVICES_KEY, JSON.stringify(shapes));
     } catch {
       // The last known state stays, marked as old
       if (seq === reqSeqRef.current) setIsAnswering(false);
@@ -112,11 +134,11 @@ export function useSystemState(
     void systemApi
       .syncProwlarr()
       .then(() => {
-        notify('Indexers Synced', undefined, 'success');
+        notify('Torrent Site Sync Started', undefined, 'success');
       })
       .catch((err) => {
         notify(
-          'Could Not Sync Indexers',
+          'Could Not Sync Torrent Sites',
           err instanceof Error ? err.message : 'Check Prowlarr status',
           'warning'
         );
@@ -134,8 +156,8 @@ export function useSystemState(
       })
       .catch((err) => {
         notify(
-          'Could Not Change Seerr',
-          err instanceof Error ? err.message : 'Server error',
+          'Could Not Use Sonarr Seasons',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       })
@@ -145,6 +167,9 @@ export function useSystemState(
   return {
     busyAction,
     services,
+    expectedServices,
+    isAnswering,
+    isLoaded: status !== null,
     vpnNode,
     isVpnDown,
     canSwitchVpn,

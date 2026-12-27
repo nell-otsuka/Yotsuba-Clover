@@ -191,7 +191,7 @@ describe('Syncplay bridge hardening', () => {
     const msg = await nextMessage();
     expect(msg).toEqual({
       type: 'error',
-      message: 'Syncplay server sent an oversized message.',
+      message: 'This server does not work with Syncplay. Check the address.',
     });
     ws.close();
   });
@@ -201,12 +201,12 @@ describe('Syncplay bridge hardening', () => {
     ws.send(JSON.stringify({ type: 'join', server: '', room: 'Test' }));
     expect(await nextMessage()).toEqual({
       type: 'error',
-      message: 'Invalid Syncplay server address.',
+      message: 'This is not a server address. Example: syncplay.pl:8999',
     });
     ws.send(JSON.stringify({ type: 'join', server: '127.0.0.1:8999', room: 'Test' }));
     expect(await nextMessage()).toEqual({
       type: 'error',
-      message: 'This Syncplay server address is not allowed.',
+      message: 'This address is private. An admin can set it as the server in Settings.',
     });
     ws.close();
   });

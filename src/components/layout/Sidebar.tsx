@@ -15,6 +15,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { useSwipeToOpen } from '../../hooks/useSwipeToOpen';
 import { NavTab, UserAccount } from '../../types';
+import { countOf } from '../../utils/anilist';
 import { canViewAdminPages } from '../../utils/roles';
 import { HealthTone } from '../../utils/serviceHealth';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -30,8 +31,8 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   activeDownloadsCount: number;
-  /** A download that will not go on by itself. */
-  hasStuckDownload: boolean;
+  /** Downloads that will not go on by themselves. */
+  stuckDownloadsCount: number;
   hasNewSeasons: boolean;
   health: HealthTone;
   currentUser: UserAccount;
@@ -57,7 +58,7 @@ export function Sidebar({
   activeTab,
   onSelect,
   activeDownloadsCount,
-  hasStuckDownload,
+  stuckDownloadsCount,
   hasNewSeasons,
   health,
   currentUser,
@@ -101,9 +102,13 @@ export function Sidebar({
     <>
       {id === 'downloads' && activeDownloadsCount > 0 && (
         <span
-          title={hasStuckDownload ? 'Needs Attention' : undefined}
+          title={
+            stuckDownloadsCount > 0
+              ? `${countOf(activeDownloadsCount, 'Download')}, ${stuckDownloadsCount} ${stuckDownloadsCount === 1 ? 'Needs' : 'Need'} Attention`
+              : undefined
+          }
           className={`absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
-            hasStuckDownload ? 'bg-amber-400 text-black' : 'bg-accent text-accent-fg'
+            stuckDownloadsCount > 0 ? 'bg-amber-400 text-black' : 'bg-accent text-accent-fg'
           }`}
         >
           {activeDownloadsCount}
@@ -117,6 +122,7 @@ export function Sidebar({
       )}
       {id === 'system' && (
         <span
+          title={health === 'warning' ? 'Needs Attention' : undefined}
           className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
             HEALTH_DOTS[health]
           }`}
@@ -168,7 +174,7 @@ export function Sidebar({
                         strokeWidth={active ? 2.2 : 1.75}
                       />
                     </div>
-                    <span className="whitespace-nowrap pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+                    <span className="min-w-0 truncate pr-3 text-[13px] font-medium opacity-0 transition-opacity duration-150 group-has-[:focus-visible]:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
                       {t.name}
                     </span>
                   </button>
@@ -299,7 +305,7 @@ export function Sidebar({
                         className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-accent' : ''}`}
                         strokeWidth={active ? 2.2 : 1.75}
                       />
-                      <span>{t.name}</span>
+                      <span className="min-w-0 truncate">{t.name}</span>
                     </button>
                   );
                 })}

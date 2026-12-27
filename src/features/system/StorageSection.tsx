@@ -41,7 +41,7 @@ const COLORS = [
   'bg-teal-400',
 ];
 /** Titles that are in no collection. */
-const NO_COLLECTION = { id: '', name: 'Other titles', color: 'bg-zinc-400' };
+const NO_COLLECTION = { id: '', name: 'Other Titles', color: 'bg-zinc-400' };
 
 const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'largest', label: 'Largest' },
@@ -64,6 +64,8 @@ interface StorageSectionProps {
   isAdmin: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
+  /** The size of the disk comes later than the titles. */
+  isSpaceLoading?: boolean;
   items: MediaItem[];
   onOpenReleases: (item: MediaItem) => void;
   onDeleteTitle: (item: MediaItem) => void;
@@ -75,6 +77,7 @@ export function StorageSection({
   isAdmin,
   freeSpaceGB,
   totalSpaceGB,
+  isSpaceLoading = false,
   items,
   onOpenReleases,
   onDeleteTitle,
@@ -149,12 +152,9 @@ export function StorageSection({
       side={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-sm:w-full max-sm:justify-between max-sm:gap-x-2 max-sm:text-[11px]">
           <span className="text-zinc-400">
-            <span className="text-zinc-200">{readyItems.length}</span>{' '}
-            {readyItems.length === 1 ? 'title' : 'titles'}
+            <span className="text-zinc-200">{mediaReadout}</span> used
           </span>
-          <span className="text-zinc-400">
-            <span className="text-zinc-200">{mediaReadout}</span> media
-          </span>
+          {isSpaceLoading && <span className="w-32 animate-pulse rounded bg-white/[0.06]">&nbsp;</span>}
           {hasDiskMetrics && (
             <span className={storageStyles.readout}>
               {`${formatGB(freeSpaceGB)} free of ${formatGB(totalSpaceGB)}`}
@@ -164,7 +164,7 @@ export function StorageSection({
       }
     >
       <div className="glass-panel flex flex-col gap-5 rounded-2xl p-3.5 sm:p-5">
-        {hasDiskMetrics && (
+        {(hasDiskMetrics || isSpaceLoading) && (
           <div>
             <div className="flex h-3 w-full gap-px overflow-hidden rounded-full bg-white/[0.06]">
               {groups.map((meta, index) => {
@@ -182,7 +182,7 @@ export function StorageSection({
               })}
               {breakdown.otherWidthPct > 0 && (
                 <div
-                  title={`Other files: ${formatGB(breakdown.otherGB)} (${formatPct(breakdown.otherPct, breakdown.otherGB > 0)} of disk)`}
+                  title={`Other Files: ${formatGB(breakdown.otherGB)} (${formatPct(breakdown.otherPct, breakdown.otherGB > 0)} of disk)`}
                   className={`h-full ${storageStyles.bar} transition-colors`}
                   style={{ width: `${breakdown.otherWidthPct}%` }}
                 />
@@ -206,24 +206,21 @@ export function StorageSection({
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${meta.color}`} />
                     <span className="truncate">{meta.name}</span>
-                    <span className="shrink-0">
-                      {formatGB(slice.gb)}
-                      <span className="max-[380px]:hidden">{` (${formatPct(slice.mediaPct, true)})`}</span>
-                    </span>
+                    <span className="shrink-0">{formatGB(slice.gb)}</span>
                   </span>
                 );
               })}
               <span className="inline-flex items-center gap-1.5 tabular-nums">
                 <span className={`h-2 w-2 rounded-full ${storageStyles.bar}`} />
-                <span>Other files</span>
-                <span>{formatGB(breakdown.otherGB)}</span>
+                <span>Other Files</span>
+                {!isSpaceLoading && <span>{formatGB(breakdown.otherGB)}</span>}
               </span>
             </div>
           </div>
         )}
 
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <TabStrip wraps>
               {pills.map((pill) => {
                 const active = (chosen?.id ?? 'all') === pill.id;
@@ -250,8 +247,8 @@ export function StorageSection({
               })}
             </TabStrip>
 
-            <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:min-w-[20rem] sm:flex-1 sm:justify-end">
-              <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-end lg:w-auto">
+              <div className="relative min-w-[12rem] flex-1 lg:w-52 lg:flex-none">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
@@ -276,13 +273,15 @@ export function StorageSection({
                 )}
               </div>
 
-              <SelectMenu<StorageSortMode>
-                ariaLabel="Sort installed titles"
-                value={sortMode}
-                options={SORT_OPTIONS}
-                onChange={setSortMode}
-                fullWidth
-              />
+              <div className="sm:w-auto sm:shrink-0">
+                <SelectMenu<StorageSortMode>
+                  ariaLabel="Sort installed titles"
+                  value={sortMode}
+                  options={SORT_OPTIONS}
+                  onChange={setSortMode}
+                  fullWidth
+                />
+              </div>
             </div>
           </div>
 
@@ -335,20 +334,20 @@ export function StorageSection({
                         >
                           {item.title}
                         </button>
-                        <div className="mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-[11px] text-zinc-400">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400">
                           <span className="flex shrink-0 items-center gap-1.5">
                             <span className={`h-1.5 w-1.5 rounded-full ${colorOf(item)}`} />
                             {formatReadableType(item.format)}
                           </span>
                           {installedCount && <span className="shrink-0">{installedCount}</span>}
-                          <span className="truncate text-zinc-500">{lastWatched}</span>
+                          <span className="text-zinc-500 max-sm:w-full">{lastWatched}</span>
                         </div>
                       </div>
                     </div>
 
                     <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5">
                       <span className="shrink-0 whitespace-nowrap text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
-                        {bytes > 0 ? formatStorageBytes(bytes) : 'Unknown'}
+                        {bytes > 0 ? formatStorageBytes(bytes) : 'Size Unknown'}
                       </span>
 
                       {isAdmin && (
@@ -369,7 +368,7 @@ export function StorageSection({
                               onClick={() => onDeleteTitle(item)}
                               className={`${SMALL_BUTTON_CLASS} hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200`}
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-zinc-400" />
+                              <Trash2 className="h-3.5 w-3.5 text-red-400" />
                               Delete Files
                             </button>
                           )}
@@ -389,12 +388,12 @@ export function StorageSection({
                   {showAll ? (
                     <>
                       <ChevronUp className="h-3.5 w-3.5" />
-                      Show Top {DEFAULT_VISIBLE_ITEMS}
+                      Show Less
                     </>
                   ) : (
                     <>
                       <ChevronDown className="h-3.5 w-3.5" />
-                      Show All ({filteredItems.length} titles)
+                      Show All {filteredItems.length}
                     </>
                   )}
                 </button>

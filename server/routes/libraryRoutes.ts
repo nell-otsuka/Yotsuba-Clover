@@ -95,6 +95,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
 
 class UnsafeRemoteUrlError extends Error {}
+class ArtworkTooBigError extends Error {}
 
 function normalizeHostLiteral(host: string): string {
   return host.trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
@@ -311,7 +312,7 @@ async function readImageResponse(
     const declared = Number(contentLengthHeader);
     if (Number.isFinite(declared) && declared > MAX_REMOTE_IMAGE_BYTES) {
       res.destroy();
-      throw new Error('Remote artwork exceeds maximum allowed size');
+      throw new ArtworkTooBigError('Remote artwork exceeds maximum allowed size');
     }
   }
 
@@ -332,7 +333,7 @@ async function readImageResponse(
       if (buf.length === 0) return;
       total += buf.length;
       if (total > MAX_REMOTE_IMAGE_BYTES) {
-        fail(new Error('Remote artwork exceeds maximum allowed size'));
+        fail(new ArtworkTooBigError('Remote artwork exceeds maximum allowed size'));
         return;
       }
       chunks.push(buf);
@@ -1121,12 +1122,23 @@ export function createLibraryRoutes({
       if (typeof dataUrl === 'string' && dataUrl.length > 0) {
         const parsed = parseDataUrlImage(dataUrl);
         if (!parsed) {
-          res.status(400).json({ error: 'Expected a PNG, JPEG, or WebP image under 6 MB' });
+          res.status(400).json({ error: 'Choose a PNG, JPEG or WebP picture under 6 MB' });
           return;
         }
         image = parsed;
       } else if (typeof imageUrl === 'string' && /^https?:\/\//i.test(imageUrl)) {
-        image = await fetchImageBuffer(imageUrl);
+        try {
+          image = await fetchImageBuffer(imageUrl);
+        } catch (err) {
+          console.warn('[artwork] could not use a picture:', err);
+          res.status(err instanceof UnsafeRemoteUrlError ? 400 : 502).json({
+            error:
+              err instanceof ArtworkTooBigError
+                ? 'This artwork is too big'
+                : 'This artwork cannot be used. Choose another one.',
+          });
+          return;
+        }
       } else {
         res.status(400).json({ error: 'Provide either a remote artwork URL or an uploaded image' });
         return;
@@ -1192,7 +1204,7 @@ export function createLibraryRoutes({
       res.json({ poster, backdrop, artworkBytes: customUrls.artworkBytes });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update artwork';
-      res.status(err instanceof UnsafeRemoteUrlError ? 400 : 502).json({ error: message });
+      res.status(502).json({ error: message });
     }
   });
 

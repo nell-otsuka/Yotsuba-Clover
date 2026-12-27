@@ -44,7 +44,8 @@ export class ArrClient {
   ) {}
 
   /** The next three weeks, and the next release of every title that has none in them. */
-  async getCalendar(): Promise<LiveScheduleEventDto[]> {
+  /** `isComplete` is false when only one of Sonarr and Radarr answered. */
+  async getCalendar(): Promise<{ events: LiveScheduleEventDto[]; isComplete: boolean }> {
     let keys = this.keyLoader.getKeys();
     if ((!keys.sonarr || !keys.radarr) && typeof this.keyLoader.ensureKeys === 'function') {
       keys = await this.keyLoader.ensureKeys();
@@ -99,7 +100,7 @@ export class ArrClient {
         ) - 1
       : -1;
 
-    if (queries.length === 0) return [];
+    if (queries.length === 0) return { events: [], isComplete: true };
     const settled = await Promise.allSettled(queries);
     if (settled.every((r) => r.status === 'rejected')) {
       throw (settled[0] as PromiseRejectedResult).reason;
@@ -168,9 +169,12 @@ export class ArrClient {
     for (const event of events) {
       byTitle.set(event.mediaId, [...(byTitle.get(event.mediaId) ?? []), event]);
     }
-    return [...byTitle.values()]
-      .flatMap((own) => pickUpcoming(own))
-      .sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate));
+    return {
+      events: [...byTitle.values()]
+        .flatMap((own) => pickUpcoming(own))
+        .sort((a, b) => Date.parse(a.airDate) - Date.parse(b.airDate)),
+      isComplete: settled.every((r) => r.status === 'fulfilled'),
+    };
   }
 
   /** The poster of each season of a series that is in Sonarr. */
@@ -206,7 +210,7 @@ export class ArrClient {
     if (!prowlarr && typeof this.keyLoader.ensureKeys === 'function') {
       ({ prowlarr } = await this.keyLoader.ensureKeys());
     }
-    if (!prowlarr) throw new Error('Prowlarr API key unavailable');
+    if (!prowlarr) throw new Error('Prowlarr is not connected');
     await arrRequest(`${this.urls.prowlarr}/api/v1/command`, prowlarr, {
       method: 'POST',
       service: 'Prowlarr',

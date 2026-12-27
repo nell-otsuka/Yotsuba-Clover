@@ -104,6 +104,8 @@ export function DetailActionBar({
 
   if (item.libraryStatus === 'ready') {
     const isWaiting = Boolean(findWaiting(item));
+    // The episodes are here, and none of them is installed anymore
+    const isEmpty = Boolean(item.episodes?.length) && !isReplacing && !isFinalizing;
     const readyActions: MenuAction[] = [];
     if (hasExternalPlayers) {
       readyActions.push({
@@ -165,12 +167,14 @@ export function DetailActionBar({
           <WatchButton item={item} onWatch={onWatch} />
         ) : (
           <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center text-sm font-medium text-zinc-200">
-            <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+            {!isEmpty && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
             {isReplacing
               ? 'Replacing release...'
               : isFinalizing
                 ? 'Adding to the library...'
-                : 'Loading episodes...'}
+                : isEmpty
+                  ? 'Not Installed'
+                  : 'Loading episodes...'}
           </div>
         )}
 

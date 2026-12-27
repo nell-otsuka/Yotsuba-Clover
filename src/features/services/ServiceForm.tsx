@@ -8,6 +8,8 @@ interface ServiceFormProps {
   service: ServiceState;
   /** Where it was found nearby. */
   foundAt?: string;
+  /** Why it could not be removed. */
+  removeError?: string;
   onSave: (entry: ServiceEntry) => Promise<string>;
   onRemove?: () => void;
 }
@@ -16,7 +18,13 @@ const INPUT =
   'h-10 w-full min-w-0 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25';
 
 /** What a service needs. It is tried before it is saved. */
-export function ServiceForm({ service, foundAt = '', onSave, onRemove }: ServiceFormProps) {
+export function ServiceForm({
+  service,
+  foundAt = '',
+  removeError = '',
+  onSave,
+  onRemove,
+}: ServiceFormProps) {
   const { fields, hint, name } = SERVICE_INFO[service.id];
   const formId = useId();
   const [entry, setEntry] = useState<ServiceEntry>(() =>
@@ -27,11 +35,13 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
       })
     )
   );
+  const [isEdited, setIsEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const change = (id: string, value: string | null) => {
     setError('');
+    setIsEdited(true);
     setEntry((shown) => ({ ...shown, [id]: value }));
   };
 
@@ -47,6 +57,8 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
       isOptional || isToggle || isSecret || entry[id]?.trim()
   );
 
+  const shownError = error || removeError;
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -60,6 +72,11 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
       autoComplete="off"
       className="flex flex-col gap-3 px-4 pt-2 pb-4"
     >
+      {service.isFound && (
+        <p className="text-[11px] leading-snug text-zinc-500">
+          Found through Docker. Nothing to fill in.
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {fields.map((field) =>
           field.isToggle ? (
@@ -95,7 +112,7 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
                   onChange={(e) => change(field.id, e.target.value)}
                   placeholder={
                     entry[field.id] === null
-                      ? 'Forgotten once you save'
+                      ? 'Removed once you save'
                       : field.isSecret
                         ? secretPlaceholder(service.fields[field.id])
                         : field.placeholder
@@ -106,8 +123,8 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
                   <button
                     type="button"
                     onClick={() => change(field.id, null)}
-                    title={`Forget ${field.label}`}
-                    aria-label={`Forget ${field.label}`}
+                    title={`Remove ${field.label}`}
+                    aria-label={`Remove ${field.label}`}
                     className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -118,20 +135,18 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
           )
         )}
       </div>
-      {(service.isFound || hint) && (
-        <p className="text-[11px] leading-snug text-zinc-500">
-          {service.isFound ? 'Found through Docker, so nothing has to be filled in.' : hint}
-        </p>
+      {!service.isFound && hint && (
+        <p className="text-[11px] leading-snug text-zinc-500">{hint}</p>
       )}
-      {error && (
+      {shownError && (
         <p className="text-xs text-red-300" role="alert">
-          {error}
+          {shownError}
         </p>
       )}
       <div className="grid grid-cols-2 gap-2 sm:flex">
         <button
           type="submit"
-          disabled={busy || !isComplete}
+          disabled={busy || !isComplete || (service.isFound && !isEdited)}
           className={`bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-opacity disabled:opacity-50 ${onRemove ? '' : 'col-span-2'}`}
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

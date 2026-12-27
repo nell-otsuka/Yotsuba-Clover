@@ -81,6 +81,7 @@ describe('ReleaseRow and RecommendedRelease action labels', () => {
         isDownloading={false}
         isReplacing={true}
         note={null}
+        reason=""
         onPick={noop}
       />
     );

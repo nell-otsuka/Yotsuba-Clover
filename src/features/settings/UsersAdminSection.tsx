@@ -85,7 +85,10 @@ export function UsersAdminSection({
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <div className="flex flex-col gap-2.5">
+      {accounts.length === 0 && (
+        <p className="text-xs text-red-300">Could not load the accounts</p>
+      )}
+      <div className="flex flex-col gap-2.5 empty:hidden">
         {sortedAccounts.map((acc) => {
           const isResetting = resetUserId === acc.id;
           return (
@@ -143,7 +146,7 @@ export function UsersAdminSection({
                           onClick={() => onDeleteUser(acc)}
                           title="Delete Account"
                           aria-label={`Delete ${acc.displayName}`}
-                          className="flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
+                          className="flex h-8 w-8 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-red-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -167,13 +170,13 @@ export function UsersAdminSection({
                     data-1p-ignore="true"
                     value={resetPw}
                     onChange={(e) => setResetPw(e.target.value)}
-                    placeholder="At least 4 characters"
-                    className="h-10 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                    placeholder="New password, at least 4 characters"
+                    className="h-10 w-full min-w-0 sm:flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                   />
                   <button
                     type="submit"
                     disabled={resetBusy || resetPw.length < 4}
-                    className="bg-accent text-accent-fg inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50"
+                    className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center max-sm:flex-1 gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50"
                   >
                     {resetBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Save Password
@@ -184,7 +187,7 @@ export function UsersAdminSection({
                       setResetUserId(null);
                       setResetPw('');
                     }}
-                    className="inline-flex h-10 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                    className="inline-flex h-10 items-center justify-center max-sm:flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                   >
                     Cancel
                   </button>
@@ -210,6 +213,9 @@ export function UsersAdminSection({
           autoComplete="off"
           className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2"
         >
+          <h2 className="mb-1 font-display text-base font-bold text-white sm:col-span-2">
+            Add Account
+          </h2>
           <input
             type="text"
             name="new-watcher-username"
@@ -240,7 +246,7 @@ export function UsersAdminSection({
             data-1p-ignore="true"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Display Name"
+            placeholder="Display name, optional"
             className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <SelectMenu<UserRole>

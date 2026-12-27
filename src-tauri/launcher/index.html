@@ -52,7 +52,6 @@
         display: block;
       }
       h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-      .sub { font-size: 12px; color: #a1a1aa; margin-top: 2px; }
       label {
         display: block;
         font-size: 11px;
@@ -124,7 +123,6 @@
         </div>
         <div>
           <h1>Yotsuba Clover</h1>
-          <div class="sub">Connect to your homeserver</div>
         </div>
       </div>
 
@@ -145,8 +143,8 @@
       <div id="status" class="status"></div>
 
       <div class="hint">
-        Host PC: <code>http://127.0.0.1:5175</code><br />
-        Friends (Tailscale / LAN): paste your host's <code>http://&lt;host&gt;:5175</code> link once.
+        Ask the person who runs Yotsuba for the address. On that computer itself it is
+        <code>http://127.0.0.1:5175</code>
       </div>
     </div>
 
@@ -176,8 +174,26 @@
         return parsed.origin;
       }
 
+      function findMistake(url) {
+        // Chromium accepts a space in the name of a server
+        if (/\s/.test(url)) return 'This is not an address';
+        try {
+          const { username, password } = new URL(url);
+          return username || password ? 'Enter the address without a username or password' : '';
+        } catch {
+          return 'This is not an address';
+        }
+      }
+
+      function showError(text) {
+        statusEl.className = 'status err';
+        statusEl.textContent = text;
+      }
+
       async function tryConnect(rawUrl, silent) {
         const url = normalizeUrl(rawUrl);
+        const mistake = findMistake(url);
+        if (mistake) return showError(mistake);
         btn.disabled = true;
         statusEl.className = 'status';
         statusEl.textContent = 'Connecting to ' + url + '...';
@@ -200,17 +216,13 @@
         } catch {
           if (timer !== undefined) clearTimeout(timer);
           btn.disabled = false;
-          if (silent) {
-            statusEl.textContent = 'Enter your Yotsuba Clover server URL to connect.';
-          } else {
-            statusEl.className = 'status err';
-            statusEl.textContent = 'Could not reach ' + url + '. Make sure the server is online.';
-          }
+          if (silent) statusEl.textContent = '';
+          else showError(url + ' does not answer. Is the server on?');
         }
       }
 
-      const saved = localStorage.getItem(KEY) || DEFAULT_URL;
-      input.value = saved;
+      const saved = localStorage.getItem(KEY);
+      input.value = saved || DEFAULT_URL;
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -219,9 +231,7 @@
 
       const params = new URLSearchParams(window.location.search);
       if (params.get('switch') !== '1') {
-        tryConnect(saved, true);
-      } else {
-        statusEl.textContent = 'Switch to another Yotsuba Clover server address.';
+        tryConnect(input.value, !saved);
       }
     </script>
   </body>

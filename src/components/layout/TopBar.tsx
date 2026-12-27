@@ -25,6 +25,7 @@ interface TopBarProps {
   sync: SyncplayController;
   inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
+  onOpenParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
   onSaveLastRoom?: (roomName: string) => void;
   onSaveRooms: (rooms: SavedRoom[]) => void;
@@ -41,8 +42,6 @@ const TAB_TITLES: Record<UtilityTab, string> = {
   settings: 'Settings',
 };
 
-const OR_LIST = new Intl.ListFormat('en', { type: 'disjunction' });
-
 export function TopBar({
   activeTab,
   currentUser,
@@ -55,6 +54,7 @@ export function TopBar({
   sync,
   inPlayer,
   onJoinParty,
+  onOpenParty,
   onJoinExternalRoom,
   onSaveLastRoom,
   onSaveRooms,
@@ -66,10 +66,6 @@ export function TopBar({
   const title =
     collections.find((c) => c.id === activeTab)?.name ?? TAB_TITLES[activeTab as UtilityTab];
   const canViewAdmin = canViewAdminPages(currentUser.role);
-  const searchable = [
-    ...collections.map((c) => c.name),
-    ...(canViewAdmin && discover ? ['Discover'] : []),
-  ];
 
   return (
     <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/65 px-1.5 backdrop-blur-xl backdrop-saturate-150 sm:h-16 sm:gap-4 sm:px-7">
@@ -99,7 +95,7 @@ export function TopBar({
           <span className="flex min-w-0 items-center gap-2.5">
             <Search className="h-4 w-4 shrink-0 text-zinc-400 max-sm:h-5 max-sm:w-5 max-sm:text-zinc-300" />
             <span className="hidden truncate sm:inline">
-              Search {OR_LIST.format(searchable)}...
+              {canViewAdmin && discover ? 'Search Library and Discover...' : 'Search Library...'}
             </span>
           </span>
           <kbd className="hidden shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300 lg:inline-flex">
@@ -109,8 +105,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onShuffle}
-          title="Surprise Me"
-          aria-label="Surprise Me"
+          title="Open a Random Title"
+          aria-label="Open a Random Title"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition-colors hover:border-white/20 hover:bg-white/[0.09] hover:text-white max-sm:h-11 max-sm:w-11 max-sm:border-transparent max-sm:bg-transparent"
         >
           <Shuffle className="h-4 w-4 max-sm:h-5 max-sm:w-5" />
@@ -123,6 +119,7 @@ export function TopBar({
             sync={sync}
             inPlayer={inPlayer}
             onJoin={onJoinParty}
+            onOpen={onOpenParty}
             onJoinExternal={onJoinExternalRoom}
             onSaveLastRoom={onSaveLastRoom}
             onSaveRooms={onSaveRooms}

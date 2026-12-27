@@ -1,6 +1,8 @@
-import { Download, EpisodeItem } from '../types';
+import { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
 import { localTodayIso } from './format';
+
+type AnnouncedOf = Pick<MediaItem, 'episodes' | 'releaseStatus'>;
 
 export interface SeasonGroup {
   seasonNum: number;
@@ -16,6 +18,19 @@ export interface SeasonGroup {
 /** Not installed although it is out. Without a date, it counts as out. */
 export function isMissing(episode: EpisodeItem, today: string): boolean {
   return !episode.downloaded && !(episode.airDate.slice(0, 10) > today);
+}
+
+/**
+ * Announced episodes without a date: everything after the last one known to be out or dated, while
+ * the title goes on. Empty when the title has no dates at all, since then nobody knows.
+ */
+export function listAnnounced({ episodes, releaseStatus }: AnnouncedOf): Set<EpisodeItem> {
+  if (!releaseStatus || /ended|finished|released|cancel/i.test(releaseStatus)) return new Set();
+  const ordered = (episodes ?? [])
+    .filter((e) => (e.season ?? 1) > 0)
+    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+  const last = ordered.map((e) => Boolean(e.downloaded || e.watched || e.airDate)).lastIndexOf(true);
+  return new Set(last < 0 && !/upcoming/i.test(releaseStatus) ? [] : ordered.slice(last + 1));
 }
 
 /** How many seasons are out, without specials, and how many of those have something installed. */

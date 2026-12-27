@@ -1,4 +1,4 @@
-import { ArrowUpRight, Calendar } from 'lucide-react';
+import { ArrowRight, Calendar } from 'lucide-react';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MediaItem, ScheduleEvent } from '../../types';
@@ -9,6 +9,8 @@ interface ComingSoonCardProps {
   events: ScheduleEvent[];
   allItems: MediaItem[];
   onOpenItem: (item: MediaItem) => void;
+  /** Opens a title that is not in the library, for those who can. */
+  onOpenUnknown?: (mediaId: string) => void;
   onGoToSchedule: () => void;
 }
 
@@ -16,6 +18,7 @@ export function ComingSoonCard({
   events,
   allItems,
   onOpenItem,
+  onOpenUnknown,
   onGoToSchedule,
 }: ComingSoonCardProps) {
   if (events.length === 0) return null;
@@ -31,7 +34,7 @@ export function ComingSoonCard({
           className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
         >
           Schedule
-          <ArrowUpRight className="h-3 w-3" />
+          <ArrowRight className="h-3 w-3" />
         </button>
       </div>
       <ScrollRow label="Coming soon" className="gap-3" arrowOffsetClass="top-9">
@@ -41,8 +44,8 @@ export function ComingSoonCard({
           return (
             <button
               key={ev.id}
-              disabled={!target}
-              onClick={() => target && onOpenItem(target)}
+              disabled={!target && !onOpenUnknown}
+              onClick={() => (target ? onOpenItem(target) : onOpenUnknown?.(ev.mediaId))}
               className="flex w-[248px] shrink-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2 text-left transition-colors enabled:hover:border-white/20 enabled:hover:bg-white/[0.06]"
             >
               <MediaImage

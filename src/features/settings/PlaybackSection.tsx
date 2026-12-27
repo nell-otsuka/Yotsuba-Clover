@@ -30,14 +30,14 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
           />
         </SettingRow>
-        <SettingRow title="Honorifics" help="For example -san and -chan">
+        <SettingRow title="Honorifics" help="Keeps -san and -chan in subtitles">
           <ToggleSwitch
             checked={currentUser.subtitleHonorifics}
             onChange={(next) => onUpdateUser(currentUser.id, { subtitleHonorifics: next })}
             ariaLabel="Honorifics"
           />
         </SettingRow>
-        <SettingRow title="Sound Descriptions" help="For example [door slams]">
+        <SettingRow title="Sound Descriptions" help="Shows lines like [door slams]">
           <ToggleSwitch
             checked={currentUser.subtitleSoundDescriptions}
             onChange={(next) => onUpdateUser(currentUser.id, { subtitleSoundDescriptions: next })}

@@ -8,6 +8,8 @@ export type NotifyFn = (
 ) => void;
 
 const TOAST_VISIBLE_MS = 3800;
+/** Says what is wrong and what to do, which takes longer to read. */
+const WARNING_VISIBLE_MS = 8000;
 const TOAST_EXIT_MS = 220;
 const MAX_TOASTS = 4;
 
@@ -55,7 +57,7 @@ export function useToasts() {
       const timer = window.setTimeout(() => {
         timers.current.delete(id);
         dismiss(id);
-      }, TOAST_VISIBLE_MS);
+      }, tone === 'warning' ? WARNING_VISIBLE_MS : TOAST_VISIBLE_MS);
       timers.current.set(id, timer);
     },
     [dismiss]

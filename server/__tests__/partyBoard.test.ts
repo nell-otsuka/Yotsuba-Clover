@@ -56,6 +56,24 @@ describe('PartyBoard', () => {
     expect(board.list()[0].playing?.episode).toBe(4);
   });
 
+  it('says what is true when someone opens another title', () => {
+    const board = new PartyBoard();
+    const people = ['Mika'];
+    const mika = member(board, 'Mika', { people });
+    mika.room.pick(episode(4, false));
+    const other = { itemId: 'mushishi', season: 1, episode: 1, label: 'Mushishi', chosen: false };
+    mika.room.pick(other);
+    expect(mika.events).toEqual([]);
+
+    people.push('Haru');
+    const haru = member(board, 'Haru', { people });
+    haru.room.pick(other);
+    haru.room.pick(other);
+    expect(mika.events).toEqual([{ kind: 'picked', username: 'Haru', ...other }]);
+    expect(haru.events[0]).toMatchObject({ label: 'Frieren - E4', syncToRoom: true });
+    expect(board.list()[0].playing?.itemId).toBe('frieren');
+  });
+
   it('moves the room to a picked episode and tells the others', () => {
     const board = new PartyBoard();
     const mika = member(board, 'Mika');

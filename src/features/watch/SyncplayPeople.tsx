@@ -16,7 +16,7 @@ interface SyncplayPeopleProps {
 
 /**
  * Everyone in the room on one line that scrolls sideways. The dot is green when ready, blue
- * when ready in the Syncplay program, grey when not ready. What someone plays shows on hover.
+ * when ready in the Syncplay program, grey when not ready. What that means, and what someone plays, shows on hover.
  */
 export function SyncplayPeople({
   currentUser,
@@ -43,6 +43,7 @@ export function SyncplayPeople({
         avatarUrl={currentUser.avatarUrl}
         color={normalizeChatColor(currentUser.chatColor)}
         dot={isReady ? 'bg-emerald-400' : 'bg-zinc-500'}
+        title={isReady ? 'Ready' : 'Not Ready'}
         self
       />
       {others.map((member) => {
@@ -52,6 +53,11 @@ export function SyncplayPeople({
           : member.inApp
             ? 'bg-emerald-400'
             : 'bg-sky-400';
+        const status = !member.isReady
+          ? 'Not Ready'
+          : member.inApp
+            ? 'Ready'
+            : 'Ready in the Syncplay Program';
         return (
           <Pill
             key={member.username}
@@ -59,7 +65,7 @@ export function SyncplayPeople({
             avatarUrl={member.avatarUrl}
             color={normalizeChatColor(member.chatColor)}
             dot={dot}
-            title={file ? `Playing ${file}` : undefined}
+            title={file ? `${status}, playing ${file}` : status}
           />
         );
       })}
@@ -78,7 +84,7 @@ interface PillProps {
   color: string;
   /** The status dot color class. */
   dot: string;
-  title?: string;
+  title: string;
   self?: boolean;
 }
 

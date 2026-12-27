@@ -209,10 +209,6 @@ export function SettingsView({
               health={serviceHealth}
               openFirst={serviceToOpen}
             />
-            <p className="text-[11px] text-zinc-500">
-              The port, the data folder and the Docker project stay in the .env file, because
-              Yotsuba needs them to start.
-            </p>
           </section>
         )}
         {(activeSection === 'library' || activeSection === 'downloads') && !hostChoices && (

@@ -39,13 +39,10 @@ export function SetupScreen({
   const features = useFeatures();
   const [step, setStep] = useState(0);
   // Named and ordered as in Settings
-  const steps = [
+  const steps: { title: string; text?: string }[] = [
     { title: 'Services', text: 'Add what you use. The app hides what is missing.' },
-    { title: 'Library', text: 'What everyone sees on this server.' },
-    {
-      title: features.torrents ? 'Downloads & Subtitles' : 'Subtitles',
-      text: 'These count for everyone on this server.',
-    },
+    { title: 'Library' },
+    { title: features.torrents ? 'Downloads & Subtitles' : 'Subtitles' },
   ];
   const isLast = step === steps.length - 1;
 
@@ -62,7 +59,7 @@ export function SetupScreen({
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="text-accent h-10 w-10" />
           <h1 className="mt-3 font-display text-xl font-bold text-white">{steps[step].title}</h1>
-          <p className="mt-1 text-xs text-zinc-400">{steps[step].text}</p>
+          {steps[step].text && <p className="mt-1 text-xs text-zinc-400">{steps[step].text}</p>}
           <div
             className="mt-4 flex gap-1.5"
             role="img"

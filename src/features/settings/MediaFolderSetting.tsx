@@ -43,16 +43,16 @@ export function MediaFolderSetting() {
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2.5">
       <div>
-        <h2 className="font-display text-base font-bold text-white">Media Folder</h2>
+        <h2 className="font-display text-base font-bold text-white">Free Space</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Downloads that do not fit on its disk are refused. When empty, Sonarr and Radarr are
-          asked.
+          Downloads that do not fit on the disk of this folder are refused. Leave blank to use the
+          disk of Sonarr and Radarr.
         </p>
       </div>
       <div className="flex gap-2">
         <input
           type="text"
-          aria-label="Media Folder"
+          aria-label="Free Space"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

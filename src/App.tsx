@@ -48,6 +48,7 @@ import {
   ExternalRoomRequest,
   MediaItem,
   NavTab,
+  SavedRoom,
   UserAccount,
   UserRole,
   WatchParty,
@@ -75,6 +76,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
+import { MAX_SAVED_ROOMS } from './utils/savedRooms';
 import { restoreScroll } from './utils/restoreScroll';
 import { isSeen } from './utils/watchAction';
 import {
@@ -141,7 +143,11 @@ export default function App() {
     deleteUser,
   } = useAccounts(notify);
   const isSignedIn = Boolean(currentUser);
-  const features = useMemo(() => readFeatures(host), [host]);
+  const features = useMemo(() => {
+    const found = readFeatures(host);
+    // Seerr knows the dates of library titles, also without Sonarr and Radarr
+    return { ...found, schedule: found.schedule || found.discover };
+  }, [host]);
 
   const {
     route,
@@ -715,12 +721,10 @@ export default function App() {
     pushRoute({ kind: 'watch', itemId: item.id, season, episode });
   };
 
-  /** Joins an active watch party and opens its title if it is in the library. */
-  const joinParty = (party: WatchParty) => {
-    sync.join({ name: party.name, server: party.server });
-    const playing = party.playing;
+  /** Opens what a room plays. False when it is not in the library. */
+  const openParty = ({ playing }: WatchParty): boolean => {
     const item = playing && items.find((i) => i.id === playing.itemId);
-    if (!playing || !item) return;
+    if (!playing || !item) return false;
     hydratedDetailRef.current = detailHydrationKey(item.id, item);
     void library.loadItemDetail(item);
     if (route.kind !== 'watch') {
@@ -737,7 +741,27 @@ export default function App() {
     } else {
       pushRoute(next);
     }
+    return true;
   };
+
+  const joinParty = (party: WatchParty) => {
+    sync.join({ name: party.name, server: party.server });
+    openParty(party);
+  };
+
+  const saveRooms = (savedSyncplayRooms: SavedRoom[]) => {
+    if (savedSyncplayRooms.length > MAX_SAVED_ROOMS) {
+      notify(`Only ${MAX_SAVED_ROOMS} Rooms Can Be Saved`, 'Remove one first', 'warning');
+      return;
+    }
+    void updateMyProfile({ savedSyncplayRooms });
+  };
+
+  /** A title that only Sonarr or Radarr know has a page in Discover. */
+  const openUnknown =
+    canViewAdmin && features.discover
+      ? (mediaId: string) => pushRoute({ kind: 'title', itemId: mediaId })
+      : undefined;
 
   /** Connects to any Syncplay room immediately, independent of what is open. */
   const joinExternalRoom = (room: ExternalRoomRequest) => {
@@ -820,13 +844,20 @@ export default function App() {
   };
 
   const handleShuffle = () => {
+    if (!library.libraryLoaded) {
+      notify('The Library Is Still Loading', undefined, 'neutral');
+      return;
+    }
     const pool = items.filter(
       (i) =>
         i.libraryStatus === 'ready' && (!openedCollection || isInCollection(i, openedCollection))
     );
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) openItem(pick);
-    else notify('Nothing Is Installed Here Yet', undefined, 'neutral');
+    else {
+      const place = openedCollection ? ` in ${openedCollection.name}` : '';
+      notify(`Nothing Installed${place} Yet`, undefined, 'neutral');
+    }
   };
 
   const handleLogin = async (username: string, password: string) => {
@@ -835,11 +866,16 @@ export default function App() {
   };
 
   if (authLoading) {
-    return <LoadingScreen note={isServerAnswering ? undefined : 'The server does not answer yet'} />;
+    return <LoadingScreen note={isServerAnswering ? undefined : 'Yotsuba does not answer yet'} />;
   }
 
   if (!currentUser) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return (
+      <>
+        <LoginScreen onLogin={handleLogin} />
+        <ToastStack toasts={toasts} onDismiss={dismiss} />
+      </>
+    );
   }
 
   if (needsSetup) {
@@ -929,7 +965,9 @@ export default function App() {
         activeTab={activeTab}
         onSelect={openTab}
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
-        hasStuckDownload={downloads.downloads.some((d) => isOpen(d) && needsAttention(d))}
+        stuckDownloadsCount={
+          downloads.downloads.filter((d) => isOpen(d) && needsAttention(d)).length
+        }
         hasNewSeasons={isAdmin && features.canDownload('tv') && listNewSeasons(items).length > 0}
         health={isDiskNearlyFull ? 'warning' : system.health.tone}
         currentUser={currentUser}
@@ -950,9 +988,12 @@ export default function App() {
           sync={sync}
           inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
+          onOpenParty={(party) => {
+            if (!openParty(party)) notify('This Title Is Not in the Library', undefined, 'warning');
+          }}
           onJoinExternalRoom={joinExternalRoom}
           onSaveLastRoom={(lastSyncplayRoom) => void updateMyProfile({ lastSyncplayRoom })}
-          onSaveRooms={(savedSyncplayRooms) => void updateMyProfile({ savedSyncplayRooms })}
+          onSaveRooms={saveRooms}
           onChangeChatColor={(chatColor) => void updateMyProfile({ chatColor })}
           mobileNavOpen={mobileNavOpen}
           onOpenMobileNav={() => setMobileNavOpen(true)}
@@ -1003,6 +1044,7 @@ export default function App() {
                   }
                   subtitlesVersion={subtitlesVersion}
                   onUpdateProfile={(patch) => void updateMyProfile(patch)}
+                  onSaveRooms={saveRooms}
                   onNotify={notify}
                   sync={sync}
                 />
@@ -1078,6 +1120,7 @@ export default function App() {
                 isScheduleLoading={library.scheduleState === 'loading'}
                 loading={!library.libraryLoaded}
                 onOpenItem={openItem}
+                onOpenUnknown={openUnknown}
                 onWatchItem={(it) => watchTitle(it)}
                 onMark={askToMark}
                 onLeaveContinueWatching={(it) => void library.leaveContinueWatching(it)}
@@ -1129,6 +1172,7 @@ export default function App() {
                 state={library.scheduleState}
                 onRetry={() => void library.refreshSchedule()}
                 onOpenItem={openItem}
+                onOpenUnknown={openUnknown}
               />
             ) : route.kind === 'system' && canViewAdmin ? (
               <SystemView
@@ -1143,6 +1187,7 @@ export default function App() {
                     isAdmin={isAdmin}
                     freeSpaceGB={system.freeSpaceGB}
                     totalSpaceGB={system.totalSpaceGB}
+                    isSpaceLoading={!system.isLoaded}
                     items={items}
                     onOpenReleases={(item) => void openReleases(item)}
                     onDeleteTitle={askDeleteTitle}
@@ -1151,6 +1196,8 @@ export default function App() {
                 }
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
+                expectedServices={system.expectedServices}
+                isAnswering={system.isAnswering}
                 health={system.health}
                 seasonsMatch={system.seasonsMatch}
                 busyAction={system.busyAction}

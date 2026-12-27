@@ -111,7 +111,7 @@ describe('ArrTitles', () => {
 
     await expect(
       titles.addMovie({ tmdbId: 10, format: 'movie', title: 'Film' })
-    ).rejects.toThrow(/No default media folder/);
+    ).rejects.toThrow(/Choose a default folder/);
   });
 
   it.each([

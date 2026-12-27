@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { CardCover } from '../../components/ui/CardCover';
 import { DownloadBadge } from '../../components/ui/DownloadBadge';
 import { ScrollRow } from '../../components/ui/ScrollRow';
@@ -18,7 +18,7 @@ function describeSeason(group: SeasonGroup, season: MediaItem): string {
   if (group.downloadedCount === group.total) return group.total === 1 ? '1 Episode' : `${group.total} Episodes`;
   if (group.downloadedCount > 0) return `${group.downloadedCount} / ${group.total} Installed`;
   return season.releaseStatus === 'Upcoming'
-    ? formatReleaseDate(season.releaseDate, season.year)
+    ? formatReleaseDate(season.releaseDate, season.year) || 'Not Released'
     : 'Not Installed';
 }
 
@@ -36,7 +36,7 @@ export function SeasonRow({ item, seasonGroups, onOpenSeason }: SeasonRowProps) 
           className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 transition-colors hover:text-white"
         >
           All Episodes
-          <ArrowUpRight className="h-3 w-3" />
+          <ChevronRight className="h-3 w-3" />
         </button>
       </div>
       <ScrollRow label="Seasons" className="gap-4" arrowOffsetClass="top-[123px] sm:top-[126px]">

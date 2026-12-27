@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { anilistApi } from '../../api/anilistApi';
 import { ApiError } from '../../api/client';
+import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
 import { AniListConnect } from './AniListConnect';
 import { AniListHistoryRow } from './AniListHistoryRow';
+import { removeMarksRequest } from './removeMarks';
 
 interface AniListSectionProps {
   currentUser: UserAccount;
@@ -23,15 +25,36 @@ export function AniListSection({
 }: AniListSectionProps) {
   const [busy, setBusy] = useState(false);
 
+  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+
+  const removeMarks = async () => {
+    try {
+      await anilistApi.setHistory(false, true);
+      onLibraryChanged();
+    } catch (err) {
+      onNotify(
+        'Could Not Remove Marks',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
+        'warning'
+      );
+    }
+  };
+
   const handleDisconnect = async () => {
     setBusy(true);
     try {
+      // Cannot be asked anymore once it is disconnected
+      const marked = await anilistApi.getHistory().then(
+        (history) => history.marked,
+        () => 0
+      );
       await anilistApi.disconnect();
       onUpdateUser(currentUser.id, {
         anilistConnected: false,
         anilistUsername: undefined,
         anilistHistory: false,
       });
+      if (marked > 0) setQuestion(removeMarksRequest(marked, () => void removeMarks()));
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         onUpdateUser(currentUser.id, {
@@ -42,7 +65,7 @@ export function AniListSection({
       }
       onNotify(
         'Could Not Disconnect AniList',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
     } finally {
@@ -52,12 +75,17 @@ export function AniListSection({
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <p className="text-xs text-zinc-400">
-        Keeps your anime list on AniList up to date with what you watch here.
-      </p>
-
       {!currentUser.anilistConnected ? (
-        <AniListConnect currentUser={currentUser} onUpdateUser={onUpdateUser} onNotify={onNotify} />
+        <>
+          <p className="text-xs text-zinc-400">
+            Keeps your anime list on AniList up to date with what you watch here.
+          </p>
+          <AniListConnect
+            currentUser={currentUser}
+            onUpdateUser={onUpdateUser}
+            onNotify={onNotify}
+          />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] px-4 py-3 text-xs">
@@ -95,6 +123,7 @@ export function AniListSection({
           </div>
         </>
       )}
+      <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
     </section>
   );
 }

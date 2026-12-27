@@ -60,7 +60,7 @@ export function SyncplayRoomHeader({
           <button
             type="button"
             onClick={onToggleReady}
-            title={isReady ? 'Ready' : 'Not Ready'}
+            title={isReady ? 'Mark as Not Ready' : 'Mark as Ready'}
             aria-label="Ready"
             aria-pressed={isReady}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors sm:h-7 sm:w-7 ${
@@ -79,8 +79,8 @@ export function SyncplayRoomHeader({
                   toggleSavedRoom(savedRooms, needsPassword ? { ...room, needsPassword } : room)
                 )
               }
-              title={isSaved ? 'Remove From Saved' : 'Save Room'}
-              aria-label={isSaved ? 'Remove From Saved' : 'Save Room'}
+              title={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
+              aria-label={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
               aria-pressed={isSaved}
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
             >

@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
-import { AniListMedia } from '../../api/anilistApi';
+import { AniListMatchResponse, AniListMedia } from '../../api/anilistApi';
 import { describeAniListProblem, useAniListSync } from '../../hooks/useAniListSync';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
 import {
@@ -45,6 +45,19 @@ function Cover({ media, size }: { media?: AniListMedia; size: 'sm' | 'md' }) {
   );
 }
 
+/** What happens with the current episode, and when. */
+function describePlan(
+  match: AniListMatchResponse,
+  isMovie: boolean,
+  { thresholdReached }: AniListMatchProps['sync'],
+  { autoSync, thresholdPct }: NonNullable<AniListMatchProps['playing']>
+): string {
+  const plan = aniListPlanLabel(match, isMovie);
+  if (!match.plan || thresholdReached) return plan;
+  const when = `once ${thresholdPct}% is watched`;
+  return autoSync ? `${plan} ${when}` : `Update is possible ${when}`;
+}
+
 /** The AniList entry of a title, and choosing another one. */
 export function AniListMatch({
   sync,
@@ -60,11 +73,8 @@ export function AniListMatch({
 }: AniListMatchProps) {
   const touch = useTouchDevice();
   const { match, error, disconnected, busy } = sync;
-  const needsUser = match?.state === 'unsure' || match?.state === 'none';
-  const planLabel =
-    playing && match
-      ? `${aniListPlanLabel(match, isMovie)}${match.plan && !sync.thresholdReached ? ` once ${playing.thresholdPct}% is watched` : ''}`
-      : '';
+  const isUnsure = match?.state === 'unsure' && Boolean(match.media);
+  const planLabel = playing && match?.media ? describePlan(match, isMovie, sync, playing) : '';
 
   return searching ? (
     <AniListSearch
@@ -122,19 +132,20 @@ export function AniListMatch({
 
       {editor}
 
-      {(needsUser || planLabel) && (
+      {(isUnsure || planLabel) && (
         <p
-          className={`mt-2 text-[11px] roomy:mt-4 roomy:text-sm ${needsUser ? 'text-amber-200' : 'text-zinc-400'}`}
+          className={`mt-2 text-[11px] roomy:mt-4 roomy:text-sm ${isUnsure ? 'text-amber-200' : 'text-zinc-400'}`}
         >
-          {needsUser
-            ? match.media
-              ? 'Nothing is synced until you confirm this entry.'
-              : 'Pick the entry to sync this title.'
-            : planLabel}
+          {isUnsure ? 'Nothing is synced until you confirm this entry.' : planLabel}
         </p>
       )}
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 roomy:mt-4 roomy:grid roomy:auto-cols-fr roomy:grid-flow-col roomy:gap-2">
+      <div
+        className={`mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap roomy:mt-4 roomy:grid roomy:grid-flow-col roomy:[&>button]:px-1! ${
+          // Three of them only fit on one line of a dialog when each is as wide as its words
+          onRemove ? 'roomy:[&>button]:text-xs!' : isUnsure ? '' : 'roomy:auto-cols-fr roomy:gap-2'
+        }`}
+      >
         {match.state === 'unsure' && match.media && (
           <button
             type="button"
@@ -163,7 +174,7 @@ export function AniListMatch({
           </button>
         )}
         <button type="button" onClick={() => onSearching(true)} className={BUTTON}>
-          Rematch
+          {match.media ? 'Change Entry' : 'Find Entry'}
         </button>
         <button
           type="button"
@@ -180,7 +191,7 @@ export function AniListMatch({
             onClick={onRemove}
             className={`${BUTTON} hover:text-red-300`}
           >
-            Remove
+            Remove from List
           </button>
         )}
       </div>

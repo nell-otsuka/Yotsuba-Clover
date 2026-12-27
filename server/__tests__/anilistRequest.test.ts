@@ -52,7 +52,7 @@ describe('fetchAniList', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect((await again).ok).toBe(true);
     answer.mockRejectedValueOnce(new TypeError('fetch failed'));
-    await expect(fetchAniList(save)).rejects.toThrow('AniList did not answer');
+    await expect(fetchAniList(save)).rejects.toThrow('AniList does not answer');
     expect(answer).toHaveBeenCalledTimes(3);
   });
 

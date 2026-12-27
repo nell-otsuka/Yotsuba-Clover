@@ -183,8 +183,8 @@ describe('SeerrClient discover and search pagination', () => {
   it('propagates errors instead of returning empty results when Seerr is unreachable', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('ECONNREFUSED'));
     const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    await expect(client.discover('anime', 1)).rejects.toThrow('ECONNREFUSED');
-    await expect(client.discover('movies', 1)).rejects.toThrow('ECONNREFUSED');
+    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr does not answer');
+    await expect(client.discover('movies', 1)).rejects.toThrow('Seerr does not answer');
   });
 
   it('forwards status filters cleanly for upcoming, releasing, and finished', async () => {
@@ -447,7 +447,7 @@ describe('Seerr canonical genre map and detail cache', () => {
     });
 
     const client = new SeerrClient('http://seerr.test', makeKeyLoader());
-    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr error (500)');
+    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr has a problem (500)');
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -461,7 +461,7 @@ describe('Seerr canonical genre map and detail cache', () => {
       return new Response('TV stream down', { status: 503 });
     });
 
-    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr error (503)');
+    await expect(client.discover('anime', 1)).rejects.toThrow('Seerr has a problem (503)');
   });
 
   it('preserves sNum fallback for episodes missing seasonNumber and only returns null on 404', async () => {

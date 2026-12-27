@@ -65,7 +65,7 @@ describe('Layout accessibility and layering', () => {
         onSelect={noop}
         hasNewSeasons={false}
         activeDownloadsCount={0}
-        hasStuckDownload={false}
+        stuckDownloadsCount={0}
         health="healthy"
         currentUser={baseUser}
       />
@@ -94,11 +94,12 @@ describe('Layout accessibility and layering', () => {
         sync={fakeSync}
         inPlayer={false}
         onJoinParty={noop}
+        onOpenParty={noop}
         onJoinExternalRoom={noop}
         onSaveRooms={noop}
       />
     );
-    expect(html).toContain('aria-label="Surprise Me"');
+    expect(html).toContain('aria-label="Open a Random Title"');
     expect(html).toContain('z-[45]');
     expect(html).not.toContain('z-[38]');
   });

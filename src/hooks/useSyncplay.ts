@@ -40,10 +40,12 @@ export interface WatchPick {
   label: string;
 }
 
-/** Someone else picked an episode on purpose (`chosen`), or joined with this open. */
+/** Someone else picked an episode on purpose (`chosen`), or opened something in the room. */
 export interface RoomPick extends WatchPick {
   username: string;
   chosen: boolean;
+  /** What the room plays, told to someone who opened something else. */
+  syncToRoom?: boolean;
 }
 
 /** Live player hooks attached while WatchView is open. */
@@ -95,6 +97,8 @@ export function resolveSelfPeerReady(
 export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  /** Connecting to a room we were in already. */
+  const [isReturning, setReturning] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   /** The room joined, or being joined. */
   const [roomName, setRoomName] = useState('');
@@ -322,6 +326,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
       setRoomName(room.name);
       setServerAddress(room.server);
       setNeedsPassword(Boolean(room.password));
+      setReturning(isReturn);
       setConnecting(true);
 
       ws.onopen = () => {
@@ -456,7 +461,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
           } else if (hadConnectedRef.current && ['error', 'disconnected'].includes(msg.type)) {
             loseRoomRef.current();
           } else if (msg.type === 'error') {
-            const errMsg = msg.message || 'Could not join the room. Try again.';
+            const errMsg = msg.message || 'Try again in a moment';
             setConnecting(false);
             setConnected(false);
             notify('Could Not Join Room', errMsg, 'warning');
@@ -472,7 +477,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
         setConnecting(false);
         setConnected(false);
         if (!intentionalCloseRef.current) {
-          notify('Syncplay Disconnected', 'Could not connect to the room.', 'warning');
+          notify('Could Not Join Room', 'Yotsuba does not answer', 'warning');
         }
       };
 
@@ -517,11 +522,12 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     const room = lastRoomRef.current;
     if (!room || now - lostAtRef.current > RETURN_FOR_MS) {
       setConnecting(false);
-      setConnectionError('Connection to the room was lost.');
-      notify('Syncplay Disconnected', 'Could not get back into the room.', 'warning');
+      setConnectionError('Connection to the room was lost');
+      notify('Room Connection Lost', 'Reconnect from the button at the top', 'warning');
       return;
     }
     setConnecting(true);
+    setReturning(true);
     const tries = returnTriesRef.current++;
     const delay = RETURN_DELAYS_MS[Math.min(tries, RETURN_DELAYS_MS.length - 1)];
     setReturnTimer(() => connect(room, true), delay);
@@ -675,8 +681,8 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
   return {
     connected,
     connecting,
+    isReturning,
     connectionError,
-    clearConnectionError: () => setConnectionError(null),
     canReconnect: Boolean(lastRoomRef.current) && !connected && !connecting,
     roomName,
     serverAddress,

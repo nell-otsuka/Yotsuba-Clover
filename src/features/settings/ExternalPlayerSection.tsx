@@ -21,8 +21,7 @@ export function ExternalPlayerSection({
       <div>
         <h2 className="font-display text-base font-bold text-white">Player</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          MPV has its own seek bar and subtitle look, so Subtitle Size, Honorifics, Sound
-          Descriptions and Seek Bar Previews only count in the built-in player.
+          Subtitle Size, Honorifics, Sound Descriptions and Seek Bar Previews do not work in MPV.
         </p>
       </div>
 
@@ -62,7 +61,7 @@ export function ExternalPlayerSection({
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
         >
           <FolderOpen className="h-3.5 w-3.5 text-zinc-400" />
-          Choose
+          Choose MPV
         </button>
       </div>
     </section>

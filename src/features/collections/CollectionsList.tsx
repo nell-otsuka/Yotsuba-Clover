@@ -34,7 +34,7 @@ const MOVE_BUTTON =
 
 function describeViewers({ shownTo }: Collection): string {
   if (!shownTo) return '';
-  if (shownTo.length === 0) return 'Hidden';
+  if (shownTo.length === 0) return 'Nobody';
   return `${shownTo.length} ${shownTo.length === 1 ? 'person' : 'people'}`;
 }
 
@@ -51,6 +51,7 @@ export function CollectionsList({
   const collections = settings.collections ?? usual;
   const [draft, setDraft] = useState<Collection | null>(null);
   const [sources, setSources] = useState<CollectionChoices | null>(null);
+  const [showsAllLeft, setShowsAllLeft] = useState(false);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
   useEffect(() => {
@@ -97,7 +98,7 @@ export function CollectionsList({
   const askDelete = (collection: Collection) =>
     setQuestion({
       title: `Delete ${collection.name}?`,
-      message: 'Only this page goes away. Its titles, files and Jellyfin libraries stay.',
+      message: 'Its titles and files stay.',
       confirmLabel: 'Delete',
       onConfirm: () => {
         setDraft(null);
@@ -116,29 +117,32 @@ export function CollectionsList({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-base font-bold text-white">Collections</h2>
-        <div className="flex gap-2">
-          {settings.collections && (
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-base font-bold text-white">Collections</h2>
+          <div className="flex gap-2">
+            {settings.collections && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={askReset}
+                className={SMALL_BUTTON_CLASS}
+              >
+                Reset
+              </button>
+            )}
             <button
               type="button"
               disabled={saving}
-              onClick={askReset}
+              onClick={() => setDraft({ id: '', ...EMPTY_COLLECTION })}
               className={SMALL_BUTTON_CLASS}
             >
-              Reset
+              <Plus className="h-3.5 w-3.5 max-[380px]:hidden" />
+              New Collection
             </button>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => setDraft({ id: '', ...EMPTY_COLLECTION })}
-            className={SMALL_BUTTON_CLASS}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Collection
-          </button>
+          </div>
         </div>
+        <p className="mt-0.5 text-xs text-zinc-400">The pages in the sidebar</p>
       </div>
 
       <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
@@ -195,10 +199,18 @@ export function CollectionsList({
 
       {left.length > 0 && (
         <p className="text-[11px] text-zinc-500">
-          {`In no collection: ${left
-            .slice(0, 3)
+          {`In no collection: ${(showsAllLeft ? left : left.slice(0, 3))
             .map((item) => item.title)
-            .join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}`}
+            .join(', ')} `}
+          {!showsAllLeft && left.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setShowsAllLeft(true)}
+              className="font-medium text-zinc-300 transition-colors hover:text-white pointer-coarse:-my-2 pointer-coarse:py-2"
+            >
+              and {left.length - 3} more
+            </button>
+          )}
         </p>
       )}
 

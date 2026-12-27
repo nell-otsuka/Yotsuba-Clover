@@ -10,6 +10,8 @@ interface SyncplayPanelProps {
   currentFileName: string;
   connected: boolean;
   connecting?: boolean;
+  /** Connecting to a room we were in already. */
+  isReturning?: boolean;
   roomName: string;
   serverAddress?: string;
   needsPassword?: boolean;
@@ -34,6 +36,7 @@ export function SyncplayPanel({
   currentFileName,
   connected,
   connecting = false,
+  isReturning = false,
   roomName,
   serverAddress,
   needsPassword,
@@ -50,11 +53,13 @@ export function SyncplayPanel({
   onCollapse,
   hasUnread = false,
 }: SyncplayPanelProps) {
+  const connectingText = `${isReturning ? 'Reconnecting to' : 'Joining'} ${roomName}...`;
+
   if (!connected && connecting && collapsed) {
     return (
       <div className="flex flex-1 items-center gap-2.5 px-3.5 text-xs font-semibold text-white">
         <Loader2 className="h-4 w-4 animate-spin text-zinc-300" />
-        <span className="truncate">Joining {roomName}...</span>
+        <span className="truncate">{connectingText}</span>
       </div>
     );
   }
@@ -64,7 +69,7 @@ export function SyncplayPanel({
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <Loader2 className="h-5 w-5 animate-spin text-zinc-300" />
         <div className="space-y-0.5">
-          <div className="text-xs font-semibold text-white">Joining {roomName}...</div>
+          <div className="text-xs font-semibold text-white">{connectingText}</div>
           {serverAddress && (
             <div className="font-mono text-[11px] text-zinc-500">{serverAddress}</div>
           )}

@@ -23,6 +23,12 @@ describe('playLockReason', () => {
     );
   });
 
+  it('says what to do when it is only you', () => {
+    expect(playLockReason(true, 'Mika', false, [peer('Ann', true)])).toBe(
+      'Mark yourself as ready to play',
+    );
+  });
+
   it('uses your own ready state, not the copy of you in the room list', () => {
     expect(playLockReason(true, 'Mika', true, [peer('mika', false)])).toBeNull();
   });

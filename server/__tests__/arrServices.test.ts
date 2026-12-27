@@ -112,7 +112,8 @@ describe('homeserver arr helpers', () => {
       })
     );
 
-    const events = await client.getCalendar();
+    const { events, isComplete } = await client.getCalendar();
+    expect(isComplete).toBe(false);
     expect(warn).toHaveBeenCalled();
     expect(events.map((e) => e.tmdbId)).toEqual([500]);
   });
@@ -158,7 +159,7 @@ describe('homeserver arr helpers', () => {
       )
     );
 
-    const events = await client.getCalendar();
+    const { events } = await client.getCalendar();
     expect(events).toHaveLength(1);
     expect(events[0].mediaId).toBe('tmdb-tv-777');
   });
@@ -217,7 +218,7 @@ describe('homeserver arr helpers', () => {
       })
     );
 
-    const events = await client.getCalendar();
+    const { events } = await client.getCalendar();
     expect(keys.ensureKeys).toHaveBeenCalledTimes(1);
     expect(events.map((e) => e.id)).toEqual([
       'sonarr-ep-11',

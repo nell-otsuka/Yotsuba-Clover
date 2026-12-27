@@ -3,6 +3,7 @@ import { Release } from '../../types';
 import {
   describeChoice,
   describeMissingSpace,
+  explainNoBest,
   filterChoices,
   findBestChoice,
   formatNeededSize,
@@ -98,11 +99,28 @@ describe('findBestChoice', () => {
     const best = findBestChoice(choices);
     expect(best?.id).toBe('small');
     expect(describeMissingSpace(choices, best)).toBe(
-      'A better version needs 40 GB, 20 GB is free.'
+      'A better release needs 40 GB, 20 GB is free.'
     );
     const roomy = list([big], null);
     expect(describeMissingSpace(roomy, findBestChoice(roomy))).toBeNull();
     expect(list([big], null, { freeGB: null })[0].isTooBig).toBe(false);
+  });
+});
+
+describe('explainNoBest', () => {
+  const explain = (...releases: Release[]) => explainNoBest(list(releases, null));
+
+  it('names the quality that was chosen, not always the same one', () => {
+    const wrong = pack({ id: 'wrong', problems: ['quality'] });
+    const rare = pack({ id: 'rare', resolution: 2160, problems: ['fewSeeders'] });
+    expect(explain(wrong, rare)).toContain('No release has 4K,');
+    expect(explain(wrong)).toContain('the quality from Settings');
+  });
+
+  it('says when only subtitles in the picture are in the way', () => {
+    const burned = pack({ id: 'burned', problems: ['burnedIn', 'unknownSubtitles'] });
+    expect(explain(burned)).toContain('subtitles in the picture');
+    expect(explain({ ...burned, problems: ['burnedIn', 'fewSeeders'] })).toContain('No release has');
   });
 });
 

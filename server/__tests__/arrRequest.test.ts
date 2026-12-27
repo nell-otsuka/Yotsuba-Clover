@@ -37,7 +37,7 @@ describe('arrRequest', () => {
       ),
     );
     await expect(arrRequest('http://sonarr/api/v3/series', 'key', { service: 'Sonarr' })).rejects.toThrow(
-      /non-JSON/,
+      /does not answer like/,
     );
   });
 
@@ -53,7 +53,7 @@ describe('arrRequest', () => {
       ),
     );
     await expect(arrRequest('http://sonarr/api/v3/series', 'key', { service: 'Sonarr' })).rejects.toThrow(
-      /invalid JSON/,
+      /does not answer like/,
     );
   });
 
@@ -75,6 +75,23 @@ describe('arrRequest', () => {
     caller.abort(new DOMException('cancelled', 'AbortError'));
     await arrRequest('http://sonarr/api/v3/series', 'key', { signal: caller.signal });
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it('passes on what the service says, and never a raw page', async () => {
+    const answer = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([{ errorMessage: 'Path is taken' }], { status: 400 }))
+      .mockResolvedValueOnce(new Response('<html>Bad Gateway</html>', { status: 502 }));
+    vi.stubGlobal('fetch', answer);
+    const ask = () => arrRequest('http://sonarr/api/v3/series', 'key', { service: 'Sonarr' });
+    await expect(ask()).rejects.toMatchObject({
+      message: 'Sonarr did not accept this: Path is taken',
+      status: 400,
+    });
+    await expect(ask()).rejects.toMatchObject({
+      message: 'Sonarr did not accept this (502)',
+      status: 502,
+    });
   });
 
   it('distinguishes TimeoutError from UnreachableError', async () => {

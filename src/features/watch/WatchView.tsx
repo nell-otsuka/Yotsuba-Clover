@@ -26,6 +26,7 @@ import {
   DEFAULT_WATCH_THRESHOLDS,
   EpisodeItem,
   MediaItem,
+  SavedRoom,
   UserAccount,
   WatchThresholds,
 } from '../../types';
@@ -55,6 +56,7 @@ import {
   skipTargetSec,
 } from '../../utils/skipSegments';
 import { WatchProgressUpdate } from '../../utils/watchProgress';
+import { ApiError } from '../../api/client';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
@@ -63,7 +65,7 @@ import { PlayerSkipAction } from './SkipButton';
 import { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
-import { VideoViewport } from './VideoViewport';
+import { describeFailure, VideoViewport } from './VideoViewport';
 import { supportsPipToggle } from '../../utils/pip';
 import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../../utils/videoQuality';
 import { EpisodePager } from './EpisodePager';
@@ -86,7 +88,7 @@ interface WatchViewProps {
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   /** Saves the position in Jellyfin and shows what it saved. */
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
-  onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
+  onOpenReleases: (item: MediaItem, seasonNum?: number, epNumber?: number) => void;
   hasExternalPlayers: boolean;
   startInMpv: boolean;
   onRequireMpv: () => boolean;
@@ -99,6 +101,7 @@ interface WatchViewProps {
   onManageSubtitles?: (item: MediaItem, episode?: { season: number; episode: number }) => void;
   subtitlesVersion?: number;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
+  onSaveRooms: (rooms: SavedRoom[]) => void;
   onNotify: NotifyFn;
   sync: SyncplayController;
 }
@@ -203,10 +206,11 @@ export function WatchView({
   onManageSubtitles,
   subtitlesVersion = 0,
   onUpdateProfile,
+  onSaveRooms,
   onNotify,
   sync,
 }: WatchViewProps) {
-  const { subtitleLanguage } = useFeatures();
+  const { subtitleLanguage, canDownload } = useFeatures();
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
   const hasEpisodes = seasonGroups.length > 0;
@@ -294,6 +298,7 @@ export function WatchView({
   const playerRef = useRef<HTMLDivElement>(null);
   const playerMenusRef = useRef<HTMLDivElement>(null);
   const screenshot = useScreenshot(playerRef, touch);
+  const { show: showNote } = screenshot;
   const hideControlsTimerRef = useRef<number | null>(null);
   const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
   const resumeClearedRef = useRef(false);
@@ -422,6 +427,10 @@ export function WatchView({
     [item, waitingForEpisodes, hasEpisodes, epNum, playingSeason]
   );
 
+  const notInstalledTitle = isMovieFormat(item.format)
+    ? 'Movie Not Installed'
+    : 'Episode Not Installed';
+
   const playableJellyfinIdRef = useRef<string | null>(playableJellyfinId);
   playableJellyfinIdRef.current = playableJellyfinId;
   const loadedRef = useRef<{ id: string; info: PlaybackInfo } | null>(null);
@@ -475,11 +484,7 @@ export function WatchView({
         return;
       }
       setLoadingStream(false);
-      setStreamError(
-        hasEpisodes
-          ? 'This episode is not available to stream yet.'
-          : 'This title is not available to stream yet.'
-      );
+      setStreamError(notInstalledTitle);
       return;
     }
 
@@ -539,11 +544,7 @@ export function WatchView({
       .catch((err: unknown) => {
         if (!cancelled && !isSubtitleRefresh) {
           setLoaded(null);
-          setStreamError(
-            err instanceof Error && err.message
-              ? err.message
-              : 'Could not load the stream from the server.'
-          );
+          setStreamError(describeFailure(err instanceof ApiError ? err.status : undefined));
         }
       })
       .finally(() => {
@@ -556,7 +557,7 @@ export function WatchView({
   }, [
     playableJellyfinId,
     waitingForEpisodes,
-    hasEpisodes,
+    notInstalledTitle,
     currentUser.preferredSubs,
     subtitlesVersion,
     streamRetryNonce,
@@ -824,7 +825,7 @@ export function WatchView({
       onUpdateProfile({ anilistConnected: false, anilistUsername: undefined });
       onNotify(
         'AniList Disconnected',
-        'Your AniList session expired or was revoked. Reconnect in Settings.',
+        'Connect it again in Settings',
         'warning'
       );
     },
@@ -979,7 +980,11 @@ export function WatchView({
       const code = formatEpisodeName(item, reaction.episode, reaction.season);
       sync.pushSystem(`${pick.username} switched to ${code}`);
     } else if (reaction.kind === 'tell') {
-      sync.pushSystem(`${pick.username} is watching ${pick.label}`);
+      sync.pushSystem(
+        pick.syncToRoom
+          ? `The room is watching ${pick.label}`
+          : `${pick.username} opened ${pick.label}`
+      );
     }
   };
 
@@ -1064,10 +1069,13 @@ export function WatchView({
   const handleTogglePlay = useCallback(() => {
     const next = !player.isPlaying;
     // In a watch party, Play waits until everyone is ready. Pausing always works.
-    if (next && playLock) return;
+    if (next && playLock) {
+      showNote(playLock, true);
+      return;
+    }
     player.setIsPlaying(next);
     sync.sendAction(currentPosition(), !next, false);
-  }, [player, sync, playLock, currentPosition]);
+  }, [player, sync, playLock, showNote, currentPosition]);
   togglePlayRef.current = handleTogglePlay;
   seekRef.current = handleSeek;
 
@@ -1115,7 +1123,7 @@ export function WatchView({
     if (canUnskip) {
       return {
         kind: 'unskip',
-        label: 'Unskip',
+        label: lastSkip.kind === 'intro' ? 'Watch Opening' : 'Watch Ending',
         onClick: unskip,
       };
     }
@@ -1133,6 +1141,7 @@ export function WatchView({
     item,
     selectEpisode,
     canUnskip,
+    lastSkip,
     skipSegment,
     unskip,
   ]);
@@ -1268,9 +1277,9 @@ export function WatchView({
           <ArrowLeft className="h-3.5 w-3.5" />
           Details
         </button>
-        {currentEpisode && (
+        {(currentEpisode || isMovieFormat(item.format)) && (
           <h1 className="min-w-0 truncate font-display text-sm font-bold text-white sm:text-base">
-            {currentEpisode.title}
+            {currentEpisode?.title ?? item.title}
           </h1>
         )}
       </div>
@@ -1423,6 +1432,20 @@ export function WatchView({
                   loadingStream={loadingStream}
                   streamError={streamError}
                   onRetryStream={() => setStreamRetryNonce((n) => n + 1)}
+                  notInstalled={
+                    playableJellyfinId || waitingForEpisodes
+                      ? null
+                      : {
+                          title: notInstalledTitle,
+                          onPickRelease:
+                            isAdmin && canDownload(item.format)
+                              ? () =>
+                                  hasEpisodes
+                                    ? onOpenReleases(item, playingSeason, epNum)
+                                    : onOpenReleases(item)
+                              : undefined,
+                        }
+                  }
                   fallbackImage={currentEpisode?.still || item.backdrop}
                   isPlaying={player.isPlaying}
                   controlsVisible={controlsVisible}
@@ -1488,6 +1511,7 @@ export function WatchView({
                   onLoadingChange={sync.reportLoading}
                   onSpinnerChange={setSpinnerShown}
                   onFailedChange={setVideoFailed}
+                  onSubtitlesFailed={() => showNote('Could Not Load the Subtitles', true)}
                   onEnded={(eventItemId) => {
                     if (
                       !shouldAcceptMediaEvent(
@@ -1697,7 +1721,7 @@ export function WatchView({
                   currentFileName={syncFileName}
                   onToggleReady={sync.toggleReady}
                   onLeave={sync.leave}
-                  onSaveRooms={(savedSyncplayRooms) => onUpdateProfile({ savedSyncplayRooms })}
+                  onSaveRooms={onSaveRooms}
                   trailing={
                     <button
                       type="button"
@@ -1783,7 +1807,7 @@ export function WatchView({
             unreadDividerMessageId={unreadDividerId}
             onClearUnreadDivider={() => setUnreadDividerId(null)}
             onChangeChatColor={(chatColor) => onUpdateProfile({ chatColor })}
-            onSaveRooms={(savedSyncplayRooms) => onUpdateProfile({ savedSyncplayRooms })}
+            onSaveRooms={onSaveRooms}
           />
         )}
       </div>

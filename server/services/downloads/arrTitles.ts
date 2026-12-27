@@ -271,7 +271,7 @@ export class ArrTitles {
         normalizeTitle(shown.title) !== normalizeTitle(title ?? '');
       if (!isOther) return [special];
       refusal =
-        'Sonarr has another special at this number. Set the metadata in Seerr to TheTVDB.';
+        'Sonarr has another special at this number. Press Use Sonarr Seasons on the System page.';
       return [];
     });
     if (specials.length === 0) throw new Error(refusal);
@@ -440,7 +440,7 @@ export class ArrTitles {
       throw new Error(
         defaults?.rootFolderPath
           ? `The default folder "${defaults.rootFolderPath}" was not found in ${serviceName}`
-          : `No default media folder is configured in Seerr for ${serviceName}`
+          : `Choose a default folder for ${serviceName} in Seerr`
       );
     }
     const neighbour = animeFolder && titles.find((t) => t.path?.startsWith(animeFolder.path));
@@ -457,7 +457,7 @@ export class ArrTitles {
       throw new Error(
         defaults?.qualityProfileId
           ? `The default quality profile (${defaults.qualityProfileId}) was not found in ${serviceName}`
-          : `No default quality profile is configured in Seerr for ${serviceName}`
+          : `Choose a default quality profile for ${serviceName} in Seerr`
       );
     }
     return { rootFolderPath, qualityProfileId };

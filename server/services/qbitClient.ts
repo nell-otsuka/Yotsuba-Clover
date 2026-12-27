@@ -116,7 +116,7 @@ export class QbitClient {
     // Without qBittorrent there are no torrents, and everything else still works
     if (!this.baseUrl) return [];
     const res = await this.request(`/api/v2/torrents/info?filter=${filter}`);
-    if (!res.ok) throw new Error(`qBittorrent did not answer (${res.status})`);
+    if (!res.ok) throw new Error(`qBittorrent has a problem (${res.status})`);
     return (await res.json()) as QbitTorrentDto[];
   }
 
@@ -232,7 +232,7 @@ export class QbitClient {
   async ping(): Promise<{ ok: boolean; version?: string; error?: string }> {
     try {
       const res = await this.request('/api/v2/app/version');
-      if (!res.ok) return { ok: false, error: `qBittorrent did not answer (${res.status})` };
+      if (!res.ok) return { ok: false, error: `qBittorrent has a problem (${res.status})` };
       return { ok: true, version: (await res.text()).trim() };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : undefined };

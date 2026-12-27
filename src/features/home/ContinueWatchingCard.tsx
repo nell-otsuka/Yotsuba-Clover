@@ -40,7 +40,7 @@ export function ContinueWatchingCard({
           const code = item.resumeEpisode && formatEpisodeName(item, item.resumeEpisode, season);
           const details = [
             isRewatch && 'Rewatching',
-            item.resumeMinutes ? formatTimeLeft(item) : !isRewatch && 'Next Episode',
+            item.resumeMinutes && formatTimeLeft(item),
           ].filter(Boolean);
 
           return (
@@ -71,6 +71,7 @@ export function ContinueWatchingCard({
                 actions={[
                   {
                     ...MARK_WATCHED,
+                    ...(code ? { label: `Mark ${code} as Watched` } : {}),
                     onSelect: () =>
                       onMark(item, {
                         watched: true,

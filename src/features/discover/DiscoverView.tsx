@@ -102,6 +102,12 @@ export function DiscoverView({
   const hasListFilter = aniListConnected && activeTab === 'anime';
   const list = hasListFilter ? query.list : 'all';
   const isInLibraryMode = libraryFilter === 'in-library';
+  const isFiltered =
+    libraryFilter !== 'all' ||
+    genre !== 'All' ||
+    season !== 'all' ||
+    release !== 'all' ||
+    list !== 'all';
 
   // Keep input synced with external route changes (e.g., Back/Forward, tab switch, Reset Filters)
   useEffect(() => {
@@ -439,33 +445,37 @@ export function DiscoverView({
       ) : (
         <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
           <p className="text-sm font-medium text-zinc-200">
-            {isSearching ? 'No titles match your search' : 'No titles match these filters'}
+            {!isSearching
+              ? 'No titles match these filters'
+              : isFiltered
+                ? 'No titles match your search and filters'
+                : 'No titles match your search'}
           </p>
-          {(isSearching ||
-            genre !== 'All' ||
-            season !== 'all' ||
-            release !== 'all' ||
-            list !== 'all' ||
-            libraryFilter !== 'all') && (
-            <div className="mt-4">
+          <div className="mt-4 flex gap-2 empty:hidden">
+            {isSearching && (
               <button
                 type="button"
                 onClick={() => {
                   clearLocalSearch();
-                  onQueryChange({
-                    ...query,
-                    ...NO_FILTERS,
-                    q: '',
-                    library: 'all',
-                    page: 1,
-                  });
+                  onQueryChange({ ...query, q: '', page: 1 });
                 }}
                 className={SMALL_BUTTON_CLASS}
               >
-                {isSearching ? 'Clear Search' : 'Reset Filters'}
+                Clear Search
               </button>
-            </div>
-          )}
+            )}
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={() =>
+                  onQueryChange({ ...query, ...NO_FILTERS, library: 'all', page: 1 })
+                }
+                className={SMALL_BUTTON_CLASS}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -10,8 +10,10 @@ import {
 } from '../utils/tauriDesktop';
 import { NotifyFn } from './useToasts';
 
+const NO_ANSWER = 'MPV does not answer. Close it and try again.';
+
 const errorText = (err: unknown) =>
-  err instanceof Error ? err.message : typeof err === 'string' ? err : 'Something went wrong';
+  err instanceof Error ? err.message : typeof err === 'string' ? err : NO_ANSWER;
 
 /** `players` stays null in browsers and in desktop versions without external player support. */
 export function useExternalPlayers(
@@ -57,7 +59,7 @@ export function useExternalPlayers(
     if (!requireMpv()) return;
     const playableId = resolvePlayableJellyfinId(item, epNumber, seasonNumber);
     if (!playableId) {
-      notify('Not Installed Yet', 'Install this title before opening it in MPV', 'warning');
+      notify('Not Installed', item.title, 'warning');
       return;
     }
 

@@ -108,9 +108,9 @@ export function aniListDetails(media: AniListMedia) {
   ].filter(Boolean);
 }
 
-/** `Watching 4 / 12`, `Completed` for a movie, or `Not on your list` */
+/** `Watching 4 / 12`, `Completed` for a movie, or `Not on Your List` */
 export function aniListEntryLabel(match: AniListMatchResponse, isMovie: boolean): string {
-  if (!match.entry) return 'Not on your list';
+  if (!match.entry) return 'Not on Your List';
   if (isOneOff(match.media, isMovie)) return STATUS_LABELS[match.entry.status];
   const total = match.media?.episodes;
   const progress = total ? `${match.entry.progress} / ${total}` : `Episode ${match.entry.progress}`;
@@ -120,8 +120,8 @@ export function aniListEntryLabel(match: AniListMatchResponse, isMovie: boolean)
 /** The same for a page about the title, where every state needs a word. */
 export function aniListShortLabel(match: AniListMatchResponse, isMovie: boolean): string {
   if (match.state === 'ignored') return 'Not Synced';
-  if (match.state === 'unsure') return 'Confirm Match';
-  if (match.state === 'none') return 'No Match';
+  if (match.state === 'unsure') return 'Confirm Entry';
+  if (match.state === 'none') return 'No Entry Found';
   return aniListEntryLabel(match, isMovie);
 }
 
@@ -191,11 +191,9 @@ export function aniListPlanLabel(match: AniListMatchResponse, isMovie: boolean):
     return 'Will be marked Completed';
   }
   const episode = plan.progress !== undefined ? `Episode ${plan.progress} will be saved` : '';
-  if (plan.status === 'COMPLETED') return `${episode} and marked Completed`;
-  if (plan.status === 'CURRENT' && match.entry?.status !== 'CURRENT') {
-    return `${episode} and marked Watching`;
-  }
-  return episode;
+  return plan.status && plan.status !== match.entry?.status
+    ? `${episode} and the show set to ${STATUS_LABELS[plan.status]}`
+    : episode;
 }
 
 export function countOf(n: number, one: string): string {

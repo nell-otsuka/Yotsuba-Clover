@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { GeneralSettings } from '../../api/settingsApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
-import { SettingRow } from '../../components/ui/SettingRow';
 import { cleanAddress, copyText } from '../../utils/address';
 
 interface AniListWayProps {
@@ -36,18 +35,22 @@ export function AniListWay({ settings, needsSecret, onUpdate }: AniListWayProps)
     if (next !== appAddress) onUpdate({ appAddress: next });
   };
 
-  const redirect = anilistSignIn ? `${appAddress}/api/anilist/return` : TOKEN_PAGE;
+  const needsAddress = anilistSignIn && !appAddress;
+  const redirect = anilistSignIn ? appAddress && `${appAddress}/api/anilist/return` : TOKEN_PAGE;
 
   return (
     <div className="flex flex-col gap-2.5 px-4 pt-2 pb-2">
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
-        <SettingRow title="Connect With" help="For every account" isMenu>
+        <div className="flex flex-col gap-2 p-4 text-xs text-zinc-200">
+          How People Connect
           <SelectMenu
-            ariaLabel="Connect With"
+            isField
+            isTall
+            ariaLabel="How People Connect"
             value={anilistSignIn ? 'sign-in' : 'token'}
             options={[
-              { value: 'sign-in', label: 'AniList Sign-In' },
-              { value: 'token', label: 'Copied Token' },
+              { value: 'sign-in', label: 'Sign In on AniList' },
+              { value: 'token', label: 'Paste a Token' },
             ]}
             onChange={(way) =>
               onUpdate(
@@ -57,7 +60,7 @@ export function AniListWay({ settings, needsSecret, onUpdate }: AniListWayProps)
               )
             }
           />
-        </SettingRow>
+        </div>
 
         {anilistSignIn && (
           <label className="flex flex-col gap-2 p-4 text-xs text-zinc-200">
@@ -105,10 +108,11 @@ export function AniListWay({ settings, needsSecret, onUpdate }: AniListWayProps)
             />
             <button
               type="button"
+              disabled={needsAddress}
               onClick={() => void copyText(redirect, redirectRef.current).then(setIsCopied)}
               aria-label="Copy Redirect URL"
               title="Copy"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
             >
               {isCopied ? (
                 <Check className="h-4 w-4 text-emerald-400" />
@@ -119,9 +123,11 @@ export function AniListWay({ settings, needsSecret, onUpdate }: AniListWayProps)
           </div>
         </div>
       </div>
-      {anilistSignIn && needsSecret && (
+      {anilistSignIn && (needsAddress || needsSecret) && (
         <p className="text-xs text-amber-300">
-          Signing in needs the client secret. Until you save it, people copy a token.
+          {needsAddress
+            ? 'Signing in needs the address. Until you enter it, people copy a token.'
+            : 'Signing in needs the client secret. Until you save it, people copy a token.'}
         </p>
       )}
     </div>

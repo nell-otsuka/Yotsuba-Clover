@@ -93,13 +93,21 @@ export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListPro
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-base font-bold text-white">Libraries</h2>
-        <button type="button" onClick={() => open(NEW_LIBRARY)} className={SMALL_BUTTON_CLASS}>
-          <Plus className="h-3.5 w-3.5" />
-          New Library
-        </button>
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-base font-bold text-white">Libraries</h2>
+          <button type="button" onClick={() => open(NEW_LIBRARY)} className={SMALL_BUTTON_CLASS}>
+            <Plus className="h-3.5 w-3.5" />
+            New Library
+          </button>
+        </div>
+        <p className="mt-0.5 text-xs text-zinc-400">Folders with your files</p>
       </div>
+      {choices.isJellyfinAway && (
+        <p className="text-xs text-amber-300" role="status">
+          Jellyfin does not answer
+        </p>
+      )}
       {choices.libraries.length > 0 && (
         <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
           {choices.libraries.map((library) => (

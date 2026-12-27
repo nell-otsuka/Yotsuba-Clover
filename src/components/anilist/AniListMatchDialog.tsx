@@ -154,7 +154,7 @@ function useEntry(
       onFailed: (err) => {
         latestRef.current.onNotify(
           'Could Not Update AniList',
-          err instanceof Error ? err.message : 'AniList is unavailable',
+          err instanceof Error ? err.message : 'AniList does not answer',
           'warning'
         );
         // Some of it may have been saved

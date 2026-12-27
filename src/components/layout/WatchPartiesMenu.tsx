@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, LogIn, RefreshCw, Users } from 'lucide-react';
+import { Loader2, LogIn, Play, RefreshCw, Users } from 'lucide-react';
 import { SyncplayChat } from '../../features/watch/SyncplayChat';
 import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { SyncplayController } from '../../hooks/useSyncplay';
 import { ExternalRoomRequest, SavedRoom, UserAccount, WatchParty } from '../../types';
-import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
+import { isSameRoom, MAX_SAVED_ROOMS, toggleSavedRoom } from '../../utils/savedRooms';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
 import { ownRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
@@ -22,6 +22,8 @@ interface WatchPartiesMenuProps {
   sync: SyncplayController;
   inPlayer: boolean;
   onJoin: (party: WatchParty) => void;
+  /** Opens what the room plays, for someone who is in it already. */
+  onOpen: (party: WatchParty) => void;
   onJoinExternal: (room: ExternalRoomRequest) => void;
   onSaveLastRoom?: (roomName: string) => void;
   onSaveRooms: (rooms: SavedRoom[]) => void;
@@ -36,6 +38,7 @@ export function WatchPartiesMenu({
   sync,
   inPlayer,
   onJoin,
+  onOpen,
   onJoinExternal,
   onSaveLastRoom,
   onSaveRooms,
@@ -57,7 +60,6 @@ export function WatchPartiesMenu({
     setJoinFormOpen(false);
     setLockedRoom(null);
     setUnreadDividerId(null);
-    sync.clearConnectionError();
   };
 
   useClickOutside([menuRef], open, closeMenu);
@@ -114,6 +116,10 @@ export function WatchPartiesMenu({
   const savedRooms = allSaved.filter((room) => !parties.some((party) => isSameRoom(party, room)));
   const toggleSaved = (room: SavedRoom) => onSaveRooms(toggleSavedRoom(allSaved, room));
   const showDirectForm = joinFormOpen || (parties.length === 0 && savedRooms.length === 0);
+
+  const joinedParty = parties.find((party) =>
+    isSameRoom(party, { name: sync.roomName, server: sync.serverAddress })
+  );
 
   const reconnect = sync.canReconnect && sync.connectionError && (
     <button
@@ -185,8 +191,25 @@ export function WatchPartiesMenu({
               onLeave={sync.leave}
               onSaveRooms={onSaveRooms}
             />
-            <div className="bg-white/[0.02] px-3.5 py-2 text-[11px] text-zinc-400">
-              Open any video to watch in sync.
+            {/* As high as two lines, since what plays comes a moment later */}
+            <div className="flex h-[60px] items-center bg-white/[0.02] px-3.5 text-[11px] text-zinc-400">
+              {joinedParty?.playing ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu();
+                    onOpen(joinedParty);
+                  }}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                >
+                  <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+                  <span className="line-clamp-2 text-left leading-tight">
+                    Watch {joinedParty.playing.label}
+                  </span>
+                </button>
+              ) : (
+                joinedParty && 'Nothing Playing Yet'
+              )}
             </div>
             <div className="flex h-56 flex-col">
               <SyncplayChat
@@ -208,7 +231,9 @@ export function WatchPartiesMenu({
               <div className="flex flex-col items-center gap-3 px-2 py-4 text-center">
                 <Loader2 className="h-5 w-5 animate-spin text-zinc-300" />
                 <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-white">Joining {sync.roomName}...</div>
+                  <div className="text-xs font-semibold text-white">
+                    {sync.isReturning ? 'Reconnecting to' : 'Joining'} {sync.roomName}...
+                  </div>
                   {sync.serverAddress && (
                     <div className="font-mono text-[11px] text-zinc-500">{sync.serverAddress}</div>
                   )}
@@ -227,7 +252,7 @@ export function WatchPartiesMenu({
                 <div className="flex flex-col gap-2.5">
                   {!joinFormOpen && (
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-white">Syncplay</span>
+                      <span className="text-xs font-semibold text-white">Join or Start Room</span>
                       {reconnect}
                     </div>
                   )}
@@ -251,6 +276,7 @@ export function WatchPartiesMenu({
                     onToggleSaved={(room) => {
                       const isNew = !allSaved.some((r) => isSameRoom(r, room));
                       toggleSaved(room);
+                      if (isNew && allSaved.length >= MAX_SAVED_ROOMS) return;
                       // Back to the list, where the new room is one tap away
                       setJoinFormOpen(!isNew);
                       if (isNew) setLockedRoom(null);
@@ -273,7 +299,6 @@ export function WatchPartiesMenu({
                       </div>
                       <WatchPartyList
                         parties={parties}
-                        currentUserName={currentUser.displayName}
                         onJoin={(party) => {
                           onSaveLastRoom?.(party.name);
                           closeMenu();
@@ -291,6 +316,7 @@ export function WatchPartiesMenu({
                       </div>
                       <SavedRoomList
                         rooms={savedRooms}
+                        ownServer={currentUser.syncplayServer}
                         onRemove={toggleSaved}
                         onJoin={(room) => {
                           if (room.needsPassword) {

@@ -60,7 +60,7 @@ describe('StorageSection', () => {
     expect(html).toContain('Anime: 28.4 GB');
     expect(html).toContain('Movies: 18.2 GB');
     expect(html).toContain('TV Shows: 14 GB');
-    expect(html).toContain('Other files:');
+    expect(html).toContain('Other Files:');
     expect(html).toContain('Free space:');
     expect(html).toContain('autoComplete="off"');
     expect(html).toContain('data-lpignore="true"');
@@ -70,7 +70,7 @@ describe('StorageSection', () => {
     expect(html).toContain('1 Episode');
     expect(html).toContain('2 Episodes');
     expect(html).toContain('Movie');
-    expect(html).toContain('Never watched');
+    expect(html).toContain('Not watched by you');
   });
 
   it('shows top 6 by default and displays Show all toggle when more than 6 titles exist', () => {
@@ -86,7 +86,7 @@ describe('StorageSection', () => {
     expect(html).toContain('Show 1');
     expect(html).toContain('Show 6');
     expect(html).not.toContain('Show 7');
-    expect(html).toContain('Show All (8 titles)');
+    expect(html).toContain('Show All 8');
   });
 
   it('handles unavailable disk metrics gracefully while keeping storage manager rows and raw media total', () => {
@@ -95,7 +95,7 @@ describe('StorageSection', () => {
     expect(html).toContain('60.6 GB');
     expect(html).toContain('Frieren');
     expect(html).toContain('Pick Release');
-    expect(html).not.toContain('Other files:');
+    expect(html).not.toContain('Other Files:');
   });
 
   it('shows unclamped media total in the header when raw media exceeds reported used disk space', () => {

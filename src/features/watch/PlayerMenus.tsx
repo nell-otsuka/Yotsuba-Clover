@@ -167,6 +167,11 @@ export function PlayerMenus({
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto">
+                  {subOptions.length === 0 && (
+                    <p className="px-2.5 py-1.5 text-xs text-zinc-500 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm">
+                      No Subtitles
+                    </p>
+                  )}
                   {subOptions.map((t) => (
                     <button
                       key={t.id}
@@ -267,10 +272,7 @@ export function PlayerMenus({
           onClose={() => onToggleMenu(null)}
           className="w-64 overflow-y-auto p-1.5"
         >
-          {/* The speed is back to normal with the next one. All else is kept */}
-          {!speedLocked && <GroupLabel>This Video</GroupLabel>}
           {!speedLocked && speedRow}
-          <GroupLabel>All Videos</GroupLabel>
           {/* In a room everyone stays together, so nothing is skipped or sped up */}
           {!speedLocked && (
             <ToggleRow
@@ -408,16 +410,8 @@ function SubtitleSettings({
           </button>
         ))}
       </div>
-      <ToggleRow label="Honorifics" help="For example -san and -chan" checked={keepHonorifics} onChange={onToggleHonorifics} />
-      <ToggleRow label="Sound Descriptions" help="For example [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
-    </div>
-  );
-}
-
-function GroupLabel({ children }: { children: ReactNode }) {
-  return (
-    <div className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 pointer-coarse:px-3 pointer-coarse:text-xs">
-      {children}
+      <ToggleRow label="Honorifics" help="Keeps -san and -chan in subtitles" checked={keepHonorifics} onChange={onToggleHonorifics} />
+      <ToggleRow label="Sound Descriptions" help="Shows lines like [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
     </div>
   );
 }

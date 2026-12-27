@@ -1,6 +1,6 @@
 import { Release, ReleaseProblem, SeasonChoice } from '../types';
 import { formatEpisodes, formatGB, formatSeasons } from './downloads';
-import { holdsEpisode, ReleaseFilters } from './releases';
+import { describeQuality, holdsEpisode, ReleaseFilters } from './releases';
 
 /** Space that has to stay free after a download, as on the server. */
 const DISK_RESERVE_GB = 2;
@@ -151,20 +151,31 @@ function collect(releases: Release[], wanted: number[]): ReleasePick[] {
   return picks;
 }
 
-const canRecommend = ({ problems }: ReleaseChoice) => !problems.some((p) => BLOCKING.includes(p));
+const listBlocking = ({ problems }: ReleaseChoice) => problems.filter((p) => BLOCKING.includes(p));
+const canRecommend = (choice: ReleaseChoice) => listBlocking(choice).length === 0;
 
 export function findBestChoice(choices: ReleaseChoice[]): ReleaseChoice | undefined {
   return choices.find((c) => canRecommend(c) && !c.isTooBig);
 }
 
-/** "A better version needs 4.0 GB, 3.0 GB is free." when only the disk keeps out a better one. */
+/** "A better release needs 4.0 GB, 3.0 GB is free." when only the disk keeps out a better one. */
 export function describeMissingSpace(
   choices: ReleaseChoice[],
   best: ReleaseChoice | undefined
 ): string | null {
   const better = choices.find((c) => c === best || (c.isTooBig && canRecommend(c)));
   if (!better || better === best || better.roomGB === null) return null;
-  return `A better version needs ${formatGB(better.needsGB)}, ${formatGB(better.roomGB)} is free.`;
+  return `A better release needs ${formatGB(better.needsGB)}, ${formatGB(better.roomGB)} is free.`;
+}
+
+/** Why none of them is the Best choice, when it is not the disk. */
+export function explainNoBest(choices: ReleaseChoice[]): string {
+  const isOnlyBurnedIn = (choice: ReleaseChoice) => listBlocking(choice).join() === 'burnedIn';
+  if (choices.some(isOnlyBurnedIn)) return 'All good releases have subtitles in the picture.';
+  // The server says which releases do not have the chosen quality, so any other one shows it
+  const chosen = choices.flatMap((c) => c.picks).find((p) => !p.release.problems.includes('quality'));
+  const quality = chosen ? describeQuality(chosen.release) : 'the quality from Settings';
+  return `No release has ${quality}, original audio and enough seeders.`;
 }
 
 export function filterChoices(choices: ReleaseChoice[], filters: ReleaseFilters): ReleaseChoice[] {

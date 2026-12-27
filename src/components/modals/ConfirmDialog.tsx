@@ -6,7 +6,7 @@ export interface ConfirmRequest {
   title: string;
   message: string;
   confirmLabel: string;
-  /** `Keep` when it is left out. */
+  /** `Cancel` when it is left out. */
   cancelLabel?: string;
   onConfirm: () => void;
 }
@@ -44,13 +44,13 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       <p id="confirm-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
         {shown.message}
       </p>
-      <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(calc(50%-4px),max-content)] gap-2 whitespace-nowrap sm:flex sm:justify-end">
         <button
           ref={cancelRef}
           onClick={onClose}
           className="glass-pill h-10 rounded-xl px-4 text-xs font-medium text-zinc-200"
         >
-          {shown.cancelLabel ?? 'Keep'}
+          {shown.cancelLabel ?? 'Cancel'}
         </button>
         <button
           onClick={() => {

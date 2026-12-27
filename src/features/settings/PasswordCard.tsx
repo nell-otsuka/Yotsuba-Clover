@@ -17,11 +17,11 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
     setError('');
 
     if (newPassword.length < 4) {
-      setError('New password must be at least 4 characters.');
+      setError('The new password needs at least 4 characters');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('New passwords do not match.');
+      setError('The new passwords do not match');
       return;
     }
 
@@ -42,7 +42,7 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
       <div>
         <h2 className="font-display text-base font-bold text-white">Password</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">Update your account password.</p>
+        <p className="mt-0.5 text-xs text-zinc-400">Also changes it in Jellyfin</p>
       </div>
 
       <form
@@ -91,7 +91,6 @@ export function PasswordCard({ onChangePassword }: PasswordCardProps) {
               data-1p-ignore="true"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Repeat new password"
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
             />
           </label>

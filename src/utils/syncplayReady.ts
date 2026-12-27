@@ -17,6 +17,7 @@ export function playLockReason(
     .map((p) => p.username);
   if (!selfReady) waiting.unshift('you');
   if (waiting.length === 0) return null;
+  if (!selfReady && waiting.length === 1) return 'Mark yourself as ready to play';
   const names =
     waiting.length === 1
       ? waiting[0]

@@ -41,6 +41,19 @@ describe('new accounts', () => {
     expect((await create()).Id).toBe('u1');
     expect(warn).toHaveBeenCalledOnce();
   });
+
+  it('say in plain words why Jellyfin did not make them', async () => {
+    const create = () => new JellyfinClient('http://jf.test').createUser('t', 'Mika', 'pw');
+    const answer = vi.spyOn(globalThis, 'fetch');
+    answer.mockResolvedValueOnce(
+      new Response("A user with the name 'Mika' already exists.", { status: 400 })
+    );
+    await expect(create()).rejects.toThrow('There already is an account called Mika');
+    answer.mockResolvedValueOnce(new Response('Error processing request.', { status: 500 }));
+    await expect(create()).rejects.toThrow('Jellyfin did not accept this account');
+    answer.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(create()).rejects.toThrow('Jellyfin does not answer');
+  });
 });
 
 describe('sign-in page', () => {

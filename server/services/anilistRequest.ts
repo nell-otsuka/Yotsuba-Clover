@@ -51,7 +51,7 @@ export async function fetchAniList(request: AniListRequest, breaks = 0): Promise
   if (answer === 'busy') return fetchAniList(request, breaks);
   if (answer instanceof Error) {
     console.warn('[anilist] no answer:', answer.message, answer.cause ?? '');
-    throw new AniListApiError('AniList did not answer', 504);
+    throw new AniListApiError('AniList does not answer', 504);
   }
   if (!answer.ok) console.warn(`[anilist] answered with ${answer.status}`);
   return answer.status === 429 ? fetchAniList(request, breaks) : answer;

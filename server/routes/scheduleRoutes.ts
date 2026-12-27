@@ -11,8 +11,7 @@ export function createScheduleRoutes({ arr, requireAuth }: ScheduleRoutesDeps): 
 
   router.get('/', requireAuth, async (_req, res) => {
     try {
-      const events = await arr.getCalendar();
-      res.json({ events });
+      res.json(await arr.getCalendar());
     } catch (err) {
       res
         .status(502)

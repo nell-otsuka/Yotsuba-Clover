@@ -16,10 +16,8 @@ describe('saved rooms', () => {
     expect(isSameRoom(movie, { name: 'movie night', server: movie.server })).toBe(false);
   });
 
-  it('keeps the newest twenty', () => {
+  it('never drops an old room for a new one', () => {
     const many = Array.from({ length: 20 }, (_, i) => ({ ...movie, name: `Room ${i}` }));
-    const next = toggleSavedRoom(many, anime);
-    expect(next).toHaveLength(20);
-    expect(next[0]).toEqual(anime);
+    expect(toggleSavedRoom(many, anime)).toEqual([anime, ...many]);
   });
 });
