@@ -1,10 +1,11 @@
-import { SeasonChoice } from '../../types';
+import { JoinedSeasons, SeasonChoice } from '../../types';
 import { ReleaseChoice } from '../../utils/releaseChoices';
 import { ReleaseRow } from './ReleaseRow';
 
 interface RecommendedReleaseProps {
   choice: ReleaseChoice | undefined;
   season: SeasonChoice;
+  joined?: JoinedSeasons;
   needsSubtitles: boolean;
   isDownloading: boolean;
   isReplacing?: boolean;
@@ -19,6 +20,7 @@ interface RecommendedReleaseProps {
 export function RecommendedRelease({
   choice,
   season,
+  joined,
   needsSubtitles,
   isDownloading,
   isReplacing = false,
@@ -42,6 +44,7 @@ export function RecommendedRelease({
     <ReleaseRow
       choice={choice}
       season={season}
+      joined={joined}
       needsSubtitles={needsSubtitles}
       isDownloading={isDownloading}
       isReplacing={isReplacing}

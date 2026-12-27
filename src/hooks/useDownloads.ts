@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NO_ANSWER } from '../api/client';
 import { downloadsApi } from '../api/downloadsApi';
 import {
@@ -9,7 +9,7 @@ import {
   SeasonChoice,
   DownloadStart,
 } from '../types';
-import { isRunning, nameDownload } from '../utils/downloads';
+import { isRunning, isSameTitle, nameDownload } from '../utils/downloads';
 import { usePatience } from './usePatience';
 import { NotifyFn } from './useToasts';
 
@@ -21,6 +21,8 @@ const NOTHING: DownloadOverview = { downloads: [], speedMBs: null, freeGB: null,
 interface UseDownloadsOptions {
   notify: NotifyFn;
   canView: boolean;
+  /** The library, which knows how the seasons of a title are shown. */
+  items: MediaItem[];
   onFinished: () => void;
 }
 
@@ -41,7 +43,13 @@ export function hasUnannouncedGone(
   return isGone;
 }
 
-export function useDownloads({ notify, canView, onFinished }: UseDownloadsOptions) {
+/** With the running numbers of its title, when that has no seasons of its own. */
+function withJoined(download: Download, items: MediaItem[]): Download {
+  const joined = items.find((item) => item.joined && isSameTitle(item, download))?.joined;
+  return joined ? { ...download, joined } : download;
+}
+
+export function useDownloads({ notify, canView, items, onFinished }: UseDownloadsOptions) {
   const [overview, setOverview] = useState<DownloadOverview | null>(null);
   /** Shown right away, before the server says so itself. */
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
@@ -52,6 +60,8 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
   const suppressedGoneIdsRef = useRef<Set<string>>(new Set());
   const refreshSeqRef = useRef(0);
   const recentSeqRef = useRef(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
 
@@ -79,13 +89,14 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
       }
       const changed = downloads.filter((d) => before.has(d.id) && before.get(d.id) !== d.step);
       for (const d of changed) {
+        const name = nameDownload(withJoined(d, itemsRef.current));
         if (d.step === 'ready') {
-          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', nameDownload(d), 'success');
+          notify(d.replacing ? 'Release Replaced' : 'Ready to Watch', name, 'success');
         }
         if (d.step === 'failed') {
           notify(
             d.replacing ? 'Replacement Failed' : 'Download Failed',
-            [nameDownload(d), d.reason].filter(Boolean).join(': '),
+            [name, d.reason].filter(Boolean).join(': '),
             'warning'
           );
         }
@@ -200,13 +211,17 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
   };
 
   const known = overview ?? NOTHING;
+  const shown = useMemo(
+    () => known.downloads.map((d) => withJoined(d, items)),
+    [known.downloads, items]
+  );
 
   return {
     ...known,
     downloads:
       cancelling.size === 0
-        ? known.downloads
-        : known.downloads.map((d) => (cancelling.has(d.id) ? { ...d, isCancelling: true } : d)),
+        ? shown
+        : shown.map((d) => (cancelling.has(d.id) ? { ...d, isCancelling: true } : d)),
     recent,
     isLoaded: overview !== null,
     /** Nothing has to wait for the first answer any longer. */

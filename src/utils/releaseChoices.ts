@@ -1,5 +1,5 @@
-import { Release, ReleaseProblem, SeasonChoice } from '../types';
-import { formatEpisodes, formatGB, formatSeasons } from './downloads';
+import { JoinedSeasons, Release, ReleaseProblem, SeasonChoice } from '../types';
+import { describeEpisodes, formatGB, formatSeasons } from './downloads';
 import { describeQuality, holdsEpisode, ReleaseFilters } from './releases';
 
 /** Space that has to stay free after a download, as on the server. */
@@ -200,14 +200,18 @@ export function listChosen({ picks }: ReleaseChoice): number[] | null {
 }
 
 /** "Episodes 1-8" or "Whole Season". Empty for movies and for a single special. */
-export function describeChoice(choice: ReleaseChoice, season: SeasonChoice): string {
+export function describeChoice(
+  choice: ReleaseChoice,
+  season: SeasonChoice,
+  joined?: JoinedSeasons
+): string {
   if (season === null) return '';
   if (season === 'all') return formatSeasons(choice.picks[0].release.seasons);
   const episodes = listChosen(choice);
   if (!episodes) return 'Whole Season';
   // The menu above says already which special it is
   if (season === 0 && episodes.length === 1 && choice.missing.length === 0) return '';
-  return formatEpisodes(episodes, season);
+  return describeEpisodes(episodes, season, joined);
 }
 
 /** "~37 GB" for a part of a bigger release */

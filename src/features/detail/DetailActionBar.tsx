@@ -16,8 +16,8 @@ import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/u
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
-import { formatGB, isRunning, summarizeDownloads } from '../../utils/downloads';
-import { formatSeason, isMovieFormat } from '../../utils/format';
+import { formatGB, isRunning, nameSeason, summarizeDownloads } from '../../utils/downloads';
+import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
 import { SeasonGroup, sumSize } from '../../utils/seasons';
 import { findWaiting, isSeen } from '../../utils/watchAction';
@@ -144,7 +144,7 @@ export function DetailActionBar({
       if (features.canDelete(item.format)) {
         for (const { seasonNum, episodes } of deletableSeasons) {
           readyActions.push({
-            label: `Delete ${formatSeason(seasonNum)}${describeSize(sumSize(episodes))}`,
+            label: `Delete ${nameSeason(item, seasonNum)}${describeSize(sumSize(episodes))}`,
             icon: Trash2,
             isDangerous: true,
             onSelect: () => onDeleteSeason?.(seasonNum),

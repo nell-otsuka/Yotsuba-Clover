@@ -18,6 +18,8 @@ interface EntryEditing {
   isUnsure: boolean;
   /** The title this entry belongs to. */
   itemId: string;
+  /** It is the entry of the whole title, so no season is named. */
+  isWhole: boolean;
   /** Right after an entry was changed, and again when AniList did not take it. */
   onEntryShown: (media: AniListMedia, entry: AniListEntry | null) => void;
   /** When a changed entry is saved and the dialog is done with it. */
@@ -73,7 +75,7 @@ function DialogBody({
     onChanged: onMatched,
   });
   const { match } = sync;
-  const season = query.isMovie ? undefined : formatSeason(query.season);
+  const season = query.isMovie || editing?.isWhole ? undefined : formatSeason(query.season);
   const { change, remove, request, closeRequest } = useEntry(sync, query, editing, onNotify);
   const canEdit = editing && sync.canSync && match?.media && match.scoreFormat;
 

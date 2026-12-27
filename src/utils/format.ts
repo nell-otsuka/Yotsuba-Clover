@@ -1,4 +1,4 @@
-import { MediaFormat, MediaItem } from '../types';
+import { EpisodeItem, MediaFormat, MediaItem } from '../types';
 
 export function isMovieFormat(format: MediaFormat): boolean {
   return format === 'movie' || format === 'anime-movie';
@@ -152,15 +152,33 @@ export function formatSeason(season: number): string {
   return season === 0 ? 'Specials' : `Season ${season}`;
 }
 
+type JoinedOf = Pick<MediaItem, 'joined'>;
+
+/** The season an episode is shown in. Seasons that are one run are all in the first. */
+export function shownSeason({ joined }: JoinedOf, season: number): number {
+  return joined?.[season] ? 1 : season;
+}
+
+/** The number an episode is shown with, which goes on through seasons that are one run. */
+export function shownNumber({ joined }: JoinedOf, epNumber: number, season = 1): number {
+  return epNumber + (joined?.[season]?.from ?? 1) - 1;
+}
+
+/** The name of an episode. One without a name is called by its number. */
+export function episodeTitle(item: JoinedOf, { title, number, season }: EpisodeItem): string {
+  return title === `Episode ${number}` ? `Episode ${shownNumber(item, number, season)}` : title;
+}
+
 /** Whether an episode of this title needs its season beside its number. */
 export function hasSeveralSeasons(
-  item: Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>,
+  item: SeasonsOf,
   season = item.resumeSeason ?? 1
 ): boolean {
+  if (item.joined?.[season]) return false;
   return (item.seasonsCount ?? 1) > 1 || season !== 1;
 }
 
-type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason'>;
+type SeasonsOf = Pick<MediaItem, 'seasonsCount' | 'resumeSeason' | 'joined'>;
 
 /** Only where the whole word does not fit: "Ep 3", "S2 Ep 3" or "Special 3". */
 export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1): string {
@@ -170,7 +188,8 @@ export function formatEpisodeCode(item: SeasonsOf, epNumber: number, season = 1)
 /** "Episode 3", "S2 Episode 3" or "Special 3". */
 export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1): string {
   if (season === 0) return `Special ${epNumber}`;
-  return hasSeveralSeasons(item, season) ? `S${season} Episode ${epNumber}` : `Episode ${epNumber}`;
+  const name = `Episode ${shownNumber(item, epNumber, season)}`;
+  return hasSeveralSeasons(item, season) ? `S${season} ${name}` : name;
 }
 
 /** Whether someone typed this episode, as "S2 Episode 7", "s2 ep 7" or "S2E7". */

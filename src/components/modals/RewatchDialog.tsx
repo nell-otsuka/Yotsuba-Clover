@@ -69,7 +69,9 @@ export function RewatchDialog({
   const regular = groups.filter((g) => g.seasonNum > 0).length;
   const allLabel = seasons.length < regular ? 'All Watched Seasons' : 'All Seasons';
 
-  const isKnown = choice !== ALL && seasons.includes(Number(choice));
+  // One run has no seasons to choose from
+  const canChoose = seasons.length > 1 && !shown?.item.joined;
+  const isKnown = canChoose && choice !== ALL && seasons.includes(Number(choice));
   const chosen = isKnown ? [Number(choice)] : seasons;
 
   if (!shown) return null;
@@ -99,7 +101,7 @@ export function RewatchDialog({
         {offersPlay && ' Just Play starts the video without one.'}
         {isOnAniList && match?.entry?.status === 'COMPLETED' && ' AniList is set to Rewatching.'}
       </p>
-      {seasons.length > 1 && (
+      {canChoose && (
         <div className="mt-4 flex items-center justify-between gap-3">
           <span className="text-sm text-zinc-300">Seasons</span>
           <SelectMenu

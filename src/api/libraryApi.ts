@@ -2,6 +2,7 @@ import {
   CastMember,
   CategoryTab,
   EpisodeItem,
+  JoinedSeasons,
   MediaFormat,
   MediaItem,
   RelatedTitle,
@@ -44,6 +45,7 @@ export interface TmdbDetailResponse {
   studios?: string[];
   runtimeMin?: number;
   seasonsCount?: number;
+  joined?: JoinedSeasons;
   episodesCount?: number;
   cast: CastMember[];
   seasons?: SeasonInfo[];

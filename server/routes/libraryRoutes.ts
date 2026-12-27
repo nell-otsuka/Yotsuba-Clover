@@ -17,6 +17,7 @@ import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artw
 import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
 import { AnimeIds } from '../services/animeIds.js';
 import { AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
+import { findJoined, withJoined } from '../services/joinedSeasons.js';
 import { RelatedTitles } from '../services/relatedTitles.js';
 import { TrailerFinder } from '../services/trailers.js';
 import { AniListHistory } from '../services/anilistHistory.js';
@@ -902,7 +903,7 @@ export function createLibraryRoutes({
           const known = facts?.get(refOf(item));
           const isInstalledMovie =
             item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
-          return {
+          const shown = {
             ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
             shelved: filled?.shelved.has(item.id) || isLeft(item) || undefined,
             listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
@@ -910,6 +911,9 @@ export function createLibraryRoutes({
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };
+          const isSeries = catalogMediaType(item.format) === 'tv';
+          const episodes = (isSeries && facts?.getEpisodes(item.tmdbId)) || [];
+          return withJoined(shown, findJoined(episodes, genres?.getRuns(keyOf(item))));
         }),
       });
     } catch (err) {
@@ -1260,7 +1264,13 @@ export function createLibraryRoutes({
         ...s,
         poster: s.poster || posters?.get(s.number) || '',
       }));
-      const detail = withAnimeGenres({ ...loaded, seasons }, genres?.get(animeKey));
+      const joined = loaded.incomplete
+        ? undefined
+        : findJoined(loaded.episodes, genres?.getRuns(animeKey));
+      const detail = withJoined(
+        withAnimeGenres({ ...loaded, seasons }, genres?.get(animeKey)),
+        joined
+      );
       const { userId } = req.session!;
       const key = `tmdb-${mediaType}-${tmdbId}`;
       const seen =

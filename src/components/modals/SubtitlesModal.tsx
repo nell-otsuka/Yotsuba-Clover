@@ -23,7 +23,8 @@ import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
-import { formatSeason, isMovieFormat } from '../../utils/format';
+import { nameSeason } from '../../utils/downloads';
+import { isMovieFormat, shownNumber } from '../../utils/format';
 import { countOf } from '../../utils/anilist';
 import { deleteSubtitleRequest } from '../../utils/confirmations';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
@@ -226,13 +227,13 @@ function SubtitlesManager({
       { id: 'episode', label: season === 0 ? 'This Special' : 'This Episode' },
     ];
     if (season !== undefined) {
-      tabs.push({ id: 'season', label: formatSeason(season) });
+      tabs.push({ id: 'season', label: nameSeason({ joined: item.joined }, season) });
     }
     if (seasons.length > 1) {
-      tabs.push({ id: 'all', label: 'All Seasons' });
+      tabs.push({ id: 'all', label: item.joined ? 'All Episodes' : 'All Seasons' });
     }
     return tabs;
-  }, [season, seasons.length]);
+  }, [season, seasons.length, item.joined]);
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (scopeTabs.length < 2) return;
@@ -505,7 +506,7 @@ function SubtitlesManager({
           value={String(season)}
           options={seasons.map((s) => ({
             value: String(s.seasonNum),
-            label: formatSeason(s.seasonNum),
+            label: nameSeason(item, s.seasonNum),
           }))}
           onChange={(value) => setSeason(Number(value))}
         />
@@ -518,7 +519,7 @@ function SubtitlesManager({
           value={String(episode)}
           options={downloadedEpisodes.map((ep) => ({
             value: String(ep.number),
-            label: `${season === 0 ? 'Special' : 'Episode'} ${ep.number}`,
+            label: `${season === 0 ? 'Special' : 'Episode'} ${shownNumber(item, ep.number, season)}`,
           }))}
           onChange={(value) => setEpisode(Number(value))}
         />

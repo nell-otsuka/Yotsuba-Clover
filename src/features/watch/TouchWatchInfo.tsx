@@ -6,7 +6,7 @@ import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { EpisodeItem, MediaItem } from '../../types';
-import { formatDurationMinutes, formatReleaseDate } from '../../utils/format';
+import { episodeTitle, formatDurationMinutes, formatReleaseDate } from '../../utils/format';
 
 interface TouchWatchInfoProps {
   item: MediaItem;
@@ -38,7 +38,7 @@ export function TouchWatchInfo({
               {episode.airDate && formatReleaseDate(episode.airDate)}
             </MetaLine>
             <h1 className="mt-1.5 font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
-              {episode.title}
+              {episodeTitle(item, episode)}
             </h1>
           </div>
           {menu}

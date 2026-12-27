@@ -3,11 +3,12 @@ import { ArrowLeft, ArrowLeftRight, Check, Download as DownloadIcon } from 'luci
 import { downloadsApi } from '../../api/downloadsApi';
 import { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
 import {
-  formatEpisodes,
+  describeEpisodes,
   formatGB,
   formatNumbers,
   isEpisodeDownloading,
 } from '../../utils/downloads';
+import { episodeTitle, shownNumber } from '../../utils/format';
 import { estimateGB, isTooBig, ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
 import { describeQuality, getInstalledSizeGB } from '../../utils/releases';
 import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
@@ -116,6 +117,8 @@ export function EpisodeChooser({
   // "From Episode 5" when exactly everything from one on is ticked
   const from = open.findIndex(isTicked);
   const isFrom = from >= 0 && open.every((row, i) => isTicked(row) === i >= from);
+  const showNumbers = (own: number[]) =>
+    formatNumbers(own.map((n) => shownNumber(item, n, season)));
   const what = season === 0 ? 'Special' : 'Episode';
 
   const pick = () => {
@@ -175,7 +178,7 @@ export function EpisodeChooser({
               valueLabel="Start From"
               options={open.map((row) => ({
                 value: row.key,
-                label: `From ${what} ${formatNumbers(row.numbers)}`,
+                label: `From ${what} ${showNumbers(row.numbers)}`,
               }))}
               onChange={(key) => tick(open.slice(open.findIndex((row) => row.key === key)))}
             />
@@ -212,7 +215,10 @@ export function EpisodeChooser({
             {rows.map((row) => {
               const coming = isComing(row);
               const on = isTicked(row);
-              const title = row.numbers.flatMap((n) => episodeOf(n)?.title ?? []).join(', ');
+              const title = row.numbers
+                .flatMap((n) => episodeOf(n) ?? [])
+                .map((e) => episodeTitle(item, e))
+                .join(', ');
               return (
                 <li key={row.key}>
                   <button
@@ -233,12 +239,12 @@ export function EpisodeChooser({
                       {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                     </span>
                     <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-zinc-400">
-                      {formatNumbers(row.numbers)}
+                      {showNumbers(row.numbers)}
                     </span>
                     <span
                       className={`min-w-0 flex-1 truncate text-sm ${on ? 'text-white' : 'text-zinc-400'}`}
                     >
-                      {title || `${what} ${formatNumbers(row.numbers)}`}
+                      {title || `${what} ${showNumbers(row.numbers)}`}
                     </span>
                     {(coming || isInstalled(row)) && (
                       <span
@@ -281,7 +287,7 @@ export function EpisodeChooser({
               ? 'Opening the release'
               : chosen.length === 0
                 ? 'Nothing selected'
-                : formatEpisodes(numbers, season)}
+                : describeEpisodes(numbers, season, item.joined)}
           </div>
           <div className={`text-xs ${tooBig ? 'text-amber-300' : 'text-zinc-400'}`}>
             {rows.length > 0 && `${known ? '~' : ''}${formatGB(needsGB)}`}

@@ -32,11 +32,20 @@ import {
 } from '../../types';
 import { buildAniListQuery } from '../../utils/anilist';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
-import { formatEpisodeName, formatSeason, hasSeveralSeasons, isMovieFormat } from '../../utils/format';
+import {
+  episodeTitle,
+  formatEpisodeName,
+  formatSeason,
+  hasSeveralSeasons,
+  isMovieFormat,
+  shownNumber,
+  shownSeason,
+} from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
 import {
   getAdjacentEpisodes,
   groupEpisodesBySeason,
+  groupForDisplay,
   SeasonGroup,
   pickDefaultSeason,
 } from '../../utils/seasons';
@@ -213,6 +222,7 @@ export function WatchView({
   const { subtitleLanguage, canDownload } = useFeatures();
   const isAdmin = currentUser.role === 'admin';
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
+  const shownGroups = useMemo(() => groupForDisplay(item), [item]);
   const hasEpisodes = seasonGroups.length > 0;
   // A series knows its episodes only after the media server answered
   const waitingForEpisodes =
@@ -232,7 +242,7 @@ export function WatchView({
   );
   const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
   const [keepsReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
-  const showsAll = keepsReleaseOrder && seasonGroups.length > 1;
+  const showsAll = keepsReleaseOrder && shownGroups.length > 1;
   const [epNum, setEpNum] = useState(() =>
     resolveInitialEpisode(seasonGroups, playingSeason, {
       initialEpisode,
@@ -1162,7 +1172,10 @@ export function WatchView({
     setEndedId(playableJellyfinId ?? null);
     if (player.autoNext && missingEp) {
       const season = missingEp.season ?? 1;
-      const what = season === playingSeason ? `Episode ${missingEp.number}` : formatSeason(season);
+      const isSameSeason = shownSeason(item, season) === shownSeason(item, playingSeason);
+      const what = isSameSeason
+        ? `Episode ${shownNumber(item, missingEp.number, season)}`
+        : formatSeason(season);
       onNotify(`${what} Is Not Installed`, item.title, 'neutral');
     }
   };
@@ -1262,7 +1275,7 @@ export function WatchView({
         </button>
         {(currentEpisode || isMovieFormat(item.format)) && (
           <h1 className="min-w-0 truncate font-display text-sm font-bold text-white sm:text-base">
-            {currentEpisode?.title ?? item.title}
+            {currentEpisode ? episodeTitle(item, currentEpisode) : item.title}
           </h1>
         )}
       </div>
@@ -1529,7 +1542,7 @@ export function WatchView({
                   touch && !inMpv
                     ? {
                         title: item.title,
-                        subtitle: currentEpisode?.title,
+                        subtitle: currentEpisode && episodeTitle(item, currentEpisode),
                         loading: spinnerShown,
                         onBack: onBackToDetail,
                         failed: (Boolean(streamError) || videoFailed) && !loadingStream,
@@ -1552,7 +1565,7 @@ export function WatchView({
                   title: item.title,
                   details: currentEpisode && [
                     formatEpisodeName(item, currentEpisode.number, playingSeason),
-                    currentEpisode.title,
+                    episodeTitle(item, currentEpisode),
                   ],
                 }}
                 skipAction={skipAction}
@@ -1672,7 +1685,7 @@ export function WatchView({
                       currentEpisode
                         ? {
                             season: playingSeason,
-                            number: currentEpisode.number,
+                            number: shownNumber(item, currentEpisode.number, playingSeason),
                             multiSeason: hasSeveralSeasons(item, playingSeason),
                           }
                         : undefined
@@ -1770,8 +1783,8 @@ export function WatchView({
             roomRef={roomRef}
             tab={railTab}
             onSelectTab={setRailTab}
-            seasonGroups={seasonGroups}
-            browsingSeason={showsAll ? 'all' : browsingSeason}
+            seasonGroups={shownGroups}
+            browsingSeason={showsAll ? 'all' : shownSeason(item, browsingSeason)}
             playingSeason={playingSeason}
             playingEpisode={epNum}
             playingPct={

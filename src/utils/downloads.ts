@@ -2,12 +2,19 @@ import {
   Download,
   DownloadEpisode,
   DownloadStep,
+  JoinedSeasons,
   MediaFormat,
   MediaItem,
   RecentImport,
   SeasonChoice,
 } from '../types';
-import { formatDurationMinutes, formatSeason, isMovieFormat } from './format';
+import {
+  formatDurationMinutes,
+  formatSeason,
+  isMovieFormat,
+  shownNumber,
+  shownSeason,
+} from './format';
 
 const RUNNING_STEPS: DownloadStep[] = [
   'searching',
@@ -160,6 +167,15 @@ export function listSeasonDownloads(
   return downloads?.filter((d) => holds(d) && isRunning(d)) ?? [];
 }
 
+/** Whether a download belongs to a season as it is shown. */
+export function isInShownSeason(
+  item: MediaItem,
+  { season, alsoSeasons = [] }: Download,
+  shown: number
+): boolean {
+  return season !== null && [season, ...alsoSeasons].some((s) => shownSeason(item, s) === shown);
+}
+
 /** A download whose episodes are not known yet may hold any of them. */
 export function isEpisodeDownloading(running: Download[], episode: number): boolean {
   return running.some(
@@ -272,21 +288,45 @@ export function formatEpisodes(numbers: number[], season: number | null = null):
   return `${numbers.length === 1 ? what : `${what}s`} ${formatNumbers(numbers)}`;
 }
 
+/** The same with the numbers they are shown with. */
+export function describeEpisodes(numbers: number[], season: number, joined?: JoinedSeasons): string {
+  return formatEpisodes(numbers.map((n) => shownNumber({ joined }, n, season)), season);
+}
+
 /** "Show Season 2", "Show Season 1 Episodes 1-3" or just the movie. */
-export function nameDownload({ title, season, alsoSeasons, episodes }: Download): string {
+export function nameDownload(download: Download): string {
+  const { title, season, alsoSeasons, episodes, joined } = download;
   if (season === null) return title;
   const numbers = episodes.map((e) => e.number);
   // A whole season is said by its name, not by every number in it
   const named = season === 0 || numbers.length < 3 ? numbers : [];
-  return [title, ...describePart(season, alsoSeasons, named)].join(' ');
+  return [title, ...describePart(season, alsoSeasons, named, joined)].join(' ');
 }
 
 /** The season and episodes a download is for. Specials have no season to name. */
-export function describePart(season: number, alsoSeasons: number[] = [], episodes: number[] = []) {
+export function describePart(
+  season: number,
+  alsoSeasons: number[] = [],
+  episodes: number[] = [],
+  joined?: JoinedSeasons
+): string[] {
+  if (joined?.[season]) {
+    const whole = [season, ...alsoSeasons].flatMap((s) => {
+      const { from, to } = joined[s] ?? { from: 1, to: 0 };
+      return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    });
+    const isPart = episodes.length > 0 && alsoSeasons.length === 0;
+    return [isPart ? describeEpisodes(episodes, season, joined) : formatEpisodes(whole)];
+  }
   return [
     (season > 0 || episodes.length === 0) && formatSeasons([season, ...alsoSeasons]),
     episodes.length > 0 && formatEpisodes(episodes, season),
   ].filter((part) => typeof part === 'string');
+}
+
+/** "Season 2", or "Episodes 14-24" when it is only a part of one run. */
+export function nameSeason({ joined }: Pick<MediaItem, 'joined'>, season: number): string {
+  return describePart(season, [], [], joined).join(' ');
 }
 
 export function hasEpisodeProgressDetails(download: Download): boolean {
