@@ -344,7 +344,7 @@ export function createDownloadsRoutes({
         body.season != null &&
         body.season !== '' &&
         Number.isInteger(episode) &&
-        episode > 0;
+        episode >= 0;
       if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
       const replaced = await bazarr.replaceSubtitle(
         source,

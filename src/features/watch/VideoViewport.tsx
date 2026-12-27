@@ -5,6 +5,7 @@ import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
   canDirectPlayInBrowser,
+  playbackApi,
   PlaybackInfo,
   PlaybackSubtitleTrack,
   ProgressReport,
@@ -22,6 +23,20 @@ const TOUCH_CONTROLS_CLEARANCE_PX = 84;
 /** Below this the touch controls fill the picture, so subtitles make way for them. */
 const MIN_SHARED_HEIGHT_PX = 320;
 
+/** After the connection is lost, the video tries again this often before it asks the viewer. */
+const RETRIES = 3;
+const RETRY_MS = 3000;
+/** Subtitles can come late, since Jellyfin first has to take them out of the file. */
+const SUBTITLE_RETRIES = 5;
+const SUBTITLE_RETRY_MS = 5000;
+/** A position this old may have been passed on another device since. */
+const FRESH_MS = 60_000;
+
+function describeFailure(status: number | undefined): string {
+  if (status === 404) return 'The file of this video was not found';
+  return status ? 'Jellyfin could not play this video' : 'The server does not answer';
+}
+
 /** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function shouldFlushProgress(state: {
@@ -29,16 +44,26 @@ export function shouldFlushProgress(state: {
   playbackStarted: boolean;
   explicitSeek: boolean;
   stoppedReported: boolean;
+  /** What the server knows already. */
+  reported?: { sec: number; at: number } | null;
 }): boolean {
   if (state.stoppedReported) return false;
+  const { reported, positionSec } = state;
+  // A tab left open must not take the title back to where it was paused days ago
+  if (reported && Math.abs(positionSec - reported.sec) < 1 && Date.now() - reported.at > FRESH_MS) {
+    return false;
+  }
   return state.positionSec > 1 || state.playbackStarted || state.explicitSeek;
 }
 
 /** Plays, or shows Play again when the browser refuses. Changing the source also ends a play
- *  request (AbortError), but the new source goes on playing by itself. */
+ *  request, and one that cannot be played is replaced, but the new source goes on playing. */
 function startPlaying(video: HTMLVideoElement, onPlayingStateChange: (playing: boolean) => void) {
   video.play().catch((err: unknown) => {
-    if (!(err instanceof DOMException && err.name === 'AbortError')) onPlayingStateChange(false);
+    const isSourceOver =
+      err instanceof DOMException &&
+      (err.name === 'AbortError' || err.name === 'NotSupportedError');
+    if (!isSourceOver) onPlayingStateChange(false);
   });
 }
 
@@ -83,6 +108,8 @@ interface VideoViewportProps {
   onLoadingChange?: (loading: boolean) => void;
   /** The loading spinner takes the place of the Play button. */
   onSpinnerChange?: (shown: boolean) => void;
+  /** The video cannot go on, and a message with Try Again takes the place of the Play button. */
+  onFailedChange?: (failed: boolean) => void;
   onEnded: (itemId?: string) => void;
   /** Saves the position in Jellyfin. */
   saveProgress: (report: ProgressReport) => Promise<void>;
@@ -118,6 +145,7 @@ export function VideoViewport({
   onPlayingStateChange,
   onLoadingChange,
   onSpinnerChange,
+  onFailedChange,
   onEnded,
   saveProgress,
   videoElementRef,
@@ -143,6 +171,7 @@ export function VideoViewport({
   const playbackStartedRef = useRef(false);
   const explicitSeekRef = useRef(false);
   const stoppedReportedRef = useRef(false);
+  const reportedRef = useRef<{ sec: number; at: number } | null>(null);
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const resumeAppliedRef = useRef(false);
@@ -150,9 +179,14 @@ export function VideoViewport({
   const pendingSeekRef = useRef<number | null>(null);
   const initialSeekSecRef = useRef<number | null>(seekRequest?.sec ?? null);
   const [buffering, setBuffering] = useState(false);
+  const [playError, setPlayError] = useState<string | null>(null);
+  useEffect(() => onFailedChange?.(playError !== null), [playError, onFailedChange]);
+  const [attempt, setAttempt] = useState(0);
+  const failuresRef = useRef(0);
+  const [subtitleAttempt, setSubtitleAttempt] = useState(0);
   // A paused video on a phone can stay unloaded until Play is pressed, so Play must be there
   const showSpinner =
-    loadingStream || (Boolean(playbackInfo) && buffering && (isPlaying || !touch));
+    loadingStream || (Boolean(playbackInfo) && !playError && buffering && (isPlaying || !touch));
   useEffect(() => onSpinnerChange?.(showSpinner), [showSpinner, onSpinnerChange]);
   const [forceHls, setForceHls] = useState(false);
   const [disableHevcHls, setDisableHevcHls] = useState(false);
@@ -174,11 +208,18 @@ export function VideoViewport({
   const shouldDirectPlay =
     Boolean(playbackInfo) &&
     !forceHls &&
+    !selectedSubtitle?.isPicture &&
     quality === ORIGINAL_QUALITY &&
     canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex, hevcOk);
 
   const hlsUrl = playbackInfo
-    ? buildHlsUrlWithAudio(playbackInfo.hlsBaseUrl, selectedAudioIndex, hevcOk, quality)
+    ? buildHlsUrlWithAudio(
+        playbackInfo.hlsBaseUrl,
+        selectedAudioIndex,
+        hevcOk,
+        quality,
+        selectedSubtitle?.isPicture ? selectedSubtitle.index : undefined
+      )
     : null;
 
   // Reset per-item flags
@@ -189,6 +230,8 @@ export function VideoViewport({
     explicitSeekRef.current = false;
     stoppedReportedRef.current = false;
     pendingSeekRef.current = null;
+    reportedRef.current = null;
+    failuresRef.current = 0;
     setForceHls(false);
     setDisableHevcHls(false);
     setCueTexts([]);
@@ -231,11 +274,34 @@ export function VideoViewport({
     const resumePosition = resumeAppliedRef.current
       ? lastTimeRef.current
       : (initialSeek ?? playbackInfo.resumeSec ?? 0);
+    if (!resumeAppliedRef.current && initialSeek === null) {
+      reportedRef.current = { sec: resumePosition, at: 0 };
+    }
     resumeAppliedRef.current = true;
     lastTimeRef.current = resumePosition;
 
     let hls: Hls | null = null;
+    let retryTimer: number | undefined;
     setBuffering(true);
+    setPlayError(null);
+
+    const fail = (status?: number) => {
+      setBuffering(false);
+      setPlayError(describeFailure(status));
+      onLoadingChange?.(true);
+    };
+    /** Starts over at the same place, at first by itself. */
+    const retry = (status?: number) => {
+      hls?.destroy();
+      hls = null;
+      // The app shows the sign-in when that is what is missing
+      if (status === 401) void playbackApi.getInfo(playbackInfo.itemId).catch(() => {});
+      const isAnswer = status !== undefined && status >= 400 && status < 500;
+      if (isAnswer || failuresRef.current >= RETRIES) return fail(status);
+      failuresRef.current += 1;
+      setBuffering(true);
+      retryTimer = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
+    };
 
     const applyResumeAndPlay = () => {
       setBuffering(false);
@@ -252,12 +318,16 @@ export function VideoViewport({
     };
 
     if (shouldDirectPlay) {
-      const handleDirectError = () => setForceHls(true);
+      const handleDirectError = () => {
+        if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
+        else setForceHls(true);
+      };
       video.src = playbackInfo.directUrl;
       video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
       video.addEventListener('error', handleDirectError, { once: true });
 
       return () => {
+        window.clearTimeout(retryTimer);
         video.removeEventListener('loadedmetadata', applyResumeAndPlay);
         video.removeEventListener('error', handleDirectError);
         video.removeAttribute('src');
@@ -265,7 +335,18 @@ export function VideoViewport({
       };
     }
 
+    const handleFileError = () => {
+      if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
+      else fail(500);
+    };
+    const playFile = (url: string) => {
+      video.src = url;
+      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
+      video.addEventListener('error', handleFileError, { once: true });
+    };
+
     if (Hls.isSupported()) {
+      let mediaErrors = 0;
       hls = new Hls({
         enableWorker: true,
         startPosition: resumePosition > MIN_RESUME_SEC ? resumePosition : -1,
@@ -296,32 +377,43 @@ export function VideoViewport({
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls?.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          retry(data.response?.code || undefined);
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaErrors < RETRIES) {
+          mediaErrors += 1;
           hls?.recoverMediaError();
         } else {
           hls?.destroy();
           hls = null;
-          video.src = playbackInfo.directUrl;
-          video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
+          playFile(playbackInfo.directUrl);
         }
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = hlsUrl;
-      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
+      playFile(hlsUrl);
     } else {
-      video.src = playbackInfo.directUrl;
-      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
+      playFile(playbackInfo.directUrl);
     }
 
     return () => {
+      window.clearTimeout(retryTimer);
       video.removeEventListener('loadedmetadata', applyResumeAndPlay);
+      video.removeEventListener('error', handleFileError);
       if (hls) hls.destroy();
       video.removeAttribute('src');
       video.load();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay]);
+  }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay, attempt]);
+
+  const tryAgain = useCallback(() => {
+    failuresRef.current = 0;
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!playError) return;
+    window.addEventListener('online', tryAgain);
+    return () => window.removeEventListener('online', tryAgain);
+  }, [playError, tryAgain]);
 
   // Unified custom subtitle cue listener; track stays 'showing' so browser PiP (Firefox, Safari)
   // detects and renders subtitles while main-page video::cue is hidden via CSS.
@@ -348,13 +440,22 @@ export function VideoViewport({
 
     track.addEventListener('cuechange', onCueChange);
     trackEl.addEventListener('load', onCueChange);
+    let retryTimer: number | undefined;
+    const onError = () => {
+      if (subtitleAttempt >= SUBTITLE_RETRIES) return;
+      retryTimer = window.setTimeout(() => setSubtitleAttempt((n) => n + 1), SUBTITLE_RETRY_MS);
+    };
+    trackEl.addEventListener('error', onError);
     onCueChange();
     return () => {
+      window.clearTimeout(retryTimer);
+      trackEl.removeEventListener('error', onError);
       track.removeEventListener('cuechange', onCueChange);
       trackEl.removeEventListener('load', onCueChange);
       setCueTexts([]);
     };
-  }, [selectedSubtitle]);
+  }, [selectedSubtitle, subtitleAttempt]);
+  useEffect(() => setSubtitleAttempt(0), [selectedSubtitle?.vttUrl]);
 
   const togglePip = useCallback(async () => {
     const video = videoRef.current;
@@ -429,6 +530,9 @@ export function VideoViewport({
   // Apply explicit user seeks and flush progress immediately so refresh resumes accurately
   const progressItemId = playbackInfo?.itemId;
   const progressMediaSourceId = playbackInfo?.mediaSourceId;
+  const noteReported = (sec: number) => {
+    reportedRef.current = { sec, at: Date.now() };
+  };
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !seekRequest || !progressItemId) return;
@@ -443,6 +547,7 @@ export function VideoViewport({
       pendingSeekRef.current = seekRequest.sec;
     }
     if (seekRequest.save !== false && (seekRequest.sec > 1 || playbackStartedRef.current)) {
+      noteReported(seekRequest.sec);
       void saveProgressRef
         .current({
           itemId: progressItemId,
@@ -460,6 +565,7 @@ export function VideoViewport({
     if (!progressItemId) return;
     const mediaSourceId = progressMediaSourceId || progressItemId;
     const report = (stopped = false) => {
+      noteReported(lastTimeRef.current);
       void saveProgressRef
         .current({
           itemId: progressItemId,
@@ -478,24 +584,25 @@ export function VideoViewport({
           playbackStarted: playbackStartedRef.current,
           explicitSeek: explicitSeekRef.current,
           stoppedReported: stoppedReportedRef.current,
+          reported: reportedRef.current,
         })
       ) {
         return;
       }
       stoppedReportedRef.current = true;
-      void fetch('/api/playback/progress', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        keepalive: true,
-        body: JSON.stringify({
-          itemId: progressItemId,
-          mediaSourceId,
-          positionSec: lastTimeRef.current,
-          isPaused: !isPlayingRef.current,
-          stopped: true,
-        }),
-      }).catch(() => {});
+      noteReported(lastTimeRef.current);
+      void playbackApi
+        .reportProgress(
+          {
+            itemId: progressItemId,
+            mediaSourceId,
+            positionSec: lastTimeRef.current,
+            isPaused: !isPlayingRef.current,
+            stopped: true,
+          },
+          { keepalive: true }
+        )
+        .catch(() => {});
     };
 
     const interval = setInterval(() => {
@@ -513,6 +620,7 @@ export function VideoViewport({
           playbackStarted: playbackStartedRef.current,
           explicitSeek: explicitSeekRef.current,
           stoppedReported: stoppedReportedRef.current,
+          reported: reportedRef.current,
         })
       ) {
         stoppedReportedRef.current = true;
@@ -533,29 +641,7 @@ export function VideoViewport({
           } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
         />
         {streamError && !loadingStream ? (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
-          >
-            <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
-              <AlertCircle className="h-7 w-7 text-amber-400" />
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-white">Could not load the video</p>
-                <p className="text-xs text-zinc-300">{streamError}</p>
-              </div>
-              {onRetryStream && (
-                <button
-                  type="button"
-                  onClick={onRetryStream}
-                  className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Try Again
-                </button>
-              )}
-            </div>
-          </div>
+          <PlayError message={streamError} onRetry={onRetryStream} />
         ) : (
           <button
             onClick={handleSurfaceClick}
@@ -603,6 +689,7 @@ export function VideoViewport({
         onPlaying={() => {
           playbackStartedRef.current = true;
           stoppedReportedRef.current = false;
+          failuresRef.current = 0;
           setBuffering(false);
           onLoadingChange?.(false);
           onPlayingStateChange(true);
@@ -616,9 +703,11 @@ export function VideoViewport({
               playbackStarted: playbackStartedRef.current,
               explicitSeek: explicitSeekRef.current,
               stoppedReported: stoppedReportedRef.current,
+              reported: reportedRef.current,
             })
           ) {
             lastTimeRef.current = e.currentTarget.currentTime;
+            noteReported(lastTimeRef.current);
             void saveProgressRef
               .current({
                 itemId: playbackInfo.itemId,
@@ -636,6 +725,8 @@ export function VideoViewport({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          // Changing the quality or the audio empties the video, which says 0
+          if (v.readyState < 1) return;
           lastTimeRef.current = v.currentTime;
           if (v.currentTime > 1) playbackStartedRef.current = true;
           onTimeUpdate(v.currentTime, playbackInfo.itemId);
@@ -665,13 +756,13 @@ export function VideoViewport({
         }}
         className="h-full w-full bg-black object-contain"
       >
-        {selectedSubtitle && (
+        {selectedSubtitle?.vttUrl && (
           <track
             ref={trackElRef}
-            key={selectedSubtitle.vttUrl}
+            key={`${selectedSubtitle.vttUrl} ${subtitleAttempt}`}
             default
             kind="subtitles"
-            src={selectedSubtitle.vttUrl}
+            src={selectedSubtitle.vttUrl + (subtitleAttempt ? `&try=${subtitleAttempt}` : '')}
             srcLang={selectedSubtitle.language}
             label={selectedSubtitle.label}
           />
@@ -713,7 +804,9 @@ export function VideoViewport({
 
       {showSpinner && <LoadingSpinner touch={touch} />}
 
-      {!isPlaying && !buffering && !loadingStream && !touch && (
+      {playError && !loadingStream && <PlayError message={playError} onRetry={tryAgain} />}
+
+      {!isPlaying && !playError && !buffering && !loadingStream && !touch && (
         <button
           onClick={handleSurfaceClick}
           onDoubleClick={handleSurfaceDoubleClick}
@@ -725,6 +818,34 @@ export function VideoViewport({
         </button>
       )}
     </>
+  );
+}
+
+function PlayError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
+    >
+      <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
+        <AlertCircle className="h-7 w-7 text-amber-400" />
+        <div className="flex flex-col gap-1">
+          <p className="text-sm font-semibold text-white">Could Not Load the Video</p>
+          <p className="text-xs text-zinc-300">{message}</p>
+        </div>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Try Again
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

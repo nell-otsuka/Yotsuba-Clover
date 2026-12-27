@@ -280,6 +280,8 @@ export function usePlayer({
         }
       }
       if (shouldIgnorePlayerShortcut(e.target)) return;
+      // Those belong to the browser, like Ctrl+F or Alt+Left
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;

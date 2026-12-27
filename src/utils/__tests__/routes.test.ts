@@ -187,7 +187,9 @@ describe('parseRoute & formatRoute', () => {
     });
     expect(formatRoute(watchSpecial.route)).toBe('/watch/jf-series1?s=0&e=1');
 
-    const watchInvalidEp = parseRoute('/watch/jf-series1', '?s=0&e=0');
+    expect(parseRoute('/watch/jf-series1', '?s=1&e=0').route).toMatchObject({ episode: 0 });
+
+    const watchInvalidEp = parseRoute('/watch/jf-series1', '?s=0&e=-1');
     expect(watchInvalidEp).toEqual({
       route: { kind: 'watch', itemId: 'jf-series1', season: 0, episode: undefined },
       canonical: false,

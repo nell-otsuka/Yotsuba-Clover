@@ -71,7 +71,7 @@ import { MpvScreen } from './MpvScreen';
 import { TouchWatchInfo } from './TouchWatchInfo';
 import { WatchRailTab, WatchSideRail } from './WatchSideRail';
 import { WatchShowInfo } from './WatchShowInfo';
-import { isLegacyMpvError, resolveMpvStartSec } from '../../utils/mpvSync';
+import { isLegacyMpvError, mpvTracks, resolveMpvStartSec } from '../../utils/mpvSync';
 import { playLockReason } from '../../utils/syncplayReady';
 import { findSameTrack } from '../../utils/trackChoice';
 
@@ -118,22 +118,20 @@ export function shouldAcceptMediaEvent(
 export function resolveRefreshedSubtitleIndex(
   prevSubIdx: number | null,
   subtitleTracks: PlaybackSubtitleTrack[],
-  preferredSubs: 'on' | 'off',
+  /** What is chosen by itself, or null for none. */
+  usual: number | null,
   prevTrackKey?: string,
   prevHadVisibleTracks?: boolean
 ): number | null {
   if (prevSubIdx === null) {
-    if (prevHadVisibleTracks === false && preferredSubs !== 'off') {
-      return pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
-    }
-    return null;
+    return prevHadVisibleTracks === false ? usual : null;
   }
   if (prevTrackKey) {
     const byKey = subtitleTracks.find((t) => t.trackKey === prevTrackKey && !t.hidden);
-    return byKey ? byKey.index : pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
+    return byKey ? byKey.index : usual;
   }
   const stillVisible = subtitleTracks.some((t) => t.index === prevSubIdx && !t.hidden);
-  return stillVisible ? prevSubIdx : pickPreferredSubtitleIndex(subtitleTracks, preferredSubs);
+  return stillVisible ? prevSubIdx : usual;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -142,6 +140,7 @@ export function versionedSubtitleTrack(
   subtitlesVersion: number
 ): PlaybackSubtitleTrack {
   if (subtitlesVersion <= 0) return track;
+  if (!track.vttUrl) return track;
   const sep = track.vttUrl.includes('?') ? '&' : '?';
   return { ...track, vttUrl: `${track.vttUrl}${sep}v=${subtitlesVersion}` };
 }
@@ -267,6 +266,7 @@ export function WatchView({
   const [mouseActive, setMouseActive] = useState(true);
   const touch = useTouchDevice();
   const [spinnerShown, setSpinnerShown] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [controlsHovered, setControlsHovered] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
@@ -369,6 +369,8 @@ export function WatchView({
   // Cold-playing an unwatched series mounts with epNum=0 before loadItemDetail hydrates episodes
   useEffect(() => {
     if (!hasEpisodes || epNum > 0 || initialEpisode !== undefined) return;
+    // Some seasons really have an episode 0
+    if (item.episodes?.some((e) => e.number === epNum && (e.season ?? 1) === playingSeason)) return;
     const nextSeason = resolveInitialSeason({
       initialSeason,
       resumeSeason: item.resumeSeason,
@@ -391,6 +393,8 @@ export function WatchView({
     item.resumeEpisode,
     firstDownloadedSeason,
     seasonGroups,
+    item.episodes,
+    playingSeason,
   ]);
 
   useEffect(() => {
@@ -423,6 +427,10 @@ export function WatchView({
   loadedRef.current = loaded;
   const loadedIdRef = useRef<string | null>(loaded?.id ?? null);
   loadedIdRef.current = loaded?.id ?? null;
+  const subtitleCodesRef = useRef(subtitleLanguage.codes);
+  subtitleCodesRef.current = subtitleLanguage.codes;
+  const originalLanguageRef = useRef<string | undefined>(undefined);
+  originalLanguageRef.current = item.language || (item.category === 'anime' ? 'ja' : undefined);
   const prevStreamLoadRef = useRef<{
     itemId: string | null;
     subtitlesVersion: number;
@@ -482,6 +490,11 @@ export function WatchView({
         if (cancelled) return;
         setLoaded({ id: playableJellyfinId, info });
         setStreamError(null);
+        const usualSubtitle = pickPreferredSubtitleIndex(
+          info.subtitleTracks,
+          currentUser.preferredSubs,
+          subtitleCodesRef.current
+        );
         if (isSubtitleRefresh) {
           const prevInfo =
             loadedRef.current?.id === playableJellyfinId ? loadedRef.current.info : null;
@@ -496,7 +509,7 @@ export function WatchView({
             return resolveRefreshedSubtitleIndex(
               prevSub,
               info.subtitleTracks,
-              currentUser.preferredSubs,
+              usualSubtitle,
               prevTrackKey,
               prevHadVisibleTracks
             );
@@ -507,7 +520,8 @@ export function WatchView({
         const picked = pickedTracksRef.current;
         const sameAudio = picked.audio && findSameTrack(info.audioTracks, picked.audio);
         setSelectedAudioIdx(
-          sameAudio?.index ?? pickPreferredAudioIndex(info.audioTracks, item.category === 'anime')
+          sameAudio?.index ??
+            pickPreferredAudioIndex(info.audioTracks, originalLanguageRef.current)
         );
         const sameSubtitle =
           picked.subtitle &&
@@ -518,7 +532,7 @@ export function WatchView({
             ? null
             : sameSubtitle
               ? sameSubtitle.index
-              : pickPreferredSubtitleIndex(info.subtitleTracks, currentUser.preferredSubs)
+              : usualSubtitle
         );
       })
       .catch((err: unknown) => {
@@ -543,7 +557,6 @@ export function WatchView({
     waitingForEpisodes,
     hasEpisodes,
     currentUser.preferredSubs,
-    item.category,
     subtitlesVersion,
     streamRetryNonce,
   ]);
@@ -1319,7 +1332,8 @@ export function WatchView({
               onClick={() => setOpenMenu(null)}
               className={`relative h-full min-w-0 flex-1 ${!controlsVisible ? 'cursor-none' : ''}`}
             >
-              {inMpv ? (
+              {/* Why an episode does not load is shown in the place of the video */}
+              {inMpv && !(streamError && !loadingStream) ? (
                 <MpvScreen
                   image={currentEpisode?.still || item.backdrop}
                   itemId={chosenInfo && playableJellyfinId ? playableJellyfinId : null}
@@ -1330,9 +1344,17 @@ export function WatchView({
                     player.currentTime,
                     chosenInfo?.resumeSec ?? startSec
                   )}
+                  durationSec={durationSec}
+                  tracks={
+                    chosenInfo && mpvTracks(chosenInfo, selectedAudioIdx, selectedSubIdx)
+                  }
                   inRoom={sync.connected}
                   isAnime={item.category === 'anime'}
-                  subtitlesOff={currentUser.preferredSubs === 'off'}
+                  subtitlesOff={
+                    pickedTracksRef.current.subtitle === undefined
+                      ? currentUser.preferredSubs === 'off'
+                      : pickedTracksRef.current.subtitle === 'off'
+                  }
                   subtitleLanguages={subtitleLanguage.codes.join(',')}
                   isPlaying={player.isPlaying}
                   playbackRate={player.playbackRate}
@@ -1371,6 +1393,11 @@ export function WatchView({
                   }}
                   onClosed={leaveMpv}
                   onWatchHere={leaveMpv}
+                  onLost={(message) => {
+                    leaveMpv();
+                    player.setIsPlaying(false);
+                    onNotify('MPV Stopped', message, 'warning');
+                  }}
                   onFailed={(message) => {
                     leaveMpv();
                     player.setIsPlaying(false);
@@ -1409,7 +1436,8 @@ export function WatchView({
                   subtitleSize={currentUser.subtitleSize}
                   keepHonorifics={currentUser.subtitleHonorifics}
                   keepSoundDescriptions={currentUser.subtitleSoundDescriptions}
-                  seekRequest={seekRequest}
+                  // Not for the last episode, which is shown until the chosen one has loaded
+                  seekRequest={chosenInfo ? seekRequest : null}
                   videoElementRef={videoElementRef}
                   pipToggleRef={pipToggleRef}
                   onPipChange={setInPip}
@@ -1457,6 +1485,7 @@ export function WatchView({
                   onPlayingStateChange={player.setIsPlaying}
                   onLoadingChange={sync.reportLoading}
                   onSpinnerChange={setSpinnerShown}
+                  onFailedChange={setVideoFailed}
                   onEnded={(eventItemId) => {
                     if (
                       !shouldAcceptMediaEvent(
@@ -1496,7 +1525,7 @@ export function WatchView({
                         subtitle: currentEpisode?.title,
                         loading: spinnerShown,
                         onBack: onBackToDetail,
-                        failed: Boolean(streamError) && !loadingStream,
+                        failed: (Boolean(streamError) || videoFailed) && !loadingStream,
                         scrubbing: isScrubbing,
                         onPreviousEpisode: prevEpObj
                           ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1)

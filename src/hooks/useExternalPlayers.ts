@@ -62,12 +62,12 @@ export function useExternalPlayers(
     }
 
     const season = seasonNumber ?? 1;
-    const episodeTag = epNumber
+    const episodeTag = epNumber !== undefined
       ? ` ${formatEpisodeName(item, epNumber, season)}`
       : '';
     const title = `${item.title}${episodeTag}`;
     const isResumePoint =
-      !epNumber || (epNumber === item.resumeEpisode && season === (item.resumeSeason ?? 1));
+      epNumber === undefined || (epNumber === item.resumeEpisode && season === (item.resumeSeason ?? 1));
 
     const startSec =
       startSecOverride !== undefined

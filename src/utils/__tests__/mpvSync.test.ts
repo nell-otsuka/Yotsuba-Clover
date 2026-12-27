@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isLegacyMpvError, MpvExpected, readMpv, resolveMpvStartSec } from '../mpvSync';
+import { PlaybackInfo } from '../../api/playbackApi';
+import {
+  endedTooEarly,
+  isLegacyMpvError,
+  MpvExpected,
+  mpvTracks,
+  readMpv,
+  resolveMpvStartSec,
+} from '../mpvSync';
 
 const playing: MpvExpected = {
   position: 100,
@@ -89,5 +97,44 @@ describe('isLegacyMpvError', () => {
     expect(isLegacyMpvError('MPV is not set up')).toBe(false);
     expect(isLegacyMpvError('sh: mpv: command not found')).toBe(false);
     expect(isLegacyMpvError('unknown command: seek')).toBe(false);
+  });
+});
+
+describe('tracks for MPV', () => {
+  const sub = (index: number, extra: object) => ({
+    index,
+    language: 'eng',
+    codec: 'subrip',
+    label: 'English',
+    isDefault: false,
+    vttUrl: '',
+    ...extra,
+  });
+  const info = {
+    audioTracks: [{ index: 1, language: 'jpn', label: 'Japanese', isDefault: true, trackInFile: 1 }],
+    subtitlesInFile: 2,
+    subtitleTracks: [
+      sub(5, { isExternal: true, label: 'English SDH' }),
+      sub(3, { trackInFile: 2, codec: 'ass', label: 'English (Full)' }),
+      sub(2, { trackInFile: 1, foreignIndex: 6 }),
+      sub(7, { isExternal: true, hidden: true }),
+    ],
+  } as unknown as PlaybackInfo;
+
+  it('counts subtitles with their own file after the ones in the video', () => {
+    expect(mpvTracks(info, 1, 3)).toMatchObject({ audioTrack: 1, subtitleTrack: 2 });
+    expect(mpvTracks(info, 1, 5)).toEqual({
+      audioTrack: 1,
+      subtitleTrack: 3,
+      subtitleFiles: ['/sub/5/English-SDH.vtt', '/sub/2/English.vtt?foreign=6'],
+    });
+    expect(mpvTracks(info, undefined, 2).subtitleTrack).toBe(4);
+    expect(mpvTracks(info, undefined, null).subtitleTrack).toBeUndefined();
+  });
+
+  it('knows a lost connection from the real end', () => {
+    expect(endedTooEarly(600, 1440)).toBe(true);
+    expect(endedTooEarly(1436, 1440)).toBe(false);
+    expect(endedTooEarly(10, 0)).toBe(false);
   });
 });

@@ -8,6 +8,10 @@ export interface PlaybackAudioTrack {
   codec?: string;
   label: string;
   isDefault: boolean;
+  /** A commentary or a description of the picture. */
+  isExtra?: boolean;
+  /** Its place in the file among the audio, from 1. */
+  trackInFile?: number;
 }
 
 export interface PlaybackSubtitleTrack {
@@ -22,7 +26,13 @@ export interface PlaybackSubtitleTrack {
   isSignsOrForced?: boolean;
   /** Written for people who do not hear the sound. */
   isSdh?: boolean;
-  vttUrl: string;
+  /** Pictures instead of text, which the server puts on the video. */
+  isPicture?: boolean;
+  /** Its place in the file among the subtitles, from 1. Not for one in a file of its own. */
+  trackInFile?: number;
+  /** The track with the foreign lines this one leaves out. */
+  foreignIndex?: number;
+  vttUrl: string | null;
 }
 
 export interface PlaybackQuality {
@@ -55,6 +65,8 @@ export interface PlaybackInfo {
   qualities: PlaybackQuality[];
   audioTracks: PlaybackAudioTrack[];
   subtitleTracks: PlaybackSubtitleTrack[];
+  /** How many subtitles are in the video file itself. */
+  subtitlesInFile?: number;
   intro: { startSec: number; endSec: number } | null;
   outro: { startSec: number; endSec: number } | null;
   trickplay: PlaybackTrickplay | null;
@@ -149,10 +161,11 @@ export function resolvePlayableJellyfinId(
   seasonNumber?: number
 ): string | null {
   if (item.episodes && item.episodes.length > 0) {
-    if (epNumber !== undefined && epNumber > 0) {
+    if (epNumber !== undefined) {
       const season = seasonNumber ?? item.resumeSeason ?? 1;
       const ep = item.episodes.find((e) => (e.season ?? 1) === season && e.number === epNumber);
-      return ep?.jellyfinEpisodeId || null;
+      // 0 also stands for an episode that was not picked yet
+      if (ep || epNumber > 0) return ep?.jellyfinEpisodeId || null;
     }
     const ep = item.episodes.find((e) => e.downloaded) || item.episodes[0];
     return ep?.jellyfinEpisodeId || null;
@@ -164,34 +177,69 @@ export function buildHlsUrlWithAudio(
   hlsBaseUrl: string,
   audioIndex?: number,
   allowHevc = false,
-  quality = ORIGINAL_QUALITY
+  quality = ORIGINAL_QUALITY,
+  pictureSubtitleIndex?: number
 ): string {
   const [base, query = ''] = hlsBaseUrl.split('?');
   const params = new URLSearchParams(query);
   if (audioIndex !== undefined) params.set('audioStreamIndex', String(audioIndex));
   params.set('allowHevc', allowHevc ? '1' : '0');
   params.set('quality', quality);
+  if (pictureSubtitleIndex !== undefined) {
+    params.set('subtitleStreamIndex', String(pictureSubtitleIndex));
+  }
   return `${base}?${params.toString()}`;
 }
 
-export function pickPreferredAudioIndex(
-  tracks: PlaybackAudioTrack[],
-  isAnime: boolean
-): number | undefined {
-  if (tracks.length === 0) return undefined;
-  if (isAnime) {
-    const jp = tracks.find((t) => /^(ja|jpn)/i.test(t.language));
-    if (jp) return jp.index;
+const SAME_LANGUAGE: Record<string, string> = {
+  jp: 'ja',
+  cn: 'zh',
+  yue: 'zh',
+  cmn: 'zh',
+  nb: 'no',
+};
+
+/** Files say `jpn` or `ger` where TMDB says `ja` or `de`. */
+function shortLanguage(code: string): string {
+  let short = code.toLowerCase();
+  try {
+    short = Intl.getCanonicalLocales(code)[0].split('-')[0];
+  } catch {
+    // Not a language code, so it only matches itself
   }
-  return tracks.find((t) => t.isDefault)?.index ?? tracks[0].index;
+  return SAME_LANGUAGE[short] ?? short;
 }
 
+/** The original language, or what the file starts with when that is not known or not in it. */
+export function pickPreferredAudioIndex(
+  tracks: PlaybackAudioTrack[],
+  originalLanguage?: string
+): number | undefined {
+  const plain = tracks.filter((t) => !t.isExtra);
+  const choices = plain.length > 0 ? plain : tracks;
+  const original = originalLanguage
+    ? choices.filter((t) => shortLanguage(t.language) === shortLanguage(originalLanguage))
+    : [];
+  const best = original.length > 0 ? original : choices;
+  return (best.find((t) => t.isDefault) ?? best[0])?.index;
+}
+
+/**
+ * Full subtitles in the chosen language, or ones that do not say their language. Never only signs,
+ * songs or foreign lines, and never another language.
+ */
 export function pickPreferredSubtitleIndex(
   tracks: PlaybackSubtitleTrack[],
-  preference: 'on' | 'off'
+  preference: 'on' | 'off',
+  languages: string[]
 ): number | null {
   if (preference === 'off') return null;
-  return tracks.find((t) => !t.hidden)?.index ?? null;
+  const full = tracks.filter((t) => !t.hidden && !t.isSignsOrForced);
+  const wanted = new Set(languages.map(shortLanguage));
+  const best =
+    full.find((t) => wanted.has(shortLanguage(t.language))) ??
+    full.find((t) => t.language === 'und');
+  return best?.index ?? null;
 }
 
 export interface ProgressReport {
@@ -214,9 +262,10 @@ export const playbackApi = {
   },
 
   /** Saves the position in Jellyfin. A stop answers with what Jellyfin saved for the title. */
-  reportProgress: (payload: ProgressReport) =>
+  reportProgress: (payload: ProgressReport, init?: RequestInit) =>
     apiFetch<{ ok: boolean; saved?: SavedWatchState }>('/api/playback/progress', {
       method: 'POST',
       body: JSON.stringify(payload),
+      ...init,
     }),
 };

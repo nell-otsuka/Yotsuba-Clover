@@ -102,6 +102,16 @@ describe('external player streams', () => {
     expect(upstreamUrls[0]).toContain('api_key=secret-token');
   });
 
+  it('gives players the subtitles of the same video only', async () => {
+    const link = await getLink(signIn());
+    const res = await fetch(`${base}${link}/sub/7/English-SDH.vtt`);
+    expect(res.status).toBe(200);
+    expect(upstreamUrls[0]).toContain('/Videos/m1/m1/Subtitles/7/0/Stream.vtt?');
+    await fetch(`${base}${link}/sub/8/English.ass`);
+    expect(upstreamUrls[1]).toContain('/Subtitles/8/0/Stream.ass?');
+    expect((await fetch(`${base}/api/playback/native-stream/nope/sub/7/x.vtt`)).status).toBe(404);
+  });
+
   it('supports seeking', async () => {
     const link = await getLink(signIn());
     const res = await fetch(`${base}${link}`, { headers: { Range: 'bytes=4-' } });

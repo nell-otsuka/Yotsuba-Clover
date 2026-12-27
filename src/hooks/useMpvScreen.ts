@@ -1,7 +1,7 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import { SyncMessage } from '../types';
-import { MpvExpected, readMpv, SETTLE_MS } from '../utils/mpvSync';
+import { endedTooEarly, MpvExpected, MpvTracks, readMpv, SETTLE_MS } from '../utils/mpvSync';
 import { MpvChange, mpvScreen, MpvState } from '../utils/tauriDesktop';
 
 const POLL_MS = 250;
@@ -13,6 +13,9 @@ export interface MpvScreenOptions {
   mediaSourceId?: string;
   title: string;
   startSec: number;
+  durationSec: number;
+  /** What is chosen in the menus of the player, or null while that is not known. */
+  tracks: MpvTracks | null;
   inRoom: boolean;
   isAnime?: boolean;
   subtitlesOff?: boolean;
@@ -36,6 +39,8 @@ export interface MpvScreenOptions {
   /** The MPV window was closed. */
   onClosed: () => void;
   onFailed: (message: string) => void;
+  /** MPV was open, but the video did not start or did not go on. */
+  onLost: (message: string) => void;
   saveProgress: (report: ProgressReport) => Promise<void>;
 }
 
@@ -109,6 +114,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
         mediaSourceId,
         roomSpeed,
         playbackRate,
+        tracks,
       } = latest.current;
       const { streamPath } = await playbackApi.getNativeSource(itemId, mediaSourceId);
       if (cancelled) return;
@@ -129,6 +135,9 @@ export function useMpvScreen(options: MpvScreenOptions) {
         isAnime,
         subtitlesOff,
         subtitleLanguages,
+        audioTrack: tracks?.audioTrack,
+        subtitleTrack: tracks?.subtitleTrack,
+        subtitlePaths: tracks?.subtitleFiles.map((file) => streamPath + file),
       });
       if (cancelled) {
         if (!mountedRef.current) {
@@ -204,6 +213,7 @@ export function useMpvScreen(options: MpvScreenOptions) {
     let stopped = false;
     let ended = false;
     let loading = false;
+    let hasStarted = false;
     let timer = 0;
     const look = async () => {
       let state: MpvState | null;
@@ -216,9 +226,11 @@ export function useMpvScreen(options: MpvScreenOptions) {
       }
       if (stopped) return;
       if (!state) {
-        latest.current.onClosed();
+        if (hasStarted) latest.current.onClosed();
+        else latest.current.onLost('It closed before the video started');
         return;
       }
+      if (!state.loading) hasStarted = true;
       const now = Date.now();
       const read = readMpv(expected.current, state, now);
       expected.current = read.expected;
@@ -240,6 +252,10 @@ export function useMpvScreen(options: MpvScreenOptions) {
       if (loading !== state.loading) latest.current.onLoading((loading = state.loading));
       if (state.ended && !ended) {
         report(true);
+        if (endedTooEarly(state.position, latest.current.durationSec)) {
+          latest.current.onLost('The video stopped before its end');
+          return;
+        }
         latest.current.onEnded();
       }
       ended = state.ended;

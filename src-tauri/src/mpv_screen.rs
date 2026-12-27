@@ -258,6 +258,19 @@ pub struct OpenRequest {
     subtitles_off: bool,
     #[serde(default)]
     subtitle_languages: Option<String>,
+    /// Tracks chosen on the page, counted from 1. Without one, the languages decide.
+    #[serde(default)]
+    audio_track: Option<u32>,
+    #[serde(default)]
+    subtitle_track: Option<u32>,
+    /// Subtitles with a file of their own, on the page's own server.
+    #[serde(default)]
+    subtitle_paths: Vec<String>,
+}
+
+/// The number of a track, or what lets MPV choose.
+fn track_id(track: Option<u32>) -> String {
+    track.map_or_else(|| "auto".into(), |n| n.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -302,7 +315,12 @@ fn connect(path: &str) -> std::io::Result<Box<dyn Pipe>> {
     Ok(Box::new(stream))
 }
 
-fn screen_args(url: &str, pipe: &str, request: &OpenRequest) -> Vec<String> {
+fn screen_args(
+    url: &str,
+    subtitles: &[String],
+    pipe: &str,
+    request: &OpenRequest,
+) -> Vec<String> {
     let mut args = vec![
         format!("--input-ipc-server={pipe}"),
         "--force-window=yes".into(),
@@ -315,6 +333,13 @@ fn screen_args(url: &str, pipe: &str, request: &OpenRequest) -> Vec<String> {
     if request.paused == Some(true) {
         args.push("--pause=yes".into());
     }
+    if request.audio_track.is_some() {
+        args.push(format!("--aid={}", track_id(request.audio_track)));
+    }
+    if request.subtitle_track.is_some() {
+        args.push(format!("--sid={}", track_id(request.subtitle_track)));
+    }
+    args.extend(subtitles.iter().map(|url| format!("--sub-file={url}")));
     args.extend(mpv_args(
         url,
         &request.title,
@@ -329,6 +354,7 @@ fn screen_args(url: &str, pipe: &str, request: &OpenRequest) -> Vec<String> {
 fn start(
     program: &Path,
     url: &str,
+    subtitles: &[String],
     request: &OpenRequest,
     state: &ScreenState,
 ) -> Result<Screen, String> {
@@ -336,7 +362,7 @@ fn start(
     let mut command = Command::new(program);
     leave_bundle(&mut command);
     let child = command
-        .args(screen_args(url, &pipe, request))
+        .args(screen_args(url, subtitles, &pipe, request))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -381,7 +407,7 @@ fn mpv_start_option(start_sec: u32) -> String {
     }
 }
 
-fn reuse_properties(request: &OpenRequest) -> Vec<(&'static str, Value)> {
+fn reuse_properties(request: &OpenRequest, subtitles: &[String]) -> Vec<(&'static str, Value)> {
     let mut props = vec![
         ("resume-playback", json!(!request.in_room)),
         ("save-position-on-quit", json!(!request.in_room)),
@@ -399,11 +425,26 @@ fn reuse_properties(request: &OpenRequest) -> Vec<(&'static str, Value)> {
             "alang",
             json!(if request.is_anime { ANIME_ALANG } else { "" }),
         ),
+        ("options/sub-files", json!(subtitles)),
     ];
     if let Some(paused) = request.paused {
         props.push(("pause", json!(paused)));
     }
     props
+}
+
+/// Named, since newer versions of MPV put one more argument before the options. The tracks go with
+/// the video, as setting them before would look for them in the one that is still open.
+fn load_command(url: &str, request: &OpenRequest) -> Value {
+    json!({
+        "name": "loadfile",
+        "url": url,
+        "flags": "replace",
+        "options": {
+            "aid": track_id(request.audio_track),
+            "sid": track_id(request.subtitle_track),
+        },
+    })
 }
 
 /// Opens a video, in the window already open if there is one.
@@ -416,6 +457,11 @@ pub async fn mpv_open(
 ) -> Result<(), String> {
     let page = window.url().map_err(|e| e.to_string())?;
     let url = stream_url(&page, &request.stream_path)?.to_string();
+    let subtitles = request
+        .subtitle_paths
+        .iter()
+        .map(|path| stream_url(&page, path).map(|url| url.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
     let slot = screen.shared();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -432,10 +478,10 @@ pub async fn mpv_open(
         }
         if let Some(open) = guard.as_mut() {
             let reuse_result = (|| -> Result<(), MpvError> {
-                for (name, value) in reuse_properties(&request) {
+                for (name, value) in reuse_properties(&request, &subtitles) {
                     open.set(name, value)?;
                 }
-                open.request(json!(["loadfile", url, "replace"])).map(drop)
+                open.request(load_command(&url, &request)).map(drop)
             })();
             match reuse_result {
                 Ok(()) => return Ok(()),
@@ -454,7 +500,7 @@ pub async fn mpv_open(
             return Err("Application is exiting".into());
         }
         let program = mpv_program(&app)?;
-        let opened = start(&program, &url, &request, &slot)?;
+        let opened = start(&program, &url, &subtitles, &request, &slot)?;
         *guard = Some(opened);
         Ok(())
     })
@@ -640,12 +686,37 @@ mod tests {
             is_anime: true,
             subtitles_off: false,
             subtitle_languages: None,
+            audio_track: None,
+            subtitle_track: None,
+            subtitle_paths: Vec::new(),
         }
     }
 
     #[test]
+    fn opens_with_the_tracks_chosen_on_the_page() {
+        let mut req = request(false);
+        req.audio_track = Some(2);
+        req.subtitle_track = Some(5);
+        let files = ["http://media.test/stream/sub/7/English.vtt".to_string()];
+        let args = screen_args("http://media.test/stream", &files, "pipe", &req);
+        assert!(args.contains(&"--aid=2".to_string()));
+        assert!(args.contains(&"--sid=5".to_string()));
+        assert!(args.contains(&format!("--sub-file={}", files[0])));
+        assert_eq!(args.last().unwrap(), "http://media.test/stream");
+
+        let props = reuse_properties(&req, &files);
+        assert!(props.contains(&("options/sub-files", json!(files))));
+        let next = reuse_properties(&request(false), &[]);
+        assert!(next.contains(&("options/sub-files", json!([] as [String; 0]))));
+
+        assert_eq!(load_command("u", &req)["options"], json!({ "aid": "2", "sid": "5" }));
+        let plain = load_command("u", &request(false));
+        assert_eq!(plain["options"], json!({ "aid": "auto", "sid": "auto" }));
+    }
+
+    #[test]
     fn keeps_the_viewers_setup_and_ends_with_the_stream() {
-        let args = screen_args("http://media.test/stream", "pipe", &request(false));
+        let args = screen_args("http://media.test/stream", &[], "pipe", &request(false));
         assert!(args.contains(&"--input-ipc-server=pipe".to_string()));
         assert!(args.contains(&"--force-media-title=--script=evil.lua".to_string()));
         assert!(!args.iter().any(|a| a.starts_with("--no-config")));
@@ -654,19 +725,19 @@ mod tests {
 
         let mut short_start = request(false);
         short_start.start_sec = 3;
-        assert!(screen_args("http://media.test/stream", "pipe", &short_start)
+        assert!(screen_args("http://media.test/stream", &[], "pipe", &short_start)
             .contains(&"--start=3".to_string()));
 
         let mut zero_start = request(false);
         zero_start.start_sec = 0;
-        assert!(!screen_args("http://media.test/stream", "pipe", &zero_start)
+        assert!(!screen_args("http://media.test/stream", &[], "pipe", &zero_start)
             .iter()
             .any(|a| a.starts_with("--start=")));
     }
 
     #[test]
     fn ignores_saved_positions_in_a_room() {
-        let args = screen_args("http://media.test/stream", "pipe", &request(true));
+        let args = screen_args("http://media.test/stream", &[], "pipe", &request(true));
         assert!(args.contains(&"--no-resume-playback".to_string()));
         assert!(args.contains(&"--save-position-on-quit=no".to_string()));
     }
@@ -677,7 +748,7 @@ mod tests {
         req.paused = Some(true);
         req.is_anime = false;
         req.subtitles_off = true;
-        let args = screen_args("http://media.test/stream", "pipe", &req);
+        let args = screen_args("http://media.test/stream", &[], "pipe", &req);
         assert!(args.contains(&"--pause=yes".to_string()));
         assert!(args.contains(&"--sub-visibility=no".to_string()));
         assert!(!args.iter().any(|a| a.starts_with("--alang=")));
@@ -689,7 +760,7 @@ mod tests {
         req.paused = Some(true);
         req.is_anime = false;
         req.subtitles_off = true;
-        let props = reuse_properties(&req);
+        let props = reuse_properties(&req, &[]);
         assert!(props.contains(&("resume-playback", json!(false))));
         assert!(props.contains(&("save-position-on-quit", json!(false))));
         assert!(props.contains(&("pause", json!(true))));
