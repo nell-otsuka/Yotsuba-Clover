@@ -1,10 +1,12 @@
 import { ComponentType, useEffect, useRef } from 'react';
 import {
   Blocks,
+  Download,
   LibraryBig,
+  Loader2,
+  Monitor,
   PlayCircle,
   Shield,
-  SlidersHorizontal,
   User,
   Users,
 } from 'lucide-react';
@@ -21,12 +23,11 @@ import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
 import { AniListSection } from './AniListSection';
 import { DesktopAppSection } from './DesktopAppSection';
-import { GeneralSettingsSection } from './GeneralSettingsSection';
-import { LibrarySettings } from './HostSettings';
+import { ExternalPlayerSection } from './ExternalPlayerSection';
+import { BannerSettings, DownloadSettings, LibrarySettings } from './HostSettings';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
 import { ScreenshotSection } from './ScreenshotSection';
-import { SubtitleAccountCard } from './SubtitleAccountCard';
 import { SyncplaySection } from './SyncplaySection';
 import { UsersAdminSection } from './UsersAdminSection';
 
@@ -63,30 +64,12 @@ interface SettingsViewProps {
   onNotify: NotifyFn;
 }
 
-const NAV_ITEMS: {
+interface NavItem {
   id: SettingsSectionId;
   label: string;
   icon: ComponentType<{ className?: string }>;
-  adminOnly?: boolean;
-  /** Moderators do not see it. */
-  fullAdminOnly?: boolean;
-  needs?: 'syncplay' | 'anilist';
-}[] = [
-  { id: 'profile', label: 'Profile & Appearance', icon: User },
-  { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
-  { id: 'syncplay', label: 'Syncplay', icon: Users, needs: 'syncplay' },
-  { id: 'anilist', label: 'AniList', icon: AniListIcon, needs: 'anilist' },
-  { id: 'users', label: 'Accounts', icon: Shield, adminOnly: true },
-  {
-    id: 'collections',
-    label: 'Collections',
-    icon: LibraryBig,
-    adminOnly: true,
-    fullAdminOnly: true,
-  },
-  { id: 'services', label: 'Services', icon: Blocks, adminOnly: true, fullAdminOnly: true },
-  { id: 'general', label: 'General', icon: SlidersHorizontal, adminOnly: true },
-];
+  isShown?: boolean;
+}
 
 export function SettingsView({
   currentUser,
@@ -118,84 +101,46 @@ export function SettingsView({
   const isAdmin = currentUser.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser.role);
   const features = useFeatures();
-  const navItems = NAV_ITEMS.filter(
-    (n) => (!n.needs || features[n.needs]) && (!n.fullAdminOnly || isAdmin)
-  );
 
-  const activeSection: SettingsSectionId =
-    ((section === 'services' || section === 'collections') && !isAdmin) ||
-    (!canViewAdmin && (section === 'users' || section === 'general'))
-      ? 'profile'
-      : section;
-
-  // On phones the sections are one scrolling row: keep the open one in view
-  const tabsRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const row = tabsRef.current;
-    const tab = row?.querySelector<HTMLElement>('[aria-current]');
-    if (row && tab) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
-  }, [activeSection]);
+  const own: NavItem[] = [
+    { id: 'profile', label: 'Profile & Appearance', icon: User },
+    { id: 'playback', label: 'Playback & Subtitles', icon: PlayCircle },
+    { id: 'syncplay', label: 'Syncplay', icon: Users, isShown: features.syncplay },
+    { id: 'anilist', label: 'AniList', icon: AniListIcon, isShown: features.anilist },
+    { id: 'desktop', label: 'Desktop App', icon: Monitor, isShown: isTauriRuntime() },
+  ];
+  // The first setup asks in the same order
+  const shared: NavItem[] = [
+    { id: 'users', label: 'Accounts', icon: Shield, isShown: canViewAdmin },
+    { id: 'services', label: 'Services', icon: Blocks, isShown: isAdmin },
+    { id: 'library', label: 'Library', icon: LibraryBig, isShown: isAdmin },
+    {
+      id: 'downloads',
+      label: features.torrents ? 'Downloads & Subtitles' : 'Subtitles',
+      icon: Download,
+      isShown: isAdmin,
+    },
+  ];
+  const activeSection =
+    [...own, ...shared].find(({ id, isShown = true }) => id === section && isShown)?.id ??
+    'profile';
+  const updateUser = (_id: string, patch: Partial<UserAccount>) => onUpdateProfile(patch);
 
   return (
     <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
-      <aside
-        ref={tabsRef}
-        className="no-scrollbar relative -mx-3.5 flex flex-row items-center gap-1.5 overflow-x-auto px-3.5 pb-1 sm:-mx-7 sm:px-7 md:mx-0 md:px-0 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0"
-      >
-        <div className="hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
-          Preferences
-        </div>
-        {navItems
-          .filter((n) => !n.adminOnly)
-          .map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => onSelectSection(item.id)}
-                className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
-                  active
-                    ? 'bg-accent text-accent-fg border-transparent'
-                    : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {item.label}
-              </button>
-            );
-          })}
-
-        {canViewAdmin && (
-          <>
-            <div className="mt-4 hidden px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:block">
-              Admin
-            </div>
-            <div className="mx-1 h-5 w-px shrink-0 bg-white/[0.1] md:hidden" aria-hidden="true" />
-            {navItems
-              .filter((n) => n.adminOnly)
-              .map((item) => {
-                const Icon = item.icon;
-                const active = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => onSelectSection(item.id)}
-                    className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
-                      active
-                        ? 'bg-accent text-accent-fg border-transparent'
-                        : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {item.label}
-                  </button>
-                );
-              })}
-          </>
-        )}
+      <aside className="flex min-w-0 flex-col gap-4">
+        <NavGroup
+          title="Just You"
+          items={own}
+          activeSection={activeSection}
+          onSelect={onSelectSection}
+        />
+        <NavGroup
+          title="Everyone"
+          items={shared}
+          activeSection={activeSection}
+          onSelect={onSelectSection}
+        />
       </aside>
 
       <div className="flex max-w-3xl flex-col gap-5">
@@ -209,32 +154,34 @@ export function SettingsView({
           />
         )}
         {activeSection === 'playback' && (
-          <PlaybackSection
-            currentUser={currentUser}
-            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
-            externalPlayers={externalPlayers}
-            onChooseExternalPlayer={onChooseExternalPlayer}
-          />
+          <PlaybackSection currentUser={currentUser} onUpdateUser={updateUser} />
         )}
-        {activeSection === 'playback' && isTauriRuntime() && (
-          <ScreenshotSection onNotify={onNotify} />
-        )}
-        {activeSection === 'playback' && <DesktopAppSection update={desktopUpdate} />}
         {activeSection === 'syncplay' && (
-          <SyncplaySection
-            currentUser={currentUser}
-            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
-          />
+          <SyncplaySection currentUser={currentUser} onUpdateUser={updateUser} />
         )}
         {activeSection === 'anilist' && (
           <AniListSection
             currentUser={currentUser}
-            onUpdateUser={(_id, patch) => onUpdateProfile(patch)}
+            onUpdateUser={updateUser}
             onLibraryChanged={onLibraryChanged}
             onNotify={onNotify}
           />
         )}
-        {activeSection === 'users' && canViewAdmin && (
+        {activeSection === 'desktop' && (
+          <>
+            {externalPlayers && (
+              <ExternalPlayerSection
+                currentUser={currentUser}
+                onUpdateUser={updateUser}
+                externalPlayers={externalPlayers}
+                onChooseExternalPlayer={onChooseExternalPlayer}
+              />
+            )}
+            <ScreenshotSection onNotify={onNotify} />
+            <DesktopAppSection update={desktopUpdate} />
+          </>
+        )}
+        {activeSection === 'users' && (
           <UsersAdminSection
             currentUserId={currentUser.id}
             isAdmin={isAdmin}
@@ -244,23 +191,6 @@ export function SettingsView({
             onResetPassword={onResetUserPassword}
             onDeleteUser={onDeleteUser}
           />
-        )}
-        {activeSection === 'collections' && hostChoices && (
-          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
-            <CollectionsList
-              settings={generalSettings}
-              choices={hostChoices}
-              items={items}
-              accounts={accounts}
-              saving={generalSaving}
-              onUpdate={onUpdateGeneral}
-            />
-            <LibrarySettings
-              settings={generalSettings}
-              choices={hostChoices}
-              onUpdate={onUpdateGeneral}
-            />
-          </section>
         )}
         {activeSection === 'services' && (
           <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -277,19 +207,90 @@ export function SettingsView({
             </p>
           </section>
         )}
-        {activeSection === 'general' && canViewAdmin && (
-          <GeneralSettingsSection
-            isAdmin={isAdmin}
-            settings={generalSettings}
-            choices={hostChoices}
-            saving={generalSaving}
-            onUpdate={onUpdateGeneral}
+        {(activeSection === 'library' || activeSection === 'downloads') && !hostChoices && (
+          <Loader2
+            className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
+            aria-label="Loading"
           />
         )}
-        {activeSection === 'general' && isAdmin && features.subtitleSearch && (
-          <SubtitleAccountCard />
+        {activeSection === 'library' && hostChoices && (
+          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
+            <LibrarySettings
+              settings={generalSettings}
+              choices={hostChoices}
+              onUpdate={onUpdateGeneral}
+            />
+            <CollectionsList
+              settings={generalSettings}
+              choices={hostChoices}
+              items={items}
+              accounts={accounts}
+              saving={generalSaving}
+              onUpdate={onUpdateGeneral}
+            />
+            <BannerSettings settings={generalSettings} onUpdate={onUpdateGeneral} />
+          </section>
+        )}
+        {activeSection === 'downloads' && hostChoices && (
+          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
+            <DownloadSettings
+              settings={generalSettings}
+              choices={hostChoices}
+              onUpdate={onUpdateGeneral}
+            />
+          </section>
         )}
       </div>
+    </div>
+  );
+}
+
+interface NavGroupProps {
+  title: string;
+  items: NavItem[];
+  activeSection: SettingsSectionId;
+  onSelect: (section: SettingsSectionId) => void;
+}
+
+/** One scrolling row on phones, a list beside the settings on larger screens. */
+function NavGroup({ title, items, activeSection, onSelect }: NavGroupProps) {
+  const shown = items.filter(({ isShown = true }) => isShown);
+
+  // Keep the open one in view
+  const rowRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = rowRef.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current]');
+    if (row && tab) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [activeSection]);
+
+  if (shown.length === 0) return null;
+  return (
+    <div>
+      <h2 className="pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 md:px-3">
+        {title}
+      </h2>
+      <nav
+        ref={rowRef}
+        aria-label={title}
+        className="no-scrollbar relative -mx-3.5 flex flex-row items-center gap-1.5 overflow-x-auto px-3.5 sm:-mx-7 sm:px-7 md:mx-0 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:px-0"
+      >
+        {shown.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            aria-current={activeSection === id ? 'page' : undefined}
+            onClick={() => onSelect(id)}
+            className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${
+              activeSection === id
+                ? 'bg-accent text-accent-fg border-transparent'
+                : 'border-white/[0.08] bg-white/[0.025] text-zinc-300 hover:bg-white/[0.06] hover:text-white md:border-transparent md:bg-transparent md:text-zinc-400'
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            {label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }

@@ -81,8 +81,11 @@ export function useGeneralSettings(
     []
   );
   useEffect(() => {
-    if (userId && isAdmin) void loadChoices();
-  }, [userId, isAdmin, loadChoices]);
+    if (!userId || !isAdmin || choices) return;
+    void loadChoices();
+    const timer = setInterval(() => void loadChoices(), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [userId, isAdmin, choices, loadChoices]);
 
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {

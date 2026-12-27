@@ -25,10 +25,11 @@ export type SettingsSectionId =
   | 'playback'
   | 'syncplay'
   | 'anilist'
+  | 'desktop'
   | 'users'
   | 'services'
-  | 'collections'
-  | 'general';
+  | 'library'
+  | 'downloads';
 
 export type DiscoverTab = 'all' | CategoryTab;
 
@@ -96,13 +97,20 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
   'playback',
   'syncplay',
   'anilist',
+  'desktop',
   'users',
   'services',
-  'collections',
-  'general',
+  'library',
+  'downloads',
 ]);
 
-const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'collections', 'general']);
+/** Where the sections of older versions went. */
+const MOVED_SECTIONS: Record<string, SettingsSectionId> = {
+  collections: 'library',
+  general: 'downloads',
+};
+
+const ADMIN_SECTIONS = new Set<SettingsSectionId>(['users', 'services', 'library', 'downloads']);
 
 /** The collections every host starts with, from before there were others. */
 const SHORT_ADDRESSES = new Set(['', 'anime', 'movies', 'tv']);
@@ -293,8 +301,9 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
       if (!second) {
         return { route: { kind: 'settings', section: 'profile' }, canonical: false };
       }
-      if (VALID_SETTINGS_SECTIONS.has(second as SettingsSectionId)) {
-        return finish({ kind: 'settings', section: second as SettingsSectionId });
+      const section = MOVED_SECTIONS[second] ?? (second as SettingsSectionId);
+      if (VALID_SETTINGS_SECTIONS.has(section)) {
+        return finish({ kind: 'settings', section });
       }
     } else if (first === 'title' && second) {
       const itemId = safeDecode(second);

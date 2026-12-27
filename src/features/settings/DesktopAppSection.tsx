@@ -7,7 +7,7 @@ export function DesktopAppSection({ update }: { update: DesktopUpdate }) {
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <h2 className="font-display text-base font-bold text-white">Desktop App</h2>
+      <h2 className="font-display text-base font-bold text-white">Updates</h2>
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
         <div className="min-w-0">

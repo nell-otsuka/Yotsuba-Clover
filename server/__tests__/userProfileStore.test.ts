@@ -33,6 +33,14 @@ describe('UserProfileStore', () => {
     expect(store.getPrefs('user-2').autoSkipSegments).toBe(true);
   });
 
+  it('uses the Syncplay server of the host when someone clears their own', () => {
+    const store = new UserProfileStore(makeTempDir(), { syncplayServer: 's:1' });
+    store.updatePrefs('user-1', { syncplayServer: 'other:2' });
+    expect(store.getPrefs('user-1').syncplayServer).toBe('other:2');
+    store.updatePrefs('user-1', { syncplayServer: '' });
+    expect(store.getPrefs('user-1').syncplayServer).toBe('s:1');
+  });
+
   it('turns AniList off for everyone while the server has none, and back on afterwards', () => {
     const host = { syncplayServer: '', anilistClientId: '1' };
     const store = new UserProfileStore(makeTempDir(), host);

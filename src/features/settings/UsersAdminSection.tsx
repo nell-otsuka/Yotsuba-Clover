@@ -7,6 +7,7 @@ import {
   formatRoleLabel,
   formatUsername,
   ROLE_OPTIONS,
+  ROLE_USES,
   sortUsersByRoleAndName,
 } from '../../utils/roles';
 
@@ -181,6 +182,15 @@ export function UsersAdminSection({
           );
         })}
       </div>
+
+      <dl className="flex flex-col gap-1.5 text-[11px] leading-snug">
+        {ROLE_OPTIONS.map(({ value, label }) => (
+          <div key={value} className="flex gap-3">
+            <dt className="w-16 shrink-0 font-medium text-zinc-300">{label}</dt>
+            <dd className="text-zinc-500">{ROLE_USES[value]}</dd>
+          </div>
+        ))}
+      </dl>
 
       {isAdmin && (
         <form

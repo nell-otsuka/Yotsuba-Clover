@@ -666,7 +666,7 @@ export default function App() {
     notify,
     currentUser,
     features.subtitleLanguage.codes.join(','),
-    () => openSettingsAt('playback')
+    () => openSettingsAt('desktop')
   );
 
   const openItem = (item: MediaItem) => {

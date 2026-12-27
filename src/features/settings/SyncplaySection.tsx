@@ -117,7 +117,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/25"
             />
             <span className="text-[11px] text-zinc-500">
-              Everyone you watch with needs the same server.
+              Everyone you watch with needs the same one. Clear it to use the one of this Yotsuba.
             </span>
           </label>
 
