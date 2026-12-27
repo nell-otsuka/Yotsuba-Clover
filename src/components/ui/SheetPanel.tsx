@@ -2,11 +2,14 @@ import { ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
+import { CLOSE_BUTTON_CLASS } from './buttonClasses';
+import { OVERLAY_BACKDROP_CLASS, OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from './overlayClasses';
 
 interface SheetPanelProps {
   open: boolean;
@@ -18,6 +21,8 @@ interface SheetPanelProps {
   onBack?: () => void;
   /** A button beside Close. */
   action?: ReactNode;
+  /** Lighter backdrop in landscape when floating over video playback. */
+  isPlayer?: boolean;
   children: ReactNode;
 }
 
@@ -29,6 +34,7 @@ export function SheetPanel({
   tall = false,
   onBack,
   action,
+  isPlayer = false,
   children,
 }: SheetPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -37,6 +43,7 @@ export function SheetPanel({
   useScrollLock(open);
   useEscapeKey(open, onClose);
   useBackToClose(open, onClose);
+  useDialogFocus(panelRef, open);
   useSwipeToClose(
     panelRef,
     open,
@@ -54,36 +61,42 @@ export function SheetPanel({
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 landscape:bg-black/25 ${closing ? 'backdrop-exit' : 'backdrop-enter'}`}
+        className={`absolute inset-0 ${
+          isPlayer
+            ? `${OVERLAY_BACKDROP_CLASS} landscape:bg-black/35 landscape:backdrop-blur-[2px]`
+            : OVERLAY_BACKDROP_CLASS
+        } ${closing ? 'backdrop-exit' : 'backdrop-enter'}`}
       />
       <div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label={title}
-        className={`sheet-panel absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col rounded-t-2xl border-t border-white/10 bg-[#0c0c12] pb-[env(safe-area-inset-bottom)] text-white shadow-2xl landscape:inset-x-auto landscape:bottom-auto landscape:right-3 landscape:top-3 landscape:max-h-[calc(100dvh-1.5rem)] landscape:w-[min(21rem,42vw)] landscape:rounded-2xl landscape:border ${
+        className={`sheet-panel absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col rounded-t-2xl border-t border-white/15 bg-[#111117] pb-[env(safe-area-inset-bottom)] text-white shadow-2xl outline-none landscape:inset-x-auto landscape:bottom-auto landscape:right-3 landscape:top-3 landscape:max-h-[calc(100dvh-1.5rem)] landscape:w-[min(21rem,42vw)] landscape:rounded-2xl landscape:border landscape:border-white/15 ${
           tall ? 'h-[78dvh] landscape:h-[calc(100dvh-1.5rem)]' : ''
         }`}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] py-1.5 pl-5 pr-2">
+        <div className={`${OVERLAY_HEADER_CLASS} pt-3 pb-3 pr-3.5${onBack ? ' pl-3.5' : ''}`}>
           {onBack && (
             <button
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="-ml-3 flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:text-white"
+              className={CLOSE_BUTTON_CLASS}
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
           )}
-          <h2 className="min-w-0 flex-1 truncate font-display text-sm font-semibold">{title}</h2>
+          <h2 className={OVERLAY_TITLE_CLASS}>{title}</h2>
           {action}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:text-white"
+            className={CLOSE_BUTTON_CLASS}
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">{children}</div>

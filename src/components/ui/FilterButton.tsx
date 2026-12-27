@@ -1,10 +1,10 @@
 import { ReactNode, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useCramped } from '../../hooks/useMediaQuery';
 import { ChipList } from './ChipList';
+import { OVERLAY_SURFACE_CLASS } from './overlayClasses';
 import { PopoverPanel } from './PopoverPanel';
 import { SheetPanel } from './SheetPanel';
 
@@ -88,7 +88,7 @@ export function FilterButton({
           open={open}
           floatFrom={rootRef}
           floatWidth={panelWidth}
-          className="overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#111117] p-4 text-white shadow-2xl"
+          className={`overflow-y-auto overscroll-contain rounded-xl border p-4 ${OVERLAY_SURFACE_CLASS}`}
         >
           <div role="dialog" aria-label="Filters" className="relative flex flex-col gap-3">
             {children}
@@ -100,20 +100,8 @@ export function FilterButton({
   );
 }
 
-/** Keeps the keyboard in the sheet, also when a dialog is open behind it. */
 function SheetGroups({ children }: { children: ReactNode }) {
-  const sheetRef = useRef<HTMLElement | null>(null);
-  useDialogFocus(sheetRef, true);
-  return (
-    <div
-      ref={(el) => {
-        sheetRef.current = el?.closest<HTMLElement>('[role="dialog"]') ?? null;
-      }}
-      className="flex flex-col gap-3 px-3 landscape:pr-2 pb-4 pt-1"
-    >
-      {children}
-    </div>
-  );
+  return <div className="flex flex-col gap-3 px-3 landscape:pr-2 pb-4 pt-1">{children}</div>;
 }
 
 interface FilterGroupProps<T extends string> {

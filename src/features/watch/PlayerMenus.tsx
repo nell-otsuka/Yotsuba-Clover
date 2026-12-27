@@ -354,6 +354,7 @@ export function MenuPanel({
         onClose={onClose}
         onBack={onBack}
         action={action}
+        isPlayer
       >
         {children}
       </SheetPanel>

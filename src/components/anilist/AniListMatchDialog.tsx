@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
+import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../ui/overlayClasses';
 import { AniListEntry, AniListMatchQuery, AniListMedia, anilistApi } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
@@ -41,7 +42,7 @@ export function AniListMatchDialog({ query, ...props }: AniListMatchDialogProps)
   const lastQueryRef = useRef(query);
   if (query) lastQueryRef.current = query;
   const shown = query ?? lastQueryRef.current;
-  const { mounted, closing } = usePresence(Boolean(query), 140);
+  const { mounted, closing } = usePresence(Boolean(query), 180);
   if (!shown || !mounted) return null;
 
   return (
@@ -49,9 +50,9 @@ export function AniListMatchDialog({ query, ...props }: AniListMatchDialogProps)
       mounted={mounted}
       closing={closing}
       onClose={props.onClose}
+      variant="sheet"
       ariaLabel="AniList"
-      backdropClassName="items-center justify-center p-4"
-      panelClassName="flex max-h-[85dvh] w-full max-w-sm flex-col rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
+      panelClassName="flex max-h-[85dvh] w-full flex-col sm:max-w-sm"
     >
       <DialogBody query={shown} {...props} />
     </ModalShell>
@@ -81,9 +82,9 @@ function DialogBody({
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate font-display text-base font-bold text-white">
+      <div className={`${OVERLAY_HEADER_CLASS} pt-3 pb-3 pr-3.5`}>
+        <div className="min-w-0 flex-1">
+          <h2 className={OVERLAY_TITLE_CLASS}>
             {editing ? 'AniList' : query.title}
           </h2>
           {!editing && season && <p className="text-xs text-zinc-400">{season}</p>}
@@ -92,7 +93,7 @@ function DialogBody({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="roomy min-h-24 overflow-y-auto text-sm">
+      <div className="roomy min-h-24 flex-1 overflow-y-auto p-4 text-sm sm:p-5">
         <AniListMatch
           sync={sync}
           title={query.title}

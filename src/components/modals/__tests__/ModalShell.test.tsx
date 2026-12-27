@@ -67,12 +67,14 @@ vi.mock('react-dom', () => ({
   createPortal: portalMock,
 }));
 
+const escapeMock = vi.hoisted(() => vi.fn<(enabled: boolean, onClose: () => void) => void>());
+
 vi.mock('../../../hooks/useDialogFocus', () => ({
   useDialogFocus: () => {},
 }));
 
 vi.mock('../../../hooks/useEscapeKey', () => ({
-  useEscapeKey: () => {},
+  useEscapeKey: escapeMock,
 }));
 
 vi.mock('../../../hooks/useScrollLock', () => ({
@@ -124,6 +126,7 @@ function renderModal(props: Parameters<typeof ModalShell>[0]) {
 afterEach(() => {
   hookState.reset();
   portalMock.mockClear();
+  escapeMock.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -205,5 +208,88 @@ describe('ModalShell', () => {
     backdrop.props.onMouseDown({ target: backdropNode, currentTarget: backdropNode });
     backdrop.props.onClick({ target: backdropNode, currentTarget: backdropNode });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports variant="sheet" with dialog semantics, closing state, backdrop close, and Escape', () => {
+    installFakeDocument();
+    const onClose = vi.fn();
+
+    const open = renderModal({
+      mounted: true,
+      closing: false,
+      onClose,
+      variant: 'sheet',
+      ariaLabel: 'Edit Collection',
+      children: 'Form',
+    });
+    const openBackdrop = open.children as ReactElement<{
+      className: string;
+      onMouseDown: (e: { target: unknown; currentTarget: unknown }) => void;
+      onClick: (e: { target: unknown; currentTarget: unknown }) => void;
+      children: ReactElement<{
+        role: string;
+        'aria-modal': string;
+        'aria-label': string;
+        className: string;
+        onClick: (e: { stopPropagation: () => void }) => void;
+      }>;
+    }>;
+    const openPanel = openBackdrop.props.children;
+    expect(openPanel.props.role).toBe('dialog');
+    expect(openPanel.props['aria-modal']).toBe('true');
+    expect(openPanel.props['aria-label']).toBe('Edit Collection');
+    expect(openBackdrop.props.className.split(/\s+/)).toContain('modal-sheet');
+    expect(openBackdrop.props.className.split(/\s+/)).not.toContain('is-closing');
+    expect(openPanel.props.className.split(/\s+/)).toContain('modal-sheet-panel');
+
+    // Escape handler is active while open and invokes onClose.
+    expect(escapeMock).toHaveBeenLastCalledWith(true, onClose);
+    const [, escapeCallback] = escapeMock.mock.calls[escapeMock.mock.calls.length - 1];
+    escapeCallback();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Panel clicks stop propagation and do not close.
+    const stopPropagation = vi.fn();
+    openPanel.props.onClick({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Backdrop click closes.
+    const backdropNode = { id: 'sheet-backdrop' };
+    openBackdrop.props.onMouseDown({ target: backdropNode, currentTarget: backdropNode });
+    openBackdrop.props.onClick({ target: backdropNode, currentTarget: backdropNode });
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // Closing sheet marks outer wrapper is-closing and disables Escape.
+    const closing = renderModal({
+      mounted: true,
+      closing: true,
+      onClose,
+      variant: 'sheet',
+      ariaLabel: 'Edit Collection',
+      children: 'Form',
+    });
+    const closingBackdrop = closing.children as ReactElement<{ className: string }>;
+    expect(closingBackdrop.props.className.split(/\s+/)).toContain('modal-sheet');
+    expect(closingBackdrop.props.className.split(/\s+/)).toContain('is-closing');
+    expect(escapeMock).toHaveBeenLastCalledWith(false, onClose);
+
+    // Center and fullscreen variants do not attach sheet hooks.
+    for (const variant of ['center', 'fullscreen'] as const) {
+      const rendered = renderModal({
+        mounted: true,
+        closing: false,
+        onClose,
+        variant,
+        ariaLabel: 'Other Modal',
+        children: 'Body',
+      });
+      const outer = rendered.children as ReactElement<{
+        className: string;
+        children: ReactElement<{ className: string }>;
+      }>;
+      expect(outer.props.className.split(/\s+/)).not.toContain('modal-sheet');
+      expect(outer.props.children.props.className.split(/\s+/)).not.toContain('modal-sheet-panel');
+    }
   });
 });

@@ -40,7 +40,7 @@ export function AccountMenu({ currentUser, onOpenProfileSettings, onSignOut }: A
 
       <PopoverPanel
         open={open}
-        className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-1.5rem)] origin-top-right rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+        className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-1.5rem)] origin-top-right rounded-2xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
       >
         <div className="flex items-center gap-3 rounded-xl px-2.5 py-2">
           <UserAvatar name={currentUser.displayName} avatarUrl={currentUser.avatarUrl} size="md" />

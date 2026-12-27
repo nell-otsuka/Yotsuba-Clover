@@ -7,6 +7,7 @@ import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { ChipList } from '../../components/ui/ChipList';
 import { COLLECTION_ICONS, CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
+import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { useFeatures } from '../../hooks/useFeatures';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem, UserAccount } from '../../types';
@@ -70,7 +71,7 @@ function listOptions(
 export function CollectionEditor({ collection, onClose, ...rest }: CollectionEditorProps) {
   const lastRef = useRef(collection);
   if (collection) lastRef.current = collection;
-  const { mounted, closing } = usePresence(Boolean(collection), 140);
+  const { mounted, closing } = usePresence(Boolean(collection), 180);
   const shown = collection ?? lastRef.current;
   const isEditedRef = useRef(false);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
@@ -91,9 +92,9 @@ export function CollectionEditor({ collection, onClose, ...rest }: CollectionEdi
         mounted={mounted}
         closing={closing}
         onClose={askClose}
+        variant="sheet"
         ariaLabel={shown.id ? `Edit ${shown.name}` : 'New Collection'}
-        backdropClassName="items-end justify-center sm:items-center sm:p-4"
-        panelClassName="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-t-2xl border border-white/15 bg-[#111117] shadow-2xl sm:max-h-[85dvh] sm:rounded-2xl"
+        panelClassName="flex max-h-[92dvh] w-full max-w-xl flex-col sm:max-h-[85dvh]"
       >
         <EditorBody
           key={shown.id}
@@ -224,8 +225,8 @@ function EditorBody({
       autoComplete="off"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
-        <h2 className="truncate font-display text-lg font-bold text-white">
+      <div className={`${OVERLAY_HEADER_CLASS} pt-3 pb-3 pr-3.5`}>
+        <h2 className={OVERLAY_TITLE_CLASS}>
           {collection.id ? 'Edit Collection' : 'New Collection'}
         </h2>
         <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
@@ -233,7 +234,7 @@ function EditorBody({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
         <div className="flex flex-col gap-3">
           <input
             aria-label="Name"

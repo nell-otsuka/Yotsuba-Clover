@@ -129,6 +129,7 @@ export function SubtitlesModal({
       mounted={mounted}
       closing={closing}
       onClose={onClose}
+      variant="fullscreen"
       ariaLabelledBy="subtitles-modal-title"
       panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >

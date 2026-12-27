@@ -73,6 +73,7 @@ export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
         mounted={mounted}
         closing={closing}
         onClose={() => setOpen(false)}
+        variant="center"
         ariaLabel={playing?.name}
         zIndexClass="z-[70]"
         backdropClassName="items-center justify-center p-3 sm:p-6"
