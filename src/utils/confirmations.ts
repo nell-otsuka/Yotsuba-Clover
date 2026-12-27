@@ -63,13 +63,13 @@ export function cancelDownloadRequest(download: Download, onConfirm: () => void)
     season !== null && installedCount > 0
       ? `, including ${countEpisodes(installedCount, season === 0)} already installed`
       : '';
-  const what =
-    download.step === 'failed' ? 'This deletes everything' : 'This stops it and deletes everything';
+  const isOver = download.step === 'failed';
+  const what = isOver ? 'This deletes everything' : 'This stops it and deletes everything';
   return {
-    title: `Cancel ${nameDownload(download)}?`,
+    title: `${isOver ? 'Remove' : 'Cancel'} ${nameDownload(download)}?`,
     message: `${what} from this download${installed}.`,
-    confirmLabel: 'Cancel Download',
-    cancelLabel: 'Back',
+    confirmLabel: isOver ? 'Remove Download' : 'Cancel Download',
+    cancelLabel: isOver ? 'Cancel' : 'Back',
     onConfirm,
   };
 }

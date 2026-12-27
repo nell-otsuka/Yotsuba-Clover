@@ -6,7 +6,7 @@ import {
   AniListMedia,
   anilistApi,
 } from '../api/anilistApi';
-import { ApiError } from '../api/client';
+import { ApiError, NO_ANSWER } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
 import { NotifyFn } from './useToasts';
 
@@ -44,9 +44,8 @@ export function isAniListDisconnectedError(err: unknown): boolean {
 /** Who did not answer, in words for the user. */
 export function describeAniListProblem(err: unknown): string {
   // A proxy in front of Yotsuba answers without a reason
-  const isAnswer =
-    err instanceof ApiError && !/^(Request failed|Yotsuba does not answer)/.test(err.message);
-  if (!isAnswer) return 'Yotsuba does not answer';
+  const isAnswer = err instanceof ApiError && !err.message.startsWith(NO_ANSWER);
+  if (!isAnswer) return NO_ANSWER;
   if (err.status === 429) return 'AniList is busy. Try again in a minute.';
   return err.status === 502 ? 'AniList does not answer' : 'AniList could not be loaded. Try again.';
 }

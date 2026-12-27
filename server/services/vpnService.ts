@@ -46,11 +46,11 @@ const notChecked = (detail: string, status: VpnStatus['status'] = 'unknown') => 
 function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
   const data = JSON.parse(body) as { public_ip?: string; country?: string; city?: string };
   if (!data.public_ip) return OFFLINE;
-  const label = [data.city, data.country].filter(Boolean).join(', ') || 'VPN';
+  const label = [data.city, data.country].filter(Boolean).join(', ');
   return {
     status: 'healthy',
     label,
-    detail: `${label} (${data.public_ip})`,
+    detail: label ? `${label} (${data.public_ip})` : data.public_ip,
     isDown: false,
   };
 }
@@ -124,7 +124,7 @@ export class VpnService {
         .then(async (res) => {
           if (res.ok) return describeAddress(await res.text());
           const isKeyWrong = res.status === 401 || res.status === 403;
-          return notChecked(isKeyWrong ? 'The API key is wrong' : 'Gives no answer', 'warning');
+          return notChecked(isKeyWrong ? 'The API key is wrong' : 'Does not answer', 'warning');
         })
         .catch(() => notChecked('Does not answer', 'warning')),
       this.isDockerAvailable(),

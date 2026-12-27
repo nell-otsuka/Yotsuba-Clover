@@ -162,7 +162,7 @@ impl Screen {
             .map_err(|_| MpvError::Io("MPV closed".into()))?;
         match reply_rx.recv_timeout(timeout) {
             Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => Err(MpvError::Io("MPV IPC timed out".into())),
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(MpvError::Io("MPV does not answer".into())),
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(MpvError::Io("MPV closed".into())),
         }
     }
@@ -381,7 +381,7 @@ fn start(
         if state.shutting_down.load(Ordering::SeqCst) {
             clear_matching_child(&state.active_child, &process);
             process.kill_and_wait();
-            return Err("Application is exiting".into());
+            return Err("The app is closing".into());
         }
         match connect(&pipe) {
             Ok(ipc) => {
@@ -393,7 +393,7 @@ fn start(
             Err(_) => {
                 clear_matching_child(&state.active_child, &process);
                 process.kill_and_wait();
-                return Err("Could not connect to MPV".into());
+                return Err("MPV did not open".into());
             }
         }
     }
@@ -466,7 +466,7 @@ pub async fn mpv_open(
 
     tauri::async_runtime::spawn_blocking(move || {
         if slot.shutting_down.load(Ordering::SeqCst) {
-            return Err("Application is exiting".into());
+            return Err("The app is closing".into());
         }
         // Hold the slot lock across reuse/spawn so concurrent mpv_open calls cannot race.
         let mut guard = slot.screen.lock().unwrap_or_else(|e| e.into_inner());
@@ -497,7 +497,7 @@ pub async fn mpv_open(
         }
 
         if slot.shutting_down.load(Ordering::SeqCst) {
-            return Err("Application is exiting".into());
+            return Err("The app is closing".into());
         }
         let program = mpv_program(&app)?;
         let opened = start(&program, &url, &subtitles, &request, &slot)?;

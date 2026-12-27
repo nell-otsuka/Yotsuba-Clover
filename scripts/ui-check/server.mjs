@@ -301,6 +301,7 @@ const svc = [
   name,
   status: id === 'bazarr' ? 'warning' : 'healthy',
   detail,
+  ...(id === 'bazarr' ? { url: 'http://localhost:6767', fixInService: true } : {}),
 }));
 const rel = Array.from({ length: 9 }, (_, k) => ({
   id: 'r' + k,

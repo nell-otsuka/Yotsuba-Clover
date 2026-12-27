@@ -12,6 +12,8 @@ export interface LiveServiceHealth {
   status: 'healthy' | 'warning' | 'unknown';
   detail: string;
   url?: string;
+  /** It answers, but something has to be set in the service itself. */
+  fixInService?: boolean;
 }
 
 export interface LiveSystemStatus {
@@ -269,15 +271,18 @@ export class SystemService {
 
   private async checkJellyfin(apiKey: string): Promise<LiveServiceHealth> {
     const url = this.jellyfin.getBaseUrl();
-    const [ok, detail] = await Promise.all([
+    const [ok, isKeyWrong, detail] = await Promise.all([
       this.jellyfin.ping(),
+      apiKey
+        ? probeHttp(`${url}/System/Info`, this.jellyfinAuthHeaders(apiKey)).then((p) => p.authError)
+        : false,
       this.describeJellyfin(url, apiKey),
     ]);
     return {
       id: 'jellyfin',
       name: 'Jellyfin',
-      status: ok ? 'healthy' : 'warning',
-      detail: ok ? (detail ?? CONNECTED) : NO_ANSWER,
+      status: ok && !isKeyWrong ? 'healthy' : 'warning',
+      detail: probeDetail({ ok: ok && !isKeyWrong, authError: ok && isKeyWrong }, detail ?? CONNECTED),
       url,
     };
   }
@@ -357,7 +362,7 @@ export class SystemService {
       indexers === null
         ? CONNECTED
         : indexers.length === 0
-          ? 'No indexer is turned on'
+          ? 'No torrent site is turned on'
           : `Searches ${formatIndexerNames(indexers)}`;
     return {
       id: 'prowlarr',
@@ -365,6 +370,7 @@ export class SystemService {
       // Without an indexer, every search stays empty
       status: probe.ok && indexers?.length !== 0 ? 'healthy' : 'warning',
       detail: probeDetail(probe, okDetail),
+      fixInService: probe.ok,
       url,
     };
   }
@@ -391,6 +397,7 @@ export class SystemService {
       // One that rests for a while is normal, but without any, no subtitles are found
       status: probe.ok && providers?.healthy !== 0 ? 'healthy' : 'warning',
       detail: probeDetail(probe, okDetail),
+      fixInService: probe.ok,
       url,
     };
   }

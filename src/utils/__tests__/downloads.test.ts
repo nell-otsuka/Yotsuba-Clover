@@ -34,13 +34,13 @@ describe('new seasons', () => {
 describe('replace release status', () => {
   it('uses explicit replacing labels across steps and summary', () => {
     expect(describeStep(createDownload({ step: 'checking', replacing: true }), 'English')).toBe(
-      'Checking replacement files'
+      'Checking the files'
     );
     expect(describeStep(createDownload({ step: 'downloading', replacing: true }), 'English')).toBe(
-      'Downloading replacement'
+      'Downloading the new release'
     );
     expect(describeStep(createDownload({ step: 'importing', replacing: true }), 'English')).toBe(
-      'Replacing release'
+      'Replacing the old release'
     );
     expect(describeStep(createDownload({ step: 'ready', replacing: true }), 'English')).toBe(
       'Release replaced'

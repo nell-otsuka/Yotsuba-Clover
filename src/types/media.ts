@@ -162,4 +162,6 @@ export interface ServiceHealth {
   status: 'healthy' | 'warning' | 'unknown';
   detail: string;
   url?: string;
+  /** It answers, but something has to be set in the service itself. */
+  fixInService?: boolean;
 }

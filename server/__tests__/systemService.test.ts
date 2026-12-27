@@ -282,6 +282,27 @@ describe('SystemService', () => {
     });
   });
 
+  it('says when Jellyfin refuses the API key', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.startsWith('http://jf:8096')
+          ? new Response('', { status: 401 })
+          : new Response('{}', { status: 200 })
+      )
+    );
+    const readCard = async (keys: Partial<typeof DEFAULT_KEYS>) =>
+      (await makeService({ keys }).getStatus()).services.find((s) => s.id === 'jellyfin');
+    expect(await readCard({})).toMatchObject({
+      status: 'warning',
+      detail: 'The API key is wrong',
+    });
+    expect(await readCard({ jellyfin: '' })).toMatchObject({
+      status: 'healthy',
+      detail: 'Connected',
+    });
+  });
+
   it('only says that a service answers when nothing else is known', async () => {
     vi.stubGlobal(
       'fetch',
@@ -335,7 +356,8 @@ describe('SystemService', () => {
 
     const empty = await makeService().getStatus();
     const prowlarrEmpty = empty.services.find((s) => s.id === 'prowlarr')!;
-    expect(prowlarrEmpty.detail).toBe('No indexer is turned on');
+    expect(prowlarrEmpty.detail).toBe('No torrent site is turned on');
+    expect(prowlarrEmpty.fixInService).toBe(true);
   });
 
   it('says which services do not answer, and that the VPN is unknown', async () => {

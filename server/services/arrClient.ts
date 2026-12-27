@@ -206,7 +206,7 @@ export class ArrClient {
     if (!prowlarr && typeof this.keyLoader.ensureKeys === 'function') {
       ({ prowlarr } = await this.keyLoader.ensureKeys());
     }
-    if (!prowlarr) throw new Error('Prowlarr API key unavailable');
+    if (!prowlarr) throw new Error('Prowlarr is not connected');
     await arrRequest(`${this.urls.prowlarr}/api/v1/command`, prowlarr, {
       method: 'POST',
       service: 'Prowlarr',

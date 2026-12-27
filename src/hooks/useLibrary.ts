@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
-import { ApiError } from '../api/client';
+import { ApiError, NO_ANSWER } from '../api/client';
 import { libraryApi, MarkChoice } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
@@ -266,7 +266,7 @@ export function useLibrary({
       if (!libraryRetryRef.current) {
         notify(
           'Could Not Load Library',
-          err instanceof Error ? err.message : 'Could not reach the server',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       }
@@ -486,7 +486,7 @@ export function useLibrary({
         void refreshLibrary();
         notify(
           'Could Not Delete Season',
-          err instanceof Error ? err.message : 'Server error',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       });
@@ -516,7 +516,7 @@ export function useLibrary({
         void refreshLibrary();
         notify(
           'Could Not Delete Files',
-          err instanceof Error ? err.message : 'Server error',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       });
@@ -566,8 +566,8 @@ export function useLibrary({
     } catch (err) {
       showInCatalog(!nextInCatalog);
       notify(
-        'Could Not Update Library',
-        err instanceof Error ? err.message : 'Server error',
+        nextInCatalog ? 'Could Not Add to Library' : 'Could Not Remove from Library',
+        err instanceof Error ? err.message : NO_ANSWER,
         'warning'
       );
     } finally {
@@ -637,8 +637,8 @@ export function useLibrary({
           patchItem(before, { ...pickWatchFields(before), episodes: before.episodes });
         }
         notify(
-          'Could Not Save the Mark',
-          err instanceof Error ? err.message : 'Server error',
+          choice.watched ? 'Could Not Mark as Watched' : 'Could Not Mark as Not Watched',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       } finally {
@@ -656,8 +656,8 @@ export function useLibrary({
       } catch (err) {
         patchItem(item, { shelved: undefined });
         notify(
-          'Could Not Remove It',
-          err instanceof Error ? err.message : 'Server error',
+          'Could Not Remove from Continue Watching',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
       }
@@ -683,7 +683,7 @@ export function useLibrary({
       } catch (err) {
         notify(
           seasons ? 'Could Not Start Rewatch' : 'Could Not Stop Rewatch',
-          err instanceof Error ? err.message : 'Server error',
+          err instanceof Error ? err.message : NO_ANSWER,
           'warning'
         );
         return null;

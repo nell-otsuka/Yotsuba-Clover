@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UnreachableError } from '../services/arrRequest.js';
+import { RefusedError, UnreachableError } from '../services/arrRequest.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
@@ -714,7 +714,7 @@ describe('DownloadManager', () => {
     await reach('waiting');
     torrents.clear();
     await look();
-    expect(record()).toMatchObject({ step: 'failed', reason: 'The torrent was removed in qBittorrent.' });
+    expect(record()).toMatchObject({ step: 'failed', reason: 'The torrent was removed in qBittorrent' });
   });
 
   it('continues after a restart', async () => {
@@ -1269,7 +1269,7 @@ describe('DownloadManager', () => {
           ];
         }
         if (url === 'episode/999') {
-          throw new Error('Sonarr refused the request (404): Episode not found');
+          throw new RefusedError('Sonarr did not accept this: Episode not found', 404);
         }
         return [];
       });

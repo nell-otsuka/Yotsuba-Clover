@@ -1187,6 +1187,7 @@ export default function App() {
                     isAdmin={isAdmin}
                     freeSpaceGB={system.freeSpaceGB}
                     totalSpaceGB={system.totalSpaceGB}
+                    isSpaceLoading={!system.isLoaded}
                     items={items}
                     onOpenReleases={(item) => void openReleases(item)}
                     onDeleteTitle={askDeleteTitle}
@@ -1195,6 +1196,8 @@ export default function App() {
                 }
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
+                expectedServices={system.expectedServices}
+                isAnswering={system.isAnswering}
                 health={system.health}
                 seasonsMatch={system.seasonsMatch}
                 busyAction={system.busyAction}

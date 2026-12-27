@@ -16,6 +16,9 @@ import { NewSeasons } from './NewSeasons';
 import { RecentAdditions } from './RecentAdditions';
 import { Section } from './Section';
 
+/** "Sonarr, Radarr and qBittorrent" */
+const LIST = new Intl.ListFormat('en-GB');
+
 interface DownloadsViewProps {
   items: MediaItem[];
   downloads: Download[];
@@ -82,17 +85,17 @@ export function DownloadsView({
   return (
     <div className="flex flex-col gap-6 pb-14">
       {!isServerAnswering && (
-        <Notice>The server does not answer. This list can be out of date.</Notice>
+        <Notice>Yotsuba does not answer. This list can be out of date.</Notice>
       )}
       {unreachable.length > 0 && (
         <Notice>
-          {unreachable.join(' and ')} {unreachable.length === 1 ? 'does' : 'do'} not answer. Some
+          {LIST.format(unreachable)} {unreachable.length === 1 ? 'does' : 'do'} not answer. Some
           downloads can be missing or out of date.
         </Notice>
       )}
       {isVpnDown && (
         <Notice>
-          The VPN is not connected. Downloads may stand still until it is back.
+          The VPN is not connected. Downloads wait until it is back.
           {onReconnectVpn && (
             <button
               onClick={onReconnectVpn}

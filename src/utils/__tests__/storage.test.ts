@@ -313,12 +313,12 @@ describe('formatLastWatched', () => {
   const now = Date.parse('2026-12-23T12:00:00.000Z');
 
   it('handles missing, invalid, and relative timestamps', () => {
-    expect(formatLastWatched(undefined, now)).toBe('Never watched');
-    expect(formatLastWatched('not-a-date', now)).toBe('Never watched');
-    expect(formatLastWatched('2026-12-23T08:00:00.000Z', now)).toBe('Watched today');
-    expect(formatLastWatched('2026-12-22T10:00:00.000Z', now)).toBe('Watched yesterday');
-    expect(formatLastWatched('2026-12-10T10:00:00.000Z', now)).toBe('Watched 13 days ago');
-    expect(formatLastWatched('2026-09-10T10:00:00.000Z', now)).toBe('Watched 3 mo ago');
-    expect(formatLastWatched('2024-11-01T10:00:00.000Z', now)).toBe('Watched 2 yr ago');
+    expect(formatLastWatched(undefined, now)).toBe('Not watched by you');
+    expect(formatLastWatched('not-a-date', now)).toBe('Not watched by you');
+    expect(formatLastWatched('2026-12-23T08:00:00.000Z', now)).toBe('Watched by you today');
+    expect(formatLastWatched('2026-12-22T10:00:00.000Z', now)).toBe('Watched by you yesterday');
+    expect(formatLastWatched('2026-12-10T10:00:00.000Z', now)).toBe('Watched by you 13 days ago');
+    expect(formatLastWatched('2026-09-10T10:00:00.000Z', now)).toBe('Watched by you 3 months ago');
+    expect(formatLastWatched('2024-11-01T10:00:00.000Z', now)).toBe('Watched by you 2 years ago');
   });
 });

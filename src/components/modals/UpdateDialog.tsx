@@ -31,12 +31,12 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
         Update Available
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-        Version {version} is ready.{' '}
+        Version {version} is ready. The app restarts.{' '}
         <a
           href={`${RELEASES_URL}${version}`}
           target="_blank"
           rel="noreferrer"
-          className="text-zinc-100 underline underline-offset-4 transition-colors hover:text-white"
+          className="whitespace-nowrap text-zinc-100 underline underline-offset-4 transition-colors hover:text-white"
         >
           What's New
         </a>

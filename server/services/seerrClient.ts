@@ -1,4 +1,5 @@
 import { CastMemberDto, CategoryTab } from '../types.js';
+import { fetchFrom } from './arrRequest.js';
 import { mergeCast } from './castList.js';
 import {
   DISCOVER_PAGE_SIZE,
@@ -542,11 +543,11 @@ export class SeerrClient {
     requirePoster = true
   ): Promise<UpstreamPage<DiscoverMediaDto>> {
     const headers = await this.resolveHeaders();
-    const res = await fetch(`${this.baseUrl}${endpoint}`, {
+    const res = await fetchFrom('Seerr', `${this.baseUrl}${endpoint}`, {
       headers,
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
+    if (!res.ok) throw new SeerrError(`Seerr has a problem (${res.status})`, res.status);
     const data = (await res.json()) as {
       results?: SeerrResultDto[];
       totalPages?: number;
@@ -749,12 +750,12 @@ export class SeerrClient {
     if (cached) this.detailCache.delete(cacheKey);
 
     const headers = await this.resolveHeaders();
-    const res = await fetch(`${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
+    const res = await fetchFrom('Seerr', `${this.baseUrl}/api/v1/${mediaType}/${tmdbId}`, {
       headers,
       signal: AbortSignal.timeout(8000),
     });
     if (res.status === 404) return null;
-    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
+    if (!res.ok) throw new SeerrError(`Seerr has a problem (${res.status})`, res.status);
 
     const raw = (await res.json()) as {
       title?: string;
@@ -947,18 +948,18 @@ export class SeerrClient {
   /** Sonarr numbers seasons like TVDB. With TMDB numbers, another season can be downloaded. */
   async hasSonarrSeasons(): Promise<boolean> {
     const headers = await this.resolveHeaders();
-    const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
+    const res = await fetchFrom('Seerr', `${this.baseUrl}/api/v1/settings/metadatas`, {
       headers,
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
+    if (!res.ok) throw new SeerrError(`Seerr has a problem (${res.status})`, res.status);
     const { tv, anime } = (await res.json()) as { tv?: string; anime?: string };
     return tv === 'tvdb' && anime === 'tvdb';
   }
 
   async useSonarrSeasons(): Promise<void> {
     const headers = await this.resolveHeaders();
-    const res = await fetch(`${this.baseUrl}/api/v1/settings/metadatas`, {
+    const res = await fetchFrom('Seerr', `${this.baseUrl}/api/v1/settings/metadatas`, {
       method: 'PUT',
       headers,
       body: JSON.stringify({ tv: 'tvdb', anime: 'tvdb' }),
@@ -970,11 +971,11 @@ export class SeerrClient {
 
   private async getJson<T>(path: string): Promise<T> {
     const headers = await this.resolveHeaders();
-    const res = await fetch(`${this.baseUrl}/api/v1/${path}`, {
+    const res = await fetchFrom('Seerr', `${this.baseUrl}/api/v1/${path}`, {
       headers,
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) throw new SeerrError(`Seerr error (${res.status})`, res.status);
+    if (!res.ok) throw new SeerrError(`Seerr has a problem (${res.status})`, res.status);
     return (await res.json()) as T;
   }
 

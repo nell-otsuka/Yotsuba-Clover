@@ -1,5 +1,5 @@
 import { DownloadRecord, DownloadStep, SubtitleState } from '../../store/downloadStore.js';
-import { ArrSource } from '../arrRequest.js';
+import { ArrSource, RefusedError } from '../arrRequest.js';
 import { QbitTorrentDto } from '../qbitClient.js';
 import { ArrTitles } from './arrTitles.js';
 import { DownloadManager, LivePart } from './downloadManager.js';
@@ -210,7 +210,7 @@ export class DownloadOverviewReader {
           ? secondsSince(record.startedAt)
           : undefined,
       detail: isActive ? describeTorrents(live.map((l) => l.torrent)) : undefined,
-      reason: isStuck ? 'Nobody has shared this release for 30 minutes.' : record.reason,
+      reason: isStuck ? 'Nobody has shared this release for 30 minutes' : record.reason,
       isStuck,
       release: first?.release,
       releaseCount: record.parts.length,
@@ -327,7 +327,7 @@ export class DownloadOverviewReader {
       try {
         return await this.titles.request<T>(source, path);
       } catch (err) {
-        if (err instanceof Error && /\(404\)/.test(err.message)) return undefined;
+        if (err instanceof RefusedError && err.status === 404) return undefined;
         throw err;
       }
     };
@@ -393,7 +393,7 @@ function describeTorrents(torrents: QbitTorrentDto[]): string | undefined {
   if (states.length === 0 || torrents.some((t) => t.dlspeed > 0)) return undefined;
   if (states.every((s) => /^(?:stopped|paused)/.test(s))) return 'Paused in qBittorrent';
   if (states.every((s) => /^queued/.test(s))) return 'Waiting for other downloads';
-  if (states.some((s) => /^checking/.test(s))) return 'Checking files';
+  if (states.some((s) => /^checking/.test(s))) return 'Checking the files';
   return 'Finding seeders';
 }
 

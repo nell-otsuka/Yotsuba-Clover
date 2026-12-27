@@ -120,7 +120,7 @@ pub(crate) fn stream_url(page: &Url, stream_path: &str) -> Result<Url, String> {
     let url = page.join(stream_path).map_err(|e| e.to_string())?;
     let is_web = matches!(url.scheme(), "http" | "https");
     if !is_web || url.origin() != page.origin() || !url.path().starts_with(STREAM_PREFIX) {
-        return Err("Invalid stream address".into());
+        return Err("This video cannot be opened in MPV".into());
     }
     Ok(url)
 }

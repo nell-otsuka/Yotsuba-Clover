@@ -154,7 +154,7 @@ export class DownloadManager {
         } else if (record.parts.length > 0) {
           this.perform(record, (signal) => this.resumeChecking(record, signal));
         } else {
-          this.setStep(record, 'failed', 'The server restarted too early');
+          this.setStep(record, 'failed', 'Yotsuba restarted before the files were checked. Try again.');
         }
       } else if (record.step === 'importing') this.setStep(record, 'downloading');
       else if (record.subtitles === 'searching') this.followSubtitles(record);
@@ -950,7 +950,7 @@ export class DownloadManager {
     for (const { hash } of open) {
       const torrent = this.torrents.find((t) => t.hash.toLowerCase() === hash);
       if (!torrent) {
-        this.setStep(record, 'failed', 'The torrent was removed in qBittorrent.');
+        this.setStep(record, 'failed', 'The torrent was removed in qBittorrent');
         return;
       }
       if (BROKEN_STATES.includes(torrent.state)) {
@@ -1049,7 +1049,7 @@ export class DownloadManager {
   ): Promise<MovieMediaSnapshot | null> {
     signal.throwIfAborted();
     const isMovie = isMovieFormat(record.target.format);
-    if (!record.arrId) throw new Error('This title is no longer in the library.');
+    if (!record.arrId) throw new Error('This title is no longer in the library');
     let movieSnapshot: MovieMediaSnapshot | null = null;
     if (record.replacing && isMovie && parts.length > 0 && this.deps.getMovieSnapshot) {
       movieSnapshot = await this.deps.getMovieSnapshot(record.target.tmdbId).catch(() => null);

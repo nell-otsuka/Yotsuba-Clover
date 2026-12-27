@@ -12,7 +12,7 @@ import {
   isRunning,
   needsAttention,
 } from '../../utils/downloads';
-import { ActionMenu } from '../ui/ActionMenu';
+import { ActionMenu, MenuAction } from '../ui/ActionMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
@@ -37,7 +37,9 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const running = isRunning(download);
   const numbers = running && !download.isCancelling ? describeNumbers(download) : [];
   const showEpisodeDetails = !download.isCancelling && hasEpisodeProgressDetails(download);
-  const { main, menu } = actions ? listActions(download, actions) : { main: null, menu: [] };
+  const { main, second, menu } = actions
+    ? listActions(download, actions)
+    : { main: null, menu: [] };
   const part =
     season === null
       ? ['Movie']
@@ -47,15 +49,21 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           episodes.map((e) => e.number)
         );
 
-  const mainButton = (className: string) =>
+  const button = ({ label, icon: Icon, onSelect }: MenuAction, look: string) => (
+    <button
+      onClick={onSelect}
+      className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold ${look}`}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </button>
+  );
+  const buttons = (className: string) =>
     main && (
-      <button
-        onClick={main.onSelect}
-        className={`bg-accent text-accent-fg h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold ${className}`}
-      >
-        <main.icon className="h-3.5 w-3.5" />
-        {main.label}
-      </button>
+      <div className={`gap-2 ${className}`}>
+        {button(main, 'bg-accent text-accent-fg')}
+        {second && button(second, 'glass-pill text-zinc-200 transition-colors hover:text-white')}
+      </div>
     );
 
   return (
@@ -118,14 +126,16 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
               <p title={release.title} className="mt-1 flex gap-x-2 text-[11px] text-zinc-400">
                 <span className="truncate font-mono">{release.title}</span>
                 {releaseCount > 1 && (
-                  <span className="shrink-0 text-zinc-500">and {releaseCount - 1} more</span>
+                  <span className="shrink-0 text-zinc-500">
+                    and {releaseCount - 1} more {releaseCount === 2 ? 'release' : 'releases'}
+                  </span>
                 )}
               </p>
             )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {mainButton('hidden sm:inline-flex')}
+            {buttons('hidden sm:flex')}
             <ActionMenu ariaLabel={`More actions for ${download.title}`} actions={menu} />
           </div>
         </div>
@@ -157,7 +167,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
           </div>
         )}
 
-        {mainButton('mt-3 inline-flex w-full sm:hidden')}
+        {buttons('mt-3 flex sm:hidden')}
 
         {numbers.length > 0 && (
           <MetaLine tight className="mt-2 text-[11px] tabular-nums text-zinc-400">

@@ -22,6 +22,16 @@ export class TimeoutError extends Error {
   }
 }
 
+/** The service answered, but not with what was asked for. */
+export class RefusedError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+  }
+}
+
 /** Names the service when it does not answer, instead of a technical network error. */
 export async function fetchFrom(
   service: string,
@@ -33,21 +43,20 @@ export async function fetchFrom(
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
     if (err instanceof Error && err.name === 'TimeoutError') {
-      throw new TimeoutError(`${service} timed out`);
+      throw new TimeoutError(`${service} does not answer`);
     }
     throw new UnreachableError(`${service} does not answer`);
   }
 }
 
-function readErrorMessage(body: string): string {
+/** What the service itself says is wrong. */
+function readErrorMessage(body: string): string | undefined {
   try {
     const parsed = JSON.parse(body) as { message?: string } | { errorMessage?: string }[];
-    const message = Array.isArray(parsed) ? parsed[0]?.errorMessage : parsed.message;
-    if (message) return message;
+    return Array.isArray(parsed) ? parsed[0]?.errorMessage : parsed.message;
   } catch {
-    // Not every answer is JSON
+    return undefined;
   }
-  return body.slice(0, 140);
 }
 
 export async function arrRequest<T>(
@@ -68,8 +77,11 @@ export async function arrRequest<T>(
     signal,
   });
   if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`${service} refused the request (${res.status}): ${readErrorMessage(txt)}`);
+    const reason = readErrorMessage(await res.text().catch(() => ''));
+    throw new RefusedError(
+      `${service} did not accept this${reason ? `: ${reason}` : ` (${res.status})`}`,
+      res.status
+    );
   }
   // Some answers are empty, such as Radarr's after deleting a movie
   const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -79,12 +91,12 @@ export async function arrRequest<T>(
     return {} as T;
   }
   if (!isJson) {
-    throw new Error(`${service} returned a non-JSON response (${res.status})`);
+    throw new Error(`This address does not answer like ${service}`);
   }
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new Error(`${service} returned invalid JSON (${res.status})`);
+    throw new Error(`This address does not answer like ${service}`);
   }
 }
 
