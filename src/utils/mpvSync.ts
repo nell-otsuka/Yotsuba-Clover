@@ -1,4 +1,42 @@
+import { PlaybackInfo } from '../api/playbackApi';
 import { MpvState } from './tauriDesktop';
+
+export interface MpvTracks {
+  /** Tracks count from 1, and subtitles with a file of their own come after the ones in the video. */
+  audioTrack?: number;
+  subtitleTrack?: number;
+  /** Addresses of those subtitles, after the one of the stream. */
+  subtitleFiles: string[];
+}
+
+/** The tracks chosen in the player, the way MPV counts them. */
+export function mpvTracks(
+  info: PlaybackInfo,
+  audioIndex: number | undefined,
+  subtitleIndex: number | null
+): MpvTracks {
+  // One that leaves out foreign lines is also sent as a file, with those lines added
+  const files = info.subtitleTracks.filter(
+    (t) => !t.hidden && !t.isPicture && (t.isExternal || t.foreignIndex !== undefined)
+  );
+  const chosen = info.subtitleTracks.find((t) => t.index === subtitleIndex);
+  const file = chosen ? files.indexOf(chosen) : -1;
+  return {
+    audioTrack: info.audioTracks.find((t) => t.index === audioIndex)?.trackInFile,
+    subtitleTrack: file >= 0 ? (info.subtitlesInFile ?? 0) + file + 1 : chosen?.trackInFile,
+    subtitleFiles: files.map((t) => {
+      const name = encodeURIComponent(t.label.replace(/[^\p{L}\p{N}]+/gu, '-'));
+      const isStyled = /^(ass|ssa)$/.test(t.codec) && t.foreignIndex === undefined;
+      const foreign = t.foreignIndex === undefined ? '' : `?foreign=${t.foreignIndex}`;
+      return `/sub/${t.index}/${name}.${isStyled ? 'ass' : 'vtt'}${foreign}`;
+    }),
+  };
+}
+
+/** True when a video that says it is over stopped long before its end, like a lost connection. */
+export function endedTooEarly(position: number, durationSec: number): boolean {
+  return position < durationSec - Math.max(60, durationSec * 0.05);
+}
 
 /** A jump bigger than this between two looks at MPV was the viewer's doing. */
 const SEEK_SEC = 2;

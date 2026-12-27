@@ -8,6 +8,7 @@ import {
   JellyfinClient,
   JellyfinItemDto,
   JellyfinMediaSourceDto,
+  JellyfinMediaStreamDto,
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
 import { MissingEpisodes } from '../services/missingEpisodes.js';
@@ -46,7 +47,8 @@ interface PlaybackRoutesDeps {
 
 const TICKS_PER_SEC = 10_000_000;
 const MEDIA_SEGMENTS_TIMEOUT_MS = 5_000;
-const SUBTITLE_PROXY_TIMEOUT_MS = 15_000;
+/** Jellyfin reads the whole file the first time, which takes minutes for a big one. */
+const SUBTITLE_PROXY_TIMEOUT_MS = 5 * 60_000;
 const PROGRESS_SAVE_TIMEOUT_MS = 10_000;
 const STOP_TRANSCODE_TIMEOUT_MS = 5_000;
 
@@ -98,7 +100,7 @@ export function isSafeHlsSubPath(subPath: string): boolean {
 
 /**
  * Ranks subtitle tracks so the server returns the preferred order:
- * full dialogue in the chosen language > SDH > signs/songs > other languages,
+ * full dialogue in the chosen language > SDH > pictures > signs/songs > other languages,
  * with ASS/SSA preferred over SRT/VTT within each tier.
  */
 export function subtitleTrackRank(t: {
@@ -106,6 +108,7 @@ export function subtitleTrackRank(t: {
   label: string;
   codec: string;
   isSignsOrForced?: boolean;
+  isPicture?: boolean;
 }, wanted: string): number {
   const isWanted =
     isLanguage(t.language, wanted) || t.label.toLowerCase().includes(getLanguage(wanted).name.toLowerCase());
@@ -119,7 +122,8 @@ export function subtitleTrackRank(t: {
         ? 1
         : 2;
   const langTier = isWanted ? 0 : 1;
-  const kindTier = !isSigns && !isSdh ? 0 : !isSigns ? 1 : 2;
+  // Pictures make the server convert the video, so text comes first
+  const kindTier = (!isSigns && !isSdh ? 0 : !isSigns ? 1 : 4) + (t.isPicture ? 2 : 0);
   return langTier * 100 + kindTier * 10 + codecRank;
 }
 
@@ -145,14 +149,31 @@ async function stopJellyfinTranscode(
 const TOKEN_PARAM = /^api_?key$/i;
 const TOKEN_IN_PLAYLIST = /(?<=\?)api_?key=[^&\s"]+&?|&api_?key=[^&\s"]+/gi;
 
-const BITMAP_SUB_CODECS = new Set([
+/** Subtitles that are pictures, which only the server can put on the video. */
+const PICTURE_SUB_CODECS = new Set([
   'pgssub',
   'hdmv_pgs_subtitle',
   'dvdsub',
   'dvd_subtitle',
   'vobsub',
   'dvbsub',
+  'dvb_subtitle',
 ]);
+
+/** What an audio track is when it is not the plain one. */
+function audioKind(title = ''): string {
+  if (/commentary/i.test(title)) return 'Commentary';
+  if (/audio description|descriptive|described/i.test(title)) return 'Audio Description';
+  return '';
+}
+
+/** Where a track stands in the file among its own kind, counted from 1 like players do. */
+function trackInFile(streams: JellyfinMediaStreamDto[], stream: JellyfinMediaStreamDto) {
+  if (stream.IsExternal) return undefined;
+  return streams.filter(
+    (s) => s.Type === stream.Type && !s.IsExternal && s.Index <= stream.Index
+  ).length;
+}
 
 function formatAudioLabel(s: {
   Language?: string;
@@ -172,7 +193,7 @@ function formatAudioLabel(s: {
       ? `${s.Channels}ch`
       : '';
   const codec = (s.Codec || '').toUpperCase();
-  const extra = [ch, codec].filter(Boolean).join(' ');
+  const extra = [audioKind(s.Title), ch, codec].filter(Boolean).join(' ');
   return extra ? `${lang} ${extra}` : lang;
 }
 
@@ -246,44 +267,55 @@ export function createPlaybackRoutes({
           codec: (s.Codec || '').toLowerCase(),
           label: formatAudioLabel(s),
           isDefault: Boolean(s.IsDefault),
+          isExtra: Boolean(audioKind(s.Title)),
+          trackInFile: trackInFile(streams, s),
         }));
 
       const rawSubTracks = streams
         .filter((s) => s.Type === 'Subtitle')
         .filter((s) => subtitleFits?.get(resolvedId, subtitleTrackKey(s))?.status !== 'wrong')
-        .filter((s) => !BITMAP_SUB_CODECS.has((s.Codec || '').toLowerCase()))
         .filter((s) => !/commentary|trivia/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`))
         .map((s) => {
           const trackKey = subtitleTrackKey(s);
           const fit = subtitleFits?.get(resolvedId, trackKey);
           const { label, isSignsOrForced } = formatSubtitleLabel(s, fit);
           const language = s.Language || fit?.language || 'und';
+          const isPicture = PICTURE_SUB_CODECS.has((s.Codec || '').toLowerCase());
           return {
             index: s.Index,
             trackKey,
             language,
             codec: (s.Codec || 'srt').toLowerCase(),
-            label,
+            label: isPicture ? `${label} (Picture)` : label,
             isDefault: Boolean(s.IsDefault),
             isExternal: Boolean(s.IsExternal),
+            isPicture,
+            foreignIndex: undefined as number | undefined,
+            trackInFile: trackInFile(streams, s),
             hidden: subtitleVisibility ? subtitleVisibility.isHidden(resolvedId, trackKey) : false,
             isSignsOrForced,
             isSdh: Boolean(s.IsHearingImpaired) || /\bsdh\b/i.test(label),
-            vttUrl: `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt?k=${encodeURIComponent(trackKey)}`,
+            vttUrl: isPicture
+              ? null
+              : `/api/playback/proxy/sub/${encodeURIComponent(resolvedId)}/${encodeURIComponent(mediaSourceId)}/${s.Index}/Stream.vtt?k=${encodeURIComponent(trackKey)}`,
           };
         });
 
       // A full subtitle often leaves out what is said in a foreign or made-up language
       const foreignLines = rawSubTracks.find(
-        (t) => subtitleFits?.get(resolvedId, t.trackKey)?.status === 'partial'
+        (t) => !t.isPicture && subtitleFits?.get(resolvedId, t.trackKey)?.status === 'partial'
       );
       const fullTracks = rawSubTracks.filter(
         (t) =>
           foreignLines &&
+          !t.isPicture &&
           !t.isSignsOrForced &&
           t.language.slice(0, 2) === foreignLines.language.slice(0, 2)
       );
-      for (const t of fullTracks) t.vttUrl += `&foreign=${foreignLines?.index}`;
+      for (const t of fullTracks) {
+        t.vttUrl += `&foreign=${foreignLines?.index}`;
+        t.foreignIndex = foreignLines?.index;
+      }
 
       const wanted = getSubtitleLanguage();
       const subtitleTracks = rawSubTracks
@@ -377,6 +409,7 @@ export function createPlaybackRoutes({
         qualities: videoQualities(sourceVideo),
         audioTracks,
         subtitleTracks,
+        subtitlesInFile: streams.filter((s) => s.Type === 'Subtitle' && !s.IsExternal).length,
         intro,
         outro,
         trickplay,
@@ -493,6 +526,7 @@ export function createPlaybackRoutes({
         params.set('MinSegments', '1');
         applyVideoQuality(params, params.get('quality'), takeSourceVideo(params));
         params.delete('quality');
+        if (params.has('subtitleStreamIndex')) params.set('SubtitleMethod', 'Encode');
         params.set('BreakOnNonKeyFrames', 'true');
         params.set('DeviceId', deviceId);
         params.set('PlaySessionId', playSessionId);
@@ -544,42 +578,53 @@ export function createPlaybackRoutes({
     }
   );
 
-  // Subtitle proxy (.vtt or .ass converted cleanly by Jellyfin)
+  /** A text subtitle as .vtt or .ass, converted cleanly by Jellyfin. */
+  const sendSubtitle = async (
+    req: Request,
+    res: Response,
+    source: { itemId: string; mediaSourceId: string; token: string }
+  ) => {
+    const { itemId, mediaSourceId, token } = source;
+    const ext = req.params.ext === 'ass' ? 'ass' : 'vtt';
+    const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Subtitles/${encodeURIComponent(String(req.params.index))}/0/Stream.${ext}?api_key=${encodeURIComponent(token)}`;
+
+    const subAbort = createRequestAbort(res, SUBTITLE_PROXY_TIMEOUT_MS);
+    try {
+      const upstream = await fetch(upstreamUrl, { signal: subAbort.signal });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      res.setHeader(
+        'Content-Type',
+        ext === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8'
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      let text = await upstream.text();
+      const foreign = Number(req.query.foreign);
+      if (ext === 'vtt' && req.query.foreign && Number.isInteger(foreign) && foreign >= 0) {
+        text = await jellyfin
+          .getSubtitleText(token, itemId, mediaSourceId, foreign, 'vtt')
+          .then((lines) => addForeignLines(text, lines))
+          .catch(() => text);
+      }
+      res.send(text);
+    } catch {
+      if (!res.headersSent) res.status(502).end();
+    } finally {
+      subAbort.cleanup();
+    }
+  };
+
   router.get(
     '/proxy/sub/:itemId/:mediaSourceId/:index/Stream.:ext',
     requireAuth,
     async (req: AuthenticatedRequest, res) => {
-      const session = req.session!;
-      const { itemId, mediaSourceId, index, ext } = req.params;
-      const safeExt = ext === 'ass' ? 'ass' : 'vtt';
-      const upstreamUrl = `${jellyfin.getBaseUrl()}/Videos/${encodeURIComponent(String(itemId))}/${encodeURIComponent(String(mediaSourceId))}/Subtitles/${encodeURIComponent(String(index))}/0/Stream.${safeExt}?api_key=${encodeURIComponent(session.jellyfinToken)}`;
-
-      const subAbort = createRequestAbort(res, SUBTITLE_PROXY_TIMEOUT_MS);
-      try {
-        const upstream = await fetch(upstreamUrl, { signal: subAbort.signal });
-        if (!upstream.ok) {
-          res.status(upstream.status).end();
-          return;
-        }
-        res.setHeader(
-          'Content-Type',
-          safeExt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8'
-        );
-        res.setHeader('Cache-Control', 'no-store');
-        let text = await upstream.text();
-        const foreign = Number(req.query.foreign);
-        if (safeExt === 'vtt' && req.query.foreign && Number.isInteger(foreign) && foreign >= 0) {
-          text = await jellyfin
-            .getSubtitleText(session.jellyfinToken, String(itemId), String(mediaSourceId), foreign, 'vtt')
-            .then((lines) => addForeignLines(text, lines))
-            .catch(() => text);
-        }
-        res.send(text);
-      } catch {
-        if (!res.headersSent) res.status(502).end();
-      } finally {
-        subAbort.cleanup();
-      }
+      await sendSubtitle(req, res, {
+        itemId: String(req.params.itemId),
+        mediaSourceId: String(req.params.mediaSourceId),
+        token: req.session!.jellyfinToken,
+      });
     }
   );
 
@@ -706,14 +751,24 @@ export function createPlaybackRoutes({
     res.json({ streamPath: `/api/playback/native-stream/${ticket}` });
   });
 
-  router.get('/native-stream/:ticket', async (req, res) => {
+  /** What a private link opens, or null when it does not work anymore. */
+  const openTicket = (req: Request) => {
     const ticket = tickets.get(String(req.params.ticket));
     const session = ticket && sessions.get(ticket.sessionId);
-    if (!ticket || !session) {
-      res.status(404).end();
-      return;
-    }
-    await pipeStream(req, res, { ...ticket, token: session.jellyfinToken });
+    return ticket && session ? { ...ticket, token: session.jellyfinToken } : null;
+  };
+
+  router.get('/native-stream/:ticket', async (req, res) => {
+    const source = openTicket(req);
+    if (source) await pipeStream(req, res, source);
+    else res.status(404).end();
+  });
+
+  // A player shows the last part of the address as the name of the subtitle
+  router.get('/native-stream/:ticket/sub/:index/:name.:ext', async (req, res) => {
+    const source = openTicket(req);
+    if (source) await sendSubtitle(req, res, source);
+    else res.status(404).end();
   });
 
   return router;

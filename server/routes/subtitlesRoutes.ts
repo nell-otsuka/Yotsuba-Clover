@@ -120,7 +120,7 @@ function parseEpisode(seasonRaw: unknown, episodeRaw: unknown): EpisodeNumber | 
   }
   const season = Number(seasonRaw);
   const episode = Number(episodeRaw);
-  if (Number.isInteger(season) && season >= 0 && Number.isInteger(episode) && episode > 0) {
+  if (Number.isInteger(season) && season >= 0 && Number.isInteger(episode) && episode >= 0) {
     return { season, episode };
   }
   return undefined;

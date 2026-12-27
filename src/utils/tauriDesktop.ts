@@ -107,6 +107,10 @@ export interface MpvOpenRequest {
   subtitlesOff?: boolean;
   /** Every code of the chosen subtitle language, separated by commas. */
   subtitleLanguages?: string;
+  /** Chosen tracks, counted from 1. Desktop apps before 0.6.0-alpha.3 leave these out. */
+  audioTrack?: number;
+  subtitleTrack?: number;
+  subtitlePaths?: string[];
 }
 
 export interface MpvState {

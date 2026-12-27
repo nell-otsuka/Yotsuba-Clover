@@ -3,6 +3,7 @@ interface Track {
   label: string;
   hidden?: boolean;
   isSignsOrForced?: boolean;
+  isExtra?: boolean;
 }
 
 /**
@@ -14,7 +15,8 @@ export function findSameTrack<T extends Track>(tracks: T[], chosen: Track): T | 
     (t) =>
       !t.hidden &&
       t.language === chosen.language &&
-      Boolean(t.isSignsOrForced) === Boolean(chosen.isSignsOrForced)
+      Boolean(t.isSignsOrForced) === Boolean(chosen.isSignsOrForced) &&
+      Boolean(t.isExtra) === Boolean(chosen.isExtra)
   );
   return same.find((t) => t.label === chosen.label) ?? same[0];
 }

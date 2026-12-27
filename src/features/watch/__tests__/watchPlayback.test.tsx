@@ -83,14 +83,14 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
       },
     ];
 
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on')).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on', undefined, true)).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'on', undefined, false)).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(null, tracks, 'off', undefined, false)).toBeNull();
-    expect(resolveRefreshedSubtitleIndex(2, tracks, 'on')).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(3, tracks, 'on')).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(9, tracks, 'on')).toBe(2);
-    expect(resolveRefreshedSubtitleIndex(3, tracks, 'off')).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 2)).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 2, undefined, true)).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(null, tracks, 2, undefined, false)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(null, tracks, null, undefined, false)).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(2, tracks, 2)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(3, tracks, 2)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(9, tracks, 2)).toBe(2);
+    expect(resolveRefreshedSubtitleIndex(3, tracks, null)).toBeNull();
 
     const shifted: PlaybackSubtitleTrack[] = [
       {
@@ -112,9 +112,9 @@ describe('WatchView episode-switch and subtitle refresh guards', () => {
         vttUrl: '/sub/1.vtt?k=ext%3Aold.en.srt',
       },
     ];
-    expect(resolveRefreshedSubtitleIndex(0, shifted, 'on', 'ext:old.en.srt')).toBe(1);
-    expect(resolveRefreshedSubtitleIndex(0, shifted, 'on', 'ext:deleted.srt')).toBe(0);
-    expect(resolveRefreshedSubtitleIndex(0, shifted, 'off', 'ext:deleted.srt')).toBeNull();
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 0, 'ext:old.en.srt')).toBe(1);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, 0, 'ext:deleted.srt')).toBe(0);
+    expect(resolveRefreshedSubtitleIndex(0, shifted, null, 'ext:deleted.srt')).toBeNull();
   });
 
   it('preserves Season 0 and Season 2+-only fallbacks with nullish coalescing', () => {

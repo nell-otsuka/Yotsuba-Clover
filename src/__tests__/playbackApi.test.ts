@@ -22,13 +22,18 @@ describe('playbackApi helpers', () => {
     expect(url).toContain('audioStreamIndex=2');
   });
 
-  it('always selects Japanese original audio for anime and default track otherwise', () => {
+  it('picks the original language, and the usual track when it is not known or missing', () => {
     const tracks: PlaybackAudioTrack[] = [
       { index: 1, language: 'eng', label: 'English 5.1', isDefault: true },
-      { index: 2, language: 'jpn', label: 'Japanese 2.0', isDefault: false },
+      { index: 2, language: 'jpn', label: 'Japanese Commentary', isDefault: false, isExtra: true },
+      { index: 3, language: 'jpn', label: 'Japanese 2.0', isDefault: false },
+      { index: 4, language: 'ger', label: 'German 2.0', isDefault: false },
     ];
-    expect(pickPreferredAudioIndex(tracks, true)).toBe(2);
-    expect(pickPreferredAudioIndex(tracks, false)).toBe(1);
+    expect(pickPreferredAudioIndex(tracks, 'ja')).toBe(3);
+    expect(pickPreferredAudioIndex(tracks, 'de')).toBe(4);
+    expect(pickPreferredAudioIndex(tracks, 'fr')).toBe(1);
+    expect(pickPreferredAudioIndex(tracks)).toBe(1);
+    expect(pickPreferredAudioIndex([], 'ja')).toBeUndefined();
   });
 
   it('picks the first visible server-ranked subtitle track when always-en is preferred', () => {
@@ -62,8 +67,12 @@ describe('playbackApi helpers', () => {
         vttUrl: '/vtt/3',
       },
     ];
-    expect(pickPreferredSubtitleIndex(subs, 'on')).toBe(5);
-    expect(pickPreferredSubtitleIndex(subs, 'off')).toBeNull();
+    expect(pickPreferredSubtitleIndex(subs, 'on', ['en', 'eng'])).toBe(5);
+    expect(pickPreferredSubtitleIndex(subs, 'off', ['en', 'eng'])).toBeNull();
+    // Only signs, or only another language, is not what was asked for
+    expect(pickPreferredSubtitleIndex([subs[2]], 'on', ['en'])).toBeNull();
+    expect(pickPreferredSubtitleIndex(subs, 'on', ['fr', 'fre'])).toBeNull();
+    expect(pickPreferredSubtitleIndex([{ ...subs[1], language: 'und' }], 'on', ['fr'])).toBe(5);
   });
 
   it('decides Direct Play accurately based on container, video bit depth, and audio codec', () => {

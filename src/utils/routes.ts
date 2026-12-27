@@ -243,7 +243,7 @@ export function formatRoute(route: AppRoute): string {
       if (route.season !== undefined && Number.isInteger(route.season) && route.season >= 0) {
         params.set('s', String(route.season));
       }
-      if (route.episode !== undefined && Number.isInteger(route.episode) && route.episode >= 1) {
+      if (route.episode !== undefined && Number.isInteger(route.episode) && route.episode >= 0) {
         params.set('e', String(route.episode));
       }
       const qs = params.toString();
@@ -305,7 +305,7 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
       const itemId = safeDecode(second);
       if (itemId) {
         const season = parseNonNegativeInt(params.get('s'));
-        const episode = parsePositiveInt(params.get('e'));
+        const episode = parseNonNegativeInt(params.get('e'));
         return finish({ kind: 'watch', itemId, season, episode });
       }
     }
