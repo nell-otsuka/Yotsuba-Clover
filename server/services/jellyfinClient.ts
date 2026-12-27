@@ -216,6 +216,7 @@ export interface MovieMediaSnapshot {
 }
 
 export class JellyfinClient {
+  private readonly goneLibraries = new Set<string>();
   private playbackThresholdsCache: { value: WatchThresholds; expiresAt: number } | null = null;
 
   constructor(private readonly address: Live<string>) {}
@@ -471,7 +472,7 @@ export class JellyfinClient {
     );
     if (!res.ok) throw new JellyfinError(`Failed to load Jellyfin views (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinViewDto[] };
-    return data.Items || [];
+    return (data.Items || []).filter(({ Id }) => !this.goneLibraries.has(Id));
   }
 
   /** The collections made in Jellyfin. */
@@ -702,6 +703,44 @@ export class JellyfinClient {
           headers: { Authorization: this.authHeader(token) },
         }
       ).catch(() => undefined);
+    }
+  }
+
+  /** What an admin does with the libraries themselves. */
+  async callLibraries<T>(
+    token: string,
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    query: Record<string, string> = {},
+    body?: unknown
+  ): Promise<T> {
+    const res = await this.request(`${this.baseUrl}${path}?${new URLSearchParams(query)}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: this.authHeader(token) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => {
+      throw new JellyfinError('Jellyfin does not answer', 502);
+    });
+    if (!res.ok) throw new JellyfinError(`Jellyfin did not accept this (${res.status})`, res.status);
+    const text = await res.text();
+    return (text ? JSON.parse(text) : null) as T;
+  }
+
+  /** Jellyfin lists a removed library until its next scan is done. */
+  setLibraryGone(id: string, isGone: boolean) {
+    if (isGone) this.goneLibraries.add(id);
+    else this.goneLibraries.delete(id);
+  }
+
+  /** Accounts that may only open some libraries keep the one that got a new id. */
+  async moveLibraryAccess(token: string, from: string, to: string): Promise<void> {
+    const plain = (id: string) => id.replaceAll('-', '').toLowerCase();
+    for (const { Id, Policy } of await this.listUsers(token)) {
+      const enabled = Policy?.EnabledFolders ?? [];
+      if (Policy?.EnableAllFolders !== false || !enabled.some((id) => plain(id) === from)) continue;
+      await this.updatePolicy(token, Id, {
+        EnabledFolders: enabled.map((id) => (plain(id) === from ? to : id)),
+      });
     }
   }
 

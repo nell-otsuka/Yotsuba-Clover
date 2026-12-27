@@ -79,6 +79,7 @@ const DIALOGS = {
   rewatch: ['/title/jf-2', '^Rewatch$'],
   'rewatch-stop': ['/title/jf-5', '^More actions$', '^Stop Rewatch$'],
   trailer: ['/title/jf-0', '^Official Trailer$'],
+  library: ['/settings/library', '^New Library$'],
   artwork: ['/title/jf-0', '^More actions$', 'Change Artwork'],
   'artwork-search': [
     '/title/jf-0',

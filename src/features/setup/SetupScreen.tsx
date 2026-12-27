@@ -4,9 +4,10 @@ import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
 import { MediaItem, ServiceHealth, UserAccount } from '../../types';
 import { CollectionsList } from '../collections/CollectionsList';
+import { LibrariesList } from '../libraries/LibrariesList';
 import { ServicesList } from '../services/ServicesList';
 import { useFeatures } from '../../hooks/useFeatures';
-import { BannerSettings, DownloadSettings, LibrarySettings } from '../settings/HostSettings';
+import { BannerSettings, DownloadSettings } from '../settings/HostSettings';
 
 interface SetupScreenProps {
   settings: GeneralSettings;
@@ -14,6 +15,7 @@ interface SetupScreenProps {
   choices: HostChoices | null;
   saving: boolean;
   onLoadChoices: () => Promise<void>;
+  onLibrariesChanged: () => Promise<void>;
   onServicesChanged: () => void;
   serviceHealth: ServiceHealth[];
   onUpdate: (patch: Partial<GeneralSettings>) => Promise<boolean>;
@@ -27,6 +29,7 @@ export function SetupScreen({
   choices,
   saving,
   onLoadChoices,
+  onLibrariesChanged,
   onServicesChanged,
   serviceHealth,
   onUpdate,
@@ -87,7 +90,11 @@ export function SetupScreen({
         )}
         {step === 1 && choices && (
           <>
-            <LibrarySettings settings={settings} choices={choices} onUpdate={onUpdate} />
+            <LibrariesList
+              choices={choices}
+              onUpdate={onUpdate}
+              onChanged={onLibrariesChanged}
+            />
             <CollectionsList
               settings={settings}
               choices={choices}

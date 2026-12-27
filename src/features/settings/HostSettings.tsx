@@ -1,4 +1,4 @@
-import { GeneralSettings, HostChoices, LibraryUse, MediaLibrary } from '../../api/settingsApi';
+import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
@@ -14,12 +14,6 @@ interface HostSettingsProps {
 const LIST =
   'flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]';
 
-const TYPE_LABELS: Record<MediaLibrary['type'], string> = {
-  movies: 'Movies',
-  tv: 'TV Shows',
-  mixed: 'Movies & TV',
-};
-
 const QUALITIES: { value: string; label: string }[] = [
   { value: '2160', label: '4K' },
   { value: '1080', label: '1080p' },
@@ -30,40 +24,6 @@ const ROTATIONS: { value: string; label: string }[] = [
   { value: '0', label: 'Off' },
   ...[5, 8, 12, 15, 20].map((sec) => ({ value: String(sec), label: `${sec} Seconds` })),
 ];
-
-/** Where each library shows up. Chosen once for everyone, like all of this file. */
-export function LibrarySettings({ settings, choices, onUpdate }: HostSettingsProps) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div>
-        <h2 className="font-display text-base font-bold text-white">Libraries</h2>
-        <p className="mt-0.5 text-xs text-zinc-400">What each Jellyfin library holds.</p>
-      </div>
-      {choices.libraries.length > 0 ? (
-        <div className={LIST}>
-          {choices.libraries.map((library) => (
-            <SettingRow key={library.id} title={library.name} isMenu>
-              <SelectMenu<LibraryUse>
-                ariaLabel={library.name}
-                value={library.use}
-                options={[
-                  { value: 'normal', label: TYPE_LABELS[library.type] },
-                  { value: 'anime', label: 'Anime' },
-                  { value: 'hidden', label: 'Hidden' },
-                ]}
-                onChange={(use) =>
-                  onUpdate({ libraries: { ...settings.libraries, [library.id]: use } })
-                }
-              />
-            </SettingRow>
-          ))}
-        </div>
-      ) : (
-        <p className="text-xs text-zinc-400">Add a movie or TV library in Jellyfin first.</p>
-      )}
-    </div>
-  );
-}
 
 /** How the banner at the top of the start page behaves. */
 export function BannerSettings({ settings, onUpdate }: Omit<HostSettingsProps, 'choices'>) {

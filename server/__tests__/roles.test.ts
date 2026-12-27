@@ -22,6 +22,7 @@ import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from '../services/downloads/downloadOverview.js';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
+import { LibraryManager } from '../services/libraryManager.js';
 import { SeerrClient } from '../services/seerrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { SystemService } from '../services/systemService.js';
@@ -203,6 +204,7 @@ describe('role permissions', () => {
       '/api/settings',
       createSettingsRoutes({
         settings: new ServerSettingsStore(dir),
+        libraries: { list: async () => [], isScanning: async () => false } as unknown as LibraryManager,
         bazarr: {
           getOpenSubtitles: async () => ({ username: null, loginFailed: false }),
           saveOpenSubtitles: mutation,

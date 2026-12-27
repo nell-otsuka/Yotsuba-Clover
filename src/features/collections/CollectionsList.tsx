@@ -162,7 +162,9 @@ export function CollectionsList({
                   </span>
                   <span className="mt-0.5 flex gap-3 text-[11px] text-zinc-500">
                     <span>
-                      {counts[index]} {counts[index] === 1 ? 'title' : 'titles'}
+                      {counts[index] === 0 && choices.isScanning
+                        ? 'Looking for titles'
+                        : `${counts[index]} ${counts[index] === 1 ? 'title' : 'titles'}`}
                     </span>
                     {viewers && <span className="text-zinc-400">{viewers}</span>}
                   </span>

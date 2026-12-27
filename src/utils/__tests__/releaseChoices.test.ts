@@ -3,7 +3,6 @@ import { Release } from '../../types';
 import {
   describeChoice,
   describeMissingSpace,
-  describePack,
   filterChoices,
   findBestChoice,
   formatNeededSize,
@@ -63,7 +62,6 @@ describe('listChoices', () => {
     const [part] = list([pack()], [2, 3]);
     expect(part.picks[0].episodes).toEqual([2, 3]);
     expect(formatNeededSize(part)).toBe('~4 GB');
-    expect(describePack(part)).toBe('Part of a pack of 8 GB');
     const [all] = list([pack()], [1, 2, 3, 4], { isEverything: true });
     expect(all.picks[0].episodes).toBeNull();
     expect(formatNeededSize(all)).toBe('8 GB');

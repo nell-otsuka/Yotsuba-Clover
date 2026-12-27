@@ -847,6 +847,7 @@ export default function App() {
           choices={general.choices}
           saving={general.saving}
           onLoadChoices={general.loadChoices}
+          onLibrariesChanged={general.reloadLibraries}
           onServicesChanged={handleHostChanged}
           serviceHealth={system.services}
           onUpdate={general.updateSettings}
@@ -1134,6 +1135,7 @@ export default function App() {
                 hostChoices={general.choices}
                 generalSaving={general.saving}
                 onUpdateGeneral={general.updateSettings}
+                onLibrariesChanged={general.reloadLibraries}
                 items={items}
                 onServicesChanged={handleHostChanged}
                 serviceHealth={system.services}

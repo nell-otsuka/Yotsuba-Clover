@@ -6,6 +6,7 @@ import path from 'node:path';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsRoutes } from '../routes/settingsRoutes.js';
+import { LibraryManager } from '../services/libraryManager.js';
 import { ServiceSetup } from '../services/serviceSetup.js';
 import { BazarrClient } from '../services/bazarrClient.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
@@ -76,6 +77,7 @@ describe('OpenSubtitles.com account in Settings', () => {
         settings: new ServerSettingsStore(dir),
         bazarr: new BazarrClient(fakeUrl, keys),
         services: {} as ServiceSetup,
+        libraries: {} as LibraryManager,
         getOpenSubtitlesApiKey: () => apiKey,
         openSubtitlesApi: `${fakeUrl}/os`,
         requireAuth: pass,

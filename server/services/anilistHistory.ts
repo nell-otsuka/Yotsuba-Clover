@@ -503,6 +503,7 @@ export class AniListHistory {
 
   /** Forgets marks of files that are gone, so the same title is marked again when it returns. */
   private forgetMissing(userId: string, libraries: LoadedLibrary[]) {
+    if (libraries.some((library) => library.isUnread)) return;
     const { marks } = this.deps.store.get(userId);
     const present = new Set(
       libraries.flatMap(({ items, episodesBySeries }) => [

@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: GeneralSettings = {
 };
 
 const RETRY_MS = 5000;
+const SCAN_CHECK_MS = 3000;
 
 /** Settings the rest of the app has to be read again for. */
 const HOST_KEYS: (keyof GeneralSettings)[] = [
@@ -87,6 +88,17 @@ export function useGeneralSettings(
     return () => clearInterval(timer);
   }, [userId, isAdmin, choices, loadChoices]);
 
+  const isScanning = choices?.isScanning ?? false;
+  useEffect(() => {
+    if (!isScanning) return;
+    const timer = setInterval(() => void loadChoices(), SCAN_CHECK_MS);
+    return () => {
+      clearInterval(timer);
+      // What it found can be shown now
+      onHostChangedRef.current();
+    };
+  }, [isScanning, loadChoices]);
+
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
       setSaving(true);
@@ -94,16 +106,6 @@ export function useGeneralSettings(
       try {
         const next = await settingsApi.updateGeneral(patch);
         setSettings(next);
-        const { libraries } = patch;
-        if (libraries) {
-          setChoices(
-            (shown) =>
-              shown && {
-                ...shown,
-                libraries: shown.libraries.map((l) => ({ ...l, use: libraries[l.id] ?? l.use })),
-              }
-          );
-        }
         if (HOST_KEYS.some((key) => key in patch)) onHostChangedRef.current();
         return true;
       } catch (err) {
@@ -120,5 +122,11 @@ export function useGeneralSettings(
     [notify]
   );
 
-  return { settings, choices, saving: saving || !isLoaded, updateSettings, loadChoices, reload };
+  /** After a library was made, changed or removed. A renamed one has a new id everywhere. */
+  const reloadLibraries = useCallback(async () => {
+    await Promise.all([reload(), loadChoices()]);
+    onHostChangedRef.current();
+  }, [reload, loadChoices]);
+
+  return { settings, choices, saving: saving || !isLoaded, updateSettings, loadChoices, reload, reloadLibraries };
 }

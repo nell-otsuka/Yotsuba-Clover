@@ -1,9 +1,10 @@
 import { RequestHandler, Response, Router } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { BazarrClient } from '../services/bazarrClient.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
+import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
-import { readLibraries } from '../services/mediaLibraries.js';
+import { LibraryManager } from '../services/libraryManager.js';
+import { LIBRARY_USES, LibraryUse, MediaLibrary } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
 import { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
 import { ServerSettingsStore } from '../store/serverSettingsStore.js';
@@ -22,7 +23,8 @@ interface SettingsRoutesDeps {
   getOpenSubtitlesApiKey: () => string;
   /** Where the login check goes; only tests change it. */
   openSubtitlesApi?: string;
-  jellyfin?: Pick<JellyfinClient, 'getUserViews' | 'listBoxSets' | 'getLibraryItems'>;
+  jellyfin?: Pick<JellyfinClient, 'listBoxSets' | 'getLibraryItems'>;
+  libraries: LibraryManager;
   titles?: Pick<ArrTitles, 'listFolders'>;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
@@ -34,6 +36,17 @@ function readText(value: unknown): string {
   return typeof value === 'string' ? value.trim().slice(0, MAX_FIELD) : '';
 }
 
+const LIBRARY_TYPES: MediaLibrary['type'][] = ['movies', 'tv', 'mixed'];
+const MAX_PATH = 1000;
+
+function readPath(value: unknown): string {
+  return typeof value === 'string' && value.length <= MAX_PATH ? value : '';
+}
+
+function readPaths(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.map(readPath).filter(Boolean))] : [];
+}
+
 export function createSettingsRoutes({
   settings,
   services,
@@ -41,6 +54,7 @@ export function createSettingsRoutes({
   getOpenSubtitlesApiKey,
   openSubtitlesApi,
   jellyfin,
+  libraries,
   titles,
   requireAuth,
   requireAdmin,
@@ -137,12 +151,75 @@ export function createSettingsRoutes({
 
   /** What an admin can choose from. */
   router.get('/choices', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    const { userId, jellyfinToken } = req.session!;
-    const views = (await jellyfin?.getUserViews(userId, jellyfinToken).catch(() => [])) ?? [];
-    res.json({
-      languages: LANGUAGES,
-      libraries: readLibraries(views, settings.get().libraries),
-    });
+    const token = req.session!.jellyfinToken;
+    const [found, isScanning] = await Promise.all([
+      libraries.list(token).catch(() => []),
+      libraries.isScanning(token).catch(() => false),
+    ]);
+    res.json({ languages: LANGUAGES, libraries: found, isScanning });
+  });
+
+  const notSaved = (res: Response, err: unknown) => {
+    const status = err instanceof JellyfinError && err.status === 502 ? 502 : 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Not saved' });
+  };
+
+  /** Folders that Jellyfin can see, for a library. */
+  router.get('/libraries/folders', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      res.json(await libraries.browse(req.session!.jellyfinToken, readPath(req.query.path)));
+    } catch (err) {
+      notSaved(res, err);
+    }
+  });
+
+  router.post('/libraries', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const type = String(body.type) as MediaLibrary['type'];
+    const use = String(body.use) as LibraryUse;
+    if (!LIBRARY_TYPES.includes(type) || !LIBRARY_USES.includes(use)) {
+      res.status(400).json({ error: 'Choose what it holds' });
+      return;
+    }
+    try {
+      const id = await libraries.create(req.session!.jellyfinToken, {
+        name: readText(body.name),
+        type,
+        use,
+        folders: readPaths(body.folders),
+      });
+      res.json({ id });
+    } catch (err) {
+      notSaved(res, err);
+    }
+  });
+
+  router.put('/libraries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const use = String(body.use) as LibraryUse;
+    if (!LIBRARY_USES.includes(use)) {
+      res.status(400).json({ error: 'Choose what it holds' });
+      return;
+    }
+    try {
+      await libraries.update(req.session!.jellyfinToken, String(req.params.id), {
+        name: readText(body.name),
+        use,
+        folders: readPaths(body.folders),
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      notSaved(res, err);
+    }
+  });
+
+  router.delete('/libraries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      await libraries.remove(req.session!.jellyfinToken, String(req.params.id));
+      res.json({ ok: true });
+    } catch (err) {
+      notSaved(res, err);
+    }
   });
 
   /** What a collection can be filled from and where its downloads can go. */
