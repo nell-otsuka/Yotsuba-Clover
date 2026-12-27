@@ -6,7 +6,7 @@ import { SeasonFilter } from '../SeasonFilter';
 const noop = () => {};
 
 describe('Filter controls', () => {
-  it('SegmentedFilter uses calm neutral styling for the default option and accent for active choices', () => {
+  it('SegmentedFilter always uses accent styling for the selected option', () => {
     const options = [
       { value: 'all', label: 'Any' },
       { value: 'upcoming', label: 'Upcoming' },
@@ -19,20 +19,18 @@ describe('Filter controls', () => {
         label="Status"
         options={options}
         value="all"
-        defaultValue="all"
         onChange={noop}
       />
     );
     expect(defaultHtml).toContain('aria-pressed="true"');
-    expect(defaultHtml).toContain('bg-white/[0.12]');
-    expect(defaultHtml).not.toContain('bg-accent');
+    expect(defaultHtml).toContain('bg-accent');
+    expect(defaultHtml).not.toContain('bg-white/[0.12]');
 
     const activeHtml = renderToStaticMarkup(
       <SegmentedFilter
         label="Status"
         options={options}
         value="releasing"
-        defaultValue="all"
         onChange={noop}
       />
     );

@@ -302,93 +302,93 @@ function ArtworkPicker({
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3 sm:px-5">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            autoComplete="off"
-            data-lpignore="true"
-            data-1p-ignore="true"
-            enterKeyHint="search"
-            aria-label="Search artwork"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Search another title..."
-            className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
-          />
-          {searchText && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchText('');
-                setQuery('');
-              }}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        {(providers.length > 1 || languages.length > 1) && (
-          <div className="flex gap-2 max-sm:order-last max-sm:w-full">
-            {providers.length > 1 && (
-              <SelectMenu
-                ariaLabel="Filter by site"
-                align="left"
-                fullWidth
-                value={selectedProvider}
-                options={[
-                  { value: 'All', label: 'All Sites' },
-                  ...providers.map((p) => ({ value: p, label: p })),
-                ]}
-                onChange={setSelectedProvider}
-              />
-            )}
-
-            {languages.length > 1 && (
-              <SelectMenu
-                ariaLabel="Filter by language"
-                fullWidth
-                value={selectedLanguage}
-                options={[
-                  { value: 'all', label: 'All Languages' },
-                  ...languages.map((code) => ({ value: code, label: labelForLanguage(code) })),
-                ]}
-                onChange={setSelectedLanguage}
-              />
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5 pointer-fine:sm:pr-3.5">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              enterKeyHint="search"
+              aria-label="Search artwork"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search another title..."
+              className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+            />
+            {searchText && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchText('');
+                  setQuery('');
+                }}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
-        )}
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-        <button
-          type="button"
-          aria-label="Upload Image"
-          title="Upload Image"
-          disabled={uploading || Boolean(applyingUrl)}
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 pointer-coarse:h-10"
-        >
-          {uploading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5 text-zinc-400" />
+          {(providers.length > 1 || languages.length > 1) && (
+            <div className="flex gap-2 max-sm:order-last max-sm:w-full">
+              {providers.length > 1 && (
+                <SelectMenu
+                  ariaLabel="Filter by site"
+                  align="left"
+                  fullWidth
+                  value={selectedProvider}
+                  options={[
+                    { value: 'All', label: 'All Sites' },
+                    ...providers.map((p) => ({ value: p, label: p })),
+                  ]}
+                  onChange={setSelectedProvider}
+                />
+              )}
+
+              {languages.length > 1 && (
+                <SelectMenu
+                  ariaLabel="Filter by language"
+                  fullWidth
+                  value={selectedLanguage}
+                  options={[
+                    { value: 'all', label: 'All Languages' },
+                    ...languages.map((code) => ({ value: code, label: labelForLanguage(code) })),
+                  ]}
+                  onChange={setSelectedLanguage}
+                />
+              )}
+            </div>
           )}
-          <span className="sm:hidden">Upload</span>
-          <span className="max-sm:hidden">{uploading ? 'Uploading...' : 'Upload Image'}</span>
-        </button>
-      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5 pointer-fine:sm:pr-3.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            aria-label="Upload Image"
+            title="Upload Image"
+            disabled={uploading || Boolean(applyingUrl)}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 pointer-coarse:h-10"
+          >
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5 text-zinc-400" />
+            )}
+            <span className="sm:hidden">Upload</span>
+            <span className="max-sm:hidden">{uploading ? 'Uploading...' : 'Upload Image'}</span>
+          </button>
+        </div>
+
         {error && (
           <p
             role="alert"

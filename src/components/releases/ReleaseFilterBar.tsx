@@ -25,7 +25,6 @@ export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseF
         <SegmentedFilter
           label="Quality"
           value={filters.quality}
-          defaultValue="all"
           columnsClass="grid-cols-4"
           options={[
             { value: 'all', label: 'Any' },
@@ -39,7 +38,6 @@ export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseF
           <SegmentedFilter
             label="Subtitles"
             value={filters.subtitles}
-            defaultValue="all"
             columnsClass="grid-cols-2"
             options={[
               { value: 'all', label: 'Any' },
@@ -51,7 +49,6 @@ export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseF
         <SegmentedFilter
           label="Sort By"
           value={filters.sort}
-          defaultValue="seeders"
           columnsClass="grid-cols-2"
           options={[
             { value: 'seeders', label: 'Most Seeders' },

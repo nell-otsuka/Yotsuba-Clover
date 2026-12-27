@@ -1,8 +1,9 @@
 import { ReactNode } from 'react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
 import { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
 import { LIST_STATUSES, STATUS_LABELS } from '../../utils/anilist';
 import { DiscoverLibraryFilter, MediaFilters } from '../../utils/mediaFilters';
-import { FilterButton, FilterField, FilterSection, SegmentedFilter } from './FilterButton';
+import { FilterButton, FilterField, SegmentedFilter } from './FilterButton';
 import { SeasonFilter } from './SeasonFilter';
 import { SelectMenu } from './SelectMenu';
 import { TabStrip } from './TabStrip';
@@ -149,108 +150,88 @@ export function MediaFilterBar<T extends string, S extends string>({
         <FilterButton mode="modal" count={count} onReset={onReset} isIconOnPhones={!search}>
           {showFilters ? (
             <>
-              <FilterSection title="Sort">
-                <div
-                  className={`grid grid-cols-1 gap-2 ${
-                    directions ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : ''
-                  }`}
-                >
-                  <SelectMenu
-                    isField
-                    isTall
-                    ariaLabel="Sort By"
-                    align="left"
-                    isActive={isSortChanged}
-                    value={sortValue}
-                    options={sortOptions.map(({ value, label }) => ({ value, label }))}
-                    onChange={onSelectSort}
-                  />
-                  {directions && (
-                    <div
-                      role="group"
-                      aria-label="Sort Direction"
-                      className="grid h-10 shrink-0 grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-black/45 p-1"
-                    >
-                      {(['asc', 'desc'] as const).map((dir, i) => {
-                        const selected = dir === sortDir;
-                        return (
-                          <button
-                            key={dir}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() => onSelectSortDir(dir)}
-                            className={`flex h-full min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                              selected
-                                ? 'bg-white/[0.12] text-white shadow-sm'
-                                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-                            }`}
-                          >
-                            {directions[i]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </FilterSection>
-
-              <FilterSection title="Filter" divided>
-                {onSelectLibrary && (
-                  <SegmentedFilter
-                    label="Library"
-                    options={LIBRARY_OPTIONS}
-                    value={library}
-                    defaultValue="all"
-                    columnsClass="grid-cols-3"
-                    onChange={onSelectLibrary}
-                  />
-                )}
-                <SegmentedFilter
-                  label="Status"
-                  options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
-                  value={filters.release}
-                  defaultValue="all"
-                  columnsClass={
-                    isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 min-[380px]:grid-cols-4'
-                  }
-                  onChange={(release) => onChangeFilters({ release })}
-                />
-                <FilterField label="Genre">
-                  <SelectMenu
-                    isField
-                    isTall
-                    searchable
-                    ariaLabel="Genre"
-                    align="left"
-                    isActive={filters.genre !== 'All'}
-                    value={filters.genre}
-                    options={shownGenres.map((value) => ({
-                      value,
-                      label: value === 'All' ? 'Any Genre' : value,
-                    }))}
-                    onChange={(genre) => onChangeFilters({ genre })}
-                  />
-                </FilterField>
-                {showListFilter && (
-                  <FilterField label="AniList Status">
+              <FilterField label="Sort By">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
                     <SelectMenu
                       isField
                       isTall
-                      ariaLabel="AniList Status"
+                      ariaLabel="Sort By"
                       align="left"
-                      isActive={filters.list !== 'all'}
-                      value={filters.list}
-                      options={LIST_OPTIONS}
-                      onChange={(list) => onChangeFilters({ list })}
+                      value={sortValue}
+                      options={sortOptions.map(({ value, label }) => ({ value, label }))}
+                      onChange={onSelectSort}
                     />
-                  </FilterField>
-                )}
-                <SeasonFilter
-                  value={filters.season}
-                  onChange={(season) => onChangeFilters({ season })}
-                  firstYear={firstYear}
+                  </div>
+                  {directions && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
+                      aria-label={sortDir === 'asc' ? directions[0] : directions[1]}
+                      title={sortDir === 'asc' ? directions[0] : directions[1]}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0e0e13] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+                    >
+                      {sortDir === 'asc' ? (
+                        <ArrowUpNarrowWide className="h-4 w-4" />
+                      ) : (
+                        <ArrowDownWideNarrow className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </FilterField>
+
+              {onSelectLibrary && (
+                <SegmentedFilter
+                  label="Library"
+                  options={LIBRARY_OPTIONS}
+                  value={library}
+                  columnsClass="grid-cols-3"
+                  onChange={onSelectLibrary}
                 />
-              </FilterSection>
+              )}
+              <SegmentedFilter
+                label="Status"
+                options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
+                value={filters.release}
+                columnsClass={
+                  isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 min-[380px]:grid-cols-4'
+                }
+                onChange={(release) => onChangeFilters({ release })}
+              />
+              <FilterField label="Genre">
+                <SelectMenu
+                  isField
+                  isTall
+                  searchable
+                  ariaLabel="Genre"
+                  align="left"
+                  value={filters.genre}
+                  options={shownGenres.map((value) => ({
+                    value,
+                    label: value === 'All' ? 'Any Genre' : value,
+                  }))}
+                  onChange={(genre) => onChangeFilters({ genre })}
+                />
+              </FilterField>
+              {showListFilter && (
+                <FilterField label="AniList Status">
+                  <SelectMenu
+                    isField
+                    isTall
+                    ariaLabel="AniList Status"
+                    align="left"
+                    value={filters.list}
+                    options={LIST_OPTIONS}
+                    onChange={(list) => onChangeFilters({ list })}
+                  />
+                </FilterField>
+              )}
+              <SeasonFilter
+                value={filters.season}
+                onChange={(season) => onChangeFilters({ season })}
+                firstYear={firstYear}
+              />
             </>
           ) : (
             onSelectLibrary && (
@@ -258,7 +239,6 @@ export function MediaFilterBar<T extends string, S extends string>({
                 label="Library"
                 options={LIBRARY_OPTIONS}
                 value={library}
-                defaultValue="all"
                 columnsClass="grid-cols-3"
                 onChange={onSelectLibrary}
               />

@@ -27,8 +27,6 @@ interface SelectMenuProps<T extends string> {
   isTall?: boolean;
   /** Shows a live search input when more than 10 options are present. */
   searchable?: boolean;
-  /** Highlights a field trigger when its value differs from the default. */
-  isActive?: boolean;
 }
 
 export function SelectMenu<T extends string>({
@@ -42,7 +40,6 @@ export function SelectMenu<T extends string>({
   isField = false,
   isTall = false,
   searchable = false,
-  isActive = false,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
@@ -171,12 +168,6 @@ export function SelectMenu<T extends string>({
     }
   };
 
-  const triggerTone = isField
-    ? isActive
-      ? 'border-[var(--accent)]/45 text-white hover:border-[var(--accent)]/60'
-      : 'border-white/10 text-zinc-300 hover:border-white/20 hover:text-white'
-    : 'border-white/10 text-zinc-200 hover:border-white/20 hover:text-white';
-
   return (
     <div ref={rootRef} className={`relative ${isField ? 'w-full' : fullWidth ? 'w-full min-w-0 sm:w-auto' : ''}`}>
       <button
@@ -188,7 +179,7 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border bg-[#0e0e13] px-3 ${isTall ? '' : 'text-xs'} font-medium transition-colors ${triggerTone} ${
+        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
           isField
             ? `w-full justify-between ${isTall ? 'text-sm' : 'pointer-coarse:text-base'}`
             : fullWidth

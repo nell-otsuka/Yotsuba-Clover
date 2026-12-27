@@ -593,40 +593,6 @@ function SubtitlesManager({
         )}
       </header>
 
-      {scope === 'episode' && subtitleSearch && (
-        <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
-            {providers.length > 0 ? (
-              providers.map((p) =>
-                p.healthy ? (
-                  <span key={p.name} className="inline-flex items-center gap-1.5">
-                    <Check className="h-3 w-3 text-emerald-400" />
-                    <span>{p.name}</span>
-                  </span>
-                ) : (
-                  <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
-                    <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
-                    <span>{describeProvider(p)}</span>
-                  </span>
-                )
-              )
-            ) : (
-              <span className="text-zinc-500">Checking sites...</span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={searching}
-            onClick={() => void runSearch()}
-            className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3 w-3 ${searching ? 'animate-spin' : ''}`} />
-            Search Again
-          </button>
-        </div>
-      )}
-
       <div
         id="subtitles-scope-panel"
         role={canBatchScope ? 'tabpanel' : undefined}
@@ -644,6 +610,40 @@ function SubtitlesManager({
 
         {scope === 'episode' ? (
           <>
+            {subtitleSearch && (
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-zinc-400">
+                  {providers.length > 0 ? (
+                    providers.map((p) =>
+                      p.healthy ? (
+                        <span key={p.name} className="inline-flex items-center gap-1.5">
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          <span>{p.name}</span>
+                        </span>
+                      ) : (
+                        <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
+                          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+                          <span>{describeProvider(p)}</span>
+                        </span>
+                      )
+                    )
+                  ) : (
+                    <span className="text-zinc-500">Checking sites...</span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={searching}
+                  onClick={() => void runSearch()}
+                  className="glass-pill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-zinc-200 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${searching ? 'animate-spin' : ''}`} />
+                  Search Again
+                </button>
+              </div>
+            )}
+
             <section className="space-y-2">
               <h3 className="text-xs font-semibold text-zinc-300">
                 Installed Subtitles

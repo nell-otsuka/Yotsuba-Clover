@@ -68,6 +68,9 @@ vi.mock('react-dom', () => ({
 }));
 
 const escapeMock = vi.hoisted(() => vi.fn<(enabled: boolean, onClose: () => void) => void>());
+const swipeMock = vi.hoisted(() =>
+  vi.fn<(ref: unknown, enabled: boolean, getDirs: () => string[], onClose: () => void) => void>()
+);
 
 vi.mock('../../../hooks/useDialogFocus', () => ({
   useDialogFocus: () => {},
@@ -79,6 +82,10 @@ vi.mock('../../../hooks/useEscapeKey', () => ({
 
 vi.mock('../../../hooks/useScrollLock', () => ({
   useScrollLock: () => {},
+}));
+
+vi.mock('../../../hooks/useSwipeToClose', () => ({
+  useSwipeToClose: swipeMock,
 }));
 
 import { ModalShell } from '../ModalShell';
@@ -127,6 +134,7 @@ afterEach(() => {
   hookState.reset();
   portalMock.mockClear();
   escapeMock.mockClear();
+  swipeMock.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -290,6 +298,39 @@ describe('ModalShell', () => {
       }>;
       expect(outer.props.className.split(/\s+/)).not.toContain('modal-sheet');
       expect(outer.props.children.props.className.split(/\s+/)).not.toContain('modal-sheet-panel');
+      expect(swipeMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        false,
+        expect.any(Function),
+        onClose
+      );
     }
+  });
+
+  it('enables swipe-to-close only for bottom sheets on narrow viewports', () => {
+    installFakeDocument();
+    const onClose = vi.fn();
+
+    renderModal({
+      mounted: true,
+      closing: false,
+      onClose,
+      variant: 'sheet',
+      ariaLabel: 'Filters',
+      children: 'Body',
+    });
+    expect(swipeMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      true,
+      expect.any(Function),
+      onClose
+    );
+    const getDirs = swipeMock.mock.calls[swipeMock.mock.calls.length - 1][2];
+
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    expect(getDirs()).toEqual(['down']);
+
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    expect(getDirs()).toEqual([]);
   });
 });

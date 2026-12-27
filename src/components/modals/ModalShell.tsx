@@ -57,11 +57,17 @@ export function ModalShell({
   const dialogRef = useRef<HTMLDivElement>(null);
   const mouseDownOnBackdropRef = useRef(false);
   const portalContainer = useFullscreenContainer();
+  const isSheet = variant === 'sheet';
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
   useBackToClose(mounted && !closing, onClose);
   useDialogFocus(dialogRef, mounted && !closing);
-  useSwipeToClose(dialogRef, mounted && !closing, () => ['down'], onClose);
+  useSwipeToClose(
+    dialogRef,
+    mounted && !closing && isSheet,
+    () => (window.matchMedia('(max-width: 639px)').matches ? ['down'] : []),
+    onClose
+  );
 
   useEffect(() => {
     if (mounted && !closing && initialFocusRef?.current) {
@@ -72,7 +78,6 @@ export function ModalShell({
   if (!mounted) return null;
 
   const resolvedBackdropClassName = backdropClassName ?? DEFAULT_BACKDROP_BY_VARIANT[variant];
-  const isSheet = variant === 'sheet';
   const outerClassName = `fixed inset-0 ${zIndexClass} flex overscroll-contain ${OVERLAY_BACKDROP_CLASS} ${resolvedBackdropClassName} ${
     isSheet ? `modal-sheet ${closing ? 'is-closing ' : ''}` : ''
   }${closing ? 'backdrop-exit' : 'backdrop-enter'}`;

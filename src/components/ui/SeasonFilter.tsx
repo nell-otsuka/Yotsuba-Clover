@@ -55,7 +55,6 @@ export function SeasonFilter({ value, onChange, firstYear }: SeasonFilterProps) 
           searchable
           ariaLabel="Release Year"
           align="left"
-          isActive={Boolean(selectedYear)}
           value={selectedYear || 'all'}
           options={yearOptions}
           onChange={handleYearChange}
@@ -64,7 +63,6 @@ export function SeasonFilter({ value, onChange, firstYear }: SeasonFilterProps) 
           isField
           isTall
           ariaLabel="Release Season"
-          isActive={Boolean(selectedQuarter)}
           value={selectedQuarter || 'all'}
           options={QUARTER_OPTIONS}
           onChange={handleQuarterChange}

@@ -221,25 +221,14 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
       onChange,
       isField: true,
       searchable: true,
-      isActive: false,
     };
 
-    // Closed calm state vs active state.
-    const calmTree = renderMenu(props);
-    const calmTrigger = findElements(calmTree, (el) => el.props?.['aria-haspopup'] === 'listbox')[0];
-    expect(String(calmTrigger.props.className)).toContain('border-white/10');
-    expect(String(calmTrigger.props.className)).not.toContain('border-[var(--accent)]/45');
+    const initialTree = renderMenu(props);
+    const trigger = findElements(initialTree, (el) => el.props?.['aria-haspopup'] === 'listbox')[0];
     (hookState.slots[3] as { current: unknown }).current = { focus: triggerFocus };
 
-    const activeTree = renderMenu({ ...props, isActive: true });
-    const activeTrigger = findElements(
-      activeTree,
-      (el) => el.props?.['aria-haspopup'] === 'listbox'
-    )[0];
-    expect(String(activeTrigger.props.className)).toContain('border-[var(--accent)]/45');
-
     // Open searchable menu -> renders searchbox and focuses it on effect flush.
-    (activeTrigger.props.onClick as () => void)();
+    (trigger.props.onClick as () => void)();
     let tree = renderMenu(props);
     let searchbox = findElements(tree, (el) => el.props?.role === 'searchbox')[0];
     expect(searchbox).toBeDefined();
