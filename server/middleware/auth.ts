@@ -98,7 +98,7 @@ export function createAuthMiddleware(
       const session = await authenticate(req, res);
       if (!session) return;
       if (!session.isAdmin) {
-        res.status(403).json({ error: 'Admin permission required' });
+        res.status(403).json({ error: 'Only admins can do this' });
         return;
       }
       next();
@@ -112,7 +112,7 @@ export function createAuthMiddleware(
       const session = await authenticate(req, res);
       if (!session) return;
       if (profiles.getRole(session.userId, session.isAdmin) === 'member') {
-        res.status(403).json({ error: 'Moderator permission required' });
+        res.status(403).json({ error: 'Only admins and moderators can do this' });
         return;
       }
       next();

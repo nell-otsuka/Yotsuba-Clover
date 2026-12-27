@@ -18,6 +18,7 @@ const PRIMARY =
 /** Connects an AniList account, the way the host chose. */
 export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListConnectProps) {
   const [config, setConfig] = useState<AniListConfigResponse | null>(null);
+  const [isAway, setIsAway] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
   /** AniList is open, maybe in another browser, and this page looks for the answer. */
@@ -26,20 +27,27 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
 
   useEffect(() => {
     let active = true;
-    anilistApi
-      .getConfig()
-      .catch(() => ({ username: null, signsIn: false, authorizeUrl: null }))
-      .then((loaded) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      try {
+        const loaded = await anilistApi.getConfig();
         if (active) setConfig(loaded);
-      });
+      } catch {
+        if (!active) return;
+        setIsAway(true);
+        retry = setTimeout(() => void load(), CHECK_MS);
+      }
+    };
+    void load();
     return () => {
       active = false;
+      clearTimeout(retry);
     };
   }, []);
 
   const showConnected = (username: string) => {
     onUpdateUser(currentUser.id, { anilistConnected: true, anilistUsername: username });
-    onNotify('AniList Connected', `Connected as @${username}`, 'success');
+    onNotify('AniList Connected', `@${username}`, 'success');
   };
   const showConnectedRef = useRef(showConnected);
   showConnectedRef.current = showConnected;
@@ -72,7 +80,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
     } catch (err) {
       onNotify(
         'Could Not Connect AniList',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
     } finally {
@@ -110,7 +118,13 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
   if (!config) {
     return (
       <div className="flex h-10 items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />
+        {isAway ? (
+          <p className="text-xs text-amber-300" role="status">
+            Yotsuba does not answer
+          </p>
+        ) : (
+          <Loader2 className="h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />
+        )}
       </div>
     );
   }
@@ -157,15 +171,21 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
           data-form-type="other"
           value={tokenInput}
           onChange={(e) => setTokenInput(e.target.value)}
-          placeholder="Paste your AniList access token..."
-          className="h-10 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+          placeholder="Paste it here"
+          className="h-10 rounded-xl sm:flex-1 border border-white/10 bg-black/45 px-3 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
         />
         <button type="submit" disabled={busy || !tokenInput.trim()} className={PRIMARY}>
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Connect AniList
         </button>
       </div>
-      <p className="text-[11px] text-zinc-500">Saved on your server.</p>
+      {!config.authorizeUrl && (
+        <p className="text-[11px] text-zinc-500">
+          {currentUser.role === 'admin'
+            ? 'To get a token, first add AniList under Settings, Services.'
+            : 'Ask your admin to add AniList under Settings, Services.'}
+        </p>
+      )}
     </form>
   );
 }

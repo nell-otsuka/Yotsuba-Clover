@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Upload } from 'lucide-react';
+import { Check, Loader2, Trash2, Upload } from 'lucide-react';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -79,14 +79,16 @@ export function ProfileSection({
               ) : (
                 <Upload className="h-3.5 w-3.5 text-zinc-400" />
               )}
-              Upload Avatar
+              Upload Picture
             </button>
             {currentUser.avatarUrl && (
               <button
                 onClick={onRemoveAvatar}
-                className="inline-flex h-8 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                title="Remove Picture"
+                aria-label="Remove Picture"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-red-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200"
               >
-                Use Initial
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -117,7 +119,7 @@ export function ProfileSection({
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-400">Account</span>
+            <span className="text-xs font-medium text-zinc-400">Username</span>
             <div className="flex h-10 items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs text-zinc-400">
               <span>@{formatUsername(currentUser.username)}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-200">
@@ -129,12 +131,7 @@ export function ProfileSection({
       </section>
 
       <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-        <div>
-          <h2 className="font-display text-base font-bold text-white">Appearance</h2>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Choose a personal accent color for controls and highlights.
-          </p>
-        </div>
+        <h2 className="font-display text-base font-bold text-white">Appearance</h2>
 
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-medium">

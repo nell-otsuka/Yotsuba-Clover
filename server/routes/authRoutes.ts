@@ -148,7 +148,7 @@ export function createAuthRoutes({
         return;
       }
       signInGuard.cancel(name);
-      res.status(503).json({ error: 'Media server is unreachable' });
+      res.status(503).json({ error: 'Jellyfin does not answer' });
     }
   });
 

@@ -153,10 +153,15 @@ export function createSettingsRoutes({
   router.get('/choices', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const token = req.session!.jellyfinToken;
     const [found, isScanning] = await Promise.all([
-      libraries.list(token).catch(() => []),
+      libraries.list(token).catch(() => null),
       libraries.isScanning(token).catch(() => false),
     ]);
-    res.json({ languages: LANGUAGES, libraries: found, isScanning });
+    res.json({
+      languages: LANGUAGES,
+      libraries: found ?? [],
+      isJellyfinAway: !found,
+      isScanning,
+    });
   });
 
   const notSaved = (res: Response, err: unknown) => {

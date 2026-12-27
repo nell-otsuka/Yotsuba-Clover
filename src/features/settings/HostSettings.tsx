@@ -21,7 +21,7 @@ const QUALITIES: { value: string; label: string }[] = [
 ];
 
 const ROTATIONS: { value: string; label: string }[] = [
-  { value: '0', label: 'Off' },
+  { value: '0', label: 'Never' },
   ...[5, 8, 12, 15, 20].map((sec) => ({ value: String(sec), label: `${sec} Seconds` })),
 ];
 
@@ -31,9 +31,9 @@ export function BannerSettings({ settings, onUpdate }: Omit<HostSettingsProps, '
     <div className="flex flex-col gap-2.5">
       <h2 className="font-display text-base font-bold text-white">Banner</h2>
       <div className={LIST}>
-        <SettingRow title="Rotation" help="How long each title stays at the top" isMenu>
+        <SettingRow title="Next Title After" isMenu>
           <SelectMenu
-            ariaLabel="Rotation"
+            ariaLabel="Next Title After"
             value={String(settings.bannerRotationSec)}
             options={ROTATIONS}
             onChange={(sec) => onUpdate({ bannerRotationSec: Number(sec) })}

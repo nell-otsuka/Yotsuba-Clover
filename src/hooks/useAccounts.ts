@@ -229,7 +229,7 @@ export function useAccounts(notify: NotifyFn) {
       await authApi.logout();
     } catch {
       // Saying it worked would leave the account open for the next person
-      notify('Could Not Sign Out', 'The server does not answer', 'warning');
+      notify('Could Not Sign Out', 'Yotsuba does not answer', 'warning');
       return;
     }
     forgetSession();
@@ -290,8 +290,8 @@ export function useAccounts(notify: NotifyFn) {
           );
         }
         notify(
-          'Could Not Save Preference',
-          err instanceof Error ? err.message : 'Server error',
+          'Could Not Save Setting',
+          err instanceof Error ? err.message : 'Yotsuba does not answer',
           'warning'
         );
       }
@@ -348,7 +348,7 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
-        'Could Not Upload Avatar',
+        'Could Not Upload Picture',
         err instanceof Error ? err.message : 'Check image format',
         'warning'
       );
@@ -368,8 +368,8 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
       notify(
-        'Could Not Remove Avatar',
-        err instanceof Error ? err.message : 'Server error',
+        'Could Not Remove Picture',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
     }
@@ -392,7 +392,7 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       notify(
         'Could Not Create Account',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
       return null;
@@ -405,12 +405,12 @@ export function useAccounts(notify: NotifyFn) {
   ): Promise<boolean> => {
     try {
       await authApi.changeMyPassword(currentPassword, newPassword);
-      notify('Password Updated', 'Your password has been changed', 'success');
+      notify('Password Updated', undefined, 'success');
       return true;
     } catch (err) {
       notify(
         'Could Not Update Password',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
       return false;
@@ -423,14 +423,14 @@ export function useAccounts(notify: NotifyFn) {
       await authApi.resetUserPassword(userId, newPassword);
       notify(
         'Password Reset',
-        target ? `Updated password for ${target.displayName}` : 'User password updated',
+        target && `${target.displayName} has to sign in again`,
         'success'
       );
       return true;
     } catch (err) {
       notify(
         'Could Not Reset Password',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
       return false;
@@ -445,7 +445,7 @@ export function useAccounts(notify: NotifyFn) {
     } catch (err) {
       notify(
         'Could Not Change Role',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
     }
@@ -457,12 +457,12 @@ export function useAccounts(notify: NotifyFn) {
       await authApi.deleteUser(userId);
       setAccounts((prev) => prev.filter((a) => a.id !== userId));
       if (target) {
-        notify('Account Deleted', `${target.displayName} removed`, 'warning');
+        notify('Account Deleted', target.displayName, 'success');
       }
     } catch (err) {
       notify(
         'Could Not Delete Account',
-        err instanceof Error ? err.message : 'Server error',
+        err instanceof Error ? err.message : 'Yotsuba does not answer',
         'warning'
       );
     }

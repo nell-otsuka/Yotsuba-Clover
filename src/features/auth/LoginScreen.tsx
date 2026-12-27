@@ -64,7 +64,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim()) {
-      setError('Enter your Jellyfin username');
+      setError('Enter your username');
       return;
     }
     void submitCredentials(username.trim(), password);
@@ -80,9 +80,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
             {needsJellyfin
-              ? 'Yotsuba shows the movies and shows of your Jellyfin server.'
+              ? 'Enter the address of your Jellyfin server'
               : isNew
-                ? 'Sign in as a Jellyfin administrator to set it up'
+                ? 'Sign in with a Jellyfin admin account to set up Yotsuba'
                 : 'Sign in with your Jellyfin account'}
           </p>
         </div>
@@ -121,7 +121,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Jellyfin username"
+              placeholder="Username"
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
             />
             <input

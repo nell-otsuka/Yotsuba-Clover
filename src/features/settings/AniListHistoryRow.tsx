@@ -7,8 +7,9 @@ import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { NotifyFn } from '../../hooks/useToasts';
 import { UserAccount } from '../../types';
-import { countOf, describeHistory } from '../../utils/anilist';
+import { describeHistory } from '../../utils/anilist';
 import { formatSeason } from '../../utils/format';
+import { removeMarksRequest } from './removeMarks';
 
 interface AniListHistoryRowProps {
   currentUser: UserAccount;
@@ -56,19 +57,14 @@ export function AniListHistoryRow({
       await anilistApi.setHistory(next, takeBack);
       onUpdateUser(currentUser.id, { anilistHistory: next });
       if (!next && !takeBack && overview?.marked) {
-        setQuestion({
-          title: 'Keep What Was Marked?',
-          message: `${countOf(overview.marked, 'episode')} were marked as watched from AniList. What you watched here always stays.`,
-          confirmLabel: 'Remove Marks',
-          onConfirm: () => void save(false, true),
-        });
+        setQuestion(removeMarksRequest(overview.marked, () => void save(false, true)));
       }
       if (next || takeBack) onLibraryChanged();
       await load();
     } catch (err) {
       onNotify(
-        'Could Not Save',
-        err instanceof Error ? err.message : 'AniList is unavailable',
+        'Could Not Save Setting',
+        err instanceof Error ? err.message : 'AniList does not answer',
         'warning'
       );
     } finally {
@@ -90,9 +86,9 @@ export function AniListHistoryRow({
       </SettingRow>
       {unsure.length > 0 && (
         <div className="px-4 py-3">
-          <p className="text-xs text-zinc-200">Which Entry Is It?</p>
+          <p className="text-xs text-zinc-200">Not Found on AniList</p>
           <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">
-            Choose it once, then what you have seen is marked
+            Choose the right one to mark what you have watched
           </p>
           <ul className="-mx-2 mt-2">
             {(showsAll ? unsure : unsure.slice(0, SHOWN_FIRST)).map((query) => (

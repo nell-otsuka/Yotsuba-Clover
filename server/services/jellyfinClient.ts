@@ -229,7 +229,10 @@ export class JellyfinClient {
   private request(url: string, init: RequestInit = {}): Promise<Response> {
     const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
-    return fetch(url, { ...init, signal });
+    return fetch(url, { ...init, signal }).catch((cause: unknown) => {
+      if (cause instanceof Error && cause.name === 'AbortError') throw cause;
+      throw new Error('Jellyfin does not answer', { cause });
+    });
   }
 
   getBaseUrl(): string {
@@ -265,9 +268,7 @@ export class JellyfinClient {
     });
     if (!res.ok) {
       const msg =
-        res.status === 401
-          ? 'Wrong username or password'
-          : `Jellyfin auth error (${res.status})`;
+        res.status === 401 ? 'Wrong username or password' : 'Jellyfin does not answer';
       throw new JellyfinError(msg, res.status);
     }
     return (await res.json()) as JellyfinAuthResult;
@@ -286,7 +287,7 @@ export class JellyfinClient {
       headers: { Authorization: this.authHeader(token) },
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) throw new JellyfinError(`Failed to fetch user (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError('Jellyfin did not accept this', res.status);
     return (await res.json()) as JellyfinUserDto;
   }
 
@@ -294,7 +295,7 @@ export class JellyfinClient {
     const res = await this.request(`${this.baseUrl}/Users`, {
       headers: { Authorization: this.authHeader(adminToken) },
     });
-    if (!res.ok) throw new Error(`Failed to list users (${res.status})`);
+    if (!res.ok) throw new Error('Jellyfin did not accept this');
     return (await res.json()) as JellyfinUserDto[];
   }
 
@@ -313,7 +314,11 @@ export class JellyfinClient {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(text || `Failed to create user (${res.status})`);
+      throw new Error(
+        /already exists/i.test(text)
+          ? `There already is an account called ${name}`
+          : 'Jellyfin did not accept this account'
+      );
     }
     const created = (await res.json()) as JellyfinUserDto;
     try {
@@ -336,7 +341,7 @@ export class JellyfinClient {
     changes: NonNullable<JellyfinUserDto['Policy']>
   ): Promise<JellyfinUserDto> {
     const user = await this.getUser(userId, adminToken);
-    if (!user.Policy) throw new Error('Jellyfin did not return a policy for this user');
+    if (!user.Policy) throw new Error('Jellyfin did not accept this');
     const policy = { ...user.Policy, ...changes };
     const keys = Object.keys(changes) as (keyof typeof changes)[];
     if (keys.every((key) => Boolean(user.Policy?.[key]) === changes[key])) return user;
@@ -349,7 +354,7 @@ export class JellyfinClient {
       },
       body: JSON.stringify(policy),
     });
-    if (!res.ok) throw new Error(`Failed to update user policy (${res.status})`);
+    if (!res.ok) throw new Error('Jellyfin did not accept this');
     return { ...user, Policy: policy };
   }
 
@@ -358,7 +363,7 @@ export class JellyfinClient {
       method: 'DELETE',
       headers: { Authorization: this.authHeader(adminToken) },
     });
-    if (!res.ok) throw new Error(`Failed to delete user (${res.status})`);
+    if (!res.ok) throw new Error('Jellyfin did not accept this');
   }
 
   async changePassword(
@@ -385,7 +390,7 @@ export class JellyfinClient {
       const msg =
         res.status === 401 || res.status === 403
           ? 'Current password is incorrect'
-          : `Failed to update password (${res.status})`;
+          : 'Jellyfin did not accept this';
       throw new Error(msg);
     }
   }
@@ -407,7 +412,7 @@ export class JellyfinClient {
       body: JSON.stringify({ ResetPassword: true }),
     });
     if (!resetRes.ok) {
-      throw new Error(`Failed to reset password (${resetRes.status})`);
+      throw new Error('Jellyfin did not accept this');
     }
 
     if (newPassword) {
@@ -417,7 +422,7 @@ export class JellyfinClient {
         body: JSON.stringify({ CurrentPw: '', NewPw: newPassword }),
       });
       if (!setRes.ok) {
-        throw new Error(`Password was cleared, but setting the new password failed (${setRes.status})`);
+        throw new Error('The account has no password now. Set it again.');
       }
     }
   }
@@ -439,7 +444,7 @@ export class JellyfinClient {
         body: base64Data,
       }
     );
-    if (!res.ok) throw new Error(`Failed to upload avatar (${res.status})`);
+    if (!res.ok) throw new Error('Jellyfin did not accept this');
   }
 
   async deleteAvatar(userId: string, token: string): Promise<void> {
@@ -451,7 +456,7 @@ export class JellyfinClient {
       }
     );
     if (!res.ok && res.status !== 404) {
-      throw new Error(`Failed to remove avatar (${res.status})`);
+      throw new Error('Jellyfin did not accept this');
     }
   }
 
@@ -721,7 +726,7 @@ export class JellyfinClient {
     }).catch(() => {
       throw new JellyfinError('Jellyfin does not answer', 502);
     });
-    if (!res.ok) throw new JellyfinError(`Jellyfin did not accept this (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError('Jellyfin did not accept this', res.status);
     const text = await res.text();
     return (text ? JSON.parse(text) : null) as T;
   }

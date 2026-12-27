@@ -377,7 +377,7 @@ export function createAniListRoutes({
         anilistToken: undefined,
       });
       res.status(401).json({
-        error: 'AniList token expired or revoked. Please reconnect.',
+        error: 'AniList signed you out. Connect it again in Settings.',
         tokenExpired: true,
       });
       return;
@@ -397,7 +397,7 @@ export function createAniListRoutes({
     try {
       res.json(await history.getOverview(req.session!));
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -413,7 +413,7 @@ export function createAniListRoutes({
       else await history.turnOff(req.session!, takeBack === true);
       res.json({ ok: true });
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -625,7 +625,7 @@ export function createAniListRoutes({
       }
       res.json({ ...answer, scoreFormat: first.scoreFormat } satisfies MatchResponse);
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -642,7 +642,7 @@ export function createAniListRoutes({
     try {
       res.json({ results: await anilist.searchAnime(token, q) });
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -698,7 +698,7 @@ export function createAniListRoutes({
       }
       res.json({ ok: true });
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -770,7 +770,7 @@ export function createAniListRoutes({
       await rewatches.change(session, ids, itemId, saveAll, seen);
       res.json({ entry: joinEntries(parts) });
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 
@@ -791,7 +791,7 @@ export function createAniListRoutes({
       });
       res.json({ entry: null });
     } catch (err) {
-      handleAniListError(req, res, err, 'AniList is unavailable');
+      handleAniListError(req, res, err, 'AniList does not answer');
     }
   });
 

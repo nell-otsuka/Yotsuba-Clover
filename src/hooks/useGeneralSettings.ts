@@ -81,12 +81,13 @@ export function useGeneralSettings(
         .catch(() => {}),
     []
   );
+  const isIncomplete = !choices || Boolean(choices.isJellyfinAway);
   useEffect(() => {
-    if (!userId || !isAdmin || choices) return;
+    if (!userId || !isAdmin || !isIncomplete) return;
     void loadChoices();
     const timer = setInterval(() => void loadChoices(), RETRY_MS);
     return () => clearInterval(timer);
-  }, [userId, isAdmin, choices, loadChoices]);
+  }, [userId, isAdmin, isIncomplete, loadChoices]);
 
   const isScanning = choices?.isScanning ?? false;
   useEffect(() => {
@@ -111,7 +112,7 @@ export function useGeneralSettings(
       } catch (err) {
         notify(
           'Could Not Save Setting',
-          err instanceof Error ? err.message : 'Server error',
+          err instanceof Error ? err.message : 'Yotsuba does not answer',
           'warning'
         );
         return false;

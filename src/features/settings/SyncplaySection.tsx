@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { ChatColorSwatches } from '../../components/ui/ChatColorPicker';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SliderBar } from '../../components/ui/SliderBar';
@@ -22,7 +22,7 @@ type OverlayModeKey = 'fullscreen' | 'cinema' | 'normal';
 const OVERLAY_MODE_ROWS: { key: OverlayModeKey; label: string }[] = [
   { key: 'fullscreen', label: 'In Fullscreen' },
   { key: 'cinema', label: 'In Theater Mode' },
-  { key: 'normal', label: 'In Normal Mode' },
+  { key: 'normal', label: 'In the Small Player' },
 ];
 
 const MAX_MESSAGE_OPTIONS = Array.from(
@@ -82,15 +82,14 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-      <p className="text-xs text-zinc-400">Watch in sync with friends right inside the player.</p>
-
-      <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-        <span className="text-xs font-medium text-zinc-200">Enable Syncplay</span>
-        <ToggleSwitch
-          checked={currentUser.syncplayEnabled}
-          onChange={(next) => onUpdateUser(currentUser.id, { syncplayEnabled: next })}
-          ariaLabel="Enable Syncplay"
-        />
+      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02]">
+        <SettingRow title="Enable Syncplay" help="Watch the same video together">
+          <ToggleSwitch
+            checked={currentUser.syncplayEnabled}
+            onChange={(next) => onUpdateUser(currentUser.id, { syncplayEnabled: next })}
+            ariaLabel="Enable Syncplay"
+          />
+        </SettingRow>
       </div>
 
       {currentUser.syncplayEnabled && (
@@ -117,7 +116,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
               className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 font-mono text-xs text-white outline-none focus:border-white/25"
             />
             <span className="text-[11px] text-zinc-500">
-              Everyone you watch with needs the same one. Clear it to use the one of this Yotsuba.
+              Everyone you watch with needs the same one. Leave blank for the usual one.
             </span>
           </label>
 
@@ -146,7 +145,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
           </div>
 
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.02]">
-            <SettingRow title="Ready When Joining" help="Videos wait until everyone is ready">
+            <SettingRow title="Ready When Joining" help="When off, the room waits until you press Ready">
               <ToggleSwitch
                 checked={currentUser.syncplayAutoReady}
                 onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
@@ -185,7 +184,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
                   title="Test Sound"
                   className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 max-sm:h-10 max-sm:w-10 max-sm:px-0 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 >
-                  <Volume2 className="h-3.5 w-3.5 text-zinc-400" />
+                  <Play className="h-3.5 w-3.5 text-zinc-400" />
                   <span className="hidden sm:inline">Test Sound</span>
                 </button>
               </div>

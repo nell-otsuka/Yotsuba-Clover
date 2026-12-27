@@ -80,7 +80,7 @@ export function CollectionEditor({ collection, onClose, ...rest }: CollectionEdi
       title: 'Discard Changes?',
       message: 'What you changed in this collection is not saved yet.',
       confirmLabel: 'Discard',
-      cancelLabel: 'Back',
+      cancelLabel: 'Cancel',
       onConfirm: onClose,
     });
   };
@@ -390,7 +390,7 @@ function EditorBody({
                 />
               )}
               <p className="text-[11px] leading-snug text-zinc-500">
-                Hides the page only. What someone may watch is set in Jellyfin.
+                Hides the collection only. What someone may watch is set in Jellyfin.
               </p>
             </div>
           )}
@@ -476,7 +476,7 @@ function Chips({ options, chosen, onChange }: ChipsProps) {
       {isLong && (
         <input
           aria-label="Search"
-          placeholder="Search"
+          placeholder={`Search all ${options.length}`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           data-lpignore="true"
@@ -595,8 +595,8 @@ function TitlePicker({ draft, titles, onChange }: TitlePickerProps) {
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
-          aria-label="Add a title by hand"
-          placeholder="Add a title by hand"
+          aria-label="Add or remove a title"
+          placeholder="Add or remove a title"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -636,7 +636,7 @@ function TitlePicker({ draft, titles, onChange }: TitlePickerProps) {
           })}
           {matches.length > SHOWN_TITLES && (
             <li className="px-3 py-3 text-center text-[11px] text-zinc-500">
-              {matches.length - SHOWN_TITLES} more
+              {`${needle ? 'Keep typing' : 'Search'} to see ${matches.length - SHOWN_TITLES} more`}
             </li>
           )}
         </ul>
