@@ -250,6 +250,50 @@ describe('EpisodeList rendering', () => {
     expect(watchHtml).toContain('aria-current="true"');
     expect(watchHtml).toContain('Playing');
   });
+
+  it('renders amber Recap badge and fractional Episode 5.5 / Ep 5.5 labels in cards and rows', () => {
+    const withRecap = createGroup(
+      [
+        createEpisode({ number: 5, title: 'Fifth Episode' }),
+        createEpisode({
+          season: 0,
+          number: 1,
+          specialKind: 'recap',
+          displaySeason: 1,
+          afterEpisode: 5,
+          title: 'Mid-season Recap',
+        }),
+        createEpisode({ number: 6, title: 'Sixth Episode' }),
+      ],
+      1
+    );
+
+    const cardsHtml = renderToStaticMarkup(
+      <EpisodeList
+        item={createItem()}
+        seasonGroups={[withRecap]}
+        activeSeason={1}
+        layout="cards"
+        onSelectEpisode={noop}
+      />
+    );
+    expect(cardsHtml).toContain('Episode 5.5');
+    expect(cardsHtml).toContain('text-amber-300');
+    expect(cardsHtml.match(/>Recap</g)).toHaveLength(1);
+
+    const rowsHtml = renderToStaticMarkup(
+      <EpisodeList
+        item={createItem()}
+        seasonGroups={[withRecap]}
+        activeSeason={1}
+        layout="rows"
+        onSelectEpisode={noop}
+      />
+    );
+    expect(rowsHtml).toContain('Ep 5.5');
+    expect(rowsHtml).toContain('text-amber-300');
+    expect(rowsHtml.match(/>Recap</g)).toHaveLength(1);
+  });
 });
 
 describe('Episode list wrappers', () => {

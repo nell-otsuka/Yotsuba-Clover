@@ -1,6 +1,6 @@
 import { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
-import { localTodayIso, shownSeason } from './format';
+import { localTodayIso, shownNumber, shownSeason } from './format';
 
 type AnnouncedOf = Pick<MediaItem, 'episodes' | 'releaseStatus'>;
 
@@ -15,8 +15,37 @@ export interface SeasonGroup {
   partial: boolean;
 }
 
+const effectiveSeason = (ep: EpisodeItem) => ep.displaySeason ?? ep.season ?? 1;
+
+/** An uninstalled recap placed inside a regular season should never block or mark it incomplete. */
+export function isOptionalRecap(episode: EpisodeItem): boolean {
+  return !episode.downloaded && episode.specialKind === 'recap' && episode.displaySeason !== undefined;
+}
+
+function episodeSortKey(
+  ep: EpisodeItem,
+  joined?: MediaItem['joined']
+): [number, number, number, number] {
+  if (ep.displaySeason !== undefined) {
+    const targetSeason = ep.displaySeason;
+    const after = ep.afterEpisode ?? 0;
+    const pos = joined ? shownNumber({ joined }, after, targetSeason) : after;
+    return [joined ? 1 : targetSeason, pos, 1, ep.number];
+  }
+  const ownSeason = ep.season ?? 1;
+  const pos = joined && ownSeason > 0 ? shownNumber({ joined }, ep.number, ownSeason) : ep.number;
+  return [joined && ownSeason > 0 ? 1 : ownSeason, pos, 0, ep.number];
+}
+
+function compareEpisodes(a: EpisodeItem, b: EpisodeItem, joined?: MediaItem['joined']): number {
+  const ka = episodeSortKey(a, joined);
+  const kb = episodeSortKey(b, joined);
+  return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3] - kb[3];
+}
+
 /** Not installed although it is out. Without a date, it counts as out. */
 export function isMissing(episode: EpisodeItem, today: string): boolean {
+  if (isOptionalRecap(episode)) return false;
   return !episode.downloaded && !(episode.airDate.slice(0, 10) > today);
 }
 
@@ -64,13 +93,13 @@ export function describeInstalled(group: SeasonGroup): string {
 export function groupEpisodesBySeason(
   episodes?: EpisodeItem[],
   today = localTodayIso(),
-  placeOf = (season: number) => season
+  placeOf: (season: number, ep: EpisodeItem) => number = (season) => season
 ): SeasonGroup[] {
   if (!episodes || episodes.length === 0) return [];
   const map = new Map<number, EpisodeItem[]>();
 
   episodes.forEach((ep) => {
-    const s = placeOf(ep.season ?? 1);
+    const s = placeOf(ep.season ?? 1, ep);
     if (!map.has(s)) map.set(s, []);
     map.get(s)!.push(ep);
   });
@@ -91,17 +120,19 @@ export function groupEpisodesBySeason(
         total: eps.length,
         downloadedCount,
         allReady: downloadedCount > 0 && !eps.some((e) => isMissing(e, today)),
-        partial: downloadedCount > 0 && downloadedCount < eps.length,
+        partial: downloadedCount > 0 && eps.some((e) => !e.downloaded && !isOptionalRecap(e)),
       };
     });
 }
 
-/** The seasons as they are shown, where those that are one run are one list. */
+/** The seasons as they are shown, with in-season recaps placed and joined runs combined. */
 export function groupForDisplay({ episodes, joined }: Pick<MediaItem, 'episodes' | 'joined'>) {
-  if (!joined) return groupEpisodesBySeason(episodes);
-  const own = (e: EpisodeItem) => e.season ?? 1;
-  const ordered = [...(episodes ?? [])].sort((a, b) => own(a) - own(b) || a.number - b.number);
-  return groupEpisodesBySeason(ordered, undefined, (season) => shownSeason({ joined }, season));
+  if (!episodes || episodes.length === 0) return [];
+  const ordered = [...episodes].sort((a, b) => compareEpisodes(a, b, joined));
+  return groupEpisodesBySeason(ordered, undefined, (season, ep) => {
+    const target = ep.displaySeason ?? season;
+    return joined ? shownSeason({ joined }, target) : target;
+  });
 }
 
 /**
@@ -181,23 +212,32 @@ export function getAdjacentEpisodes(
   season: number,
   epNumber: number,
   today = localTodayIso(),
-  byRelease = false
+  byRelease = false,
+  skipRecaps = false
 ): AdjacentEpisodes {
+  const all = episodes || [];
+  const current = all.find((e) => (e.season ?? 1) === season && e.number === epNumber);
+  const isRegular = current ? effectiveSeason(current) > 0 : season > 0;
   const ordered = byRelease
-    ? // Nobody waits for a special that is not installed
-      orderByRelease(episodes).filter((e) => e.season !== 0 || e.downloaded)
-    : (episodes || [])
-        .filter((e) => (e.season ?? 1) > 0 === season > 0)
-        .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+    ? // Nobody waits for a special or optional recap that is not installed
+      orderByRelease(all).filter((e) => (e.season !== 0 && !isOptionalRecap(e)) || e.downloaded)
+    : all
+        .filter((e) => (effectiveSeason(e) > 0) === isRegular)
+        .sort((a, b) => compareEpisodes(a, b));
   const idx = ordered.findIndex((e) => (e.season ?? 1) === season && e.number === epNumber);
   if (idx < 0) return { prev: null, next: null, missing: null, afterMissing: null };
   const file = ordered[idx].jellyfinEpisodeId;
   // Several episodes can share one file, which plays them all
   const isOther = (e: EpisodeItem) => !file || e.jellyfinEpisodeId !== file;
-  // What was seen elsewhere is nothing to wait for or to get
+  // What was seen elsewhere or skipped as a recap is nothing to wait for or to get
   const following = ordered
     .slice(idx + 1)
-    .filter((e) => isOther(e) && (e.downloaded || !e.watched));
+    .filter(
+      (e) =>
+        isOther(e) &&
+        (e.downloaded || (!e.watched && !isOptionalRecap(e))) &&
+        (!skipRecaps || e.specialKind !== 'recap')
+    );
   const installed = following.find((e) => e.downloaded) ?? null;
   const isNext = installed !== null && installed === following[0];
   const isOut = Boolean(following[0]?.airDate && following[0].airDate.slice(0, 10) <= today);
@@ -218,12 +258,21 @@ export function getAdjacentEpisodes(
 export function findNextUp(
   episodes: EpisodeItem[] | undefined,
   season: number,
-  epNumber: number
+  epNumber: number,
+  skipRecaps = false
 ): EpisodeItem | null {
-  if (season === 0) return null;
-  let { next } = getAdjacentEpisodes(episodes, season, epNumber);
+  const current = episodes?.find((e) => (e.season ?? 1) === season && e.number === epNumber);
+  if (season === 0 && current?.displaySeason === undefined) return null;
+  let { next } = getAdjacentEpisodes(episodes, season, epNumber, undefined, false, skipRecaps);
   while (next?.watched) {
-    next = getAdjacentEpisodes(episodes, next.season ?? 1, next.number).next;
+    next = getAdjacentEpisodes(
+      episodes,
+      next.season ?? 1,
+      next.number,
+      undefined,
+      false,
+      skipRecaps
+    ).next;
   }
   return next;
 }

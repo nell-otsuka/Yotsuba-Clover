@@ -72,6 +72,16 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             ariaLabel="Skip Openings & Endings"
           />
         </SettingRow>
+        <SettingRow
+          title="Skip Recaps"
+          help='Skips recap episodes and "previously on" segments'
+        >
+          <ToggleSwitch
+            checked={currentUser.skipRecaps}
+            onChange={(next) => onUpdateUser(currentUser.id, { skipRecaps: next })}
+            ariaLabel="Skip Recaps"
+          />
+        </SettingRow>
       </div>
     </section>
   );

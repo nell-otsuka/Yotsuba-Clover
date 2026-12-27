@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SkipForward, Undo2 } from 'lucide-react';
 
 export interface PlayerSkipAction {
-  kind: 'intro' | 'outro' | 'unskip' | 'continue';
+  kind: 'recap' | 'intro' | 'outro' | 'unskip' | 'continue';
   label: string;
   onClick: () => void;
 }

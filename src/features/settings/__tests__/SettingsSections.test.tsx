@@ -72,6 +72,7 @@ const baseUser: UserAccount = {
   subtitleSoundDescriptions: true,
   autoPlay: true,
   autoSkipSegments: true,
+  skipRecaps: false,
   autoNext: true,
   seekThumbnails: true,
   syncplayEnabled: true,

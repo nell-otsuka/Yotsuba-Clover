@@ -396,9 +396,17 @@ export function useLibrary({
             const installedByKey = new Map(
               jfDetail.episodes.map((ep) => [`${ep.season ?? 1}:${ep.number}`, ep])
             );
-            const merged = tmdbDetail.episodes.map(
-              (tmdbEp) => installedByKey.get(`${tmdbEp.season ?? 1}:${tmdbEp.number}`) || tmdbEp
-            );
+            const merged = tmdbDetail.episodes.map((tmdbEp) => {
+              const jfEp = installedByKey.get(`${tmdbEp.season ?? 1}:${tmdbEp.number}`);
+              if (!jfEp) return tmdbEp;
+              return {
+                ...tmdbEp,
+                ...jfEp,
+                specialKind: jfEp.specialKind ?? tmdbEp.specialKind,
+                displaySeason: jfEp.displaySeason ?? tmdbEp.displaySeason,
+                afterEpisode: jfEp.afterEpisode ?? tmdbEp.afterEpisode,
+              };
+            });
             const seenKeys = new Set(merged.map((ep) => `${ep.season ?? 1}:${ep.number}`));
             for (const jfEp of jfDetail.episodes) {
               const key = `${jfEp.season ?? 1}:${jfEp.number}`;

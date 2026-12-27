@@ -39,6 +39,8 @@ interface PlayerMenusProps {
   onSelectSpeedIdx: (idx: number) => void;
   autoSkipSegments: boolean;
   onToggleAutoSkipSegments: () => void;
+  skipRecaps: boolean;
+  onToggleSkipRecaps: () => void;
   autoNext: boolean;
   onToggleAutoNext: () => void;
   onManageSubtitles?: () => void;
@@ -70,6 +72,8 @@ export function PlayerMenus({
   onSelectSpeedIdx,
   autoSkipSegments,
   onToggleAutoSkipSegments,
+  skipRecaps,
+  onToggleSkipRecaps,
   autoNext,
   onToggleAutoNext,
   onManageSubtitles,
@@ -275,11 +279,18 @@ export function PlayerMenus({
           {!speedLocked && speedRow}
           {/* In a room everyone stays together, so nothing is skipped or sped up */}
           {!speedLocked && (
-            <ToggleRow
-              label="Skip Openings & Endings"
-              checked={autoSkipSegments}
-              onChange={onToggleAutoSkipSegments}
-            />
+            <>
+              <ToggleRow
+                label="Skip Openings & Endings"
+                checked={autoSkipSegments}
+                onChange={onToggleAutoSkipSegments}
+              />
+              <ToggleRow
+                label="Skip Recaps"
+                checked={skipRecaps}
+                onChange={onToggleSkipRecaps}
+              />
+            </>
           )}
           <ToggleRow label="Auto Next Episode" checked={autoNext} onChange={onToggleAutoNext} />
           {!hideTrackMenus && qualities.length > 1 && (

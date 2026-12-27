@@ -22,6 +22,7 @@ function makeUser(overrides: Partial<UserAccount> = {}): UserAccount {
     subtitleSoundDescriptions: false,
     autoPlay: false,
     autoSkipSegments: false,
+    skipRecaps: false,
     autoNext: false,
     seekThumbnails: false,
     syncplayEnabled: false,

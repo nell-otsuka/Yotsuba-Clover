@@ -102,23 +102,41 @@ const SPECIALS = [
   ['Lost Letters (2)', false],
   ['Lanterns of the Quiet Sea the Movie: The Last Lamp', false],
 ];
-/** Some titles have specials, which are never part of the seasons. */
+/** Some titles have specials, which are never part of the seasons, plus an in-season recap. */
 const listSpecials = (i) =>
   i % 6
     ? []
-    : SPECIALS.map(([title, downloaded], k) => ({
-        jellyfinEpisodeId: downloaded && i !== 6 ? `e${i}-0-${k + 1}` : undefined,
-        season: 0,
-        number: k + 1,
-        title,
-        overview: 'A quiet story from the harbour, between the two seasons.',
-        durationMin: k === 3 ? 96 : 24,
-        airDate: iso(-200 + k * 40).slice(0, 10),
-        still: `/art/${i * 7 + 20 + k}/w`,
-        downloaded: downloaded && i !== 6,
-        watched: k === 0,
-        sizeGB: 0.8,
-      }));
+    : [
+        ...SPECIALS.map(([title, downloaded], k) => ({
+          jellyfinEpisodeId: downloaded && i !== 6 ? `e${i}-0-${k + 1}` : undefined,
+          season: 0,
+          number: k + 1,
+          title,
+          overview: 'A quiet story from the harbour, between the two seasons.',
+          durationMin: k === 3 ? 96 : 24,
+          airDate: iso(-200 + k * 40).slice(0, 10),
+          still: `/art/${i * 7 + 20 + k}/w`,
+          downloaded: downloaded && i !== 6,
+          watched: k === 0,
+          sizeGB: 0.8,
+        })),
+        {
+          jellyfinEpisodeId: i !== 6 ? `e${i}-0-5` : undefined,
+          season: 0,
+          number: 5,
+          specialKind: 'recap',
+          displaySeason: 1,
+          afterEpisode: 5,
+          title: 'The Tide So Far',
+          overview: 'A recap of the first five episodes before the harbour lights go dark.',
+          durationMin: 24,
+          airDate: iso(-400 + 90 + 4.5 * 7).slice(0, 10),
+          still: `/art/${i * 7 + 24}/w`,
+          downloaded: i !== 6,
+          watched: false,
+          sizeGB: 0.6,
+        },
+      ];
 // Free films, since only YouTube has something to play here
 const TRAILERS = [
   { key: 'aqz-KE-bpKQ', name: 'Official Trailer', season: 1 },
@@ -207,6 +225,7 @@ const user = (id, username, role, extra = {}) => ({
   subtitleSoundDescriptions: true,
   autoPlay: true,
   autoSkipSegments: true,
+  skipRecaps: false,
   autoNext: true,
   seekThumbnails: true,
   syncplayEnabled: true,
@@ -819,10 +838,14 @@ export const startServer = ({ dist, video, port = 0 }) =>
                   vttUrl: '/s.vtt',
                 },
               ],
-              // The cookie `segments=1` adds an opening and an ending
+              // The cookie `segments=1` adds a recap, an opening and an ending
               ...(/segments=1/.test(q.headers.cookie || '')
-                ? { intro: { startSec: 5, endSec: 20 }, outro: { startSec: 60, endSec: 75 } }
-                : { intro: null, outro: null }),
+                ? {
+                    recap: { startSec: 0, endSec: 5 },
+                    intro: { startSec: 5, endSec: 20 },
+                    outro: { startSec: 60, endSec: 75 },
+                  }
+                : { recap: null, intro: null, outro: null }),
               trickplay: null,
             });
           if (p === '/api/anilist/history')

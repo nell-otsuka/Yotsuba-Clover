@@ -4,6 +4,7 @@ import { CategoryTab } from './user';
 
 export type MediaFormat = 'anime-series' | 'anime-movie' | 'movie' | 'tv';
 export type LibraryStatus = 'ready' | 'saved' | 'discover';
+export type SpecialKind = 'special' | 'ova' | 'recap' | 'movie';
 
 export interface CastMember {
   name: string;
@@ -17,6 +18,9 @@ export interface EpisodeItem {
   number: number;
   /** The file does not say which episode it is. */
   unnumbered?: boolean;
+  specialKind?: SpecialKind;
+  displaySeason?: number;
+  afterEpisode?: number;
   title: string;
   overview: string;
   durationMin: number;

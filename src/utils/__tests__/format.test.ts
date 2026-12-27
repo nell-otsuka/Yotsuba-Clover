@@ -4,6 +4,7 @@ import {
   formatCountdown,
   formatDurationMinutes,
   formatEpisodeCode,
+  formatEpisodeLabel,
   formatEpisodeName,
   formatReleaseDate,
   formatTime,
@@ -78,6 +79,47 @@ describe('format utilities', () => {
     expect(formatEpisodeCode({ seasonsCount: 2 }, 4, 2)).toBe('S2 Ep 4');
     expect(formatEpisodeName({ seasonsCount: 2 }, 4, 2)).toBe('S2 Episode 4');
     expect(formatEpisodeCode({}, 3, 0)).toBe('Special 3');
+    expect(
+      formatEpisodeLabel({}, { season: 0, number: 1, specialKind: 'recap', displaySeason: 1, afterEpisode: 5 })
+    ).toBe('Episode 5.5');
+    expect(
+      formatEpisodeLabel(
+        {},
+        { season: 0, number: 1, specialKind: 'recap', displaySeason: 1, afterEpisode: 5 },
+        true
+      )
+    ).toBe('Ep 5.5');
+    expect(
+      formatEpisodeLabel(
+        { seasonsCount: 2 },
+        { season: 0, number: 1, specialKind: 'recap', displaySeason: 2, afterEpisode: 5 }
+      )
+    ).toBe('S2 Episode 5.5');
+    expect(
+      formatEpisodeLabel(
+        { seasonsCount: 2 },
+        { season: 0, number: 1, specialKind: 'recap', displaySeason: 2, afterEpisode: 5 },
+        true
+      )
+    ).toBe('S2 Ep 5.5');
+    expect(
+      formatEpisodeLabel({}, { season: 0, number: 1, specialKind: 'recap', displaySeason: 1, afterEpisode: 0 })
+    ).toBe('Recap');
+    expect(
+      formatEpisodeLabel(
+        { seasonsCount: 2 },
+        { season: 0, number: 1, specialKind: 'recap', displaySeason: 2, afterEpisode: 0 }
+      )
+    ).toBe('S2 Recap');
+    expect(
+      formatEpisodeLabel(
+        { seasonsCount: 1, joined: { 1: { from: 1, to: 13 }, 2: { from: 14, to: 24 } } },
+        { season: 0, number: 1, specialKind: 'recap', displaySeason: 2, afterEpisode: 5 }
+      )
+    ).toBe('Episode 18.5');
+    expect(formatEpisodeLabel({}, { season: 0, number: 2, specialKind: 'special' })).toBe(
+      'Special 2'
+    );
   });
 
   it('finds an episode however its number is typed', () => {

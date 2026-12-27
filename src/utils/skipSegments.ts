@@ -7,7 +7,7 @@ export const SKIP_SEEK_COOLDOWN_MS = 1500;
 /** Maximum forward step (seconds) treated as natural playback rather than a seek. */
 const MAX_PLAYBACK_STEP_SEC = 3;
 
-export type SkipKind = 'intro' | 'outro';
+export type SkipKind = 'recap' | 'intro' | 'outro';
 
 export interface SkipRange {
   startSec: number;
@@ -26,6 +26,7 @@ export interface SkipEpisodeState {
 
 export interface EvaluateAutoSkipParams {
   enabled: boolean;
+  skipRecaps?: boolean;
   isPlaying: boolean;
   inWatchParty: boolean;
   loading: boolean;
@@ -37,7 +38,7 @@ export interface EvaluateAutoSkipParams {
   nowMs: number;
 }
 
-const KINDS: SkipKind[] = ['intro', 'outro'];
+const KINDS: SkipKind[] = ['recap', 'intro', 'outro'];
 
 export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeState {
   return {
@@ -48,7 +49,7 @@ export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeSta
   };
 }
 
-/** The opening or ending that `positionSec` is in, if any. */
+/** The recap, opening, or ending that `positionSec` is in, if any. */
 export function segmentAt(ranges: SkipRanges, positionSec: number): SkipKind | null {
   for (const kind of KINDS) {
     const range = ranges[kind];
@@ -116,6 +117,7 @@ export function evaluateAutoSkip(
 ): SkipKind | null {
   const {
     enabled,
+    skipRecaps = false,
     isPlaying,
     inWatchParty,
     loading,
@@ -134,7 +136,7 @@ export function evaluateAutoSkip(
   const prevTime = state.lastTimeSec;
   state.lastTimeSec = currentTime;
 
-  if (!enabled || !isPlaying || inWatchParty) {
+  if ((!enabled && !skipRecaps) || !isPlaying || inWatchParty) {
     return null;
   }
 
@@ -144,6 +146,11 @@ export function evaluateAutoSkip(
 
   const kind = segmentAt(ranges, currentTime);
   if (!kind || state.suppressed.has(kind)) {
+    return null;
+  }
+
+  const kindEnabled = kind === 'recap' ? skipRecaps : enabled;
+  if (!kindEnabled) {
     return null;
   }
 
@@ -158,7 +165,7 @@ export function evaluateAutoSkip(
     segmentAt(ranges, prevTime) !== kind;
 
   const startedAtZeroOpening =
-    kind === 'intro' &&
+    (kind === 'intro' || kind === 'recap') &&
     range.startSec <= 2 &&
     currentTime <= range.startSec + 2 &&
     (prevTime === null || prevTime <= 1);
