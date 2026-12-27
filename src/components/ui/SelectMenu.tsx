@@ -1,4 +1,4 @@
-import { KeyboardEvent, ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -25,8 +25,6 @@ interface SelectMenuProps<T extends string> {
   isField?: boolean;
   /** As high as the text fields of a form. */
   isTall?: boolean;
-  triggerSuffix?: ReactNode;
-  footer?: ReactNode;
 }
 
 export function SelectMenu<T extends string>({
@@ -39,8 +37,6 @@ export function SelectMenu<T extends string>({
   fullWidth = false,
   isField = false,
   isTall = false,
-  triggerSuffix,
-  footer,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
@@ -167,14 +163,11 @@ export function SelectMenu<T extends string>({
             </span>
           ))}
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          {triggerSuffix}
-          <ChevronDown
-            className={`h-3.5 w-3.5 text-zinc-500 transition-transform duration-150 ${
-              open ? 'rotate-180' : ''
-            }`}
-          />
-        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
       <PopoverPanel
@@ -219,7 +212,6 @@ export function SelectMenu<T extends string>({
             );
           })}
         </div>
-        {footer && <div className="mt-1.5 border-t border-white/10 pt-1.5">{footer}</div>}
       </PopoverPanel>
     </div>
   );

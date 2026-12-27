@@ -4,6 +4,7 @@ import { CollectionChoices, MediaLibrary, settingsApi } from '../../api/settings
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { ChipList } from '../../components/ui/ChipList';
 import { COLLECTION_ICONS, CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -483,28 +484,15 @@ function Chips({ options, chosen, onChange }: ChipsProps) {
           className={INPUT}
         />
       )}
-      <div className="flex flex-wrap gap-1.5">
-        {shown.map(({ value, label }) => {
-          const active = chosen.includes(value);
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                onChange(active ? chosen.filter((v) => v !== value) : [...chosen, value])
-              }
-              className={`h-8 max-w-full truncate rounded-lg px-3 text-xs font-medium transition-colors max-sm:h-9 ${
-                active
-                  ? 'bg-accent text-accent-fg'
-                  : 'bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <ChipList
+        options={shown}
+        chosen={chosen}
+        onPress={(value) =>
+          onChange(
+            chosen.includes(value) ? chosen.filter((v) => v !== value) : [...chosen, value]
+          )
+        }
+      />
     </div>
   );
 }

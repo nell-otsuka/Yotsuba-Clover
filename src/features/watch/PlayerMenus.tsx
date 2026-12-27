@@ -7,7 +7,7 @@ import { useTouchDevice } from '../../hooks/useMediaQuery';
 import { PLAYBACK_SPEEDS } from '../../hooks/usePlayer';
 import { SubtitleSize } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
-import { PlayerSheet } from './PlayerSheet';
+import { SheetPanel } from '../../components/ui/SheetPanel';
 
 export type PlayerPopoverId = 'sub' | 'audio' | 'settings' | 'anilist' | null;
 
@@ -336,7 +336,7 @@ export function MenuPanel({
   const touch = useTouchDevice();
   if (touch) {
     return (
-      <PlayerSheet
+      <SheetPanel
         open={open}
         title={title}
         tall={tall}
@@ -345,7 +345,7 @@ export function MenuPanel({
         action={action}
       >
         {children}
-      </PlayerSheet>
+      </SheetPanel>
     );
   }
   return (

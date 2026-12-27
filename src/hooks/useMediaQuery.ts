@@ -4,6 +4,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 const TOUCH = '(pointer: coarse)';
 /** Too narrow for two columns, the same rule as the `max-lg:` styles. */
 const ONE_COLUMN = '(width < 64rem)';
+/** Too small for a list under a fixed part, the same rule as the `cramped:` styles. */
+const CRAMPED = '(max-width: 639px), (max-height: 599px)';
 const PORTRAIT = '(orientation: portrait)';
 
 function matches(query: string): boolean {
@@ -29,4 +31,5 @@ function useMediaQuery(query: string): boolean {
 export const isTouchDevice = () => matches(TOUCH);
 export const useTouchDevice = () => useMediaQuery(TOUCH);
 export const useOneColumn = () => useMediaQuery(ONE_COLUMN);
+export const useCramped = () => useMediaQuery(CRAMPED);
 export const usePortrait = () => useMediaQuery(PORTRAIT);
