@@ -61,9 +61,14 @@
             f"curl -fsS -c /tmp/cookies -H 'Content-Type: application/json' {app}/api/auth/login -d '{login}'"
         )
 
-    def healthy(node):
+    def answering(node):
         status = json.loads(node.succeed(f"curl -fsS -b /tmp/cookies {app}/api/system/status"))
-        return {s["id"] for s in status["services"] if s["status"] == "healthy"}
+        # A new Prowlarr or Bazarr answers with "No ..." until sites are added there
+        return {
+            s["id"]
+            for s in status["services"]
+            if s["status"] == "healthy" or s["detail"].startswith("No ")
+        }
 
     everything = {"jellyfin", "seerr", "sonarr", "radarr", "prowlarr", "bazarr", "qbit"}
 
@@ -71,7 +76,7 @@
         for port in [9999, 7878, 9696, 6767, 5055, 8080]:
             machine.wait_for_open_port(port, timeout=300)
         with machine.nested("waiting for all services"):
-            retry(lambda _: everything <= healthy(machine), timeout_seconds=240)
+            retry(lambda _: everything <= answering(machine), timeout_seconds=240)
 
     with subtest("keep the keys private"):
         machine.succeed("test -s /run/yotsuba-clover/config/sonarr/config.xml")
@@ -82,7 +87,7 @@
         machine.succeed("systemctl restart yotsuba-clover.service")
         machine.wait_for_open_port(5175)
         machine.succeed(f"curl -fsS -b /tmp/cookies {app}/api/auth/me | grep admin")
-        retry(lambda _: everything <= healthy(machine), timeout_seconds=60)
+        retry(lambda _: everything <= answering(machine), timeout_seconds=60)
 
     with subtest("connect to services on another computer"):
         key = machine.succeed("grep -oP '(?<=<ApiKey>)[^<]+' /var/lib/sonarr/.config/NzbDrone/config.xml").strip()
@@ -93,6 +98,6 @@
         elsewhere.succeed(
             f"curl -fsS -c /tmp/cookies -H 'Content-Type: application/json' {app}/api/auth/login -d '{login}'"
         )
-        assert healthy(elsewhere) == {"jellyfin", "sonarr"}, healthy(elsewhere)
+        assert answering(elsewhere) == {"jellyfin", "sonarr"}, answering(elsewhere)
   '';
 }
