@@ -22,9 +22,9 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
       onClose={() => {
         if (!installing) later();
       }}
+      variant="center"
       ariaLabelledBy="update-title"
       zIndexClass="z-[70]"
-      backdropClassName="items-center justify-center p-4"
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
     >
       <h2 id="update-title" className="font-display text-base font-bold text-white">

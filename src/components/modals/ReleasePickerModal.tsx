@@ -83,6 +83,7 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
       mounted={mounted}
       closing={closing}
       onClose={props.onClose}
+      variant="fullscreen"
       ariaLabelledBy="release-picker-title"
       panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
@@ -308,12 +309,12 @@ function ReleasePicker({
         />
       )}
 
-      {/* On phones everything below the title scrolls as one page, so the list gets the whole screen */}
+      {/* Everything below the header scrolls together so providers and best choice never eat the viewport */}
       <div
         hidden={Boolean(opened)}
-        className="flex min-h-0 flex-1 flex-col cramped:block cramped:overflow-y-auto cramped:overscroll-contain"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-4 py-3 sm:px-5 pointer-fine:sm:pr-3.5"
       >
-        <div className="flex flex-col gap-3 border-b border-white/[0.08] px-4 py-3 max-sm:border-b-0 max-sm:pb-0 sm:px-5">
+        <div className="flex flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">
             <SearchSites sites={search.sites} isSearching={isSearching} />
             {search.canShowNow ? (
@@ -359,9 +360,7 @@ function ReleasePicker({
             needsSubtitles={needsSubtitles}
             onChange={setFilters}
           />
-        </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-3 cramped:overflow-visible sm:px-5 pointer-fine:sm:pr-3.5">
           <p role="status" className="sr-only">
             {isSearching ? 'Searching' : `${choices.length} releases found`}
           </p>

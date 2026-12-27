@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   Download,
   HardDrive,
-  ListChecks,
   Sparkles,
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -113,9 +112,8 @@ export function ReleaseRow({
               <button
                 type="button"
                 onClick={() => onChoose(choice)}
-                className="inline-flex h-7 pointer-coarse:h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 pointer-coarse:px-3 text-[11px] font-medium text-zinc-100 transition-colors hover:border-white/25 hover:bg-white/[0.12] hover:text-white"
+                className="font-medium text-zinc-200 underline decoration-white/35 underline-offset-4 transition-colors hover:text-white hover:decoration-white pointer-coarse:py-1"
               >
-                <ListChecks className="h-3.5 w-3.5 text-zinc-300" />
                 {season === 0 ? 'Select Specials' : 'Select Episodes'}
               </button>
             )}

@@ -6,12 +6,25 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
+import { OVERLAY_BACKDROP_CLASS } from '../ui/overlayClasses';
+
+export type ModalVariant = 'center' | 'sheet' | 'fullscreen';
+
+const DEFAULT_BACKDROP_BY_VARIANT: Record<ModalVariant, string> = {
+  center: 'items-center justify-center p-4',
+  sheet: 'items-end justify-center sm:items-center sm:p-4',
+  fullscreen: 'items-center justify-center sm:p-4',
+};
+
+const SHEET_PANEL_BASE_CLASS =
+  'rounded-t-2xl border-t border-white/15 bg-[#111117] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-2xl sm:border sm:pb-0';
 
 interface ModalShellProps {
   mounted: boolean;
   closing: boolean;
   onClose: () => void;
   children: ReactNode;
+  variant?: ModalVariant;
   role?: 'dialog' | 'alertdialog';
   ariaLabel?: string;
   ariaLabelledBy?: string;
@@ -31,23 +44,30 @@ export function ModalShell({
   closing,
   onClose,
   children,
+  variant = 'center',
   role = 'dialog',
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
   zIndexClass = 'z-[60]',
-  backdropClassName = 'items-center justify-center sm:p-4',
+  backdropClassName,
   panelClassName = '',
   initialFocusRef,
 }: ModalShellProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const mouseDownOnBackdropRef = useRef(false);
   const portalContainer = useFullscreenContainer();
+  const isSheet = variant === 'sheet';
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
   useBackToClose(mounted && !closing, onClose);
   useDialogFocus(dialogRef, mounted && !closing);
-  useSwipeToClose(dialogRef, mounted && !closing, () => ['down'], onClose);
+  useSwipeToClose(
+    dialogRef,
+    mounted && !closing && isSheet,
+    () => (window.matchMedia('(max-width: 639px)').matches ? ['down'] : []),
+    onClose
+  );
 
   useEffect(() => {
     if (mounted && !closing && initialFocusRef?.current) {
@@ -56,6 +76,14 @@ export function ModalShell({
   }, [mounted, closing, initialFocusRef]);
 
   if (!mounted) return null;
+
+  const resolvedBackdropClassName = backdropClassName ?? DEFAULT_BACKDROP_BY_VARIANT[variant];
+  const outerClassName = `fixed inset-0 ${zIndexClass} flex overscroll-contain ${OVERLAY_BACKDROP_CLASS} ${resolvedBackdropClassName} ${
+    isSheet ? `modal-sheet ${closing ? 'is-closing ' : ''}` : ''
+  }${closing ? 'backdrop-exit' : 'backdrop-enter'}`;
+  const resolvedPanelClassName = isSheet
+    ? `modal-sheet-panel ${SHEET_PANEL_BASE_CLASS} ${panelClassName}`
+    : panelClassName;
 
   const content = (
     <div
@@ -67,9 +95,7 @@ export function ModalShell({
         mouseDownOnBackdropRef.current = false;
         if (shouldClose) onClose();
       }}
-      className={`fixed inset-0 ${zIndexClass} flex overscroll-contain bg-black/75 backdrop-blur-md ${backdropClassName} ${
-        closing ? 'backdrop-exit' : 'backdrop-enter'
-      }`}
+      className={outerClassName}
     >
       <div
         ref={dialogRef}
@@ -80,7 +106,7 @@ export function ModalShell({
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
         onClick={(e) => e.stopPropagation()}
-        className={`outline-none ${panelClassName} ${closing ? 'modal-exit' : 'modal-enter'}`}
+        className={`outline-none ${resolvedPanelClassName} ${closing ? 'modal-exit' : 'modal-enter'}`}
       >
         {children}
       </div>

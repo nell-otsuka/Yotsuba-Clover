@@ -30,11 +30,11 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       mounted={mounted}
       closing={closing}
       onClose={onClose}
+      variant="center"
       role="alertdialog"
       ariaLabelledBy="confirm-title"
       ariaDescribedBy="confirm-message"
       zIndexClass="z-[70]"
-      backdropClassName="items-center justify-center p-4"
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
       initialFocusRef={cancelRef}
     >

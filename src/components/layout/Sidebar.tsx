@@ -19,7 +19,9 @@ import { countOf } from '../../utils/anilist';
 import { canViewAdminPages } from '../../utils/roles';
 import { HealthTone } from '../../utils/serviceHealth';
 import { BrandIcon } from '../ui/BrandIcon';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { CollectionIcon } from '../ui/CollectionIcon';
+import { OVERLAY_BACKDROP_CLASS } from '../ui/overlayClasses';
 
 const HEALTH_DOTS: Record<HealthTone, string> = {
   checking: 'bg-zinc-500',
@@ -254,14 +256,14 @@ export function Sidebar({
         >
           <div
             ref={backdropRef}
-            className={`absolute inset-0 bg-black/70 ${drawer.closing ? 'backdrop-exit' : 'backdrop-enter'}`}
+            className={`absolute inset-0 ${OVERLAY_BACKDROP_CLASS} ${drawer.closing ? 'backdrop-exit' : 'backdrop-enter'}`}
             onClick={onCloseMobile}
           />
           <aside
             ref={drawerRef}
-            className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/[0.1] bg-[#0b0b10] shadow-2xl"
+            className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/15 bg-[#111117] shadow-2xl"
           >
-            <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-1.5">
+            <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-3.5">
               <button
                 type="button"
                 onClick={() => handleSelect(homeTab)}
@@ -276,9 +278,9 @@ export function Sidebar({
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Close navigation menu"
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                className={CLOSE_BUTTON_CLASS}
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 

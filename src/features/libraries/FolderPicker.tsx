@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
 import { FolderListing, MediaLibrary, settingsApi } from '../../api/settingsApi';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
+import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 
 interface FolderPickerProps {
   /** Folder of another library. New ones are mostly next to it. */
@@ -56,19 +57,19 @@ export function FolderPicker({ near, libraries, chosen, onPick, onBack }: Folder
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-5 pt-5 pb-4">
+      <div className={`${OVERLAY_HEADER_CLASS} pt-3 pb-3 pl-3.5`}>
         <button type="button" onClick={onBack} aria-label="Back" className={CLOSE_BUTTON_CLASS}>
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div className="min-w-0">
-          <h2 className="font-display text-lg leading-tight font-bold text-white">Add Folder</h2>
+        <div className="min-w-0 flex-1">
+          <h2 className={`${OVERLAY_TITLE_CLASS} leading-tight`}>Add Folder</h2>
           <p className="truncate text-xs text-zinc-400" title={path}>
             {path || 'Drives'}
           </p>
         </div>
       </div>
 
-      <div className="h-80 min-h-0 overflow-y-auto border-t border-white/[0.08]">
+      <div className="h-80 min-h-0 overflow-y-auto">
         {listing && (
           <ul className="flex flex-col divide-y divide-white/[0.06]">
             {listing.parent !== null && (
