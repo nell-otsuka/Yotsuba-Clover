@@ -206,7 +206,7 @@ describe('Syncplay bridge hardening', () => {
     ws.send(JSON.stringify({ type: 'join', server: '127.0.0.1:8999', room: 'Test' }));
     expect(await nextMessage()).toEqual({
       type: 'error',
-      message: 'Addresses of this computer are not allowed',
+      message: 'This address is private. An admin can set it as the server in Settings.',
     });
     ws.close();
   });

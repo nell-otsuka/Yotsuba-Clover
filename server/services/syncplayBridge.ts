@@ -470,7 +470,7 @@ class SyncplayConnection {
     }
     const { host, port } = parsed;
     if (!isAllowedSyncplayHost(host, this.configuredServer, port)) {
-      this.sendWs({ type: 'error', message: 'Addresses of this computer are not allowed' });
+      this.sendWs({ type: 'error', message: 'This address is private. An admin can set it as the server in Settings.' });
       return;
     }
     const room = cmd.room?.trim() || 'Watch Party';
