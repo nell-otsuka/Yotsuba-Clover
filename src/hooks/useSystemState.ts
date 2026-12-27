@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LiveSystemStatus, systemApi } from '../api/arrApi';
 import { UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
+import { summarizeServices } from '../utils/serviceHealth';
 import { NotifyFn } from './useToasts';
 
 export type SystemAction = 'vpn' | 'scan' | 'indexers' | 'seasons';
@@ -13,6 +14,7 @@ export function useSystemState(
 ) {
   const canViewAdmin = canViewAdminPages(currentUser?.role);
   const [status, setStatus] = useState<LiveSystemStatus | null>(null);
+  const [isAnswering, setIsAnswering] = useState(true);
   const [busyAction, setBusyAction] = useState<SystemAction | null>(null);
   const reqSeqRef = useRef(0);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -33,9 +35,12 @@ export function useSystemState(
     const seq = ++reqSeqRef.current;
     try {
       const next = await systemApi.getStatus();
-      if (seq === reqSeqRef.current) setStatus(next);
+      if (seq !== reqSeqRef.current) return;
+      setStatus(next);
+      setIsAnswering(true);
     } catch {
-      // Keep last known status
+      // The last known state stays, marked as old
+      if (seq === reqSeqRef.current) setIsAnswering(false);
     }
   }, [canViewAdmin]);
 
@@ -57,8 +62,8 @@ export function useSystemState(
   const freeSpaceGB = status?.freeSpaceGB ?? 0;
   const totalSpaceGB = status?.totalSpaceGB ?? 0;
   const seasonsMatch = status?.seasonsMatch ?? true;
-  const allHealthy = status?.allHealthy ?? null;
-  const vpnStatus = services.find((s) => s.id === 'gluetun')?.status ?? 'unknown';
+  const isVpnDown = status?.isVpnDown ?? false;
+  const health = summarizeServices(services, isAnswering);
 
   const switchVpn = useCallback(() => {
     notify('Switching VPN Node...', 'Downloads pause for a moment');
@@ -141,11 +146,11 @@ export function useSystemState(
     busyAction,
     services,
     vpnNode,
-    vpnStatus,
+    isVpnDown,
     canSwitchVpn,
     freeSpaceGB,
     totalSpaceGB,
-    allHealthy,
+    health,
     refreshSystem,
     switchVpn,
     scanJellyfin,

@@ -33,6 +33,7 @@ describe('DownloadManager', () => {
   let info = createInfo();
   let torrents: Map<string, { progress: number; dlspeed: number; state: string; wanted: Set<number>; tags?: string }>;
   let isQbitDown: boolean;
+  let isQbitRemoved: boolean;
   let manager: DownloadManager;
   const importFiles = vi.fn();
   const removerCancel = vi.fn();
@@ -104,6 +105,9 @@ describe('DownloadManager', () => {
         setActiveDownloadChecker,
       },
       qbit: {
+        get isOn() {
+          return !isQbitRemoved;
+        },
         getTorrents: async () => {
           if (isQbitDown) throw new UnreachableError('qBittorrent does not answer');
           return [...torrents].map(([hash, t]) => ({
@@ -177,6 +181,7 @@ describe('DownloadManager', () => {
     contents = { good: season1, second: season1, big: [...season1, ...season2] };
     torrents = new Map();
     isQbitDown = false;
+    isQbitRemoved = false;
     keepsSeeding = false;
     fileBytes = 300 * MB;
     importFiles.mockReset().mockResolvedValue([1, 2, 3]);
@@ -691,6 +696,17 @@ describe('DownloadManager', () => {
     expect(manager.list()).toEqual([]);
     expect(torrents.size).toBe(0);
     expect(removerCancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps a running download while qBittorrent is not set up', async () => {
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    isQbitRemoved = true;
+    await look();
+    expect(record().step).toBe('waiting');
+    isQbitRemoved = false;
+    await look();
+    expect(record().step).not.toBe('failed');
   });
 
   it('notices a torrent that was removed in qBittorrent', async () => {

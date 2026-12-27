@@ -25,10 +25,10 @@ export function countSeasons(groups: SeasonGroup[], today = localTodayIso()) {
   return { out: out.length, installed: out.filter((g) => g.downloadedCount > 0).length };
 }
 
-/** What a season menu says after the name of a season: nothing, how much, or that it is complete. */
+/** What a season menu says after the name: nothing, how much, or that all of it is there. */
 export function describeInstalled(group: SeasonGroup): string {
   if (group.downloadedCount === 0) return '';
-  return group.allReady ? ', Installed' : `, ${group.downloadedCount} / ${group.total}`;
+  return group.partial ? `, ${group.downloadedCount} / ${group.total}` : ', Installed';
 }
 
 export function groupEpisodesBySeason(

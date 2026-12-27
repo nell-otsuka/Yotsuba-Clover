@@ -108,6 +108,17 @@ export function deleteAccountRequest(name: string, onConfirm: () => void): Confi
   };
 }
 
+export function makeAdminRequest(name: string, onConfirm: () => void): ConfirmRequest {
+  return {
+    title: `Make ${name} an Admin?`,
+    message:
+      'Admins can change every setting, delete files and manage all accounts, in Jellyfin too.',
+    confirmLabel: 'Make Admin',
+    cancelLabel: 'Back',
+    onConfirm,
+  };
+}
+
 export function deleteSubtitleRequest(name: string, onConfirm: () => void): ConfirmRequest {
   return {
     title: 'Delete Subtitle?',

@@ -1,5 +1,5 @@
 import { MediaItem } from '../types';
-import { isEpisodeDownloading, listSeasonDownloads } from './downloads';
+import { describeEpisodeDownload, listSeasonDownloads } from './downloads';
 import { formatDurationMinutes, formatEpisodeName } from './format';
 
 /** Whether everything installed was seen, so watching it means watching it again. */
@@ -34,8 +34,9 @@ export function formatWatchLabel(item: MediaItem): string {
   const waiting = findWaiting(item);
   if (waiting) {
     const running = listSeasonDownloads(item.downloads, waiting.season);
-    const state = isEpisodeDownloading(running, waiting.episode) ? 'Downloading' : 'Not Installed';
-    return `${formatEpisodeName(item, waiting.episode, waiting.season)} ${state}`;
+    // The button has no room for more than a word
+    const state = describeEpisodeDownload(running, waiting.episode)?.replace(/ \d+%$/, '');
+    return `${formatEpisodeName(item, waiting.episode, waiting.season)} ${state ?? 'Not Installed'}`;
   }
   if (isSeen(item)) return 'Rewatch';
   const episode = item.resumeEpisode

@@ -152,6 +152,7 @@ describe('parseRoute & formatRoute', () => {
     expect(parseRoute('/settings/unknown')).toEqual({
       route: DEFAULT_ROUTE,
       canonical: false,
+      isUnknown: true,
     });
   });
 
@@ -221,9 +222,9 @@ describe('parseRoute & formatRoute', () => {
   });
 
   it('routes unknown paths and malformed encoding to the start page', () => {
-    expect(parseRoute('/does-not-exist')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
-    expect(parseRoute('/anime/extra')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
-    expect(parseRoute('/title/%E0%A4%A')).toEqual({ route: DEFAULT_ROUTE, canonical: false });
+    expect(parseRoute('/does-not-exist')).toMatchObject({ route: DEFAULT_ROUTE, isUnknown: true });
+    expect(parseRoute('/anime/extra')).toMatchObject({ route: DEFAULT_ROUTE, isUnknown: true });
+    expect(parseRoute('/title/%E0%A4%A')).toMatchObject({ route: DEFAULT_ROUTE, isUnknown: true });
   });
 });
 

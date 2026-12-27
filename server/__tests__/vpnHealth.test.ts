@@ -76,7 +76,6 @@ describe('VPN health', () => {
   it('is healthy when the VPN reports a public address', async () => {
     vpnReplies(CONNECTED);
     expect(await vpnCard()).toMatchObject({ status: 'healthy', metric: 'Connected' });
-    expect((await service.getStatus()).allHealthy).toBe(true);
   });
 
   it.each([
@@ -85,7 +84,7 @@ describe('VPN health', () => {
   ])('warns when %s', async (_name, reply) => {
     vpnReplies(reply);
     expect(await vpnCard()).toMatchObject({ status: 'warning', metric: 'Offline' });
-    expect((await service.getStatus()).allHealthy).toBe(false);
+    expect((await service.getStatus()).isVpnDown).toBe(true);
   });
 
   it.each([
@@ -102,7 +101,7 @@ describe('VPN health', () => {
     vpnReplies(reply);
     const status = await service.getStatus();
     expect(status.services.find((s) => s.id === 'gluetun')).toBeUndefined();
-    expect(status).toMatchObject({ allHealthy: true, canSwitchVpn: false, vpnNode: null });
+    expect(status).toMatchObject({ canSwitchVpn: false, vpnNode: null });
   });
 
   it('keeps a VPN it has seen in the list while Docker does not answer', async () => {
@@ -110,6 +109,11 @@ describe('VPN health', () => {
     await service.getStatus();
     vpnReplies(Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }));
     expect(await vpnCard()).toMatchObject({ status: 'unknown' });
+  });
+
+  it('does not call it offline when the check itself fails', async () => {
+    vpnReplies(new Error('wget: server returned error: 401'));
+    expect(await vpnCard()).toMatchObject({ status: 'unknown', metric: 'Not Checked' });
   });
 
   it('knows of no VPN when the container does not exist', async () => {
@@ -156,8 +160,12 @@ describe('VPN health', () => {
       );
       expect(await createDirect().getStatus()).toMatchObject({
         status: 'warning',
+        detail: 'The API key is wrong',
+        isDown: false,
         canSwitch: true,
       });
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('refused')));
+      expect(await createDirect().getStatus()).toMatchObject({ metric: 'Not Checked', isDown: false });
     });
   });
 

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { FoundService, GeneralSettings, ServiceId } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { Services, useServices } from '../../hooks/useServices';
+import { ServiceHealth } from '../../types';
 import { AniListWay } from './AniListWay';
 import { ServiceForm } from './ServiceForm';
 import { SERVICE_INFO, SERVICE_ORDER } from './serviceInfo';
@@ -12,6 +13,10 @@ interface ServicesListProps {
   onUpdateSettings: (patch: Partial<GeneralSettings>) => void;
   /** After a service was added, changed or removed. */
   onChanged: () => void;
+  /** How each service that is on is doing, as on the System page. */
+  health: ServiceHealth[];
+  /** The service to show first. */
+  openFirst?: ServiceId | null;
 }
 
 const LIST =
@@ -22,10 +27,23 @@ const BUTTON =
 const withoutScheme = (address: string) => address.replace(/^https?:\/\//, '');
 
 /** Every service this host can use. Used by the first setup and by Settings. */
-export function ServicesList({ settings, onUpdateSettings, onChanged }: ServicesListProps) {
+export function ServicesList({
+  settings,
+  onUpdateSettings,
+  onChanged,
+  health,
+  openFirst = null,
+}: ServicesListProps) {
   const { services, found, loadError, save, remove } = useServices(onChanged);
-  const [openId, setOpenId] = useState<ServiceId | null>(null);
+  const [openId, setOpenId] = useState<ServiceId | null>(openFirst);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+
+  const isLoaded = services !== null;
+  useEffect(() => {
+    if (!isLoaded || !openFirst) return;
+    setOpenId(openFirst);
+    document.getElementById(`service-${openFirst}`)?.scrollIntoView({ block: 'center' });
+  }, [isLoaded, openFirst]);
 
   if (loadError) return <p className="text-xs text-red-300">{loadError}</p>;
   if (!services) {
@@ -58,6 +76,8 @@ export function ServicesList({ settings, onUpdateSettings, onChanged }: Services
           const { name, use } = SERVICE_INFO[id];
           const isOpen = openId === id;
           const address = service.fields.address;
+          const state = service.isOn ? health.find((s) => s.id === id) : undefined;
+          const problem = state?.status === 'warning' ? state.detail : '';
           return (
             <div key={id} id={`service-${id}`}>
               <button
@@ -67,7 +87,9 @@ export function ServicesList({ settings, onUpdateSettings, onChanged }: Services
                 className="flex h-16 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-white/[0.03]"
               >
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${service.isOn ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    problem ? 'bg-amber-400' : service.isOn ? 'bg-emerald-400' : 'bg-zinc-600'
+                  }`}
                 />
                 <span className="min-w-0 flex-1">
                   <span
@@ -76,7 +98,11 @@ export function ServicesList({ settings, onUpdateSettings, onChanged }: Services
                     {name}
                     <span className="sr-only">{service.isOn ? ' On' : ' Off'}</span>
                   </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-zinc-500">{use}</span>
+                  <span
+                    className={`mt-0.5 block truncate text-[11px] ${problem ? 'text-amber-300' : 'text-zinc-500'}`}
+                  >
+                    {problem || use}
+                  </span>
                 </span>
                 {service.isOn && address && (
                   <span className="hidden max-w-[45%] truncate text-[11px] text-zinc-500 sm:block">

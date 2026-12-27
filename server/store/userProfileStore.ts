@@ -62,6 +62,8 @@ function normalizeRoomName(raw: unknown): string | undefined {
 
 interface ProfileDefaults {
   syncplayServer: string;
+  /** Blank while this server does not use AniList. */
+  anilistClientId?: string;
 }
 
 function cleanLegacyPrefs(
@@ -146,6 +148,11 @@ export class UserProfileStore {
     merged.chatSound = merged.chatSound !== false;
     merged.chatSoundVolume = normalizeChatSoundVolume(merged.chatSoundVolume);
     merged.lastSyncplayRoom = normalizeRoomName(merged.lastSyncplayRoom);
+    if (this.defaults.anilistClientId === '') {
+      // Off for everyone. The connections are kept for when it comes back
+      merged.anilistConnected = false;
+      merged.anilistToken = undefined;
+    }
     return merged;
   }
 

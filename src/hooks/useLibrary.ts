@@ -9,6 +9,7 @@ import {
   DEFAULT_WATCH_THRESHOLDS,
   MediaItem,
   ScheduleEvent,
+  ScheduleState,
   UserAccount,
   WatchThresholds,
 } from '../types';
@@ -157,6 +158,7 @@ export function useLibrary({
   const isAdmin = currentUser?.role === 'admin';
   const [items, setItems] = useState<MediaItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
+  const [scheduleState, setScheduleState] = useState<ScheduleState>('loading');
   const [libraryLoaded, setLibraryLoaded] = useState(false);
   const inFlightCatalogRef = useRef<Set<string>>(new Set());
   const onItemMutatedRef = useRef(onItemMutated);
@@ -282,8 +284,10 @@ export function useLibrary({
   const refreshSchedule = useCallback(async () => {
     if (!userId) {
       setSchedule([]);
+      setScheduleState('loading');
       return;
     }
+    setScheduleState((shown) => (shown === 'failed' ? 'loading' : shown));
     const isCurrent = scheduleReqRef.current.start();
     try {
       const { events } = await scheduleApi.getCalendar();
@@ -291,8 +295,10 @@ export function useLibrary({
         return;
       }
       setSchedule(events);
+      setScheduleState('ready');
     } catch {
-      // Non-fatal
+      // What was there before still helps
+      if (isCurrent()) setScheduleState((shown) => (shown === 'ready' ? shown : 'failed'));
     }
   }, [userId]);
 
@@ -633,6 +639,7 @@ export function useLibrary({
     items: shownItems,
     libraryLoaded,
     schedule: librarySchedule,
+    scheduleState,
     refreshLibrary,
     refreshSchedule,
     patchItem,

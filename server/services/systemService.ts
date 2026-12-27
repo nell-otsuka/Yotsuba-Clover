@@ -22,9 +22,10 @@ export interface LiveSystemStatus {
   /** Null when this host has no VPN. */
   vpnNode: string | null;
   canSwitchVpn: boolean;
+  /** Sure that there is no connection, not only that nobody could tell. */
+  isVpnDown: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
-  allHealthy: boolean;
   /** False while Seerr numbers seasons differently than Sonarr. */
   seasonsMatch: boolean;
 }
@@ -121,12 +122,6 @@ function formatIndexerNames(names: string[]): string {
   if (names.length <= 3) return names.join(', ');
   return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
-
-const VPN_METRICS = {
-  healthy: { metricLabel: 'Status', metric: 'Connected' },
-  warning: { metricLabel: 'Status', metric: 'Offline' },
-  unknown: { metricLabel: 'Status', metric: 'Not Checked' },
-};
 
 function hostOf(url: string): string {
   try {
@@ -285,7 +280,8 @@ export class SystemService {
       role: 'VPN',
       status: vpn.status,
       detail: vpn.detail,
-      ...VPN_METRICS[vpn.status],
+      metricLabel: 'Status',
+      metric: vpn.metric,
     };
     const services = [
       jellyfin,
@@ -303,9 +299,9 @@ export class SystemService {
       services,
       vpnNode: vpn?.label ?? null,
       canSwitchVpn: vpn?.canSwitch ?? false,
+      isVpnDown: vpn?.isDown ?? false,
       freeSpaceGB: disk.freeSpaceGB,
       totalSpaceGB: disk.totalSpaceGB,
-      allHealthy: services.every((s) => s.status === 'healthy'),
       seasonsMatch: !sonarr || (seerr?.seasonsMatch ?? true),
     };
   }
@@ -424,7 +420,8 @@ export class SystemService {
       id: 'prowlarr',
       name: 'Prowlarr',
       role: 'Indexer Manager',
-      status: probe.ok ? 'healthy' : 'warning',
+      // Without an indexer, every search stays empty
+      status: probe.ok && indexers?.length !== 0 ? 'healthy' : 'warning',
       detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
       ...(indexers !== null
         ? probeFooter(probe, 'Indexers', `${indexers.length} active`)
@@ -451,7 +448,8 @@ export class SystemService {
       id: 'bazarr',
       name: 'Bazarr',
       role: 'Subtitles',
-      status: probe.ok ? 'healthy' : 'warning',
+      // One that rests for a while is normal, but without any, no subtitles are found
+      status: probe.ok && providers?.healthy !== 0 ? 'healthy' : 'warning',
       detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
       ...(providers !== null
         ? probeFooter(probe, 'Providers', `${providers.healthy} / ${providers.total} active`)

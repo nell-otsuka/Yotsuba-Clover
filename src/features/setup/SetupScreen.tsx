@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
-import { MediaItem, UserAccount } from '../../types';
+import { MediaItem, ServiceHealth, UserAccount } from '../../types';
 import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
 import { DownloadSettings, LibrarySettings } from '../settings/HostSettings';
@@ -15,6 +15,7 @@ interface SetupScreenProps {
   saving: boolean;
   onLoadChoices: () => Promise<void>;
   onServicesChanged: () => void;
+  serviceHealth: ServiceHealth[];
   onUpdate: (patch: Partial<GeneralSettings>) => Promise<boolean>;
   items: MediaItem[];
   accounts: UserAccount[];
@@ -33,6 +34,7 @@ export function SetupScreen({
   saving,
   onLoadChoices,
   onServicesChanged,
+  serviceHealth,
   onUpdate,
   items,
   accounts,
@@ -73,6 +75,7 @@ export function SetupScreen({
             settings={settings}
             onUpdateSettings={onUpdate}
             onChanged={onServicesChanged}
+            health={serviceHealth}
           />
         )}
         {step > 0 && !choices && (

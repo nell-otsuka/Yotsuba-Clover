@@ -65,7 +65,7 @@ describe('Layout accessibility and layering', () => {
         onSelect={noop}
         hasNewSeasons={false}
         activeDownloadsCount={0}
-        allHealthy={true}
+        health="healthy"
         currentUser={baseUser}
       />
     );

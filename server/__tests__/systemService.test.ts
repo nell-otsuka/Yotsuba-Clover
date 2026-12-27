@@ -39,7 +39,7 @@ function makeService(overrides?: {
   qbitVersion?: string;
   dlSpeed?: number;
   keys?: Partial<typeof DEFAULT_KEYS>;
-  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; canSwitch: boolean } | null;
+  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; metric: string; isDown: boolean; canSwitch: boolean } | null;
   seasonsMatch?: boolean;
 }) {
   const jfOk = overrides?.jfOk ?? true;
@@ -76,6 +76,8 @@ function makeService(overrides?: {
           status: 'healthy',
           label: 'Tokyo, Japan',
           detail: 'Tokyo, Japan (198.51.100.10)',
+          metric: 'Connected',
+          isDown: false,
           canSwitch: false,
         },
     } as unknown as VpnService
@@ -125,7 +127,6 @@ describe('SystemService', () => {
 
     const status = await service.getStatus();
     expect(status.seasonsMatch).toBe(true);
-    expect(status.allHealthy).toBe(false);
     expect(status.services.find((s) => s.id === 'sonarr')).toMatchObject({
       status: 'warning',
       metricLabel: 'Status',
@@ -136,6 +137,24 @@ describe('SystemService', () => {
       metricLabel: 'Status',
       metric: 'Auth Error',
     });
+  });
+
+  it('warns when nothing can be searched, although the service itself answers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/api/v1/indexer')) return Response.json([{ name: 'Off', enable: false }]);
+        if (url.endsWith('/api/providers')) {
+          return Response.json({ data: [{ name: 'one', status: 'Throttled' }] });
+        }
+        return Response.json({});
+      })
+    );
+    const { services } = await makeService().getStatus();
+    const stateOf = (id: string) => services.find((s) => s.id === id)?.status;
+    expect(stateOf('prowlarr')).toBe('warning');
+    expect(stateOf('bazarr')).toBe('warning');
+    expect(stateOf('sonarr')).toBe('healthy');
   });
 
   it('populates real live metrics and metric labels for every healthy service', async () => {
@@ -179,7 +198,6 @@ describe('SystemService', () => {
     );
 
     const status = await makeService({ dlSpeed: 2.5 * 1024 * 1024 }).getStatus();
-    expect(status.allHealthy).toBe(true);
 
     const byId = Object.fromEntries(status.services.map((s) => [s.id, s]));
 
@@ -244,7 +262,7 @@ describe('SystemService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
     const status = await makeService({ services: off, vpn: null, seasonsMatch: false }).getStatus();
     expect(status.services.map((s) => s.id)).toEqual(['jellyfin']);
-    expect(status).toMatchObject({ allHealthy: true, seasonsMatch: true, vpnNode: null });
+    expect(status).toMatchObject({ seasonsMatch: true, vpnNode: null });
   });
 
   it('asks the Syncplay server for an answer', async () => {
@@ -360,10 +378,9 @@ describe('SystemService', () => {
       jfOk: false,
       seerrOk: false,
       qbitOk: false,
-      vpn: { status: 'unknown', label: 'VPN Not Checked', detail: 'VPN status is not available', canSwitch: false },
+      vpn: { status: 'unknown', label: 'VPN Not Checked', detail: 'VPN status is not available', metric: 'Not Checked', isDown: false, canSwitch: false },
     }).getStatus();
 
-    expect(status.allHealthy).toBe(false);
     const byId = Object.fromEntries(status.services.map((s) => [s.id, s]));
 
     for (const id of ['jellyfin', 'qbit', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'seerr']) {
@@ -454,7 +471,6 @@ describe('SystemService', () => {
       );
 
       const status = await service.getStatus();
-      expect(status.allHealthy).toBe(false);
       expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
         status: 'warning',
         detail: 'API key rejected (check configuration)',
@@ -485,7 +501,6 @@ describe('SystemService', () => {
     );
 
     const status = await service.getStatus();
-    expect(status.allHealthy).toBe(true);
     expect(status.seasonsMatch).toBe(true);
     expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
       status: 'healthy',

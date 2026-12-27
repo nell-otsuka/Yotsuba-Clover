@@ -82,6 +82,10 @@ describe('media filtering utilities', () => {
         '2026-12-15'
       )
     ).toEqual([upcomingMovie]);
+    // A search stays in the open tab
+    expect(
+      filterDiscoverInLibrary(library, { ...NO_FILTERS, tab: 'anime', sort: 'newest', dir: 'desc', query: 'gollum' })
+    ).toEqual([]);
 
     const sciFiMovie = createItem({
       tmdbId: 33,
@@ -145,7 +149,10 @@ describe('media filtering utilities', () => {
 
   it('filters by Installed and Not Installed', () => {
     expect(filterAndSortLibrary(all, 'ready', NO_FILTERS, 'rating')).toEqual([installed]);
-    expect(filterAndSortLibrary(all, 'saved', NO_FILTERS, 'title')).toEqual([saved]);
+    // Everything is in one of the two, also what only downloads so far
+    const others = filterAndSortLibrary(all, 'saved', NO_FILTERS, 'title');
+    expect(others).toContain(saved);
+    expect(others).toHaveLength(all.length - 1);
   });
 
   it('combines genre, season and status', () => {

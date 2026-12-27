@@ -135,6 +135,27 @@ describe('ServiceSetup', () => {
     expect(start({ ...env, SONARR_URL: 'http://new:1' }).config.sonarrUrl).toBe('http://new:1');
   });
 
+  it('keeps what was set in the app when the line in .env is taken out', async () => {
+    const { setup } = start({ SONARR_URL: 'http://old:1' });
+    await setup.save('sonarr', { address, apiKey: 'good' });
+    expect(start().config.sonarrUrl).toBe(address);
+  });
+
+  it('forgets a saved key, but only when asked to', async () => {
+    const { config, setup } = start({ JELLYFIN_API_KEY: 'mine' });
+    const admin = { userId: 'u1', jellyfinToken: 'mine' };
+    await setup.save('jellyfin', { address, apiKey: '' }, admin);
+    expect(config.apiKeys.jellyfin).toBe('mine');
+    await setup.save('jellyfin', { address, apiKey: null }, admin);
+    expect(config.apiKeys.jellyfin).toBe('');
+  });
+
+  it('reads an address of .env without http://', () => {
+    expect(start({ JELLYFIN_URL: 'my-server:8096/' }).config.jellyfinUrl).toBe(
+      'http://my-server:8096'
+    );
+  });
+
   it('only moves to a Jellyfin that knows the admin, and never removes it', async () => {
     const { config, setup } = start({ JELLYFIN_URL: 'http://old:8096' });
     const move = (jellyfinToken: string) =>

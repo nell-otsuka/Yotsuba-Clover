@@ -220,7 +220,7 @@ function ReleasePicker({
                   {formatInstalledBadge(installedGB)}
                 </span>
               )}
-              <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} free`}</span>
+              <span>{freeGB === null ? 'Pick a release' : `${formatGB(freeGB)} left for downloads`}</span>
             </div>
           </div>
           <div

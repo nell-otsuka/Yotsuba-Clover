@@ -57,8 +57,8 @@ export interface ServiceState {
   fields: Partial<Record<ServiceField, string>>;
 }
 
-/** What someone typed. A secret that is left out stays as it is. */
-export type ServiceEntry = Partial<Record<ServiceField, string>>;
+/** What someone typed. A secret that is left out stays as it is, and null forgets it. */
+export type ServiceEntry = Partial<Record<ServiceField, string | null>>;
 
 /** A service that runs nearby and is not in use. */
 export interface FoundService {
@@ -101,7 +101,7 @@ export const settingsApi = {
   /** The server keeps it like a service, but it is a plain setting. Empty when there is none. */
   getMediaFolder: async () => {
     const services =
-      await apiFetch<{ id: string; fields: ServiceEntry }[]>('/api/settings/services');
+      await apiFetch<{ id: string; fields: ServiceState['fields'] }[]>('/api/settings/services');
     return services.find(({ id }) => id === 'storage')?.fields.address ?? '';
   },
   saveMediaFolder: (address: string) =>

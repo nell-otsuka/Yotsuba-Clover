@@ -16,6 +16,10 @@ export interface VpnStatus {
   status: 'healthy' | 'warning' | 'unknown';
   label: string;
   detail: string;
+  /** One or two words. */
+  metric: string;
+  /** Gluetun said that it has no connection, or it is not running. */
+  isDown: boolean;
   canSwitch: boolean;
 }
 
@@ -29,14 +33,19 @@ interface VpnOptions {
 const OFFLINE = {
   status: 'warning',
   label: 'VPN Offline',
-  detail: 'No VPN connection confirmed',
+  detail: 'Not connected to the VPN',
+  metric: 'Offline',
+  isDown: true,
 } as const;
 
-const NOT_CHECKED = {
-  status: 'unknown',
+/** Nobody could tell, which says nothing about the connection. */
+const notChecked = (detail: string, status: VpnStatus['status'] = 'unknown') => ({
+  status,
   label: 'VPN Not Checked',
-  detail: 'Docker does not answer',
-} as const;
+  detail,
+  metric: 'Not Checked',
+  isDown: false,
+});
 
 function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
   const data = JSON.parse(body) as { public_ip?: string; country?: string; city?: string };
@@ -46,6 +55,8 @@ function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
     status: 'healthy',
     label,
     detail: `${label} (${data.public_ip})`,
+    metric: 'Connected',
+    isDown: false,
   };
 }
 
@@ -115,8 +126,12 @@ export class VpnService {
         headers: this.opts.gluetunApiKey ? { 'X-API-Key': this.opts.gluetunApiKey } : {},
         signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       })
-        .then(async (res) => (res.ok ? describeAddress(await res.text()) : OFFLINE))
-        .catch(() => OFFLINE),
+        .then(async (res) => {
+          if (res.ok) return describeAddress(await res.text());
+          const isKeyWrong = res.status === 401 || res.status === 403;
+          return notChecked(isKeyWrong ? 'The API key is wrong' : 'Gives no answer', 'warning');
+        })
+        .catch(() => notChecked('Does not answer', 'warning')),
       this.isDockerAvailable(),
     ]);
     return { ...vpn, canSwitch };
@@ -138,8 +153,13 @@ export class VpnService {
         this.hasContainer = false;
         return null;
       }
-      if (!isDockerUnreachable(err)) return { ...OFFLINE, canSwitch: true };
-      return this.hasContainer ? { ...NOT_CHECKED, canSwitch: false } : null;
+      if (/is not running/i.test(String(err))) return { ...OFFLINE, canSwitch: true };
+      if (!isDockerUnreachable(err)) {
+        return { ...notChecked('Does not say if it is connected'), canSwitch: true };
+      }
+      return this.hasContainer
+        ? { ...notChecked('Docker does not answer'), canSwitch: false }
+        : null;
     }
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryApi } from './api/libraryApi';
+import { ServiceId } from './api/settingsApi';
 import { MoreLikeThis } from './components/media/MoreLikeThis';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
@@ -42,7 +43,7 @@ import { useWatchParties } from './hooks/useWatchParties';
 import { Download, ExternalRoomRequest, MediaItem, NavTab, WatchParty } from './types';
 import {
   deleteSeasonRequest,
-  deleteAccountRequest, deleteTitleRequest,
+  deleteAccountRequest, deleteTitleRequest, makeAdminRequest,
   cancelDownloadRequest,
   replaceReleaseRequest,
 } from './utils/confirmations';
@@ -128,6 +129,7 @@ export default function App() {
   const {
     route,
     isInitialCanonical,
+    isInitialUnknown,
     pushRoute,
     replaceRoute,
     goBackOr,
@@ -143,6 +145,8 @@ export default function App() {
   const [artworkItem, setArtworkItem] = useState<MediaItem | null>(null);
   const [subtitlesRequest, setSubtitlesRequest] = useState<SubtitlesModalRequest | null>(null);
   const [subtitlesVersion, setSubtitlesVersion] = useState(0);
+  /** The service that Settings shows first. */
+  const [serviceToOpen, setServiceToOpen] = useState<ServiceId | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [rewatchRequest, setRewatchRequest] = useState<RewatchRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -423,12 +427,26 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || needsSetup || canonicalizedRef.current) return;
     canonicalizedRef.current = true;
+    const isStartPage = route.kind === 'collection' && !route.id;
+    if (isInitialUnknown || (!isStartPage && !canAccessRoute(route, canViewAdmin, features))) {
+      notify('This Page Is Not Available', 'Here is the start page instead', 'warning');
+    }
     if (!canAccessRoute(route, canViewAdmin, features)) {
       replaceRoute(homeRoute(features), { scrollTop: true });
     } else if (!isInitialCanonical) {
       replaceRoute(route);
     }
-  }, [currentUser, needsSetup, canViewAdmin, features, route, isInitialCanonical, replaceRoute]);
+  }, [
+    currentUser,
+    needsSetup,
+    canViewAdmin,
+    features,
+    route,
+    isInitialCanonical,
+    isInitialUnknown,
+    replaceRoute,
+    notify,
+  ]);
 
   // Redirect away from unauthorized routes whenever signed in
   useEffect(() => {
@@ -490,6 +508,7 @@ export default function App() {
         ? parseTmdbItemId(routeItemId)
         : null;
     if (!tmdb) {
+      notify('This Title Is Not in the Library', 'It may have been removed', 'warning');
       replaceRoute(homeRoute(features), { scrollTop: true });
       return;
     }
@@ -531,7 +550,9 @@ export default function App() {
         setOpenedExternalItem(hydrated);
       })
       .catch(() => {
-        if (!cancelled) replaceRoute(homeRoute(features), { scrollTop: true });
+        if (cancelled) return;
+        notify('Could Not Open This Title', 'Try again in a moment', 'warning');
+        replaceRoute(homeRoute(features), { scrollTop: true });
       })
       .finally(() => {
         if (!cancelled) setResolvingTitleId(null);
@@ -552,6 +573,7 @@ export default function App() {
     downloads.isLoaded,
     loadItemDetail,
     replaceRoute,
+    notify,
   ]);
 
   // Restore exact scroll position after Browser Back/Forward or Back from a title
@@ -634,7 +656,8 @@ export default function App() {
     pushRoute(routeForTab(tab));
   };
 
-  const openSettingsAt = (section: SettingsSectionId) => {
+  const openSettingsAt = (section: SettingsSectionId, service: ServiceId | null = null) => {
+    setServiceToOpen(service);
     setOpenedExternalItem(null);
     pushRoute({ kind: 'settings', section });
   };
@@ -765,14 +788,13 @@ export default function App() {
     );
 
   const handleShuffle = () => {
-    const visible = canViewAdmin ? items : items.filter((i) => i.libraryStatus !== 'discover');
-    const pool = openedCollection
-      ? visible.filter((i) => isInCollection(i, openedCollection))
-      : visible;
+    const pool = items.filter(
+      (i) =>
+        i.libraryStatus === 'ready' && (!openedCollection || isInCollection(i, openedCollection))
+    );
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    if (pick) {
-      openItem(pick);
-    }
+    if (pick) openItem(pick);
+    else notify('Nothing Is Installed Here Yet', undefined, 'neutral');
   };
 
   const handleLogin = async (username: string, password: string) => {
@@ -797,6 +819,7 @@ export default function App() {
           saving={general.saving}
           onLoadChoices={general.loadChoices}
           onServicesChanged={handleHostChanged}
+          serviceHealth={system.services}
           onUpdate={general.updateSettings}
           items={items}
           accounts={accounts}
@@ -843,7 +866,7 @@ export default function App() {
         onSelect={openTab}
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
         hasNewSeasons={isAdmin && features.canDownload('tv') && listNewSeasons(items).length > 0}
-        allHealthy={system.allHealthy}
+        health={system.health.tone}
         currentUser={currentUser}
         mobileOpen={mobileNavOpen}
         onOpenMobile={() => setMobileNavOpen(true)}
@@ -1006,7 +1029,7 @@ export default function App() {
                 unreachable={downloads.unreachable}
                 isLoaded={downloads.isLoaded}
                 isServerAnswering={downloads.isServerAnswering}
-                hasVpnProblem={system.vpnStatus === 'warning'}
+                isVpnDown={system.isVpnDown}
                 actions={downloadActions}
                 onOpenDownload={(d) => openItem(findItem(d))}
                 onOpenItem={openItem}
@@ -1021,18 +1044,26 @@ export default function App() {
                 onDeleteTitle={askDeleteTitle}
               />
             ) : route.kind === 'schedule' ? (
-              <ScheduleView events={library.schedule} allItems={items} onOpenItem={openItem} />
+              <ScheduleView
+                events={library.schedule}
+                allItems={items}
+                state={library.scheduleState}
+                onRetry={() => void library.refreshSchedule()}
+                onOpenItem={openItem}
+              />
             ) : route.kind === 'system' && canViewAdmin ? (
               <SystemView
                 isAdmin={isAdmin}
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
+                health={system.health}
                 seasonsMatch={system.seasonsMatch}
                 busyAction={system.busyAction}
                 onSwitchVpn={system.switchVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
                 onMatchSeasons={system.matchSeasons}
+                onOpenSettings={(service) => openSettingsAt('services', service)}
               />
             ) : route.kind === 'settings' ? (
               <SettingsView
@@ -1044,6 +1075,8 @@ export default function App() {
                 onUpdateGeneral={general.updateSettings}
                 items={items}
                 onServicesChanged={handleHostChanged}
+                serviceHealth={system.services}
+                serviceToOpen={serviceToOpen}
                 onChooseExternalPlayer={external.choose}
                 onLibraryChanged={() => void library.refreshLibrary()}
                 currentUser={currentUser}
@@ -1055,7 +1088,12 @@ export default function App() {
                 onRemoveAvatar={() => void removeAvatar()}
                 onChangePassword={changeMyPassword}
                 onAddUser={createUser}
-                onChangeUserRole={(id, role) => void changeUserRole(id, role)}
+                onChangeUserRole={(account, role) => {
+                  const change = () => void changeUserRole(account.id, role);
+                  if (role === 'admin') {
+                    setConfirmRequest(makeAdminRequest(account.displayName, change));
+                  } else change();
+                }}
                 onResetUserPassword={resetUserPassword}
                 onDeleteUser={(account) =>
                   setConfirmRequest(

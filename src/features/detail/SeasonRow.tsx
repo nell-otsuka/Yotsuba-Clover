@@ -15,7 +15,7 @@ interface SeasonRowProps {
 }
 
 function describeSeason(group: SeasonGroup, season: MediaItem): string {
-  if (group.allReady) return group.total === 1 ? '1 Episode' : `${group.total} Episodes`;
+  if (group.downloadedCount === group.total) return group.total === 1 ? '1 Episode' : `${group.total} Episodes`;
   if (group.downloadedCount > 0) return `${group.downloadedCount} / ${group.total} Installed`;
   return season.releaseStatus === 'Upcoming'
     ? formatReleaseDate(season.releaseDate, season.year)

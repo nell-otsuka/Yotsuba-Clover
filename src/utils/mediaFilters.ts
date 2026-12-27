@@ -154,7 +154,9 @@ export function filterDiscoverInLibrary(
 ): MediaItem[] {
   const q = filter.query.trim().toLowerCase();
   const isSearching = q.length > 0;
-  let list = items.filter((item) => isInLibrary(item));
+  let list = items.filter(
+    (item) => isInLibrary(item) && (filter.tab === 'all' || item.category === filter.tab)
+  );
 
   if (isSearching) {
     list = list.filter(
@@ -163,23 +165,12 @@ export function filterDiscoverInLibrary(
         Boolean(item.originalTitle?.toLowerCase().includes(q))
     );
   } else {
-    if (filter.tab !== 'all') {
-      list = list.filter((item) => item.category === filter.tab);
-    }
     list = list.filter((item) => matchesFilters(item, filter, todayIso));
   }
 
   const mult = filter.dir === 'asc' ? 1 : -1;
   if (filter.sort === 'rating') {
     list.sort((a, b) => (a.rating - b.rating) * mult || a.title.localeCompare(b.title));
-  } else if (filter.sort === 'popular') {
-    // Library items do not store a TMDB popularity score; fall back to rating then release date.
-    list.sort(
-      (a, b) =>
-        (a.rating - b.rating) * mult ||
-        compareReleaseDates(a, b, mult) ||
-        a.title.localeCompare(b.title)
-    );
   } else {
     list.sort((a, b) => compareReleaseDates(a, b, mult) || a.title.localeCompare(b.title));
   }
@@ -251,7 +242,7 @@ export function filterAndSortLibrary(
   let list = items.filter((item) => matchesFilters(item, filters));
 
   if (statusFilter !== 'all') {
-    list = list.filter((i) => i.libraryStatus === statusFilter);
+    list = list.filter((i) => (i.libraryStatus === 'ready') === (statusFilter === 'ready'));
   }
 
   const mult = sortDir === 'asc' ? 1 : -1;
