@@ -73,6 +73,16 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
     fields: [address(6767), apiKey],
     hint: 'Bazarr has the key under Settings, General.',
   },
+  opensubtitles: {
+    name: 'OpenSubtitles',
+    use: 'More subtitles for Bazarr',
+    fields: [
+      { id: 'username', label: 'Username' },
+      { id: 'password', label: 'Password', isSecret: true },
+      { ...apiKey, label: 'App Key', isOptional: true },
+    ],
+    hint: 'Free on OpenSubtitles.com. With an app key, made there under API Consumers, a login is checked before it is saved.',
+  },
   syncplay: {
     name: 'Syncplay',
     use: 'Watching together',
@@ -89,6 +99,7 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
       { id: 'username', label: 'Client ID' },
       { id: 'password', label: 'Client Secret', isSecret: true, isOptional: true },
     ],
+    hint: 'AniList shows both once the redirect URL is saved there.',
   },
   gluetun: {
     name: 'Gluetun',
@@ -100,12 +111,6 @@ export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
       { id: 'secondContainer', label: 'qBittorrent Container', isOptional: true },
     ],
     hint: 'Only needed when Yotsuba cannot find it through Docker.',
-  },
-  opensubtitles: {
-    name: 'OpenSubtitles Key',
-    use: 'Checks subtitle accounts',
-    fields: [{ ...apiKey, label: 'App Key' }],
-    hint: 'Free under API Consumers on OpenSubtitles.com. It checks an account before it is saved.',
   },
 };
 

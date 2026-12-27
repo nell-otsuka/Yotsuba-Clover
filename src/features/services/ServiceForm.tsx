@@ -77,7 +77,7 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
             <label
               key={field.id}
               htmlFor={`${formId}-${field.id}`}
-              className={`flex flex-col gap-1.5 ${fields.length === 1 || (fields.length === 3 && field.id === 'address') ? 'sm:col-span-2' : ''}`}
+              className={`flex flex-col gap-1.5 ${fields.length === 1 || (fields.length === 3 && (field.id === 'address' || field.label === 'App Key')) ? 'sm:col-span-2' : ''}`}
             >
               <span className="text-xs font-medium text-zinc-400">{field.label}</span>
               <span className="relative">

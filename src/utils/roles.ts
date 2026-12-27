@@ -6,6 +6,13 @@ const ROLE_LABELS: Record<UserRole, string> = {
   member: 'Watcher',
 };
 
+/** What each role is for, from the least to the most. */
+export const ROLE_USES: Record<UserRole, string> = {
+  member: 'Watches everything in the library',
+  moderator: 'Sees Discover, Downloads and System too, without changing anything',
+  admin: 'Changes everything, and is an admin in Jellyfin too',
+};
+
 const ROLE_ORDER: Record<UserRole, number> = {
   admin: 0,
   moderator: 1,

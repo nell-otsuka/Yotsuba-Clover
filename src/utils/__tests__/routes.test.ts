@@ -149,6 +149,11 @@ describe('parseRoute & formatRoute', () => {
       route: { kind: 'settings', section: 'syncplay' },
       canonical: true,
     });
+    // Addresses of older versions
+    expect(parseRoute('/settings/general')).toEqual({
+      route: { kind: 'settings', section: 'downloads' },
+      canonical: false,
+    });
     expect(parseRoute('/settings/unknown')).toEqual({
       route: DEFAULT_ROUTE,
       canonical: false,
@@ -251,7 +256,7 @@ describe('canAccessRoute', () => {
       { kind: 'downloads' },
       { kind: 'system' },
       { kind: 'settings', section: 'users' },
-      { kind: 'settings', section: 'general' },
+      { kind: 'settings', section: 'library' },
     ];
     for (const r of adminRoutes) {
       expect(canAccessRoute(r, true, everything)).toBe(true);
@@ -265,7 +270,7 @@ describe('canAccessRoute', () => {
     expect(canAccessRoute({ kind: 'downloads' }, false, everything)).toBe(false);
     expect(canAccessRoute({ kind: 'system' }, false, everything)).toBe(false);
     expect(canAccessRoute({ kind: 'settings', section: 'users' }, false, everything)).toBe(false);
-    expect(canAccessRoute({ kind: 'settings', section: 'general' }, false, everything)).toBe(false);
+    expect(canAccessRoute({ kind: 'settings', section: 'downloads' }, false, everything)).toBe(false);
     expect(canAccessRoute({ kind: 'settings', section: 'profile' }, false, everything)).toBe(true);
     expect(canAccessRoute({ kind: 'schedule' }, false, everything)).toBe(true);
     expect(canAccessRoute(homeRoute(everything), false, everything)).toBe(true);

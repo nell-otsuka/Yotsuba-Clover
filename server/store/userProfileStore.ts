@@ -135,6 +135,7 @@ export class UserProfileStore {
       anilistHistory: false,
     };
     const merged = { ...base, ...existing };
+    merged.syncplayServer ||= this.defaults.syncplayServer;
     if (merged.preferredSubs !== 'off') {
       merged.preferredSubs = 'on';
     }

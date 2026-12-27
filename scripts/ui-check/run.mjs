@@ -57,7 +57,9 @@ const PAGES = {
   syncplay: '/settings/syncplay',
   anilist: '/settings/anilist',
   users: '/settings/users',
-  general: '/settings/general',
+  services: '/settings/services',
+  library: '/settings/library',
+  'download-settings': '/settings/downloads',
 };
 /** Cards under the mouse, on sizes that have one: the page and what to rest on. */
 const HOVERS = {
@@ -87,7 +89,7 @@ const DIALOGS = {
   'title-anilist': ['/title/jf-0?s=2', '^AniList:'],
   subtitles: ['/title/jf-0', '^More actions$', 'Manage Subtitles'],
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
-  language: ['/settings/general', '^Subtitle Language$'],
+  language: ['/settings/downloads', '^Subtitle Language$'],
   genres: ['/anime', '^Filter by genre$'],
   seasons: ['/anime', '^Filter by season$'],
   'seasons-discover': ['/discover?tab=anime&season=2026-spring', '^Filter by season$'],

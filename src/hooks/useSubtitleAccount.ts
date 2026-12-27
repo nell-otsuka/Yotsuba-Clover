@@ -4,42 +4,40 @@ import { settingsApi, SubtitleAccount } from '../api/settingsApi';
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
 
 /** The OpenSubtitles.com account that Bazarr uses to find subtitles. */
-export function useSubtitleAccount() {
+export function useSubtitleAccount(hasBazarr: boolean) {
   const [account, setAccount] = useState<SubtitleAccount | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
+    if (!hasBazarr) return;
     let alive = true;
+    setLoadError('');
     settingsApi
       .getSubtitleAccount()
       .then((next) => alive && setAccount(next))
-      .catch((err: unknown) => alive && setError(errorText(err)));
+      .catch((err: unknown) => alive && setLoadError(errorText(err)));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [hasBazarr]);
 
+  /** Returns what is wrong, or an empty text when it worked. */
   const run = useCallback(async (action: () => Promise<SubtitleAccount>) => {
-    setBusy(true);
-    setError('');
     try {
       setAccount(await action());
-      return true;
+      setLoadError('');
+      return '';
     } catch (err) {
-      setError(errorText(err));
-      return false;
-    } finally {
-      setBusy(false);
+      return errorText(err);
     }
   }, []);
 
   const save = useCallback(
     (username: string, password: string) =>
       run(() => settingsApi.saveSubtitleAccount(username, password)),
-    [run],
+    [run]
   );
   const remove = useCallback(() => run(() => settingsApi.removeSubtitleAccount()), [run]);
 
-  return { account, busy, error, save, remove };
+  return { account, loadError, save, remove };
 }

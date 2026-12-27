@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { FoundService, GeneralSettings, ServiceId } from '../../api/settingsApi';
+import {
+  FoundService,
+  GeneralSettings,
+  ServiceEntry,
+  ServiceId,
+  ServiceState,
+} from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { Services, useServices } from '../../hooks/useServices';
+import { useSubtitleAccount } from '../../hooks/useSubtitleAccount';
 import { ServiceHealth } from '../../types';
 import { AniListWay } from './AniListWay';
 import { ServiceForm } from './ServiceForm';
@@ -38,6 +45,9 @@ export function ServicesList({
   const [openId, setOpenId] = useState<ServiceId | null>(openFirst);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
+  const hasBazarr = Boolean(services?.find((s) => s.id === 'bazarr')?.isOn);
+  const subtitles = useSubtitleAccount(hasBazarr);
+
   const isLoaded = services !== null;
   useEffect(() => {
     if (!isLoaded || !openFirst) return;
@@ -50,7 +60,55 @@ export function ServicesList({
     return <Loader2 className="mx-auto h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />;
   }
 
+  /** The login is kept by Bazarr and only the key by Yotsuba, but that is nothing to know about. */
+  const readService = (id: ServiceId): ServiceState | undefined => {
+    const service = services.find((s) => s.id === id);
+    if (id !== 'opensubtitles' || !service) return service;
+    if (!hasBazarr) return undefined;
+    const username = subtitles.account?.username ?? '';
+    return {
+      ...service,
+      isOn: Boolean(username),
+      fields: { ...service.fields, username, password: username && 'set' },
+    };
+  };
+
+  const readProblem = (id: ServiceId) => {
+    if (id === 'opensubtitles') {
+      return subtitles.account?.status === 'wrong'
+        ? 'Wrong username or password'
+        : subtitles.loadError;
+    }
+    const state = health.find((s) => s.id === id);
+    return state?.status === 'warning' ? state.detail : '';
+  };
+
+  const saveOpenSubtitles = async ({ username, password, apiKey }: ServiceEntry) => {
+    const error = apiKey
+      ? await save('opensubtitles', { apiKey })
+      : apiKey === null
+        ? await remove('opensubtitles')
+        : '';
+    const isSameLogin = !password && username === subtitles.account?.username;
+    return error || isSameLogin ? error : subtitles.save(username ?? '', password ?? '');
+  };
+
+  const askRemoveOpenSubtitles = () =>
+    setQuestion({
+      title: 'Remove OpenSubtitles?',
+      message: 'Bazarr stops looking for subtitles there. Subtitles you have stay.',
+      confirmLabel: 'Remove',
+      onConfirm: () => {
+        setOpenId(null);
+        void subtitles.remove();
+        if (services.find((s) => s.id === 'opensubtitles')?.fields.apiKey) {
+          void remove('opensubtitles');
+        }
+      },
+    });
+
   const askRemove = (id: ServiceId) => {
+    if (id === 'opensubtitles') return askRemoveOpenSubtitles();
     const { name } = SERVICE_INFO[id];
     setQuestion({
       title: `Remove ${name}?`,
@@ -71,13 +129,12 @@ export function ServicesList({
 
       <div className={LIST}>
         {SERVICE_ORDER.map((id) => {
-          const service = services.find((s) => s.id === id);
+          const service = readService(id);
           if (!service) return null;
           const { name, use } = SERVICE_INFO[id];
           const isOpen = openId === id;
           const address = service.fields.address;
-          const state = service.isOn ? health.find((s) => s.id === id) : undefined;
-          const problem = state?.status === 'warning' ? state.detail : '';
+          const problem = service.isOn || id === 'opensubtitles' ? readProblem(id) : '';
           return (
             <div key={id} id={`service-${id}`}>
               <button
@@ -115,12 +172,21 @@ export function ServicesList({
               </button>
               {isOpen && (
                 <>
+                  {id === 'anilist' && (
+                    <AniListWay
+                      settings={settings}
+                      needsSecret={service.isOn && service.fields.password !== 'set'}
+                      onUpdate={onUpdateSettings}
+                    />
+                  )}
                   <ServiceForm
                     key={`${service.isOn}`}
                     service={service}
                     foundAt={found?.find((f) => f.id === id)?.address}
                     onSave={async (entry) => {
-                      const error = await save(id, entry);
+                      const error = await (id === 'opensubtitles'
+                        ? saveOpenSubtitles(entry)
+                        : save(id, entry));
                       if (!error && id !== 'anilist') setOpenId(null);
                       return error;
                     }}
@@ -130,13 +196,6 @@ export function ServicesList({
                         : undefined
                     }
                   />
-                  {id === 'anilist' && service.isOn && (
-                    <AniListWay
-                      settings={settings}
-                      hasSecret={service.fields.password === 'set'}
-                      onUpdate={onUpdateSettings}
-                    />
-                  )}
                 </>
               )}
             </div>

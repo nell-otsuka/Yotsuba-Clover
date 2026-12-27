@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { settingsApi } from '../../api/settingsApi';
 
-/** The folder whose disk tells how much space is free. */
+/** The folder whose disk has to have room for a download. */
 export function MediaFolderSetting() {
   /** Null while it loads. */
   const [saved, setSaved] = useState<string | null>(null);
@@ -45,7 +45,8 @@ export function MediaFolderSetting() {
       <div>
         <h2 className="font-display text-base font-bold text-white">Media Folder</h2>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Shows how much space is free. When empty, Sonarr and Radarr are asked.
+          Downloads that do not fit on its disk are refused. When empty, Sonarr and Radarr are
+          asked.
         </p>
       </div>
       <div className="flex gap-2">

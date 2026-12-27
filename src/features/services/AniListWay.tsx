@@ -7,8 +7,8 @@ import { cleanAddress, copyText } from '../../utils/address';
 
 interface AniListWayProps {
   settings: GeneralSettings;
-  /** The server knows the client secret, which signing in on AniList needs. */
-  hasSecret: boolean;
+  /** Signing in on AniList needs the client secret, which is not saved yet. */
+  needsSecret: boolean;
   onUpdate: (patch: Partial<GeneralSettings>) => void;
 }
 
@@ -17,7 +17,7 @@ const FIELD =
   'h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white outline-none focus:border-white/25';
 
 /** How everyone on this server connects AniList, with what the host has to enter there. */
-export function AniListWay({ settings, hasSecret, onUpdate }: AniListWayProps) {
+export function AniListWay({ settings, needsSecret, onUpdate }: AniListWayProps) {
   const { anilistSignIn, appAddress } = settings;
   const [address, setAddress] = useState(appAddress);
   const [isCopied, setIsCopied] = useState(false);
@@ -39,7 +39,7 @@ export function AniListWay({ settings, hasSecret, onUpdate }: AniListWayProps) {
   const redirect = anilistSignIn ? `${appAddress}/api/anilist/return` : TOKEN_PAGE;
 
   return (
-    <div className="flex flex-col gap-2.5 px-4 pb-4">
+    <div className="flex flex-col gap-2.5 px-4 pt-2 pb-2">
       <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02]">
         <SettingRow title="Connect With" help="For every account" isMenu>
           <SelectMenu
@@ -119,7 +119,7 @@ export function AniListWay({ settings, hasSecret, onUpdate }: AniListWayProps) {
           </div>
         </div>
       </div>
-      {anilistSignIn && !hasSecret && (
+      {anilistSignIn && needsSecret && (
         <p className="text-xs text-amber-300">
           Signing in needs the client secret. Until you save it, people copy a token.
         </p>

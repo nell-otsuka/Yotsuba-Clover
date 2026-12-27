@@ -5,8 +5,8 @@ import { BrandIcon } from '../../components/ui/BrandIcon';
 import { MediaItem, ServiceHealth, UserAccount } from '../../types';
 import { CollectionsList } from '../collections/CollectionsList';
 import { ServicesList } from '../services/ServicesList';
-import { DownloadSettings, LibrarySettings } from '../settings/HostSettings';
-import { MediaFolderSetting } from '../settings/MediaFolderSetting';
+import { useFeatures } from '../../hooks/useFeatures';
+import { BannerSettings, DownloadSettings, LibrarySettings } from '../settings/HostSettings';
 
 interface SetupScreenProps {
   settings: GeneralSettings;
@@ -21,12 +21,6 @@ interface SetupScreenProps {
   accounts: UserAccount[];
 }
 
-const STEPS = [
-  { title: 'What Do You Use?', text: 'The app hides what is missing.' },
-  { title: 'Your Libraries', text: 'Every collection gets its own page.' },
-  { title: 'Your Preferences', text: 'These count for everyone on this server.' },
-];
-
 /** Shown once, to the first admin who signs in. Settings has the same parts for later. */
 export function SetupScreen({
   settings,
@@ -39,8 +33,18 @@ export function SetupScreen({
   items,
   accounts,
 }: SetupScreenProps) {
+  const features = useFeatures();
   const [step, setStep] = useState(0);
-  const isLast = step === STEPS.length - 1;
+  // Named and ordered as in Settings
+  const steps = [
+    { title: 'Services', text: 'Add what you use. The app hides what is missing.' },
+    { title: 'Library', text: 'What everyone sees on this server.' },
+    {
+      title: features.torrents ? 'Downloads & Subtitles' : 'Subtitles',
+      text: 'These count for everyone on this server.',
+    },
+  ];
+  const isLast = step === steps.length - 1;
 
   const go = (next: number) => {
     // Someone may have added a library in Jellyfin meanwhile
@@ -54,14 +58,14 @@ export function SetupScreen({
       <main className="glass-panel flex w-full max-w-xl flex-col gap-6 rounded-3xl p-5 shadow-2xl sm:p-7">
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="text-accent h-10 w-10" />
-          <h1 className="mt-3 font-display text-xl font-bold text-white">{STEPS[step].title}</h1>
-          <p className="mt-1 text-xs text-zinc-400">{STEPS[step].text}</p>
+          <h1 className="mt-3 font-display text-xl font-bold text-white">{steps[step].title}</h1>
+          <p className="mt-1 text-xs text-zinc-400">{steps[step].text}</p>
           <div
             className="mt-4 flex gap-1.5"
             role="img"
-            aria-label={`Step ${step + 1} of ${STEPS.length}`}
+            aria-label={`Step ${step + 1} of ${steps.length}`}
           >
-            {STEPS.map(({ title }, index) => (
+            {steps.map(({ title }, index) => (
               <span
                 key={title}
                 className={`h-1.5 w-8 rounded-full transition-colors ${index <= step ? 'bg-accent' : 'bg-white/10'}`}
@@ -92,13 +96,11 @@ export function SetupScreen({
               saving={saving}
               onUpdate={onUpdate}
             />
+            <BannerSettings settings={settings} onUpdate={onUpdate} />
           </>
         )}
         {step === 2 && choices && (
-          <>
-            <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
-            <MediaFolderSetting />
-          </>
+          <DownloadSettings settings={settings} choices={choices} onUpdate={onUpdate} />
         )}
 
         <div className={`grid gap-2 ${step > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
