@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -32,7 +34,12 @@ jobs:
         run: npx eslint .
 
       - name: Architecture & Design-System Gates
-        run: npm run check:arch
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/arch-check/run.mjs --base-ref "origin/${{ github.base_ref }}" --require-base-ref
+          else
+            npm run check:arch
+          fi
 
       - name: TypeScript typecheck
         run: npm run typecheck

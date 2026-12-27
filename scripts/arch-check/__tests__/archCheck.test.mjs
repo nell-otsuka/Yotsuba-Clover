@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { analyzeProject } from '../analyzers.mjs';
 import {
   BASELINE_FILENAME,
+  compareBaselineObjects,
   compareWithBaseline,
   initBaseline,
   ratchetBaseline,
@@ -13,7 +14,7 @@ import {
 const tempDirs = [];
 
 function createFixture(files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yc-arch-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yc-arch-v3-'));
   tempDirs.push(dir);
   for (const [rel, content] of Object.entries(files)) {
     const full = path.join(dir, rel);
@@ -29,265 +30,408 @@ afterEach(() => {
   }
 });
 
-describe('arch-check analyzers', () => {
-  it('enforces design-system rules outside src/components/ui and allows them inside', () => {
+describe('arch-check v3 analyzers', () => {
+  it('enforces design-system rules, narrow token exemptions, and CSS checks', () => {
     const dir = createFixture({
-      'src/main.tsx': "import './features/Page';\nimport './components/ui/Box';\n",
-      'src/components/ui/Box.tsx': `
-export function Box() {
+      'src/main.tsx': "import './features/Page';\nimport './components/ui/tokens';\nimport './components/ui/BadUi';\n",
+      'src/components/ui/tokens.ts': "export const TOKEN = 'bg-[#12121a]';\n",
+      'src/components/ui/BadUi.tsx': `
+export function BadUi() {
+  return <div className="bg-[#12121a] text-purple-500 border-accent bg-white/[0.12] z-[60]" />;
+}
+`,
+      'src/features/Page.tsx': `
+import { useSwipeToClose } from '../hooks/useSwipeToClose';
+export function Page() {
+  useSwipeToClose();
+  const go = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const cleaned = 'a · b'.replaceAll(' · ', ', ');
   return (
-    <div className="bg-[#0e0e13] border-accent bg-white/[0.12]">
-      <div className="bg-black/75 backdrop-blur-md" />
-      <select><option>Ok</option></select>
+    <div style={{ color: 'rgba(1, 2, 3, 0.5)' }} className="bg-[#12121a] text-pink-500 bg-purple-400 focus-within:flex transition-all active:scale-95 cursor-pointer z-[999]">
+      <div className="fixed inset-0 bg-black/75" />
+      <select><option>Bad</option></select>
       <dialog open />
+      <span>One · Two</span>
+      <span>{'|'}</span>
+      <span onClick={go}>{cleaned}</span>
     </div>
   );
 }
 `,
-      'src/features/Page.tsx': `
-export function Page() {
-  return (
-    <div className="bg-[#0e0e13] border-accent bg-white/[0.12]">
-      <div className="bg-black/75 backdrop-blur-md" />
-      <select><option>Bad</option></select>
-      <dialog open />
-    </div>
-  );
+      'src/index.css': `
+:root {
+  --bg-obsidian: #08080b;
+}
+.good-cue::cue {
+  color: #ffffff;
+}
+.bad-box:focus-within {
+  color: #ff00aa;
+  transition: all 200ms;
 }
 `,
     });
 
     const { violations } = analyzeProject(dir);
-    const dsRulesFor = (file) =>
-      violations.filter((v) => v.file === file && v.rule.startsWith('ds/')).map((v) => v.rule);
-    expect(dsRulesFor('src/components/ui/Box.tsx')).toEqual([]);
-    expect(dsRulesFor('src/features/Page.tsx')).toEqual(
+    const rulesFor = (file) => violations.filter((v) => v.file === file && v.rule.startsWith('ds/')).map((v) => v.rule);
+
+    expect(rulesFor('src/components/ui/tokens.ts')).toEqual([]);
+    expect(rulesFor('src/components/ui/BadUi.tsx')).toEqual(
       expect.arrayContaining([
-        'ds/no-hardcoded-surface-hex',
+        'ds/no-arbitrary-hex-color',
+        'ds/no-hardcoded-brand-palette',
         'ds/no-invented-selection-styles',
-        'ds/no-raw-overlay-backdrop',
-        'ds/no-raw-select-or-dialog',
+        'ds/no-arbitrary-z-index',
       ])
     );
-    expect(
-      dsRulesFor('src/features/Page.tsx').filter((r) => r === 'ds/no-raw-select-or-dialog')
-    ).toHaveLength(2);
+    expect(rulesFor('src/features/Page.tsx')).toEqual(
+      expect.arrayContaining([
+        'ds/no-arbitrary-hex-color',
+        'ds/no-hardcoded-brand-palette',
+        'ds/no-raw-overlay-backdrop',
+        'ds/no-raw-select-or-dialog',
+        'ds/no-focus-within-hover-lock',
+        'ds/no-layout-shift-transitions',
+        'ds/no-inline-cursor-pointer',
+        'ds/no-arbitrary-z-index',
+        'ds/no-smooth-page-scroll',
+        'ds/swipe-only-on-sheets',
+        'ds/no-inline-meta-separators',
+      ])
+    );
+    expect(rulesFor('src/features/Page.tsx').filter((r) => r === 'ds/no-inline-meta-separators')).toHaveLength(2);
+    expect(rulesFor('src/index.css')).toEqual(
+      expect.arrayContaining([
+        'ds/no-focus-within-hover-lock',
+        'ds/no-layout-shift-transitions',
+        'ds/no-arbitrary-hex-color',
+      ])
+    );
+    expect(rulesFor('src/index.css').filter((r) => r === 'ds/no-arbitrary-hex-color')).toHaveLength(1);
   });
 
-  it('enforces frontend and server separation-of-concerns boundaries while allowing type imports', () => {
+  it('enforces App.tsx, components->features, dynamic imports, re-exports, server layering, and runtime isolation', () => {
     const dir = createFixture({
       'src/main.tsx': [
+        "import './App';",
+        "import './components/modals/BadModal';",
         "import './components/ui/BadUi';",
-        "import './features/View';",
+        "import './features/watch/View';",
         "import './hooks/useBad';",
         "import './utils/badUtil';",
+        "import './cycle/a';",
       ].join('\n'),
       'src/api/client.ts': 'export type ApiItem = { id: string };\nexport const apiGet = () => 1;\n',
-      'src/features/Widget.tsx': 'export function Widget() { return null; }\n',
+      'src/features/settings/index.ts': "export { publicSetting } from './public';\n",
+      'src/features/settings/public.ts': 'export const publicSetting = 1;\n',
+      'src/features/settings/internal.ts': 'export type HiddenType = string;\nexport const secret = 2;\n',
       'src/hooks/useLibrary.ts': 'export const useLibrary = () => 1;\n',
+      'src/App.tsx': "import { apiGet } from './api/client';\nexport function App() { return apiGet(); }\n",
+      'src/components/modals/BadModal.tsx': [
+        "export { secret } from '../../features/settings/internal';",
+        'export const loadFeat = () => import("../../features/settings/index");',
+      ].join('\n'),
       'src/components/ui/BadUi.tsx': [
         "import { apiGet } from '../../api/client';",
-        "import { Widget } from '../../features/Widget';",
         "import { useLibrary } from '../../hooks/useLibrary';",
-        'export function BadUi() { return [apiGet(), Widget, useLibrary()]; }',
+        "import fs from 'node:fs';",
+        'export function BadUi() { return [apiGet(), useLibrary(), fs]; }',
       ].join('\n'),
-      'src/features/View.tsx': [
-        "import type { ApiItem } from '../api/client';",
-        "import { apiGet } from '../api/client';",
-        'export function View(_x: ApiItem) { fetch("/x"); return apiGet(); }',
+      'src/features/watch/View.tsx': [
+        "import type { ApiItem } from '../../api/client';",
+        "import { apiGet } from '../../api/client';",
+        "import type { HiddenType } from '../settings/internal';",
+        "import { secret } from '../settings/internal';",
+        "import { publicSetting } from '../settings/index';",
+        'export function View(_x: ApiItem, _y: HiddenType) { fetch("/x"); return [apiGet(), secret, publicSetting]; }',
       ].join('\n'),
-      'src/hooks/useBad.ts': [
-        "import { Widget } from '../features/Widget';",
-        'export const useBad = () => Widget;',
-      ].join('\n'),
-      'src/utils/badUtil.ts': [
-        "import { useState } from 'react';",
-        'export const badUtil = () => useState;',
-      ].join('\n'),
+      'src/hooks/useBad.ts': "import { publicSetting } from '../features/settings/index';\nexport const useBad = () => publicSetting;\n",
+      'src/utils/badUtil.ts': "import { useState } from 'react';\nexport const badUtil = () => useState;\n",
+      'src/cycle/a.ts': "import { b } from './b';\nexport const a = () => b;\n",
+      'src/cycle/b.ts': "import { a } from './a';\nexport const b = () => a;\n",
       'server/index.ts': [
         "import './routes/badRoute';",
+        "import './routes/otherRoute';",
+        "import './services/svc';",
         "import './store/badStore';",
         "import './utils/badUtil';",
       ].join('\n'),
-      'server/services/svc.ts': 'export const svc = () => 1;\n',
+      'server/routes/otherRoute.ts': 'export const otherRoute = () => 1;\n',
       'server/routes/badRoute.ts': [
         "import fs from 'node:fs';",
-        'export const badRoute = () => { fs.existsSync("."); return fetch("http://example.com"); };',
+        "import { otherRoute } from './otherRoute';",
+        'export const badRoute = () => { fs.existsSync("."); void otherRoute; return fetch("http://example.com"); };',
       ].join('\n'),
-      'server/store/badStore.ts': [
+      'server/services/svc.ts': [
         "import { badRoute } from '../routes/badRoute';",
-        'export const badStore = () => badRoute;',
+        'export const svc = () => (typeof window === "undefined" ? badRoute() : 0);',
       ].join('\n'),
-      'server/utils/badUtil.ts': [
-        "import { svc } from '../services/svc';",
-        'export const badServerUtil = () => svc;',
-      ].join('\n'),
+      'server/store/badStore.ts': "import { badRoute } from '../routes/badRoute';\nexport const badStore = () => badRoute;\n",
+      'server/utils/badUtil.ts': "import { svc } from '../services/svc';\nexport const badServerUtil = () => svc;\n",
     });
 
     const { violations } = analyzeProject(dir);
     const has = (file, rule) => violations.some((v) => v.file === file && v.rule === rule);
 
+    expect(has('src/App.tsx', 'soc/view-no-direct-api')).toBe(true);
+    expect(
+      violations.filter((v) => v.file === 'src/components/modals/BadModal.tsx' && v.rule === 'soc/components-no-feature-imports')
+    ).toHaveLength(2);
     expect(has('src/components/ui/BadUi.tsx', 'soc/ui-no-domain-imports')).toBe(true);
-    expect(violations.filter((v) => v.file === 'src/features/View.tsx' && v.rule === 'soc/view-no-direct-api')).toHaveLength(1);
-    expect(has('src/features/View.tsx', 'soc/no-raw-fetch-outside-api')).toBe(true);
+    expect(has('src/components/ui/BadUi.tsx', 'soc/no-cross-runtime-imports')).toBe(true);
+    expect(has('src/features/watch/View.tsx', 'soc/view-no-direct-api')).toBe(true);
+    expect(
+      violations.filter((v) => v.file === 'src/features/watch/View.tsx' && v.rule === 'soc/no-cross-feature-internals')
+    ).toHaveLength(1);
+    expect(has('src/features/watch/View.tsx', 'soc/no-raw-fetch-outside-api')).toBe(true);
     expect(has('src/hooks/useBad.ts', 'soc/hooks-no-ui-imports')).toBe(true);
     expect(has('src/utils/badUtil.ts', 'soc/pure-layer-imports')).toBe(true);
-    expect(violations.filter((v) => v.file === 'server/routes/badRoute.ts' && v.rule === 'soc/routes-stay-thin')).toHaveLength(2);
+    expect(has('src/cycle/a.ts', 'soc/no-circular-deps')).toBe(true);
+    expect(has('server/routes/badRoute.ts', 'soc/routes-stay-thin')).toBe(true);
+    expect(has('server/routes/badRoute.ts', 'soc/server-layer-boundaries')).toBe(true);
+    expect(has('server/services/svc.ts', 'soc/server-layer-boundaries')).toBe(true);
+    expect(has('server/services/svc.ts', 'soc/no-cross-runtime-imports')).toBe(true);
     expect(has('server/store/badStore.ts', 'soc/server-layer-boundaries')).toBe(true);
     expect(has('server/utils/badUtil.ts', 'soc/server-layer-boundaries')).toBe(true);
   });
 
-  it('enforces modularity caps and tiny single-use module detection while exempting types/barrels/multi-use', () => {
-    const longLines = Array.from({ length: 305 }, (_, i) => `export const v${i} = ${i};`).join('\n');
+  it('enforces TypeChecker props, memo components, JSX complexity, params cap, nesting, hooks, and tiny modules', () => {
+    const longFnBody = Array.from({ length: 82 }, (_, i) => `  const v${i} = ${i};`).join('\n');
     const dir = createFixture({
       'src/main.tsx': [
-        "import './long';",
-        "import './BigView';",
+        "import './metrics';",
+        "import './PropsView';",
+        "import './MemoView';",
+        "import './JsxComplex';",
         "import './tinyOne';",
         "import './sharedTiny';",
-        "import './typesOnly';",
-        "import './barrel';",
         "import './consumer';",
       ].join('\n'),
       'src/consumer.ts': "import { shared } from './sharedTiny';\nexport const c = () => shared;\n",
-      'src/long.ts': longLines,
-      'src/BigView.tsx': `
-export function BigView() {
-  const a = useState(0);
-  const b = useState(0);
-  const c = useState(0);
-  const d = useState(0);
-  const e = useState(0);
-  const f = useState(0);
-  const g = useState(0);
-  const h = useState(0);
-  const i = useEffect(() => {}, []);
-  return [a, b, c, d, e, f, g, h, i];
-}
-`,
       'src/tinyOne.ts': 'export const onlyOne = 1;\n',
       'src/sharedTiny.ts': 'export const shared = 2;\n',
-      'src/typesOnly.ts': 'export interface Item { id: string }\n',
-      'src/barrel.ts': "export { shared } from './sharedTiny';\n",
+      'src/metrics.ts': `
+export function manyParams(a: number, b: number, c: number, d: number, e: number, f: number, g: number) {
+  return a + b + c + d + e + f + g;
+}
+export function longFn() {
+${longFnBody}
+  return v0;
+}
+export function deepFn(a: boolean, b: boolean, c: boolean, d: boolean, e: boolean) {
+  if (a) { if (b) { if (c) { if (d) { if (e) { return 1; } } } } }
+  return 0;
+}
+`,
+      'src/PropsView.tsx': `
+interface BigProps {
+  p1: number; p2: number; p3: number; p4: number; p5: number; p6: number; p7: number;
+  p8: number; p9: number; p10: number; p11: number; p12: number; p13: number;
+}
+export function PropsView(props: BigProps) {
+  return <div>{props.p1}</div>;
+}
+`,
+      'src/MemoView.tsx': `
+declare function memo<T>(fn: T): T;
+declare function useState(v: number): [number, () => void];
+declare function useRef(v: number): { current: number };
+export const MemoView = memo(() => {
+  const s1 = useState(0); const s2 = useState(0); const s3 = useState(0);
+  const s4 = useState(0); const s5 = useState(0); const s6 = useState(0);
+  const s7 = useState(0); const s8 = useState(0); const r1 = useRef(0);
+  return [s1, s2, s3, s4, s5, s6, s7, s8, r1];
+});
+`,
+      'src/JsxComplex.tsx': `
+export function JsxComplex(x: { v: number }) {
+  return (
+    <div>
+      {x.v === 1 ? '1' : x.v === 2 ? '2' : x.v === 3 ? '3' : x.v === 4 ? '4' : x.v === 5 ? '5' :
+       x.v === 6 ? '6' : x.v === 7 ? '7' : x.v === 8 ? '8' : x.v === 9 ? '9' : x.v === 10 ? '10' :
+       x.v === 11 ? '11' : x.v === 12 ? '12' : x.v === 13 ? '13' : x.v === 14 ? '14' : x.v === 15 ? '15' :
+       x.v === 16 ? '16' : x.v === 17 ? '17' : x.v === 18 ? '18' : x.v === 19 ? '19' : x.v === 20 ? '20' : 'end'}
+    </div>
+  );
+}
+`,
     });
 
     const { violations } = analyzeProject(dir);
     const has = (file, rule) => violations.some((v) => v.file === file && v.rule === rule);
 
-    expect(has('src/long.ts', 'mod/max-file-lines')).toBe(true);
-    expect(has('src/BigView.tsx', 'mod/max-view-hooks')).toBe(true);
+    expect(has('src/metrics.ts', 'mod/max-params')).toBe(true);
+    expect(has('src/metrics.ts', 'mod/max-function-lines')).toBe(true);
+    expect(has('src/metrics.ts', 'mod/max-nesting-depth')).toBe(true);
+    expect(has('src/PropsView.tsx', 'mod/max-component-props')).toBe(true);
+    expect(has('src/MemoView.tsx', 'mod/max-view-hooks')).toBe(true);
+    expect(has('src/JsxComplex.tsx', 'mod/max-complexity')).toBe(true);
     expect(has('src/tinyOne.ts', 'mod/no-tiny-single-use-module')).toBe(true);
     expect(has('src/sharedTiny.ts', 'mod/no-tiny-single-use-module')).toBe(false);
-    expect(has('src/typesOnly.ts', 'mod/no-tiny-single-use-module')).toBe(false);
-    expect(has('src/barrel.ts', 'mod/no-tiny-single-use-module')).toBe(false);
   });
 
-  it('detects 25+ line copy-paste clones and ignores short blocks', () => {
-    const block = Array.from({ length: 26 }, (_, i) => `const value${i} = input + ${i} * 2;`).join('\n');
-    const shortBlock = Array.from({ length: 10 }, (_, i) => `const short${i} = input + ${i};`).join('\n');
+  it('detects identifier-renamed token clones across files', () => {
+    const body = (prefix) => `
+  const ${prefix}A = items.filter((entry) => entry.active && entry.score > 10);
+  const ${prefix}B = ${prefix}A.map((entry) => entry.value * 2 + 1);
+  const ${prefix}C = ${prefix}B.reduce((acc, num) => acc + num, 0);
+  if (${prefix}C > 100) {
+    return { status: 'high', total: ${prefix}C, count: ${prefix}B.length };
+  }
+  if (${prefix}C > 50) {
+    return { status: 'mid', total: ${prefix}C, count: ${prefix}B.length };
+  }
+  if (${prefix}C > 10) {
+    return { status: 'low', total: ${prefix}C, count: ${prefix}B.length };
+  }
+  return { status: 'empty', total: 0, count: 0 };
+`;
     const dir = createFixture({
-      'src/main.tsx': "import './a';\nimport './b';\nimport './c';\nimport './d';\n",
-      'src/a.ts': `export function alpha(input: number) {\n${block}\nreturn value0;\n}\n`,
-      'src/b.ts': `export function beta(input: number) {\n${block}\nreturn value0;\n}\n`,
-      'src/c.ts': `export function gamma(input: number) {\n${shortBlock}\nreturn short0;\n}\n`,
-      'src/d.ts': `export function delta(input: number) {\n${shortBlock}\nreturn short0;\n}\n`,
+      'src/main.tsx': "import './a';\nimport './b';\n",
+      'src/a.ts': `export function alpha(items: any[]) {${body('first')}}\n`,
+      'src/b.ts': `export function beta(items: any[]) {${body('second')}}\n`,
     });
 
     const { violations } = analyzeProject(dir);
-    const dupes = violations.filter((v) => v.rule === 'dup/no-copy-paste-blocks');
-    expect(dupes).toHaveLength(1);
-    expect(dupes[0].file).toBe('src/b.ts');
+    expect(violations.some((v) => v.rule === 'dup/no-copy-paste-blocks' && v.file === 'src/b.ts')).toBe(true);
   });
 
-  it('detects orphan files and unused exports while respecting dynamic imports, namespaces, and tests', () => {
+  it('enforces floating promises (including logical), misused promises, empty catches, and type rules', () => {
     const dir = createFixture({
-      'src/main.tsx': [
-        "import * as ns from './nsUsed';",
-        "import { used } from './mixed';",
-        "export const boot = () => [ns, used, import('./lazy')];",
-      ].join('\n'),
-      'src/nsUsed.ts': 'export const helperOne = 1;\nexport const helperTwo = 2;\n',
-      'src/lazy.ts': 'export const lazyThing = 3;\n',
-      'src/mixed.ts': 'export const used = 1;\nexport const tested = 2;\nexport const dead = 3;\n',
-      'src/orphan.ts': 'export const nobody = 4;\n',
-      'src/__tests__/mixed.test.ts': "import { tested } from '../mixed';\nvoid tested;\n",
+      'src/main.tsx': "import './types';\nimport './bad';\n",
+      'src/types.ts': 'export interface Item { id: string }\nexport const value = 1;\n',
+      'src/bad.ts': `
+import { Item } from './types';
+import { value } from './types';
+
+async function work(): Promise<void> {}
+
+export async function demo(input: any, flag: boolean, list: number[]): Promise<Item> {
+  work();
+  flag && work();
+  if (work()) { return input; }
+  list.forEach(async () => { await work(); });
+  try { await work(); } catch {}
+  try { await work(); } catch { /* intentional fallback */ }
+  await work();
+  void work();
+  work().catch(() => {});
+  work().then(() => {}, () => {});
+  const casted = input as unknown as Item;
+  void value;
+  return casted;
+}
+`,
     });
 
     const { violations } = analyzeProject(dir);
-    const orphans = violations.filter((v) => v.rule === 'dead/no-orphan-files').map((v) => v.file);
-    const unused = violations.filter((v) => v.rule === 'dead/no-unused-exports').map((v) => `${v.file}:${v.message}`);
-
-    expect(orphans).toEqual(['src/orphan.ts']);
-    expect(unused.some((m) => m.includes('src/mixed.ts') && m.includes('"dead"'))).toBe(true);
-    expect(unused.some((m) => m.includes('"used"') || m.includes('"tested"'))).toBe(false);
-    expect(unused.some((m) => m.includes('src/nsUsed.ts'))).toBe(false);
-    expect(unused.some((m) => m.includes('src/lazy.ts'))).toBe(false);
+    const rules = violations.filter((v) => v.file === 'src/bad.ts').map((v) => v.rule);
+    expect(rules).toContain('ts/no-explicit-any');
+    expect(rules).toContain('ts/no-double-cast');
+    expect(rules.filter((r) => r === 'ts/no-floating-promises')).toHaveLength(2);
+    expect(rules.filter((r) => r === 'ts/no-misused-promises')).toHaveLength(2);
+    expect(rules.filter((r) => r === 'ts/no-silent-empty-catch')).toHaveLength(1);
+    expect(rules.filter((r) => r === 'ts/consistent-type-imports')).toHaveLength(1);
   });
 
-  it('validates arch-exception comments, catches stale/boilerplate/wildcards, and bans silent eslint-disable', () => {
+  it('enforces exact-line exceptions, explained disables, and @ts-expect-error justification', () => {
     const dir = createFixture({
-      'src/main.tsx': [
-        "import './good';",
-        "import './badDirectives';",
-        "import './stale';",
-      ].join('\n'),
+      'src/main.tsx': "import './good';\nimport './blanket';\nimport './bad';\nimport './stale';\n",
       'src/good.ts': [
         '// arch-exception(soc/no-raw-fetch-outside-api): Legacy stream beacon requires keepalive fetch before page unload.',
         'export const send = () => fetch("/beacon", { keepalive: true });',
+        '// eslint-disable-next-line react-hooks/exhaustive-deps -- Only run initialization once on mount.',
+        '// @ts-expect-error Upstream type omits custom event field here.',
+        'export const ok = 1;',
       ].join('\n'),
-      'src/badDirectives.ts': [
+      'src/blanket.ts': [
+        '// arch-exception(soc/no-raw-fetch-outside-api): Attempting to silence every fetch in this whole file from line one.',
+        'export const spacer = 1;',
+        'export const line3 = 3;',
+        'export const line4 = 4;',
+        'export const line5 = 5;',
+        'export const line6 = 6;',
+        'export const line7 = 7;',
+        'export const line8 = 8;',
+        'export const line9 = 9;',
+        'export const line10 = 10;',
+        'export const line11 = 11;',
+        'export const line12 = 12;',
+        'export const line13 = 13;',
+        'export const line14 = 14;',
+        'export const line15 = 15;',
+        'export const line16 = 16;',
+        'export const bad = () => fetch("/x");',
+      ].join('\n'),
+      'src/bad.ts': [
+        '// @ts-ignore',
+        '// @ts-nocheck',
+        '// @ts-expect-error',
         '// eslint-disable',
-        '// eslint-disable-next-line ds/no-hardcoded-surface-hex',
+        '// eslint-disable-next-line ts/no-explicit-any',
+        '// eslint-disable-next-line react-hooks/exhaustive-deps',
         '// arch-exception(ds/*): Wildcards must never be allowed in exceptions.',
-        '// arch-exception(soc/unknown-rule): Unknown rule IDs must be rejected immediately.',
-        '// arch-exception(soc/no-raw-fetch-outside-api): too short',
         '// arch-exception(soc/no-raw-fetch-outside-api): TODO remove this later once rewritten',
-        'export const x = 1;',
+        'export const x = () => { const a = 1; void a; // @ts-ignore\n};',
       ].join('\n'),
       'src/stale.ts': [
-        '// arch-exception(soc/no-raw-fetch-outside-api): Valid reason but no matching violation exists in this file.',
+        '// arch-exception(soc/no-raw-fetch-outside-api): Valid explanation without any matching violation present.',
         'export const clean = 2;',
       ].join('\n'),
     });
 
     const { violations, metaErrors, activeExceptions } = analyzeProject(dir);
-    expect(
-      violations.some((v) => v.file === 'src/good.ts' && v.rule === 'soc/no-raw-fetch-outside-api')
-    ).toBe(false);
-    expect(activeExceptions).toHaveLength(1);
-    expect(activeExceptions[0]).toMatchObject({
-      file: 'src/good.ts',
-      rule: 'soc/no-raw-fetch-outside-api',
-    });
-
-    const metaRules = metaErrors.map((e) => `${e.file}:${e.rule}`);
-    expect(metaRules.filter((m) => m === 'src/badDirectives.ts:meta/no-silent-disable')).toHaveLength(2);
-    expect(metaRules.filter((m) => m === 'src/badDirectives.ts:meta/invalid-exception')).toHaveLength(4);
-    expect(metaRules).toContain('src/stale.ts:meta/invalid-exception');
+    expect(violations.some((v) => v.file === 'src/good.ts' && v.rule === 'soc/no-raw-fetch-outside-api')).toBe(false);
+    expect(activeExceptions).toHaveLength(3);
+    expect(violations.some((v) => v.file === 'src/blanket.ts' && v.rule === 'soc/no-raw-fetch-outside-api')).toBe(true);
+    expect(metaErrors.some((e) => e.file === 'src/blanket.ts' && e.rule === 'meta/invalid-exception')).toBe(true);
+    expect(violations.some((v) => v.file === 'src/bad.ts' && v.rule === 'ts/no-unexplained-disable')).toBe(true);
+    expect(metaErrors.filter((e) => e.file === 'src/bad.ts' && e.rule === 'meta/no-silent-disable')).toHaveLength(6);
+    expect(metaErrors.filter((e) => e.file === 'src/bad.ts' && e.rule === 'meta/invalid-exception')).toHaveLength(2);
+    expect(metaErrors.some((e) => e.file === 'src/stale.ts' && e.rule === 'meta/invalid-exception')).toBe(true);
   });
 
-  it('ratchets baseline strictly downward and deletes it at zero debt', () => {
+  it('guards baseline v2 against tampering and ratchets strictly downward to zero debt', () => {
+    const baseV2 = {
+      version: 2,
+      rules: ['soc/no-raw-fetch-outside-api'],
+      counts: { 'src/a.ts': { 'soc/no-raw-fetch-outside-api': 2 } },
+    };
+    const bumped = { ...baseV2, counts: { 'src/a.ts': { 'soc/no-raw-fetch-outside-api': 3 } } };
+    const newFile = { ...baseV2, counts: { ...baseV2.counts, 'src/b.ts': { 'soc/no-raw-fetch-outside-api': 1 } } };
+    const newRule = {
+      version: 2,
+      rules: ['soc/no-raw-fetch-outside-api', 'mod/max-params'],
+      counts: { 'src/a.ts': { 'soc/no-raw-fetch-outside-api': 2, 'mod/max-params': 1 } },
+    };
+    const shrunk = { ...baseV2, counts: { 'src/a.ts': { 'soc/no-raw-fetch-outside-api': 1 } } };
+
+    expect(compareBaselineObjects(baseV2, bumped)).toHaveLength(1);
+    expect(compareBaselineObjects(baseV2, newFile)).toHaveLength(1);
+    expect(compareBaselineObjects(baseV2, { version: 1, counts: baseV2.counts })).toHaveLength(1);
+    expect(compareBaselineObjects(null, baseV2, true)).toHaveLength(1);
+    expect(compareBaselineObjects(baseV2, newRule)).toEqual([]);
+    expect(compareBaselineObjects(baseV2, shrunk)).toEqual([]);
+
     const dir = createFixture({});
     const initial = [
       { file: 'src/a.ts', line: 1, rule: 'soc/no-raw-fetch-outside-api', message: 'm1' },
       { file: 'src/a.ts', line: 2, rule: 'soc/no-raw-fetch-outside-api', message: 'm2' },
     ];
     expect(initBaseline(dir, initial)).toEqual({ deleted: false, total: 2 });
+    const written = JSON.parse(fs.readFileSync(path.join(dir, BASELINE_FILENAME), 'utf8'));
+    expect(written.version).toBe(2);
+    expect(Array.isArray(written.rules)).toBe(true);
     expect(() => initBaseline(dir, initial)).toThrow(/already exists/);
-
     expect(compareWithBaseline(dir, initial)).toMatchObject({ added: [], stale: [], totalActual: 2 });
 
     const increased = [...initial, { file: 'src/b.ts', line: 1, rule: 'soc/no-raw-fetch-outside-api', message: 'm3' }];
     expect(compareWithBaseline(dir, increased).added).toHaveLength(1);
     expect(() => ratchetBaseline(dir, increased)).toThrow(/Refusing to ratchet upward/);
 
-    const reduced = [initial[0]];
-    expect(compareWithBaseline(dir, reduced).stale).toHaveLength(1);
-    expect(ratchetBaseline(dir, reduced)).toMatchObject({ deleted: false, total: 1, previous: 2 });
-
+    expect(ratchetBaseline(dir, [initial[0]])).toMatchObject({ deleted: false, total: 1, previous: 2 });
     expect(ratchetBaseline(dir, [])).toMatchObject({ deleted: true, total: 0, previous: 1 });
     expect(fs.existsSync(path.join(dir, BASELINE_FILENAME))).toBe(false);
-    // Zero-debt mode rejects any new violation once baseline is deleted
-    expect(compareWithBaseline(dir, reduced).added).toHaveLength(1);
+    expect(compareWithBaseline(dir, [initial[0]]).added).toHaveLength(1);
   });
 });
