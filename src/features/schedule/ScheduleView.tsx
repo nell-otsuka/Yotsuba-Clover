@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Clock, Loader2 } from 'lucide-react';
+import { Clock, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
-import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
-import { TabStrip } from '../../components/ui/TabStrip';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem, ScheduleEvent, ScheduleState } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
@@ -36,9 +35,9 @@ export function ScheduleView({
 }: ScheduleViewProps) {
   const { collections } = useFeatures();
   const [isRetrying, setRetrying] = useState(false);
-  const tabs = [
-    { id: 'all', name: 'All', icon: '' },
-    ...collections.map(({ id, name, icon }) => ({ id, name, icon })),
+  const collectionOptions = [
+    { value: 'all', label: 'All' },
+    ...collections.map(({ id, name }) => ({ value: id, label: name })),
   ];
   const filter = collections.some((c) => c.id === openCollection) ? openCollection! : 'all';
   const visible = useMemo(() => {
@@ -71,24 +70,17 @@ export function ScheduleView({
 
   return (
     <div className="flex flex-col gap-5 pb-14">
-      {tabs.length > 2 && (
-        <TabStrip>
-          {tabs.map((f) => {
-            const Icon = f.icon ? CollectionIcon : Calendar;
-            return (
-              <button
-                key={f.id}
-                onClick={() => onSelectCollection(f.id === 'all' ? undefined : f.id)}
-                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
-                  filter === f.id ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                <Icon name={f.icon} className="h-3.5 w-3.5 max-sm:hidden" />
-                {f.name}
-              </button>
-            );
-          })}
-        </TabStrip>
+      {collectionOptions.length > 2 && (
+        <div className="sm:w-fit">
+          <SelectMenu
+            ariaLabel="Collection"
+            value={filter}
+            options={collectionOptions}
+            onChange={(value) => onSelectCollection(value === 'all' ? undefined : value)}
+            align="left"
+            fullWidth
+          />
+        </div>
       )}
 
       <div className="flex flex-col gap-6">
