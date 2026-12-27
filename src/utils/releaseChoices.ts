@@ -203,9 +203,3 @@ export function describeChoice(choice: ReleaseChoice, season: SeasonChoice): str
 export function formatNeededSize({ needsGB, isEstimate }: ReleaseChoice): string {
   return `${isEstimate ? '~' : ''}${formatGB(needsGB)}`;
 }
-
-/** What is downloaded is only a part of a bigger release. */
-export function describePack({ picks, isEstimate }: ReleaseChoice): string | null {
-  if (picks.length > 1 || !isEstimate) return null;
-  return `Part of a pack of ${formatGB(picks[0].release.sizeGB)}`;
-}

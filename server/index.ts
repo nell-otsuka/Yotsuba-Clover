@@ -35,6 +35,7 @@ import { DownloadRemover } from './services/downloadRemover.js';
 import { ArrTitles } from './services/downloads/arrTitles.js';
 import { DownloadManager } from './services/downloads/downloadManager.js';
 import { DownloadOverviewReader } from './services/downloads/downloadOverview.js';
+import { LibraryManager } from './services/libraryManager.js';
 import { LibraryImporter } from './services/downloads/libraryImporter.js';
 import { ProwlarrClient } from './services/downloads/prowlarrClient.js';
 import { ReleaseSearch } from './services/downloads/releaseSearch.js';
@@ -338,6 +339,7 @@ export function createApp(config: ServerConfig) {
       settings: serverSettings,
       services,
       jellyfin,
+      libraries: new LibraryManager(jellyfin, serverSettings),
       titles,
       bazarr,
       getOpenSubtitlesApiKey: () => config.openSubtitlesApiKey,

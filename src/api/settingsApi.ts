@@ -27,6 +27,16 @@ export interface MediaLibrary {
   name: string;
   type: 'movies' | 'tv' | 'mixed';
   use: LibraryUse;
+  /** As Jellyfin sees them. */
+  folders: string[];
+}
+
+export interface FolderListing {
+  /** Blank for the list of drives. */
+  path: string;
+  /** One level up, or null at the top. */
+  parent: string | null;
+  folders: { name: string; path: string }[];
 }
 
 /** What a collection can be filled from and where its downloads can go. */
@@ -41,6 +51,8 @@ export interface CollectionChoices {
 export interface HostChoices {
   languages: { code: string; name: string }[];
   libraries: MediaLibrary[];
+  /** Jellyfin still looks for titles, for example of a new library. */
+  isScanning: boolean;
 }
 
 export type ServiceId = OptionalService | 'jellyfin' | 'gluetun' | 'opensubtitles';
@@ -89,6 +101,21 @@ export const settingsApi = {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
+  /** Folders that Jellyfin can see. */
+  getFolders: (path: string) =>
+    apiFetch<FolderListing>(`/api/settings/libraries/folders?path=${encodeURIComponent(path)}`),
+  createLibrary: (library: Omit<MediaLibrary, 'id'>) =>
+    apiFetch<{ id: string }>('/api/settings/libraries', {
+      method: 'POST',
+      body: JSON.stringify(library),
+    }),
+  updateLibrary: (id: string, library: Omit<MediaLibrary, 'id' | 'type'>) =>
+    apiFetch<unknown>(`/api/settings/libraries/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(library),
+    }),
+  removeLibrary: (id: string) =>
+    apiFetch<unknown>(`/api/settings/libraries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getServices: () => apiFetch<ServiceState[]>('/api/settings/services'),
   findServices: () => apiFetch<FoundService[]>('/api/settings/services/found'),
   saveService: (id: ServiceId, entry: ServiceEntry) =>

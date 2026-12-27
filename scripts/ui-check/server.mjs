@@ -689,6 +689,21 @@ export const startServer = ({ dist, video, port = 0 }) =>
             });
           if (p.startsWith('/api/settings/collections/'))
             return j(r, { titles: items.slice(0, 4).map((t) => `tv:${t.tmdbId}`) });
+          if (p === '/api/settings/libraries/folders') {
+            const shown = new URL(q.url, 'http://x').searchParams.get('path') || '/media';
+            return j(r, {
+              path: shown,
+              parent: shown === '/media' ? null : '/media',
+              folders:
+                shown === '/media'
+                  ? ['anime', 'anime-movies', 'cartoons', 'concerts', 'movies', 'tv'].map((name) => ({
+                      name,
+                      path: `/media/${name}`,
+                    }))
+                  : [],
+            });
+          }
+          if (p.startsWith('/api/settings/libraries')) return j(r, { id: 'a' });
           if (p === '/api/settings/choices')
             return j(r, {
               languages: [
@@ -705,10 +720,10 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 ['es', 'Spanish'],
               ].map(([code, name]) => ({ code, name })),
               libraries: [
-                { id: 'a', name: 'Anime', type: 'tv', use: 'anime' },
-                { id: 'b', name: 'Movies', type: 'movies', use: 'normal' },
-                { id: 'c', name: 'Shows', type: 'tv', use: 'normal' },
-                { id: 'd', name: 'Home Videos and Family', type: 'mixed', use: 'hidden' },
+                { id: 'a', name: 'Anime', type: 'tv', use: 'anime', folders: ['/media/anime', '/media/anime-movies'] },
+                { id: 'b', name: 'Movies', type: 'movies', use: 'normal', folders: ['/media/movies'] },
+                { id: 'c', name: 'Shows', type: 'tv', use: 'normal', folders: ['/media/tv'] },
+                { id: 'd', name: 'Home Videos and Family', type: 'mixed', use: 'hidden', folders: ['/media/home'] },
               ],
             });
           if (p === '/api/auth/setup')

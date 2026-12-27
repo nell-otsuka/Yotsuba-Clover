@@ -20,11 +20,12 @@ import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
 import { CollectionsList } from '../collections/CollectionsList';
+import { LibrariesList } from '../libraries/LibrariesList';
 import { ServicesList } from '../services/ServicesList';
 import { AniListSection } from './AniListSection';
 import { DesktopAppSection } from './DesktopAppSection';
 import { ExternalPlayerSection } from './ExternalPlayerSection';
-import { BannerSettings, DownloadSettings, LibrarySettings } from './HostSettings';
+import { BannerSettings, DownloadSettings } from './HostSettings';
 import { PlaybackSection } from './PlaybackSection';
 import { ProfileSection } from './ProfileSection';
 import { ScreenshotSection } from './ScreenshotSection';
@@ -44,6 +45,7 @@ interface SettingsViewProps {
   hostChoices: HostChoices | null;
   generalSaving: boolean;
   onUpdateGeneral: (patch: Partial<GeneralSettings>) => Promise<boolean>;
+  onLibrariesChanged: () => Promise<void>;
   items: MediaItem[];
   /** After a service was added, changed or removed. */
   onServicesChanged: () => void;
@@ -87,6 +89,7 @@ export function SettingsView({
   hostChoices,
   generalSaving,
   onUpdateGeneral,
+  onLibrariesChanged,
   items,
   onServicesChanged,
   serviceHealth,
@@ -220,10 +223,10 @@ export function SettingsView({
         )}
         {activeSection === 'library' && hostChoices && (
           <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
-            <LibrarySettings
-              settings={generalSettings}
+            <LibrariesList
               choices={hostChoices}
               onUpdate={onUpdateGeneral}
+              onChanged={onLibrariesChanged}
             />
             <CollectionsList
               settings={generalSettings}

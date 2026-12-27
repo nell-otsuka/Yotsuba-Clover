@@ -136,7 +136,7 @@ export function EpisodeChooser({
         </button>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-white">
-            Choose {season === 0 ? 'Specials' : 'Episodes'}
+            Pick {season === 0 ? 'Specials' : 'Episodes'}
           </h3>
           <MetaLine tight className="h-4 text-xs text-zinc-400">
             {[
@@ -172,7 +172,7 @@ export function EpisodeChooser({
               ariaLabel="Start From"
               fullWidth
               value={isFrom ? open[from].key : ''}
-              valueLabel="Start From"
+              valueLabel="From"
               options={open.map((row) => ({
                 value: row.key,
                 label: `From ${what} ${formatNumbers(row.numbers)}`,

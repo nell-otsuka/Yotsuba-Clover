@@ -129,6 +129,9 @@ export interface JellyfinUserDto {
   Policy?: {
     IsAdministrator?: boolean;
     IsHidden?: boolean;
+    EnableAllFolders?: boolean;
+    /** Ids of libraries, only used without `EnableAllFolders`. */
+    EnabledFolders?: string[];
   };
 }
 
