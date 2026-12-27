@@ -256,7 +256,7 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
       target: { value: 'mecha' },
     });
     tree = renderMenu(props);
-    let optEls = findElements(tree, (el) => el.props?.role === 'option');
+    const optEls = findElements(tree, (el) => el.props?.role === 'option');
     expect(optEls).toHaveLength(1);
     expect(optEls[0].key).toBe('opt-5');
 

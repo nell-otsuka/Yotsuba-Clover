@@ -210,7 +210,9 @@ export function MediaFilterBar<T extends string, S extends string>({
                   options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
                   value={filters.release}
                   defaultValue="all"
-                  columnsClass={isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'}
+                  columnsClass={
+                    isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 min-[380px]:grid-cols-4'
+                  }
                   onChange={(release) => onChangeFilters({ release })}
                 />
                 <FilterField label="Genre">
