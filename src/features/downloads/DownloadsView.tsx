@@ -25,7 +25,7 @@ interface DownloadsViewProps {
   unreachable: string[];
   isLoaded: boolean;
   isServerAnswering: boolean;
-  hasVpnProblem: boolean;
+  isVpnDown: boolean;
   /** Missing for people who can only look. */
   actions?: DownloadActions;
   onOpenDownload: (download: Download) => void;
@@ -49,7 +49,7 @@ export function DownloadsView({
   unreachable,
   isLoaded,
   isServerAnswering,
-  hasVpnProblem,
+  isVpnDown,
   actions,
   onOpenDownload,
   onOpenItem,
@@ -90,9 +90,9 @@ export function DownloadsView({
           downloads can be missing or out of date.
         </Notice>
       )}
-      {hasVpnProblem && (
+      {isVpnDown && (
         <Notice>
-          The VPN has a problem, so downloads are paused.
+          The VPN is not connected. Downloads may stand still until it is back.
           {onSwitchVpn && (
             <button
               onClick={onSwitchVpn}

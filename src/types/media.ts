@@ -150,6 +150,9 @@ export interface ScheduleEvent {
   monitored: boolean;
 }
 
+/** `failed` only while there is nothing older to show. */
+export type ScheduleState = 'loading' | 'ready' | 'failed';
+
 export interface ServiceHealth {
   id: string;
   name: string;

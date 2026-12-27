@@ -68,6 +68,18 @@ describe('toSeasonItem', () => {
     });
     expect(view({ 1: 'ss', 2: 'uu' }, 2).releaseStatus).toBe('Upcoming');
   });
+
+  it('is not called finished while the dates of its episodes are unknown', () => {
+    const episodes = season(1, 'smm').map((e, i) => (i ? { ...e, airDate: '' } : e));
+    const statusOf = (releaseStatus: string, from = 0) => {
+      const own = episodes.slice(from);
+      const [group] = groupEpisodesBySeason(own, TODAY);
+      return toSeasonItem(createItem({ episodes: own, releaseStatus }), group, TODAY).releaseStatus;
+    };
+    expect(statusOf('Releasing')).toBe('Releasing');
+    expect(statusOf('Releasing', 1)).toBe('');
+    expect(statusOf('Finished')).toBe('Finished');
+  });
 });
 
 describe('hasSeasonPages', () => {

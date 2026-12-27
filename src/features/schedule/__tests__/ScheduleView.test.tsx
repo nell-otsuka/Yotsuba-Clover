@@ -25,7 +25,13 @@ describe('ScheduleView', () => {
     ];
 
     const html = renderToStaticMarkup(
-      <ScheduleView events={events} allItems={[]} onOpenItem={() => {}} />
+      <ScheduleView
+        events={events}
+        allItems={[]}
+        state="ready"
+        onRetry={() => {}}
+        onOpenItem={() => {}}
+      />
     );
 
     const earlyIdx = html.indexOf('Earliest Release');

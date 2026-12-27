@@ -30,6 +30,10 @@ describe('summarizeServices', () => {
     expect(summarizeServices(services('unknown')).tone).toBe('checking');
   });
 
+  it('never says healthy while the server itself does not answer', () => {
+    expect(summarizeServices(services('healthy'), false).tone).toBe('warning');
+  });
+
   it('does not claim anything before the first check', () => {
     expect(summarizeServices([]).tone).toBe('checking');
   });

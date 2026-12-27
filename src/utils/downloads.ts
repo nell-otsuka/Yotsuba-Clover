@@ -167,6 +167,18 @@ export function isEpisodeDownloading(running: Download[], episode: number): bool
   );
 }
 
+/** Where an episode on its way stands, like "Downloading 40%", or null when it is not. */
+export function describeEpisodeDownload(running: Download[], episode: number): string | null {
+  const own = running.filter((d) => isEpisodeDownloading([d], episode));
+  const download = own.find((d) => !d.isStuck) ?? own[0];
+  if (!download) return null;
+  if (download.isCancelling) return 'Cancelling';
+  if (download.isStuck) return 'Stuck';
+  const pct = download.episodes.find((e) => e.number === episode)?.progressPct;
+  if (download.step !== 'downloading' || pct === undefined) return SHORT_LABELS[download.step];
+  return `Downloading ${pct}%`;
+}
+
 /** One short status for a title, also when several seasons are downloading. */
 export function summarizeDownloads(downloads: Download[] | undefined): DownloadSummary | null {
   const running = downloads?.filter((d) => isRunning(d) && !d.isStuck) ?? [];

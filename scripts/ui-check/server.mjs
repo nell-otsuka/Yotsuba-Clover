@@ -289,7 +289,7 @@ const svc = [
   ['radarr', 'Radarr', 'Movies', 'Queue', '1'],
   ['prowlarr', 'Prowlarr', 'Indexers', 'Indexers', '6'],
   ['bazarr', 'Bazarr', 'Subtitles', 'Missing', '0'],
-  ['qbittorrent', 'qBittorrent', 'Downloads', 'Speed', '27.6 MB/s'],
+  ['qbit', 'qBittorrent', 'Downloads', 'Speed', '27.6 MB/s'],
   ['seerr', 'Seerr', 'Discovery', 'Requests', '3'],
   ['gluetun', 'Gluetun', 'VPN', 'Exit', 'Zurich'],
   ['syncplay', 'Syncplay', 'Watch Together', 'Response', '24ms'],
@@ -664,7 +664,6 @@ export const startServer = ({ dist, video, port = 0 }) =>
               canSwitchVpn: true,
               freeSpaceGB: 412,
               totalSpaceGB: 3600,
-              allHealthy: false,
               seasonsMatch: true,
             });
           if (p === '/api/settings/general') {

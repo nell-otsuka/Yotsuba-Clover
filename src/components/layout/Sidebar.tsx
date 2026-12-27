@@ -16,15 +16,22 @@ import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { useSwipeToOpen } from '../../hooks/useSwipeToOpen';
 import { NavTab, UserAccount } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
+import { HealthTone } from '../../utils/serviceHealth';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CollectionIcon } from '../ui/CollectionIcon';
+
+const HEALTH_DOTS: Record<HealthTone, string> = {
+  checking: 'bg-zinc-500',
+  healthy: 'bg-emerald-400',
+  warning: 'bg-amber-400',
+};
 
 interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   activeDownloadsCount: number;
   hasNewSeasons: boolean;
-  allHealthy: boolean | null;
+  health: HealthTone;
   currentUser: UserAccount;
   mobileOpen?: boolean;
   onOpenMobile?: () => void;
@@ -49,7 +56,7 @@ export function Sidebar({
   onSelect,
   activeDownloadsCount,
   hasNewSeasons,
-  allHealthy,
+  health,
   currentUser,
   mobileOpen = false,
   onOpenMobile,
@@ -103,7 +110,7 @@ export function Sidebar({
       {id === 'system' && (
         <span
           className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
-            allHealthy === null ? 'bg-zinc-500' : allHealthy ? 'bg-emerald-400' : 'bg-amber-400'
+            HEALTH_DOTS[health]
           }`}
         />
       )}

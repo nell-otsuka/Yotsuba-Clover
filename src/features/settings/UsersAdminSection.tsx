@@ -15,7 +15,7 @@ interface UsersAdminSectionProps {
   isAdmin: boolean;
   accounts: UserAccount[];
   onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
-  onChangeRole: (userId: string, role: UserRole) => void;
+  onChangeRole: (account: UserAccount, role: UserRole) => void;
   onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (account: UserAccount) => void;
 }
@@ -41,7 +41,7 @@ export function UsersAdminSection({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim() || addingUser) return;
+    if (!username.trim() || password.length < 4 || addingUser) return;
     setAddingUser(true);
     try {
       const ok = await onAddUser(username.trim(), password, displayName.trim() || undefined);
@@ -104,7 +104,7 @@ export function UsersAdminSection({
                       value={acc.role}
                       options={ROLE_OPTIONS}
                       onChange={(role) => {
-                        if (role !== acc.role) onChangeRole(acc.id, role);
+                        if (role !== acc.role) onChangeRole(acc, role);
                       }}
                     />
                     {acc.role !== 'admin' && (
@@ -207,7 +207,7 @@ export function UsersAdminSection({
             data-1p-ignore="true"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
+            placeholder="Password, at least 4 characters"
             className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
           <input
@@ -223,7 +223,7 @@ export function UsersAdminSection({
           />
           <button
             type="submit"
-            disabled={addingUser || !username.trim()}
+            disabled={addingUser || !username.trim() || password.length < 4}
             className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
             {addingUser ? (

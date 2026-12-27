@@ -33,6 +33,18 @@ describe('UserProfileStore', () => {
     expect(store.getPrefs('user-2').autoSkipSegments).toBe(true);
   });
 
+  it('turns AniList off for everyone while the server has none, and back on afterwards', () => {
+    const host = { syncplayServer: '', anilistClientId: '1' };
+    const store = new UserProfileStore(makeTempDir(), host);
+    store.updatePrefs('user-1', { anilistConnected: true, anilistToken: 'test-token' });
+    host.anilistClientId = '';
+    store.updatePrefs('user-1', { accent: 'crimson' });
+    expect(store.getPrefs('user-1')).toMatchObject({ anilistConnected: false });
+    expect(store.getPrefs('user-1').anilistToken).toBeUndefined();
+    host.anilistClientId = '1';
+    expect(store.getPrefs('user-1')).toMatchObject({ anilistConnected: true });
+  });
+
   it('keeps subtitle settings and falls back from bad saved values', () => {
     const dir = makeTempDir();
     const store = new UserProfileStore(dir, { syncplayServer: 's:1' });

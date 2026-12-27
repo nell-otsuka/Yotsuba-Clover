@@ -8,12 +8,12 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import { GeneralSettings, HostChoices, ServiceId } from '../../api/settingsApi';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { useFeatures } from '../../hooks/useFeatures';
 import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem, UserAccount, UserRole } from '../../types';
+import { MediaItem, ServiceHealth, UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
@@ -46,13 +46,16 @@ interface SettingsViewProps {
   items: MediaItem[];
   /** After a service was added, changed or removed. */
   onServicesChanged: () => void;
+  serviceHealth: ServiceHealth[];
+  /** The service to show first. */
+  serviceToOpen: ServiceId | null;
   onChooseExternalPlayer: () => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (file: File) => Promise<void>;
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
-  onChangeUserRole: (userId: string, role: UserRole) => void;
+  onChangeUserRole: (account: UserAccount, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (account: UserAccount) => void;
   /** After something changed what counts as seen. */
@@ -98,6 +101,8 @@ export function SettingsView({
   onUpdateGeneral,
   items,
   onServicesChanged,
+  serviceHealth,
+  serviceToOpen,
   onChooseExternalPlayer,
   onUpdateProfile,
   onUploadAvatar,
@@ -263,6 +268,8 @@ export function SettingsView({
               settings={generalSettings}
               onUpdateSettings={onUpdateGeneral}
               onChanged={onServicesChanged}
+              health={serviceHealth}
+              openFirst={serviceToOpen}
             />
             <p className="text-[11px] text-zinc-500">
               The port, the data folder and the Docker project stay in the .env file, because

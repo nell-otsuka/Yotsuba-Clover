@@ -48,7 +48,18 @@ function watchFieldsOf(item: MediaItem, group: SeasonGroup, today: string): Watc
   return { watched: group.downloadedCount > 0 };
 }
 
-function releaseStatusOf(episodes: EpisodeItem[], today: string): string {
+/** Blank when nobody knows. */
+function releaseStatusOf(
+  item: MediaItem,
+  { seasonNum, episodes }: SeasonGroup,
+  today: string
+): string {
+  const undated = episodes.filter((e) => !e.downloaded && !e.airDate);
+  const isLast = !item.episodes?.some((e) => (e.season ?? 1) > seasonNum);
+  const isOver = /ended|finished|released|cancel/i.test(item.releaseStatus);
+  if (undated.length > 0 && seasonNum > 0 && isLast && !isOver) {
+    return undated.length === episodes.length ? '' : 'Releasing';
+  }
   const upcoming = episodes.filter((e) => !e.downloaded && e.airDate.slice(0, 10) > today);
   if (upcoming.length === 0) return 'Finished';
   return upcoming.length === episodes.length ? 'Upcoming' : 'Releasing';
@@ -72,7 +83,7 @@ export function toSeasonItem(
     overview: info?.overview || item.overview,
     releaseDate: startedAt,
     year: group.year,
-    releaseStatus: releaseStatusOf(episodes, today),
+    releaseStatus: releaseStatusOf(item, group, today),
     seasonsCount: 1,
     episodesCount: group.total,
     sizeGB: episodes.reduce((sum, e) => sum + ((e.downloaded && e.sizeGB) || 0), 0),

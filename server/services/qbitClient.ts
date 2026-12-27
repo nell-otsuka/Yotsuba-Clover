@@ -57,6 +57,10 @@ export class QbitClient {
     return readLive(this.address);
   }
 
+  get isOn(): boolean {
+    return Boolean(this.baseUrl);
+  }
+
   /** After the address or the login changed. */
   forgetLogin(): void {
     this.cookie = '';

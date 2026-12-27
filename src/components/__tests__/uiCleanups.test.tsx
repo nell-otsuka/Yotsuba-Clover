@@ -21,6 +21,8 @@ describe('UI cleanups', () => {
   it('ScheduleView omits the fake Track/Tracking button', () => {
     const html = renderToStaticMarkup(
       <ScheduleView
+        state="ready"
+        onRetry={noop}
         events={[
           {
             id: 'ev-1',
@@ -46,6 +48,8 @@ describe('UI cleanups', () => {
 
     const linkedHtml = renderToStaticMarkup(
       <ScheduleView
+        state="ready"
+        onRetry={noop}
         events={[
           {
             id: 'ev-1',

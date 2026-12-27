@@ -287,8 +287,8 @@ describe('what is installed of a series', () => {
     today
   );
 
-  it('says Installed only when no aired episode is missing', () => {
-    expect(groups.map(describeInstalled)).toEqual([', 1 / 2', ', Installed', '', ', Installed']);
+  it('says Installed only when the whole season is there', () => {
+    expect(groups.map(describeInstalled)).toEqual([', 1 / 2', ', 1 / 2', '', ', Installed']);
   });
 
   it('never proposes specials as the next season', () => {

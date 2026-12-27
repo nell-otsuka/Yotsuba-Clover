@@ -127,7 +127,7 @@ export function CategoryHome({
     () => ({
       all: libraryItems.length,
       ready: libraryItems.filter((i) => i.libraryStatus === 'ready').length,
-      saved: libraryItems.filter((i) => i.libraryStatus === 'saved').length,
+      saved: libraryItems.filter((i) => i.libraryStatus !== 'ready').length,
     }),
     [libraryItems]
   );

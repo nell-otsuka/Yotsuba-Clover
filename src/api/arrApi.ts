@@ -6,9 +6,9 @@ export interface LiveSystemStatus {
   services: ServiceHealth[];
   vpnNode: string | null;
   canSwitchVpn: boolean;
+  isVpnDown: boolean;
   freeSpaceGB: number;
   totalSpaceGB: number;
-  allHealthy: boolean;
   seasonsMatch: boolean;
 }
 

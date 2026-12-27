@@ -1,4 +1,4 @@
-import { readServices, ServiceApiKeys, ServerConfig } from '../config.js';
+import { readServices, ServiceApiKeys, ServerConfig, withScheme } from '../config.js';
 import {
   ServiceSettingsStore,
   ServiceValues,
@@ -102,7 +102,7 @@ export interface FoundService {
 
 /** Adds http:// when it is missing, and refuses what cannot be an address. */
 function cleanUrl(typed: string): string {
-  const url = /^https?:\/\//i.test(typed) ? typed : `http://${typed}`;
+  const url = withScheme(typed);
   if (!URL.canParse(url)) throw new Error('This is not an address');
   const { username, password, search, hash } = new URL(url);
   if (username || password || search || hash) {
@@ -147,7 +147,10 @@ export class ServiceSetup {
     });
   }
 
-  /** Tries what was entered and keeps it when it works. Secrets left out stay as they are. */
+  /**
+   * Tries what was entered and keeps it when it works. Secrets left out stay as they are, and null
+   * forgets one.
+   */
   async save(
     id: ServiceId,
     typed: Partial<Record<ServiceField, unknown>>,
@@ -156,6 +159,7 @@ export class ServiceSetup {
     const values: ServiceValues = {};
     for (const [field, variable] of FIELDS[id]) {
       const value = typed[field];
+      if (value === null && SECRETS.includes(field)) values[variable] = '';
       if (typeof value !== 'string' || value.length > 500) continue;
       const text = field === 'password' ? value : value.trim();
       if (!text && SECRETS.includes(field)) continue;

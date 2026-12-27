@@ -72,7 +72,7 @@ export function DiscoverView({
     genre,
     season,
     release,
-    sort: sortMode,
+    sort,
     dir: sortDir,
     q: searchQuery,
     library: libraryFilter,
@@ -93,6 +93,8 @@ export function DiscoverView({
   queryRef.current = query;
   onQueryChangeRef.current = onQueryChange;
 
+  // Nobody knows how popular a title of the library is
+  const sortMode = query.library === 'in-library' && sort === 'popular' ? 'newest' : sort;
   const isSearching = searchQuery.trim().length > 0;
   const supportsServerFilters = !isSearching && activeTab !== 'all';
   const hasListFilter = aniListConnected && activeTab === 'anime';
@@ -330,12 +332,11 @@ export function DiscoverView({
       <div className="flex flex-col gap-3">
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
           tabs={[
-            { id: 'all', label: 'Trending' },
+            { id: 'all', label: isInLibraryMode || isSearching ? 'All' : 'Trending' },
             ...categories.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
           ]}
           activeTab={activeTab}
           onSelectTab={(nextTab) => {
-            clearLocalSearch();
             const nextSort = nextTab === 'all' ? 'newest' : sortMode;
             onQueryChange({
               ...query,
@@ -343,7 +344,6 @@ export function DiscoverView({
               ...NO_FILTERS,
               sort: nextSort,
               dir: defaultDiscoverSortDir(nextSort, 'all'),
-              q: '',
               page: 1,
             });
           }}
@@ -359,7 +359,11 @@ export function DiscoverView({
               page: 1,
             })
           }
-          sortOptions={DISCOVER_SORT_OPTIONS}
+          sortOptions={
+            isInLibraryMode
+              ? DISCOVER_SORT_OPTIONS.filter((option) => option.value !== 'popular')
+              : DISCOVER_SORT_OPTIONS
+          }
           sortValue={sortMode}
           onSelectSort={(sort) =>
             onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, release), page: 1 })

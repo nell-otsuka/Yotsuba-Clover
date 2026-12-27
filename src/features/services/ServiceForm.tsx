@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { ServiceEntry, ServiceState } from '../../api/settingsApi';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { SERVICE_INFO } from './serviceInfo';
@@ -30,13 +30,17 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const change = (id: string, value: string) => {
+  const change = (id: string, value: string | null) => {
     setError('');
     setEntry((shown) => ({ ...shown, [id]: value }));
   };
 
   const secretPlaceholder = (state = '') =>
     state === 'set' ? 'Saved' : state === 'found' ? 'Found automatically' : '';
+
+  /** A saved secret the service also works without. */
+  const canForget = ({ id, isSecret, isOptional }: (typeof fields)[number]) =>
+    Boolean(isSecret && isOptional) && service.fields[id] === 'set' && entry[id] !== null;
 
   const isComplete = fields.every(
     ({ id, isOptional, isToggle, isSecret }) =>
@@ -76,23 +80,40 @@ export function ServiceForm({ service, foundAt = '', onSave, onRemove }: Service
               className={`flex flex-col gap-1.5 ${fields.length === 1 || (fields.length === 3 && field.id === 'address') ? 'sm:col-span-2' : ''}`}
             >
               <span className="text-xs font-medium text-zinc-400">{field.label}</span>
-              <input
-                id={`${formId}-${field.id}`}
-                type={field.isSecret ? 'password' : 'text'}
-                name={`yotsuba-${service.id}-${field.id}`}
-                autoComplete={field.isSecret ? 'new-password' : 'off'}
-                autoCapitalize="none"
-                spellCheck={false}
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-bwignore="true"
-                value={entry[field.id] ?? ''}
-                onChange={(e) => change(field.id, e.target.value)}
-                placeholder={
-                  field.isSecret ? secretPlaceholder(service.fields[field.id]) : field.placeholder
-                }
-                className={INPUT}
-              />
+              <span className="relative">
+                <input
+                  id={`${formId}-${field.id}`}
+                  type={field.isSecret ? 'password' : 'text'}
+                  name={`yotsuba-${service.id}-${field.id}`}
+                  autoComplete={field.isSecret ? 'new-password' : 'off'}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  value={entry[field.id] ?? ''}
+                  onChange={(e) => change(field.id, e.target.value)}
+                  placeholder={
+                    entry[field.id] === null
+                      ? 'Forgotten once you save'
+                      : field.isSecret
+                        ? secretPlaceholder(service.fields[field.id])
+                        : field.placeholder
+                  }
+                  className={`${INPUT} ${canForget(field) ? 'pr-10' : ''}`}
+                />
+                {canForget(field) && (
+                  <button
+                    type="button"
+                    onClick={() => change(field.id, null)}
+                    title={`Forget ${field.label}`}
+                    aria-label={`Forget ${field.label}`}
+                    className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </span>
             </label>
           )
         )}

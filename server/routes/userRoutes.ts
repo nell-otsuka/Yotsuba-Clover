@@ -283,6 +283,10 @@ export function createUserRoutes({
       res.status(400).json({ error: 'Username is required' });
       return;
     }
+    if (typeof password !== 'string' || password.length < 4) {
+      res.status(400).json({ error: 'The password needs at least 4 characters' });
+      return;
+    }
 
     try {
       const created = await jellyfin.createUser(

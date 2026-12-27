@@ -26,8 +26,8 @@ export function useRouter() {
   const [route, setRoute] = useState<AppRoute>(
     () => parseRoute(window.location.pathname, window.location.search).route
   );
-  const [isInitialCanonical] = useState<boolean>(
-    () => parseRoute(window.location.pathname, window.location.search).canonical
+  const [{ canonical: isInitialCanonical, isUnknown: isInitialUnknown = false }] = useState(() =>
+    parseRoute(window.location.pathname, window.location.search)
   );
   // Reloading the page keeps the place, too
   const pendingScrollYRef = useRef<number | null>(readHistoryState().scrollY || null);
@@ -150,6 +150,7 @@ export function useRouter() {
   return {
     route,
     isInitialCanonical,
+    isInitialUnknown,
     pushRoute,
     replaceRoute,
     goBackOr,

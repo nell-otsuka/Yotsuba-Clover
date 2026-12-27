@@ -42,6 +42,8 @@ describe('a missing next episode', () => {
     expect(canWatch(stuck)).toBe(false);
     const downloads = [createDownload({ season: 2 })];
     expect(formatWatchLabel({ ...stuck, downloads })).toBe('S2 Episode 7 Downloading');
+    const halted = [createDownload({ season: 2, isStuck: true })];
+    expect(formatWatchLabel({ ...stuck, downloads: halted })).toBe('S2 Episode 7 Stuck');
   });
 
   it('does not matter while something else goes on', () => {

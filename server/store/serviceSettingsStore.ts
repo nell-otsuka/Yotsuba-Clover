@@ -43,7 +43,7 @@ const mark = (value = '') => createHash('sha256').update(value).digest('hex').sl
 
 /**
  * What an admin set in the app instead of in `.env`. Whatever was changed last counts, so editing
- * `.env` afterwards works too.
+ * `.env` afterwards works too. Taking a line out of `.env` changes nothing.
  */
 export class ServiceSettingsStore {
   private readonly filePath: string;
@@ -57,7 +57,7 @@ export class ServiceSettingsStore {
     const raw = (readJsonFile(this.filePath) ?? {}) as Record<string, Partial<SavedValue>>;
     for (const name of SERVICE_VARIABLES) {
       const { value, envMark } = raw[name] ?? {};
-      if (typeof value === 'string' && envMark === mark(env[name])) {
+      if (typeof value === 'string' && envMark && (!env[name] || envMark === mark(env[name]))) {
         this.saved.set(name, { value, envMark });
       }
     }
@@ -71,7 +71,7 @@ export class ServiceSettingsStore {
 
   save(values: ServiceValues): void {
     for (const [name, value] of Object.entries(values)) {
-      if (value === (this.env[name] ?? '')) this.saved.delete(name);
+      if (!value && !this.env[name]) this.saved.delete(name);
       else this.saved.set(name, { value, envMark: mark(this.env[name]) });
     }
     writeJsonFile(this.filePath, Object.fromEntries(this.saved));

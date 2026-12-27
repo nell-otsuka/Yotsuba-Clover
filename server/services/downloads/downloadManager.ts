@@ -923,6 +923,11 @@ export class DownloadManager {
 
   private async watch(): Promise<void> {
     if (this.watching) return;
+    if (this.deps.qbit.isOn === false) {
+      // What was running goes on once qBittorrent is back
+      this.isTorrentClientAnswering = false;
+      return;
+    }
     this.watching = true;
     try {
       this.torrents = await this.deps.qbit.getTorrents();

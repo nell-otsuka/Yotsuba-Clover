@@ -63,6 +63,8 @@ export type AppRoute =
 export interface ParsedRoute {
   route: AppRoute;
   canonical: boolean;
+  /** The address belongs to no page. */
+  isUnknown?: boolean;
 }
 
 export const DEFAULT_COLLECTION_QUERY: CollectionQuery = {
@@ -311,7 +313,7 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
     }
   }
 
-  return { route: DEFAULT_ROUTE, canonical: false };
+  return { route: DEFAULT_ROUTE, canonical: false, isUnknown: true };
 }
 
 /** The start page: the first collection. */

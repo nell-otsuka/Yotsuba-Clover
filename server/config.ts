@@ -75,10 +75,15 @@ export function readApiKeys(read: ReadVariable = readEnv): ServiceApiKeys {
   };
 }
 
+/** People write addresses like `my-server:8096`, too. */
+export function withScheme(address: string): string {
+  return !address || /^https?:\/\//i.test(address) ? address : `http://${address}`;
+}
+
 /** Everything that can change while the server runs. */
 export function readServices(read: ReadVariable = readEnv) {
   const text = (name: string) => (read(name) || '').trim();
-  const url = (name: string) => text(name).replace(/\/+$/, '');
+  const url = (name: string) => withScheme(text(name)).replace(/\/+$/, '');
   const dockerComposeProject = process.env.DOCKER_COMPOSE_PROJECT || 'homeserver';
   return {
     storagePath: text('STORAGE_PATH'),

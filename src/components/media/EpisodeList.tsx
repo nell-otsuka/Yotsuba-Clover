@@ -10,7 +10,7 @@ import {
   describeStep,
   formatEpisodes,
   getProgress,
-  isEpisodeDownloading,
+  describeEpisodeDownload,
   listSeasonDownloads,
 } from '../../utils/downloads';
 import {
@@ -202,18 +202,16 @@ export function EpisodeList({
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
     const isUpcoming = !ep.downloaded && airDate > today;
     const coming = isAll ? listSeasonDownloads(running, season) : running;
-    const downloadPct = coming
-      .flatMap((d) => d.episodes)
-      .find((e) => e.number === ep.number)?.progressPct;
+    const download = ep.downloaded ? null : describeEpisodeDownload(coming, ep.number);
     const canPick =
-      Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !isEpisodeDownloading(coming, ep.number);
+      Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !download;
     const code = (isCards ? formatEpisodeName : formatEpisodeCode)(item, ep.number, season);
 
     // One word on where the episode stands, always first in the line of details
     const status = isPlaying ? (
       <span className="font-medium text-accent">Now Playing</span>
-    ) : !ep.downloaded && downloadPct !== undefined ? (
-      <span className="font-medium tabular-nums text-zinc-200">Downloading {downloadPct}%</span>
+    ) : download ? (
+      <span className="font-medium tabular-nums text-zinc-200">{download}</span>
     ) : isUpcoming ? (
       <span>Airs {formatReleaseDate(ep.airDate, ep.airDate)}</span>
     ) : !ep.downloaded ? (

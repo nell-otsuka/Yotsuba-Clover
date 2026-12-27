@@ -9,11 +9,13 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import { ServiceId } from '../../api/settingsApi';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { useFeatures } from '../../hooks/useFeatures';
 import { SystemAction } from '../../hooks/useSystemState';
 import { ServiceHealth } from '../../types';
 import { fillRows } from '../../utils/fillRows';
-import { HealthTone, summarizeServices } from '../../utils/serviceHealth';
+import { HealthSummary, HealthTone } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
 
 const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
@@ -35,30 +37,33 @@ interface SystemViewProps {
   isAdmin: boolean;
   canSwitchVpn: boolean;
   services: ServiceHealth[];
+  health: HealthSummary;
   seasonsMatch: boolean;
   busyAction?: SystemAction | null;
   onSwitchVpn: () => void;
   onScanJellyfin: () => void;
   onSyncProwlarr: () => void;
   onMatchSeasons: () => void;
+  onOpenSettings: (service: ServiceId) => void;
 }
 
 export function SystemView({
   isAdmin,
   canSwitchVpn,
   services,
+  health,
   seasonsMatch,
   busyAction = null,
   onSwitchVpn,
   onScanJellyfin,
   onSyncProwlarr,
   onMatchSeasons,
+  onOpenSettings,
 }: SystemViewProps) {
   const { indexers } = useFeatures();
   const buttonCount = 1 + Number(canSwitchVpn) + Number(indexers);
   const phoneRows = fillRows(services.length, services.length % 2 === 0 ? 2 : 1);
   const desktopRows = fillRows(services.length, 4);
-  const health = summarizeServices(services);
   const HealthIcon = health.tone === 'warning' ? AlertTriangle : Activity;
 
   return (
@@ -186,6 +191,16 @@ export function SystemView({
               >
                 {svc.detail}
               </p>
+
+              {isAdmin && svc.status === 'warning' && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings(svc.id as ServiceId)}
+                  className={`${SMALL_BUTTON_CLASS} w-full`}
+                >
+                  Fix in Settings
+                </button>
+              )}
 
               <div className="mt-auto flex items-center justify-between gap-2 text-[11px]">
                 <span className="truncate text-zinc-500">{svc.metricLabel || 'Status'}</span>

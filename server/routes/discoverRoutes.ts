@@ -132,6 +132,11 @@ export function createDiscoverRoutes({
         }
       }
 
+      // A search stays in the open tab
+      const isHidden =
+        tab === 'all'
+          ? exclude
+          : (item: DiscoverMediaDto) => item.category !== tab || Boolean(exclude?.(item));
       const ids =
         list && tab === 'anime' && !q
           ? await history?.listIds(req.session!.userId, list)
@@ -139,7 +144,7 @@ export function createDiscoverRoutes({
       const options = { genre, sort, dir, status, season, exclude, ids };
       const byAniList = tab === 'anime' && (ids || (genre && genre !== 'All'));
       const result = q
-        ? await seerr.search(q, page, exclude)
+        ? await seerr.search(q, page, isHidden)
         : byAniList && anime
           ? await anime.list(page, options)
           : await seerr.discover(tab, page, options);

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Clock, Loader2 } from 'lucide-react';
+import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem, ScheduleEvent } from '../../types';
+import { MediaItem, ScheduleEvent, ScheduleState } from '../../types';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { isEventInCollection } from '../../utils/collections';
 import { formatAirDate, formatAirTime, formatCountdown, getAirDay } from '../../utils/format';
@@ -14,9 +15,11 @@ interface ScheduleViewProps {
   events: ScheduleEvent[];
   allItems: MediaItem[];
   onOpenItem: (item: MediaItem) => void;
+  state: ScheduleState;
+  onRetry: () => void;
 }
 
-export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps) {
+export function ScheduleView({ events, allItems, onOpenItem, state, onRetry }: ScheduleViewProps) {
   const { collections } = useFeatures();
   const tabs = [
     { id: 'all', name: 'All Upcoming', icon: '' },
@@ -74,11 +77,25 @@ export function ScheduleView({ events, allItems, onOpenItem }: ScheduleViewProps
       )}
 
       <div className="flex flex-col gap-6">
-        {visible.length === 0 ? (
+        {visible.length === 0 && state === 'loading' ? (
+          <Loader2
+            aria-label="Loading"
+            className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
+          />
+        ) : visible.length === 0 && state === 'failed' ? (
+          <div className="glass-panel flex flex-col items-center gap-4 rounded-2xl px-6 py-16">
+            <p className="text-sm font-medium text-zinc-200">Could not load the schedule</p>
+            <button type="button" onClick={onRetry} className={SMALL_BUTTON_CLASS}>
+              Try Again
+            </button>
+          </div>
+        ) : visible.length === 0 ? (
           <div className="glass-panel rounded-2xl px-6 py-16 text-center">
             <p className="text-sm font-medium text-zinc-200">Nothing Coming Up</p>
             <p className="mt-1 text-xs text-zinc-500">
-              Nothing in your library has a release date yet.
+              Nothing in{' '}
+              {tabs.find((tab) => tab.id === filter && filter !== 'all')?.name ?? 'your library'}{' '}
+              has a release date yet.
             </p>
           </div>
         ) : (
