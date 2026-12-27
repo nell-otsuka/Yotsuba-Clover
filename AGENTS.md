@@ -82,6 +82,16 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Header:** Its background is always visible, also at the top of a page. It is dark frosted glass. Pictures start below it, so it never hides a part of them, and only their top edge is stretched up behind it (`BannerImage`).
   - **Test screenshots:** Set the test account to the crimson accent before taking screenshots of the app.
 
+### Architecture & Design-System Gates (`npm run check:arch`)
+Automated AST-backed checks under `scripts/arch-check/` run as part of `npm run lint` and CI:
+- **Design system (`ds/*`):** `ds/no-hardcoded-surface-hex`, `ds/no-raw-overlay-backdrop`, `ds/no-raw-select-or-dialog`, `ds/no-invented-selection-styles` (shared surface/backdrop/select/active patterns belong in `src/components/ui/`).
+- **Separation of concerns (`soc/*`):** `soc/ui-no-domain-imports`, `soc/view-no-direct-api`, `soc/no-raw-fetch-outside-api`, `soc/hooks-no-ui-imports`, `soc/pure-layer-imports`, `soc/routes-stay-thin`, `soc/server-layer-boundaries`.
+- **Balanced modularity (`mod/*`):** `mod/max-file-lines` (`tsx <= 350`, `src ts <= 300`, `server ts <= 400`), `mod/max-view-hooks` (`<= 8` stateful/effect hooks per component), `mod/no-tiny-single-use-module` (blocks trivial `< 15` non-trivial line single-caller scraps; exempts entries, types, barrels, and token modules).
+- **Duplication (`dup/*`):** `dup/no-copy-paste-blocks` (25+ normalized non-trivial lines repeated across files).
+- **Dead code (`dead/*`):** `dead/no-orphan-files`, `dead/no-unused-exports` (respects dynamic `import()`, re-exports, namespace imports, and test imports).
+- **Strictly shrinking baseline ratchet (`arch-baseline.json`):** Existing debt is printed loudly on every run. Any new/increased violation OR any stale baseline entry fails CI. After fixing debt, run `npm run check:arch:ratchet` to shrink `arch-baseline.json` strictly downward; when total debt hits `0`, the baseline file is permanently deleted (zero-debt hard-block mode). Never edit `arch-baseline.json` upward.
+- **Audited escape hatch (`meta/*`, never baselined):** Bare `eslint-disable` comments and disables targeting `ds/`, `soc/`, `mod/`, `dup/`, `dead/`, or `arch-` rules are banned (`meta/no-silent-disable`). When a genuine exception is unavoidable, add `// arch-exception(<exact-rule-id>): <detailed explanation>` on the violating line/file (minimum 25 chars and 4 words, no wildcards, no boilerplate like `todo`/`legacy`/`needed`/`workaround`). Stale/unused exceptions fail CI (`meta/invalid-exception`). Every active and newly added exception is printed prominently by `npm run check:arch` and CI Step Summary, and must be called out explicitly in PR descriptions and final reports.
+
 ## 4. Settled Product Decisions (Do Not Re-Litigate)
 - **Web Player First:** Standard HTML5/HLS player backed by Jellyfin Direct Play + NVENC transcoding is primary. Do not reintroduce transparent WebView + native HWND MPV overlays.
 - **Audio & Subtitles:** Always default to original audio (no `preferredAudio` setting, no `Forced Only` sub mode). Unified anime-style subtitle rendering (clean text stroke/shadow, no dark box background). Auto-select full dialogue subs in the subtitle language of the server (English unless an admin changes it), never Signs & Songs.
