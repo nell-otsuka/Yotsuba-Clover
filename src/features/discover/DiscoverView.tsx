@@ -400,8 +400,7 @@ export function DiscoverView({
               <PosterCard
                 key={item.id}
                 item={item}
-                showFullDate
-                marksSaved={!isInLibraryMode}
+                marksInstalled={!isInLibraryMode}
                 onOpen={onOpenItem}
                 onWatch={onWatchItem}
                 onDownload={isAdmin ? onDownload : undefined}

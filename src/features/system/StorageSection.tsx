@@ -141,8 +141,7 @@ export function StorageSection({
   const canToggleShowAll = filteredItems.length > DEFAULT_VISIBLE_ITEMS;
   const hasDiskMetrics = totalSpaceGB > 0;
   const hasActiveFilter = Boolean(chosen) || searchQuery.trim().length > 0;
-  const mediaReadout =
-    breakdown.mediaBytes > 0 ? formatStorageBytes(breakdown.mediaBytes) : '0.0 GB';
+  const mediaReadout = breakdown.mediaBytes > 0 ? formatStorageBytes(breakdown.mediaBytes) : '0 GB';
 
   return (
     <Section
@@ -201,12 +200,15 @@ export function StorageSection({
                 const slice = breakdown.slices[index];
                 if (slice.bytes <= 0) return null;
                 return (
-                  <span key={meta.id} className="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+                  <span
+                    key={meta.id}
+                    className="inline-flex min-w-0 items-center gap-1.5 tabular-nums"
+                  >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${meta.color}`} />
                     <span className="truncate">{meta.name}</span>
                     <span className="shrink-0">
                       {formatGB(slice.gb)}
-                      {slice.bytes > 0 ? ` (${formatPct(slice.mediaPct, true)})` : ''}
+                      <span className="max-[380px]:hidden">{` (${formatPct(slice.mediaPct, true)})`}</span>
                     </span>
                   </span>
                 );
@@ -345,12 +347,12 @@ export function StorageSection({
                     </div>
 
                     <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5">
-                      <span className="text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
+                      <span className="shrink-0 whitespace-nowrap text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
                         {bytes > 0 ? formatStorageBytes(bytes) : 'Unknown'}
                       </span>
 
                       {isAdmin && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 max-[380px]:[&_svg]:hidden">
                           {features.canDownload(item.format) && (
                             <button
                               type="button"

@@ -211,7 +211,7 @@ describe('status of one download', () => {
       describeNumbers(
         createDownload({ sizeGB: 20, progressPct: 25, speedMBs: 4, etaSeconds: 61, seeders: 1 })
       )
-    ).toEqual(['5.0 GB of 20.0 GB', '4.0 MB/s', '2m left', '1 seeder']);
+    ).toEqual(['5 GB of 20 GB', '4 MB/s', '2m left', '1 seeder']);
     expect(
       describeNumbers(
         createDownload({
@@ -231,7 +231,7 @@ describe('status of one download', () => {
     expect(formatSpeed(0.0002)).toBe('1 KB/s');
     expect(formatSpeed(0.0303)).toBe('31 KB/s');
     expect(formatSpeed(0.456)).toBe('467 KB/s');
-    expect(formatSpeed(1)).toBe('1.0 MB/s');
+    expect(formatSpeed(1)).toBe('1 MB/s');
     expect(formatSpeed(11.24)).toBe('11.2 MB/s');
   });
 });

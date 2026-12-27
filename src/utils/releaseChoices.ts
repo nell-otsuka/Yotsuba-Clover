@@ -207,5 +207,5 @@ export function formatNeededSize({ needsGB, isEstimate }: ReleaseChoice): string
 /** What is downloaded is only a part of a bigger release. */
 export function describePack({ picks, isEstimate }: ReleaseChoice): string | null {
   if (picks.length > 1 || !isEstimate) return null;
-  return `Part of a ${formatGB(picks[0].release.sizeGB)} pack`;
+  return `Part of a pack of ${formatGB(picks[0].release.sizeGB)}`;
 }

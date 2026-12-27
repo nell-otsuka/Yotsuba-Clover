@@ -314,15 +314,17 @@ function formatElapsed(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
+/** At most one decimal, and never a zero: `28.8`, `500`. */
+const round = (value: number) => Number(value.toFixed(1));
+
 export function formatGB(value: number): string {
-  if (value >= 1024) return `${(value / 1024).toFixed(1)} TB`;
-  return `${value.toFixed(1)} GB`;
+  return value >= 1024 ? `${round(value / 1024)} TB` : `${round(value)} GB`;
 }
 
 export function formatSpeed(speedMBs: number): string {
   if (!Number.isFinite(speedMBs) || speedMBs <= 0) return '0 KB/s';
   if (speedMBs < 1) return `${Math.max(1, Math.round(speedMBs * 1024))} KB/s`;
-  return `${speedMBs.toFixed(1)} MB/s`;
+  return `${round(speedMBs)} MB/s`;
 }
 
 export function formatAgo(date: string, now = Date.now()): string {

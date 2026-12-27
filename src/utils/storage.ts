@@ -60,7 +60,7 @@ export function formatStorageBytes(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
   if (bytes < BYTES_PER_GB) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
   }
   return formatGB(bytes / BYTES_PER_GB);
 }

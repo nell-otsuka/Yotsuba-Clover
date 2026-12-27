@@ -82,5 +82,5 @@ function compareReleases(a: RankedRelease, b: RankedRelease, context: RankingCon
 }
 
 export function formatGB(value: number): string {
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} GB`;
+  return `${value < 10 ? Number(value.toFixed(1)) : Math.round(value)} GB`;
 }
