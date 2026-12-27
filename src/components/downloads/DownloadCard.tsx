@@ -6,12 +6,13 @@ import {
   describePart,
   describeStep,
   formatEpisodeProgressSummary,
-  formatEpisodes,
+  describeEpisodes,
   getProgress,
   hasEpisodeProgressDetails,
   isRunning,
   needsAttention,
 } from '../../utils/downloads';
+import { shownNumber } from '../../utils/format';
 import { ActionMenu, MenuAction } from '../ui/ActionMenu';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaImage } from '../ui/MediaImage';
@@ -29,7 +30,7 @@ interface DownloadCardProps {
 
 export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   const language = useFeatures().subtitleLanguage.name;
-  const { season, episodes, release, releaseCount } = download;
+  const { season, episodes, release, releaseCount, joined } = download;
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const episodeListId = useId();
   const progressPct = getProgress(download);
@@ -46,7 +47,8 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
       : describePart(
           season,
           download.alsoSeasons,
-          episodes.map((e) => e.number)
+          episodes.map((e) => e.number),
+          joined
         );
 
   const button = ({ label, icon: Icon, onSelect }: MenuAction, look: string) => (
@@ -142,7 +144,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
 
         {download.missing && season !== null && (
           <p className="mt-1.5 text-xs leading-relaxed text-amber-200">
-            {formatEpisodes(download.missing, season)}{' '}
+            {describeEpisodes(download.missing, season, joined)}{' '}
             {download.missing.length === 1 ? 'was' : 'were'} not in the release
           </p>
         )}
@@ -198,7 +200,13 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
             </div>
             {episodesOpen && (
               <div className="mt-2.5">
-                <EpisodeProgressList id={episodeListId} episodes={episodes} />
+                <EpisodeProgressList
+                  id={episodeListId}
+                  episodes={episodes.map((e) => ({
+                    ...e,
+                    number: shownNumber(download, e.number, season ?? 1),
+                  }))}
+                />
               </div>
             )}
           </div>

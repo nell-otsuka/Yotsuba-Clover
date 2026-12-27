@@ -1,12 +1,19 @@
 import path from 'node:path';
-import { ANILIST_PAGE, askAniList, findUnlinkedEntries } from '../services/anilistPublic.js';
+import {
+  ANILIST_PAGE,
+  askAniList,
+  DatedEntry,
+  findUnlinkedEntries,
+  startOf,
+} from '../services/anilistPublic.js';
 import { AnimeIds } from '../services/animeIds.js';
+import { AnimeRun } from '../services/joinedSeasons.js';
 import { sleep } from '../utils/sleep.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 const FRESH_MS = 30 * 24 * 60 * 60_000;
 const RETRY_MS = 5 * 60_000;
-/** A new title is often added to AniList or the links some days later. */
+/** A new title is often added to AniList or the links some days later, and its end is known late. */
 const UNKNOWN_FRESH_MS = 3 * 24 * 60 * 60_000;
 /** Titles without a link need a request each, so only a few at a time. */
 const MAX_SEARCHES = 10;
@@ -28,6 +35,9 @@ export interface TaggedEntry {
   id: number;
   format: string | null;
   popularity: number | null;
+  episodes: number | null;
+  startDate: DatedEntry['startDate'];
+  endDate: DatedEntry['startDate'];
   genres: string[];
   tags: {
     name: string;
@@ -42,7 +52,8 @@ export interface TaggedEntry {
 const QUERY = `query ($ids: [Int]) {
   Page(perPage: ${ANILIST_PAGE}) {
     media(id_in: $ids, type: ANIME) {
-      id format popularity genres
+      id format popularity genres episodes
+      startDate { year month day } endDate { year month day }
       tags { name rank category isGeneralSpoiler isMediaSpoiler isAdult }
     }
   }
@@ -69,10 +80,21 @@ export function readGenres(entries: TaggedEntry[]): string[] {
   return [...new Set([...main.genres, ...tags])].filter((name) => !SKIPPED.has(name));
 }
 
+interface Known {
+  genres: string[];
+  /** Its entries. Missing in what was saved before they were used. */
+  runs?: AnimeRun[];
+  at: string;
+}
+
+function toRun({ format, episodes, startDate, endDate }: TaggedEntry): AnimeRun {
+  return { format, episodes, start: startOf({ startDate }), end: startOf({ startDate: endDate }) };
+}
+
 /** Keeps the genres and tags AniList has for the anime people open or have. */
 export class AnimeGenreStore {
   private readonly filePath: string;
-  private readonly known: Map<string, { genres: string[]; at: string }>;
+  private readonly known: Map<string, Known>;
   private readonly loading = new Set<string>();
   private retryAt = 0;
 
@@ -90,14 +112,20 @@ export class AnimeGenreStore {
     return genres?.length ? genres : undefined;
   }
 
+  /** The AniList entries of a title. Undefined until they were asked for. */
+  getRuns(key: string): AnimeRun[] | undefined {
+    return this.known.get(key)?.runs;
+  }
+
   /** Loads what is missing or old, and waits for it only for a moment. */
   async refresh(titles: AnimeTitle[], waitMs: number): Promise<void> {
     const now = Date.now();
     if (now < this.retryAt) return;
     const due = titles.filter(({ key }) => {
       const known = this.known.get(key);
-      const freshMs = known?.genres.length ? FRESH_MS : UNKNOWN_FRESH_MS;
-      return !this.loading.has(key) && !(now - Date.parse(known?.at ?? '') < freshMs);
+      const isSettled = known?.genres.length && known.runs?.every((run) => run.end);
+      const age = now - Date.parse((known?.runs && known.at) ?? '');
+      return !this.loading.has(key) && !(age < (isSettled ? FRESH_MS : UNKNOWN_FRESH_MS));
     });
     if (due.length === 0) return;
     for (const { key } of due) this.loading.add(key);
@@ -134,7 +162,8 @@ export class AnimeGenreStore {
     }
     const at = new Date().toISOString();
     for (const [key, ids] of idsOf) {
-      this.known.set(key, { genres: readGenres(ids.flatMap((id) => entries.get(id) ?? [])), at });
+      const own = ids.flatMap((id) => entries.get(id) ?? []);
+      this.known.set(key, { genres: readGenres(own), runs: own.map(toRun), at });
     }
     try {
       writeJsonFile(this.filePath, Object.fromEntries(this.known));

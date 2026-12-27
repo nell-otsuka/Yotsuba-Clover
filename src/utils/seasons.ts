@@ -1,6 +1,6 @@
 import { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
-import { localTodayIso } from './format';
+import { localTodayIso, shownSeason } from './format';
 
 type AnnouncedOf = Pick<MediaItem, 'episodes' | 'releaseStatus'>;
 
@@ -63,13 +63,14 @@ export function describeInstalled(group: SeasonGroup): string {
 
 export function groupEpisodesBySeason(
   episodes?: EpisodeItem[],
-  today = localTodayIso()
+  today = localTodayIso(),
+  placeOf = (season: number) => season
 ): SeasonGroup[] {
   if (!episodes || episodes.length === 0) return [];
   const map = new Map<number, EpisodeItem[]>();
 
   episodes.forEach((ep) => {
-    const s = ep.season ?? 1;
+    const s = placeOf(ep.season ?? 1);
     if (!map.has(s)) map.set(s, []);
     map.get(s)!.push(ep);
   });
@@ -93,6 +94,14 @@ export function groupEpisodesBySeason(
         partial: downloadedCount > 0 && downloadedCount < eps.length,
       };
     });
+}
+
+/** The seasons as they are shown, where those that are one run are one list. */
+export function groupForDisplay({ episodes, joined }: Pick<MediaItem, 'episodes' | 'joined'>) {
+  if (!joined) return groupEpisodesBySeason(episodes);
+  const own = (e: EpisodeItem) => e.season ?? 1;
+  const ordered = [...(episodes ?? [])].sort((a, b) => own(a) - own(b) || a.number - b.number);
+  return groupEpisodesBySeason(ordered, undefined, (season) => shownSeason({ joined }, season));
 }
 
 /**

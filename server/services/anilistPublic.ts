@@ -34,7 +34,8 @@ export async function askAniList<T>(
 }
 
 /** The first day of an entry, or blank when it is not known. */
-export function startOf({ startDate: { year, month, day } }: DatedEntry): string {
+export function startOf({ startDate }: Pick<DatedEntry, 'startDate'>): string {
+  const { year, month, day } = startDate;
   if (!year || !month || !day) return '';
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }

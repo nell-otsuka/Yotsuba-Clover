@@ -1,5 +1,5 @@
 import { MediaItem, ScheduleEvent } from '../types';
-import { hasSeveralSeasons, isMovieFormat } from './format';
+import { hasSeveralSeasons, isMovieFormat, shownNumber } from './format';
 import { parseTmdbItemId } from './routes';
 
 /** Matches a schedule event mediaId against library items, including Jellyfin-installed items. */
@@ -20,6 +20,11 @@ export function findScheduleMediaItem(
 function fitSubtitle(subtitle: string, item: MediaItem): string {
   // Release dates saved by an older version still say "S2·E1 - Name"
   const plain = subtitle.replace(/^S(\d+)·E(\d+)(?: -)?/, 'S$1 E$2');
+  if (item.joined) {
+    return plain.replace(/^S(\d+) E(\d+)/, (code, season, number) =>
+      item.joined?.[season] ? `E${shownNumber(item, Number(number), season)}` : code
+    );
+  }
   return hasSeveralSeasons(item, 1) ? plain : plain.replace(/^S1 (?=E\d)/, '');
 }
 

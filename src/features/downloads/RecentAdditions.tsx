@@ -50,7 +50,7 @@ export function RecentAdditions({ additions, onOpenItem, onWatchItem }: RecentAd
               {item?.title ?? title}
             </h3>
             <p className="flex gap-x-2 whitespace-nowrap text-[11px] text-zinc-400">
-              {(season === null ? ['Movie'] : describePart(season, [], episodes)).map((part, i) => (
+              {(season === null ? ['Movie'] : describePart(season, [], episodes, item?.joined)).map((part, i) => (
                 <span key={part} className={i === 0 ? 'shrink-0' : 'truncate'}>
                   {part}
                 </span>

@@ -7,9 +7,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
-import { SeasonChoice } from '../../types';
+import { JoinedSeasons, SeasonChoice } from '../../types';
 import { countOf } from '../../utils/anilist';
-import { formatEpisodes } from '../../utils/downloads';
+import { describeEpisodes } from '../../utils/downloads';
 import { describeChoice, formatNeededSize, ReleaseChoice } from '../../utils/releaseChoices';
 import {
   describeLanguage,
@@ -23,6 +23,8 @@ import { MetaLine } from '../ui/MetaLine';
 interface ReleaseRowProps {
   choice: ReleaseChoice;
   season: SeasonChoice;
+  /** The running numbers of its title, when that has no seasons of its own. */
+  joined?: JoinedSeasons;
   needsSubtitles: boolean;
   isDownloading: boolean;
   /** True when picking a release replaces an already-installed movie or season. */
@@ -40,6 +42,7 @@ interface ReleaseRowProps {
 export function ReleaseRow({
   choice,
   season,
+  joined,
   needsSubtitles,
   isDownloading,
   isReplacing = false,
@@ -54,7 +57,7 @@ export function ReleaseRow({
   const actionVerb = isReplacing ? 'Replace' : 'Download';
   const language = useFeatures().subtitleLanguage.name;
   const facts = [
-    describeChoice(choice, season),
+    describeChoice(choice, season, joined),
     isTogether && `${choice.picks.length} Releases`,
     ...describeLanguage(release, needsSubtitles, language),
   ].filter(Boolean);
@@ -65,7 +68,7 @@ export function ReleaseRow({
   ].filter(Boolean);
 
   const problems = [
-    choice.missing.length > 0 && `Without ${formatEpisodes(choice.missing, season as number)}`,
+    choice.missing.length > 0 && `Without ${describeEpisodes(choice.missing, season as number, joined)}`,
     ...listProblems(choice.problems, season, language),
     choice.isTooBig && 'Not Enough Space',
   ].filter((problem) => typeof problem === 'string');

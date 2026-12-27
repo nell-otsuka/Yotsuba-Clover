@@ -13,15 +13,18 @@ import {
   formatEpisodes,
   getProgress,
   describeEpisodeDownload,
+  isInShownSeason,
   listSeasonDownloads,
 } from '../../utils/downloads';
 import {
+  episodeTitle,
   formatDurationMinutes,
   formatEpisodeCode,
   formatEpisodeName,
   formatReleaseDate,
   formatSeason,
   isEpisodeQuery,
+  shownNumber,
 } from '../../utils/format';
 import {
   describeInstalled,
@@ -93,14 +96,16 @@ export function EpisodeList({
 
   const episodes = useMemo(() => {
     if (!query) return shownEpisodes;
-    return shownEpisodes.filter(
-      (ep) =>
-        ep.title.toLowerCase().includes(query) ||
-        String(ep.number).includes(query) ||
-        (isAll && isEpisodeQuery(query, ep.number, ep.season)) ||
+    return shownEpisodes.filter((ep) => {
+      const number = shownNumber({ joined: item.joined }, ep.number, ep.season);
+      return (
+        episodeTitle({ joined: item.joined }, ep).toLowerCase().includes(query) ||
+        String(number).includes(query) ||
+        (isAll && isEpisodeQuery(query, number, ep.season)) ||
         (isCards && ep.overview.toLowerCase().includes(query))
-    );
-  }, [shownEpisodes, query, isCards, isAll]);
+      );
+    });
+  }, [shownEpisodes, query, isCards, isAll, item.joined]);
 
   // The list opens at the episode that is playing, or the one to watch next
   const findShown = (season = 1, episode?: number) =>
@@ -133,7 +138,9 @@ export function EpisodeList({
 
   const today = todayIso ?? localTodayIso();
   const announced = listAnnounced(item);
-  const running = listSeasonDownloads(item.downloads, isAll ? 'all' : group.seasonNum);
+  const running = listSeasonDownloads(item.downloads, 'all').filter(
+    (d) => isAll || isInShownSeason(item, d, group.seasonNum)
+  );
   const hasOverviews = isCards && shownEpisodes.some((ep) => ep.overview.trim());
 
   const controls = (
@@ -188,7 +195,7 @@ export function EpisodeList({
       {running.length > 1 &&
         download.episodes.length > 0 &&
         `${formatEpisodes(
-          download.episodes.map((e) => e.number),
+          download.episodes.map((e) => shownNumber(item, e.number, download.season ?? 1)),
           typeof download.season === 'number' ? download.season : null
         )}: `}
       {describeStep(download, language)}
@@ -204,7 +211,7 @@ export function EpisodeList({
     const isWatched = display.state === 'watched';
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
     const isUpcoming = !ep.downloaded && (airDate > today || announced.has(ep));
-    const coming = isAll ? listSeasonDownloads(running, season) : running;
+    const coming = listSeasonDownloads(running, season);
     const download = ep.downloaded ? null : describeEpisodeDownload(coming, ep.number);
     const canPick =
       Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !download;
@@ -242,7 +249,7 @@ export function EpisodeList({
             isCards ? 'truncate' : 'line-clamp-2 leading-snug'
           } ${menu.length > 0 ? 'pr-7 pointer-coarse:pr-9' : ''} ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
         >
-          {ep.title}
+          {episodeTitle(item, ep)}
         </span>
         {/* One line everywhere. Details that do not fit are left out. */}
         <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
@@ -330,7 +337,7 @@ export function EpisodeList({
         className={`group relative shrink-0 ${isCards ? 'w-[248px] sm:w-[300px]' : ''}`}
       >
         {card}
-        <CardMenu ariaLabel={`More actions for ${ep.title}`} actions={menu} />
+        <CardMenu ariaLabel={`More actions for ${episodeTitle(item, ep)}`} actions={menu} />
       </div>
     );
   });

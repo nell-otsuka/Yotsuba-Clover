@@ -20,10 +20,11 @@ import type { MarkChoice } from '../../api/libraryApi';
 import { MediaItem } from '../../types';
 import { aniListShortLabel, buildAniListQuery } from '../../utils/anilist';
 import { isOpen } from '../../utils/downloads';
-import { formatSeason, isMovieFormat } from '../../utils/format';
+import { formatSeason, isMovieFormat, shownSeason } from '../../utils/format';
 import { toSeasonItem } from '../../utils/seasonItem';
 import {
   groupEpisodesBySeason,
+  groupForDisplay,
   listDeletableSeasons,
   hasSeasonPages,
   listSeen,
@@ -112,11 +113,17 @@ export function DetailView({
   onMark,
   onToggleInCatalog,
 }: DetailViewProps) {
-  const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
+  /** The seasons files and AniList go by. */
+  const realGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
+  const seasonGroups = useMemo(() => groupForDisplay(item), [item]);
   const [, setInReleaseOrder] = useReleaseOrder(item);
   const isDivided = hasSeasonPages(seasonGroups);
-  const seasonGroup = isDivided ? seasonGroups.find((g) => g.seasonNum === season) : undefined;
+  // An address from before the seasons were joined opens their list
+  const openedSeason = typeof season === 'number' ? shownSeason(item, season) : undefined;
+  const seasonGroup = isDivided ? seasonGroups.find((g) => g.seasonNum === openedSeason) : undefined;
   const pageSeason = seasonGroup?.seasonNum;
+  /** The season to change or to play. Missing for all, also when they are one run. */
+  const ownSeason = item.joined && pageSeason ? undefined : pageSeason;
   /** What the page is about: the whole title, or one season in its form. */
   const shown = useMemo(
     () => (seasonGroup ? toSeasonItem(item, seasonGroup) : item),
@@ -137,8 +144,11 @@ export function DetailView({
   const hasManySeasons = (item.seasonsCount ?? 1) > 1;
   const hasCards = hasManySeasons || item.hasSpecials;
   const allTrailers = useTrailers(isMovie ? 'movie' : 'tv', item.tmdbId);
-  const trailers =
-    pageSeason === undefined ? allTrailers : allTrailers?.filter((t) => t.season === pageSeason);
+  const trailers = item.joined
+    ? allTrailers?.map((t) => ({ ...t, season: undefined }))
+    : pageSeason === undefined
+      ? allTrailers
+      : allTrailers?.filter((t) => t.season === pageSeason);
   const isAnnounced = item.episodes?.length === 0;
   const hasAniList =
     aniListConnected &&
@@ -151,7 +161,7 @@ export function DetailView({
   const buildQuery = (season: number) =>
     buildAniListQuery(
       item,
-      seasonGroups,
+      realGroups,
       season,
       (season === (item.resumeSeason ?? 1) && item.resumeEpisode) ||
         seasonGroups.find((g) => g.seasonNum === season)?.episodes[0]?.number ||
@@ -189,24 +199,25 @@ export function DetailView({
         canMark: shownEpisodes.some((e) => e.downloaded && !e.watched),
         canUnmark: shownEpisodes.some((e) => e.downloaded && (e.watched || e.progressPct)),
       };
-  const markAll = (watched: boolean) => onMark(item, { watched, season: pageSeason });
+  const markAll = (watched: boolean) => onMark(item, { watched, season: ownSeason });
 
-  const deletableSeasons = listDeletableSeasons(seasonGroups, item.downloads).filter(
-    (g) => !isDivided || g.seasonNum === pageSeason
+  const deletableSeasons = listDeletableSeasons(realGroups, item.downloads).filter(
+    (g) => !isDivided || shownSeason(item, g.seasonNum) === pageSeason
   );
 
   const watch = (inMpv: boolean) => {
     if (pageSeason === undefined) return inMpv ? onPlayMpv(item) : onWatchItem(item);
-    if (isSeen(shown)) return onRewatch(item, pageSeason, inMpv);
+    if (isSeen(shown)) return onRewatch(item, ownSeason, inMpv);
     setInReleaseOrder(false);
-    const first = seasonGroup?.episodes.find((e) => e.downloaded)?.number;
-    onWatchEpisode(item, shown.resumeEpisode ?? first, pageSeason, inMpv);
+    const first = seasonGroup?.episodes.find((e) => e.downloaded);
+    const startSeason = shown.resumeSeason ?? first?.season ?? pageSeason;
+    onWatchEpisode(item, shown.resumeEpisode ?? first?.number, startSeason, inMpv);
   };
 
   /** The release for what is missing next, or for the season that is shown. */
   const openReleases = () => {
     const waiting = findWaiting(shown);
-    onOpenReleases(item, waiting?.season ?? pageSeason, waiting?.episode);
+    onOpenReleases(item, waiting?.season ?? ownSeason, waiting?.episode);
   };
 
   const stopRewatch = async () => {
@@ -278,7 +289,7 @@ export function DetailView({
             }
             isAdmin={isAdmin}
             hasExternalPlayers={hasExternalPlayers}
-            onRewatch={hasSeen ? () => onRewatch(item, pageSeason) : undefined}
+            onRewatch={hasSeen ? () => onRewatch(item, ownSeason) : undefined}
             onStopRewatch={() =>
               setStopRequest({
                 title: 'Stop Rewatch?',
@@ -293,7 +304,7 @@ export function DetailView({
             onOpenArtwork={onOpenArtwork}
             onEditCollections={onEditCollections}
             onDeleteTitle={onDeleteTitle}
-            onFetchSubtitles={() => onFetchSubtitles(item, pageSeason)}
+            onFetchSubtitles={() => onFetchSubtitles(item, ownSeason)}
             onToggleInCatalog={onToggleInCatalog}
             onMarkWatched={marks.canMark ? () => markAll(true) : undefined}
             onMarkNotWatched={marks.canUnmark ? () => markAll(false) : undefined}
@@ -365,6 +376,7 @@ export function DetailView({
         }
         editing={{
           itemId: item.id,
+          isWhole: Boolean(item.joined),
           isUnsure: aniList.match?.state === 'unsure' || aniList.match?.state === 'none',
           onEntryShown: aniList.showEntry,
           onEntrySaved: onAniListChanged,

@@ -24,6 +24,9 @@ const entry = (id: number, more: Partial<TaggedEntry> = {}): TaggedEntry => ({
   id,
   format: 'TV',
   popularity: 10,
+  episodes: 12,
+  startDate: { year: 2020, month: 1, day: 5 },
+  endDate: { year: 2020, month: 3, day: 22 },
   genres: ['Drama'],
   tags: [],
   ...more,
@@ -107,6 +110,22 @@ describe('genres of anime', () => {
 
     await new AnimeGenreStore(dir, animeIds).refresh(titles, 1000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('are read again when they were saved without the episodes of their entries', async () => {
+    const saved = { 'tv:1': { genres: ['Mecha'], at: new Date().toISOString() } };
+    fs.writeFileSync(path.join(dir, 'anime-genres.json'), JSON.stringify(saved));
+    const fetchMock = vi.fn(async () => answer([entry(10)]));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = new AnimeGenreStore(dir, { findEntries: async () => [10] });
+    expect(store.get('tv:1')).toEqual(['Mecha']);
+    expect(store.getRuns('tv:1')).toBeUndefined();
+
+    await store.refresh([{ key: 'tv:1', title: 'One' }], 1000);
+    const runs = [{ format: 'TV', episodes: 12, start: '2020-01-05', end: '2020-03-22' }];
+    expect(store.getRuns('tv:1')).toEqual(runs);
+    await store.refresh([{ key: 'tv:1', title: 'One' }], 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

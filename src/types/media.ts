@@ -28,6 +28,8 @@ export interface EpisodeItem {
   sizeGB?: number;
 }
 
+export type JoinedSeasons = Record<number, { from: number; to: number }>;
+
 /** What Jellyfin saved for a movie or series after playback stopped. */
 export interface SavedWatchState {
   /** Library id of the movie or series. */
@@ -97,6 +99,11 @@ export interface MediaItem {
   /** The whole title, also what is not installed. Unknown for some titles. */
   episodesCount?: number;
   seasonsCount?: number;
+  /**
+   * Set when all seasons are one run without any, which is shown as one list: the running numbers
+   * of each season. Files, progress, downloads and addresses keep the real season and number.
+   */
+  joined?: JoinedSeasons;
   hasSpecials?: boolean;
   /** Episode files in the library. */
   installedEpisodes?: number;

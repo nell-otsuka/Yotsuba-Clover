@@ -385,6 +385,7 @@ export default function App() {
   const downloads = useDownloads({
     notify,
     canView: canViewAdmin && features.downloads,
+    items: library.items,
     onFinished: reloadAfterDownload,
   });
   const items = useMemo(
@@ -560,6 +561,7 @@ export default function App() {
           tmdbGenres: detail.tmdbGenres,
           runtimeMin: detail.runtimeMin || 0,
           seasonsCount: detail.seasonsCount,
+          joined: detail.joined,
           episodesCount: detail.episodesCount,
           releaseStatus: detail.releaseStatus,
           studio: detail.studio || '',

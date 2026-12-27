@@ -1,7 +1,14 @@
 import { ConfirmRequest } from '../components/modals/ConfirmDialog';
 import { Download, MediaItem, SeasonChoice } from '../types';
-import { formatEpisodes, formatGB, isInSeason, listSeasonDownloads, nameDownload } from './downloads';
-import { formatSeason, isMovieFormat } from './format';
+import {
+  describePart,
+  formatGB,
+  isInSeason,
+  listSeasonDownloads,
+  nameDownload,
+  nameSeason,
+} from './downloads';
+import { isMovieFormat } from './format';
 
 function describeSpace(sizeGB: number): string {
   return sizeGB >= 0.1 ? ` This frees ${formatGB(sizeGB)}.` : '';
@@ -35,9 +42,9 @@ export function deleteSeasonRequest(
   const sizeGB = episodes.reduce((sum, e) => sum + (e.sizeGB ?? 0), 0);
   const count = countEpisodes(episodes.length, season === 0);
   return {
-    title: `Delete ${formatSeason(season)}?`,
-    message: `This deletes ${count} of ${item.title}.${describeRunning(item, season)}${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : 'Other seasons stay'}.`,
-    confirmLabel: `Delete ${formatSeason(season)}`,
+    title: `Delete ${nameSeason(item, season)}?`,
+    message: `This deletes ${count} of ${item.title}.${describeRunning(item, season)}${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : item.joined ? 'Other episodes stay' : 'Other seasons stay'}.`,
+    confirmLabel: `Delete ${nameSeason(item, season)}`,
     onConfirm,
   };
 }
@@ -99,7 +106,7 @@ export function replaceReleaseRequest(
       ? ''
       : season === 'all'
         ? ' '
-        : ` ${episodes && episodes.length < 3 ? `${season > 0 ? `${formatSeason(season)} ` : ''}${formatEpisodes(episodes, season)}` : formatSeason(season)}`;
+        : ` ${describePart(season, [], episodes && episodes.length < 3 ? episodes : [], item.joined).join(' ')}`;
   return {
     title: `Replace ${item.title}${part.trimEnd()}?`,
     message: `This ${goes.join(' and ')}, then downloads the new release.`,

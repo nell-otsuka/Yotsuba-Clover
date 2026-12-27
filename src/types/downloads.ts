@@ -1,4 +1,4 @@
-import { MediaFormat } from './media';
+import { JoinedSeasons, MediaFormat } from './media';
 
 export type DownloadStep =
   'searching' | 'checking' | 'waiting' | 'downloading' | 'importing' | 'ready' | 'failed';
@@ -49,6 +49,8 @@ export interface Download {
   /** How many episodes of it are in the library. */
   installedCount?: number;
   isCancelling?: boolean;
+  /** Of its title, when that is known. */
+  joined?: JoinedSeasons;
   torrentHashes: string[];
 }
 

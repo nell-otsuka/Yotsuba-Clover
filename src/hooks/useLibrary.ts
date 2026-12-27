@@ -14,7 +14,8 @@ import {
   WatchThresholds,
 } from '../types';
 import { fitEvents, fitItems } from '../utils/categories';
-import { formatSeason, isMovieFormat } from '../utils/format';
+import { nameSeason } from '../utils/downloads';
+import { isMovieFormat } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import {
   applyMark,
@@ -53,6 +54,8 @@ export function mergeRefreshedItem(
     episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
     seasons: fresh.seasons ?? old.seasons,
     seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
+    // Both say how the seasons are shown, so they come from the same answer
+    joined: fresh.seasonsCount === undefined ? old.joined : fresh.joined,
     hasSpecials: fresh.hasSpecials ?? old.hasSpecials,
     episodesCount: fresh.episodesCount ?? old.episodesCount,
     releaseDate: fresh.releaseDate || old.releaseDate,
@@ -422,6 +425,7 @@ export function useLibrary({
           episodes: mergedEpisodes,
           seasons: tmdbDetail?.seasons ?? item.seasons,
           seasonsCount: tmdbDetail?.seasonsCount ?? item.seasonsCount,
+          joined: tmdbDetail?.seasonsCount === undefined ? item.joined : tmdbDetail.joined,
           episodesCount: tmdbDetail?.episodesCount ?? item.episodesCount,
           sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
           ...(keepsLocal
@@ -483,7 +487,7 @@ export function useLibrary({
     void downloadsApi
       .deleteFiles(item, seasonNum)
       .then(() => {
-        notify(`${formatSeason(seasonNum)} Deleted`, item.title, 'success');
+        notify(`${nameSeason(item, seasonNum)} Deleted`, item.title, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => void refreshLibrary(), 2500);
       })

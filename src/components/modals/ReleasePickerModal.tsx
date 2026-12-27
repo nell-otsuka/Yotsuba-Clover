@@ -11,8 +11,9 @@ import {
   isReplacingRelease,
   isSameTitle,
   listSeasonDownloads,
+  nameSeason,
 } from '../../utils/downloads';
-import { formatSeason, isMovieFormat, localTodayIso } from '../../utils/format';
+import { formatSeason, isMovieFormat, localTodayIso, shownNumber } from '../../utils/format';
 import {
   describeMissingSpace,
   explainNoBest,
@@ -183,7 +184,8 @@ function ReleasePicker({
     { value: 'all', label: 'All Seasons' },
     ...seasons.map((s) => ({
       value: String(s.seasonNum),
-      label: `${formatSeason(s.seasonNum)}${describeInstalled(s)}`,
+      // Releases go by the season, also when its episodes count on here
+      label: `${formatSeason(s.seasonNum)}${item.joined?.[s.seasonNum] ? `, ${nameSeason(item, s.seasonNum)}` : ''}${describeInstalled(s)}`,
     })),
   ];
   // The counts do not fit on the closed menu
@@ -198,7 +200,7 @@ function ReleasePicker({
     { value: 'all', label: isAiring || isSpecials ? 'All Available' : 'All Episodes' },
     ...out.map((e) => ({
       value: String(e.number),
-      label: isSpecials ? `${e.number}. ${e.title}` : `Episode ${e.number}`,
+      label: isSpecials ? `${e.number}. ${e.title}` : `Episode ${shownNumber(item, e.number, e.season)}`,
     })),
   ];
   const changeEpisode = (value: string) => setChosenEpisode(value === 'all' ? null : Number(value));
@@ -340,6 +342,7 @@ function ReleasePicker({
           {!isSearching && !error && choices.length > 0 && (
             <RecommendedRelease
               choice={best}
+              joined={item.joined}
               season={season}
               needsSubtitles={needsSubtitles}
               isDownloading={best ? isComing(best) : false}
@@ -381,6 +384,7 @@ function ReleasePicker({
                 <li key={choice.id}>
                   <ReleaseRow
                     choice={choice}
+                    joined={item.joined}
                     season={season}
                     needsSubtitles={needsSubtitles}
                     isDownloading={isComing(choice)}
@@ -413,7 +417,7 @@ function ReleasePicker({
                             : 'this special'
                           : episode === null
                             ? `Season ${season}`
-                            : `Episode ${episode}`
+                            : `Episode ${shownNumber(item, episode, Number(season))}`
                     }`}
             </p>
           )}
