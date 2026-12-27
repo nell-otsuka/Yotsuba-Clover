@@ -83,13 +83,13 @@ describe('toSeasonItem', () => {
 });
 
 describe('hasSeasonPages', () => {
-  it('needs two seasons, and specials are none', () => {
+  it('divides a title unless one season is all there is', () => {
     const groups = (states: Record<number, string>) =>
       groupEpisodesBySeason(
         Object.entries(states).flatMap(([n, s]) => season(Number(n), s)),
         TODAY
       );
-    expect(hasSeasonPages(groups({ 0: 's', 1: 's' }))).toBe(false);
-    expect(hasSeasonPages(groups({ 0: 's', 1: 's', 2: 'm' }))).toBe(true);
+    expect(hasSeasonPages(groups({ 1: 's' }))).toBe(false);
+    expect(hasSeasonPages(groups({ 0: 's', 1: 's' }))).toBe(true);
   });
 });

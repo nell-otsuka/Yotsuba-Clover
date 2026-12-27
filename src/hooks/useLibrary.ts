@@ -53,6 +53,7 @@ export function mergeRefreshedItem(
     episodes: fresh.episodes && fresh.episodes.length > 0 ? fresh.episodes : old.episodes,
     seasons: fresh.seasons ?? old.seasons,
     seasonsCount: fresh.seasonsCount ?? old.seasonsCount,
+    hasSpecials: fresh.hasSpecials ?? old.hasSpecials,
     episodesCount: fresh.episodesCount ?? old.episodesCount,
     releaseDate: fresh.releaseDate || old.releaseDate,
     releaseStatus: fresh.releaseStatus || old.releaseStatus,
@@ -410,7 +411,8 @@ export function useLibrary({
         if (keepsLocal) mergedEpisodes = keepEpisodeProgress(mergedEpisodes, current.episodes);
 
         const patch: Partial<MediaItem> = {
-          isDetailLoaded: true,
+          // Without an answer the episodes still come, so their place stays
+          isDetailLoaded: !noAnswer || current.isDetailLoaded,
           episodes: mergedEpisodes,
           seasons: tmdbDetail?.seasons ?? item.seasons,
           seasonsCount: tmdbDetail?.seasonsCount ?? item.seasonsCount,

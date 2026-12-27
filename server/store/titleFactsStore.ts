@@ -32,6 +32,7 @@ export interface TitleFacts {
   studio?: string;
   studios?: string[];
   seasonsCount?: number;
+  hasSpecials?: boolean;
   episodesCount?: number;
   latestSeason?: { number: number; startedAt: string };
   /** The day each part of a series started. A break within a season makes a new part. */
@@ -60,6 +61,7 @@ export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now())
     facts.startDates &&
     facts.episodes &&
     facts.genres &&
+    facts.hasSpecials !== undefined &&
     facts.language !== undefined;
   if (!isWhole || !Number.isFinite(refreshedMs)) return true;
   const changesSoon =
@@ -206,6 +208,7 @@ export class TitleFactsStore {
       studio: detail.studio,
       studios: detail.studios,
       seasonsCount: detail.seasonsCount,
+      hasSpecials: detail.episodes.some((ep) => ep.season === 0),
       episodesCount: detail.episodesCount,
       latestSeason: detail.latestSeason,
       startDates: listStartDates(detail.episodes),

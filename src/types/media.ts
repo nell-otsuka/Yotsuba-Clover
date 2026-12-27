@@ -97,6 +97,7 @@ export interface MediaItem {
   /** The whole title, also what is not installed. Unknown for some titles. */
   episodesCount?: number;
   seasonsCount?: number;
+  hasSpecials?: boolean;
   /** Episode files in the library. */
   installedEpisodes?: number;
   /** A season that just started and is not installed, although the one before is. */

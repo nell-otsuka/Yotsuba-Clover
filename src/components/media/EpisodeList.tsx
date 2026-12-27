@@ -137,14 +137,12 @@ export function EpisodeList({
   const controls = (
     <>
       {onSelectSeason && hasMenu && (
-        <div
-          className={isCards ? '' : 'min-w-0 flex-1 [&_button]:w-full [&_button]:justify-between'}
-        >
+        <div className="min-w-0 flex-1 [&_button]:w-full [&_button]:justify-between">
           <SelectMenu
             ariaLabel="Season"
             align="left"
             value={String(shownSeason)}
-            valueLabel={isCards || isAll ? undefined : formatSeason(group.seasonNum)}
+            valueLabel={isAll ? undefined : formatSeason(group.seasonNum)}
             options={[
               ...seasonGroups.map((g) => ({
                 value: String(g.seasonNum),

@@ -104,9 +104,9 @@ export function listMissing(
   return episodes.filter((e) => !e.downloaded && !isDownloading(e.number)).map((e) => e.number);
 }
 
-/** Several seasons have a page each. Specials alone do not divide a title. */
+/** Every season has a page, and so do the specials, unless one season is all there is. */
 export function hasSeasonPages(groups: SeasonGroup[]): boolean {
-  return groups.filter((g) => g.seasonNum > 0).length > 1;
+  return groups.length > 1;
 }
 
 /** The first season with missing episodes that is not chosen already. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { AniListMatchQuery } from '../../api/anilistApi';
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
@@ -113,8 +113,7 @@ export function DetailView({
   onToggleInCatalog,
 }: DetailViewProps) {
   const seasonGroups = useMemo(() => groupEpisodesBySeason(item.episodes), [item.episodes]);
-  const [chosenSeason, setChosenSeason] = useState<number | null>(null);
-  const [inReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
+  const [, setInReleaseOrder] = useReleaseOrder(item);
   const isDivided = hasSeasonPages(seasonGroups);
   const seasonGroup = isDivided ? seasonGroups.find((g) => g.seasonNum === season) : undefined;
   const pageSeason = seasonGroup?.seasonNum;
@@ -123,9 +122,12 @@ export function DetailView({
     () => (seasonGroup ? toSeasonItem(item, seasonGroup) : item),
     [item, seasonGroup]
   );
-  const showsAll = isDivided ? season === 'all' : inReleaseOrder && seasonGroups.length > 1;
+  const showsAll = isDivided && season === 'all';
+  const regularSeasons = seasonGroups.filter((g) => g.seasonNum > 0);
+  /** Set when the whole title is one season, with or without specials. */
+  const onlySeason = regularSeasons.length === 1 ? regularSeasons[0].seasonNum : undefined;
   const activeSeason =
-    pageSeason ?? chosenSeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
+    pageSeason ?? onlySeason ?? item.resumeSeason ?? pickDefaultSeason(seasonGroups) ?? 1;
   const downloads = shown.downloads?.filter(isOpen) ?? [];
 
   const [aniListOpen, setAniListOpen] = useState<{ season: number } | null>(null);
@@ -133,6 +135,7 @@ export function DetailView({
   const isLoading = !item.isDetailLoaded && !item.episodes;
   const isPatient = usePatience(item.id);
   const hasManySeasons = (item.seasonsCount ?? 1) > 1;
+  const hasCards = hasManySeasons || item.hasSpecials;
   const allTrailers = useTrailers(isMovie ? 'movie' : 'tv', item.tmdbId);
   const trailers =
     pageSeason === undefined ? allTrailers : allTrailers?.filter((t) => t.season === pageSeason);
@@ -142,8 +145,8 @@ export function DetailView({
     item.category === 'anime' &&
     (isMovie ||
       isAnnounced ||
-      // Every season has its own entry, so the page of a divided title has none
-      ((!isDivided || pageSeason !== undefined) &&
+      // Every season has its own entry, so the page of several seasons has none
+      ((!isDivided || (pageSeason ?? onlySeason) !== undefined) &&
         seasonGroups.some((g) => g.seasonNum === activeSeason && g.seasonNum)));
   const buildQuery = (season: number) =>
     buildAniListQuery(
@@ -202,17 +205,14 @@ export function DetailView({
 
   /** The release for what is missing next, or for the season that is shown. */
   const openReleases = () => {
-    const waiting = chosenSeason === null ? findWaiting(shown) : undefined;
-    const chosen = pageSeason ?? chosenSeason ?? undefined;
-    onOpenReleases(item, waiting?.season ?? chosen, waiting?.episode);
+    const waiting = findWaiting(shown);
+    onOpenReleases(item, waiting?.season ?? pageSeason, waiting?.episode);
   };
 
   const stopRewatch = async () => {
     await onStopRewatch(item);
     aniList.reload();
   };
-
-  useEffect(() => setChosenSeason(null), [item.id]);
 
   return (
     <div className="flex flex-col gap-8 pb-16 max-md:gap-5">
@@ -326,8 +326,8 @@ export function DetailView({
         <div className="col-span-full min-w-0 empty:hidden">
           {isLoading && !isMovie ? (
             <CardRowSkeleton
-              title={hasManySeasons ? 'Seasons' : 'Episodes'}
-              kind={hasManySeasons ? 'poster' : 'video'}
+              title={hasCards ? 'Seasons' : 'Episodes'}
+              kind={hasCards ? 'poster' : 'video'}
             />
           ) : isDivided && !seasonGroup && !showsAll ? (
             <SeasonRow
@@ -343,14 +343,6 @@ export function DetailView({
               activeSeason={activeSeason}
               showsAll={showsAll}
               isAdmin={isAdmin}
-              onSelectSeason={
-                isDivided
-                  ? undefined
-                  : (chosen) => {
-                      setInReleaseOrder(chosen === 'all');
-                      if (chosen !== 'all') setChosenSeason(chosen);
-                    }
-              }
               onWatchEpisode={(it, episode, episodeSeason) => {
                 // The player goes on in the order of the page it was opened from
                 if (isDivided) setInReleaseOrder(showsAll);
