@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RoomJoinForm } from '../../../components/watchParty/RoomJoinForm';
-import { SyncMessage, UserAccount } from '../../../types';
+import { SyncplayChat } from '../../../components/watchParty/SyncplayChat';
+import { SyncplayPeople } from '../../../components/watchParty/SyncplayPeople';
+import type { SyncMessage, UserAccount } from '../../../types';
 import { ChatPopups } from '../ChatPopups';
-import { SyncplayChat } from '../SyncplayChat';
-import { SyncplayPeople } from '../SyncplayPeople';
 
 const noop = () => {};
 

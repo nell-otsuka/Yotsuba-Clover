@@ -3,11 +3,11 @@ import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import type { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
 import type { MediaItem, ServiceHealth, UserAccount } from '../../types';
-import { CollectionsList } from '../collections/CollectionsList';
-import { LibrariesList } from '../libraries/LibrariesList';
-import { ServicesList } from '../services/ServicesList';
+import { CollectionsList } from '../collections';
+import { LibrariesList } from '../libraries';
+import { ServicesList } from '../services';
 import { useFeatures } from '../../hooks/useFeatures';
-import { BannerSettings, DownloadSettings } from '../settings/HostSettings';
+import { BannerSettings, DownloadSettings } from '../settings';
 
 interface SetupScreenProps {
   settings: GeneralSettings;

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { AniListHistoryOverview, AniListMatchQuery, anilistApi } from '../../api/anilistApi';
+import type { AniListHistoryOverview, AniListMatchQuery } from '../../api/anilistApi';
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
+import { getAniListHistory, setAniListHistory } from '../../hooks/useAniListAccount';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { UserAccount } from '../../types';
 import { describeHistory } from '../../utils/anilist';
@@ -37,7 +38,7 @@ export function AniListHistoryRow({
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     try {
-      const next = await anilistApi.getHistory();
+      const next = await getAniListHistory();
       if (request === requestRef.current) setOverview(next);
     } catch {
       // The switch still works, only the numbers are missing
@@ -54,7 +55,7 @@ export function AniListHistoryRow({
   const save = async (next: boolean, takeBack = false) => {
     setSaving(true);
     try {
-      await anilistApi.setHistory(next, takeBack);
+      await setAniListHistory(next, takeBack);
       onUpdateUser(currentUser.id, { anilistHistory: next });
       if (!next && !takeBack && overview?.marked) {
         setQuestion(removeMarksRequest(overview.marked, () => void save(false, true)));

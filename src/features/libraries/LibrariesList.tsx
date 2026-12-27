@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
-import {
-  CollectionChoices,
-  GeneralSettings,
-  HostChoices,
-  settingsApi,
-} from '../../api/settingsApi';
+import type { CollectionChoices, GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { useFeatures } from '../../hooks/useFeatures';
+import {
+  createLibrary,
+  getCollectionChoices,
+  getGeneralSettings,
+  removeLibrary,
+  updateLibrary,
+} from '../../hooks/useHostAdmin';
 import { createCollectionId, EMPTY_COLLECTION } from '../../utils/collections';
 import { findDownloadFolder } from './downloadFolder';
 import { LibraryDraft, LibraryEditor } from './LibraryEditor';
@@ -41,10 +43,11 @@ export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListPro
     setError('');
     setDraft(next);
     // Folders of the download apps can have changed since the last time
-    void settingsApi
-      .getCollectionChoices()
+    void getCollectionChoices()
       .then(setSources)
-      .catch(() => {});
+      .catch(() => {
+        // Optional folder choices stay unavailable until next open
+      });
   };
 
   const run = async (work: () => Promise<unknown>) => {
@@ -63,11 +66,11 @@ export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListPro
 
   const save = ({ id, inSidebar, ...library }: LibraryDraft) =>
     void run(async () => {
-      if (id) return settingsApi.updateLibrary(id, library);
-      const created = await settingsApi.createLibrary(library);
+      if (id) return updateLibrary(id, library);
+      const created = await createLibrary(library);
       if (!inSidebar) return;
       // Another device can have changed them since this page was opened
-      const collections = (await settingsApi.getGeneral()).collections ?? usual;
+      const collections = (await getGeneralSettings()).collections ?? usual;
       const pageId = createCollectionId(
         library.name,
         collections.map((c) => c.id)
@@ -88,7 +91,7 @@ export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListPro
       title: `Remove ${name}?`,
       message: 'Its titles leave Yotsuba and Jellyfin. The files stay.',
       confirmLabel: 'Remove',
-      onConfirm: () => void run(() => settingsApi.removeLibrary(id)),
+      onConfirm: () => void run(() => removeLibrary(id)),
     });
 
   return (

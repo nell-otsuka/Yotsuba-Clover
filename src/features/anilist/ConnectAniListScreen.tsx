@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { anilistApi, WaitingAniListAccount } from '../../api/anilistApi';
+import type { WaitingAniListAccount } from '../../api/anilistApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
+import { confirmWaitingAniList, getWaitingAniList } from '../../hooks/useAniListAccount';
 
 const PROBLEMS: Record<string, string> = {
   expired: 'This took too long, or it was used already. Start again in Yotsuba.',
@@ -35,8 +36,7 @@ export function ConnectAniListScreen() {
   useEffect(() => {
     if (!isLoading) return;
     let active = true;
-    void anilistApi
-      .getWaiting()
+    void getWaitingAniList()
       .then((account): Step => ({ kind: 'ask', account }), toProblem)
       .then((next) => {
         if (active) setStep(next);
@@ -48,7 +48,7 @@ export function ConnectAniListScreen() {
 
   const confirm = async () => {
     setBusy(true);
-    setStep(await anilistApi.confirmWaiting().then((): Step => ({ kind: 'done' }), toProblem));
+    setStep(await confirmWaitingAniList().then((): Step => ({ kind: 'done' }), toProblem));
     setBusy(false);
   };
 

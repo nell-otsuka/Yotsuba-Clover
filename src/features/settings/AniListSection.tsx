@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { anilistApi } from '../../api/anilistApi';
-import { ApiError } from '../../api/client';
+import {
+  disconnectAniList,
+  getAniListHistory,
+  setAniListHistory,
+} from '../../hooks/useAniListAccount';
+import { ApiError } from '../../utils/apiError';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
@@ -29,7 +33,7 @@ export function AniListSection({
 
   const removeMarks = async () => {
     try {
-      await anilistApi.setHistory(false, true);
+      await setAniListHistory(false, true);
       onLibraryChanged();
     } catch (err) {
       onNotify(
@@ -44,11 +48,11 @@ export function AniListSection({
     setBusy(true);
     try {
       // Cannot be asked anymore once it is disconnected
-      const marked = await anilistApi.getHistory().then(
+      const marked = await getAniListHistory().then(
         (history) => history.marked,
         () => 0
       );
-      await anilistApi.disconnect();
+      await disconnectAniList();
       onUpdateUser(currentUser.id, {
         anilistConnected: false,
         anilistUsername: undefined,

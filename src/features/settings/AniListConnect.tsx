@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { anilistApi, AniListConfigResponse } from '../../api/anilistApi';
+import type { AniListConfigResponse } from '../../api/anilistApi';
+import {
+  connectAniList,
+  getAniListConfig,
+  startAniListSignIn,
+} from '../../hooks/useAniListAccount';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { UserAccount } from '../../types';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
@@ -30,7 +35,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
-        const loaded = await anilistApi.getConfig();
+        const loaded = await getAniListConfig();
         if (active) setConfig(loaded);
       } catch {
         if (!active) return;
@@ -57,7 +62,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
     let active = true;
     const check = async () => {
       if (document.hidden) return;
-      const found = await anilistApi.getConfig().catch(() => null);
+      const found = await getAniListConfig().catch(() => null);
       if (active && found?.username) {
         active = false;
         setIsWaiting(false);
@@ -90,7 +95,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
 
   const signIn = () =>
     connect(async () => {
-      const { url, appAddress } = await anilistApi.startSignIn();
+      const { url, appAddress } = await startAniListSignIn();
       setIsWaiting(true);
       // The desktop app opens AniList in the browser. At another address of the same server, this
       // page has to stay open too, because AniList comes back to the main address.
@@ -105,7 +110,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
     const token = tokenInput.trim();
     if (!token) return;
     void connect(async () => {
-      const { username } = await anilistApi.connect(token);
+      const { username } = await connectAniList(token);
       showConnected(username);
     });
   };

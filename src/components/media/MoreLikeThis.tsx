@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { libraryApi } from '../../api/libraryApi';
-import type { MediaItem, RelatedTitle } from '../../types';
+import { useMemo } from 'react';
+import { useRelatedTitles } from '../../hooks/useLibraryExtras';
+import type { MediaItem } from '../../types';
 import { collectionKey } from '../../utils/collections';
 import { isMovieFormat } from '../../utils/format';
 import { PosterCard } from '../ui/PosterCard';
@@ -8,9 +8,6 @@ import { PosterSkeleton } from '../ui/PosterGridSkeleton';
 import { ScrollRow } from '../ui/ScrollRow';
 
 const CARD_CLASS = 'w-[164px] shrink-0 sm:w-[168px]';
-
-/** Shown at once when a title is opened again. */
-const known = new Map<string, RelatedTitle[]>();
 
 interface MoreLikeThisProps {
   item: MediaItem;
@@ -41,23 +38,7 @@ function RelatedRow({
   onDownload,
   onToggleInCatalog,
 }: Omit<MoreLikeThisProps, 'item'> & { mediaType: 'movie' | 'tv'; tmdbId: number }) {
-  const id = `${mediaType}:${tmdbId}`;
-  const [related, setRelated] = useState(known.get(id));
-
-  useEffect(() => {
-    let isCurrent = true;
-    void libraryApi
-      .getRelated(mediaType, tmdbId)
-      .then((res) => {
-        known.set(id, res.titles);
-        return res.titles;
-      })
-      .catch(() => known.get(id) ?? [])
-      .then((titles) => isCurrent && setRelated(titles));
-    return () => {
-      isCurrent = false;
-    };
-  }, [id, mediaType, tmdbId]);
+  const related = useRelatedTitles(mediaType, tmdbId);
 
   const titles = useMemo(() => {
     const inLibrary = new Map(allItems.map((other) => [collectionKey(other), other]));

@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  FoundService,
-  ServiceEntry,
-  ServiceId,
-  ServiceState,
-  settingsApi,
-} from '../api/settingsApi';
+import { authApi } from '../api/authApi';
+import { settingsApi } from '../api/settingsApi';
+import type { FoundService, ServiceEntry, ServiceId, ServiceState } from '../api/settingsApi';
+
+/** Loads initial server setup state before sign-in. */
+export function getAuthSetup() {
+  return authApi.getSetup();
+}
+
+/** Saves the Jellyfin server address during first-time setup. */
+export function saveJellyfinAddress(address: string) {
+  return authApi.setJellyfin(address);
+}
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
 

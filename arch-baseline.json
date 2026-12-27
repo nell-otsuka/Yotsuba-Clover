@@ -223,20 +223,13 @@
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-view-hooks": 1
     },
     "src/api/arrApi.ts": {
       "mod/max-complexity": 1
     },
-    "src/api/playbackApi.ts": {
-      "mod/max-complexity": 1
-    },
     "src/components/anilist/AniListMatch.tsx": {
       "mod/max-complexity": 1
-    },
-    "src/components/anilist/AniListMatchDialog.tsx": {
-      "soc/view-no-direct-api": 1
     },
     "src/components/downloads/DownloadCard.tsx": {
       "mod/max-complexity": 1,
@@ -252,23 +245,18 @@
     },
     "src/components/layout/WatchPartiesMenu.tsx": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "soc/components-no-feature-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/components/media/EpisodeList.tsx": {
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2
     },
-    "src/components/media/MoreLikeThis.tsx": {
-      "soc/view-no-direct-api": 1
-    },
     "src/components/modals/ArtworkPickerModal.tsx": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-view-hooks": 1
     },
     "src/components/modals/CommandPalette.tsx": {
       "mod/max-complexity": 1,
@@ -290,13 +278,11 @@
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 3
+      "mod/max-view-hooks": 1
     },
     "src/components/releases/EpisodeChooser.tsx": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-function-lines": 1
     },
     "src/components/ui/CollectionIcon.tsx": {
       "mod/max-component-props": 1
@@ -320,22 +306,16 @@
     "src/components/ui/SliderBar.tsx": {
       "mod/max-function-lines": 1
     },
-    "src/features/anilist/ConnectAniListScreen.tsx": {
-      "soc/view-no-direct-api": 1
-    },
     "src/features/auth/LoginScreen.tsx": {
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-function-lines": 1
     },
     "src/features/collections/CollectionEditor.tsx": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-function-lines": 1
     },
     "src/features/collections/CollectionsList.tsx": {
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-function-lines": 1
     },
     "src/features/collections/TitleCollectionsDialog.tsx": {
       "dup/no-copy-paste-blocks": 1
@@ -355,8 +335,7 @@
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/downloads/DownloadsView.tsx": {
       "mod/max-component-props": 1
@@ -370,12 +349,6 @@
     "src/features/home/HeroCarousel.tsx": {
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
-    },
-    "src/features/libraries/FolderPicker.tsx": {
-      "soc/view-no-direct-api": 1
-    },
-    "src/features/libraries/LibrariesList.tsx": {
-      "soc/view-no-direct-api": 1
     },
     "src/features/libraries/LibraryEditor.tsx": {
       "dup/no-copy-paste-blocks": 2,
@@ -391,18 +364,7 @@
     },
     "src/features/settings/AniListConnect.tsx": {
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1
-    },
-    "src/features/settings/AniListHistoryRow.tsx": {
-      "soc/view-no-direct-api": 1
-    },
-    "src/features/settings/AniListSection.tsx": {
-      "soc/view-no-direct-api": 2
-    },
-    "src/features/settings/MediaFolderSetting.tsx": {
-      "dup/no-copy-paste-blocks": 1,
-      "soc/view-no-direct-api": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/settings/PasswordCard.tsx": {
       "dup/no-copy-paste-blocks": 2
@@ -416,8 +378,7 @@
     "src/features/settings/SettingsView.tsx": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-component-props": 1,
-      "mod/max-function-lines": 1,
-      "soc/no-cross-feature-internals": 3
+      "mod/max-function-lines": 1
     },
     "src/features/settings/SyncplaySection.tsx": {
       "dup/no-copy-paste-blocks": 1,
@@ -427,19 +388,14 @@
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1
     },
-    "src/features/setup/SetupScreen.tsx": {
-      "soc/no-cross-feature-internals": 4
-    },
     "src/features/system/StorageSection.tsx": {
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "soc/no-cross-feature-internals": 1
+      "mod/max-function-lines": 1
     },
     "src/features/system/SystemView.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
-      "mod/max-function-lines": 2,
-      "soc/no-cross-feature-internals": 1
+      "mod/max-function-lines": 2
     },
     "src/features/watch/MpvScreen.tsx": {
       "mod/max-component-props": 1
@@ -458,18 +414,12 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
-    "src/features/watch/SyncplayChat.tsx": {
-      "mod/max-function-lines": 1
-    },
     "src/features/watch/SyncplayPanel.tsx": {
       "mod/max-component-props": 1
     },
     "src/features/watch/SyncplayPopoutView.tsx": {
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
-    },
-    "src/features/watch/SyncplayRoomHeader.tsx": {
-      "mod/max-component-props": 1
     },
     "src/features/watch/TouchPlayerLayout.tsx": {
       "mod/max-complexity": 1,
@@ -482,9 +432,7 @@
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/no-unexplained-disable": 3
+      "mod/max-view-hooks": 1
     },
     "src/features/watch/WatchSideRail.tsx": {
       "mod/max-component-props": 1
@@ -494,9 +442,7 @@
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 2,
-      "ts/no-unexplained-disable": 6
+      "mod/max-view-hooks": 1
     },
     "src/hooks/useAccounts.ts": {
       "dup/no-copy-paste-blocks": 1,

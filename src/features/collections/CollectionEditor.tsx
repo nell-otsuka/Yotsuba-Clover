@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
-import { CollectionChoices, MediaLibrary, settingsApi } from '../../api/settingsApi';
+import type { CollectionChoices, MediaLibrary } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
@@ -9,6 +9,7 @@ import { COLLECTION_ICONS, CollectionIcon } from '../../components/ui/Collection
 import { MediaImage } from '../../components/ui/MediaImage';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
 import { useFeatures } from '../../hooks/useFeatures';
+import { getBoxSetTitles } from '../../hooks/useHostAdmin';
 import { usePresence } from '../../hooks/usePresence';
 import type { MediaItem, UserAccount } from '../../types';
 import {
@@ -137,7 +138,7 @@ function EditorBody({
   const copyBoxSet = async (id: string) => {
     setCopyError('');
     try {
-      const { titles: added } = await settingsApi.getBoxSetTitles(id);
+      const { titles: added } = await getBoxSetTitles(id);
       const name = boxSets.find((set) => set.id === id)?.name ?? '';
       setDraft((shown) => ({
         ...shown,

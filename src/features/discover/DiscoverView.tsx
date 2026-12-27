@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
-import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
+import type { DiscoverSortMode } from '../../api/arrApi';
+import { browseDiscover } from '../../hooks/useDiscoverSearch';
 import { MediaFilterBar, SortOption } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
@@ -139,8 +140,7 @@ export function DiscoverView({
     let cancelled = false;
     setLoading(true);
     setLoadFailed(false);
-    discoverApi
-      .browse({
+    browseDiscover({
         tab: activeTab,
         query: searchQuery,
         genre: hasFilters ? genre : undefined,

@@ -5,15 +5,16 @@ import { PlaybackSubtitleTrack } from '../../../api/playbackApi';
 import { useAniListSync } from '../../../hooks/useAniListSync';
 import { AniListPanel } from '../AniListPanel';
 import { PlayerControls } from '../PlayerControls';
-import { shouldFlushProgress, VideoViewport } from '../VideoViewport';
+import { VideoViewport } from '../VideoViewport';
 import {
   computeWatchedPct,
   resolveInitialEpisode,
   resolveInitialSeason,
   resolveRefreshedSubtitleIndex,
   shouldAcceptMediaEvent,
+  shouldFlushProgress,
   versionedSubtitleTrack,
-} from '../WatchView';
+} from '../../../utils/playbackHelpers';
 import { pickDefaultSeason } from '../../../utils/seasons';
 
 describe('WatchView episode-switch and subtitle refresh guards', () => {

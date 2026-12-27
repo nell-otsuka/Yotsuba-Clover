@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
+import { SyncplayChat } from '../../components/watchParty/SyncplayChat';
+import { SyncplayRoomHeader } from '../../components/watchParty/SyncplayRoomHeader';
 import { ACCENT_PRESETS } from '../../utils/theme';
 import type { UserAccount } from '../../types';
 import { buildFaviconDataUrl } from '../../utils/brandIcon';
+import type { SyncplayPopoutMessage, SyncplayPopoutState } from '../../utils/syncplayPopout';
 import {
   advancePopoutLiveness,
   createDisconnectedPopoutState,
   mergePopoutState,
   POPOUT_PING_INTERVAL_MS,
   SYNCPLAY_POPOUT_CHANNEL,
-  SyncplayPopoutMessage,
-  SyncplayPopoutState,
 } from '../../utils/syncplayPopout';
 import {
   getFirstUnreadIncomingMessageId,
   getLatestIncomingMessageId,
 } from '../../utils/syncplayUnread';
-import { SyncplayChat } from './SyncplayChat';
-import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
 const EMPTY_STATE: SyncplayPopoutState = {
   sessionId: '',
@@ -197,8 +196,7 @@ export function SyncplayPopoutView() {
       <SyncplayRoomHeader
         currentUser={state.currentUser as UserAccount}
         myUsername={state.assignedUsername}
-        roomName={state.roomName}
-        serverAddress={state.serverAddress}
+        room={{ name: state.roomName, server: state.serverAddress }}
         isReady={state.isReady}
         peers={state.peers}
         currentFileName={state.currentFileName}

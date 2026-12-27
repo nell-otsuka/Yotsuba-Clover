@@ -6,12 +6,16 @@ import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
 import { openSyncplayPopoutWindow } from '../../utils/syncplayPopout';
 import { SyncplayPeople } from './SyncplayPeople';
 
+interface SyncplayRoomInfo {
+  name: string;
+  server?: string;
+  needsPassword?: boolean;
+}
+
 interface SyncplayRoomHeaderProps {
   currentUser: UserAccount;
   myUsername?: string;
-  roomName: string;
-  serverAddress?: string;
-  needsPassword?: boolean;
+  room: SyncplayRoomInfo;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   currentFileName: string;
@@ -27,9 +31,7 @@ interface SyncplayRoomHeaderProps {
 export function SyncplayRoomHeader({
   currentUser,
   myUsername,
-  roomName,
-  serverAddress,
-  needsPassword = false,
+  room: roomInfo,
   isReady,
   peers,
   currentFileName,
@@ -39,6 +41,7 @@ export function SyncplayRoomHeader({
   onSaveRooms,
   trailing,
 }: SyncplayRoomHeaderProps) {
+  const { name: roomName, server: serverAddress, needsPassword = false } = roomInfo;
   const effectiveSelf = (myUsername || currentUser.displayName).trim().toLowerCase();
   const others = peers.filter((p) => p.username.trim().toLowerCase() !== effectiveSelf);
 

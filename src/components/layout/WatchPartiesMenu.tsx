@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, LogIn, Play, RefreshCw, Users } from 'lucide-react';
-import { SyncplayChat } from '../../features/watch/SyncplayChat';
-import { SyncplayRoomHeader } from '../../features/watch/SyncplayRoomHeader';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { SyncplayController } from '../../hooks/useSyncplay';
@@ -12,6 +10,8 @@ import { ownRoomName } from '../../utils/watchParty';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import { RoomJoinForm } from '../watchParty/RoomJoinForm';
 import { SavedRoomList } from '../watchParty/SavedRoomList';
+import { SyncplayChat } from '../watchParty/SyncplayChat';
+import { SyncplayRoomHeader } from '../watchParty/SyncplayRoomHeader';
 import { WatchPartyList } from '../watchParty/WatchPartyList';
 
 interface WatchPartiesMenuProps {
@@ -171,9 +171,11 @@ export function WatchPartiesMenu({
             <SyncplayRoomHeader
               currentUser={currentUser}
               myUsername={sync.assignedUsername}
-              roomName={sync.roomName}
-              serverAddress={sync.serverAddress}
-              needsPassword={sync.needsPassword}
+              room={{
+                name: sync.roomName,
+                server: sync.serverAddress,
+                needsPassword: sync.needsPassword,
+              }}
               isReady={sync.isReady}
               peers={sync.peers}
               currentFileName={sync.currentFileName}

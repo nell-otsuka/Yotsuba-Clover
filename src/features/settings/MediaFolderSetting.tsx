@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { settingsApi } from '../../api/settingsApi';
+import { getMediaFolder, saveMediaFolder } from '../../hooks/useHostAdmin';
 
 /** The folder whose disk has to have room for a download. */
 export function MediaFolderSetting() {
@@ -12,8 +12,7 @@ export function MediaFolderSetting() {
 
   useEffect(() => {
     let active = true;
-    settingsApi
-      .getMediaFolder()
+    getMediaFolder()
       .then((next) => {
         if (!active) return;
         setSaved(next);
@@ -31,7 +30,7 @@ export function MediaFolderSetting() {
     setSaving(true);
     setError('');
     try {
-      await settingsApi.saveMediaFolder(typed);
+      await saveMediaFolder(typed);
       setSaved(typed);
       setFolder(typed);
     } catch (err) {

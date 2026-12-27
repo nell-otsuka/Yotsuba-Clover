@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useScrollEdges } from '../../hooks/useScrollEdges';
 import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import type { UserAccount } from '../../types';
 import { normalizeChatColor } from '../../utils/chatColor';
 import { peerFileNote } from '../../utils/watchParty';
+import { UserAvatar } from '../ui/UserAvatar';
 
 interface SyncplayPeopleProps {
   currentUser: UserAccount;

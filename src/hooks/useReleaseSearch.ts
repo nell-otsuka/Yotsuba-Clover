@@ -12,6 +12,16 @@ const EMPTY: ReleaseSearchState = {
   finished: false,
 };
 
+/** Reads the episodes inside a release. */
+export function fetchReleaseContents(
+  item: MediaItem,
+  season: number,
+  releaseId: string,
+  signal: AbortSignal
+) {
+  return downloadsApi.readContents(item, season, releaseId, signal);
+}
+
 /** Searches as long as it is shown. Another season starts over. Results come all at once, so nothing moves. */
 export function useReleaseSearch(item: MediaItem, season: SeasonChoice, specials?: number[]) {
   // Most likely answer until the server knows the language, so that the filters stay in place

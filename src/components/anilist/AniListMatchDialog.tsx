@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../ui/overlayClasses';
-import { AniListEntry, AniListMatchQuery, AniListMedia, anilistApi } from '../../api/anilistApi';
+import type { AniListEntry, AniListMatchQuery, AniListMedia } from '../../api/anilistApi';
+import { saveAniListEntry } from '../../hooks/useAniListAccount';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
 import type { NotifyFn } from '../../hooks/useToasts';
@@ -148,8 +149,7 @@ function useEntry(
     if (!media || !mediaId || !editing) return;
     saverRef.current ??= createEntrySaver({
       saved: match.entry ?? null,
-      save: (next) =>
-        anilistApi.saveEntry(query, mediaId, next, editing.itemId).then((res) => res.entry),
+      save: (next) => saveAniListEntry(query, mediaId, next, editing.itemId),
       onShown: (next) => {
         showEntry(media, next);
         latestRef.current.editing?.onEntryShown(media, next);
