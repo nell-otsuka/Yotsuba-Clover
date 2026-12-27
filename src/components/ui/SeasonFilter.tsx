@@ -1,7 +1,14 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
-import { listSeasonOptions, SeasonFilter as Season } from '../../utils/releaseSeasons';
-import { FilterGroup } from './FilterButton';
+import { SeasonFilter as Season } from '../../utils/releaseSeasons';
+import { FilterField } from './FilterButton';
+import { SelectMenu } from './SelectMenu';
+
+const QUARTER_OPTIONS = [
+  { value: 'all', label: 'Any Season' },
+  { value: 'winter', label: 'Winter' },
+  { value: 'spring', label: 'Spring' },
+  { value: 'summer', label: 'Summer' },
+  { value: 'fall', label: 'Fall' },
+];
 
 interface SeasonFilterProps {
   value: Season;
@@ -10,46 +17,59 @@ interface SeasonFilterProps {
   firstYear: number;
 }
 
-/** Picks a season such as Spring 2026, one year at a time. */
+/** Picks a release year and optional quarter such as Spring 2026. */
 export function SeasonFilter({ value, onChange, firstYear }: SeasonFilterProps) {
   const thisYear = new Date().getFullYear();
   const lastYear = thisYear + 1;
-  const [year, setYear] = useState(() => (value === 'all' ? thisYear : Number(value.slice(0, 4))));
+  const [selectedYear, selectedQuarter = ''] = value === 'all' ? ['', ''] : value.split('-');
+  const yearOptions = [
+    { value: 'all', label: 'Any Year' },
+    ...Array.from({ length: Math.max(0, lastYear - firstYear + 1) }, (_, i) => {
+      const year = String(lastYear - i);
+      return { value: year, label: year };
+    }),
+  ];
 
-  const step = (delta: number, label: string, Icon: typeof ChevronLeft) => {
-    const target = Math.min(lastYear, Math.max(firstYear, year + delta));
-    return (
-      <button
-        type="button"
-        disabled={target === year}
-        onClick={() => setYear(target)}
-        aria-label={label}
-        title={label}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30 pointer-coarse:h-10 pointer-coarse:w-9"
-      >
-        <Icon className="h-3.5 w-3.5" />
-      </button>
-    );
+  const handleYearChange = (year: string) => {
+    if (year === 'all') {
+      onChange('all');
+      return;
+    }
+    onChange(selectedQuarter ? `${year}-${selectedQuarter}` : year);
+  };
+
+  const handleQuarterChange = (quarter: string) => {
+    if (quarter === 'all') {
+      onChange(selectedYear || 'all');
+      return;
+    }
+    onChange(`${selectedYear || thisYear}-${quarter}`);
   };
 
   return (
-    <FilterGroup
-      label="Release Season"
-      className="grid grid-cols-3 [&>button]:px-1"
-      options={listSeasonOptions(year)}
-      value={value}
-      onChange={onChange}
-      action={
-        <div className="flex items-center" role="group" aria-label="Year">
-          {step(-10, 'Ten Years Back', ChevronsLeft)}
-          {step(-1, 'Previous Year', ChevronLeft)}
-          <span className="w-10 text-center text-xs font-semibold tabular-nums text-white">
-            {year}
-          </span>
-          {step(1, 'Next Year', ChevronRight)}
-          {step(10, 'Ten Years On', ChevronsRight)}
-        </div>
-      }
-    />
+    <FilterField label="Release Season">
+      <div className="grid grid-cols-2 gap-2">
+        <SelectMenu
+          isField
+          isTall
+          searchable
+          ariaLabel="Release Year"
+          align="left"
+          isActive={Boolean(selectedYear)}
+          value={selectedYear || 'all'}
+          options={yearOptions}
+          onChange={handleYearChange}
+        />
+        <SelectMenu
+          isField
+          isTall
+          ariaLabel="Release Season"
+          isActive={Boolean(selectedQuarter)}
+          value={selectedQuarter || 'all'}
+          options={QUARTER_OPTIONS}
+          onChange={handleQuarterChange}
+        />
+      </div>
+    </FilterField>
   );
 }

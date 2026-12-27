@@ -2,8 +2,9 @@ import { ReactNode } from 'react';
 import { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
 import { LIST_STATUSES, STATUS_LABELS } from '../../utils/anilist';
 import { DiscoverLibraryFilter, MediaFilters } from '../../utils/mediaFilters';
-import { FilterButton, FilterGroup } from './FilterButton';
+import { FilterButton, FilterField, FilterSection, SegmentedFilter } from './FilterButton';
 import { SeasonFilter } from './SeasonFilter';
+import { SelectMenu } from './SelectMenu';
 import { TabStrip } from './TabStrip';
 
 export interface FilterBarTab<T extends string> {
@@ -145,80 +146,121 @@ export function MediaFilterBar<T extends string, S extends string>({
 
       <div className={`flex items-center gap-2 ${search ? 'sm:flex-1 sm:justify-end' : ''}`}>
         {search}
-        <FilterButton
-          count={count}
-          onReset={onReset}
-          isIconOnPhones={!search}
-          isTall={showFilters}
-        >
-          {onSelectLibrary && (
-            <FilterGroup
-              label="Library"
-              options={LIBRARY_OPTIONS}
-              value={library}
-              onChange={onSelectLibrary}
-            />
-          )}
-          {showFilters && (
+        <FilterButton mode="modal" count={count} onReset={onReset} isIconOnPhones={!search}>
+          {showFilters ? (
             <>
-              <FilterGroup
-                label="Status"
-                options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
-                value={filters.release}
-                onChange={(release) => onChangeFilters({ release })}
-              />
-              {showListFilter && (
-                <FilterGroup
-                  label="AniList Status"
-                  options={LIST_OPTIONS}
-                  value={filters.list}
-                  onChange={(list) => onChangeFilters({ list })}
-                />
-              )}
-              <SeasonFilter
-                value={filters.season}
-                onChange={(season) => onChangeFilters({ season })}
-                firstYear={firstYear}
-              />
-              <FilterGroup
-                label="Sort By"
-                className="flex flex-wrap cramped:grid cramped:grid-cols-3 cramped:[&>button]:px-1"
-                options={sortOptions}
-                value={sortValue}
-                onChange={onSelectSort}
-                action={
-                  directions && (
-                    <div className="flex gap-1" role="group" aria-label="Sort Direction">
-                      {(['asc', 'desc'] as const).map((dir, i) => (
-                        <button
-                          key={dir}
-                          type="button"
-                          aria-pressed={dir === sortDir}
-                          onClick={() => onSelectSortDir(dir)}
-                          className={`h-7 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors pointer-coarse:h-9 pointer-coarse:px-3 ${
-                            dir === sortDir
-                              ? 'bg-accent text-accent-fg'
-                              : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                          }`}
-                        >
-                          {directions[i]}
-                        </button>
-                      ))}
+              <FilterSection title="Sort">
+                <div
+                  className={`grid grid-cols-1 gap-2 ${
+                    directions ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : ''
+                  }`}
+                >
+                  <SelectMenu
+                    isField
+                    isTall
+                    ariaLabel="Sort By"
+                    align="left"
+                    isActive={isSortChanged}
+                    value={sortValue}
+                    options={sortOptions.map(({ value, label }) => ({ value, label }))}
+                    onChange={onSelectSort}
+                  />
+                  {directions && (
+                    <div
+                      role="group"
+                      aria-label="Sort Direction"
+                      className="grid h-10 shrink-0 grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-black/45 p-1"
+                    >
+                      {(['asc', 'desc'] as const).map((dir, i) => {
+                        const selected = dir === sortDir;
+                        return (
+                          <button
+                            key={dir}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => onSelectSortDir(dir)}
+                            className={`flex h-full min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                              selected
+                                ? 'bg-white/[0.12] text-white shadow-sm'
+                                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                            }`}
+                          >
+                            {directions[i]}
+                          </button>
+                        );
+                      })}
                     </div>
-                  )
-                }
-              />
-              {/* Last, since it is the longest and comes with the titles */}
-              <FilterGroup
-                label="Genre"
-                options={shownGenres.map((value) => ({
-                  value,
-                  label: value === 'All' ? 'Any' : value,
-                }))}
-                value={filters.genre}
-                onChange={(genre) => onChangeFilters({ genre })}
-              />
+                  )}
+                </div>
+              </FilterSection>
+
+              <FilterSection title="Filter" divided>
+                {onSelectLibrary && (
+                  <SegmentedFilter
+                    label="Library"
+                    options={LIBRARY_OPTIONS}
+                    value={library}
+                    defaultValue="all"
+                    columnsClass="grid-cols-3"
+                    onChange={onSelectLibrary}
+                  />
+                )}
+                <SegmentedFilter
+                  label="Status"
+                  options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
+                  value={filters.release}
+                  defaultValue="all"
+                  columnsClass={isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'}
+                  onChange={(release) => onChangeFilters({ release })}
+                />
+                <FilterField label="Genre">
+                  <SelectMenu
+                    isField
+                    isTall
+                    searchable
+                    ariaLabel="Genre"
+                    align="left"
+                    isActive={filters.genre !== 'All'}
+                    value={filters.genre}
+                    options={shownGenres.map((value) => ({
+                      value,
+                      label: value === 'All' ? 'Any Genre' : value,
+                    }))}
+                    onChange={(genre) => onChangeFilters({ genre })}
+                  />
+                </FilterField>
+                {showListFilter && (
+                  <FilterField label="AniList Status">
+                    <SelectMenu
+                      isField
+                      isTall
+                      ariaLabel="AniList Status"
+                      align="left"
+                      isActive={filters.list !== 'all'}
+                      value={filters.list}
+                      options={LIST_OPTIONS}
+                      onChange={(list) => onChangeFilters({ list })}
+                    />
+                  </FilterField>
+                )}
+                <SeasonFilter
+                  value={filters.season}
+                  onChange={(season) => onChangeFilters({ season })}
+                  firstYear={firstYear}
+                />
+              </FilterSection>
             </>
+          ) : (
+            onSelectLibrary && (
+              <SegmentedFilter
+                label="Library"
+                options={LIBRARY_OPTIONS}
+                value={library}
+                defaultValue="all"
+                columnsClass="grid-cols-3"
+                onChange={onSelectLibrary}
+              />
+            )
           )}
         </FilterButton>
       </div>

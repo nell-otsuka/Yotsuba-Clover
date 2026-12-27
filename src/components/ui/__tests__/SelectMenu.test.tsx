@@ -111,7 +111,7 @@ function findElements(
   return out;
 }
 
-function renderMenu(props: Parameters<typeof SelectMenu<'a' | 'b' | 'c'>>[0]) {
+function renderMenu<T extends string>(props: Parameters<typeof SelectMenu<T>>[0]) {
   hookState.index = 0;
   hookState.effects = [];
   const tree = SelectMenu(props);
@@ -203,5 +203,116 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     expect(hookState.clickOutsideHandler).not.toBeNull();
     hookState.clickOutsideHandler?.();
     expect(triggerFocus).toHaveBeenCalledTimes(2);
+  });
+
+  it('filters options live when searchable with >10 options and restores calm/active trigger state', () => {
+    const manyOptions = Array.from({ length: 12 }, (_, i) => ({
+      value: `opt-${i}`,
+      label: i === 5 ? 'Mecha' : i === 9 ? 'Slice of Life' : `Genre ${i}`,
+    }));
+    const onChange = vi.fn();
+    const triggerFocus = vi.fn();
+    const searchFocus = vi.fn();
+    const firstOptFocus = vi.fn();
+    const props = {
+      ariaLabel: 'Genre',
+      value: 'opt-0',
+      options: manyOptions,
+      onChange,
+      isField: true,
+      searchable: true,
+      isActive: false,
+    };
+
+    // Closed calm state vs active state.
+    const calmTree = renderMenu(props);
+    const calmTrigger = findElements(calmTree, (el) => el.props?.['aria-haspopup'] === 'listbox')[0];
+    expect(String(calmTrigger.props.className)).toContain('border-white/10');
+    expect(String(calmTrigger.props.className)).not.toContain('border-[var(--accent)]/45');
+    (hookState.slots[3] as { current: unknown }).current = { focus: triggerFocus };
+
+    const activeTree = renderMenu({ ...props, isActive: true });
+    const activeTrigger = findElements(
+      activeTree,
+      (el) => el.props?.['aria-haspopup'] === 'listbox'
+    )[0];
+    expect(String(activeTrigger.props.className)).toContain('border-[var(--accent)]/45');
+
+    // Open searchable menu -> renders searchbox and focuses it on effect flush.
+    (activeTrigger.props.onClick as () => void)();
+    let tree = renderMenu(props);
+    let searchbox = findElements(tree, (el) => el.props?.role === 'searchbox')[0];
+    expect(searchbox).toBeDefined();
+    // Attach fake search input ref before the open effect runs (slots: open=0, activeIndex=1, rootRef=2, triggerRef=3, optionRefs=4, wasOpenRef=5, listboxId=6, search=7, searchInputRef=8).
+    (hookState.slots[5] as { current: boolean }).current = false;
+    (hookState.slots[8] as { current: unknown }).current = { focus: searchFocus };
+    hookState.prevDeps = [];
+    tree = renderMenu(props);
+    expect(searchFocus).toHaveBeenCalledTimes(1);
+
+    // Filter case-insensitively and select via Enter.
+    searchbox = findElements(tree, (el) => el.props?.role === 'searchbox')[0];
+    (searchbox.props.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: 'mecha' },
+    });
+    tree = renderMenu(props);
+    let optEls = findElements(tree, (el) => el.props?.role === 'option');
+    expect(optEls).toHaveLength(1);
+    expect(optEls[0].key).toBe('opt-5');
+
+    // ArrowDown from search input moves focus to first filtered option.
+    const refFn = (optEls[0].props.ref ?? (optEls[0] as unknown as { ref?: (el: unknown) => void }).ref) as
+      | ((el: unknown) => void)
+      | undefined;
+    refFn?.({ focus: firstOptFocus });
+    searchbox = findElements(tree, (el) => el.props?.role === 'searchbox')[0];
+    (searchbox.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void)({
+      key: 'ArrowDown',
+      preventDefault: vi.fn(),
+    });
+    expect(firstOptFocus).toHaveBeenCalledTimes(1);
+
+    // Enter from search input selects the filtered option, resets search, and restores focus.
+    (searchbox.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void)({
+      key: 'Enter',
+      preventDefault: vi.fn(),
+    });
+    expect(onChange).toHaveBeenCalledWith('opt-5');
+    expect(triggerFocus).toHaveBeenCalledTimes(1);
+    expect(hookState.slots[7]).toBe('');
+
+    // Reopen and type a query with no matches, then close via Escape -> clears search.
+    tree = renderMenu(props);
+    (findElements(tree, (el) => el.props?.['aria-haspopup'] === 'listbox')[0].props
+      .onClick as () => void)();
+    tree = renderMenu(props);
+    searchbox = findElements(tree, (el) => el.props?.role === 'searchbox')[0];
+    (searchbox.props.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: 'zzzzz' },
+    });
+    tree = renderMenu(props);
+    expect(findElements(tree, (el) => el.props?.role === 'option')).toHaveLength(0);
+    hookState.escapeHandler?.();
+    expect(hookState.slots[7]).toBe('');
+    expect(triggerFocus).toHaveBeenCalledTimes(2);
+  });
+
+  it('omits searchbox when searchable has 10 or fewer options', () => {
+    const tenOptions = Array.from({ length: 10 }, (_, i) => ({
+      value: `opt-${i}`,
+      label: `Option ${i}`,
+    }));
+    const props = {
+      ariaLabel: 'Short list',
+      value: 'opt-0',
+      options: tenOptions,
+      onChange: vi.fn(),
+      searchable: true,
+    };
+    let tree = renderMenu(props);
+    (findElements(tree, (el) => el.props?.['aria-haspopup'] === 'listbox')[0].props
+      .onClick as () => void)();
+    tree = renderMenu(props);
+    expect(findElements(tree, (el) => el.props?.role === 'searchbox')).toHaveLength(0);
   });
 });
