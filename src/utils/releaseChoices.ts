@@ -26,6 +26,8 @@ export interface ReleaseChoice {
   isEstimate: boolean;
   seeders: number;
   problems: ReleaseProblem[];
+  /** Space for it, with what it replaces gone. Null when nobody knows. */
+  roomGB: number | null;
   isTooBig: boolean;
 }
 
@@ -36,6 +38,8 @@ interface ChoiceContext {
   /** Wanted is all there is of the season, so whole releases do not have to be told apart. */
   isEverything: boolean;
   freeGB: number | null;
+  /** What goes when these episodes are downloaded again. */
+  measureOld?: (episodes: number[] | null) => number;
 }
 
 /** About how much some episodes of a release need. */
@@ -53,7 +57,7 @@ export function isTooBig(needsGB: number, freeGB: number | null): boolean {
 
 /** Releases come best first. What misses the fewest episodes comes first here. */
 export function listChoices(releases: Release[], context: ChoiceContext): ReleaseChoice[] {
-  const { season, wanted, isEverything, freeGB } = context;
+  const { season, wanted, isEverything, freeGB, measureOld } = context;
   const rank = new Map(releases.map((r, i) => [r.id, i]));
   const byRank = (a: ReleasePick, b: ReleasePick) =>
     rank.get(a.release.id)! - rank.get(b.release.id)!;
@@ -61,6 +65,8 @@ export function listChoices(releases: Release[], context: ChoiceContext): Releas
     const held = picks.flatMap((p) => p.episodes ?? wanted ?? []);
     const needsGB = picks.reduce((sum, p) => sum + estimateGB(p.release, p.episodes), 0);
     const sorted = [...picks].sort(byRank);
+    const chosen = picks.some((p) => !p.episodes) ? null : held;
+    const roomGB = freeGB === null ? null : freeGB + (measureOld?.(chosen) ?? 0);
     return {
       id: sorted[0].release.id,
       picks: sorted,
@@ -69,7 +75,8 @@ export function listChoices(releases: Release[], context: ChoiceContext): Releas
       isEstimate: picks.some((p) => isPartOf(p.release, p.episodes)),
       seeders: Math.min(...picks.map((p) => p.release.seeders)),
       problems: [...new Set(sorted.flatMap((p) => p.release.problems))],
-      isTooBig: isTooBig(needsGB, freeGB),
+      roomGB,
+      isTooBig: isTooBig(needsGB, roomGB),
     };
   };
   if (!wanted) return releases.map((release) => describe([{ release, episodes: null }]));
@@ -153,12 +160,11 @@ export function findBestChoice(choices: ReleaseChoice[]): ReleaseChoice | undefi
 /** "A better version needs 4.0 GB, 3.0 GB is free." when only the disk keeps out a better one. */
 export function describeMissingSpace(
   choices: ReleaseChoice[],
-  best: ReleaseChoice | undefined,
-  freeGB: number | null
+  best: ReleaseChoice | undefined
 ): string | null {
   const better = choices.find((c) => c === best || (c.isTooBig && canRecommend(c)));
-  if (!better || better === best || freeGB === null) return null;
-  return `A better version needs ${formatGB(better.needsGB)}, ${formatGB(freeGB)} is free.`;
+  if (!better || better === best || better.roomGB === null) return null;
+  return `A better version needs ${formatGB(better.needsGB)}, ${formatGB(better.roomGB)} is free.`;
 }
 
 export function filterChoices(choices: ReleaseChoice[], filters: ReleaseFilters): ReleaseChoice[] {

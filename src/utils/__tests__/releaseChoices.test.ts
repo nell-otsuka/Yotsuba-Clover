@@ -99,11 +99,11 @@ describe('findBestChoice', () => {
     const choices = list([big, pack({ id: 'small' })], null, { freeGB: 20 });
     const best = findBestChoice(choices);
     expect(best?.id).toBe('small');
-    expect(describeMissingSpace(choices, best, 20)).toBe(
+    expect(describeMissingSpace(choices, best)).toBe(
       'A better version needs 40.0 GB, 20.0 GB is free.'
     );
     const roomy = list([big], null);
-    expect(describeMissingSpace(roomy, findBestChoice(roomy), 100)).toBeNull();
+    expect(describeMissingSpace(roomy, findBestChoice(roomy))).toBeNull();
     expect(list([big], null, { freeGB: null })[0].isTooBig).toBe(false);
   });
 });

@@ -43,16 +43,19 @@ import { Download, ExternalRoomRequest, MediaItem, NavTab, WatchParty } from './
 import {
   deleteSeasonRequest,
   deleteAccountRequest, deleteTitleRequest,
-  replaceDownloadRequest,
+  cancelDownloadRequest,
+  replaceReleaseRequest,
 } from './utils/confirmations';
 import {
   addDownloadingTitles,
   attachDownloads,
+  isEpisodeDownloading,
   isOpen,
   isReplacingRelease,
   isSameTitle,
   itemFromDownload,
   listNewSeasons,
+  listSeasonDownloads,
 } from './utils/downloads';
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
@@ -348,7 +351,6 @@ export default function App() {
     notify,
     canView: canViewAdmin && features.downloads,
     onFinished: reloadAfterDownload,
-    onAlreadyRunning: (replace) => setConfirmRequest(replaceDownloadRequest(replace)),
   });
   const items = useMemo(
     () => attachDownloads(library.items, downloads.downloads),
@@ -721,12 +723,13 @@ export default function App() {
   const openReleases = async (
     item: MediaItem,
     season?: number | 'all',
-    episode?: number
+    episode?: number,
+    instead?: Download
   ) => {
     const full = isMovieFormat(item.format) ? item : await loadSeasons(item);
     if (!full) return;
     const folder = findSaveFolder(full, allCollections);
-    setReleaseRequest({ item: { ...full, folder }, season, episode });
+    setReleaseRequest({ item: { ...full, folder }, season, episode, instead });
   };
 
   const findItem = (download: Download) =>
@@ -739,10 +742,12 @@ export default function App() {
           void openReleases(
             findItem(d),
             d.alsoSeasons ? 'all' : (d.season ?? undefined),
-            d.episodes.length === 1 ? d.episodes[0].number : undefined
+            d.episodes.length === 1 ? d.episodes[0].number : undefined,
+            d
           ),
         onSearchSubtitles: downloads.searchSubtitles,
-        onCancel: downloads.cancel,
+        onCancel: (d: Download) =>
+          setConfirmRequest(cancelDownloadRequest(d, () => downloads.cancel(d))),
         onDismiss: downloads.dismiss,
       }
     : undefined;
@@ -1066,13 +1071,23 @@ export default function App() {
         freeGB={downloads.freeGB}
         onClose={() => setReleaseRequest(null)}
         onPick={(item, season, picks) => {
-          setReleaseRequest(null);
           const all = picks.some((p) => !p.episodes);
           const episodes = all ? null : picks.flatMap((p) => p.episodes ?? []);
-          void downloads.start(item, season, {
-            picks: picks.map(({ release, episodes }) => ({ releaseId: release.id, episodes })),
-            replacing: isReplacingRelease(item, season, episodes),
-          });
+          const running = listSeasonDownloads(
+            downloads.downloads.filter((d) => isSameTitle(d, item)),
+            season
+          ).filter((d) => !episodes || episodes.some((n) => isEpisodeDownloading([d], n)));
+          const start = () => {
+            setReleaseRequest(null);
+            void downloads.start(item, season, {
+              picks: picks.map(({ release, episodes }) => ({ releaseId: release.id, episodes })),
+              replacing: isReplacingRelease(item, season, episodes),
+              replace: running.length > 0,
+            });
+          };
+          const question = replaceReleaseRequest(item, season, episodes, running, start);
+          if (question) setConfirmRequest(question);
+          else start();
         }}
       />
 

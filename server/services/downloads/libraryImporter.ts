@@ -10,6 +10,8 @@ const COMMAND_POLL_MS = 1000;
 const MANUAL_IMPORT_TIMEOUT_MS = 5 * 60_000;
 /** Copying a whole season to another disk can take a while. */
 const IMPORT_TIMEOUT_MS = 60 * 60_000;
+/** Sonarr and Radarr go on by themselves while they do not answer for a moment. */
+const MAX_FAILED_POLLS = 10;
 
 interface ManualImportItem {
   path: string;
@@ -100,7 +102,12 @@ export class LibraryImporter {
     arrId: number,
     torrent: QbitTorrentDto,
     files: WantedFile[],
-    opts: { replacing?: boolean; keepFiles?: boolean; signal?: AbortSignal } = {}
+    opts: {
+      keepFiles?: boolean;
+      signal?: AbortSignal;
+      /** Gets the ids of what was added although the import failed. */
+      onPartlyAdded?: (ids: number[]) => void;
+    } = {}
   ): Promise<number[]> {
     opts.signal?.throwIfAborted();
     const name = source === 'sonarr' ? 'Sonarr' : 'Radarr';
@@ -116,28 +123,19 @@ export class LibraryImporter {
       const item = items.find((i) => normalizeSlashes(i.path).endsWith(`/${normalized}`));
       return item ? [{ file, item }] : [];
     });
-    const existingBefore = await this.listExistingFileIds(source, arrId, files, opts.signal);
-    const completeBefore =
-      pending.length < files.length && !opts.replacing
-        ? await this.listCompleteFileIds(source, arrId, files, opts.signal)
-        : [];
-    if (pending.length === 0) {
-      if (opts.replacing) {
-        throw new Error(`${name} cannot find the replacement files in ${folder}`);
-      }
-      if (completeBefore.length === 0) {
-        throw new Error(`${name} cannot find the downloaded files in ${folder}`);
-      }
-      return completeBefore;
-    }
-    if (pending.length < files.length && (completeBefore.length === 0 || opts.replacing)) {
+    // Files that are gone from the folder were added before an import was interrupted
+    const moved = files.filter((file) => !pending.some((p) => p.file === file));
+    const movedIds =
+      moved.length > 0 ? await this.listCompleteFileIds(source, arrId, moved, opts.signal) : [];
+    if (moved.length > 0 && movedIds.length === 0) {
       throw new Error(`${name} cannot find the downloaded files in ${folder}`);
     }
+    if (pending.length === 0) return movedIds;
 
-    const beforeIds = new Set(existingBefore);
-    await this.run(
-      source,
-      {
+    const open = pending.map((p) => p.file);
+    const beforeIds = new Set(await this.listExistingFileIds(source, arrId, open, opts.signal));
+    try {
+      await this.run(source, {
         name: 'ManualImport',
         // Sonarr and Radarr make a hard link when both folders are on the same disk
         importMode: opts.keepFiles ? 'copy' : 'auto',
@@ -150,18 +148,23 @@ export class LibraryImporter {
             ? { seriesId: arrId, episodeIds: file.episodeIds }
             : { movieId: arrId }),
         })),
-      },
-      opts.signal
-    );
-    const afterIds = await this.listCompleteFileIds(source, arrId, files, opts.signal);
-    const allNew = afterIds.every((id) => !beforeIds.has(id));
-    if (afterIds.length === 0 || (opts.replacing && !allNew)) {
-      throw new Error(`${name} could not add the files to the library. Its log shows the reason.`);
+      }, opts.signal);
+      const afterIds = await this.listCompleteFileIds(source, arrId, open, opts.signal);
+      if (afterIds.length === 0 || afterIds.some((id) => beforeIds.has(id))) {
+        throw new Error(`${name} could not add the files to the library. Its log shows the reason.`);
+      }
+      return [...new Set([...movedIds, ...afterIds])];
+    } catch (err) {
+      const now = await this.listExistingFileIds(source, arrId, open).catch(() => []);
+      opts.onPartlyAdded?.([...movedIds, ...now.filter((id) => !beforeIds.has(id))]);
+      throw err;
     }
-    return afterIds;
   }
 
-  /** Sonarr downloads the episodes of a running season by itself when they air. */
+  /**
+   * Sonarr downloads the episodes of a running season by itself when they air. Answers false when
+   * there are none, or when somebody chose that already.
+   */
   followUpcoming(seriesId: number, season: number): Promise<boolean> {
     return this.updatingSeries.run(String(seriesId), async () => {
       const episodes = await this.titles.getEpisodes(seriesId);
@@ -175,8 +178,9 @@ export class LibraryImporter {
         seasons: { seasonNumber: number; monitored?: boolean }[];
       }>('sonarr', `series/${seriesId}`);
 
-      const needsSeriesUpdate =
-        !series.monitored || !series.seasons.find((s) => s.seasonNumber === season)?.monitored;
+      if (series.monitored && series.seasons.find((s) => s.seasonNumber === season)?.monitored) {
+        return false;
+      }
 
       // Unmonitor already-aired episodes first so Sonarr does not grab them during a season update
       if (aired.length > 0) {
@@ -186,23 +190,21 @@ export class LibraryImporter {
         });
       }
 
-      if (needsSeriesUpdate) {
-        await this.titles.request('sonarr', `series/${seriesId}`, {
+      await this.titles.request('sonarr', `series/${seriesId}`, {
+        method: 'PUT',
+        body: {
+          ...series,
+          monitored: true,
+          seasons: series.seasons.map((s) =>
+            s.seasonNumber === season ? { ...s, monitored: true } : s
+          ),
+        },
+      });
+      if (aired.length > 0) {
+        await this.titles.request('sonarr', 'episode/monitor', {
           method: 'PUT',
-          body: {
-            ...series,
-            monitored: true,
-            seasons: series.seasons.map((s) =>
-              s.seasonNumber === season ? { ...s, monitored: true } : s
-            ),
-          },
+          body: { episodeIds: aired.map((e) => e.id), monitored: false },
         });
-        if (aired.length > 0) {
-          await this.titles.request('sonarr', 'episode/monitor', {
-            method: 'PUT',
-            body: { episodeIds: aired.map((e) => e.id), monitored: false },
-          });
-        }
       }
 
       await this.titles.request('sonarr', 'episode/monitor', {
@@ -258,13 +260,20 @@ export class LibraryImporter {
       signal,
     });
     const deadline = Date.now() + IMPORT_TIMEOUT_MS;
+    let failedPolls = 0;
     while (Date.now() < deadline) {
       signal?.throwIfAborted();
-      const { status, message } = await this.titles.request<{ status: string; message?: string }>(
-        source,
-        `command/${id}`,
-        { signal }
-      );
+      let answer: { status: string; message?: string };
+      try {
+        answer = await this.titles.request(source, `command/${id}`, { signal });
+        failedPolls = 0;
+      } catch (err) {
+        signal?.throwIfAborted();
+        if (++failedPolls >= MAX_FAILED_POLLS) throw err;
+        await sleep(COMMAND_POLL_MS, signal);
+        continue;
+      }
+      const { status, message } = answer;
       if (status === 'completed') return;
       if (status !== 'queued' && status !== 'started') throw new Error(message || 'The import failed');
       await sleep(COMMAND_POLL_MS, signal);

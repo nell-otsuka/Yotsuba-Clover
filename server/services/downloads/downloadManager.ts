@@ -13,14 +13,15 @@ import { isMovieFormat, UnreachableError } from '../arrRequest.js';
 import { DownloadRemover } from '../downloadRemover.js';
 import { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
 import { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
+import { KeptTitle } from '../keptTitle.js';
 import { ArrTitles, DownloadTarget, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { LibraryImporter } from './libraryImporter.js';
 import { DISK_RESERVE_GB, formatGB, RankedRelease, rankReleases } from './releaseRanking.js';
 import { IndexerResult } from './prowlarrClient.js';
-import { Release, SeasonChoice } from './releaseReader.js';
+import { hasAired, Release, SeasonChoice } from './releaseReader.js';
 import { ReleaseSearch, SearchState } from './releaseSearch.js';
 import { SubtitleFollower } from './subtitleFollower.js';
-import { FileMatch, matchFiles } from './torrentFiles.js';
+import { FileMatch, matchFiles, WantedFile } from './torrentFiles.js';
 import { isOwnTorrent, isSeeding, ownTags, seedingTag, TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
 
 const WATCH_MS = 3000;
@@ -34,6 +35,8 @@ const CONTENTS_KEPT_MS = 30 * 60_000;
 const NOT_LISTED = 'This release is no longer listed. Open Pick Release again.';
 const RUNNING_STEPS: DownloadStep[] = ['searching', 'checking', 'waiting', 'downloading', 'importing'];
 const BROKEN_STATES = ['error', 'missingFiles'];
+/** Nobody sends anything. Everything else is waiting for something else. */
+const STALLED_STATES = ['stalledDL', 'metaDL', 'forcedMetaDL'];
 /** The files are complete, but not in their final place yet. */
 const UNSETTLED_STATE = /^(?:moving|checking|allocating)/i;
 
@@ -68,6 +71,17 @@ export interface ReleaseContents {
   unknown: { name: string; sizeGB: number }[];
 }
 
+interface StartOptions {
+  /** Something of it is installed, and goes. */
+  replacing?: boolean;
+  /** What is downloading of it goes. Without it, nothing starts. */
+  replace?: boolean;
+  /** Downloads of Sonarr and Radarr that go as well. */
+  endsOthers?: { seasons: number[]; torrentHashes: string[] }[];
+  /** Stays in the library when a cancel leaves nothing of a replaced title. */
+  kept?: KeptTitle;
+}
+
 interface PickedRelease {
   release: Release;
   result: IndexerResult;
@@ -100,14 +114,14 @@ interface DownloadManagerDeps {
   waitForLibrary?: (query: ImportedMediaQuery, signal: AbortSignal) => Promise<void>;
   /** Captures the pre-import movie ID/path/size so replacement waits do not short-circuit on the old item. */
   getMovieSnapshot?: (tmdbId: number) => Promise<MovieMediaSnapshot | null>;
-  /** Looks up Jellyfin item IDs right before a replacement import so subtitle rules clear only after import succeeds. */
+  /** Looks up Jellyfin item IDs of files that are about to be deleted. */
   getReplacedItemIds?: (query: {
     tmdbId: number;
     mediaType: 'movie' | 'tv';
     season: number | null;
     episodes: number[];
   }) => Promise<string[]>;
-  /** Runs after a replacement import succeeds with the pre-import Jellyfin item IDs. */
+  /** Runs once those files are gone. */
   onItemsReplaced?: (itemIds: string[]) => void;
 }
 
@@ -128,6 +142,7 @@ export class DownloadManager {
 
   constructor(private readonly deps: DownloadManagerDeps) {
     this.deps.remover.setActiveDownloadChecker?.((target) => this.hasOtherDownloads(target));
+    this.deps.remover.setCopyRemover?.((sizes) => this.dropSeedingCopies(sizes));
   }
 
   /** Continues what was running before a restart. */
@@ -315,18 +330,21 @@ export class DownloadManager {
     );
   }
 
+  isCancelling(id: string): boolean {
+    return this.cancellingIds.has(id);
+  }
+
   /** Downloads what the admin picked in Pick Release. Other episodes of the season keep going. */
   async start(
     target: DownloadTarget,
     season: SeasonChoice,
     picks: DownloadPick[],
-    options?: { replacing?: boolean }
+    options: StartOptions = {}
   ): Promise<void> {
     const episodes = this.episodesOf(picks, season);
-    if (this.isRunning(target, season, episodes)) {
+    if (!options.replace && this.isRunning(target, season, episodes)) {
       throw new AlreadyRunningError('This is already downloading');
     }
-    await this.forget(target, season, episodes);
     const { search } = this.deps;
     const [picked] = picks.map(({ releaseId }) => search.findRelease(releaseId, season));
     const [firstSeason, ...alsoSeasons] = season === 'all' ? (picked?.seasons ?? []) : [season];
@@ -346,14 +364,16 @@ export class DownloadManager {
       }),
       episodes,
       parts: [],
-      ...(options?.replacing ? { replacing: true } : {}),
+      ...(options.replacing ? { replacing: true } : {}),
+      ...(options.endsOthers?.length ? { endsOthers: options.endsOthers } : {}),
+      ...(options.kept ? { kept: options.kept } : {}),
     };
     this.deps.store.records.set(record.id, record);
     this.deps.store.save();
     this.run(record);
   }
 
-  /** Downloads the same release again, or only adds it to the library when that is what failed. */
+  /** Goes on where it stopped, also when only adding it to the library failed. */
   async retry(id: string): Promise<void> {
     const record = this.getRecord(id);
     if (record.step === 'importing') throw new Error('It is being added to the library right now');
@@ -372,52 +392,56 @@ export class DownloadManager {
       this.setStep(record, 'downloading');
       return;
     }
-    // Some of several releases can be in the library already
-    const imported = record.step === 'failed' ? record.parts.filter((p) => p.imported) : [];
-    await this.dropTorrents(record);
-    record.parts = imported;
+    this.tasks.get(id)?.controller.abort();
+    // Only torrents that are gone have to be downloaded again
+    const known = new Set((await this.deps.qbit.getTorrents()).map((t) => t.hash.toLowerCase()));
+    record.parts = record.parts.filter((p) => p.imported || known.has(p.hash.toLowerCase()));
     Object.assign(record, { startedAt: Date.now(), subtitles: undefined, missing: undefined });
     this.setStep(record, 'checking');
     this.run(record);
   }
 
-  /**
-   * Stops a download and removes its files, also when they were just added to the library. Of
-   * several releases, those that finished earlier stay.
-   */
+  /** Stops a download and deletes everything from it, also what is in the library already. */
   async cancel(id: string): Promise<void> {
     const record = this.getRecord(id);
-    const isRunning = RUNNING_STEPS.includes(record.step);
-    const isLast = record.parts.every((p) => p.imported);
-    const finished = isLast ? [] : record.parts.filter((p) => p.imported);
-    // Sonarr and Radarr cannot stop in the middle, so its files are removed right after
-    if (record.step === 'importing') await this.tasks.get(id)?.done;
-    const parts = record.parts.filter((p) => !finished.includes(p));
-    const libraryFileIds = parts.flatMap((p) => p.libraryFileIds);
-    const torrentHashes = parts
-      .map((p) => p.hash)
-      .filter((hash) => this.filesOfOthers(hash, record).size === 0);
-    await this.dropTorrents(record);
-    if (isRunning && parts.length > 0) {
-      this.cancellingIds.add(record.id);
-      try {
-        await this.deps.remover.cancel(record.target, {
-          seasons: record.season === null ? [] : [record.season],
-          torrentHashes,
-          libraryFileIds,
-        });
-      } finally {
-        this.cancellingIds.delete(record.id);
+    if (this.cancellingIds.has(id)) return;
+    this.cancellingIds.add(id);
+    let { parts } = record;
+    try {
+      // Sonarr and Radarr cannot stop in the middle, so its files are removed right after
+      if (record.step === 'importing' && parts.some((p) => !p.imported)) {
+        await this.tasks.get(id)?.done;
       }
+      ({ parts } = record);
+      await this.dropTorrents(record);
+      const { target, arrId, season, followsSeason } = record;
+      if (parts.length > 0 || (season === null && arrId !== undefined)) {
+        const isWhole = followsSeason || record.picks.some((p) => !p.episodes);
+        await this.deps.remover.cancelOwn(target, {
+          arrId,
+          season,
+          episodeIds: season === null || isWhole ? null : episodeIdsOf(parts),
+          libraryFileIds: parts.flatMap((p) => p.libraryFileIds),
+        });
+      }
+      this.drop(record);
+    } catch (err) {
+      // The card stays, so that it can be cancelled again
+      record.parts = parts;
+      const reason = err instanceof Error ? err.message : 'Something went wrong';
+      this.setStep(record, 'failed', `This was not cancelled completely. ${reason}`);
+      throw err;
+    } finally {
+      this.cancellingIds.delete(id);
     }
-    this.drop(record);
   }
 
-  /** Hides a result. Nothing is deleted. */
-  async dismiss(id: string): Promise<void> {
+  /** Hides a finished download. Nothing is deleted. */
+  dismiss(id: string): void {
     const record = this.getRecord(id);
-    if (RUNNING_STEPS.includes(record.step)) throw new Error('This is still downloading');
-    await this.dropTorrents(record);
+    if (record.step !== 'ready') throw new Error('Only finished downloads can be removed from the list');
+    this.tasks.get(id)?.controller.abort();
+    this.tasks.delete(id);
     this.drop(record);
   }
 
@@ -487,11 +511,7 @@ export class DownloadManager {
     record.needsSubtitles = !info.inOwnLanguage;
     const refusals: string[] = [];
     for (const pick of record.picks) {
-      const taken = record.parts.find((p) => p.release.id === pick.releaseId);
-      if (taken) {
-        if (!taken.imported) await this.deps.qbit.start(taken.hash);
-        continue;
-      }
+      if (record.parts.some((p) => p.release.id === pick.releaseId)) continue;
       const found = picked.get(pick.releaseId);
       const inspection = found
         ? await this.take(record, pick, found, info, signal)
@@ -500,16 +520,163 @@ export class DownloadManager {
       signal.throwIfAborted();
     }
     if (record.parts.every((p) => p.imported)) throw new Error(refusals[0] ?? NOT_LISTED);
-    this.compareWithWanted(record);
-    await this.followUpcoming(record, info);
-    signal.throwIfAborted();
+    this.compareWithWanted(record, info);
+    await this.begin(record, signal);
+  }
+
+  /** Everything is checked. The old files go first, so that nothing is stored twice. */
+  private async begin(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    await this.makeRoom(record, signal);
+    for (const part of record.parts) {
+      if (part.imported) continue;
+      await this.deps.qbit.start(part.hash);
+      signal.throwIfAborted();
+    }
+    // Nobody waits for the next special
+    if (record.season && record.arrId) {
+      const follows = await this.deps.importer.followUpcoming(record.arrId, record.season);
+      if (follows) record.followsSeason = true;
+      signal.throwIfAborted();
+    }
     this.setStep(record, 'waiting');
   }
 
+  /** Other downloads that hold some of the same episodes. */
+  private findOverlapping(record: DownloadRecord, episodes: number[] | null): DownloadRecord[] {
+    return this.list().filter(
+      (r) =>
+        r.id !== record.id &&
+        !this.cancellingIds.has(r.id) &&
+        this.isSameSeason(r, record.target, record.season, episodes)
+    );
+  }
+
+  /** Ends the downloads that this one replaces, and deletes the files it replaces. */
+  private async makeRoom(record: DownloadRecord, signal: AbortSignal): Promise<void> {
+    const open = record.parts.filter((p) => !p.imported);
+    if (open.length === 0) return;
+    const episodes = record.season === null ? null : listFileEpisodes(open);
+    // What is in the middle of something has to come to a stop first
+    for (const other of this.findOverlapping(record, episodes)) {
+      const isEarlier = other.startedAt < record.startedAt;
+      if (other.step === 'importing' || (other.step === 'checking' && isEarlier)) {
+        await this.tasks.get(other.id)?.done;
+        signal.throwIfAborted();
+      }
+    }
+    let isInstalled = Boolean(record.replacing);
+    for (const other of this.findOverlapping(record, episodes)) {
+      if (other.step === 'checking') continue;
+      isInstalled = (await this.takeOut(other, episodes)) || isInstalled;
+      signal.throwIfAborted();
+    }
+    for (const other of record.endsOthers ?? []) {
+      await this.deps.remover.clear(record.target, other);
+      isInstalled = true;
+      signal.throwIfAborted();
+    }
+    if (!isInstalled) return;
+    const { target, season, arrId } = record;
+    const itemIds =
+      (await this.deps
+        .getReplacedItemIds?.({
+          tmdbId: target.tmdbId,
+          mediaType: season === null ? 'movie' : 'tv',
+          season,
+          episodes: episodes ?? [],
+        })
+        .catch(() => [])) ?? [];
+    await this.deps.remover.deleteFiles(target, {
+      arrId,
+      episodeIds: season === null ? null : episodeIdsOf(open),
+      except: record.parts.flatMap((p) => p.libraryFileIds),
+    });
+    if (itemIds.length > 0) this.deps.onItemsReplaced?.(itemIds);
+    signal.throwIfAborted();
+  }
+
+  /** Takes episodes out of a download, or ends it when nothing is left. True when some were installed. */
+  private async takeOut(record: DownloadRecord, episodes: number[] | null): Promise<boolean> {
+    const isTaken = (file: WantedFile) =>
+      episodes === null || file.episodes.every((n) => episodes.includes(n));
+    const wasInstalled = record.parts.some((p) => p.imported && p.files.some(isTaken));
+    if (record.parts.every((p) => p.files.every(isTaken))) {
+      await this.dropTorrents(record);
+      this.drop(record);
+      return wasInstalled;
+    }
+    for (const part of record.parts) {
+      const taken = part.files.filter(isTaken);
+      if (taken.length === 0) continue;
+      const isAll = taken.length === part.files.length;
+      if (!part.imported && isAll) {
+        await this.releaseTorrent(part.hash, this.partIndexes(part), record);
+      } else if (!part.imported) {
+        const others = this.filesOfOthers(part.hash, record);
+        const unwanted = taken.map((f) => f.index).filter((index) => !others.has(index));
+        await this.deps.qbit.setWanted(part.hash, unwanted, false);
+      }
+      part.files = part.files.filter((f) => !isTaken(f));
+    }
+    record.parts = record.parts.filter((p) => p.files.length > 0);
+    record.picks = record.picks.flatMap((pick) => {
+      const left = record.parts.filter((p) => p.release.id === pick.releaseId);
+      return left.length > 0 ? [{ ...pick, episodes: listFileEpisodes(left) }] : [];
+    });
+    record.episodes = listFileEpisodes(record.parts);
+    this.deps.store.save();
+    return wasInstalled;
+  }
+
+  /** What `makeRoom` will free for these files. */
+  private async measureRoom(record: DownloadRecord, matches: SeasonMatch[]): Promise<number> {
+    let bytes = 0;
+    for (const other of record.endsOthers ?? []) {
+      const isOther = ({ hash }: QbitTorrentDto) => other.torrentHashes.includes(hash.toLowerCase());
+      bytes += this.torrents.filter(isOther).reduce((sum, t) => sum + t.size, 0);
+    }
+    for (const { season, files } of matches) {
+      const episodes =
+        season === null ? null : uniqueNumbers(files.flatMap((f) => f.episodes));
+      const overlapping = this.findOverlapping({ ...record, season }, episodes);
+      for (const file of overlapping.flatMap((r) => r.parts.flatMap((p) => (p.imported ? [] : p.files)))) {
+        if (!episodes || file.episodes.every((n) => episodes.includes(n))) bytes += file.sizeBytes;
+      }
+      if (record.replacing || overlapping.length > 0) {
+        bytes += await this.deps.remover.measureFiles(record.target, {
+          arrId: record.arrId,
+          episodeIds: season === null ? null : files.flatMap((f) => f.episodeIds),
+        });
+      }
+    }
+    return bytes / GB;
+  }
+
+  /** Torrents that keep sharing files which were just deleted from the library. */
+  private async dropSeedingCopies(sizes: number[]): Promise<void> {
+    const { qbit, store } = this.deps;
+    const deleted = new Set(sizes.filter((size) => size > 0));
+    if (deleted.size === 0) return;
+    const copies: string[] = [];
+    for (const torrent of await qbit.getTorrents()) {
+      const hash = torrent.hash.toLowerCase();
+      if (!isSeeding(torrent, store.ownerTag) || this.filesOfOthers(hash).size > 0) continue;
+      const files = await qbit.getFiles(hash);
+      if (files.some((f) => deleted.has(f.size))) copies.push(hash);
+    }
+    await qbit.deleteTorrents(copies, true);
+  }
+
   /** Episodes that none of the releases had can be picked again right away. */
-  private compareWithWanted(record: DownloadRecord): void {
+  private compareWithWanted(record: DownloadRecord, info: TitleInfo): void {
     const found = listFileEpisodes(record.parts);
-    record.missing = wantedOf(record).filter((n) => !found.includes(n));
+    const isWhole = Boolean(record.season) && record.picks.some((p) => !p.episodes);
+    const wanted = isWhole
+      ? info.episodes
+          .filter((e) => e.seasonNumber === record.season && hasAired(e))
+          .map((e) => e.episodeNumber)
+      : wantedOf(record);
+    record.missing = uniqueNumbers(wanted.filter((n) => !found.includes(n)));
     if (record.missing.length > 0) record.episodes = found;
   }
 
@@ -521,13 +688,16 @@ export class DownloadManager {
     const { search } = this.deps;
     const season = record.alsoSeasons ? 'all' : record.season;
     const picked = new Map<string, PickedRelease>();
+    const open = record.picks.filter(
+      (pick) => !record.parts.some((p) => p.release.id === pick.releaseId)
+    );
     const collect = () => {
-      for (const { releaseId } of record.picks) {
+      for (const { releaseId } of open) {
         const release = search.findRelease(releaseId, season);
         const result = search.findResult(releaseId, season);
         if (release && result) picked.set(releaseId, { release, result });
       }
-      return picked.size === record.picks.length;
+      return picked.size === open.length;
     };
     if (collect()) return { info: await search.describe(record.target), picked };
 
@@ -537,7 +707,7 @@ export class DownloadManager {
       specials: season === 0 ? wantedOf(record) : undefined,
     });
     if (!collect()) {
-      for (const { releaseId, release } of record.picks) {
+      for (const { releaseId, release } of open) {
         const result = release && toFallbackResult(release);
         if (result && !picked.has(releaseId)) {
           picked.set(releaseId, { release: toRelease(release), result });
@@ -554,17 +724,7 @@ export class DownloadManager {
       this.deps.store.save();
       signal.throwIfAborted();
     }
-    for (const part of record.parts) {
-      if (!part.imported) {
-        await this.deps.qbit.start(part.hash);
-        signal.throwIfAborted();
-      }
-    }
-    if (record.season && record.arrId) {
-      await this.deps.importer.followUpcoming(record.arrId, record.season);
-      signal.throwIfAborted();
-    }
-    this.setStep(record, 'waiting');
+    await this.begin(record, signal);
   }
 
   /** Seasons of one series can be in the same torrent, so they open it one after another. */
@@ -615,6 +775,7 @@ export class DownloadManager {
         parts: [parts[i]],
         replacing: isInstalled(season),
       };
+      this.compareWithWanted(other, info);
       this.deps.store.records.set(other.id, other);
       this.perform(other, (signal) => this.resumeChecking(other, signal));
     });
@@ -691,7 +852,9 @@ export class DownloadManager {
       signal.throwIfAborted();
 
       const needsGB = bytesOf(matches.flatMap((m) => m.files)) / GB;
-      const refusal = this.refuse(matches, needsGB, pick.episodes);
+      const roomGB = await this.measureRoom(record, matches);
+      signal.throwIfAborted();
+      const refusal = this.refuse(matches, needsGB, roomGB, pick.episodes);
       if (refusal) {
         await this.releaseTorrent(hash, [], record);
         return { refusal };
@@ -725,6 +888,7 @@ export class DownloadManager {
   private refuse(
     matches: { season: number | null; files: unknown[]; contains: string }[],
     needsGB: number,
+    roomGB: number,
     episodes: number[] | null
   ): string | null {
     const missing = matches.find((m) => m.files.length === 0);
@@ -735,9 +899,9 @@ export class DownloadManager {
       return `This release contains ${contains}, not ${season === null ? 'this movie' : `Season ${season}`}`;
     }
     const freeGB = this.freeGB();
-    return freeGB !== null && needsGB + DISK_RESERVE_GB > freeGB
-      ? `This release needs ${formatGB(needsGB)}, ${formatGB(freeGB)} is free`
-      : null;
+    if (freeGB === null || needsGB + DISK_RESERVE_GB <= freeGB + roomGB) return null;
+    const free = `${formatGB(freeGB + roomGB)} is free`;
+    return `This release needs ${formatGB(needsGB)}, ${free}${roomGB > 0 ? ' without the old files' : ''}`;
   }
 
   private async addPart(
@@ -751,16 +915,9 @@ export class DownloadManager {
     this.deps.store.save();
     if (record.season === null) {
       record.arrId ??= await this.deps.titles.addMovie(record.target);
+      this.deps.store.save();
       signal.throwIfAborted();
     }
-    signal.throwIfAborted();
-    await this.deps.qbit.start(part.hash);
-  }
-
-  private async followUpcoming(record: DownloadRecord, info: TitleInfo): Promise<boolean> {
-    // Nobody waits for the next special
-    if (!record.season || !info.arrId) return false;
-    return this.deps.importer.followUpcoming(info.arrId, record.season);
   }
 
   private async watch(): Promise<void> {
@@ -770,7 +927,8 @@ export class DownloadManager {
       this.torrents = await this.deps.qbit.getTorrents();
       this.isTorrentClientAnswering = true;
       for (const record of this.list()) {
-        if (record.step === 'waiting' || record.step === 'downloading') {
+        const isActive = record.step === 'waiting' || record.step === 'downloading';
+        if (isActive && !this.cancellingIds.has(record.id)) {
           await this.update(record).catch(() => {});
         }
       }
@@ -794,7 +952,10 @@ export class DownloadManager {
         return;
       }
       const before = this.live.get(hash);
-      const hasMoved = !before || torrent.dlspeed > 0 || torrent.progress !== before.torrent.progress;
+      const hasMoved =
+        !before ||
+        !STALLED_STATES.includes(torrent.state) ||
+        torrent.progress !== before.torrent.progress;
       let files: QbitFileDto[];
       try {
         files = await this.deps.qbit.getFiles(hash);
@@ -811,6 +972,7 @@ export class DownloadManager {
     }
     // A cancel may have come in between
     if (this.deps.store.records.get(record.id) !== record || this.tasks.has(record.id)) return;
+    if (this.cancellingIds.has(record.id)) return;
 
     const torrents = open.flatMap((p) => {
       const part = this.live.get(p.hash);
@@ -882,23 +1044,9 @@ export class DownloadManager {
     signal.throwIfAborted();
     const isMovie = isMovieFormat(record.target.format);
     if (!record.arrId) throw new Error('This title is no longer in the library.');
-    const episodes = listFileEpisodes(parts);
     let movieSnapshot: MovieMediaSnapshot | null = null;
-    let replacedIds: string[] = [];
-    if (record.replacing && parts.length > 0) {
-      if (isMovie && this.deps.getMovieSnapshot) {
-        movieSnapshot = await this.deps.getMovieSnapshot(record.target.tmdbId).catch(() => null);
-      }
-      if (this.deps.getReplacedItemIds && (isMovie || episodes.length > 0)) {
-        replacedIds = await this.deps
-          .getReplacedItemIds({
-            tmdbId: record.target.tmdbId,
-            mediaType: isMovie ? 'movie' : 'tv',
-            season: record.season,
-            episodes,
-          })
-          .catch(() => []);
-      }
+    if (record.replacing && isMovie && parts.length > 0 && this.deps.getMovieSnapshot) {
+      movieSnapshot = await this.deps.getMovieSnapshot(record.target.tmdbId).catch(() => null);
     }
     for (const part of parts) {
       signal.throwIfAborted();
@@ -910,13 +1058,19 @@ export class DownloadManager {
         record.arrId,
         livePart.torrent,
         part.files,
-        { replacing: record.replacing, keepFiles: this.deps.keepsSeeding(), signal }
+        {
+          keepFiles: this.deps.keepsSeeding(),
+          signal,
+          onPartlyAdded: (ids) => {
+            part.libraryFileIds = ids;
+            this.deps.store.save();
+          },
+        }
       );
       part.imported = true;
       this.deps.store.save();
       await this.finishTorrent(part, livePart.torrent, record);
     }
-    if (replacedIds.length > 0) this.deps.onItemsReplaced?.(replacedIds);
     return movieSnapshot;
   }
 
@@ -1094,6 +1248,10 @@ function uniqueNumbers(numbers: number[]): number[] {
 
 function wantedOf({ picks }: DownloadRecord): number[] {
   return uniqueNumbers(picks.flatMap((p) => p.episodes ?? []));
+}
+
+function episodeIdsOf(parts: DownloadPart[]): number[] {
+  return uniqueNumbers(parts.flatMap((p) => p.files.flatMap((f) => f.episodeIds)));
 }
 
 function listFileEpisodes(parts: DownloadPart[]): number[] {

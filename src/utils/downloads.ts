@@ -73,9 +73,10 @@ export function isRunning(download: Download): boolean {
 
 export function needsAttention(download: Download): boolean {
   return (
-    download.isStuck ||
-    download.step === 'failed' ||
-    (download.step === 'ready' && download.subtitles === 'missing')
+    !download.isCancelling &&
+    (download.isStuck ||
+      download.step === 'failed' ||
+      (download.step === 'ready' && download.subtitles === 'missing'))
   );
 }
 
@@ -85,11 +86,14 @@ export function isOpen(download: Download): boolean {
 }
 
 /** Only while the torrent is active. Before and after that, a percentage says nothing. */
-export function getProgress({ step, progressPct }: Download): number | undefined {
+export function getProgress(download: Download): number | undefined {
+  const { step, progressPct, isCancelling } = download;
+  if (isCancelling) return undefined;
   return step === 'waiting' || step === 'downloading' ? progressPct : undefined;
 }
 
 export function describeStep(download: Download, language: string): string {
+  if (download.isCancelling) return 'Cancelling';
   if (download.isStuck) return 'Stuck';
   if (download.step === 'ready' && download.subtitles === 'missing')
     return `No ${language} subtitles yet`;
@@ -254,6 +258,15 @@ export function formatSeasons(seasons: number[]): string {
 export function formatEpisodes(numbers: number[], season: number | null = null): string {
   const what = season === 0 ? 'Special' : 'Episode';
   return `${numbers.length === 1 ? what : `${what}s`} ${formatNumbers(numbers)}`;
+}
+
+/** "Show Season 2", "Show Season 1 Episodes 1-3" or just the movie. */
+export function nameDownload({ title, season, alsoSeasons, episodes }: Download): string {
+  if (season === null) return title;
+  const numbers = episodes.map((e) => e.number);
+  // A whole season is said by its name, not by every number in it
+  const named = season === 0 || numbers.length < 3 ? numbers : [];
+  return [title, ...describePart(season, alsoSeasons, named)].join(' ');
 }
 
 /** The season and episodes a download is for. Specials have no season to name. */

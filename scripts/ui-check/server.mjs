@@ -252,6 +252,7 @@ const downloads = [
     speedMBs: 21.4,
     etaSeconds: 412,
     seeders: 88,
+    installedCount: 3,
     episodes: Array.from({ length: 12 }, (_, k) => ({
       number: k + 1,
       progressPct: Math.max(0, 100 - k * 9),

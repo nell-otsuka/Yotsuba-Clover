@@ -145,7 +145,7 @@ describe('downloadsRoutes', () => {
       expect.objectContaining({ tmdbId: 5 }),
       0,
       [{ releaseId: 'r1', episodes: [2, 7] }],
-      { replacing: false }
+      { replacing: false, replace: false, endsOthers: [], kept: undefined }
     );
     const twice = [{ releaseId: 'r1' }, { releaseId: 'r2' }];
     expect((await post('/api/downloads', { ...body, season: 'all', picks: twice })).status).toBe(400);
@@ -184,9 +184,7 @@ describe('downloadsRoutes', () => {
     expect(manager.start).not.toHaveBeenCalled();
   });
 
-  it('clears external downloads before forgetting own download on replace', async () => {
-    const order: string[] = [];
-    manager.isRunning.mockReturnValue(true);
+  it('leaves what is downloading to the manager, until the new release is checked', async () => {
     overview.read.mockResolvedValue({
       downloads: [
         {
@@ -201,25 +199,28 @@ describe('downloadsRoutes', () => {
         },
       ],
     });
-    remover.clear.mockImplementation(async () => {
-      order.push('clear');
-    });
-    manager.forget.mockImplementation(async () => {
-      order.push('forget');
-    });
-    manager.start.mockImplementation(async () => {
-      order.push('start');
-    });
+    const body = { tmdbId: 5, format: 'tv', season: 1, picks: [{ releaseId: 'new-rel' }] };
+    expect((await post('/api/downloads', body)).status).toBe(409);
+    expect(manager.start).not.toHaveBeenCalled();
 
-    const res = await post('/api/downloads', {
-      tmdbId: 5,
-      format: 'tv',
-      season: 1,
-      picks: [{ releaseId: 'new-rel' }],
+    expect((await post('/api/downloads', { ...body, replace: true })).status).toBe(200);
+    expect(remover.clear).not.toHaveBeenCalled();
+    expect(manager.start.mock.calls[0][3]).toMatchObject({
       replace: true,
+      endsOthers: [{ seasons: [1], torrentHashes: ['abc'] }],
     });
-    expect(res.status).toBe(200);
-    expect(order).toEqual(['clear', 'forget', 'start']);
+  });
+
+  it('keeps a replaced title in the library after a cancel', async () => {
+    const kept = { id: 'tmdb-movie-9', tmdbId: 9, format: 'movie', title: 'Kept' };
+    const target = { tmdbId: 9, format: 'movie', title: 'Kept' };
+    manager.list.mockReturnValue([{ id: 'own', target, kept }]);
+    titles.findExisting.mockResolvedValueOnce({ id: 1 });
+    await post('/api/downloads/own/cancel', {});
+    expect(catalog.list()).toEqual([]);
+    await post('/api/downloads/own/cancel', {});
+    expect(manager.cancel).toHaveBeenCalledTimes(2);
+    expect(catalog.list().map((e) => e.tmdbId)).toEqual([9]);
   });
 
   it('prunes hidden subtitle rules immediately on delete and defers replacement cleanup to post-import', async () => {
@@ -258,7 +259,7 @@ describe('downloadsRoutes', () => {
       expect.objectContaining({ tmdbId: 10, format: 'movie' }),
       null,
       [{ releaseId: 'r2', episodes: null }],
-      { replacing: true }
+      { replacing: true, replace: false, endsOthers: [], kept: undefined }
     );
     expect(subtitleVisibility.getHidden('movie-1')).toEqual(['emb:2']);
 

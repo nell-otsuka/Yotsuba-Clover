@@ -34,10 +34,18 @@ function createWorld() {
       },
     ] as { id: number; title: string; tmdbId: number; monitored: boolean; seasons?: object[] }[],
     files: [
-      { id: 10, seasonNumber: 1 },
+      { id: 10, seasonNumber: 1, size: 1010 },
       { id: 11, seasonNumber: 1 },
       { id: 20, seasonNumber: 2 },
+    ] as { id: number; seasonNumber: number; size?: number }[],
+    /** Episode 1 of season 2 shares its file with episode 2. */
+    episodes: [
+      { id: 101, episodeFileId: 10 },
+      { id: 102, episodeFileId: 11 },
+      { id: 201, episodeFileId: 20 },
+      { id: 202, episodeFileId: 20 },
     ],
+    unmonitored: [] as number[],
     history: [
       { season: 1, eventType: 'grabbed', downloadId: 'S1', date: LAST_MONTH },
       { season: 1, eventType: 'downloadFolderImported', downloadId: 'S1', date: LAST_MONTH, data: { fileId: '10' } },
@@ -67,7 +75,9 @@ describe('DownloadRemover', () => {
     const method = init.method ?? 'GET';
     const season = url.searchParams.get('seasonNumber');
 
-    if (method === 'PUT') {
+    if (method === 'PUT' && path === 'episode/monitor') {
+      world.unmonitored.push(...body.episodeIds);
+    } else if (method === 'PUT') {
       world.titles = world.titles.map((t) => (path.endsWith(`/${t.id}`) ? body : t));
     } else if (method === 'POST') {
       // Commands finish right away
@@ -94,6 +104,8 @@ describe('DownloadRemover', () => {
         totalRecords: world.queue.length,
         records: world.queue.slice(start, start + pageSize),
       });
+    } else if (path === 'episode') {
+      return Response.json(world.episodes);
     } else if (path.startsWith('history/')) {
       return Response.json(world.history.filter((h) => !season || h.season === Number(season)));
     } else {
@@ -102,10 +114,7 @@ describe('DownloadRemover', () => {
     return Response.json({});
   };
 
-  let keepsSeeding = false;
-
   beforeEach(() => {
-    keepsSeeding = false;
     world = createWorld();
     onCommandRead = () => {};
     forgetRequest.mockClear();
@@ -120,9 +129,8 @@ describe('DownloadRemover', () => {
           world.torrents = world.torrents.filter((t) => !hashes.includes(t));
         },
       } as unknown as QbitClient,
-      { deleteMediaRecordByTmdb: forgetRequest } as unknown as SeerrClient,
-      { refreshLibrary } as unknown as JellyfinClient,
-      () => keepsSeeding
+      { deleteMediaRecordByTmdb: forgetRequest, getTvdbId: async () => 77 } as unknown as SeerrClient,
+      { refreshLibrary } as unknown as JellyfinClient
     );
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -155,7 +163,8 @@ describe('DownloadRemover', () => {
     world.files.push({ id: 22, seasonNumber: 2 });
     world.history.push({ ...world.history[3], downloadId: 'E2', data: { fileId: '22' } });
     await remover.cancel(series, { seasons: [2], torrentHashes: ['E2'] });
-    expect(fileIds()).toEqual([10, 11]);
+    // Episode 1 came with another torrent
+    expect(fileIds()).toEqual([10, 11, 20]);
   });
 
   it('does not touch an installed season while only a search is running', async () => {
@@ -220,10 +229,34 @@ describe('DownloadRemover', () => {
     expect(fileIds()).toEqual([10, 11, 20]);
   });
 
-  it('removes files that were added without a torrent in the history', async () => {
-    world.files.push({ id: 23, seasonNumber: 2 });
-    await remover.cancel(series, { seasons: [2], torrentHashes: [], libraryFileIds: [23] });
-    expect(fileIds()).toEqual([10, 11]);
+  it('deletes only what a download of this app added, with its shared copy', async () => {
+    const dropCopies = vi.fn(async () => undefined);
+    remover.setCopyRemover(dropCopies);
+    const own = { arrId: 7, season: 1, episodeIds: [101], libraryFileIds: [10] };
+    await remover.cancelOwn(series, own);
+    expect(fileIds()).toEqual([11, 20]);
+    expect(dropCopies).toHaveBeenCalledWith([1010]);
+    expect(world.unmonitored).toEqual([101]);
+    expect(world.torrents).toEqual(['s1', 'e2']);
+    expect(world.titles[0].seasons).toMatchObject([{ monitored: true }, { monitored: true }]);
+
+    await remover.cancelOwn(series, { ...own, episodeIds: null, libraryFileIds: [11] });
+    expect(world.titles[0].seasons).toMatchObject([{ monitored: false }, { monitored: true }]);
+    expect(fileIds()).toEqual([20]);
+  });
+
+  it('deletes the files that are replaced, but none that holds another episode too', async () => {
+    await remover.deleteFiles(series, { episodeIds: [101, 102, 201], except: [11] });
+    expect(fileIds()).toEqual([11, 20]);
+    expect(await remover.measureFiles(series, { episodeIds: [101] })).toBe(0);
+    await remover.deleteFiles(series, { episodeIds: [201, 202] });
+    expect(fileIds()).toEqual([11]);
+  });
+
+  it('finds a series that Sonarr only knows by its TVDB number', async () => {
+    Object.assign(world.titles[0], { tmdbId: 0, tvdbId: 77 });
+    await remover.deleteTitle(series);
+    expect(world.deletedTitles).toEqual(['series/7']);
   });
 
   it('deletes one season with its torrents and stops monitoring it', async () => {
@@ -239,13 +272,6 @@ describe('DownloadRemover', () => {
     expect(world.torrents).toEqual([]);
     expect(world.deletedTitles).toEqual(['series/7']);
     expect(forgetRequest).toHaveBeenCalledWith(1, 'tv');
-  });
-
-  it('leaves finished torrents alone when they should keep seeding', async () => {
-    keepsSeeding = true;
-    await remover.deleteTitle(series);
-    expect(world.torrents).toEqual(['s1']);
-    expect(world.deletedTitles).toEqual(['series/7']);
   });
 
   it('says so when nothing was deleted', async () => {
@@ -317,9 +343,8 @@ describe('DownloadRemover', () => {
           world.torrents = world.torrents.filter((t) => !hashes.includes(t));
         },
       } as unknown as QbitClient,
-      { deleteMediaRecordByTmdb: forgetRequest } as unknown as SeerrClient,
+      { deleteMediaRecordByTmdb: forgetRequest, getTvdbId: async () => null } as unknown as SeerrClient,
       { refreshLibrary } as unknown as JellyfinClient,
-      () => false,
       (t) => t.tmdbId === series.tmdbId
     );
 

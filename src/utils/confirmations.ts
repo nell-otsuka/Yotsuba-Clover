@@ -1,9 +1,17 @@
 import { ConfirmRequest } from '../components/modals/ConfirmDialog';
-import { MediaItem } from '../types';
+import { Download, MediaItem, SeasonChoice } from '../types';
+import { formatEpisodes, isInSeason, listSeasonDownloads, nameDownload } from './downloads';
 import { formatSeason, isMovieFormat } from './format';
 
 function describeSpace(sizeGB: number): string {
   return sizeGB >= 0.1 ? ` This frees ${sizeGB.toFixed(1)} GB.` : '';
+}
+
+/** What is on its way goes too. */
+function describeRunning({ downloads }: MediaItem, season: SeasonChoice): string {
+  return listSeasonDownloads(downloads, season).length > 0
+    ? ' What is downloading stops and goes too.'
+    : '';
 }
 
 export function deleteTitleRequest(item: MediaItem, onConfirm: () => void): ConfirmRequest {
@@ -12,7 +20,7 @@ export function deleteTitleRequest(item: MediaItem, onConfirm: () => void): Conf
     : `every downloaded episode of ${item.title}`;
   return {
     title: `Delete ${item.title}?`,
-    message: `This deletes ${what}.${describeSpace(item.sizeGB ?? 0)} The title stays in your library.`,
+    message: `This deletes ${what}.${describeRunning(item, isMovieFormat(item.format) ? null : 'all')}${describeSpace(item.sizeGB ?? 0)} The title stays in your library.`,
     confirmLabel: 'Delete Files',
     onConfirm,
   };
@@ -25,21 +33,68 @@ export function deleteSeasonRequest(
 ): ConfirmRequest {
   const episodes = (item.episodes ?? []).filter((e) => (e.season ?? 1) === season && e.downloaded);
   const sizeGB = episodes.reduce((sum, e) => sum + (e.sizeGB ?? 0), 0);
-  const what = season === 0 ? 'special' : 'episode';
-  const count = `${episodes.length} ${what}${episodes.length === 1 ? '' : 's'}`;
+  const count = countEpisodes(episodes.length, season === 0);
   return {
     title: `Delete ${formatSeason(season)}?`,
-    message: `This deletes ${count} of ${item.title}.${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : 'Other seasons stay'}.`,
+    message: `This deletes ${count} of ${item.title}.${describeRunning(item, season)}${describeSpace(sizeGB)} ${season === 0 ? 'The seasons stay' : 'Other seasons stay'}.`,
     confirmLabel: `Delete ${formatSeason(season)}`,
     onConfirm,
   };
 }
 
-export function replaceDownloadRequest(onConfirm: () => void): ConfirmRequest {
+function countEpisodes(count: number, isSpecial = false): string {
+  const what = isSpecial ? 'special' : 'episode';
+  return `${count} ${what}${count === 1 ? '' : 's'}`;
+}
+
+export function cancelDownloadRequest(download: Download, onConfirm: () => void): ConfirmRequest {
+  const { season, installedCount = 0 } = download;
+  const installed =
+    season !== null && installedCount > 0
+      ? `, including ${countEpisodes(installedCount, season === 0)} already installed`
+      : '';
+  const what =
+    download.step === 'failed' ? 'This deletes everything' : 'This stops it and deletes everything';
   return {
-    title: 'Already Downloading',
-    message: 'This stops the current download and starts again with the new choice.',
+    title: `Cancel ${nameDownload(download)}?`,
+    message: `${what} from this download${installed}.`,
+    confirmLabel: 'Cancel Download',
+    cancelLabel: 'Back',
+    onConfirm,
+  };
+}
+
+/** What goes for a new release. Null when nothing does. */
+export function replaceReleaseRequest(
+  item: MediaItem,
+  season: SeasonChoice,
+  /** Null for all of them. */
+  episodes: number[] | null,
+  running: Download[],
+  onConfirm: () => void
+): ConfirmRequest | null {
+  const isChosen = (number: number) => !episodes || episodes.includes(number);
+  const installed =
+    item.episodes?.filter((e) => isInSeason(e, season) && isChosen(e.number) && e.downloaded) ?? [];
+  const goes = [
+    season === null && item.libraryStatus === 'ready' && 'deletes the movie file you have now',
+    season !== null &&
+      installed.length > 0 &&
+      `deletes the ${countEpisodes(installed.length, season === 0)} you have now`,
+    running.length > 0 && 'ends the current download',
+  ].filter(Boolean);
+  if (goes.length === 0) return null;
+  const part =
+    season === null
+      ? ''
+      : season === 'all'
+        ? ' '
+        : ` ${episodes && episodes.length < 3 ? `${season > 0 ? `${formatSeason(season)} ` : ''}${formatEpisodes(episodes, season)}` : formatSeason(season)}`;
+  return {
+    title: `Replace ${item.title}${part.trimEnd()}?`,
+    message: `This ${goes.join(' and ')}, then downloads the new release.`,
     confirmLabel: 'Replace',
+    cancelLabel: 'Back',
     onConfirm,
   };
 }

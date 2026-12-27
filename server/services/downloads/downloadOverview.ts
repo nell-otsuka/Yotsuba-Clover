@@ -52,6 +52,9 @@ export interface DownloadView {
   episodes: { number: number; progressPct?: number }[];
   subtitles?: SubtitleState;
   replacing?: boolean;
+  /** How many episodes of it are in the library. */
+  installedCount?: number;
+  isCancelling?: boolean;
   torrentHashes: string[];
 }
 
@@ -176,7 +179,11 @@ export class DownloadOverviewReader {
     const totalBytes = files.reduce((sum, f) => sum + f.file.sizeBytes, 0);
     const doneBytes = files.reduce((sum, f) => sum + f.file.sizeBytes * (f.progress ?? 0), 0);
     const isStuck =
-      isActive && live.length > 0 && live.every((l) => Date.now() - l.movedAt > STUCK_MS);
+      isActive &&
+      this.manager.isTorrentClientAnswering &&
+      live.length > 0 &&
+      live.every((l) => Date.now() - l.movedAt > STUCK_MS);
+    const installed = record.parts.flatMap((p) => (p.imported ? p.files : []));
 
     return {
       id: record.id,
@@ -217,6 +224,10 @@ export class DownloadOverviewReader {
           : (record.episodes ?? []).map((number) => ({ number })),
       subtitles: record.subtitles,
       ...(record.replacing ? { replacing: true } : {}),
+      ...(installed.length > 0
+        ? { installedCount: new Set(installed.flatMap((f) => f.episodes)).size }
+        : {}),
+      ...(this.manager.isCancelling(record.id) ? { isCancelling: true } : {}),
       torrentHashes: record.parts.map((p) => p.hash),
     };
   }

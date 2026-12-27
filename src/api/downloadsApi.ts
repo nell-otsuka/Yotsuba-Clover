@@ -28,6 +28,27 @@ const targetOf = ({ tmdbId, format, title, poster, folder }: Target) => ({
   folder,
 });
 
+/** What the server needs to keep a title in the library without its files. */
+const keptFields = (item: MediaItem) => ({
+  id: item.id,
+  tmdbId: item.tmdbId,
+  category: item.category,
+  format: item.format,
+  title: item.title,
+  originalTitle: item.originalTitle,
+  year: item.year,
+  releaseDate: item.releaseDate,
+  rating: item.rating,
+  overview: item.overview,
+  genres: item.tmdbGenres ?? item.genres,
+  runtimeMin: item.runtimeMin,
+  episodesCount: item.episodesCount,
+  seasonsCount: item.seasonsCount,
+  releaseStatus: item.releaseStatus,
+  studio: item.studio,
+  studios: item.studios,
+});
+
 const post = <T = { ok: boolean }>(path: string, body?: object) =>
   apiFetch<T>(path, {
     method: 'POST',
@@ -114,11 +135,13 @@ export const downloadsApi = {
   },
 
   /** Fails with status 409 when this is downloading already, unless it may be replaced. */
-  start: (
-    item: Target,
-    season: SeasonChoice,
-    options: DownloadStart
-  ) => post('/api/downloads', { ...targetOf(item), season, ...options }),
+  start: (item: MediaItem, season: SeasonChoice, options: DownloadStart) =>
+    post('/api/downloads', {
+      ...targetOf(item),
+      season,
+      ...options,
+      keepInCatalog: options.replacing ? keptFields(item) : undefined,
+    }),
 
   retry: (id: string) => actOn(id, 'retry'),
   cancel: (id: string) => actOn(id, 'cancel'),
@@ -132,27 +155,6 @@ export const downloadsApi = {
     post<{ ok: boolean; poster?: string; backdrop?: string; artworkBytes?: number }>('/api/downloads/free', {
       ...targetOf(item),
       season,
-      keepInCatalog:
-        season === undefined
-          ? {
-              id: item.id,
-              tmdbId: item.tmdbId,
-              category: item.category,
-              format: item.format,
-              title: item.title,
-              originalTitle: item.originalTitle,
-              year: item.year,
-              releaseDate: item.releaseDate,
-              rating: item.rating,
-              overview: item.overview,
-              genres: item.tmdbGenres ?? item.genres,
-              runtimeMin: item.runtimeMin,
-              episodesCount: item.episodesCount,
-              seasonsCount: item.seasonsCount,
-              releaseStatus: item.releaseStatus,
-              studio: item.studio,
-              studios: item.studios,
-            }
-          : undefined,
+      keepInCatalog: season === undefined ? keptFields(item) : undefined,
     }),
 };
