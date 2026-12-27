@@ -42,6 +42,7 @@ export interface UserAccount {
   subtitleSoundDescriptions: boolean;
   autoPlay: boolean;
   autoSkipSegments: boolean;
+  skipRecaps: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;

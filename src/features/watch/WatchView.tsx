@@ -34,6 +34,7 @@ import { buildAniListQuery } from '../../utils/anilist';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../../utils/chatPopupSetting';
 import {
   episodeTitle,
+  formatEpisodeLabel,
   formatEpisodeName,
   formatSeason,
   hasSeveralSeasons,
@@ -240,15 +241,18 @@ export function WatchView({
       firstDownloadedSeason,
     })
   );
-  const [browsingSeason, setBrowsingSeason] = useState(playingSeason);
-  const [keepsReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
-  const showsAll = keepsReleaseOrder && shownGroups.length > 1;
   const [epNum, setEpNum] = useState(() =>
     resolveInitialEpisode(seasonGroups, playingSeason, {
       initialEpisode,
       resumeEpisode: item.resumeEpisode,
     })
   );
+  const [browsingSeason, setBrowsingSeason] = useState(() => {
+    const ep = item.episodes?.find((e) => (e.season ?? 1) === playingSeason && e.number === epNum);
+    return ep?.displaySeason ?? playingSeason;
+  });
+  const [keepsReleaseOrder, setInReleaseOrder] = useReleaseOrder(item);
+  const showsAll = keepsReleaseOrder && shownGroups.length > 1;
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
@@ -373,8 +377,11 @@ export function WatchView({
       initialEpisode,
       resumeEpisode: defaults.resumeEpisode,
     });
+    const nextEpObj = defaults.seasonGroups
+      .flatMap((g) => g.episodes)
+      .find((e) => (e.season ?? 1) === nextSeason && e.number === nextEp);
     setPlayingSeason(nextSeason);
-    setBrowsingSeason(nextSeason);
+    setBrowsingSeason(nextEpObj?.displaySeason ?? nextSeason);
     setEpNum(nextEp);
     if (itemChanged && !inPartyRef.current) {
       setRailTab(defaults.hasEpisodes ? 'episodes' : 'syncplay');
@@ -395,8 +402,11 @@ export function WatchView({
       resumeEpisode: item.resumeEpisode,
     });
     if (nextEp > 0) {
+      const nextEpObj = item.episodes?.find(
+        (e) => (e.season ?? 1) === nextSeason && e.number === nextEp
+      );
       setPlayingSeason(nextSeason);
-      setBrowsingSeason(nextSeason);
+      setBrowsingSeason(nextEpObj?.displaySeason ?? nextSeason);
       setEpNum(nextEp);
     }
   }, [
@@ -642,7 +652,7 @@ export function WatchView({
   }, []);
 
   const syncFileName = currentEpisode
-    ? `${item.title} ${formatEpisodeName(item, currentEpisode.number, playingSeason)}`
+    ? `${item.title} ${formatEpisodeLabel(item, currentEpisode)}`
     : item.title;
 
   /** The exact time of the video once it has loaded, else the page's own copy. */
@@ -837,21 +847,25 @@ export function WatchView({
         epNum,
         undefined,
         // A rewatch goes through its seasons
-        showsAll && !item.rewatch
+        showsAll && !item.rewatch,
+        player.skipRecaps
       ),
-    [item.episodes, item.rewatch, playingSeason, epNum, showsAll]
+    [item.episodes, item.rewatch, playingSeason, epNum, showsAll, player.skipRecaps]
   );
 
   // A rewatch of one season ends with it, and does not run on into the next one
   const rewatched = item.rewatch?.seasons;
+  const currentEffectiveSeason = currentEpisode?.displaySeason ?? playingSeason;
   const endsRewatch = Boolean(
-    rewatched?.includes(playingSeason) &&
+    rewatched?.includes(currentEffectiveSeason) &&
       nextEpObj &&
-      !rewatched.includes(nextEpObj.season ?? 1)
+      !rewatched.includes(nextEpObj.displaySeason ?? nextEpObj.season ?? 1)
   );
   const autoNextEp = player.autoNext && !endsRewatch ? nextEpObj : null;
 
-  // Openings and endings only count for the episode that is chosen, not the one still playing before it
+  // Recaps, openings and endings only count for the episode that is chosen, not the one still playing before it
+  const recapStart = chosenInfo?.recap?.startSec;
+  const recapEnd = chosenInfo?.recap?.endSec;
   const introStart = chosenInfo?.intro?.startSec;
   const introEnd = chosenInfo?.intro?.endSec;
   const outroStart = chosenInfo?.outro?.startSec;
@@ -859,7 +873,7 @@ export function WatchView({
   const outroEndsVideo = durationSec > 0 && outroEnd !== undefined && outroEnd >= durationSec - 6;
 
   const skipRanges = useMemo(
-    () => ({ intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
+    () => ({ recap: chosenInfo?.recap, intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
     [chosenInfo]
   );
   skipRangesRef.current = skipRanges;
@@ -871,6 +885,7 @@ export function WatchView({
     endedId === playableJellyfinId &&
     !player.isPlaying &&
     player.currentTime >= durationSec - 5;
+  const inRecap = activeSegment === 'recap';
   const inIntro = activeSegment === 'intro';
   const inOutro = activeSegment === 'outro';
 
@@ -931,8 +946,11 @@ export function WatchView({
         });
         progressDirtyRef.current = false;
       }
+      const target = item.episodes?.find(
+        (e) => (e.season ?? 1) === nextSeason && e.number === nextEp
+      );
       setPlayingSeason(nextSeason);
-      setBrowsingSeason(nextSeason);
+      setBrowsingSeason(target?.displaySeason ?? nextSeason);
       setEpNum(nextEp);
       onEpisodeChange?.(nextSeason, nextEp);
       player.setCurrentTime(0);
@@ -940,7 +958,7 @@ export function WatchView({
         player.setIsPlaying(true);
       }
     },
-    [onEpisodeChange, player, sync.connected]
+    [item.episodes, onEpisodeChange, player, sync.connected]
   );
 
   const selectEpisode = useCallback(
@@ -949,7 +967,10 @@ export function WatchView({
       if (!sync.connected) return;
       // A paused room would otherwise keep the last episode's position
       sync.sendAction(0, !player.isPlaying, true);
-      const code = formatEpisodeName(item, nextEp, nextSeason);
+      const target = item.episodes?.find(
+        (e) => (e.season ?? 1) === nextSeason && e.number === nextEp
+      );
+      const code = target ? formatEpisodeLabel(item, target) : formatEpisodeName(item, nextEp, nextSeason);
       sync.pushSystem(`Switched to ${code}`);
       sync.pick({
         itemId: item.id,
@@ -970,7 +991,12 @@ export function WatchView({
     });
     if (reaction.kind === 'follow') {
       switchEpisode(reaction.episode, reaction.season);
-      const code = formatEpisodeName(item, reaction.episode, reaction.season);
+      const target = item.episodes?.find(
+        (e) => (e.season ?? 1) === reaction.season && e.number === reaction.episode
+      );
+      const code = target
+        ? formatEpisodeLabel(item, target)
+        : formatEpisodeName(item, reaction.episode, reaction.season);
       sync.pushSystem(`${pick.username} switched to ${code}`);
     } else if (reaction.kind === 'tell') {
       sync.pushSystem(
@@ -1015,7 +1041,7 @@ export function WatchView({
     return onSaveProgress(item, { ...report, positionSec: finished.durationSec });
   };
 
-  // Auto-skip openings and endings only on natural forward playback entry (solo playback)
+  // Auto-skip recaps, openings and endings only on natural forward playback entry (solo playback)
   useEffect(() => {
     if (chosenInfo && player.currentTime >= 1) {
       resumeClearedRef.current = true;
@@ -1026,6 +1052,7 @@ export function WatchView({
       player.currentTime < 1;
     const kind = evaluateAutoSkip(skipStateRef.current, {
       enabled: player.autoSkipSegments,
+      skipRecaps: player.skipRecaps,
       isPlaying: player.isPlaying,
       inWatchParty,
       loading: loadingStream || !chosenInfo,
@@ -1039,6 +1066,7 @@ export function WatchView({
     if (kind) skipSegment(kind, true);
   }, [
     player.autoSkipSegments,
+    player.skipRecaps,
     player.isPlaying,
     player.playbackRate,
     inWatchParty,
@@ -1095,18 +1123,25 @@ export function WatchView({
         label:
           goOn === nextEpObj && !endsRewatch
             ? 'Next Episode'
-            : `Watch ${formatEpisodeName(item, goOn.number, season)}`,
+            : `Watch ${formatEpisodeLabel(item, goOn)}`,
         onClick: () => selectEpisode(goOn.number, season),
       };
     }
-    if (inIntro && introEnd !== undefined) {
+    if (inRecap && recapEnd !== undefined) {
+      return {
+        kind: 'recap',
+        label: 'Skip Recap',
+        onClick: () => skipSegment('recap'),
+      };
+    }
+    if (!inRecap && inIntro && introEnd !== undefined) {
       return {
         kind: 'intro',
         label: 'Skip Opening',
         onClick: () => skipSegment('intro'),
       };
     }
-    if (!inIntro && inOutro && outroEnd !== undefined) {
+    if (!inRecap && !inIntro && inOutro && outroEnd !== undefined) {
       return {
         kind: 'outro',
         label: outroEndsVideo && nextEpObj ? 'Next Episode' : 'Skip Ending',
@@ -1116,12 +1151,19 @@ export function WatchView({
     if (canUnskip) {
       return {
         kind: 'unskip',
-        label: lastSkip.kind === 'intro' ? 'Watch Opening' : 'Watch Ending',
+        label:
+          lastSkip.kind === 'recap'
+            ? 'Watch Recap'
+            : lastSkip.kind === 'intro'
+              ? 'Watch Opening'
+              : 'Watch Ending',
         onClick: unskip,
       };
     }
     return null;
   }, [
+    inRecap,
+    recapEnd,
     inIntro,
     introEnd,
     inOutro,
@@ -1171,8 +1213,8 @@ export function WatchView({
     player.setIsPlaying(false);
     setEndedId(playableJellyfinId ?? null);
     if (player.autoNext && missingEp) {
-      const season = missingEp.season ?? 1;
-      const isSameSeason = shownSeason(item, season) === shownSeason(item, playingSeason);
+      const season = missingEp.displaySeason ?? missingEp.season ?? 1;
+      const isSameSeason = shownSeason(item, season) === shownSeason(item, currentEffectiveSeason);
       const what = isSameSeason
         ? `Episode ${shownNumber(item, missingEp.number, season)}`
         : formatSeason(season);
@@ -1283,7 +1325,7 @@ export function WatchView({
       <div className="flex items-center gap-2">
         {hasEpisodes && currentEpisode && (
           <EpisodePager
-            episodeCode={formatEpisodeName(item, currentEpisode.number, playingSeason)}
+            episodeCode={formatEpisodeLabel(item, currentEpisode)}
             onPrevious={
               prevEpObj ? () => selectEpisode(prevEpObj.number, prevEpObj.season ?? 1) : undefined
             }
@@ -1564,7 +1606,7 @@ export function WatchView({
                 nowPlaying={{
                   title: item.title,
                   details: currentEpisode && [
-                    formatEpisodeName(item, currentEpisode.number, playingSeason),
+                    formatEpisodeLabel(item, currentEpisode),
                     episodeTitle(item, currentEpisode),
                   ],
                 }}
@@ -1586,6 +1628,8 @@ export function WatchView({
                 currentTime={player.currentTime}
                 durationSec={durationSec}
                 bufferedPct={bufferedPct}
+                recapStart={recapStart}
+                recapEnd={recapEnd}
                 introStart={introStart}
                 introEnd={introEnd}
                 outroStart={outroStart}
@@ -1602,6 +1646,7 @@ export function WatchView({
                 speedIdx={player.speedIdx}
                 speedLocked={inWatchParty}
                 autoSkipSegments={player.autoSkipSegments}
+                skipRecaps={player.skipRecaps}
                 autoNext={player.autoNext}
                 theaterMode={effectiveTheaterMode}
                 canToggleTheater={hasRightRail && !player.isFullscreen}
@@ -1663,6 +1708,7 @@ export function WatchView({
                 }}
                 onSelectSpeedIdx={player.setSpeedIdx}
                 onToggleAutoSkipSegments={player.toggleAutoSkipSegments}
+                onToggleSkipRecaps={player.toggleSkipRecaps}
                 onToggleAutoNext={player.toggleAutoNext}
                 onToggleTheater={() => player.setTheaterMode((v) => !v)}
                 onToggleFullscreen={player.toggleFullscreen}
@@ -1756,7 +1802,7 @@ export function WatchView({
                 episode={currentEpisode}
                 episodeCode={
                   currentEpisode &&
-                  formatEpisodeName(item, currentEpisode.number, playingSeason)
+                  formatEpisodeLabel(item, currentEpisode)
                 }
                 menu={moreMenu}
                 onOpenDetails={onBackToDetail}

@@ -166,4 +166,81 @@ describe('skipSegments', () => {
       evaluateAutoSkip(state, makeParams({ currentTime: 1436.2, nowMs: 1500 + SKIP_SEEK_COOLDOWN_MS - 1 }))
     ).toBeNull();
   });
+
+  it('auto-skips recap segments independently via skipRecaps, including recaps starting at 0:00', () => {
+    const withRecap = {
+      recap: { startSec: 0, endSec: 60 },
+      intro: { startSec: 120, endSec: 210 },
+      outro: { startSec: 1400, endSec: 1490 },
+    };
+
+    expect(segmentAt(withRecap, 10)).toBe('recap');
+    expect(skipTargetSec(withRecap.recap, 1500)).toBe(60);
+
+    // skipRecaps=true, autoSkipSegments=false skips recap only
+    const recapOnly = createSkipEpisodeState('ep-recap-only');
+    expect(
+      evaluateAutoSkip(
+        recapOnly,
+        makeParams({ enabled: false, skipRecaps: true, ranges: withRecap, currentTime: 0.4 })
+      )
+    ).toBe('recap');
+    expect(
+      evaluateAutoSkip(
+        recapOnly,
+        makeParams({
+          enabled: false,
+          skipRecaps: true,
+          ranges: withRecap,
+          currentTime: 119.5,
+          nowMs: 15_000,
+        })
+      )
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(
+        recapOnly,
+        makeParams({
+          enabled: false,
+          skipRecaps: true,
+          ranges: withRecap,
+          currentTime: 120.2,
+          nowMs: 15_500,
+        })
+      )
+    ).toBeNull();
+
+    // autoSkipSegments=true, skipRecaps=false leaves recap alone and skips intro
+    const introOnly = createSkipEpisodeState('ep-intro-only');
+    expect(
+      evaluateAutoSkip(
+        introOnly,
+        makeParams({ enabled: true, skipRecaps: false, ranges: withRecap, currentTime: 0.4 })
+      )
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(
+        introOnly,
+        makeParams({
+          enabled: true,
+          skipRecaps: false,
+          ranges: withRecap,
+          currentTime: 119.5,
+          nowMs: 15_000,
+        })
+      )
+    ).toBeNull();
+    expect(
+      evaluateAutoSkip(
+        introOnly,
+        makeParams({
+          enabled: true,
+          skipRecaps: false,
+          ranges: withRecap,
+          currentTime: 120.2,
+          nowMs: 15_500,
+        })
+      )
+    ).toBe('intro');
+  });
 });

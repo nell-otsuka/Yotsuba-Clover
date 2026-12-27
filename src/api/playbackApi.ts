@@ -67,6 +67,7 @@ export interface PlaybackInfo {
   subtitleTracks: PlaybackSubtitleTrack[];
   /** How many subtitles are in the video file itself. */
   subtitlesInFile?: number;
+  recap?: { startSec: number; endSec: number } | null;
   intro: { startSec: number; endSec: number } | null;
   outro: { startSec: number; endSec: number } | null;
   trickplay: PlaybackTrickplay | null;

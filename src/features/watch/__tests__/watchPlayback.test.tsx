@@ -323,6 +323,7 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         onSelectQuality={() => {}}
         speedIdx={1}
         autoSkipSegments={true}
+        skipRecaps={false}
         autoNext={true}
         theaterMode={false}
         isFullscreen={false}
@@ -344,6 +345,7 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         onSelectAudio={() => {}}
         onSelectSpeedIdx={() => {}}
         onToggleAutoSkipSegments={() => {}}
+        onToggleSkipRecaps={() => {}}
         onToggleAutoNext={() => {}}
         onToggleTheater={() => {}}
         onToggleFullscreen={() => {}}
