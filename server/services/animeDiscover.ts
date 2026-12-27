@@ -101,31 +101,46 @@ export interface AnimeDiscoverOptions extends DiscoverOptions {
   query?: string;
 }
 
+function buildGenreFilter(genre: string): Filters {
+  if (!genre || genre === 'All') return {};
+  return GENRES.includes(genre) ? { genre } : { tag: genre, minimumTagRank: MIN_TAG_RANK };
+}
+
+function buildDateFilters(
+  options: AnimeDiscoverOptions,
+  order: string,
+  today: string
+): Filters {
+  const { sort = 'newest', status = 'all', season, ids, query } = options;
+  const range = seasonRange(season);
+  const isGlobalBrowse = !ids && !query;
+  // Without a season, the newest are those that are out. A list is always shown whole
+  const isOut = isGlobalBrowse && sort === 'newest' && !range && status !== 'upcoming';
+  const before = range ? toDayNumber(range.to, 1) : isOut ? toDayNumber(today, 1) : undefined;
+  const needsMinDate = isGlobalBrowse && !range && sort === 'newest' && order === '';
+  return {
+    ...(range ? { startDate_greater: toDayNumber(range.from, -1) } : {}),
+    // Entries without any date come first otherwise
+    ...(needsMinDate ? { startDate_greater: 19000101 } : {}),
+    ...(before ? { startDate_lesser: before } : {}),
+  };
+}
+
 export function buildAnimeFilters(
-  { genre = '', sort = 'newest', dir, status = 'all', season, ids, query }: AnimeDiscoverOptions,
+  options: AnimeDiscoverOptions,
   today = new Date().toISOString().slice(0, 10)
 ): Filters {
+  const { genre = '', sort = 'newest', dir, status = 'all', ids, query } = options;
   const order = (dir ?? defaultDiscoverSortDir(sort, status)) === 'asc' ? '' : '_DESC';
-  const range = seasonRange(season);
-  // Without a season, the newest are those that are out. A list is always shown whole
-  const isOut = !ids && !query && sort === 'newest' && !range && status !== 'upcoming';
-  const before = range ? toDayNumber(range.to, 1) : isOut ? toDayNumber(today, 1) : undefined;
+  const needsMinPopularity = !ids && !query && sort === 'rating' && status !== 'upcoming';
   return {
     ...(query ? { search: query } : {}),
     ...(ids ? { id_in: ids } : {}),
-    ...(GENRES.includes(genre) ? { genre } : {}),
-    ...(genre && genre !== 'All' && !GENRES.includes(genre)
-      ? { tag: genre, minimumTagRank: MIN_TAG_RANK }
-      : {}),
+    ...buildGenreFilter(genre),
     sort: query ? 'SEARCH_MATCH' : `${SORT[sort]}${order}`,
     ...(status !== 'all' ? { status: STATUS[status] } : {}),
-    ...(range ? { startDate_greater: toDayNumber(range.from, -1) } : {}),
-    // Entries without any date come first otherwise
-    ...(!ids && !query && !range && sort === 'newest' && order === '' ? { startDate_greater: 19000101 } : {}),
-    ...(before ? { startDate_lesser: before } : {}),
-    ...(!ids && !query && sort === 'rating' && status !== 'upcoming'
-      ? { popularity_greater: MIN_POPULARITY_FOR_RATING }
-      : {}),
+    ...buildDateFilters(options, order, today),
+    ...(needsMinPopularity ? { popularity_greater: MIN_POPULARITY_FOR_RATING } : {}),
   };
 }
 

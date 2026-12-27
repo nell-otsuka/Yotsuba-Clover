@@ -1,18 +1,20 @@
-import { Request, RequestHandler, Response, Router } from 'express';
+import { Router } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { isMovieFormat } from '../services/arrRequest.js';
 import type { BazarrClient } from '../services/bazarrClient.js';
 import type { DownloadRemover } from '../services/downloadRemover.js';
 import type { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import {
   AlreadyRunningError,
-  DownloadManager,
   DownloadNotFoundError,
   ReleaseNotFoundError,
   sharesEpisodes,
 } from '../services/downloads/downloadManager.js';
+import type { DownloadManager } from '../services/downloads/downloadManager.js';
 import type { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
 import type { SeasonChoice } from '../services/downloads/releaseReader.js';
-import { KeptTitle, keepTitle } from '../services/keptTitle.js';
+import { keepTitle } from '../services/keptTitle.js';
+import type { KeptTitle } from '../services/keptTitle.js';
 import type { SeerrClient } from '../services/seerrClient.js';
 import type { AddedDateStore } from '../store/addedDateStore.js';
 import type { ArtworkStore } from '../store/artworkStore.js';
@@ -51,9 +53,7 @@ interface DownloadsRoutesDeps {
 
 function readTarget(values: Record<string, unknown>): DownloadTarget {
   const format = values.format === undefined ? 'movie' : String(values.format);
-  if (!VALID_FORMATS.has(format)) {
-    throw new BadRequestError('Invalid media format');
-  }
+  if (!VALID_FORMATS.has(format)) throw new BadRequestError('Invalid media format');
   const tmdbId = Number(values.tmdbId);
   return {
     tmdbId: Number.isInteger(tmdbId) && tmdbId > 0 ? tmdbId : 0,
@@ -73,6 +73,15 @@ function readSeason(target: DownloadTarget, value: unknown): SeasonChoice | unde
   return Number.isInteger(season) && season >= 0 ? season : undefined;
 }
 
+function requireTitleAndSeason(values: Record<string, unknown>) {
+  const target = readTarget(values);
+  const season = readSeason(target, values.season);
+  if (target.tmdbId <= 0 || season === undefined) {
+    throw new BadRequestError('Choose a title and a season');
+  }
+  return { target, season };
+}
+
 function readNumbers(values: unknown[]): number[] {
   const numbers = values.map(Number);
   if (numbers.length === 0 || !numbers.every((n) => Number.isInteger(n) && n > 0)) {
@@ -82,7 +91,7 @@ function readNumbers(values: unknown[]): number[] {
 }
 
 /** Specials are found by their own names, so the search has to know which ones. */
-function readSpecials(season: SeasonChoice | undefined, value: unknown): number[] | undefined {
+function readSpecials(season: SeasonChoice, value: unknown): number[] | undefined {
   return season === 0 ? readNumbers(String(value ?? '').split(',')) : undefined;
 }
 
@@ -95,9 +104,7 @@ function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
   }
   return picks.map((pick) => {
     const { releaseId, episodes } = (pick ?? {}) as Record<string, unknown>;
-    if (!releaseId || typeof releaseId !== 'string') {
-      throw new BadRequestError('Pick a release first');
-    }
+    if (!releaseId || typeof releaseId !== 'string') throw new BadRequestError('Pick a release first');
     const all = typeof season !== 'number' || (season > 0 && episodes == null);
     return { releaseId, episodes: all ? null : readNumbers(Array.isArray(episodes) ? episodes : []) };
   });
@@ -108,14 +115,36 @@ function readKept(value: unknown): KeptTitle | undefined {
   return kept?.id && kept.title ? kept : undefined;
 }
 
-function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
-  return async (req, res) => {
-    try {
-      res.json((await work(req)) ?? { ok: true });
-    } catch (err) {
-      sendError(res, err);
-    }
-  };
+function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefined {
+  if (raw == null) return undefined;
+  const parsed = raw === '' ? NaN : Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) throw new BadRequestError('Choose a valid season');
+  if (isMovieFormat(target.format)) throw new BadRequestError('Movies do not have seasons');
+  return parsed;
+}
+
+function parseReplaceEpisode(source: 'radarr' | 'sonarr', body: Record<string, unknown>) {
+  const season = Number(body.season);
+  const episode = Number(body.episode);
+  const isEpisode =
+    source === 'sonarr' &&
+    body.season != null &&
+    body.season !== '' &&
+    Number.isInteger(season) &&
+    season >= 0 &&
+    Number.isInteger(episode) &&
+    episode >= 0;
+  if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
+  return isEpisode ? { season, episode } : undefined;
+}
+
+async function resolveLibraryTarget(titles: ArrTitles, body: Record<string, unknown>) {
+  const target = readTarget(body);
+  if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
+  const source: 'radarr' | 'sonarr' = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
+  const found = await titles.findExisting(source, target.tmdbId);
+  if (!found) throw new NotFoundError('This title is not in the library');
+  return { source, id: found.id };
 }
 
 function sendError(res: Response, err: unknown): void {
@@ -133,71 +162,54 @@ function sendError(res: Response, err: unknown): void {
   res.status(status).json({ error: err instanceof Error ? err.message : 'Something went wrong' });
 }
 
-export function createDownloadsRoutes({
-  manager,
-  overview,
-  remover,
-  titles,
-  bazarr,
-  catalog,
-  artwork,
-  addedDates,
-  subtitleVisibility,
-  getMediaItemIds,
-  preserveMovieAddedAt,
-  seerr,
-  requireAdmin,
-  requireAdminOrMod,
-}: DownloadsRoutesDeps): Router {
-  const router = Router();
-
-  const lookupRemovedItemIds = async (
-    target: DownloadTarget,
-    season?: number | null,
-    episodes?: number[] | null
-  ): Promise<string[]> => {
-    if (!subtitleVisibility || !getMediaItemIds) return [];
+function answer(work: (req: Request) => Promise<unknown>): RequestHandler {
+  return async (req, res) => {
     try {
-      const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
-      return await getMediaItemIds({
-        tmdbId: target.tmdbId,
-        mediaType,
-        season,
-        episodes: episodes ?? undefined,
-      });
-    } catch {
-      return [];
+      res.json((await work(req)) ?? { ok: true });
+    } catch (err) {
+      sendError(res, err);
     }
   };
+}
 
-  /** Downloads that Sonarr or Radarr started are only known from their own list. */
-  const findOther = async (id: string): Promise<DownloadView> => {
-    const { downloads } = await overview.read();
-    const found = downloads.find((d) => d.id === id);
-    if (!found) throw new NotFoundError('This download no longer exists');
-    return found;
-  };
+/** Null when it is not known, which counts as the whole season. */
+function listEpisodes({ episodes }: DownloadView): number[] | null {
+  return episodes.length > 0 ? episodes.map((e) => e.number) : null;
+}
+
+function toRunning({ season, torrentHashes }: DownloadView) {
+  return { seasons: season === null ? [] : [season], torrentHashes };
+}
+
+async function lookupRemovedItemIds(
+  deps: Pick<DownloadsRoutesDeps, 'subtitleVisibility' | 'getMediaItemIds'>,
+  target: DownloadTarget,
+  season?: number | null
+): Promise<string[]> {
+  if (!deps.subtitleVisibility || !deps.getMediaItemIds) return [];
+  try {
+    return await deps.getMediaItemIds({
+      tmdbId: target.tmdbId,
+      mediaType: isMovieFormat(target.format) ? 'movie' : 'tv',
+      season,
+    });
+  } catch {
+    return [];
+  }
+}
+
+function registerQueryRoutes(router: Router, deps: DownloadsRoutesDeps): void {
+  const { manager, overview, requireAdmin, requireAdminOrMod } = deps;
 
   router.get('/', requireAdminOrMod, answer(() => overview.read()));
-
-  router.get(
-    '/recent',
-    requireAdminOrMod,
-    answer(async () => ({ items: await overview.readRecent() }))
-  );
+  router.get('/recent', requireAdminOrMod, answer(async () => ({ items: await overview.readRecent() })));
 
   /** Sends the results so far, one line of JSON for each update. */
   router.get('/releases', requireAdminOrMod, async (req, res) => {
-    let target: DownloadTarget;
-    let season: SeasonChoice | undefined;
-    let specials: number[] | undefined;
+    let parsed: { target: DownloadTarget; season: SeasonChoice; specials?: number[] };
     try {
-      target = readTarget(req.query);
-      season = readSeason(target, req.query.season);
-      if (target.tmdbId <= 0 || season === undefined) {
-        throw new BadRequestError('Choose a title and a season');
-      }
-      specials = readSpecials(season, req.query.episodes);
+      const { target, season } = requireTitleAndSeason(req.query);
+      parsed = { target, season, specials: readSpecials(season, req.query.episodes) };
     } catch (err) {
       sendError(res, err);
       return;
@@ -210,13 +222,14 @@ export function createDownloadsRoutes({
       if (!controller.signal.aborted) res.write(`${JSON.stringify(update)}\n`);
     };
     try {
-      const result = await manager.searchReleases(target, season, {
-        signal: controller.signal,
-        fresh: req.query.fresh === '1',
-        specials,
-        onUpdate: send,
-      });
-      send(result);
+      send(
+        await manager.searchReleases(parsed.target, parsed.season, {
+          signal: controller.signal,
+          fresh: req.query.fresh === '1',
+          specials: parsed.specials,
+          onUpdate: send,
+        })
+      );
     } catch (err) {
       send({ error: err instanceof Error ? err.message : 'The search failed' });
     }
@@ -228,27 +241,23 @@ export function createDownloadsRoutes({
     const controller = new AbortController();
     res.on('close', () => controller.abort());
     await answer(async ({ query }) => {
-      const target = readTarget(query);
-      const season = readSeason(target, query.season);
-      if (target.tmdbId <= 0 || typeof season !== 'number') {
-        throw new BadRequestError('Choose a title and a season');
-      }
+      const { target, season } = requireTitleAndSeason(query);
+      if (typeof season !== 'number') throw new BadRequestError('Choose a title and a season');
       return manager.readContents(target, season, String(query.releaseId ?? ''), controller.signal);
     })(req, res, () => undefined);
   });
+}
+
+function registerJobRoutes(router: Router, deps: DownloadsRoutesDeps): void {
+  const { manager, overview, remover, titles, catalog, artwork, seerr, preserveMovieAddedAt, requireAdmin } = deps;
 
   router.post(
     '/',
     requireAdmin,
     answer(async ({ body }) => {
-      const target = readTarget(body);
-      const season = readSeason(target, body.season);
-      if (target.tmdbId <= 0 || season === undefined) {
-        throw new BadRequestError('Choose a title and a season');
-      }
+      const { target, season } = requireTitleAndSeason(body);
       const picks = readPicks(season, body.picks);
       const episodes = manager.episodesOf(picks, season);
-
       // Downloads of other episodes of the same season keep going
       const { downloads } = await overview.read();
       const others = downloads.filter(
@@ -260,9 +269,7 @@ export function createDownloadsRoutes({
           !['ready', 'failed'].includes(d.step) &&
           sharesEpisodes(listEpisodes(d), episodes)
       );
-      if (others.length > 0 && !body.replace) {
-        throw new AlreadyRunningError('This is already downloading');
-      }
+      if (others.length > 0 && !body.replace) throw new AlreadyRunningError('This is already downloading');
       if (isMovieFormat(target.format) && preserveMovieAddedAt) {
         await preserveMovieAddedAt(target.tmdbId).catch(() => {});
       }
@@ -276,11 +283,9 @@ export function createDownloadsRoutes({
     })
   );
 
-  router.post(
-    '/:id/retry',
-    requireAdmin,
-    answer(({ params }) => manager.retry(String(params.id)))
-  );
+  router.post('/:id/retry', requireAdmin, answer(({ params }) => manager.retry(String(params.id))));
+  router.post('/:id/subtitles', requireAdmin, answer(async ({ params }) => manager.searchSubtitles(String(params.id))));
+  router.delete('/:id', requireAdmin, answer(async ({ params }) => manager.dismiss(String(params.id))));
 
   router.post(
     '/:id/cancel',
@@ -296,33 +301,24 @@ export function createDownloadsRoutes({
         }
         return;
       }
-      const other = await findOther(id);
+      /** Downloads that Sonarr or Radarr started are only known from their own list. */
+      const { downloads } = await overview.read();
+      const other = downloads.find((d) => d.id === id);
+      if (!other) throw new NotFoundError('This download no longer exists');
       await remover.cancel(other, toRunning(other));
     })
   );
+}
 
-  router.post(
-    '/:id/subtitles',
-    requireAdmin,
-    answer(async ({ params }) => manager.searchSubtitles(String(params.id)))
-  );
-
-  router.delete(
-    '/:id',
-    requireAdmin,
-    answer(async ({ params }) => manager.dismiss(String(params.id)))
-  );
+function registerSubtitleAndFreeRoutes(router: Router, deps: DownloadsRoutesDeps): void {
+  const { manager, remover, titles, bazarr, catalog, artwork, addedDates, subtitleVisibility, seerr, requireAdmin } = deps;
 
   router.post(
     '/subtitles',
     requireAdmin,
     answer(async ({ body }) => {
-      const target = readTarget(body);
-      if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
-      const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
-      const found = await titles.findExisting(source, target.tmdbId);
-      if (!found) throw new NotFoundError('This title is not in the library');
-      await bazarr.searchMissing(source, found.id);
+      const found = await resolveLibraryTarget(titles, body);
+      await bazarr.searchMissing(found.source, found.id);
     })
   );
 
@@ -330,28 +326,9 @@ export function createDownloadsRoutes({
     '/subtitles/replace',
     requireAdmin,
     answer(async ({ body }) => {
-      const target = readTarget(body);
-      if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
-      const source = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
-      const found = await titles.findExisting(source, target.tmdbId);
-      if (!found) throw new NotFoundError('This title is not in the library');
-      const season = Number(body.season);
-      const episode = Number(body.episode);
-      const isEpisode =
-        source === 'sonarr' &&
-        Number.isInteger(season) &&
-        season >= 0 &&
-        body.season != null &&
-        body.season !== '' &&
-        Number.isInteger(episode) &&
-        episode >= 0;
-      if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
-      const replaced = await bazarr.replaceSubtitle(
-        source,
-        found.id,
-        isEpisode ? { season, episode } : undefined
-      );
-      return { ok: true, replaced };
+      const found = await resolveLibraryTarget(titles, body);
+      const episode = parseReplaceEpisode(found.source, body);
+      return { ok: true, replaced: await bazarr.replaceSubtitle(found.source, found.id, episode) };
     })
   );
 
@@ -361,26 +338,14 @@ export function createDownloadsRoutes({
     answer(async ({ body }) => {
       const target = readTarget(body);
       if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
-      let season: number | undefined;
-      if (body.season != null) {
-        const parsed = body.season === '' ? NaN : Number(body.season);
-        if (!Number.isInteger(parsed) || parsed < 0) {
-          throw new BadRequestError('Choose a valid season');
-        }
-        if (isMovieFormat(target.format)) {
-          throw new BadRequestError('Movies do not have seasons');
-        }
-        season = parsed;
-      }
+      const season = parseFreeSeason(target, body.season);
       const kept = readKept(body.keepInCatalog);
       const mediaType = isMovieFormat(target.format) ? 'movie' : 'tv';
-      const removedItemIds = await lookupRemovedItemIds(target, season);
+      const removedItemIds = await lookupRemovedItemIds(deps, target, season);
       await manager.forget(target, season);
       if (season === undefined) {
         await remover.deleteTitle(target);
-        if (isMovieFormat(target.format)) {
-          addedDates?.remove('movie', target.tmdbId);
-        }
+        if (isMovieFormat(target.format)) addedDates?.remove('movie', target.tmdbId);
         if (!kept) {
           artwork?.remove(mediaType, target.tmdbId);
           catalog.removeByTmdb(target.tmdbId, mediaType);
@@ -394,15 +359,12 @@ export function createDownloadsRoutes({
       return { ok: true, poster, backdrop, artworkBytes };
     })
   );
+}
 
+export function createDownloadsRoutes(deps: DownloadsRoutesDeps): Router {
+  const router = Router();
+  registerQueryRoutes(router, deps);
+  registerJobRoutes(router, deps);
+  registerSubtitleAndFreeRoutes(router, deps);
   return router;
-}
-
-/** Null when it is not known, which counts as the whole season. */
-function listEpisodes({ episodes }: DownloadView): number[] | null {
-  return episodes.length > 0 ? episodes.map((e) => e.number) : null;
-}
-
-function toRunning({ season, torrentHashes }: DownloadView) {
-  return { seasons: season === null ? [] : [season], torrentHashes };
 }

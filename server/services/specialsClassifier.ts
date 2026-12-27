@@ -1,5 +1,6 @@
 import { normalizeTitle } from './downloads/releaseName.js';
 import { NO_EPISODE } from './downloads/specials.js';
+import { buildRegularSeasonMap, parseIsoDayMs, placeRecapInSeason } from './specialsRecap.js';
 
 export type SpecialKind = 'special' | 'ova' | 'recap' | 'movie';
 
@@ -38,24 +39,8 @@ export type ClassifiedEpisode<T extends ClassifiableEpisode> = Omit<
   afterEpisode?: number;
 };
 
-interface DatedRegularEpisode {
-  number: number;
-  ms: number;
-}
-
-interface RegularSeasonInfo {
-  season: number;
-  maxEpisode: number;
-  datedEpisodes: DatedRegularEpisode[];
-  firstMs?: number;
-  lastMs?: number;
-  firstYear?: number;
-  lastYear?: number;
-}
-
 const DAY_MS = 86_400_000;
 const SAME_DAY_TOLERANCE_MS = 3 * DAY_MS;
-const SEASON_END_GRACE_MS = 14 * DAY_MS;
 
 const STANDALONE_OP_ED_RE =
   /^(?:(?:clean|creditless|textless)\s+)?(?:op|ed|opening|ending)(?:\s+(?:theme|song|sequence|credits))?(?:\s*#?\d+)?(?:\s*\([^)]*\))?$/i;
@@ -88,24 +73,10 @@ const RECAP_TITLE_RE =
 
 const RECAP_HALF_TITLE_RE = /^(?:episode\s+|ep\.?\s*)?\d+\.5\b/i;
 
-const RECAP_HALF_NUMBER_RE = /\b(\d+)\.5\b/;
-
 const RECAP_OVERVIEW_RE =
   /\b(?:a\s+recap\s+of|recap\s+of\s+(?:episodes?|the\s+first|season)|recaps?\s+(?:episodes?|the\s+events)|summary\s+of\s+(?:episodes?|the\s+first|season)|summarizes?\s+(?:episodes?|the\s+events)|compilation\s+of\s+(?:episodes?|the\s+first))\b/i;
 
 const OVA_TITLE_RE = /\b(?:ova|oad|oav)\b/i;
-
-function parseIsoDayMs(raw?: string): number | null {
-  const day = raw?.trim().slice(0, 10) ?? '';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const ms = Date.parse(`${day}T00:00:00.000Z`);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function parseIsoYear(raw?: string): number | null {
-  const match = /^(\d{4})\b/.exec(raw?.trim() ?? '');
-  return match ? Number(match[1]) : null;
-}
 
 function stripAiringHints<T extends ClassifiableEpisode>(
   ep: T
@@ -173,51 +144,63 @@ function hasSharedDistinctiveToken(rawEp: string, rawMovie: string): boolean {
     .some((t) => t.length >= 4 && !GENERIC_TITLE_TOKENS.has(t) && epTokens.has(t));
 }
 
+function findDateMatchedIndices(
+  episodes: ClassifiableEpisode[],
+  s0Indices: number[],
+  movieMs: number,
+  candidateTitles: string[]
+): number[] {
+  const eligible: { idx: number; diff: number }[] = [];
+  for (const idx of s0Indices) {
+    const ep = episodes[idx];
+    const epMs = OVA_TITLE_RE.test(ep.title) ? null : parseIsoDayMs(ep.airDate);
+    if (epMs === null) continue;
+    const diff = Math.abs(epMs - movieMs);
+    if (diff <= SAME_DAY_TOLERANCE_MS) eligible.push({ idx, diff });
+  }
+  if (eligible.length === 0) return [];
+
+  const minDiff = Math.min(...eligible.map((entry) => entry.diff));
+  const closest = eligible.filter((entry) => entry.diff === minDiff);
+  const tokenMatched = closest.filter((entry) =>
+    candidateTitles.some((raw) => hasSharedDistinctiveToken(episodes[entry.idx].title, raw))
+  );
+  return (tokenMatched.length > 0 ? tokenMatched : closest).map((entry) => entry.idx);
+}
+
+function findMovieHintMatches(
+  episodes: ClassifiableEpisode[],
+  s0Indices: number[],
+  movie: SpecialMovieHint
+): number[] {
+  const candidateTitles = [movie.title, ...(movie.titles ?? [])].filter(
+    (t): t is string => Boolean(t)
+  );
+  const titleMatches = s0Indices.filter((idx) =>
+    candidateTitles.some((raw) => titlesMatch(episodes[idx].title, raw))
+  );
+  if (titleMatches.length > 0) return titleMatches;
+  if (movie.matchByTitle) return [];
+
+  const movieMs = parseIsoDayMs(movie.airDate);
+  return movieMs === null
+    ? []
+    : findDateMatchedIndices(episodes, s0Indices, movieMs, candidateTitles);
+}
+
 function findMovieMatchedIndices(
   episodes: ClassifiableEpisode[],
   movies: SpecialMovieHint[] | undefined
 ): Set<number> {
   const matched = new Set<number>();
   if (!movies?.length) return matched;
-  const s0Indices: number[] = [];
-  for (let i = 0; i < episodes.length; i += 1) {
-    if ((episodes[i].season ?? 1) === 0) s0Indices.push(i);
-  }
+  const s0Indices = episodes.flatMap((ep, i) => ((ep.season ?? 1) === 0 ? [i] : []));
   if (s0Indices.length === 0) return matched;
 
   for (const movie of movies) {
-    const candidateTitles = [movie.title, ...(movie.titles ?? [])].filter(
-      (t): t is string => Boolean(t)
-    );
-    const titleMatches = s0Indices.filter((idx) =>
-      candidateTitles.some((raw) => titlesMatch(episodes[idx].title, raw))
-    );
-    if (titleMatches.length > 0) {
-      for (const idx of titleMatches) matched.add(idx);
-      continue;
+    for (const idx of findMovieHintMatches(episodes, s0Indices, movie)) {
+      matched.add(idx);
     }
-    if (movie.matchByTitle) continue;
-
-    const movieMs = parseIsoDayMs(movie.airDate);
-    if (movieMs === null) continue;
-    const eligible: { idx: number; diff: number }[] = [];
-    for (const idx of s0Indices) {
-      const ep = episodes[idx];
-      if (OVA_TITLE_RE.test(ep.title)) continue;
-      const epMs = parseIsoDayMs(ep.airDate);
-      if (epMs === null) continue;
-      const diff = Math.abs(epMs - movieMs);
-      if (diff <= SAME_DAY_TOLERANCE_MS) eligible.push({ idx, diff });
-    }
-    if (eligible.length === 0) continue;
-
-    const minDiff = Math.min(...eligible.map((entry) => entry.diff));
-    const closest = eligible.filter((entry) => entry.diff === minDiff);
-    const tokenMatched = closest.filter((entry) =>
-      candidateTitles.some((raw) => hasSharedDistinctiveToken(episodes[entry.idx].title, raw))
-    );
-    const winners = tokenMatched.length > 0 ? tokenMatched : closest;
-    for (const entry of winners) matched.add(entry.idx);
   }
   return matched;
 }
@@ -248,117 +231,6 @@ function isRecapEpisode(ep: ClassifiableEpisode): boolean {
   if (RECAP_HALF_TITLE_RE.test(title)) return true;
   if (ep.overview && RECAP_OVERVIEW_RE.test(ep.overview)) return true;
   return false;
-}
-
-function buildRegularSeasonMap(episodes: ClassifiableEpisode[]): Map<number, RegularSeasonInfo> {
-  const bySeason = new Map<number, RegularSeasonInfo>();
-  for (const ep of episodes) {
-    const season = ep.season ?? 1;
-    if (season <= 0) continue;
-    const epNum = ep.number ?? 0;
-    let info = bySeason.get(season);
-    if (!info) {
-      info = { season, maxEpisode: epNum, datedEpisodes: [] };
-      bySeason.set(season, info);
-    } else if (epNum > info.maxEpisode) {
-      info.maxEpisode = epNum;
-    }
-    const ms = parseIsoDayMs(ep.airDate);
-    if (ms !== null) {
-      info.datedEpisodes.push({ number: epNum, ms });
-    }
-  }
-
-  for (const info of bySeason.values()) {
-    info.datedEpisodes.sort((a, b) => a.ms - b.ms || a.number - b.number);
-    if (info.datedEpisodes.length > 0) {
-      info.firstMs = info.datedEpisodes[0].ms;
-      info.lastMs = info.datedEpisodes[info.datedEpisodes.length - 1].ms;
-      info.firstYear = new Date(info.firstMs).getUTCFullYear();
-      info.lastYear = new Date(info.lastMs).getUTCFullYear();
-    }
-  }
-  return bySeason;
-}
-
-function placeRecapInSeason(
-  ep: ClassifiableEpisode,
-  seasonMap: Map<number, RegularSeasonInfo>
-): { displaySeason: number; afterEpisode: number } | undefined {
-  // Priority 1: explicit Jellyfin/TVDB airing hints
-  const beforeSeason = ep.airsBeforeSeason;
-  const beforeEpisode = ep.airsBeforeEpisode;
-  const afterSeason = ep.airsAfterSeason;
-
-  if (beforeSeason !== undefined && beforeSeason > 0) {
-    if (beforeEpisode !== undefined && beforeEpisode > 0) {
-      return { displaySeason: beforeSeason, afterEpisode: Math.max(0, beforeEpisode - 1) };
-    }
-    if (afterSeason !== undefined && afterSeason > 0) {
-      const target = seasonMap.get(afterSeason);
-      if (target) return { displaySeason: afterSeason, afterEpisode: target.maxEpisode };
-    }
-  } else if (afterSeason !== undefined && afterSeason > 0) {
-    const target = seasonMap.get(afterSeason);
-    if (target) return { displaySeason: afterSeason, afterEpisode: target.maxEpisode };
-  }
-
-  // Priority 2: airDate interpolation across regular seasons
-  const recapMs = parseIsoDayMs(ep.airDate);
-  if (recapMs !== null) {
-    const datedSeasons = [...seasonMap.values()]
-      .filter((s): s is RegularSeasonInfo & { firstMs: number; lastMs: number } =>
-        s.firstMs !== undefined && s.lastMs !== undefined
-      )
-      .sort((a, b) => a.firstMs - b.firstMs || a.season - b.season);
-
-    for (let i = 0; i < datedSeasons.length; i += 1) {
-      const current = datedSeasons[i];
-      const nextStartMs = datedSeasons[i + 1]?.firstMs ?? Infinity;
-      if (
-        recapMs >= current.firstMs &&
-        recapMs <= current.lastMs + SEASON_END_GRACE_MS &&
-        recapMs < nextStartMs
-      ) {
-        let afterEpisode = 0;
-        for (const regEp of current.datedEpisodes) {
-          if (regEp.ms <= recapMs && regEp.number > afterEpisode) {
-            afterEpisode = regEp.number;
-          }
-        }
-        return { displaySeason: current.season, afterEpisode };
-      }
-    }
-  }
-
-  // Priority 3: fractional episode number in title (e.g. "5.5")
-  const fracMatch = RECAP_HALF_NUMBER_RE.exec(ep.title);
-  if (fracMatch) {
-    const afterEpisode = Number(fracMatch[1]);
-    const regularSeasons = [...seasonMap.values()];
-    if (regularSeasons.length === 1) {
-      return { displaySeason: regularSeasons[0].season, afterEpisode };
-    }
-    const recapYear = parseIsoYear(ep.airDate);
-    if (recapYear !== null) {
-      const yearMatches = regularSeasons.filter(
-        (s) =>
-          s.firstYear !== undefined &&
-          s.lastYear !== undefined &&
-          s.firstYear <= recapYear &&
-          recapYear <= s.lastYear
-      );
-      if (yearMatches.length === 1) {
-        return { displaySeason: yearMatches[0].season, afterEpisode };
-      }
-      const sized = yearMatches.filter((s) => s.maxEpisode >= afterEpisode);
-      if (sized.length === 1) {
-        return { displaySeason: sized[0].season, afterEpisode };
-      }
-    }
-  }
-
-  return undefined;
 }
 
 /**

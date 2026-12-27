@@ -1,10 +1,13 @@
-import { RequestHandler, Response, Router } from 'express';
+import { Router } from 'express';
+import type { RequestHandler, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { BazarrClient } from '../services/bazarrClient.js';
-import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
 import type { ArrTitles } from '../services/downloads/arrTitles.js';
+import { JellyfinError } from '../services/jellyfinClient.js';
+import type { JellyfinClient } from '../services/jellyfinClient.js';
 import type { LibraryManager } from '../services/libraryManager.js';
-import { LIBRARY_USES, LibraryUse, MediaLibrary } from '../services/mediaLibraries.js';
+import { LIBRARY_USES } from '../services/mediaLibraries.js';
+import type { LibraryUse, MediaLibrary } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
 import type { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
 import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
@@ -31,13 +34,12 @@ interface SettingsRoutesDeps {
 }
 
 const MAX_FIELD = 200;
+const MAX_PATH = 1000;
+const LIBRARY_TYPES: MediaLibrary['type'][] = ['movies', 'tv', 'mixed'];
 
 function readText(value: unknown): string {
   return typeof value === 'string' ? value.trim().slice(0, MAX_FIELD) : '';
 }
-
-const LIBRARY_TYPES: MediaLibrary['type'][] = ['movies', 'tv', 'mixed'];
-const MAX_PATH = 1000;
 
 function readPath(value: unknown): string {
   return typeof value === 'string' && value.length <= MAX_PATH ? value : '';
@@ -47,19 +49,13 @@ function readPaths(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.map(readPath).filter(Boolean))] : [];
 }
 
-export function createSettingsRoutes({
-  settings,
-  services,
-  bazarr,
-  getOpenSubtitlesApiKey,
-  openSubtitlesApi,
-  jellyfin,
-  libraries,
-  titles,
-  requireAuth,
-  requireAdmin,
-}: SettingsRoutesDeps): Router {
-  const router = Router();
+function sendNotSaved(res: Response, err: unknown): void {
+  const status = err instanceof JellyfinError && err.status === 502 ? 502 : 400;
+  res.status(status).json({ error: err instanceof Error ? err.message : 'Not saved' });
+}
+
+function registerSubtitleAccountRoutes(router: Router, deps: SettingsRoutesDeps): void {
+  const { bazarr, getOpenSubtitlesApiKey, openSubtitlesApi, requireAdmin } = deps;
 
   const sendOpenSubtitles = async (res: Response) => {
     const { username, loginFailed } = await bazarr.getOpenSubtitles();
@@ -69,7 +65,6 @@ export function createSettingsRoutes({
       checksLogin: Boolean(getOpenSubtitlesApiKey()),
     });
   };
-
   const failed = (res: Response, err: unknown) => {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Bazarr does not answer' });
   };
@@ -114,6 +109,10 @@ export function createSettingsRoutes({
       failed(res, err);
     }
   });
+}
+
+function registerServiceRoutes(router: Router, deps: SettingsRoutesDeps): void {
+  const { services, requireAdmin } = deps;
 
   router.get('/services', requireAdmin, async (_req, res) => {
     res.json(await services.list());
@@ -148,6 +147,10 @@ export function createSettingsRoutes({
     services.remove(id);
     res.json(await services.list());
   });
+}
+
+function registerLibraryRoutes(router: Router, deps: SettingsRoutesDeps): void {
+  const { libraries, requireAdmin } = deps;
 
   /** What an admin can choose from. */
   router.get('/choices', requireAdmin, async (req: AuthenticatedRequest, res) => {
@@ -164,17 +167,12 @@ export function createSettingsRoutes({
     });
   });
 
-  const notSaved = (res: Response, err: unknown) => {
-    const status = err instanceof JellyfinError && err.status === 502 ? 502 : 400;
-    res.status(status).json({ error: err instanceof Error ? err.message : 'Not saved' });
-  };
-
   /** Folders that Jellyfin can see, for a library. */
   router.get('/libraries/folders', requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       res.json(await libraries.browse(req.session!.jellyfinToken, readPath(req.query.path)));
     } catch (err) {
-      notSaved(res, err);
+      sendNotSaved(res, err);
     }
   });
 
@@ -195,7 +193,7 @@ export function createSettingsRoutes({
       });
       res.json({ id });
     } catch (err) {
-      notSaved(res, err);
+      sendNotSaved(res, err);
     }
   });
 
@@ -214,7 +212,7 @@ export function createSettingsRoutes({
       });
       res.json({ ok: true });
     } catch (err) {
-      notSaved(res, err);
+      sendNotSaved(res, err);
     }
   });
 
@@ -223,9 +221,13 @@ export function createSettingsRoutes({
       await libraries.remove(req.session!.jellyfinToken, String(req.params.id));
       res.json({ ok: true });
     } catch (err) {
-      notSaved(res, err);
+      sendNotSaved(res, err);
     }
   });
+}
+
+function registerCollectionAndGeneralRoutes(router: Router, deps: SettingsRoutesDeps): void {
+  const { settings, jellyfin, titles, requireAuth, requireAdmin } = deps;
 
   /** What a collection can be filled from and where its downloads can go. */
   router.get('/collections', requireAdmin, async (req: AuthenticatedRequest, res) => {
@@ -272,6 +274,13 @@ export function createSettingsRoutes({
       res.status(400).json({ error: err instanceof Error ? err.message : 'Not a valid setting' });
     }
   });
+}
 
+export function createSettingsRoutes(deps: SettingsRoutesDeps): Router {
+  const router = Router();
+  registerSubtitleAccountRoutes(router, deps);
+  registerServiceRoutes(router, deps);
+  registerLibraryRoutes(router, deps);
+  registerCollectionAndGeneralRoutes(router, deps);
   return router;
 }

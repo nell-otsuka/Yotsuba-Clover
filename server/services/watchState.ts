@@ -298,16 +298,21 @@ export interface SavedWatchState extends WatchState {
 
 type WatchStateReader = Pick<JellyfinClient, 'getItem' | 'getSeriesEpisodes'>;
 
+export interface ReadWatchStateOptions {
+  thresholds?: WatchThresholds;
+  rewatches?: Pick<Rewatches, 'view'>;
+  missing?: Pick<MissingEpisodes, 'list'>;
+}
+
 /** Reads back what Jellyfin saved for the movie or series that `itemId` belongs to. */
 export async function readSavedWatchState(
   jellyfin: WatchStateReader,
   userId: string,
   token: string,
   itemId: string,
-  thresholds?: WatchThresholds,
-  rewatches?: Pick<Rewatches, 'view'>,
-  missing?: Pick<MissingEpisodes, 'list'>
+  options: ReadWatchStateOptions = {}
 ): Promise<SavedWatchState> {
+  const { thresholds, rewatches, missing } = options;
   const item = await jellyfin.getItem(userId, token, itemId);
   const show = (titleId: string, items: JellyfinItemDto[]) =>
     rewatches?.view(userId, titleId, items) ?? { items, rewatch: undefined };

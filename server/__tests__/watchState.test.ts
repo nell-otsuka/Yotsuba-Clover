@@ -123,7 +123,7 @@ describe('watch state', () => {
       getItem: vi.fn(async () => late),
       getSeriesEpisodes: vi.fn(async () => [early, late, nearEnd]),
     };
-    const saved = await readSavedWatchState(jellyfin, 'u', 't', 'e-late', thresholds);
+    const saved = await readSavedWatchState(jellyfin, 'u', 't', 'e-late', { thresholds });
     expect(saved.resumeEpisode).toBeUndefined();
     expect(saved.lastPlayedAt).toBe('2026-12-04T10:00:00Z');
   });

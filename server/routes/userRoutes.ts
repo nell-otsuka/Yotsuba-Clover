@@ -1,12 +1,17 @@
-import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
-import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
+import { Router } from 'express';
+import type { RequestHandler, Response } from 'express';
+import { SESSION_COOKIE } from '../middleware/auth.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { JellyfinError } from '../services/jellyfinClient.js';
+import type { JellyfinClient } from '../services/jellyfinClient.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
-import type { SessionStore } from '../store/sessionStore.js';
 import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import type { RewatchStore } from '../store/rewatchStore.js';
+import type { SessionStore } from '../store/sessionStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
-import type { AccentId, SavedRoom, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
+import type {
+  AccentId, JellyfinUserDto, SavedRoom, SessionRecord, SubtitleSize, UserProfilePrefs, UserRole,
+} from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
 
 interface UserRoutesDeps {
@@ -21,25 +26,19 @@ interface UserRoutesDeps {
   requireAdminOrMod: RequestHandler;
 }
 
-const ACCENTS: readonly AccentId[] = [
-  'white',
-  'sakura',
-  'ice',
-  'emerald',
-  'amber',
-  'crimson',
-  'violet',
-];
+const ACCENTS: readonly AccentId[] = ['white', 'sakura', 'ice', 'emerald', 'amber', 'crimson', 'violet'];
 const DEFAULT_PLAYERS = ['web', 'mpv'] as const;
 const PREFERRED_SUBS = ['on', 'off'] as const;
 const SUBTITLE_SIZES: readonly SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const AVATAR_DATA_URL_RE = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/;
 const MAX_DISPLAY_NAME_LEN = 64;
 const MAX_SYNCPLAY_SERVER_LEN = 255;
 const MAX_ROOM_NAME_LEN = 128;
 const MAX_SAVED_ROOMS = 20;
 const MIN_POPUP_LIMIT = 1;
 const MAX_POPUP_LIMIT = 10;
+const USER_ROLES: UserRole[] = ['admin', 'moderator', 'member'];
 
 type PrefValidator = (value: unknown) => unknown;
 
@@ -61,60 +60,52 @@ function validateChatPopupModes(v: unknown) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const obj = v as Record<string, unknown>;
   if (
-    typeof obj.fullscreen !== 'boolean' ||
-    typeof obj.cinema !== 'boolean' ||
-    typeof obj.normal !== 'boolean' ||
-    typeof obj.maxMessages !== 'number' ||
+    typeof obj.fullscreen !== 'boolean' || typeof obj.cinema !== 'boolean' ||
+    typeof obj.normal !== 'boolean' || typeof obj.maxMessages !== 'number' ||
     !Number.isFinite(obj.maxMessages)
   ) {
     return undefined;
   }
   const rounded = Math.round(obj.maxMessages);
   if (rounded < MIN_POPUP_LIMIT || rounded > MAX_POPUP_LIMIT) return undefined;
-  return {
-    fullscreen: obj.fullscreen,
-    cinema: obj.cinema,
-    normal: obj.normal,
-    maxMessages: rounded,
-  };
+  return { fullscreen: obj.fullscreen, cinema: obj.cinema, normal: obj.normal, maxMessages: rounded };
 }
 
+const isBool = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
+const isOneOf = <T extends string>(list: readonly T[]) => (v: unknown) =>
+  typeof v === 'string' && list.includes(v as T) ? v : undefined;
+const isTrimmedMax = (max: number) => (v: unknown) =>
+  typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined;
+
 const PREF_VALIDATORS: Record<string, PrefValidator> = {
-  displayName: (v) =>
-    typeof v === 'string' && v.trim().length <= MAX_DISPLAY_NAME_LEN ? v.trim() : undefined,
-  accent: (v) => (typeof v === 'string' && ACCENTS.includes(v as AccentId) ? v : undefined),
-  detailBackdrop: (v) => (typeof v === 'boolean' ? v : undefined),
-  defaultPlayer: (v) =>
-    typeof v === 'string' && (DEFAULT_PLAYERS as readonly string[]).includes(v) ? v : undefined,
-  preferredSubs: (v) =>
-    typeof v === 'string' && (PREFERRED_SUBS as readonly string[]).includes(v) ? v : undefined,
-  subtitleSize: (v) =>
-    typeof v === 'string' && SUBTITLE_SIZES.includes(v as SubtitleSize) ? v : undefined,
-  subtitleHonorifics: (v) => (typeof v === 'boolean' ? v : undefined),
-  subtitleSoundDescriptions: (v) => (typeof v === 'boolean' ? v : undefined),
-  autoPlay: (v) => (typeof v === 'boolean' ? v : undefined),
-  autoSkipSegments: (v) => (typeof v === 'boolean' ? v : undefined),
-  skipRecaps: (v) => (typeof v === 'boolean' ? v : undefined),
-  autoNext: (v) => (typeof v === 'boolean' ? v : undefined),
-  seekThumbnails: (v) => (typeof v === 'boolean' ? v : undefined),
-  syncplayEnabled: (v) => (typeof v === 'boolean' ? v : undefined),
-  syncplayServer: (v) =>
-    typeof v === 'string' && v.trim().length <= MAX_SYNCPLAY_SERVER_LEN ? v.trim() : undefined,
-  syncplayAutoReady: (v) => (typeof v === 'boolean' ? v : undefined),
+  displayName: isTrimmedMax(MAX_DISPLAY_NAME_LEN),
+  accent: isOneOf(ACCENTS),
+  detailBackdrop: isBool,
+  defaultPlayer: isOneOf(DEFAULT_PLAYERS),
+  preferredSubs: isOneOf(PREFERRED_SUBS),
+  subtitleSize: isOneOf(SUBTITLE_SIZES),
+  subtitleHonorifics: isBool,
+  subtitleSoundDescriptions: isBool,
+  autoPlay: isBool,
+  autoSkipSegments: isBool,
+  skipRecaps: isBool,
+  autoNext: isBool,
+  seekThumbnails: isBool,
+  syncplayEnabled: isBool,
+  syncplayServer: isTrimmedMax(MAX_SYNCPLAY_SERVER_LEN),
+  syncplayAutoReady: isBool,
   chatColor: (v) => (typeof v === 'string' && HEX_COLOR_RE.test(v) ? v.toLowerCase() : undefined),
   chatPopupModes: validateChatPopupModes,
-  chatSound: (v) => (typeof v === 'boolean' ? v : undefined),
+  chatSound: isBool,
   chatSoundVolume: (v) =>
-    typeof v === 'number' && Number.isFinite(v)
-      ? Math.min(100, Math.max(0, Math.round(v)))
-      : undefined,
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : undefined,
   lastSyncplayRoom: (v) => {
     if (typeof v !== 'string') return undefined;
     const trimmed = v.trim();
     return trimmed.length > 0 && trimmed.length <= MAX_ROOM_NAME_LEN ? trimmed : undefined;
   },
   savedSyncplayRooms: validateSavedRooms,
-  anilistAutoSync: (v) => (typeof v === 'boolean' ? v : undefined),
+  anilistAutoSync: isBool,
 };
 
 export function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfilePrefs> {
@@ -127,204 +118,200 @@ export function pickSafePrefs(body: Record<string, unknown>): Partial<UserProfil
   return patch as Partial<UserProfilePrefs>;
 }
 
-const USER_ROLES: UserRole[] = ['admin', 'moderator', 'member'];
+async function runUserAction(res: Response, work: () => Promise<void>, fallback: string, status = 500) {
+  try {
+    await work();
+  } catch (err) {
+    res.status(status).json({ error: err instanceof Error ? err.message : fallback });
+  }
+}
 
-export function createUserRoutes({
-  jellyfin,
-  sessions,
-  profiles,
-  anilistHistory,
-  rewatches,
-  keyLoader,
-  requireAuth,
-  requireAdmin,
-  requireAdminOrMod,
-}: UserRoutesDeps): Router {
-  const router = Router();
+function isValidPassword(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 4;
+}
 
-  // Proxy Jellyfin user avatar (works cleanly without exposing Jellyfin port directly)
-  router.get('/avatar/:userId', requireAuth, async (req, res) => {
-    try {
-      const upstream = await jellyfin.fetchAvatarStream(String(req.params.userId));
-      if (!upstream.ok) {
-        void upstream.body?.cancel().catch(() => {});
-        res.status(upstream.status >= 500 ? 502 : 404).end();
-        return;
-      }
-      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=300');
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      res.send(buf);
-    } catch {
-      res.status(502).end();
+async function sendAvatarStream(jellyfin: JellyfinClient, userId: string, res: Response): Promise<void> {
+  try {
+    const upstream = await jellyfin.fetchAvatarStream(userId);
+    if (!upstream.ok) {
+      void upstream.body?.cancel().catch(() => {});
+      const status = upstream.status >= 500 ? 502 : 404;
+      res.status(status).end();
+      return;
     }
-  });
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const payload = Buffer.from(await upstream.arrayBuffer());
+    res.set({ 'Content-Type': contentType, 'Cache-Control': 'public, max-age=300' }).send(payload);
+  } catch {
+    res.status(502).end();
+  }
+}
 
-  // Update signed-in user's personal profile preferences
+async function listUsersForSession(
+  deps: Pick<UserRoutesDeps, 'jellyfin' | 'keyLoader'>,
+  session: SessionRecord
+): Promise<JellyfinUserDto[]> {
+  if (session.isAdmin) return deps.jellyfin.listUsers(session.jellyfinToken);
+  try {
+    return await deps.jellyfin.listUsers(session.jellyfinToken);
+  } catch {
+    let serverKey = deps.keyLoader?.getKeys().jellyfin;
+    if (!serverKey && typeof deps.keyLoader?.ensureKeys === 'function') {
+      serverKey = (await deps.keyLoader.ensureKeys()).jellyfin;
+    }
+    if (!serverKey) throw new Error('Server Jellyfin API key is not configured');
+    return deps.jellyfin.listUsers(serverKey);
+  }
+}
+
+function handleProfileError(res: Response, sessions: SessionStore, session: SessionRecord, err: unknown) {
+  if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
+    try {
+      sessions.revoke(session.sessionId);
+    } catch {
+      // Ensure auth rejection still sends even if session storage write fails
+    }
+    res.clearCookie(SESSION_COOKIE, { path: '/' }).status(401).json({ error: 'Not authenticated' });
+    return;
+  }
+  res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to update profile' });
+}
+
+function registerAvatarAndProfileRoutes(router: Router, deps: UserRoutesDeps): void {
+  const { jellyfin, sessions, profiles, requireAuth } = deps;
+  const mutateOwnAvatar = (res: Response, session: SessionRecord, change: () => Promise<void>, fallback: string) =>
+    runUserAction(
+      res,
+      async () => {
+        await change();
+        const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
+        res.json({ user: profiles.hydrate(jfUser) });
+      },
+      fallback
+    );
+
+  // Proxy Jellyfin user avatar without exposing the Jellyfin port directly
+  router.get('/avatar/:userId', requireAuth, (req, res) =>
+    sendAvatarStream(jellyfin, String(req.params.userId), res)
+  );
+
   router.patch('/me/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     try {
       const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
-      const patch = pickSafePrefs((req.body || {}) as Record<string, unknown>);
-      profiles.updatePrefs(session.userId, patch);
+      profiles.updatePrefs(session.userId, pickSafePrefs((req.body || {}) as Record<string, unknown>));
       res.json({ user: profiles.hydrate(jfUser) });
     } catch (err) {
-      if (err instanceof JellyfinError && [401, 403, 404].includes(err.status)) {
-        try {
-          sessions.revoke(session.sessionId);
-        } catch {
-          // Ensure auth rejection still sends even if session storage write fails
-        }
-        res.clearCookie(SESSION_COOKIE, { path: '/' });
-        res.status(401).json({ error: 'Not authenticated' });
-        return;
-      }
-      const message = err instanceof Error ? err.message : 'Failed to update profile';
-      res.status(500).json({ error: message });
+      handleProfileError(res, sessions, session, err);
     }
   });
 
-  // Upload signed-in user's avatar directly into Jellyfin
   router.post('/me/avatar', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    const { dataUrl } = req.body as { dataUrl?: string };
-    const match = dataUrl?.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
+    const match = (req.body as { dataUrl?: string }).dataUrl?.match(AVATAR_DATA_URL_RE);
     if (!match) {
       res.status(400).json({ error: 'Choose a PNG, JPEG or WebP picture' });
       return;
     }
-
-    try {
-      const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
-      await jellyfin.uploadAvatar(session.userId, session.jellyfinToken, match[2], contentType);
-      const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
-      res.json({ user: profiles.hydrate(jfUser) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Avatar upload failed';
-      res.status(500).json({ error: message });
-    }
+    const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+    const session = req.session!;
+    await mutateOwnAvatar(
+      res, session,
+      () => jellyfin.uploadAvatar(session.userId, session.jellyfinToken, match[2], contentType),
+      'Avatar upload failed'
+    );
   });
 
-  // Update signed-in user's Jellyfin password directly
-  router.post('/me/password', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.delete('/me/avatar', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const session = req.session!;
+    await mutateOwnAvatar(res, session, () => jellyfin.deleteAvatar(session.userId, session.jellyfinToken), 'Failed to clear avatar');
+  });
+}
+
+function registerPasswordRoute(router: Router, deps: UserRoutesDeps): void {
+  router.post('/me/password', deps.requireAuth, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const { currentPassword = '', newPassword = '' } = (req.body || {}) as {
       currentPassword?: string;
       newPassword?: string;
     };
-    if (typeof newPassword !== 'string' || newPassword.length < 4) {
+    if (!isValidPassword(newPassword)) {
       res.status(400).json({ error: 'The new password needs at least 4 characters' });
       return;
     }
-
     try {
-      await jellyfin.changePassword(
-        session.userId,
-        session.jellyfinToken,
-        typeof currentPassword === 'string' ? currentPassword : '',
-        newPassword
+      await deps.jellyfin.changePassword(
+        session.userId, session.jellyfinToken,
+        typeof currentPassword === 'string' ? currentPassword : '', newPassword
       );
       res.json({ ok: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update password';
-      const status = /incorrect/i.test(message) ? 401 : 400;
-      res.status(status).json({ error: message });
+      res.status(/incorrect/i.test(message) ? 401 : 400).json({ error: message });
     }
   });
+}
 
-  // Remove signed-in user's avatar from Jellyfin
-  router.delete('/me/avatar', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    try {
-      await jellyfin.deleteAvatar(session.userId, session.jellyfinToken);
-      const jfUser = await jellyfin.getUser(session.userId, session.jellyfinToken);
-      res.json({ user: profiles.hydrate(jfUser) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to clear avatar';
-      res.status(500).json({ error: message });
-    }
-  });
+function registerUserReadAndCreateRoutes(router: Router, deps: UserRoutesDeps): void {
+  const { jellyfin, profiles, requireAdmin, requireAdminOrMod } = deps;
 
-  // Admin / Moderator: list Jellyfin users
-  router.get('/', requireAdminOrMod, async (req: AuthenticatedRequest, res) => {
-    const session = req.session!;
-    try {
-      let list;
-      if (session.isAdmin) {
-        list = await jellyfin.listUsers(session.jellyfinToken);
-      } else {
-        try {
-          list = await jellyfin.listUsers(session.jellyfinToken);
-        } catch {
-          let serverKey = keyLoader?.getKeys().jellyfin;
-          if (!serverKey && typeof keyLoader?.ensureKeys === 'function') {
-            serverKey = (await keyLoader.ensureKeys()).jellyfin;
-          }
-          if (!serverKey) {
-            throw new Error('Server Jellyfin API key is not configured');
-          }
-          list = await jellyfin.listUsers(serverKey);
-        }
-      }
-      res.json({ users: list.map((u) => profiles.hydrate(u)) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to list users';
-      res.status(500).json({ error: message });
-    }
-  });
+  router.get('/', requireAdminOrMod, (req: AuthenticatedRequest, res) =>
+    runUserAction(
+      res,
+      async () => {
+        const list = await listUsersForSession(deps, req.session!);
+        res.json({ users: list.map((u) => profiles.hydrate(u)) });
+      },
+      'Failed to list users'
+    )
+  );
 
-  // Admin: create a new Jellyfin Watcher account
   router.post('/', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const { username, password = '', displayName } = req.body as {
-      username?: string;
-      password?: string;
-      displayName?: string;
+      username?: string; password?: string; displayName?: string;
     };
     if (!username?.trim()) {
       res.status(400).json({ error: 'Username is required' });
       return;
     }
-    if (typeof password !== 'string' || password.length < 4) {
+    if (!isValidPassword(password)) {
       res.status(400).json({ error: 'The password needs at least 4 characters' });
       return;
     }
-
-    try {
-      const created = await jellyfin.createUser(
-        req.session!.jellyfinToken,
-        username.trim(),
-        password
-      );
-      if (displayName?.trim() && displayName.trim() !== created.Name) {
-        profiles.updatePrefs(created.Id, { displayName: displayName.trim() });
-      }
-      res.status(201).json({ user: profiles.hydrate(created) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create user';
-      res.status(400).json({ error: message });
-    }
+    await runUserAction(
+      res,
+      async () => {
+        const created = await jellyfin.createUser(req.session!.jellyfinToken, username.trim(), password);
+        if (displayName?.trim() && displayName.trim() !== created.Name) {
+          profiles.updatePrefs(created.Id, { displayName: displayName.trim() });
+        }
+        res.status(201).json({ user: profiles.hydrate(created) });
+      },
+      'Failed to create user', 400
+    );
   });
+}
 
-  // Admin: reset a Watcher's Jellyfin password
+function registerUserManageRoutes(router: Router, deps: UserRoutesDeps): void {
+  const { jellyfin, sessions, profiles, anilistHistory, rewatches, requireAdmin } = deps;
+
   router.post('/:userId/reset-password', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const userId = String(req.params.userId);
     const { newPassword = '' } = (req.body || {}) as { newPassword?: string };
-    if (typeof newPassword !== 'string' || newPassword.length < 4) {
+    if (!isValidPassword(newPassword)) {
       res.status(400).json({ error: 'The new password needs at least 4 characters' });
       return;
     }
-
-    try {
-      await jellyfin.resetPassword(req.session!.jellyfinToken, userId, newPassword);
-      sessions.revokeUser(userId);
-      res.json({ ok: true });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to reset password';
-      res.status(500).json({ error: message });
-    }
+    await runUserAction(
+      res,
+      async () => {
+        await jellyfin.resetPassword(req.session!.jellyfinToken, userId, newPassword);
+        sessions.revokeUser(userId);
+        res.json({ ok: true });
+      },
+      'Failed to reset password'
+    );
   });
 
-  // Admin: change another user's role
   router.patch('/:userId/role', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const session = req.session!;
     const userId = String(req.params.userId);
@@ -337,40 +324,46 @@ export function createUserRoutes({
       res.status(400).json({ error: 'You cannot change your own role' });
       return;
     }
-
-    try {
-      const isAdmin = role === 'admin';
-      const updated = await jellyfin.setUserAdmin(session.jellyfinToken, userId, isAdmin);
-      sessions.updateUserAdminFlag(updated.Id, isAdmin);
-      // Admins keep no stored role, so losing admin in Jellyfin later leaves a plain Watcher
-      profiles.setRole(updated.Id, role === 'moderator' ? 'moderator' : 'member');
-      res.json({ user: profiles.hydrate(updated) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update role';
-      res.status(502).json({ error: message });
-    }
+    await runUserAction(
+      res,
+      async () => {
+        const isAdmin = role === 'admin';
+        const updated = await jellyfin.setUserAdmin(session.jellyfinToken, userId, isAdmin);
+        sessions.updateUserAdminFlag(updated.Id, isAdmin);
+        // Admins keep no stored role, so losing admin in Jellyfin later leaves a plain Watcher
+        profiles.setRole(updated.Id, role === 'moderator' ? 'moderator' : 'member');
+        res.json({ user: profiles.hydrate(updated) });
+      },
+      'Failed to update role', 502
+    );
   });
 
-  // Admin: delete a Jellyfin user
   router.delete('/:userId', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const userId = normalizeUserId(String(req.params.userId));
     if (userId === normalizeUserId(req.session!.userId)) {
       res.status(400).json({ error: 'Cannot delete the currently signed-in admin' });
       return;
     }
-
-    try {
-      await jellyfin.deleteUser(req.session!.jellyfinToken, userId);
-      sessions.revokeUser(userId);
-      profiles.deletePrefs(userId);
-      anilistHistory?.delete(userId);
-      rewatches?.delete(userId);
-      res.json({ ok: true });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to delete user';
-      res.status(500).json({ error: message });
-    }
+    await runUserAction(
+      res,
+      async () => {
+        await jellyfin.deleteUser(req.session!.jellyfinToken, userId);
+        sessions.revokeUser(userId);
+        profiles.deletePrefs(userId);
+        anilistHistory?.delete(userId);
+        rewatches?.delete(userId);
+        res.json({ ok: true });
+      },
+      'Failed to delete user'
+    );
   });
+}
 
+export function createUserRoutes(deps: UserRoutesDeps): Router {
+  const router = Router();
+  registerAvatarAndProfileRoutes(router, deps);
+  registerPasswordRoute(router, deps);
+  registerUserReadAndCreateRoutes(router, deps);
+  registerUserManageRoutes(router, deps);
   return router;
 }

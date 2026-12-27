@@ -156,6 +156,23 @@ export class ServiceSetup {
     typed: Partial<Record<ServiceField, unknown>>,
     admin?: Pick<SessionRecord, 'userId' | 'jellyfinToken'>
   ): Promise<void> {
+    const values = this.collectTypedValues(id, typed);
+    const variables = Object.fromEntries(FIELDS[id]) as Partial<
+      Record<ServiceField, ServiceVariable>
+    >;
+    this.validateServiceValues(id, values, variables.address);
+    const entry = await this.buildServiceEntry(id, values, variables);
+    await checkService(id, entry);
+    if (id === 'jellyfin' && admin) {
+      await this.verifyJellyfinAccount(entry, admin);
+    }
+    this.keep(values);
+  }
+
+  private collectTypedValues(
+    id: ServiceId,
+    typed: Partial<Record<ServiceField, unknown>>
+  ): ServiceValues {
     const values: ServiceValues = {};
     for (const [field, variable] of FIELDS[id]) {
       const value = typed[field];
@@ -165,10 +182,14 @@ export class ServiceSetup {
       if (!text && SECRETS.includes(field)) continue;
       values[variable] = text;
     }
-    const variables = Object.fromEntries(FIELDS[id]) as Partial<
-      Record<ServiceField, ServiceVariable>
-    >;
-    const { address: addressVar, apiKey: keyVar, password: passwordVar } = variables;
+    return values;
+  }
+
+  private validateServiceValues(
+    id: ServiceId,
+    values: ServiceValues,
+    addressVar?: ServiceVariable
+  ): void {
     if (addressVar && values[addressVar] && !PLAIN_ADDRESS.includes(id)) {
       values[addressVar] = cleanUrl(values[addressVar]);
     }
@@ -178,28 +199,37 @@ export class ServiceSetup {
     for (const name of [values.GLUETUN_CONTAINER, values.QBIT_CONTAINER]) {
       if (name && !CONTAINER.test(name)) throw new Error('This is not the name of a container');
     }
+  }
 
+  private async buildServiceEntry(
+    id: ServiceId,
+    values: ServiceValues,
+    variables: Partial<Record<ServiceField, ServiceVariable>>
+  ): Promise<ServiceEntry> {
     const read = (variable?: ServiceVariable) =>
       variable ? (values[variable] ?? this.store.read(variable) ?? '').trim() : '';
     const [firstField, firstVariable] = FIELDS[id][0];
     if (!read(firstVariable) && id !== 'gluetun') {
       throw new Error(firstField === 'address' ? 'Enter the address' : 'Enter what is missing');
     }
-    const entry: ServiceEntry = {
-      address: read(addressVar),
-      apiKey: read(keyVar) || (await this.findKey(id)),
+    const passwordVar = variables.password;
+    return {
+      address: read(variables.address),
+      apiKey: read(variables.apiKey) || (await this.findKey(id)),
       username: read(variables.username) || (id === 'qbit' ? 'admin' : ''),
       password: passwordVar ? (values[passwordVar] ?? this.store.read(passwordVar) ?? '') : '',
     };
-    await checkService(id, entry);
-    if (id === 'jellyfin' && admin) {
-      // With another Jellyfin, nobody could sign in with the accounts that are used here
-      const user = new JellyfinClient(entry.address).getUser(admin.userId, admin.jellyfinToken);
-      await user.catch(() => {
-        throw new Error('This is another Jellyfin, without your account');
-      });
-    }
-    this.keep(values);
+  }
+
+  private async verifyJellyfinAccount(
+    entry: ServiceEntry,
+    admin: Pick<SessionRecord, 'userId' | 'jellyfinToken'>
+  ): Promise<void> {
+    // With another Jellyfin, nobody could sign in with the accounts that are used here
+    const user = new JellyfinClient(entry.address).getUser(admin.userId, admin.jellyfinToken);
+    await user.catch(() => {
+      throw new Error('This is another Jellyfin, without your account');
+    });
   }
 
   /** Turns a service off. Its key and login are forgotten too. */

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeUserId } from '../utils/userId.js';
 
 const MAX_RENAME_ATTEMPTS = 5;
 const RENAME_RETRY_DELAY_MS = 15;
@@ -81,4 +82,48 @@ export function writeJsonFile(filePath: string, data: unknown): void {
   const content = JSON.stringify(data, null, 2);
   // The files hold sign-in tokens, so only the server account may read them
   writeFileAtomic(filePath, content, { encoding: 'utf8', mode: 0o600 });
+}
+
+/** Per-user JSON file store with an in-memory cache and sanitized filenames. */
+export class UserJsonStore<T> {
+  private readonly dir: string;
+  private readonly cache = new Map<string, T>();
+
+  constructor(
+    dataDir: string,
+    subdir: string,
+    private readonly parse: (raw: unknown) => T
+  ) {
+    this.dir = path.join(dataDir, subdir);
+  }
+
+  private fileOf(userId: string): string {
+    return path.join(this.dir, `${normalizeUserId(userId).replace(/[^\w-]/g, '')}.json`);
+  }
+
+  read(userId: string): T {
+    const key = normalizeUserId(userId);
+    let value = this.cache.get(key);
+    if (value === undefined) {
+      value = this.parse(readJsonFile(this.fileOf(userId)));
+      this.cache.set(key, value);
+    }
+    return value;
+  }
+
+  write(userId: string, next: T, options?: { writeFirst?: boolean }): void {
+    const key = normalizeUserId(userId);
+    if (options?.writeFirst) {
+      writeJsonFile(this.fileOf(userId), next);
+      this.cache.set(key, next);
+      return;
+    }
+    this.cache.set(key, next);
+    writeJsonFile(this.fileOf(userId), next);
+  }
+
+  delete(userId: string): void {
+    this.cache.delete(normalizeUserId(userId));
+    fs.rmSync(this.fileOf(userId), { force: true });
+  }
 }

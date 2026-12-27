@@ -1,7 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { normalizeUserId } from '../utils/userId.js';
-import { readJsonFile, writeJsonFile } from './jsonFile.js';
+import { UserJsonStore } from './jsonFile.js';
 
 /** What happened to one episode or movie in a rewatch. */
 export interface RewatchedEpisode {
@@ -60,41 +57,30 @@ const isRecord = (value: unknown): value is Record<string, never> =>
 
 /** What each user is watching again, one file per user. */
 export class RewatchStore {
-  private readonly dir: string;
-  private readonly cache = new Map<string, UserRewatches>();
+  private readonly files: UserJsonStore<UserRewatches>;
 
   constructor(dataDir: string) {
-    this.dir = path.join(dataDir, 'rewatches');
-  }
-
-  private fileOf(userId: string): string {
-    return path.join(this.dir, `${normalizeUserId(userId).replace(/[^\w-]/g, '')}.json`);
-  }
-
-  get(userId: string): UserRewatches {
-    const key = normalizeUserId(userId);
-    let saved = this.cache.get(key);
-    if (!saved) {
-      const file = readJsonFile(this.fileOf(userId)) as Partial<UserRewatches> | null;
-      saved = {
+    this.files = new UserJsonStore(dataDir, 'rewatches', (raw) => {
+      const file = raw as Partial<UserRewatches> | null;
+      return {
         running: isRecord(file?.running) ? file.running : {},
         entries: isRecord(file?.entries) ? file.entries : {},
       };
-      this.cache.set(key, saved);
-    }
-    return saved;
+    });
+  }
+
+  get(userId: string): UserRewatches {
+    return this.files.read(userId);
   }
 
   /** Changes a copy, so nothing is half changed when it cannot be written. */
   update(userId: string, change: (rewatches: UserRewatches) => void): void {
     const next = structuredClone(this.get(userId));
     change(next);
-    writeJsonFile(this.fileOf(userId), next);
-    this.cache.set(normalizeUserId(userId), next);
+    this.files.write(userId, next, { writeFirst: true });
   }
 
   delete(userId: string): void {
-    this.cache.delete(normalizeUserId(userId));
-    fs.rmSync(this.fileOf(userId), { force: true });
+    this.files.delete(userId);
   }
 }

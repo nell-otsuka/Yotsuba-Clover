@@ -55,9 +55,45 @@ export function planAniListEdit(
   };
 }
 
+function planActiveOrStopped(
+  entry: AniListEntry,
+  progress: number,
+  current: number,
+  finished: boolean
+): AniListUpdate | null {
+  if (entry.status === 'PLANNING') {
+    return { progress: Math.max(progress, current), status: finished ? 'COMPLETED' : 'CURRENT' };
+  }
+  if (progress <= current) return null;
+  if (entry.status === 'CURRENT' && finished) return { progress, status: 'COMPLETED' };
+  return { progress };
+}
+
+function planExistingUpdate(
+  entry: AniListEntry,
+  progress: number,
+  finished: boolean,
+  isRewatch: boolean
+): AniListUpdate | null {
+  const seenAgain = { progress, status: 'COMPLETED' as const, repeat: (entry.repeat ?? 0) + 1 };
+  const current = Math.max(0, Math.floor(entry.progress || 0));
+  if (entry.status === 'COMPLETED') {
+    if (!isRewatch) return null;
+    return finished ? seenAgain : { progress, status: 'REPEATING' };
+  }
+  if (entry.status === 'REPEATING') {
+    if (finished) return seenAgain;
+    return progress > current ? { progress } : null;
+  }
+  if (['PLANNING', 'CURRENT', 'PAUSED', 'DROPPED'].includes(entry.status)) {
+    return planActiveOrStopped(entry, progress, current, finished);
+  }
+  return null;
+}
+
 export function planAniListUpdate(
   entry: AniListEntry | null,
-  watched: WatchedEpisode,
+  watched: WatchedEpisode
 ): AniListUpdate | null {
   if (watched.isRewatch && watched.episode === 0) {
     return entry?.status === 'COMPLETED' ? { progress: 0, status: 'REPEATING' } : null;
@@ -68,32 +104,6 @@ export function planAniListUpdate(
   // Never write a progress past the last episode AniList knows about
   if (total && progress > total) return null;
   const finished = watched.isMovie || progress === total;
-  const forwardStatus = finished ? 'COMPLETED' : 'CURRENT';
-
-  if (!entry) return { progress, status: forwardStatus };
-
-  const seenAgain = {
-    progress,
-    status: 'COMPLETED' as const,
-    repeat: (entry.repeat ?? 0) + 1,
-  };
-  const current = Math.max(0, Math.floor(entry.progress || 0));
-  switch (entry.status) {
-    case 'COMPLETED':
-      if (!watched.isRewatch) return null;
-      return finished ? seenAgain : { progress, status: 'REPEATING' };
-    case 'REPEATING':
-      if (finished) return seenAgain;
-      return progress > current ? { progress } : null;
-    case 'PLANNING':
-      return { progress: Math.max(progress, current), status: forwardStatus };
-    case 'CURRENT':
-      if (progress <= current) return null;
-      return finished ? { progress, status: 'COMPLETED' } : { progress };
-    case 'PAUSED':
-    case 'DROPPED':
-      return progress > current ? { progress } : null;
-    default:
-      return null;
-  }
+  if (!entry) return { progress, status: finished ? 'COMPLETED' : 'CURRENT' };
+  return planExistingUpdate(entry, progress, finished, Boolean(watched.isRewatch));
 }

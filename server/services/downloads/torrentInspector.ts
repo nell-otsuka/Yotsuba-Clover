@@ -80,36 +80,37 @@ function readBencodeByteLength(data: Uint8Array, start: number): { length: numbe
   return { length, next };
 }
 
+function skipBencodeList(data: Uint8Array, start: number): number | null {
+  let pos = start + 1;
+  while (pos < data.length && data[pos] !== 0x65) {
+    const next = skipBencodeValue(data, pos);
+    if (next === null) return null;
+    pos = next;
+  }
+  return pos < data.length ? pos + 1 : null;
+}
+
+function skipBencodeDict(data: Uint8Array, start: number): number | null {
+  let pos = start + 1;
+  while (pos < data.length && data[pos] !== 0x65) {
+    const key = readBencodeByteLength(data, pos);
+    if (!key) return null;
+    const next = skipBencodeValue(data, key.next + key.length);
+    if (next === null) return null;
+    pos = next;
+  }
+  return pos < data.length ? pos + 1 : null;
+}
+
 function skipBencodeValue(data: Uint8Array, start: number): number | null {
   if (start >= data.length) return null;
   const byte = data[start];
   if (byte === 0x69) {
-    // Integer: i<digits>e
     const end = data.indexOf(0x65, start + 1);
     return end === -1 ? null : end + 1;
   }
-  if (byte === 0x6c) {
-    // List: l<values>e
-    let pos = start + 1;
-    while (pos < data.length && data[pos] !== 0x65) {
-      const next = skipBencodeValue(data, pos);
-      if (next === null) return null;
-      pos = next;
-    }
-    return pos < data.length ? pos + 1 : null;
-  }
-  if (byte === 0x64) {
-    // Dict: d<key><value>...e
-    let pos = start + 1;
-    while (pos < data.length && data[pos] !== 0x65) {
-      const key = readBencodeByteLength(data, pos);
-      if (!key) return null;
-      const next = skipBencodeValue(data, key.next + key.length);
-      if (next === null) return null;
-      pos = next;
-    }
-    return pos < data.length ? pos + 1 : null;
-  }
+  if (byte === 0x6c) return skipBencodeList(data, start);
+  if (byte === 0x64) return skipBencodeDict(data, start);
   const str = readBencodeByteLength(data, start);
   return str ? str.next + str.length : null;
 }
@@ -148,6 +149,12 @@ async function extractInfoHashFromSource(source: TorrentSource): Promise<string 
   }
 }
 
+function assertMatchingHash(expected: string | undefined, actual: string | null, indexer: string): void {
+  if (expected && HASH.test(expected) && actual && actual !== expected) {
+    throw new Error(`${indexer} gave a different torrent than the one that was chosen`);
+  }
+}
+
 /** Adds a torrent and reads its list of files, without downloading any video yet. */
 export class TorrentInspector {
   constructor(
@@ -160,42 +167,50 @@ export class TorrentInspector {
     result: IndexerResult,
     opts: { savePath: string; isShared: (hash: string) => boolean; signal: AbortSignal }
   ): Promise<InspectedTorrent> {
+    const prepared = await this.prepareSource(result, opts);
+    if ('files' in prepared) return prepared;
+    return this.addAndWaitForFiles(prepared.source, prepared.expected, result.indexer, opts);
+  }
+
+  private async prepareSource(
+    result: IndexerResult,
+    opts: { isShared: (hash: string) => boolean; signal: AbortSignal }
+  ): Promise<InspectedTorrent | { source: TorrentSource; expected?: string }> {
     let expected = result.infoHash?.toLowerCase();
     if (expected) {
       const reused = await this.handleExisting(expected, opts);
       if (reused) return reused;
     }
-
     const source = await this.prowlarr.fetchTorrent(result);
     opts.signal.throwIfAborted();
 
     const parsedHash = await extractInfoHashFromSource(source);
-    if (expected && HASH.test(expected) && parsedHash && parsedHash !== expected) {
-      throw new Error(`${result.indexer} gave a different torrent than the one that was chosen`);
-    }
+    assertMatchingHash(expected, parsedHash, result.indexer);
     if (!expected && parsedHash) {
       expected = parsedHash;
       const reused = await this.handleExisting(expected, opts);
       if (reused) return reused;
     }
+    return { source, expected };
+  }
 
+  private async addAndWaitForFiles(
+    source: TorrentSource,
+    expected: string | undefined,
+    indexer: string,
+    opts: { savePath: string; signal: AbortSignal }
+  ): Promise<InspectedTorrent> {
     const tag = `${this.ownerTag}-${randomUUID().slice(0, 8)}`;
     await this.qbit.addForInspection(source, { tag, category: TORRENT_CATEGORY, savePath: opts.savePath });
 
     let hash = '';
     try {
       hash = await this.waitForTorrent(tag, opts.signal);
-      if (expected && HASH.test(expected) && hash !== expected) {
-        throw new Error(`${result.indexer} gave a different torrent than the one that was chosen`);
-      }
+      assertMatchingHash(expected, hash, indexer);
       if ('magnet' in source) await this.qbit.setForced(hash, true);
       return { hash, files: await this.waitForFiles(hash, opts.signal) };
     } catch (err) {
-      if (hash) {
-        await this.qbit.deleteTorrents([hash], true).catch(() => {});
-      } else {
-        await this.cleanupByTag(tag).catch(() => {});
-      }
+      await (hash ? this.qbit.deleteTorrents([hash], true) : this.cleanupByTag(tag)).catch(() => {});
       throw err;
     }
   }

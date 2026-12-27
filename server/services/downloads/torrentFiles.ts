@@ -2,9 +2,12 @@ import { mapLimit } from '../../utils/mapLimit.js';
 import type { QbitFileDto } from '../qbitClient.js';
 import type { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
 import { formatGB } from './releaseRanking.js';
-import { findKnownTitles, KnownTitle, normalizeTitle, stripKnownTitles } from './releaseName.js';
-import { findSpecialFile, Special } from './specials.js';
-import { hasMismatchedSeriesYear, readContents, Release } from './releaseReader.js';
+import { findKnownTitles, normalizeTitle, stripKnownTitles } from './releaseName.js';
+import type { KnownTitle } from './releaseName.js';
+import { findSpecialFile } from './specials.js';
+import type { Special } from './specials.js';
+import { hasMismatchedSeriesYear, readContents } from './releaseReader.js';
+import type { Release } from './releaseReader.js';
 
 const VIDEO = /\.(?:mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|webm|ogm)$/i;
 const SUBTITLE = /\.(?:ass|ssa|srt|sup|sub|idx|vtt)$/i;
@@ -176,41 +179,37 @@ async function matchEpisodes(
   };
 }
 
-/** Answers the episodes in a file, or nothing when it is not an episode of this series. */
-function readFileEpisodes(
-  path: string,
-  parsed: ParsedRelease | undefined,
-  info: TitleInfo,
-  release: FileRequest['release']
-): ArrEpisode[] {
-  const name = stemOf(path);
-  if (parsed?.series && parsed.series.id !== info.arrId) return [];
-  if (hasMismatchedSeriesYear(name, info) || hasMismatchedSeriesYear(path.split('/')[0] ?? '', info)) {
-    return [];
+function hasExplicitSeasonMarker(name: string, releaseTitle: string, info: TitleInfo): boolean {
+  if (/\bS\d{1,2}(?:\s*-\s*\d|\s*E\d)|\bseason\s*\d|\d(?:nd|rd|th)\s+season/i.test(name.replace(/_/g, ' '))) {
+    return true;
   }
-  const namedSeason = release.confirmed && release.seasons.length === 1 ? release.seasons[0] : null;
-  const folder = /(?:^|\/)(?:season|s)[ ._]*(\d{1,2})(?=[\s/._)([-]|$)[^/]*\//i.exec(path);
-  const folderSeason = folder ? Number(folder[1]) : null;
   // A season title that the release does not mention shows that the release has the wrong name
-  const inRelease = findKnownTitles(release.title, info.names);
-  const saysSeason =
-    /\bS\d{1,2}(?:\s*-\s*\d|\s*E\d)|\bseason\s*\d|\d(?:nd|rd|th)\s+season/i.test(
-      name.replace(/_/g, ' ')
-    ) || findKnownTitles(name, info.names).some((t) => t.season !== null && !inRelease.includes(t));
-  const contents = parsed ? readContents(name, parsed, info) : null;
-  const season = folderSeason ?? namedSeason;
+  const inRelease = findKnownTitles(releaseTitle, info.names);
+  return findKnownTitles(name, info.names).some((t) => t.season !== null && !inRelease.includes(t));
+}
 
-  if (contents?.episodes) {
-    const [own] = contents.seasons;
-    // "Season 3/Title - 01": the number counts from the start of the season, not of the series
-    const within = season !== null && !saysSeason && own !== season;
-    const numbers = within ? readNumbers(name) : contents.episodes;
-    const found = episodesOf(info, within ? season : own, numbers);
-    return found.length > 0 ? found : episodesOf(info, own, contents.episodes);
-  }
-  if (contents) return [];
+function resolveParsedFileEpisodes(
+  name: string,
+  contents: { seasons: number[]; episodes: number[] },
+  season: number | null,
+  saysSeason: boolean,
+  info: TitleInfo
+): ArrEpisode[] {
+  const [own] = contents.seasons;
+  // "Season 3/Title - 01": the number counts from the start of the season, not of the series
+  const within = season !== null && !saysSeason && own !== season;
+  const numbers = within ? readNumbers(name) : contents.episodes;
+  const found = episodesOf(info, within ? season : own, numbers);
+  return found.length > 0 ? found : episodesOf(info, own, contents.episodes);
+}
+
+function resolveUnparsedFileEpisodes(
+  name: string,
+  parsed: ParsedRelease | undefined,
+  season: number | null,
+  info: TitleInfo
+): ArrEpisode[] {
   if (MOVIE.test(name)) return [];
-
   // Another series in the same collection. A release of one season holds only that season.
   if (season === null && parsed?.parsedEpisodeInfo?.seriesTitle) return [];
 
@@ -225,6 +224,31 @@ function readFileEpisodes(
   return info.episodes.filter(
     (e) => e.seasonNumber > 0 && numbers.includes(e.absoluteEpisodeNumber ?? e.episodeNumber)
   );
+}
+
+/** Answers the episodes in a file, or nothing when it is not an episode of this series. */
+function readFileEpisodes(
+  path: string,
+  parsed: ParsedRelease | undefined,
+  info: TitleInfo,
+  release: FileRequest['release']
+): ArrEpisode[] {
+  const name = stemOf(path);
+  if (parsed?.series && parsed.series.id !== info.arrId) return [];
+  if (hasMismatchedSeriesYear(name, info) || hasMismatchedSeriesYear(path.split('/')[0] ?? '', info)) {
+    return [];
+  }
+  const namedSeason = release.confirmed && release.seasons.length === 1 ? release.seasons[0] : null;
+  const folder = /(?:^|\/)(?:season|s)[ ._]*(\d{1,2})(?=[\s/._)([-]|$)[^/]*\//i.exec(path);
+  const season = (folder ? Number(folder[1]) : null) ?? namedSeason;
+  const contents = parsed ? readContents(name, parsed, info) : null;
+
+  if (contents?.episodes) {
+    const saysSeason = hasExplicitSeasonMarker(name, release.title, info);
+    return resolveParsedFileEpisodes(name, { seasons: contents.seasons, episodes: contents.episodes }, season, saysSeason, info);
+  }
+  if (contents) return [];
+  return resolveUnparsedFileEpisodes(name, parsed, season, info);
 }
 
 function readNumbers(name: string): number[] {

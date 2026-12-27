@@ -108,34 +108,52 @@ export class SyncClient {
       return commands;
     }
 
-    let currentDiff = diff;
-    if (doSeek && !bySelf) {
-      this.seek(commands, position);
-      this.resetSpeed(commands);
-      currentDiff = 0;
-    } else if (diff > SYNC_RULES.rewindThreshold && !doSeek && !bySelf) {
-      this.seek(commands, position);
-      this.resetSpeed(commands);
-      currentDiff = 0;
-    } else if (doSeek) {
-      this.resetSpeed(commands);
-      currentDiff = 0;
-    }
-
-    if (pauseChanged) {
-      // Pausing also lines everyone up on the room position
-      if (paused && !bySelf) {
-        this.seek(commands, this.getGlobalPosition());
-        currentDiff = 0;
-      }
-      if (paused) this.resetSpeed(commands);
-      this.setPaused(commands, paused);
-    } else if (paused) {
-      this.resetSpeed(commands);
-    }
-
+    let currentDiff = this.applySeekOrRewind(commands, position, diff, doSeek, bySelf);
+    currentDiff = this.applyPauseState(commands, paused, pauseChanged, bySelf, currentDiff);
     if (!doSeek && !paused) this.adjustSpeed(commands, currentDiff, bySelf);
     return commands;
+  }
+
+  private applySeekOrRewind(
+    commands: PlayerCommand[],
+    position: number,
+    diff: number,
+    doSeek: boolean,
+    bySelf: boolean
+  ): number {
+    const needsSeek = !bySelf && (doSeek || diff > SYNC_RULES.rewindThreshold);
+    if (needsSeek) {
+      this.seek(commands, position);
+      this.resetSpeed(commands);
+      return 0;
+    }
+    if (doSeek) {
+      this.resetSpeed(commands);
+      return 0;
+    }
+    return diff;
+  }
+
+  private applyPauseState(
+    commands: PlayerCommand[],
+    paused: boolean,
+    pauseChanged: boolean,
+    bySelf: boolean,
+    currentDiff: number
+  ): number {
+    if (!pauseChanged) {
+      if (paused) this.resetSpeed(commands);
+      return currentDiff;
+    }
+    // Pausing also lines everyone up on the room position
+    let nextDiff = currentDiff;
+    if (paused && !bySelf) {
+      this.seek(commands, this.getGlobalPosition());
+      nextDiff = 0;
+    }
+    if (paused) this.resetSpeed(commands);
+    this.setPaused(commands, paused);
+    return nextDiff;
   }
 
   private adjustSpeed(commands: PlayerCommand[], diff: number, bySelf: boolean) {
