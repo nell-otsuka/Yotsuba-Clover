@@ -7,7 +7,7 @@ import { MetaLine } from '../ui/MetaLine';
 import { ScrollRow } from '../ui/ScrollRow';
 import { SelectMenu } from '../ui/SelectMenu';
 import { useFeatures } from '../../hooks/useFeatures';
-import { EpisodeItem, MediaItem } from '../../types';
+import type { EpisodeItem, MediaItem } from '../../types';
 import {
   describeStep,
   formatEpisodes,

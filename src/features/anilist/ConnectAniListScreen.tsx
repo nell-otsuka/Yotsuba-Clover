@@ -35,7 +35,7 @@ export function ConnectAniListScreen() {
   useEffect(() => {
     if (!isLoading) return;
     let active = true;
-    anilistApi
+    void anilistApi
       .getWaiting()
       .then((account): Step => ({ kind: 'ask', account }), toProblem)
       .then((next) => {

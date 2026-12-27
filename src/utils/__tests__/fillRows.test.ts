@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillRows } from '../fillRows';
+import { fillRows } from '../format';
 
 describe('fillRows', () => {
   it('never leaves one card alone in the last row', () => {

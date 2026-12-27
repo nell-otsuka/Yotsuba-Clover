@@ -1,4 +1,4 @@
-import { WatchParty } from '../types';
+import type { WatchParty } from '../types';
 import { formatTime } from './format';
 
 /** The room someone starts: "Mika's room". */

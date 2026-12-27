@@ -2,11 +2,11 @@ import { Check, ChevronRight } from 'lucide-react';
 import { CardCover } from '../../components/ui/CardCover';
 import { DownloadBadge } from '../../components/ui/DownloadBadge';
 import { ScrollRow } from '../../components/ui/ScrollRow';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReleaseDate, formatSeason } from '../../utils/format';
 import { toSeasonItem } from '../../utils/seasonItem';
-import { SeasonGroup } from '../../utils/seasons';
+import type { SeasonGroup } from '../../utils/seasons';
 
 interface SeasonRowProps {
   item: MediaItem;

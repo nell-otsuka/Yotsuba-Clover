@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GeneralSettings, HostChoices, settingsApi } from '../api/settingsApi';
-import { UserAccount } from '../types';
-import { NotifyFn } from './useToasts';
+import type { UserAccount } from '../types';
+import type { NotifyFn } from './useToasts';
 
 const DEFAULT_SETTINGS: GeneralSettings = {
   bannerRotationSec: 8,

@@ -20,8 +20,8 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
 import { useScreenshot } from '../../hooks/useScreenshot';
-import { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
-import { NotifyFn } from '../../hooks/useToasts';
+import type { RoomPick, SyncplayController } from '../../hooks/useSyncplay';
+import type { NotifyFn } from '../../hooks/useToasts';
 import {
   DEFAULT_WATCH_THRESHOLDS,
   EpisodeItem,
@@ -65,18 +65,18 @@ import {
   SkipRanges,
   skipTargetSec,
 } from '../../utils/skipSegments';
-import { WatchProgressUpdate } from '../../utils/watchProgress';
+import type { WatchProgressUpdate } from '../../utils/watchProgress';
 import { ApiError } from '../../api/client';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
 import { PlayerControls } from './PlayerControls';
-import { PlayerSkipAction } from './SkipButton';
-import { PlayerPopoverId, TrackOption } from './PlayerMenus';
+import type { PlayerSkipAction } from './SkipButton';
+import type { PlayerPopoverId, TrackOption } from './PlayerMenus';
 import { SyncplayChat } from './SyncplayChat';
 import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 import { describeFailure, VideoViewport } from './VideoViewport';
-import { supportsPipToggle } from '../../utils/pip';
+import { supportsPipToggle } from '../../hooks/useFullscreenContainer';
 import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../../utils/videoQuality';
 import { EpisodePager } from './EpisodePager';
 import { MpvScreen } from './MpvScreen';

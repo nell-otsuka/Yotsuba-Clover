@@ -5,8 +5,8 @@ import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog'
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { NotifyFn } from '../../hooks/useToasts';
-import { UserAccount } from '../../types';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { UserAccount } from '../../types';
 import { describeHistory } from '../../utils/anilist';
 import { formatSeason } from '../../utils/format';
 import { removeMarksRequest } from './removeMarks';

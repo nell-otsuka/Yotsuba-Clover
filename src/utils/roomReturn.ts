@@ -1,4 +1,4 @@
-import { ExternalRoomRequest, SyncMessage } from '../types';
+import type { ExternalRoomRequest, SyncMessage } from '../types';
 
 const KEY = 'yotsuba_room_return';
 /** After this long, nobody expects to be back in the room by opening the page. */

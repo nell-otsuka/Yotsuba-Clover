@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatDurationMinutes, formatReleaseDate, isMovieFormat } from '../../utils/format';
 import { MetaLine } from './MetaLine';
 import { RatingLabel } from './RatingLabel';

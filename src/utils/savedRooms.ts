@@ -1,4 +1,4 @@
-import { SavedRoom } from '../types';
+import type { SavedRoom } from '../types';
 
 /** Same as on the server. */
 export const MAX_SAVED_ROOMS = 20;
@@ -9,7 +9,7 @@ function serverKey(server: string): string {
   return /:\d+$/.test(address) ? address : `${address}:${DEFAULT_PORT}`;
 }
 
-export function isSameServer(a: string, b: string): boolean {
+function isSameServer(a: string, b: string): boolean {
   return serverKey(a) === serverKey(b);
 }
 

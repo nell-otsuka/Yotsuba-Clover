@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppVersion, checkForUpdate, getAppVersion, installUpdate } from '../utils/tauriDesktop';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 const LATER_KEY = 'yotsuba-update-later';
 const CHECK_AGAIN_MS = 6 * 60 * 60 * 1000;

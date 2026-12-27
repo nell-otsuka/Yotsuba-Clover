@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { libraryApi } from '../../api/libraryApi';
-import { MediaItem, RelatedTitle } from '../../types';
+import type { MediaItem, RelatedTitle } from '../../types';
 import { collectionKey } from '../../utils/collections';
 import { isMovieFormat } from '../../utils/format';
 import { PosterCard } from '../ui/PosterCard';

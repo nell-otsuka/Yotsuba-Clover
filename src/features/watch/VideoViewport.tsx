@@ -15,7 +15,7 @@ import { cleanCueText, hideSoundDescriptions, subtitleFontPx } from '../../utils
 import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
-import { SubtitleSize } from '../../types';
+import type { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
 const CONTROLS_CLEARANCE_PX = 80;

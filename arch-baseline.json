@@ -44,326 +44,180 @@
     "ts/no-unexplained-disable"
   ],
   "counts": {
-    "server/config.ts": {
-      "dead/no-unused-exports": 1,
-      "ts/consistent-type-imports": 1
-    },
     "server/index.ts": {
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
     "server/middleware/auth.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 4
-    },
-    "server/middleware/requestSafety.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "server/routes/anilistRoutes.ts": {
       "mod/max-complexity": 4,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2,
-      "ts/consistent-type-imports": 6
+      "mod/max-function-lines": 2
     },
     "server/routes/authRoutes.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 5
+      "mod/max-function-lines": 1
     },
     "server/routes/discoverRoutes.ts": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 3
+      "mod/max-function-lines": 1
     },
     "server/routes/downloadsRoutes.ts": {
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 11
-    },
-    "server/routes/healthRoutes.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "server/routes/libraryRoutes.ts": {
       "mod/max-complexity": 7,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 5,
       "mod/max-nesting-depth": 1,
-      "soc/routes-stay-thin": 1,
-      "ts/consistent-type-imports": 11
+      "soc/routes-stay-thin": 1
     },
     "server/routes/playbackRoutes.ts": {
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 3,
-      "soc/routes-stay-thin": 7,
-      "ts/consistent-type-imports": 6
-    },
-    "server/routes/scheduleRoutes.ts": {
-      "ts/consistent-type-imports": 1
+      "soc/routes-stay-thin": 7
     },
     "server/routes/settingsRoutes.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 6
+      "mod/max-function-lines": 1
     },
     "server/routes/subtitlesRoutes.ts": {
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 3,
-      "ts/consistent-type-imports": 5
+      "mod/max-function-lines": 3
     },
     "server/routes/systemRoutes.ts": {
-      "dup/no-copy-paste-blocks": 1,
-      "ts/consistent-type-imports": 6
+      "dup/no-copy-paste-blocks": 1
     },
     "server/routes/userRoutes.ts": {
-      "dead/no-unused-exports": 1,
       "dup/no-copy-paste-blocks": 4,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 6
-    },
-    "server/routes/watchPartyRoutes.ts": {
-      "mod/no-tiny-single-use-module": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "server/services/anilistClient.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-file-lines": 1
     },
     "server/services/anilistFinder.ts": {
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-complexity": 1
     },
     "server/services/anilistHistory.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 6
+      "mod/max-file-lines": 1
     },
     "server/services/anilistLibraryMatch.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "server/services/anilistParts.ts": {
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "server/services/anilistProgress.ts": {
       "mod/max-complexity": 1
     },
     "server/services/anilistSeason.ts": {
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "server/services/anilistSignIn.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "server/services/animeDiscover.ts": {
       "mod/max-complexity": 1
     },
     "server/services/arrClient.ts": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "server/services/bazarrClient.ts": {
       "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "server/services/castList.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "server/services/chatNames.ts": {
-      "dead/no-orphan-files": 1
+      "mod/max-file-lines": 1
     },
     "server/services/collections.ts": {
-      "dead/no-unused-exports": 1,
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "server/services/discoverPaginator.ts": {
       "mod/max-complexity": 2,
       "mod/max-function-lines": 1
     },
     "server/services/downloadRemover.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 4
+      "mod/max-file-lines": 1
     },
     "server/services/downloads/arrTitles.ts": {
       "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-file-lines": 1
     },
     "server/services/downloads/downloadManager.ts": {
       "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 11
+      "mod/max-file-lines": 1
     },
     "server/services/downloads/downloadOverview.ts": {
       "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 5
-    },
-    "server/services/downloads/libraryImporter.ts": {
-      "ts/consistent-type-imports": 4
-    },
-    "server/services/downloads/prowlarrClient.ts": {
-      "ts/consistent-type-imports": 2
+      "mod/max-file-lines": 1
     },
     "server/services/downloads/releaseName.ts": {
       "mod/max-complexity": 1
     },
-    "server/services/downloads/releaseRanking.ts": {
-      "ts/consistent-type-imports": 1
-    },
     "server/services/downloads/releaseReader.ts": {
-      "mod/max-complexity": 2,
-      "ts/consistent-type-imports": 2
+      "mod/max-complexity": 2
     },
     "server/services/downloads/releaseSearch.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 3
+      "mod/max-function-lines": 1
     },
     "server/services/downloads/specials.ts": {
       "mod/max-complexity": 1
     },
-    "server/services/downloads/subtitleFollower.ts": {
-      "ts/consistent-type-imports": 2
-    },
     "server/services/downloads/torrentFiles.ts": {
-      "dead/no-unused-exports": 1,
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-complexity": 1
     },
     "server/services/downloads/torrentInspector.ts": {
-      "mod/max-complexity": 2,
-      "ts/consistent-type-imports": 2
-    },
-    "server/services/hostInfo.ts": {
-      "ts/consistent-type-imports": 4
-    },
-    "server/services/importWatcher.ts": {
-      "ts/consistent-type-imports": 2
+      "mod/max-complexity": 2
     },
     "server/services/jellyfinClient.ts": {
       "dup/no-copy-paste-blocks": 4,
       "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 1,
-      "ts/no-double-cast": 1
-    },
-    "server/services/keptTitle.ts": {
-      "ts/consistent-type-imports": 3
-    },
-    "server/services/libraryManager.ts": {
-      "ts/consistent-type-imports": 2
-    },
-    "server/services/mediaLibraries.ts": {
-      "ts/consistent-type-imports": 2
+      "mod/max-file-lines": 1
     },
     "server/services/relatedTitles.ts": {
       "mod/max-complexity": 1
     },
     "server/services/rewatches.ts": {
       "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 7
+      "mod/max-file-lines": 1
     },
     "server/services/seerrClient.ts": {
       "mod/max-complexity": 4,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
       "mod/max-nesting-depth": 1,
-      "mod/max-params": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "server/services/seriesSize.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "server/services/serviceChecks.ts": {
-      "dead/no-unused-exports": 1
+      "mod/max-params": 1
     },
     "server/services/serviceSetup.ts": {
-      "dead/no-unused-exports": 1,
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 3
+      "mod/max-complexity": 1
     },
     "server/services/specialsClassifier.ts": {
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-nesting-depth": 1
     },
-    "server/services/storageSpace.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "server/services/subtitles/cues.ts": {
-      "dead/no-unused-exports": 1
-    },
-    "server/services/subtitles/subtitleGuard.ts": {
-      "ts/consistent-type-imports": 4
-    },
-    "server/services/subtitles/trackLabel.ts": {
-      "ts/consistent-type-imports": 1
-    },
     "server/services/syncplay/syncClient.ts": {
       "mod/max-complexity": 1
     },
     "server/services/syncplay/syncSession.ts": {
-      "dead/no-unused-exports": 1,
       "mod/max-complexity": 3,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-file-lines": 1
     },
     "server/services/syncplayBridge.ts": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 3,
-      "ts/no-double-cast": 1
+      "mod/max-file-lines": 1
     },
     "server/services/systemService.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 5
-    },
-    "server/services/trailers.ts": {
-      "dead/no-unused-exports": 1
-    },
-    "server/services/watchMarks.ts": {
-      "ts/consistent-type-imports": 4
+      "mod/max-file-lines": 1
     },
     "server/services/watchState.ts": {
-      "dead/no-unused-exports": 1,
-      "mod/max-params": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "server/store/anilistHistoryStore.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-params": 1
     },
     "server/store/animeGenreStore.ts": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "server/store/catalogStore.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "server/store/downloadStore.ts": {
-      "ts/consistent-type-imports": 4
+      "mod/max-function-lines": 1
     },
     "server/store/rewatchStore.ts": {
       "dup/no-copy-paste-blocks": 1
     },
-    "server/store/serverSettingsStore.ts": {
-      "dead/no-unused-exports": 1
-    },
-    "server/store/serviceSettingsStore.ts": {
-      "dead/no-unused-exports": 1
-    },
-    "server/store/sessionStore.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "server/store/userProfileStore.ts": {
-      "ts/consistent-type-imports": 1
-    },
     "server/utils/languages.ts": {
-      "dup/no-copy-paste-blocks": 2,
-      "soc/server-layer-boundaries": 1
+      "dup/no-copy-paste-blocks": 2
     },
     "src/App.tsx": {
       "ds/no-arbitrary-hex-color": 3,
@@ -371,104 +225,52 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 2,
-      "ts/consistent-type-imports": 2
+      "soc/view-no-direct-api": 1
     },
     "src/api/arrApi.ts": {
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/api/authApi.ts": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/api/client.ts": {
-      "dead/no-unused-exports": 1
-    },
-    "src/api/downloadsApi.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/api/libraryApi.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "src/api/playbackApi.ts": {
-      "dead/no-unused-exports": 2,
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/api/settingsApi.ts": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/api/subtitlesApi.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/api/watchPartyApi.ts": {
-      "mod/no-tiny-single-use-module": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/anilist/AniListEntryEditor.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "src/components/anilist/AniListMatch.tsx": {
-      "mod/max-complexity": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "src/components/anilist/AniListMatchDialog.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/components/downloads/DownloadCard.tsx": {
       "ds/no-focus-within-hover-lock": 1,
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/downloads/EpisodeProgressList.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/downloads/downloadActions.ts": {
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/components/layout/AccountMenu.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/components/layout/Sidebar.tsx": {
       "ds/no-arbitrary-hex-color": 4,
       "dup/no-copy-paste-blocks": 3,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/components/layout/TopBar.tsx": {
       "ds/no-arbitrary-hex-color": 1,
-      "mod/max-component-props": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-component-props": 1
     },
     "src/components/layout/WatchPartiesMenu.tsx": {
       "ds/no-arbitrary-hex-color": 2,
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
-      "soc/components-no-feature-imports": 2,
-      "ts/consistent-type-imports": 2
+      "soc/components-no-feature-imports": 2
     },
     "src/components/media/EpisodeList.tsx": {
       "ds/no-arbitrary-hex-color": 1,
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 2
     },
     "src/components/media/MoreLikeThis.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/media/episodeDisplayState.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/media/markActions.ts": {
-      "ts/consistent-type-imports": 2
+      "soc/view-no-direct-api": 1
     },
     "src/components/modals/ArtworkPickerModal.tsx": {
       "ds/no-arbitrary-hex-color": 2,
@@ -476,15 +278,13 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/components/modals/CommandPalette.tsx": {
       "ds/no-arbitrary-hex-color": 1,
       "ds/no-arbitrary-z-index": 1,
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 2,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 2
     },
     "src/components/modals/ConfirmDialog.tsx": {
       "ds/no-arbitrary-hex-color": 1,
@@ -498,15 +298,12 @@
       "ds/no-arbitrary-hex-color": 1,
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/components/modals/RewatchDialog.tsx": {
       "ds/no-arbitrary-hex-color": 1,
       "ds/no-arbitrary-z-index": 1,
-      "mod/max-complexity": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 3
+      "mod/max-complexity": 1
     },
     "src/components/modals/SubtitlesModal.tsx": {
       "ds/no-arbitrary-hex-color": 1,
@@ -515,34 +312,19 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 3,
-      "ts/consistent-type-imports": 2
+      "soc/view-no-direct-api": 3
     },
     "src/components/modals/UpdateDialog.tsx": {
       "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-z-index": 1
     },
     "src/components/releases/EpisodeChooser.tsx": {
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/releases/RecommendedRelease.tsx": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/components/releases/ReleaseRow.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/releases/SearchSites.tsx": {
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/components/ui/ActionMenu.tsx": {
       "ds/no-arbitrary-hex-color": 1
-    },
-    "src/components/ui/CardCover.tsx": {
-      "ts/consistent-type-imports": 1
     },
     "src/components/ui/ChatColorPicker.tsx": {
       "ds/no-arbitrary-hex-color": 1
@@ -551,8 +333,7 @@
       "mod/max-component-props": 1
     },
     "src/components/ui/DownloadBadge.tsx": {
-      "ds/no-raw-overlay-backdrop": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-raw-overlay-backdrop": 1
     },
     "src/components/ui/FilterButton.tsx": {
       "ds/no-arbitrary-hex-color": 1
@@ -560,27 +341,17 @@
     "src/components/ui/MediaFilterBar.tsx": {
       "ds/no-arbitrary-hex-color": 1,
       "mod/max-component-props": 1,
-      "mod/max-function-lines": 1,
-      "soc/ui-no-domain-imports": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 3
-    },
-    "src/components/ui/MediaMetaBar.tsx": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/components/ui/NumberStepper.tsx": {
       "ds/no-arbitrary-hex-color": 1
     },
     "src/components/ui/PosterCard.tsx": {
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "src/components/ui/ScrollRow.tsx": {
       "ds/no-arbitrary-hex-color": 2,
       "dup/no-copy-paste-blocks": 1
-    },
-    "src/components/ui/SeasonFilter.tsx": {
-      "ts/consistent-type-imports": 1
     },
     "src/components/ui/SelectMenu.tsx": {
       "ds/no-arbitrary-hex-color": 3,
@@ -588,9 +359,6 @@
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
-    },
-    "src/components/ui/SettingRow.tsx": {
-      "ts/consistent-type-imports": 1
     },
     "src/components/ui/SheetPanel.tsx": {
       "ds/no-arbitrary-hex-color": 1
@@ -600,81 +368,46 @@
       "mod/max-function-lines": 1
     },
     "src/components/ui/ToastStack.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/ui/WatchButton.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/watchParty/RoomJoinForm.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/watchParty/SavedRoomList.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/components/watchParty/WatchPartyList.tsx": {
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/data/accounts.ts": {
-      "ds/no-arbitrary-hex-color": 14,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 14
     },
     "src/features/anilist/ConnectAniListScreen.tsx": {
       "ds/no-arbitrary-hex-color": 2,
-      "soc/view-no-direct-api": 1,
-      "ts/no-floating-promises": 1
+      "soc/view-no-direct-api": 1
     },
     "src/features/auth/LoginScreen.tsx": {
       "ds/no-arbitrary-hex-color": 2,
       "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/features/collections/CollectionEditor.tsx": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/features/collections/CollectionsList.tsx": {
       "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/features/collections/TitleCollectionsDialog.tsx": {
-      "dup/no-copy-paste-blocks": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/detail/CastStrip.tsx": {
-      "ts/consistent-type-imports": 1
+      "dup/no-copy-paste-blocks": 1
     },
     "src/features/detail/DetailActionBar.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/detail/DetailFacts.tsx": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/detail/DetailView.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 4
-    },
-    "src/features/detail/SeasonEpisodesPanel.tsx": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/detail/SeasonRow.tsx": {
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/features/detail/TrailerRow.tsx": {
-      "ds/no-arbitrary-z-index": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-z-index": 1
     },
     "src/features/discover/DiscoverView.tsx": {
       "ds/no-arbitrary-hex-color": 1,
@@ -682,41 +415,21 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 1
     },
     "src/features/downloads/DownloadsView.tsx": {
-      "mod/max-component-props": 1,
-      "ts/consistent-type-imports": 3
-    },
-    "src/features/downloads/NewSeasons.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/downloads/RecentAdditions.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/downloads/Section.tsx": {
-      "ts/consistent-type-imports": 1
+      "mod/max-component-props": 1
     },
     "src/features/home/CategoryHome.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/home/ComingSoonCard.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/home/ContinueWatchingCard.tsx": {
-      "ts/consistent-type-imports": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/home/HeroCarousel.tsx": {
       "ds/no-arbitrary-hex-color": 4,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/libraries/FolderPicker.tsx": {
       "soc/view-no-direct-api": 1
@@ -727,54 +440,25 @@
     "src/features/libraries/LibraryEditor.tsx": {
       "dup/no-copy-paste-blocks": 2,
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/schedule/ScheduleView.tsx": {
-      "mod/max-function-lines": 2,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/services/AniListWay.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/services/ServiceForm.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 2
     },
     "src/features/services/ServicesList.tsx": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/services/serviceInfo.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/settings/AniListConnect.tsx": {
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
+      "soc/view-no-direct-api": 1
     },
     "src/features/settings/AniListHistoryRow.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
+      "soc/view-no-direct-api": 1
     },
     "src/features/settings/AniListSection.tsx": {
-      "soc/view-no-direct-api": 2,
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/settings/DesktopAppSection.tsx": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/settings/ExternalPlayerSection.tsx": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/settings/HostSettings.tsx": {
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "soc/view-no-direct-api": 2
     },
     "src/features/settings/MediaFolderSetting.tsx": {
       "dup/no-copy-paste-blocks": 1,
@@ -784,65 +468,44 @@
       "dup/no-copy-paste-blocks": 2
     },
     "src/features/settings/PlaybackSection.tsx": {
-      "dup/no-copy-paste-blocks": 2,
-      "ts/consistent-type-imports": 1
+      "dup/no-copy-paste-blocks": 2
     },
     "src/features/settings/ProfileSection.tsx": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/settings/ScreenshotSection.tsx": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/settings/SettingsView.tsx": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1,
-      "soc/no-cross-feature-internals": 3,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 5
+      "soc/no-cross-feature-internals": 3
     },
     "src/features/settings/SyncplaySection.tsx": {
       "dup/no-copy-paste-blocks": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/settings/UsersAdminSection.tsx": {
       "mod/max-function-lines": 2,
-      "mod/max-view-hooks": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/features/settings/removeMarks.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/setup/SetupScreen.tsx": {
       "ds/no-arbitrary-hex-color": 1,
-      "soc/no-cross-feature-internals": 4,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
+      "soc/no-cross-feature-internals": 4
     },
     "src/features/system/StorageSection.tsx": {
       "ds/no-arbitrary-hex-color": 1,
       "ds/no-hardcoded-brand-palette": 3,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
-      "soc/no-cross-feature-internals": 1,
-      "ts/consistent-type-imports": 1
+      "soc/no-cross-feature-internals": 1
     },
     "src/features/system/SystemView.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-function-lines": 2,
-      "soc/no-cross-feature-internals": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 5
-    },
-    "src/features/watch/AniListPanel.tsx": {
-      "ts/consistent-type-imports": 1
+      "soc/no-cross-feature-internals": 1
     },
     "src/features/watch/ChatPopups.tsx": {
-      "ds/no-raw-overlay-backdrop": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-raw-overlay-backdrop": 1
     },
     "src/features/watch/MpvScreen.tsx": {
       "mod/max-component-props": 1
@@ -852,9 +515,7 @@
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/features/watch/PlayerMenus.tsx": {
       "ds/no-arbitrary-hex-color": 1,
@@ -862,56 +523,42 @@
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/features/watch/ScreenshotNotePill.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/features/watch/SkipButton.tsx": {
       "ds/no-raw-overlay-backdrop": 1
     },
     "src/features/watch/StackedRoom.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/features/watch/SyncplayChat.tsx": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/features/watch/SyncplayPanel.tsx": {
       "ds/no-arbitrary-hex-color": 1,
-      "mod/max-component-props": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-component-props": 1
     },
     "src/features/watch/SyncplayPeople.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ts/consistent-type-imports": 2
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/features/watch/SyncplayPopoutView.tsx": {
       "ds/no-arbitrary-hex-color": 2,
       "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-view-hooks": 1
     },
     "src/features/watch/SyncplayRoomHeader.tsx": {
-      "mod/max-component-props": 1,
-      "ts/consistent-type-imports": 3
+      "mod/max-component-props": 1
     },
     "src/features/watch/TouchPlayerLayout.tsx": {
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1
     },
-    "src/features/watch/TouchWatchInfo.tsx": {
-      "ts/consistent-type-imports": 2
-    },
     "src/features/watch/TrickplayTooltip.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1
+      "ds/no-arbitrary-hex-color": 1
     },
     "src/features/watch/VideoViewport.tsx": {
       "ds/no-arbitrary-hex-color": 2,
@@ -924,18 +571,10 @@
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1,
       "soc/view-no-direct-api": 1,
-      "ts/consistent-type-imports": 1,
       "ts/no-unexplained-disable": 3
     },
-    "src/features/watch/WatchEpisodeSidebar.tsx": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/features/watch/WatchShowInfo.tsx": {
-      "ts/consistent-type-imports": 1
-    },
     "src/features/watch/WatchSideRail.tsx": {
-      "mod/max-component-props": 1,
-      "ts/consistent-type-imports": 4
+      "mod/max-component-props": 1
     },
     "src/features/watch/WatchView.tsx": {
       "ds/no-arbitrary-hex-color": 1,
@@ -947,81 +586,49 @@
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1,
       "soc/view-no-direct-api": 2,
-      "ts/consistent-type-imports": 5,
       "ts/no-unexplained-disable": 6
     },
     "src/hooks/useAccounts.ts": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1,
-      "ts/no-double-cast": 2
+      "mod/max-function-lines": 1
     },
     "src/hooks/useAniListSync.ts": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useChatPopups.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useDesktopUpdate.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useDiscoverSearch.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/hooks/useDownloads.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/hooks/useDragScroll.ts": {
-      "dead/no-unused-exports": 1,
       "mod/max-function-lines": 1
     },
     "src/hooks/useExternalPlayers.ts": {
       "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/hooks/useGeneralSettings.ts": {
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
+      "mod/max-function-lines": 1
     },
     "src/hooks/useLibrary.ts": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
-      "mod/max-nesting-depth": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-nesting-depth": 1
     },
     "src/hooks/useMpvScreen.ts": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/hooks/usePlayer.ts": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2,
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useReleaseOrder.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useReleaseSearch.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 2
     },
     "src/hooks/useRouter.ts": {
       "mod/max-function-lines": 1
-    },
-    "src/hooks/useScreenshotSettings.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useServices.ts": {
-      "ts/no-floating-promises": 1
     },
     "src/hooks/useSwipeToClose.ts": {
       "mod/max-function-lines": 2
@@ -1032,164 +639,41 @@
     "src/hooks/useSyncplay.ts": {
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 3,
-      "ts/consistent-type-imports": 2,
-      "ts/no-double-cast": 1
+      "mod/max-function-lines": 3
     },
     "src/hooks/useSystemState.ts": {
       "dup/no-copy-paste-blocks": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "src/hooks/useToasts.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useTrailers.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/hooks/useWatchParties.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/types/downloads.ts": {
-      "soc/no-circular-deps": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/types/media.ts": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/types/user.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/anilist.ts": {
-      "ts/consistent-type-imports": 3
+      "mod/max-function-lines": 1
     },
     "src/utils/brandIcon.ts": {
       "ds/no-arbitrary-hex-color": 1
     },
-    "src/utils/categories.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/chat.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/chatPopupSetting.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/chatSound.ts": {
-      "ts/no-double-cast": 1
-    },
-    "src/utils/collections.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/confirmations.ts": {
-      "soc/pure-layer-imports": 1,
-      "ts/consistent-type-imports": 2
-    },
     "src/utils/downloads.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/entrySaver.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/features.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/fillRows.ts": {
-      "mod/no-tiny-single-use-module": 1
-    },
-    "src/utils/format.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/lazyView.ts": {
-      "soc/pure-layer-imports": 1,
-      "ts/no-double-cast": 1
+      "mod/max-file-lines": 1
     },
     "src/utils/mediaFilters.ts": {
       "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "src/utils/mediaImage.ts": {
-      "mod/no-tiny-single-use-module": 1
-    },
-    "src/utils/mpvSync.ts": {
-      "ts/consistent-type-imports": 2
-    },
-    "src/utils/phoneOrientation.ts": {
-      "mod/no-tiny-single-use-module": 1,
-      "soc/pure-layer-imports": 1
-    },
-    "src/utils/pip.ts": {
-      "mod/no-tiny-single-use-module": 1
-    },
-    "src/utils/releaseChoices.ts": {
-      "dead/no-unused-exports": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/releaseSeasons.ts": {
-      "dead/no-unused-exports": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/releases.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/roles.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/roomReturn.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-file-lines": 1
     },
     "src/utils/routes.ts": {
       "mod/max-complexity": 5,
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 3
-    },
-    "src/utils/savedRooms.ts": {
-      "dead/no-unused-exports": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/schedule.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-file-lines": 1
     },
     "src/utils/seasonItem.ts": {
-      "mod/max-complexity": 1,
-      "ts/consistent-type-imports": 1
+      "mod/max-complexity": 1
     },
     "src/utils/seasons.ts": {
-      "mod/max-file-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/serviceHealth.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-file-lines": 1
     },
     "src/utils/skipSegments.ts": {
       "mod/max-complexity": 1
     },
     "src/utils/storage.ts": {
       "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/subtitles.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/syncplayPopout.ts": {
-      "dead/no-unused-exports": 1,
-      "soc/pure-layer-imports": 1,
-      "ts/consistent-type-imports": 2
-    },
-    "src/utils/syncplayUnread.ts": {
-      "ts/consistent-type-imports": 1
+      "mod/max-function-lines": 1
     },
     "src/utils/tauriDesktop.ts": {
       "dup/no-copy-paste-blocks": 1
-    },
-    "src/utils/watchAction.ts": {
-      "ts/consistent-type-imports": 1
-    },
-    "src/utils/watchParty.ts": {
-      "ts/consistent-type-imports": 1
     },
     "src/utils/watchProgress.ts": {
       "mod/max-complexity": 1,

@@ -28,7 +28,7 @@ import {
   WatchProgressUpdate,
 } from '../utils/watchProgress';
 import { WatchSaveGuard } from '../utils/watchSaveGuard';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 interface UseLibraryOptions {
   notify: NotifyFn;

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-import { JellyfinUserDto } from '../types.js';
+import type { JellyfinUserDto } from '../types.js';
 import { sleep } from '../utils/sleep.js';
 import { APP_VERSION } from '../version.js';
 import { Live, readLive } from '../utils/live.js';
@@ -9,6 +9,19 @@ const CLIENT_HEADER = `MediaBrowser Client="Yotsuba Clover", Device="Web", Versi
 const REQUEST_TIMEOUT_MS = 30_000;
 const SPEECH_AUDIO_TIMEOUT_MS = 10 * 60_000;
 const PLAYBACK_THRESHOLDS_TTL_MS = 5 * 60_000;
+
+async function* readWebStream(stream: ReadableStream<Uint8Array>): AsyncIterable<Uint8Array> {
+  const reader = stream.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      if (value) yield value;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export interface WatchThresholds {
   minResumePct: number;
@@ -826,7 +839,7 @@ export class JellyfinClient {
     if (!res.ok || !res.body) {
       throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     }
-    return res.body as unknown as AsyncIterable<Uint8Array>;
+    return readWebStream(res.body);
   }
 
   async getSubtitleText(

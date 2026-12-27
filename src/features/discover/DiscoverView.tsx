@@ -6,7 +6,7 @@ import { MediaFilterBar, SortOption } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
-import { Download, MediaItem } from '../../types';
+import type { Download, MediaItem } from '../../types';
 import { useFeatures } from '../../hooks/useFeatures';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { attachDownloads } from '../../utils/downloads';

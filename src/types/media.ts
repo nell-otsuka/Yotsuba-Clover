@@ -1,6 +1,6 @@
 import type { AniListStatus } from '../api/anilistApi';
-import { Download } from './downloads';
-import { CategoryTab } from './user';
+import type { Download } from './downloads';
+import type { CategoryTab } from './user';
 
 export type MediaFormat = 'anime-series' | 'anime-movie' | 'movie' | 'tv';
 export type LibraryStatus = 'ready' | 'saved' | 'discover';

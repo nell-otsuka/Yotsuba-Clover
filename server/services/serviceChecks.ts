@@ -21,7 +21,7 @@ export type ServiceId =
   | 'opensubtitles'
   | 'storage';
 
-export const SERVICE_NAMES: Record<ServiceId, string> = {
+const SERVICE_NAMES: Record<ServiceId, string> = {
   jellyfin: 'Jellyfin',
   seerr: 'Seerr',
   sonarr: 'Sonarr',

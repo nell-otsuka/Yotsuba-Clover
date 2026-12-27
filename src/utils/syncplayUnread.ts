@@ -1,4 +1,4 @@
-import { SyncMessage } from '../types';
+import type { SyncMessage } from '../types';
 
 function isIncoming(msg: SyncMessage, meLower: string): boolean {
   return !msg.system && msg.sender.trim().toLowerCase() !== meLower;

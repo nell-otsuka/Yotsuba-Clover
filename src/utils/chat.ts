@@ -1,4 +1,4 @@
-import { SyncMessage } from '../types';
+import type { SyncMessage } from '../types';
 
 /** Messages from one person this close together share one name and avatar. */
 const GROUP_GAP_MS = 5 * 60 * 1000;

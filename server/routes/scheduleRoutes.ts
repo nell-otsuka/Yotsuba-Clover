@@ -1,5 +1,5 @@
 import { RequestHandler, Router } from 'express';
-import { ArrClient } from '../services/arrClient.js';
+import type { ArrClient } from '../services/arrClient.js';
 
 interface ScheduleRoutesDeps {
   arr: ArrClient;

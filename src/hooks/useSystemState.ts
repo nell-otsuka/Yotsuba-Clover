@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LiveSystemStatus, systemApi } from '../api/arrApi';
 import { NO_ANSWER } from '../api/client';
-import { ServiceHealth, UserAccount } from '../types';
+import type { ServiceHealth, UserAccount } from '../types';
 import { canViewAdminPages } from '../utils/roles';
 import { summarizeServices } from '../utils/serviceHealth';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 /** The services of the last answer, so their cards have a place before the next one. */
 const SERVICES_KEY = 'yotsuba-system-services';

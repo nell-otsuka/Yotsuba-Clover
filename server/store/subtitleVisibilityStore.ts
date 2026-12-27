@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { ISO_LANG_CANONICAL, normalizeSubtitleLanguage } from '../utils/languages.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 /** Persists per-item hidden subtitle track keys so admins can hide noisy embedded or external tracks. */
@@ -88,99 +89,6 @@ export function subtitleTrackKey(stream: {
   }
   return stream.IsExternal ? `ext:${stream.Index}` : `emb:${stream.Index}`;
 }
-
-/** Maps ISO 639-1 and ISO 639-2/B/T language codes to a canonical ISO 639-2/T code. */
-const ISO_LANG_CANONICAL: Record<string, string> = {
-  ar: 'ara',
-  ara: 'ara',
-  bg: 'bul',
-  bul: 'bul',
-  ca: 'cat',
-  cat: 'cat',
-  cs: 'ces',
-  cze: 'ces',
-  ces: 'ces',
-  da: 'dan',
-  dan: 'dan',
-  de: 'deu',
-  ger: 'deu',
-  deu: 'deu',
-  el: 'ell',
-  gre: 'ell',
-  ell: 'ell',
-  en: 'eng',
-  eng: 'eng',
-  es: 'spa',
-  spa: 'spa',
-  eu: 'eus',
-  baq: 'eus',
-  eus: 'eus',
-  fa: 'fas',
-  per: 'fas',
-  fas: 'fas',
-  fi: 'fin',
-  fin: 'fin',
-  fr: 'fra',
-  fre: 'fra',
-  fra: 'fra',
-  he: 'heb',
-  heb: 'heb',
-  hi: 'hin',
-  hin: 'hin',
-  hr: 'hrv',
-  hrv: 'hrv',
-  hu: 'hun',
-  hun: 'hun',
-  id: 'ind',
-  ind: 'ind',
-  it: 'ita',
-  ita: 'ita',
-  ja: 'jpn',
-  jpn: 'jpn',
-  ko: 'kor',
-  kor: 'kor',
-  ms: 'msa',
-  may: 'msa',
-  msa: 'msa',
-  nb: 'nob',
-  nob: 'nob',
-  nl: 'nld',
-  dut: 'nld',
-  nld: 'nld',
-  nn: 'nno',
-  nno: 'nno',
-  no: 'nor',
-  nor: 'nor',
-  pl: 'pol',
-  pol: 'pol',
-  pt: 'por',
-  por: 'por',
-  ro: 'ron',
-  rum: 'ron',
-  ron: 'ron',
-  ru: 'rus',
-  rus: 'rus',
-  sk: 'slk',
-  slo: 'slk',
-  slk: 'slk',
-  sr: 'srp',
-  srp: 'srp',
-  sv: 'swe',
-  swe: 'swe',
-  th: 'tha',
-  tha: 'tha',
-  tl: 'tgl',
-  tgl: 'tgl',
-  tr: 'tur',
-  tur: 'tur',
-  uk: 'ukr',
-  ukr: 'ukr',
-  vi: 'vie',
-  vie: 'vie',
-  zh: 'zho',
-  chi: 'zho',
-  zho: 'zho',
-};
 
 const CODEC_CANONICAL: Record<string, string> = {
   subrip: 'srt',
@@ -275,21 +183,6 @@ const TRAILING_TAG_RE =
 
 function foldDiacritics(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-}
-
-/** Normalizes ISO 639-1, ISO 639-2/B, and ISO 639-2/T language codes while preserving regional subtags. */
-/** Every code of a language, such as fr, fre and fra. */
-export function listLanguageCodes(code: string): string[] {
-  const wanted = ISO_LANG_CANONICAL[code];
-  return Object.keys(ISO_LANG_CANONICAL).filter((c) => ISO_LANG_CANONICAL[c] === wanted);
-}
-
-export function normalizeSubtitleLanguage(language: string): string {
-  const raw = language.trim().toLowerCase().replace(/_/g, '-');
-  if (!raw) return 'und';
-  const [base, ...rest] = raw.split('-');
-  const mapped = ISO_LANG_CANONICAL[base] || base;
-  return rest.length > 0 ? [mapped, ...rest].join('-') : mapped;
 }
 
 /** Normalizes common subtitle codec aliases so container and sidecar tracks match. */

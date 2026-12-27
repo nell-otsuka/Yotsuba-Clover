@@ -1,8 +1,8 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
-import { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
+import type { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
 import { LIST_STATUSES, STATUS_LABELS } from '../../utils/anilist';
-import { DiscoverLibraryFilter, MediaFilters } from '../../utils/mediaFilters';
+import type { DiscoverLibraryFilter, MediaFilters } from '../../utils/mediaFilters';
 import { FilterButton, FilterField, SegmentedFilter } from './FilterButton';
 import { SeasonFilter } from './SeasonFilter';
 import { SelectMenu } from './SelectMenu';

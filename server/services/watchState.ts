@@ -1,5 +1,5 @@
 import type { Rewatches } from './rewatches.js';
-import { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
+import type { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode, MissingEpisodes } from './missingEpisodes.js';
 
 const TICKS_PER_SECOND = 10_000_000;
@@ -81,7 +81,7 @@ function latestPlayedDate(items: JellyfinItemDto[], fallback?: string): string |
 }
 
 /** The in-progress item played most recently, or undefined. */
-export function latestInProgress(
+function latestInProgress(
   items: JellyfinItemDto[],
   thresholds?: WatchThresholds
 ): JellyfinItemDto | undefined {

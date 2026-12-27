@@ -1,5 +1,5 @@
 import { Check, Loader2, TriangleAlert } from 'lucide-react';
-import { ReleaseSearchState } from '../../types';
+import type { ReleaseSearchState } from '../../types';
 
 interface SearchSitesProps {
   sites: ReleaseSearchState['sites'];

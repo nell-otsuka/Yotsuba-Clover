@@ -1,4 +1,4 @@
-import { MediaItem, ScheduleEvent } from '../types';
+import type { MediaItem, ScheduleEvent } from '../types';
 import { isMovieFormat } from './format';
 
 export type CollectionKind = MediaItem['format'];

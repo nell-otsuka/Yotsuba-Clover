@@ -3,7 +3,7 @@ import path from 'node:path';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 /** Everything of `.env.example` that can also be set in the app. The rest is needed to start. */
-export const SERVICE_VARIABLES = [
+const SERVICE_VARIABLES = [
   'JELLYFIN_URL',
   'JELLYFIN_API_KEY',
   'SEERR_URL',

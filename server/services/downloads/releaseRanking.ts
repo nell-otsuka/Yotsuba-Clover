@@ -1,4 +1,4 @@
-import { ArrEpisode } from './arrTitles.js';
+import type { ArrEpisode } from './arrTitles.js';
 import { hasAired, Release, SeasonChoice } from './releaseReader.js';
 
 /** Space that has to stay free after a download. */

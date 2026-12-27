@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Request, RequestHandler, Response, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinMediaSegmentDto, pickSkipSegments } from '../services/chapterSegments.js';
 import {
   JellyfinClient,
@@ -12,9 +12,9 @@ import {
   JellyfinMediaStreamDto,
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
-import { MissingEpisodes } from '../services/missingEpisodes.js';
-import { Rewatches } from '../services/rewatches.js';
-import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import type { MissingEpisodes } from '../services/missingEpisodes.js';
+import type { Rewatches } from '../services/rewatches.js';
+import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import { StreamTicketStore } from '../services/streamTickets.js';
 import { addForeignLines } from '../services/subtitles/cues.js';
 import { formatLangName, formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
@@ -26,8 +26,8 @@ import {
   writeSourceVideo,
 } from '../services/videoQuality.js';
 import { isInProgress, readSavedWatchState } from '../services/watchState.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { SubtitleFitStore } from '../store/subtitleFitStore.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import {
   subtitleTrackKey,
   SubtitleVisibilityStore,

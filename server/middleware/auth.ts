@@ -1,8 +1,8 @@
-import { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { SessionRecord } from '../types.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { SessionRecord } from '../types.js';
 
 export const SESSION_COOKIE = 'yotsuba_session';
 const SESSION_REVALIDATE_TTL_MS = 60_000;

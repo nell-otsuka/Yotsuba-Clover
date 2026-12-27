@@ -1,7 +1,7 @@
-import { SyncplayPeerInfo } from '../hooks/useSyncplay';
-import { SyncMessage, UserAccount } from '../types';
+import type { SyncplayPeerInfo } from '../hooks/useSyncplay';
+import type { SyncMessage, UserAccount } from '../types';
 
-export const SYNCPLAY_POPOUT_PARAM = 'syncplay-chat';
+const SYNCPLAY_POPOUT_PARAM = 'syncplay-chat';
 export const SYNCPLAY_POPOUT_CHANNEL = 'yotsuba_syncplay_chat';
 export const POPOUT_PING_INTERVAL_MS = 2500;
 export const POPOUT_MAX_MISSED_PINGS = 2;

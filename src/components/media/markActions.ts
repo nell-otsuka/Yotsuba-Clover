@@ -1,7 +1,7 @@
 import { Check, CheckCheck, EyeOff } from 'lucide-react';
 import type { MarkChoice } from '../../api/libraryApi';
-import { EpisodeItem } from '../../types';
-import { MenuAction } from '../ui/ActionMenu';
+import type { EpisodeItem } from '../../types';
+import type { MenuAction } from '../ui/ActionMenu';
 
 export const MARK_WATCHED = { label: 'Mark as Watched', icon: Check };
 export const MARK_NOT_WATCHED = { label: 'Mark as Not Watched', icon: EyeOff };

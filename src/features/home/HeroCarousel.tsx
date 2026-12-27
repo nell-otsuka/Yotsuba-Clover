@@ -7,7 +7,7 @@ import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useBannerRotation } from '../../hooks/useBannerRotation';
 import { DRAWER_EDGE_PX } from '../../hooks/useSwipeToOpen';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatReadableType } from '../../utils/format';
 import { canWatch } from '../../utils/watchAction';
 import {

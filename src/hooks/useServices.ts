@@ -24,7 +24,7 @@ export function useServices(onChanged: () => void) {
       .getServices()
       .then((next) => active && setServices(next))
       .catch((err: unknown) => active && setLoadError(errorText(err)));
-    settingsApi
+    void settingsApi
       .findServices()
       .catch(() => [])
       .then((next) => active && setFound(next));

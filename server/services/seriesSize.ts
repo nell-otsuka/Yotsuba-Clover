@@ -1,4 +1,4 @@
-import { JellyfinItemDto } from './jellyfinClient.js';
+import type { JellyfinItemDto } from './jellyfinClient.js';
 
 /** Bytes of all episodes: the first file of each, as the title page counts it. */
 export function sumBytes(episodes: JellyfinItemDto[]): number {

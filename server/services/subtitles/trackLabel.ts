@@ -1,4 +1,4 @@
-import { JellyfinMediaStreamDto } from '../jellyfinClient.js';
+import type { JellyfinMediaStreamDto } from '../jellyfinClient.js';
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
 

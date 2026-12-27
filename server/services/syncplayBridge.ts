@@ -1,11 +1,11 @@
 import dns from 'node:dns';
-import http from 'node:http';
+import type http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
 import { WebSocket, WebSocketServer } from 'ws';
 import { SESSION_COOKIE } from '../middleware/auth.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
 import { PartyBoard } from './syncplay/partyBoard.js';
 import { SyncSession } from './syncplay/syncSession.js';
 import { Live, readLive } from '../utils/live.js';
@@ -262,19 +262,39 @@ const TEXT_FIELDS = ['server', 'room', 'password', 'username', 'message', 'fileN
 const NUMBER_FIELDS = ['position', 'durationSec', 'seq', 't', 'season', 'episode'] as const;
 const BOOLEAN_FIELDS = ['isReady', 'paused', 'seeked', 'chosen', 'isReturn'] as const;
 
+const VALID_COMMAND_TYPES = new Set<string>([
+  'join',
+  'leave',
+  'ready',
+  'chat',
+  'file',
+  'player',
+  'action',
+  'stalled',
+  'loaded',
+  'pick',
+  'pong',
+]);
+
+function isValidBrowserCommand(cmd: unknown): cmd is BrowserCommand {
+  if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) return false;
+  const rec = cmd as Record<string, unknown>;
+  if (typeof rec.type !== 'string' || !VALID_COMMAND_TYPES.has(rec.type)) return false;
+  if (TEXT_FIELDS.some((field) => rec[field] != null && typeof rec[field] !== 'string')) return false;
+  if (NUMBER_FIELDS.some((field) => rec[field] != null && !Number.isFinite(rec[field]))) return false;
+  if (BOOLEAN_FIELDS.some((field) => rec[field] != null && typeof rec[field] !== 'boolean')) return false;
+  return true;
+}
+
 /** Returns null for anything that is not a well-formed command. */
 export function parseBrowserCommand(raw: string): BrowserCommand | null {
-  let cmd: Record<string, unknown> | null;
+  let cmd: unknown;
   try {
-    cmd = JSON.parse(raw) as Record<string, unknown> | null;
+    cmd = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return null;
-  if (TEXT_FIELDS.some((field) => cmd[field] != null && typeof cmd[field] !== 'string')) return null;
-  if (NUMBER_FIELDS.some((field) => cmd[field] != null && !Number.isFinite(cmd[field]))) return null;
-  if (BOOLEAN_FIELDS.some((field) => cmd[field] != null && typeof cmd[field] !== 'boolean')) return null;
-  return cmd as unknown as BrowserCommand;
+  return isValidBrowserCommand(cmd) ? cmd : null;
 }
 
 const nowSeconds = () => performance.now() / 1000;

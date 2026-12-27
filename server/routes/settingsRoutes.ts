@@ -1,13 +1,13 @@
 import { RequestHandler, Response, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
-import { BazarrClient } from '../services/bazarrClient.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+import type { BazarrClient } from '../services/bazarrClient.js';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
-import { ArrTitles } from '../services/downloads/arrTitles.js';
-import { LibraryManager } from '../services/libraryManager.js';
+import type { ArrTitles } from '../services/downloads/arrTitles.js';
+import type { LibraryManager } from '../services/libraryManager.js';
 import { LIBRARY_USES, LibraryUse, MediaLibrary } from '../services/mediaLibraries.js';
 import { checkOpenSubtitlesLogin } from '../services/openSubtitlesLogin.js';
-import { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
-import { ServerSettingsStore } from '../store/serverSettingsStore.js';
+import type { ServiceField, ServiceSetup } from '../services/serviceSetup.js';
+import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
 import { LANGUAGES } from '../utils/languages.js';
 
 type SubtitleAccounts = Pick<

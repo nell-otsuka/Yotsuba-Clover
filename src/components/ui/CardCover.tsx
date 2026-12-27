@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import { MediaImage } from './MediaImage';
 

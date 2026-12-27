@@ -5,7 +5,7 @@ import { LIBRARY_USES, LibraryUse } from '../services/mediaLibraries.js';
 import { DEFAULT_LANGUAGE, LANGUAGES } from '../utils/languages.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
-export const QUALITIES = [2160, 1080, 720] as const;
+const QUALITIES = [2160, 1080, 720] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 export interface GeneralSettings {

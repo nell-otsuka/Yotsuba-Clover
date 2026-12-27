@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import type { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
-import { MediaItem, ServiceHealth, UserAccount } from '../../types';
+import type { MediaItem, ServiceHealth, UserAccount } from '../../types';
 import { CollectionsList } from '../collections/CollectionsList';
 import { LibrariesList } from '../libraries/LibrariesList';
 import { ServicesList } from '../services/ServicesList';

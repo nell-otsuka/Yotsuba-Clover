@@ -1,8 +1,8 @@
 import { arrRequest, ArrSource, isMovieFormat } from './arrRequest.js';
-import { JellyfinClient } from './jellyfinClient.js';
-import { QbitClient } from './qbitClient.js';
-import { SeerrClient } from './seerrClient.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { JellyfinClient } from './jellyfinClient.js';
+import type { QbitClient } from './qbitClient.js';
+import type { SeerrClient } from './seerrClient.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 /** Searches usually take a few seconds. Some run for minutes, and nobody should wait that long. */

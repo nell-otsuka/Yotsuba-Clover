@@ -1,10 +1,10 @@
 import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { AnimeDiscover, listAnimeGenres } from '../services/animeDiscover.js';
 import type { AniListHistory } from '../services/anilistHistory.js';
 import type { AniListStatus } from '../services/anilistProgress.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
-import {
+import type { JellyfinClient } from '../services/jellyfinClient.js';
+import type {
   DiscoverMediaDto,
   DiscoverSortMode,
   DiscoverStatusFilter,

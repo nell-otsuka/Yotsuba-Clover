@@ -1,5 +1,5 @@
-import { ServerSettingsStore } from '../store/serverSettingsStore.js';
-import { Collection } from './collections.js';
+import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
+import type { Collection } from './collections.js';
 import { JellyfinClient, JellyfinError } from './jellyfinClient.js';
 import { LibraryUse, MediaLibrary, readLibraries } from './mediaLibraries.js';
 

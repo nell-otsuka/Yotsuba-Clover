@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryApi } from './api/libraryApi';
-import { ServiceId } from './api/settingsApi';
+import type { ServiceId } from './api/settingsApi';
 import { MoreLikeThis } from './components/media/MoreLikeThis';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
@@ -42,7 +42,7 @@ import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { useWatchParties } from './hooks/useWatchParties';
 import type { MarkChoice } from './api/libraryApi';
-import {
+import type {
   Download,
   EpisodeItem,
   ExternalRoomRequest,
@@ -75,7 +75,7 @@ import {
 } from './utils/downloads';
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
-import { lazyView } from './utils/lazyView';
+import { lazyView } from './components/ui/lazyView';
 import { MAX_SAVED_ROOMS } from './utils/savedRooms';
 import { restoreScroll } from './utils/restoreScroll';
 import { isSeen } from './utils/watchAction';

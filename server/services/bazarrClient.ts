@@ -1,7 +1,7 @@
 import { DEFAULT_LANGUAGE, getLanguage, isLanguage } from '../utils/languages.js';
 import { arrRequest, ArrSource, fetchFrom } from './arrRequest.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
-import { Timing } from './subtitles/subtitleFit.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { Timing } from './subtitles/subtitleFit.js';
 import { mapLimit } from '../utils/mapLimit.js';
 import { Live, readLive } from '../utils/live.js';
 

@@ -1,4 +1,4 @@
-import { ServiceHealth } from '../types';
+import type { ServiceHealth } from '../types';
 
 export type HealthTone = 'checking' | 'healthy' | 'warning';
 

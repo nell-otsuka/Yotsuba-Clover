@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SyncMessage } from '../types';
+import type { SyncMessage } from '../types';
 import { DEFAULT_POPUP_LIMIT, POPUP_MS, popupMessages } from '../utils/chat';
 
 /** The new messages to show over the video right now, while `active`. */

@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, Loader2, Search } from 'lucide-react';
-import { AniListMatchResponse, AniListMedia } from '../../api/anilistApi';
+import type { AniListMatchResponse, AniListMedia } from '../../api/anilistApi';
 import { describeAniListProblem, useAniListSync } from '../../hooks/useAniListSync';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
 import {

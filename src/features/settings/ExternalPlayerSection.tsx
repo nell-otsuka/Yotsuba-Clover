@@ -1,6 +1,6 @@
 import { FolderOpen } from 'lucide-react';
-import { UserAccount } from '../../types';
-import { ExternalPlayers } from '../../utils/tauriDesktop';
+import type { UserAccount } from '../../types';
+import type { ExternalPlayers } from '../../utils/tauriDesktop';
 
 interface ExternalPlayerSectionProps {
   currentUser: UserAccount;

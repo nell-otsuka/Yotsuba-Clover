@@ -1,16 +1,16 @@
 import path from 'node:path';
 import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { ArrSource, isMovieFormat } from '../services/arrRequest.js';
-import { BazarrClient, EpisodeNumber } from '../services/bazarrClient.js';
-import { ArrTitles } from '../services/downloads/arrTitles.js';
-import { JellyfinClient, JellyfinItemDto, JellyfinMediaStreamDto } from '../services/jellyfinClient.js';
+import type { BazarrClient, EpisodeNumber } from '../services/bazarrClient.js';
+import type { ArrTitles } from '../services/downloads/arrTitles.js';
+import type { JellyfinClient, JellyfinItemDto, JellyfinMediaStreamDto } from '../services/jellyfinClient.js';
 import { subtitleFileKey, SubtitleGuard } from '../services/subtitles/subtitleGuard.js';
 import { formatSubtitleLabel } from '../services/subtitles/trackLabel.js';
-import { SubtitleFitStore } from '../store/subtitleFitStore.js';
+import type { SubtitleFitStore } from '../store/subtitleFitStore.js';
+import { normalizeSubtitleLanguage } from '../utils/languages.js';
 import {
   normalizeSubtitleCodec,
-  normalizeSubtitleLanguage,
   subtitleTrackKey,
   subtitleTrackSignature,
   SubtitleVisibilityStore,

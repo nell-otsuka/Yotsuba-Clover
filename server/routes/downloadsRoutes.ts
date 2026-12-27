@@ -1,8 +1,8 @@
 import { Request, RequestHandler, Response, Router } from 'express';
 import { isMovieFormat } from '../services/arrRequest.js';
-import { BazarrClient } from '../services/bazarrClient.js';
-import { DownloadRemover } from '../services/downloadRemover.js';
-import { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
+import type { BazarrClient } from '../services/bazarrClient.js';
+import type { DownloadRemover } from '../services/downloadRemover.js';
+import type { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import {
   AlreadyRunningError,
   DownloadManager,
@@ -10,15 +10,15 @@ import {
   ReleaseNotFoundError,
   sharesEpisodes,
 } from '../services/downloads/downloadManager.js';
-import { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
-import { SeasonChoice } from '../services/downloads/releaseReader.js';
+import type { DownloadOverviewReader, DownloadView } from '../services/downloads/downloadOverview.js';
+import type { SeasonChoice } from '../services/downloads/releaseReader.js';
 import { KeptTitle, keepTitle } from '../services/keptTitle.js';
-import { SeerrClient } from '../services/seerrClient.js';
-import { AddedDateStore } from '../store/addedDateStore.js';
-import { ArtworkStore } from '../store/artworkStore.js';
-import { CatalogStore } from '../store/catalogStore.js';
-import { DownloadPick } from '../store/downloadStore.js';
-import { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
+import type { SeerrClient } from '../services/seerrClient.js';
+import type { AddedDateStore } from '../store/addedDateStore.js';
+import type { ArtworkStore } from '../store/artworkStore.js';
+import type { CatalogStore } from '../store/catalogStore.js';
+import type { DownloadPick } from '../store/downloadStore.js';
+import type { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
 /** A long season with a release for each episode. */
 const MAX_PICKS = 60;

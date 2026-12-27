@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
-import { ToastNotice } from '../../types';
+import type { ToastNotice } from '../../types';
 
 interface ToastStackProps {
   toasts: ToastNotice[];

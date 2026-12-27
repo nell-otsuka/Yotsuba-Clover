@@ -6,12 +6,12 @@ import {
   JellyfinError,
   resolveWatchThresholds,
 } from '../services/jellyfinClient.js';
-import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
-import { HostInfoReader } from '../services/hostInfo.js';
-import { ServiceSetup } from '../services/serviceSetup.js';
+import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import type { HostInfoReader } from '../services/hostInfo.js';
+import type { ServiceSetup } from '../services/serviceSetup.js';
 import { SignInGuard } from '../services/signInGuard.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
 
 interface AuthRoutesDeps {
   jellyfin: JellyfinClient;

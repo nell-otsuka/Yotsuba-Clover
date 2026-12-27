@@ -1,10 +1,10 @@
-import { DiskSpace } from '../utils/diskSpace.js';
-import { JellyfinClient } from './jellyfinClient.js';
-import { QbitClient } from './qbitClient.js';
+import type { DiskSpace } from '../utils/diskSpace.js';
+import type { JellyfinClient } from './jellyfinClient.js';
+import type { QbitClient } from './qbitClient.js';
 import { SeerrClient, SeerrError } from './seerrClient.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { probeSyncplay } from './syncplay/probe.js';
-import { VpnService } from './vpnService.js';
+import type { VpnService } from './vpnService.js';
 
 export interface LiveServiceHealth {
   id: string;

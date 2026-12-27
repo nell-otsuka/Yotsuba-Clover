@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
-import { Download } from '../../types';
+import type { Download } from '../../types';
 import {
   describeNumbers,
   describePart,

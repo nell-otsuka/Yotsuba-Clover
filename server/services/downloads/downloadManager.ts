@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
+import type {
   DownloadPart,
   DownloadPick,
   DownloadRecord,
@@ -7,20 +7,20 @@ import {
   DownloadStore,
   SavedReleaseRef,
 } from '../../store/downloadStore.js';
-import { DiskSpace } from '../../utils/diskSpace.js';
+import type { DiskSpace } from '../../utils/diskSpace.js';
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { isMovieFormat, UnreachableError } from '../arrRequest.js';
-import { DownloadRemover } from '../downloadRemover.js';
-import { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
-import { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
-import { KeptTitle } from '../keptTitle.js';
-import { ArrTitles, DownloadTarget, ParsedRelease, TitleInfo } from './arrTitles.js';
-import { LibraryImporter } from './libraryImporter.js';
+import type { DownloadRemover } from '../downloadRemover.js';
+import type { ImportedMediaQuery, MovieMediaSnapshot } from '../jellyfinClient.js';
+import type { QbitClient, QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
+import type { KeptTitle } from '../keptTitle.js';
+import type { ArrTitles, DownloadTarget, ParsedRelease, TitleInfo } from './arrTitles.js';
+import type { LibraryImporter } from './libraryImporter.js';
 import { DISK_RESERVE_GB, formatGB, RankedRelease, rankReleases } from './releaseRanking.js';
-import { IndexerResult } from './prowlarrClient.js';
+import type { IndexerResult } from './prowlarrClient.js';
 import { hasAired, Release, SeasonChoice } from './releaseReader.js';
-import { ReleaseSearch, SearchState } from './releaseSearch.js';
-import { SubtitleFollower } from './subtitleFollower.js';
+import type { ReleaseSearch, SearchState } from './releaseSearch.js';
+import type { SubtitleFollower } from './subtitleFollower.js';
 import { FileMatch, matchFiles, WantedFile } from './torrentFiles.js';
 import { isOwnTorrent, isSeeding, ownTags, seedingTag, TORRENT_CATEGORY, TorrentInspector } from './torrentInspector.js';
 

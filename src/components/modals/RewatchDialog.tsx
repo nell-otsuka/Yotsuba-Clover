@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { AniListMatchQuery } from '../../api/anilistApi';
+import type { AniListMatchQuery } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
-import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem } from '../../types';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { MediaItem } from '../../types';
 import { buildAniListQuery } from '../../utils/anilist';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, listSeen } from '../../utils/seasons';

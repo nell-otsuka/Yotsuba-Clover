@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { SessionRecord } from '../types.js';
+import type { SessionRecord } from '../types.js';
 
 const ANILIST_OAUTH = 'https://anilist.co/api/v2/oauth';
 const RETURN_PATH = '/api/anilist/return';

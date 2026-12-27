@@ -3,7 +3,7 @@ import { Send } from 'lucide-react';
 import { ChatColorButton } from '../../components/ui/ChatColorPicker';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useKeptState } from '../../hooks/useKeptState';
-import { SyncMessage, UserAccount } from '../../types';
+import type { SyncMessage, UserAccount } from '../../types';
 import { formatChatTime, startsChatGroup } from '../../utils/chat';
 import { resolveChatColor } from '../../utils/chatColor';
 

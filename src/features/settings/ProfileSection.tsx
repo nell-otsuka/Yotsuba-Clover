@@ -4,7 +4,7 @@ import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ACCENT_PRESETS } from '../../data/accounts';
-import { AccentId, UserAccount } from '../../types';
+import type { AccentId, UserAccount } from '../../types';
 import { formatRoleLabel, formatUsername } from '../../utils/roles';
 import { PasswordCard } from './PasswordCard';
 

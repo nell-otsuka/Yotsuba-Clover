@@ -1,4 +1,4 @@
-import { PlaybackTrickplay } from '../../api/playbackApi';
+import type { PlaybackTrickplay } from '../../api/playbackApi';
 
 interface TrickplayTooltipProps {
   trickplay: PlaybackTrickplay;

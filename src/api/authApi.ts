@@ -1,5 +1,5 @@
-import { UserAccount, UserRole, WatchThresholds } from '../types';
-import { HostInfo } from '../utils/features';
+import type { UserAccount, UserRole, WatchThresholds } from '../types';
+import type { HostInfo } from '../utils/features';
 import { apiFetch } from './client';
 
 interface SessionInfo {

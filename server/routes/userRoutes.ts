@@ -1,12 +1,12 @@
 import { RequestHandler, Router } from 'express';
 import { AuthenticatedRequest, SESSION_COOKIE } from '../middleware/auth.js';
 import { JellyfinClient, JellyfinError } from '../services/jellyfinClient.js';
-import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
-import { SessionStore } from '../store/sessionStore.js';
-import { AniListHistoryStore } from '../store/anilistHistoryStore.js';
-import { RewatchStore } from '../store/rewatchStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { AccentId, SavedRoom, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
+import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
+import type { SessionStore } from '../store/sessionStore.js';
+import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
+import type { RewatchStore } from '../store/rewatchStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { AccentId, SavedRoom, SubtitleSize, UserProfilePrefs, UserRole } from '../types.js';
 import { normalizeUserId } from '../utils/userId.js';
 
 interface UserRoutesDeps {
@@ -79,7 +79,7 @@ function validateChatPopupModes(v: unknown) {
   };
 }
 
-export const PREF_VALIDATORS: Record<string, PrefValidator> = {
+const PREF_VALIDATORS: Record<string, PrefValidator> = {
   displayName: (v) =>
     typeof v === 'string' && v.trim().length <= MAX_DISPLAY_NAME_LEN ? v.trim() : undefined,
   accent: (v) => (typeof v === 'string' && ACCENTS.includes(v as AccentId) ? v : undefined),

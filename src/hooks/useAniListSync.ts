@@ -8,7 +8,7 @@ import {
 } from '../api/anilistApi';
 import { ApiError, NO_ANSWER } from '../api/client';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
-import { NotifyFn } from './useToasts';
+import type { NotifyFn } from './useToasts';
 
 interface AniListSyncOptions {
   /** False for titles that are not anime or when AniList is not connected. */

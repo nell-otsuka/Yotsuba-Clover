@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRetryImageUrl, canRetryImageUrl } from '../mediaImage';
+import { buildRetryImageUrl, canRetryImageUrl } from '../format';
 
 describe('mediaImage helpers', () => {
   it('appends retry counter cleanly whether URL already has query params or not', () => {

@@ -1,4 +1,4 @@
-import { MediaItem } from '../types';
+import type { MediaItem } from '../types';
 import { formatGB } from './downloads';
 
 export const BYTES_PER_GB = 1024 ** 3;

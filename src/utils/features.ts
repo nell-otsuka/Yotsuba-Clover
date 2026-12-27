@@ -1,4 +1,4 @@
-import { CategoryTab, MediaItem } from '../types';
+import type { CategoryTab, MediaItem } from '../types';
 import { CATEGORIES } from './categories';
 import { Collection, DEFAULT_COLLECTIONS } from './collections';
 import { isMovieFormat } from './format';

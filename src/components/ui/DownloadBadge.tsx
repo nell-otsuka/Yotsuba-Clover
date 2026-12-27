@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import { DownloadSummary } from '../../utils/downloads';
+import type { DownloadSummary } from '../../utils/downloads';
 
 /** What is downloading, in the corner of a card. */
 export function DownloadBadge({ download }: { download: DownloadSummary | null }) {

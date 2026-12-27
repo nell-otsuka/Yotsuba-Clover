@@ -1,7 +1,7 @@
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { UserAccount } from '../../types';
+import type { UserAccount } from '../../types';
 import { SUBTITLE_SIZES } from '../../utils/subtitles';
 
 interface PlaybackSectionProps {

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { UserAccount, UserRole } from '../../types';
+import type { UserAccount, UserRole } from '../../types';
 import {
   formatRoleLabel,
   formatUsername,

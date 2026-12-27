@@ -1,4 +1,4 @@
-import { ComponentType, ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -10,14 +10,14 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { ServiceId } from '../../api/settingsApi';
+import type { ServiceId } from '../../api/settingsApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
-import { SystemAction } from '../../hooks/useSystemState';
-import { ServiceHealth } from '../../types';
-import { fillRows } from '../../utils/fillRows';
-import { HealthSummary, HealthTone } from '../../utils/serviceHealth';
+import type { SystemAction } from '../../hooks/useSystemState';
+import type { ServiceHealth } from '../../types';
+import { fillRows } from '../../utils/format';
+import type { HealthSummary, HealthTone } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
 import { SERVICE_INFO, SERVICE_ORDER } from '../services/serviceInfo';
 

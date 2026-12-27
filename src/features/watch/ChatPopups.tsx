@@ -1,4 +1,4 @@
-import { SyncMessage, UserAccount } from '../../types';
+import type { SyncMessage, UserAccount } from '../../types';
 import { resolveChatColor } from '../../utils/chatColor';
 
 interface ChatPopupsProps {

@@ -10,14 +10,14 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { GeneralSettings, HostChoices, ServiceId } from '../../api/settingsApi';
+import type { GeneralSettings, HostChoices, ServiceId } from '../../api/settingsApi';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { useFeatures } from '../../hooks/useFeatures';
-import { DesktopUpdate } from '../../hooks/useDesktopUpdate';
-import { NotifyFn } from '../../hooks/useToasts';
-import { MediaItem, ServiceHealth, UserAccount, UserRole } from '../../types';
+import type { DesktopUpdate } from '../../hooks/useDesktopUpdate';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { MediaItem, ServiceHealth, UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
-import { SettingsSectionId } from '../../utils/routes';
+import type { SettingsSectionId } from '../../utils/routes';
 import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
 import { CollectionsList } from '../collections/CollectionsList';
 import { LibrariesList } from '../libraries/LibrariesList';

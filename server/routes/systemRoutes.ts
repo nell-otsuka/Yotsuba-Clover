@@ -1,11 +1,11 @@
 import { RequestHandler, Router } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
-import { ArrClient } from '../services/arrClient.js';
-import { JellyfinClient } from '../services/jellyfinClient.js';
-import { SeerrClient } from '../services/seerrClient.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+import type { ArrClient } from '../services/arrClient.js';
+import type { JellyfinClient } from '../services/jellyfinClient.js';
+import type { SeerrClient } from '../services/seerrClient.js';
 import type { TitleFactsStore } from '../store/titleFactsStore.js';
-import { SystemService } from '../services/systemService.js';
-import { VpnService } from '../services/vpnService.js';
+import type { SystemService } from '../services/systemService.js';
+import type { VpnService } from '../services/vpnService.js';
 
 interface SystemRoutesDeps {
   system: SystemService;

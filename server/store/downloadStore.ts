@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { Release } from '../services/downloads/releaseReader.js';
-import { WantedFile } from '../services/downloads/torrentFiles.js';
-import { DownloadTarget } from '../services/downloads/arrTitles.js';
-import { KeptTitle } from '../services/keptTitle.js';
+import type { Release } from '../services/downloads/releaseReader.js';
+import type { WantedFile } from '../services/downloads/torrentFiles.js';
+import type { DownloadTarget } from '../services/downloads/arrTitles.js';
+import type { KeptTitle } from '../services/keptTitle.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 export type DownloadStep =

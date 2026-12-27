@@ -1,4 +1,4 @@
-import { ChatPopupModes } from '../types';
+import type { ChatPopupModes } from '../types';
 import { clampPopupLimit, DEFAULT_POPUP_LIMIT } from './chat';
 
 export type { ChatPopupModes };

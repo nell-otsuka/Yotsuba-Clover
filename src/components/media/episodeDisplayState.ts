@@ -1,4 +1,4 @@
-import { EpisodeItem } from '../../types';
+import type { EpisodeItem } from '../../types';
 export { localTodayIso } from '../../utils/format';
 
 export type EpisodePlayState = 'playing' | 'in-progress' | 'watched' | 'unwatched';

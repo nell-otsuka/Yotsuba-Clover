@@ -1,6 +1,6 @@
-import { AniListHistoryStore, HistoryMark } from '../store/anilistHistoryStore.js';
-import { UserProfileStore } from '../store/userProfileStore.js';
-import { AniListClient, AniListScrobbleResult } from './anilistClient.js';
+import type { AniListHistoryStore, HistoryMark } from '../store/anilistHistoryStore.js';
+import type { UserProfileStore } from '../store/userProfileStore.js';
+import type { AniListClient, AniListScrobbleResult } from './anilistClient.js';
 import {
   AniListIndex,
   isSeen,
@@ -11,10 +11,10 @@ import {
   partOf,
   TitleMatch,
 } from './anilistLibraryMatch.js';
-import { AniListStatus } from './anilistProgress.js';
-import { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
+import type { AniListStatus } from './anilistProgress.js';
+import type { JellyfinClient, JellyfinItemDto } from './jellyfinClient.js';
 import { loadLibraries, LoadedLibrary } from './libraryLoader.js';
-import { LibraryUse } from './mediaLibraries.js';
+import type { LibraryUse } from './mediaLibraries.js';
 import { episodeKey, KnownEpisode, listMissing } from './missingEpisodes.js';
 
 /** The list is read again when it is older than this. */

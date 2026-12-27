@@ -1,5 +1,5 @@
-import { PlaybackInfo } from '../api/playbackApi';
-import { MpvState } from './tauriDesktop';
+import type { PlaybackInfo } from '../api/playbackApi';
+import type { MpvState } from './tauriDesktop';
 
 export interface MpvTracks {
   /** Tracks count from 1, and subtitles with a file of their own come after the ones in the video. */

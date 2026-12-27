@@ -1,7 +1,7 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Bookmark, Check, ExternalLink, Hourglass, LogOut } from 'lucide-react';
-import { SyncplayPeerInfo } from '../../hooks/useSyncplay';
-import { SavedRoom, UserAccount } from '../../types';
+import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
+import type { SavedRoom, UserAccount } from '../../types';
 import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
 import { openSyncplayPopoutWindow } from '../../utils/syncplayPopout';
 import { SyncplayPeople } from './SyncplayPeople';

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
-import { GeneralSettings } from '../../api/settingsApi';
+import type { GeneralSettings } from '../../api/settingsApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { cleanAddress, copyText } from '../../utils/address';
 

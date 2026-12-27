@@ -1,4 +1,4 @@
-import { AniListEntry } from '../api/anilistApi';
+import type { AniListEntry } from '../api/anilistApi';
 
 type Entry = AniListEntry | null;
 

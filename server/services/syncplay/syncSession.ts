@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { MemberStatus, PartyMember, PartyRoom, PartyEvent, WatchChoice } from './partyBoard.js';
+import type { MemberStatus, PartyMember, PartyRoom, PartyEvent, WatchChoice } from './partyBoard.js';
 import { PingService } from './pingService.js';
 import { PlayerCommand, SyncClient } from './syncClient.js';
 
@@ -59,7 +59,7 @@ function formatServerError(raw: unknown): string {
 }
 
 /** 754 -> "12:34", 3723 -> "1:02:03". */
-export function formatClock(totalSec: number): string {
+function formatClock(totalSec: number): string {
   const sec = Math.max(0, Math.floor(totalSec));
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);

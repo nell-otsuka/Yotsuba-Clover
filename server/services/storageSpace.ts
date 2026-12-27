@@ -1,6 +1,6 @@
 import { DiskSpace, readDiskSpace } from '../utils/diskSpace.js';
 import { arrRequest, ArrSource } from './arrRequest.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { Live, readLive } from '../utils/live.js';
 
 const REFRESH_MS = 60_000;

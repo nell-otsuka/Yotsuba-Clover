@@ -2,7 +2,7 @@ import { FolderOpen } from 'lucide-react';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useScreenshotSettings } from '../../hooks/useScreenshotSettings';
-import { NotifyFn } from '../../hooks/useToasts';
+import type { NotifyFn } from '../../hooks/useToasts';
 
 export function ScreenshotSection({ onNotify }: { onNotify: NotifyFn }) {
   const { settings, setSaving, chooseFolder } = useScreenshotSettings(onNotify);

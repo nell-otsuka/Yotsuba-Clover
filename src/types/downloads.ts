@@ -1,4 +1,4 @@
-import { JoinedSeasons, MediaFormat } from './media';
+import type { JoinedSeasons, MediaFormat } from './media';
 
 export type DownloadStep =
   'searching' | 'checking' | 'waiting' | 'downloading' | 'importing' | 'ready' | 'failed';

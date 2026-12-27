@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import {
+import type {
   FoundService,
   GeneralSettings,
   ServiceEntry,
@@ -11,7 +11,7 @@ import {
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { Services, useServices } from '../../hooks/useServices';
 import { useSubtitleAccount } from '../../hooks/useSubtitleAccount';
-import { ServiceHealth } from '../../types';
+import type { ServiceHealth } from '../../types';
 import { AniListWay } from './AniListWay';
 import { ServiceForm } from './ServiceForm';
 import { SERVICE_INFO, SERVICE_ORDER } from './serviceInfo';

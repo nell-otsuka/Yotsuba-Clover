@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../api/libraryApi';
-import { Trailer } from '../types';
+import type { Trailer } from '../types';
 
 /** Shown at once when a title is opened again. */
 const known = new Map<string, Trailer[]>();

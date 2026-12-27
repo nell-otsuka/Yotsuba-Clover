@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { watchPartyApi } from '../api/watchPartyApi';
-import { WatchParty } from '../types';
+import { watchPartyApi } from '../api/libraryApi';
+import type { WatchParty } from '../types';
 
 /** How often the open rooms are checked, in milliseconds. */
 const REFRESH_MS = 5000;

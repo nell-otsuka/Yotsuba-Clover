@@ -2,7 +2,7 @@ import { MediaImage } from '../../components/ui/MediaImage';
 import { Description } from '../../components/ui/Description';
 import { MediaMetaBar } from '../../components/ui/MediaMetaBar';
 import { GenreTags } from '../../components/media/GenreTags';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 
 interface WatchShowInfoProps {
   item: MediaItem;

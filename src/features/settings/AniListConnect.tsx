@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { anilistApi, AniListConfigResponse } from '../../api/anilistApi';
-import { NotifyFn } from '../../hooks/useToasts';
-import { UserAccount } from '../../types';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { UserAccount } from '../../types';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
 
 interface AniListConnectProps {

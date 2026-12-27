@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Film, Tv2 } from 'lucide-react';
 import { MetaLine } from '../../components/ui/MetaLine';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
 import { countSeasons, listAnnounced, SeasonGroup } from '../../utils/seasons';
 import { formatStorageBytes, totalItemBytes } from '../../utils/storage';

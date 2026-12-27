@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { ArrEpisode, ParsedRelease, TitleInfo } from './arrTitles.js';
-import { IndexerResult } from './prowlarrClient.js';
+import type { ArrEpisode, ParsedRelease, TitleInfo } from './arrTitles.js';
+import type { IndexerResult } from './prowlarrClient.js';
 import {
   findKnownTitles,
   findNamedSeason,

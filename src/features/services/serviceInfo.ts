@@ -1,4 +1,4 @@
-import { ServiceField, ServiceId } from '../../api/settingsApi';
+import type { ServiceField, ServiceId } from '../../api/settingsApi';
 
 interface FieldInfo {
   id: ServiceField;

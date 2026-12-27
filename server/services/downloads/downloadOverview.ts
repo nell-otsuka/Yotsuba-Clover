@@ -1,10 +1,10 @@
-import { DownloadRecord, DownloadStep, SubtitleState } from '../../store/downloadStore.js';
+import type { DownloadRecord, DownloadStep, SubtitleState } from '../../store/downloadStore.js';
 import { ArrSource, RefusedError } from '../arrRequest.js';
-import { QbitTorrentDto } from '../qbitClient.js';
-import { ArrTitles } from './arrTitles.js';
-import { DownloadManager, LivePart } from './downloadManager.js';
+import type { QbitTorrentDto } from '../qbitClient.js';
+import type { ArrTitles } from './arrTitles.js';
+import type { DownloadManager, LivePart } from './downloadManager.js';
 import { readGroup, readResolution, readSource } from './releaseName.js';
-import { Release } from './releaseReader.js';
+import type { Release } from './releaseReader.js';
 
 const STUCK_MS = 30 * 60_000;
 const MB = 1024 ** 2;

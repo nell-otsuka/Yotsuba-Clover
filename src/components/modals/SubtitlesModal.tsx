@@ -22,7 +22,7 @@ import {
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { nameSeason } from '../../utils/downloads';
 import { isMovieFormat, shownNumber } from '../../utils/format';
 import { countOf } from '../../utils/anilist';
@@ -34,7 +34,7 @@ import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
-import { ConfirmRequest } from './ConfirmDialog';
+import type { ConfirmRequest } from './ConfirmDialog';
 import { ModalShell } from './ModalShell';
 
 export interface SubtitlesModalRequest {

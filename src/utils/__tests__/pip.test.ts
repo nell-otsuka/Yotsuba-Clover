@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { supportsPipToggle } from '../pip';
+import { supportsPipToggle } from '../../hooks/useFullscreenContainer';
 
 describe('supportsPipToggle', () => {
   afterEach(() => {

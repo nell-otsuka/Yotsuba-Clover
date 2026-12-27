@@ -1,4 +1,38 @@
-import { normalizeSubtitleLanguage } from '../store/subtitleVisibilityStore.js';
+/** Maps ISO 639-1 and ISO 639-2/B/T language codes to a canonical ISO 639-2/T code. */
+const ISO_GROUPS: readonly (readonly string[])[] = [
+  ['ara', 'ar'], ['bul', 'bg'], ['cat', 'ca'], ['ces', 'cs', 'cze'],
+  ['dan', 'da'], ['deu', 'de', 'ger'], ['ell', 'el', 'gre'], ['eng', 'en'],
+  ['spa', 'es'], ['eus', 'eu', 'baq'], ['fas', 'fa', 'per'], ['fin', 'fi'],
+  ['fra', 'fr', 'fre'], ['heb', 'he'], ['hin', 'hi'], ['hrv', 'hr'],
+  ['hun', 'hu'], ['ind', 'id'], ['ita', 'it'], ['jpn', 'ja'],
+  ['kor', 'ko'], ['msa', 'ms', 'may'], ['nob', 'nb'], ['nld', 'nl', 'dut'],
+  ['nno', 'nn'], ['nor', 'no'], ['pol', 'pl'], ['por', 'pt'],
+  ['ron', 'ro', 'rum'], ['rus', 'ru'], ['slk', 'sk', 'slo'], ['srp', 'sr'],
+  ['swe', 'sv'], ['tha', 'th'], ['tgl', 'tl'], ['tur', 'tr'],
+  ['ukr', 'uk'], ['vie', 'vi'], ['zho', 'zh', 'chi'],
+];
+
+export const ISO_LANG_CANONICAL: Record<string, string> = Object.fromEntries(
+  ISO_GROUPS.flatMap(([canonical, ...aliases]) => [
+    [canonical, canonical],
+    ...aliases.map((alias) => [alias, canonical] as const),
+  ])
+);
+
+/** Every code of a language, such as fr, fre and fra. */
+export function listLanguageCodes(code: string): string[] {
+  const wanted = ISO_LANG_CANONICAL[code];
+  return Object.keys(ISO_LANG_CANONICAL).filter((c) => ISO_LANG_CANONICAL[c] === wanted);
+}
+
+/** Normalizes ISO 639-1, ISO 639-2/B, and ISO 639-2/T language codes while preserving regional subtags. */
+export function normalizeSubtitleLanguage(language: string): string {
+  const raw = language.trim().toLowerCase().replace(/_/g, '-');
+  if (!raw) return 'und';
+  const [base, ...rest] = raw.split('-');
+  const mapped = ISO_LANG_CANONICAL[base] || base;
+  return rest.length > 0 ? [mapped, ...rest].join('-') : mapped;
+}
 
 export interface Language {
   /** Two letters, as in Bazarr. */

@@ -1,4 +1,4 @@
-import { SavedRoom } from './watchParty';
+import type { SavedRoom } from './watchParty';
 
 export type CategoryTab = 'anime' | 'movies' | 'tv';
 

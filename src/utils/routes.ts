@@ -1,12 +1,12 @@
-import {
+import type {
   DiscoverSortMode,
   DiscoverStatusFilter,
   ListStatusFilter,
   SortDirection,
 } from '../api/arrApi';
-import { CategoryTab, Download, MediaItem, NavTab } from '../types';
+import type { CategoryTab, Download, MediaItem, NavTab } from '../types';
 import { LIST_STATUSES } from './anilist';
-import { Features } from './features';
+import type { Features } from './features';
 import { attachDownloads, isRunning, isSameTitle } from './downloads';
 import { isMovieFormat } from './format';
 import {

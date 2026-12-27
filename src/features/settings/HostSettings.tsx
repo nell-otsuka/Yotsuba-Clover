@@ -1,4 +1,4 @@
-import { GeneralSettings, HostChoices } from '../../api/settingsApi';
+import type { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';

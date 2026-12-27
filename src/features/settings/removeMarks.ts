@@ -1,4 +1,4 @@
-import { ConfirmRequest } from '../../components/modals/ConfirmDialog';
+import type { ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { countOf } from '../../utils/anilist';
 
 /** Asked when the AniList history is not used anymore, but what it marked is still there. */

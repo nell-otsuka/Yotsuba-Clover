@@ -1,5 +1,5 @@
-import { Collection } from '../utils/collections';
-import { OptionalService } from '../utils/features';
+import type { Collection } from '../utils/collections';
+import type { OptionalService } from '../utils/features';
 import { apiFetch } from './client';
 
 export interface GeneralSettings {

@@ -1,5 +1,5 @@
-import { JellyfinClient } from './jellyfinClient.js';
-import { ServiceKeyLoader } from './serviceKeyLoader.js';
+import type { JellyfinClient } from './jellyfinClient.js';
+import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 
 const POLL_MS = 10_000;
 const IMPORTED_EVENT = 3;

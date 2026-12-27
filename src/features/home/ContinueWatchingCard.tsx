@@ -6,7 +6,7 @@ import { CardMenu } from '../../components/ui/CardMenu';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { CardWatchButton } from '../../components/ui/WatchButton';
-import { MediaItem } from '../../types';
+import type { MediaItem } from '../../types';
 import { formatEpisodeName } from '../../utils/format';
 import { formatTimeLeft } from '../../utils/watchAction';
 import { resumePercent } from '../../utils/watchProgress';
