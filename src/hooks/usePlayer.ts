@@ -99,8 +99,8 @@ export function usePlayer({
   beforeEscapeRef.current = onBeforeEscape;
   const onUpdateProfileRef = useRef(onUpdateProfile);
   onUpdateProfileRef.current = onUpdateProfile;
-  const prefValuesRef = useRef({ autoPlay, autoSkipSegments, autoNext });
-  prefValuesRef.current = { autoPlay, autoSkipSegments, autoNext };
+  const prefValuesRef = useRef({ autoSkipSegments, autoNext });
+  prefValuesRef.current = { autoSkipSegments, autoNext };
 
   // Persist volume & muted state across episodes, titles, and reloads
   useEffect(() => {
@@ -387,10 +387,6 @@ export function usePlayer({
     setSpeedIdx(nextIdx);
   }, []);
 
-  const toggleAutoPlay = useCallback(() => {
-    onUpdateProfileRef.current?.({ autoPlay: !prefValuesRef.current.autoPlay });
-  }, []);
-
   const toggleAutoSkipSegments = useCallback(() => {
     onUpdateProfileRef.current?.({ autoSkipSegments: !prefValuesRef.current.autoSkipSegments });
   }, []);
@@ -423,7 +419,6 @@ export function usePlayer({
     isFullscreen,
     toggleFullscreen,
     autoPlay,
-    toggleAutoPlay,
     autoSkipSegments,
     toggleAutoSkipSegments,
     autoNext,

@@ -53,6 +53,19 @@ describe('UserProfileStore', () => {
     expect(store.getPrefs('user-1')).toMatchObject({ anilistConnected: true });
   });
 
+  it('remembers when a title left Continue Watching, and forgets the oldest', () => {
+    const store = new UserProfileStore(makeTempDir(), { syncplayServer: '' });
+    const leftTitles = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [`old-${i}`, new Date(i * 1000).toISOString()])
+    );
+    store.updatePrefs('user-1', { leftTitles });
+    store.leaveTitle('user-1', 'show');
+    const left = store.getLeftTitles('user-1');
+    expect(Object.keys(left)).toHaveLength(500);
+    expect(left.show).toBeTruthy();
+    expect(left['old-0']).toBeUndefined();
+  });
+
   it('keeps subtitle settings and falls back from bad saved values', () => {
     const dir = makeTempDir();
     const store = new UserProfileStore(dir, { syncplayServer: 's:1' });

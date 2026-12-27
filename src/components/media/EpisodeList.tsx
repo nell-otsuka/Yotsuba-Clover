@@ -1,5 +1,7 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Download, Search, X } from 'lucide-react';
+import type { MarkChoice } from '../../api/libraryApi';
+import { CardMenu } from '../ui/CardMenu';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../ui/CardCover';
 import { MetaLine } from '../ui/MetaLine';
 import { ScrollRow } from '../ui/ScrollRow';
@@ -28,6 +30,7 @@ import {
   orderByRelease,
   SeasonGroup,
 } from '../../utils/seasons';
+import { listEpisodeMarks } from './markActions';
 import { getEpisodeDisplayState, localTodayIso } from './episodeDisplayState';
 
 interface EpisodeListProps {
@@ -46,7 +49,8 @@ interface EpisodeListProps {
   playingEpisode?: number;
   /** How far the video is right now, so the bar moves with it. */
   playingPct?: number;
-  headerActions?: ReactNode;
+  /** Marks by hand what was seen. */
+  onMark?: (choice: MarkChoice) => void;
   todayIso?: string;
 }
 
@@ -63,7 +67,7 @@ export function EpisodeList({
   playingSeason,
   playingEpisode,
   playingPct,
-  headerActions,
+  onMark,
   todayIso,
 }: EpisodeListProps) {
   const language = useFeatures().subtitleLanguage.name;
@@ -73,7 +77,7 @@ export function EpisodeList({
     query: '',
   });
   const query = filterState.titleKey === titleKey ? filterState.query.trim().toLowerCase() : '';
-  const startRef = useRef<HTMLButtonElement>(null);
+  const startRef = useRef<HTMLDivElement>(null);
 
   const isCards = layout === 'cards';
   const isMultiSeason = seasonGroups.length > 1;
@@ -176,7 +180,6 @@ export function EpisodeList({
           </button>
         )}
       </div>
-      {headerActions}
     </>
   );
 
@@ -207,6 +210,9 @@ export function EpisodeList({
       Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !download;
     const code = (isCards ? formatEpisodeName : formatEpisodeCode)(item, ep.number, season);
 
+    const earlier = shownEpisodes.slice(0, shownEpisodes.indexOf(ep));
+    const menu = isCards && onMark && ep.downloaded ? listEpisodeMarks(ep, earlier, onMark) : [];
+
     // One word on where the episode stands, always first in the line of details
     const status = isPlaying ? (
       <span className="font-medium text-accent">Now Playing</span>
@@ -214,6 +220,11 @@ export function EpisodeList({
       <span className="font-medium tabular-nums text-zinc-200">{download}</span>
     ) : isUpcoming ? (
       <span>Airs {formatReleaseDate(ep.airDate, ep.airDate)}</span>
+    ) : canPick ? (
+      <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+        <Download className="h-3 w-3" />
+        Pick Release
+      </span>
     ) : !ep.downloaded ? (
       <span>Not Installed</span>
     ) : isStarted ? (
@@ -229,7 +240,7 @@ export function EpisodeList({
         <span
           className={`block text-[13px] font-medium transition-colors group-hover:text-white ${
             isCards ? 'truncate' : 'line-clamp-2 leading-snug'
-          } ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
+          } ${menu.length > 0 ? 'pr-7 pointer-coarse:pr-9' : ''} ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
         >
           {ep.title}
         </span>
@@ -250,17 +261,16 @@ export function EpisodeList({
         className="aspect-video"
         progressPct={isPlaying ? (playingPct ?? display.progressPct) : display.progressPct}
         actions={
-          ep.downloaded &&
-          !isPlaying && (
+          (canPick || (ep.downloaded && !isPlaying)) && (
             <span
               className={`bg-accent text-accent-fg ${CARD_BUTTON_CLASS} ${isCards ? '' : 'scale-75 hover:scale-[0.82]'}`}
             >
-              <PlayIcon />
+              {canPick ? <Download className="h-5 w-5" /> : <PlayIcon />}
             </span>
           )
         }
       >
-        {isWatched && (
+        {(isWatched || canPick) && (
           <span className="absolute inset-0 bg-black/50 transition-opacity duration-300 group-hover:opacity-0" />
         )}
         <span
@@ -276,20 +286,18 @@ export function EpisodeList({
       </CardCover>
     );
 
-    return (
+    const card = (
       <button
-        key={keyOf(ep)}
-        ref={keyOf(ep) === startKey ? startRef : undefined}
         type="button"
         disabled={!ep.downloaded && !canPick}
         aria-current={isPlaying ? 'true' : undefined}
         onClick={() => (ep.downloaded ? onSelectEpisode(ep, season) : onPickRelease?.(season, ep.number))}
-        className={`group shrink-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none ${
-          ep.downloaded ? '' : 'opacity-60'
+        className={`block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none ${
+          ep.downloaded || canPick ? '' : 'opacity-60'
         } ${
           isCards
-            ? 'w-[248px] sm:w-[300px]'
-            : `flex w-full items-center gap-3 p-2 transition-colors ${
+            ? ''
+            : `flex items-center gap-3 p-2 transition-colors ${
                 isPlaying ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'
               }`
         }`}
@@ -313,6 +321,17 @@ export function EpisodeList({
           </>
         )}
       </button>
+    );
+
+    return (
+      <div
+        key={keyOf(ep)}
+        ref={keyOf(ep) === startKey ? startRef : undefined}
+        className={`group relative shrink-0 ${isCards ? 'w-[248px] sm:w-[300px]' : ''}`}
+      >
+        {card}
+        <CardMenu ariaLabel={`More actions for ${ep.title}`} actions={menu} />
+      </div>
     );
   });
 
@@ -344,7 +363,7 @@ export function EpisodeList({
           Episodes
           {!hasMenu && !isAll && (
             <span className="ml-2 font-sans text-xs font-medium tracking-normal tabular-nums text-zinc-500">
-              {group.downloadedCount} / {group.total}
+              {group.partial ? `${group.downloadedCount} / ${group.total} Installed` : group.total}
             </span>
           )}
         </h2>

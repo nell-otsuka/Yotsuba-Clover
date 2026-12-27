@@ -136,6 +136,8 @@ describe('parseRoute & formatRoute', () => {
 
   it('parses top-level utility routes', () => {
     expect(parseRoute('/schedule')).toEqual({ route: { kind: 'schedule' }, canonical: true });
+    const anime = { kind: 'schedule', collection: 'anime' } as const;
+    expect(parseRoute(formatRoute(anime))).toEqual({ route: anime, canonical: true });
     expect(parseRoute('/downloads')).toEqual({ route: { kind: 'downloads' }, canonical: true });
     expect(parseRoute('/system')).toEqual({ route: { kind: 'system' }, canonical: true });
     expect(parseRoute('/system/storage')).toEqual({

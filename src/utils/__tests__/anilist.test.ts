@@ -48,10 +48,10 @@ describe('AniList history text', () => {
 
   it('says what happens in numbers once they are known', () => {
     const waiting = { ...overview, waiting: { episodes: 312, titles: 24 } };
-    expect(describeHistory(null, false)).toBe('Marks what you have already seen');
-    expect(describeHistory(overview, true)).toBe('Marks what you have already seen');
-    expect(describeHistory(waiting, false)).toBe('Marks 312 episodes of 24 titles as seen');
-    expect(describeHistory({ ...overview, marked: 1 }, true)).toBe('1 episode marked as seen');
+    expect(describeHistory(null, false)).toBe('Marks what you have already watched');
+    expect(describeHistory(overview, true)).toBe('Marks what you have already watched');
+    expect(describeHistory(waiting, false)).toBe('Marks 312 episodes of 24 titles as watched');
+    expect(describeHistory({ ...overview, marked: 1 }, true)).toBe('1 episode marked as watched');
   });
 });
 

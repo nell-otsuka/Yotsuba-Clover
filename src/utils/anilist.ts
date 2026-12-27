@@ -204,10 +204,10 @@ export function countOf(n: number, one: string): string {
 
 /** What the switch does for this person, in numbers as soon as they are known. */
 export function describeHistory(overview: AniListHistoryOverview | null, isOn: boolean): string {
-  if (isOn && overview?.marked) return `${countOf(overview.marked, 'episode')} marked as seen`;
+  if (isOn && overview?.marked) return `${countOf(overview.marked, 'episode')} marked as watched`;
   if (!isOn && overview?.waiting.episodes) {
     const { episodes, titles } = overview.waiting;
-    return `Marks ${countOf(episodes, 'episode')} of ${countOf(titles, 'title')} as seen`;
+    return `Marks ${countOf(episodes, 'episode')} of ${countOf(titles, 'title')} as watched`;
   }
-  return 'Marks what you have already seen';
+  return 'Marks what you have already watched';
 }

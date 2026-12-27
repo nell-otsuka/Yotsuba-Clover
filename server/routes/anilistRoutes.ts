@@ -18,6 +18,7 @@ import { joinEntries, SeasonPart, splitEdit } from '../services/anilistSeason.js
 import { AniListSignIn } from '../services/anilistSignIn.js';
 import { findSpecialEntry } from '../services/downloads/specials.js';
 import { Rewatches } from '../services/rewatches.js';
+import { saveSeen } from '../services/watchMarks.js';
 import { SessionStore } from '../store/sessionStore.js';
 import { UserProfileStore } from '../store/userProfileStore.js';
 import { SavedAniListMatch } from '../types.js';
@@ -845,15 +846,14 @@ export function createAniListRoutes({
 
     try {
       const season = listParts(userId, key, cleanLegacyKey);
-      const episode = epNum - part.startsAt + 1;
-      let result = await rewatches.saveEpisode(userId, key, mediaId, episode);
-      if (!result) {
-        result = await anilist.saveWatched(prefs.anilistToken, mediaId, {
-          episode,
-          isMovie: Boolean(isMovie),
-        });
-        history.noteSaved(userId, mediaId, result);
-      }
+      let result = await saveSeen(
+        { anilist, history, rewatches },
+        { userId, anilistToken: prefs.anilistToken },
+        key,
+        { ...part, match: { ...part.match, mediaId } },
+        epNum,
+        Boolean(isMovie)
+      );
       if (season.length > 0) {
         const [{ match }] = season;
         const progress = result.progress + offsetOf(part, season);

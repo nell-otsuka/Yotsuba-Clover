@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleApi } from '../api/arrApi';
 import { downloadsApi } from '../api/downloadsApi';
 import { ApiError } from '../api/client';
-import { libraryApi } from '../api/libraryApi';
+import { libraryApi, MarkChoice } from '../api/libraryApi';
 import { playbackApi, ProgressReport } from '../api/playbackApi';
 import {
   CategoryTab,
@@ -17,6 +17,7 @@ import { fitEvents, fitItems } from '../utils/categories';
 import { formatSeason, isMovieFormat } from '../utils/format';
 import { mergeSchedule } from '../utils/schedule';
 import {
+  applyMark,
   applySavedWatchState,
   applyWatchProgress,
   keepEpisodeProgress,
@@ -600,6 +601,63 @@ export function useLibrary({
     [patchItem]
   );
 
+  /** Marks by hand what was seen. The marks show right away, and go back if the server says no. */
+  const markWatched = useCallback(
+    async (item: MediaItem, choice: MarkChoice): Promise<void> => {
+      const sessionSeq = sessionSeqRef.current;
+      const isLatestSave = saveProgressSeqRef.current.start(item.id);
+      const guard = watchGuardRef.current;
+      const before = itemsRef.current.find((m) => m.id === item.id) ?? item;
+      guard.changed(item.id);
+      guard.saveStarted(item.id);
+      patchItem(before, applyMark(before, choice));
+      try {
+        const { saved, aniListFailed } = await libraryApi.setWatched(item.jellyfinId!, choice);
+        if (sessionSeqRef.current !== sessionSeq) return;
+        if (isLatestSave()) {
+          const current = itemsRef.current.find((m) => m.id === saved.id) || item;
+          patchItem(current, {
+            ...applySavedWatchState(current, saved),
+            ...(choice.watched ? { shelved: undefined } : {}),
+          });
+        }
+        if (aniListFailed) {
+          notify('Could Not Update AniList', 'It is marked as watched here', 'warning');
+        }
+      } catch (err) {
+        if (sessionSeqRef.current !== sessionSeq) return;
+        if (isLatestSave()) {
+          patchItem(before, { ...pickWatchFields(before), episodes: before.episodes });
+        }
+        notify(
+          'Could Not Save the Mark',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
+      } finally {
+        guard.saveEnded(item.id);
+      }
+    },
+    [patchItem, notify]
+  );
+
+  const leaveContinueWatching = useCallback(
+    async (item: MediaItem): Promise<void> => {
+      patchItem(item, { shelved: true });
+      try {
+        await libraryApi.leaveContinueWatching(item.jellyfinId!);
+      } catch (err) {
+        patchItem(item, { shelved: undefined });
+        notify(
+          'Could Not Remove It',
+          err instanceof Error ? err.message : 'Server error',
+          'warning'
+        );
+      }
+    },
+    [patchItem, notify]
+  );
+
   /** Starts a rewatch, or stops it without `seasons`. Answers with the title as it is then. */
   const changeRewatch = useCallback(
     async (item: MediaItem, seasons: number[] | null): Promise<MediaItem | null> => {
@@ -647,6 +705,8 @@ export function useLibrary({
     recordWatchProgress,
     saveWatchProgress,
     changeRewatch,
+    markWatched,
+    leaveContinueWatching,
     deleteSeason,
     deleteTitle,
     toggleInCatalog,

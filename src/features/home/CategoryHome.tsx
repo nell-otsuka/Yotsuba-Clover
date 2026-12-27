@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass } from 'lucide-react';
 import { SortDirection } from '../../api/arrApi';
+import type { MarkChoice } from '../../api/libraryApi';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
@@ -45,6 +46,8 @@ interface CategoryHomeProps {
   loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
+  onMark: (item: MediaItem, choice: MarkChoice) => void;
+  onLeaveContinueWatching: (item: MediaItem) => void;
   onDownload: (item: MediaItem) => void;
   onGoToDiscover: () => void;
   onGoToSchedule: () => void;
@@ -64,6 +67,8 @@ export function CategoryHome({
   loading = false,
   onOpenItem,
   onWatchItem,
+  onMark,
+  onLeaveContinueWatching,
   onDownload,
   onGoToDiscover,
   onGoToSchedule,
@@ -162,7 +167,13 @@ export function CategoryHome({
         onOpen={onOpenItem}
       />
 
-      <ContinueWatchingCard items={continueWatching} onOpen={onOpenItem} onWatch={onWatchItem} />
+      <ContinueWatchingCard
+        items={continueWatching}
+        onOpen={onOpenItem}
+        onWatch={onWatchItem}
+        onMark={onMark}
+        onLeave={onLeaveContinueWatching}
+      />
       <ComingSoonCard
         events={upcomingSchedule}
         allItems={allItems}

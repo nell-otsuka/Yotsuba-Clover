@@ -40,8 +40,10 @@ import { useSyncplay } from './hooks/useSyncplay';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { useWatchParties } from './hooks/useWatchParties';
+import type { MarkChoice } from './api/libraryApi';
 import {
   Download,
+  EpisodeItem,
   ExternalRoomRequest,
   MediaItem,
   NavTab,
@@ -54,6 +56,7 @@ import {
   deleteSeasonRequest,
   deleteAccountRequest, deleteTitleRequest, makeAdminRequest, reconnectVpnRequest,
   cancelDownloadRequest,
+  markNotWatchedRequest,
   replaceReleaseRequest,
 } from './utils/confirmations';
 import {
@@ -800,6 +803,19 @@ export default function App() {
       deleteSeasonRequest(item, seasonNum, () => library.deleteSeason(item, seasonNum))
     );
 
+  const askToMark = (item: MediaItem, choice: MarkChoice) => {
+    const isMarked = (e: EpisodeItem) => {
+      const season = e.season ?? 1;
+      const isChosen = choice.season === undefined ? season > 0 : season === choice.season;
+      return isChosen && e.downloaded && Boolean(e.watched || e.progressPct);
+    };
+    const count =
+      choice.watched || choice.episodes ? 0 : (item.episodes ?? []).filter(isMarked).length;
+    const mark = () => void library.markWatched(item, choice);
+    if (count > 1) setConfirmRequest(markNotWatchedRequest(count, mark));
+    else mark();
+  };
+
   const handleShuffle = () => {
     const pool = items.filter(
       (i) =>
@@ -1005,7 +1021,8 @@ export default function App() {
                 onOpenArtwork={isAdmin ? (it) => setArtworkItem(it) : undefined}
                 onEditCollections={isAdmin ? (it) => setCollectionsItem(it) : undefined}
                 onDeleteTitle={askDeleteTitle}
-                onFetchSubtitles={(it) => setSubtitlesRequest({ item: it })}
+                onFetchSubtitles={(it, season) => setSubtitlesRequest({ item: it, season })}
+                onMark={askToMark}
                 onToggleInCatalog={(it) => void library.toggleInCatalog(it)}
               />
             ) : route.kind === 'collection' && openedCollection ? (
@@ -1028,6 +1045,8 @@ export default function App() {
                 loading={!library.libraryLoaded}
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
+                onMark={askToMark}
+                onLeaveContinueWatching={(it) => void library.leaveContinueWatching(it)}
                 onDownload={(it) => void openReleases(it)}
                 onGoToDiscover={() => openTab('discover')}
                 onGoToSchedule={() => openTab('schedule')}
@@ -1069,6 +1088,10 @@ export default function App() {
               <ScheduleView
                 events={library.schedule}
                 allItems={items}
+                openCollection={route.collection}
+                onSelectCollection={(collection) =>
+                  replaceRoute({ kind: 'schedule', collection }, { scrollTop: false })
+                }
                 state={library.scheduleState}
                 onRetry={() => void library.refreshSchedule()}
                 onOpenItem={openItem}

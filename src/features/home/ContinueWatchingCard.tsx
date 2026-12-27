@@ -1,4 +1,8 @@
+import { X } from 'lucide-react';
+import type { MarkChoice } from '../../api/libraryApi';
+import { MARK_WATCHED } from '../../components/media/markActions';
 import { CardCover } from '../../components/ui/CardCover';
+import { CardMenu } from '../../components/ui/CardMenu';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { CardWatchButton } from '../../components/ui/WatchButton';
@@ -11,9 +15,17 @@ interface ContinueWatchingCardProps {
   items: MediaItem[];
   onOpen: (item: MediaItem) => void;
   onWatch: (item: MediaItem) => void;
+  onMark: (item: MediaItem, choice: MarkChoice) => void;
+  onLeave: (item: MediaItem) => void;
 }
 
-export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchingCardProps) {
+export function ContinueWatchingCard({
+  items,
+  onOpen,
+  onWatch,
+  onMark,
+  onLeave,
+}: ContinueWatchingCardProps) {
   if (items.length === 0) return null;
 
   return (
@@ -46,7 +58,7 @@ export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchin
                 actions={<CardWatchButton item={item} onWatch={onWatch} />}
               />
               <div className="pointer-events-none relative z-10 mt-2.5 px-0.5">
-                <div className="truncate text-[13px] font-medium text-zinc-100 transition-colors group-hover:text-white">
+                <div className="truncate pr-7 text-[13px] pointer-coarse:pr-9 font-medium text-zinc-100 transition-colors group-hover:text-white">
                   {item.title}
                 </div>
                 <MetaLine tight className="mt-0.5 h-4 text-[11px] leading-4 text-zinc-500">
@@ -54,6 +66,26 @@ export function ContinueWatchingCard({ items, onOpen, onWatch }: ContinueWatchin
                   {details}
                 </MetaLine>
               </div>
+              <CardMenu
+                ariaLabel={`More actions for ${item.title}`}
+                actions={[
+                  {
+                    ...MARK_WATCHED,
+                    onSelect: () =>
+                      onMark(item, {
+                        watched: true,
+                        episodes: item.resumeEpisode
+                          ? [{ season, number: item.resumeEpisode }]
+                          : undefined,
+                      }),
+                  },
+                  {
+                    label: 'Remove from Continue Watching',
+                    icon: X,
+                    onSelect: () => onLeave(item),
+                  },
+                ]}
+              />
             </div>
           );
         })}

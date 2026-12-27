@@ -14,6 +14,9 @@ import { readJsonFile, writeJsonFile } from './jsonFile.js';
 /** Enough for any library, and a bound on what one account can store. */
 const MAX_ANILIST_MATCHES = 5000;
 
+/** The oldest are forgotten first. */
+const MAX_LEFT_TITLES = 500;
+
 const SUBTITLE_SIZES: SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 const DEFAULT_CHAT_COLOR = '#e4e4e7';
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
@@ -194,6 +197,22 @@ export class UserProfileStore {
     if (!(key in matches)) return;
     delete matches[key];
     this.updatePrefs(userId, { anilistMatches: matches });
+  }
+
+  /** When titles were taken out of Continue Watching, by their id in Jellyfin. */
+  getLeftTitles(userId: string): Record<string, string> {
+    return this.getPrefs(userId).leftTitles ?? {};
+  }
+
+  /** Takes a title out of Continue Watching until it is played again. */
+  leaveTitle(userId: string, itemId: string) {
+    const { [itemId]: _, ...others } = this.getLeftTitles(userId);
+    const kept = Object.entries(others)
+      .sort(([, a], [, b]) => b.localeCompare(a))
+      .slice(0, MAX_LEFT_TITLES - 1);
+    this.updatePrefs(userId, {
+      leftTitles: { [itemId]: new Date().toISOString(), ...Object.fromEntries(kept) },
+    });
   }
 
   getRole(userId: string, isAdmin: boolean): UserRole {

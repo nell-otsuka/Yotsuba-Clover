@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MediaItem } from '../../types';
 import {
+  applyMark,
   applySavedWatchState,
   applyWatchProgress,
   keepEpisodeProgress,
@@ -355,6 +356,38 @@ describe('applySavedWatchState', () => {
   it('clears the resume point when Jellyfin has none', () => {
     const patch = applySavedWatchState({ ...baseMovie, resumeMinutes: 40 }, { id: baseMovie.id });
     expect(patch.resumeMinutes).toBeUndefined();
+  });
+});
+
+describe('applyMark', () => {
+  const marks = (patch: Partial<MediaItem>) => patch.episodes?.map((ep) => ep.watched);
+
+  it('marks one episode, a season or the whole title', () => {
+    const one = applyMark(baseSeries, { watched: true, episodes: [{ season: 1, number: 2 }] });
+    expect(marks(one)).toEqual([false, true]);
+    expect(one.watched).toBeFalsy();
+    expect(marks(applyMark(baseSeries, { watched: true, season: 2 }))).toEqual([false, false]);
+    const all = applyMark(baseSeries, { watched: true });
+    expect(marks(all)).toEqual([true, true]);
+    expect(all.watched).toBe(true);
+    expect(all.episodes?.[0].progressPct).toBeUndefined();
+  });
+
+  it('leaves out specials and what is not installed', () => {
+    const [first, second] = baseSeries.episodes!;
+    const show = {
+      ...baseSeries,
+      episodes: [
+        { ...first, season: 0 },
+        { ...second, downloaded: false },
+      ],
+    };
+    expect(marks(applyMark(show, { watched: true }))).toEqual([false, false]);
+  });
+
+  it('forgets where a movie stopped', () => {
+    const patch = applyMark(baseMovie, { watched: true });
+    expect({ ...baseMovie, ...patch }).toMatchObject({ watched: true, resumeMinutes: undefined });
   });
 });
 

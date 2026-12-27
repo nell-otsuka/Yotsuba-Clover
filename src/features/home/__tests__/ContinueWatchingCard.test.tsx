@@ -21,16 +21,18 @@ describe('ContinueWatchingCard', () => {
         ]}
         onOpen={noop}
         onWatch={noop}
+        onMark={noop}
+        onLeave={noop}
       />
     );
     expect(html).not.toContain('role="button"');
     expect(html).toContain('aria-label="Open Dungeon Meshi"');
     expect(html).toContain('aria-label="Resume Episode 3"');
-    // Open and Resume, plus the two arrows of the row, with no nesting
+    // Open, Resume and the menu, plus the two arrows of the row, with no nesting
     const buttonOpenCount = html.match(/<button\b/g)?.length ?? 0;
     const buttonCloseCount = html.match(/<\/button>/g)?.length ?? 0;
-    expect(buttonOpenCount).toBe(4);
-    expect(buttonCloseCount).toBe(4);
+    expect(buttonOpenCount).toBe(5);
+    expect(buttonCloseCount).toBe(5);
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/s);
   });
 
@@ -51,6 +53,8 @@ describe('ContinueWatchingCard', () => {
         ]}
         onOpen={noop}
         onWatch={noop}
+        onMark={noop}
+        onLeave={noop}
       />
     );
     expect(html).toContain('Special 1');

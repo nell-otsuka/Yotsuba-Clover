@@ -26,6 +26,7 @@ describe('ScheduleView', () => {
 
     const html = renderToStaticMarkup(
       <ScheduleView
+        onSelectCollection={() => {}}
         events={events}
         allItems={[]}
         state="ready"

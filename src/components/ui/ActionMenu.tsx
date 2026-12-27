@@ -11,18 +11,23 @@ export interface MenuAction {
   isDangerous?: boolean;
 }
 
-/** The panel is `w-52`. */
-const MENU_WIDTH = 208;
+const MENU_WIDTH = 296;
 
 interface ActionMenuProps {
   ariaLabel: string;
   actions: MenuAction[];
-  size?: 'sm' | 'md';
+  /** `card` is a bare icon at the end of a line on a card, which shows up with the pointer. */
+  size?: 'sm' | 'md' | 'card';
 }
+
+const TRIGGER_CLASS = {
+  sm: 'glass-pill h-9 w-9 rounded-xl text-zinc-300',
+  md: 'glass-pill h-11 w-11 rounded-xl text-zinc-300',
+  card: 'h-7 w-7 rounded-lg text-zinc-300 pointer-coarse:h-10 pointer-coarse:w-10 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100',
+};
 
 export function ActionMenu({ ariaLabel, actions, size = 'sm' }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
-  const [opensRight, setOpensRight] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useClickOutside([rootRef], open, () => setOpen(false));
@@ -38,22 +43,16 @@ export function ActionMenu({ ariaLabel, actions, size = 'sm' }: ActionMenuProps)
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={(e) => {
-          // Near the left edge of the screen there is only room on the other side
-          setOpensRight(e.currentTarget.getBoundingClientRect().right < MENU_WIDTH + 12);
-          setOpen((v) => !v);
-        }}
-        className={`glass-pill flex items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white ${
-          size === 'md' ? 'h-11 w-11' : 'h-9 w-9'
-        }`}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex items-center justify-center transition-colors hover:text-white ${TRIGGER_CLASS[size]}`}
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
       <PopoverPanel
         open={open}
-        className={`absolute top-full z-40 mt-1.5 w-52 rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
-          opensRight ? 'left-0 origin-top-left' : 'right-0 origin-top-right'
-        }`}
+        floatFrom={rootRef}
+        floatWidth={MENU_WIDTH}
+        className="absolute right-0 top-full z-40 mt-1.5 w-74 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
       >
         <div role="menu">
           {actions.map(({ label, icon: Icon, onSelect, isDangerous }) => (

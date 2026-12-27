@@ -97,36 +97,40 @@ type Filters = Record<string, string | number | number[]>;
 export interface AnimeDiscoverOptions extends DiscoverOptions {
   /** Only these entries, from the list of a user. */
   ids?: number[];
+  /** Only what matches this, best match first. */
+  query?: string;
 }
 
 export function buildAnimeFilters(
-  { genre = '', sort = 'newest', dir, status = 'all', season, ids }: AnimeDiscoverOptions,
+  { genre = '', sort = 'newest', dir, status = 'all', season, ids, query }: AnimeDiscoverOptions,
   today = new Date().toISOString().slice(0, 10)
 ): Filters {
   const order = (dir ?? defaultDiscoverSortDir(sort, status)) === 'asc' ? '' : '_DESC';
   const range = seasonRange(season);
   // Without a season, the newest are those that are out. A list is always shown whole
-  const isOut = !ids && sort === 'newest' && !range && status !== 'upcoming';
+  const isOut = !ids && !query && sort === 'newest' && !range && status !== 'upcoming';
   const before = range ? toDayNumber(range.to, 1) : isOut ? toDayNumber(today, 1) : undefined;
   return {
+    ...(query ? { search: query } : {}),
     ...(ids ? { id_in: ids } : {}),
     ...(GENRES.includes(genre) ? { genre } : {}),
     ...(genre && genre !== 'All' && !GENRES.includes(genre)
       ? { tag: genre, minimumTagRank: MIN_TAG_RANK }
       : {}),
-    sort: `${SORT[sort]}${order}`,
+    sort: query ? 'SEARCH_MATCH' : `${SORT[sort]}${order}`,
     ...(status !== 'all' ? { status: STATUS[status] } : {}),
     ...(range ? { startDate_greater: toDayNumber(range.from, -1) } : {}),
     // Entries without any date come first otherwise
-    ...(!ids && !range && sort === 'newest' && order === '' ? { startDate_greater: 19000101 } : {}),
+    ...(!ids && !query && !range && sort === 'newest' && order === '' ? { startDate_greater: 19000101 } : {}),
     ...(before ? { startDate_lesser: before } : {}),
-    ...(!ids && sort === 'rating' && status !== 'upcoming'
+    ...(!ids && !query && sort === 'rating' && status !== 'upcoming'
       ? { popularity_greater: MIN_POPULARITY_FOR_RATING }
       : {}),
   };
 }
 
 const TYPES: Record<string, string> = {
+  search: 'String',
   id_in: '[Int]',
   genre: 'String',
   tag: 'String',
@@ -179,7 +183,7 @@ export class AnimeDiscover {
     const filters = buildAnimeFilters(options);
     const isByDate = options.sort !== 'popular' && options.sort !== 'rating';
     // On a list, a later season stands for the title as well
-    const needsFirst = !options.ids && (isByDate || Boolean(options.season));
+    const needsFirst = !options.ids && !options.query && (isByDate || Boolean(options.season));
     const packed = await this.paginator.getPage(
       JSON.stringify(filters),
       page,

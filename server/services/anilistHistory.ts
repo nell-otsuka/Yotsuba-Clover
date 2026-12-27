@@ -482,6 +482,25 @@ export class AniListHistory {
     ]).then(() => undefined);
   }
 
+  /** Remembers what the user marked as not watched, so the list does not mark it again. */
+  keepUnseen(
+    userId: string,
+    item: JellyfinItemDto,
+    episodes: JellyfinItemDto[],
+    unseen: JellyfinItemDto[]
+  ) {
+    if (!this.isOn(userId)) return;
+    const { title, match } = this.createMatcher(userId)(item, episodes);
+    const ids = new Set(unseen.map(({ Id }) => Id));
+    const at = new Date().toISOString();
+    this.updateMarks(userId, (marks) => {
+      for (const episode of title.episodes) {
+        const mediaId = ids.has(episode.itemId) && partOf(match.parts, episode)?.mediaId;
+        if (mediaId) marks[episode.itemId] = { mediaId, at, isUnseen: true };
+      }
+    });
+  }
+
   /** Forgets marks of files that are gone, so the same title is marked again when it returns. */
   private forgetMissing(userId: string, libraries: LoadedLibrary[]) {
     const { marks } = this.deps.store.get(userId);
@@ -544,7 +563,8 @@ export class AniListHistory {
     const waiting = this.findUnmarked(user.userId, titles);
     return {
       isOn: this.isOn(user.userId),
-      marked: Object.keys(this.deps.store.get(user.userId).marks).length,
+      marked: Object.values(this.deps.store.get(user.userId).marks).filter((m) => !m.isUnseen)
+        .length,
       waiting: {
         episodes: waiting.length,
         titles: new Set(waiting.map(({ titleId }) => titleId)).size,

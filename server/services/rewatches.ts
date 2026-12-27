@@ -342,7 +342,13 @@ export class Rewatches {
       (positionTicks / item.RunTimeTicks!) * 100 >= thresholds.maxResumePct;
     if (!isDone) {
       this.deps.store.update(userId, (all) => {
-        all.running[key].episodes[keyOf(season, number)] = { at, ticks: positionTicks };
+        const { episodes } = all.running[key];
+        const { isUnseen } = episodes[keyOf(season, number)] ?? {};
+        episodes[keyOf(season, number)] = {
+          at,
+          ticks: positionTicks,
+          ...(isUnseen ? { isUnseen } : {}),
+        };
       });
       return;
     }
@@ -351,6 +357,39 @@ export class Rewatches {
       ? [item]
       : await this.deps.jellyfin.getSeriesEpisodes(userId, jellyfinToken, rewatch.itemId);
     this.endWhenDone(user, key, items);
+  }
+
+  /**
+   * Marks episodes by hand in the rewatch they belong to. Answers with the ids of those, and
+   * leaves everything else alone.
+   */
+  mark(
+    user: User,
+    itemId: string,
+    all: JellyfinItemDto[],
+    chosen: JellyfinItemDto[],
+    watched: boolean,
+    at: string
+  ): Set<string> {
+    const found = this.find(user.userId, itemId);
+    if (!found) return new Set();
+    const [key, { seasons }] = found;
+    const own = chosen.filter((item) => seasons.includes(placeOf(item).season));
+    for (const item of own) {
+      const { season, number } = placeOf(item);
+      if (watched) this.finishEpisode(user, key, item, at);
+      else {
+        this.deps.store.update(user.userId, (saved) => {
+          saved.running[key].episodes[keyOf(season, number)] = {
+            at,
+            ticks: 0,
+            isUnseen: true,
+          };
+        });
+      }
+    }
+    if (watched && own.length > 0) this.endWhenDone(user, key, all);
+    return new Set(own.map((item) => item.Id));
   }
 
   private finishEpisode(user: User, key: string, item: JellyfinItemDto, at: string): void {
@@ -600,7 +639,10 @@ export class Rewatches {
     at: string
   ): void {
     const { running, entries } = this.deps.store.get(userId);
-    const news = seen.filter((ep) => !running[key].episodes[keyOf(ep.season, ep.number)]?.isDone);
+    const news = seen.filter((ep) => {
+      const own = running[key].episodes[keyOf(ep.season, ep.number)];
+      return !own?.isDone && !own?.isUnseen;
+    });
     const known = entries[mediaId];
     if (news.length === 0 && known && Boolean(known.isStarted) === isRewatching) return;
     this.deps.store.update(userId, (all) => {

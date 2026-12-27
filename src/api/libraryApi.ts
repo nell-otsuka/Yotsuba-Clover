@@ -65,6 +65,13 @@ export interface RemoteArtworkOption {
   caption?: string;
 }
 
+/** Everything of a title, one of its seasons, or single episodes. */
+export interface MarkChoice {
+  watched: boolean;
+  season?: number;
+  episodes?: { season: number; number: number }[];
+}
+
 export const libraryApi = {
   getLibrary: () => apiFetch<{ items: MediaItem[] }>('/api/library'),
 
@@ -81,6 +88,18 @@ export const libraryApi = {
   /** Brings back what was seen before. */
   stopRewatch: (jellyfinId: string) =>
     apiFetch<{ saved: SavedWatchState }>(`/api/library/${encodeURIComponent(jellyfinId)}/rewatch`, {
+      method: 'DELETE',
+    }),
+
+  setWatched: (jellyfinId: string, choice: MarkChoice) =>
+    apiFetch<{ saved: SavedWatchState; aniListFailed: boolean }>(
+      `/api/library/${encodeURIComponent(jellyfinId)}/watched`,
+      { method: 'PUT', body: JSON.stringify(choice) }
+    ),
+
+  /** Until it is played again. */
+  leaveContinueWatching: (jellyfinId: string) =>
+    apiFetch<{ ok: boolean }>(`/api/library/${encodeURIComponent(jellyfinId)}/continue`, {
       method: 'DELETE',
     }),
 

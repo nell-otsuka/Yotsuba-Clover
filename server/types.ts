@@ -72,6 +72,8 @@ export interface UserProfilePrefs {
   anilistToken?: string;
   /** The AniList entry this user chose or accepted per title and season, keyed `itemId:season`. */
   anilistMatches?: Record<string, SavedAniListMatch>;
+  /** When titles were taken out of Continue Watching, by their id in Jellyfin. */
+  leftTitles?: Record<string, string>;
   anilistAutoSync: boolean;
   /** Marks what the AniList list says was seen. */
   anilistHistory: boolean;

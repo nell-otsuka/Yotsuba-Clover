@@ -401,6 +401,24 @@ export function isSeerrItemAnime(item: {
   return isAnimation && isJapanese;
 }
 
+type SearchFilters = Pick<DiscoverOptions, 'genre' | 'status' | 'season'> & { tab?: DiscoverTab };
+
+/** TMDB cannot filter a search, so its results are filtered here. */
+export function matchesSearchFilters(
+  { genres, releaseDate, format, releaseStatus }: DiscoverMediaDto,
+  { genre, status = 'all', season }: SearchFilters,
+  today = new Date().toISOString().slice(0, 10)
+): boolean {
+  if (genre && genre !== 'All' && !genres.includes(genre)) return false;
+  const range = seasonRange(season);
+  if (range && !(releaseDate >= range.from && releaseDate <= range.to)) return false;
+  if (status === 'all') return true;
+  if (status === 'upcoming') return releaseDate ? releaseDate > today : releaseStatus === 'Upcoming';
+  if (!releaseDate || releaseDate > today) return false;
+  if (format !== 'movie') return releaseStatus === (status === 'releasing' ? 'Releasing' : 'Finished');
+  return status === 'finished' || releaseDate >= shiftIsoDays(today, -45);
+}
+
 function mapSeerrItem(
   raw: SeerrResultDto,
   fallbackType: 'movie' | 'tv',
@@ -687,18 +705,36 @@ export class SeerrClient {
   async search(
     query: string,
     page = 1,
-    exclude?: (item: DiscoverMediaDto) => boolean
+    exclude?: (item: DiscoverMediaDto) => boolean,
+    { tab = 'all', ...filters }: SearchFilters = {}
   ): Promise<DiscoverPageDto> {
     const safePage = Math.min(MAX_DISCOVER_PAGES, Math.max(1, Math.floor(page) || 1));
     const trimmed = query.trim();
+    const needsStatus =
+      tab === 'tv' && (filters.status === 'releasing' || filters.status === 'finished');
     const q = encodeURIComponent(trimmed);
     const packed = await this.paginator.getPage(
-      `search:${trimmed.toLowerCase()}`,
+      `search:${needsStatus ? 'status:' : ''}${trimmed.toLowerCase()}`,
       safePage,
-      (u) => this.fetchPage(`/api/v1/search?query=${q}&page=${u}`, 'movie', u, undefined, false),
-      exclude
+      async (u) => {
+        const url = `/api/v1/search?query=${q}&page=${u}`;
+        const found = await this.fetchPage(url, 'movie', u, undefined, false);
+        return needsStatus ? { ...found, items: await this.withStatus(found.items) } : found;
+      },
+      (item) => Boolean(exclude?.(item)) || !matchesSearchFilters(item, filters)
     );
-    return { ...packed, genres: [] };
+    return { ...packed, genres: getDiscoverGenres(tab) };
+  }
+
+  /** The results of a search do not say whether a show is still running. */
+  private async withStatus(items: DiscoverMediaDto[]): Promise<DiscoverMediaDto[]> {
+    return Promise.all(
+      items.map(async (item) => {
+        if (item.category !== 'tv') return item;
+        const detail = await this.getMediaDetail('tv', item.tmdbId).catch(() => null);
+        return detail ? { ...item, releaseStatus: detail.releaseStatus } : item;
+      })
+    );
   }
 
   async getMediaDetail(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TmdbDetailDto | null> {

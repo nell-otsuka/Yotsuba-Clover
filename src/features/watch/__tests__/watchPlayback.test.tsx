@@ -322,7 +322,6 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         quality="original"
         onSelectQuality={() => {}}
         speedIdx={1}
-        autoPlay={true}
         autoSkipSegments={true}
         autoNext={true}
         theaterMode={false}
@@ -344,7 +343,6 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         onToggleSoundDescriptions={() => {}}
         onSelectAudio={() => {}}
         onSelectSpeedIdx={() => {}}
-        onToggleAutoPlay={() => {}}
         onToggleAutoSkipSegments={() => {}}
         onToggleAutoNext={() => {}}
         onToggleTheater={() => {}}
@@ -389,7 +387,8 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
         isMovie={false}
         autoSync={true}
         thresholdPct={90}
-        controlsVisible={true}
+        open={true}
+        onToggle={() => {}}
       />
     );
 

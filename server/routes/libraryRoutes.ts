@@ -32,6 +32,7 @@ import {
   readSavedWatchState,
   titleWatchState,
 } from '../services/watchState.js';
+import { MarkChoice, WatchMarks } from '../services/watchMarks.js';
 import { mergeCast } from '../services/castList.js';
 import { sumBytes, toGB } from '../services/seriesSize.js';
 import {
@@ -49,6 +50,7 @@ import {
 } from '../store/catalogStore.js';
 import { findNewSeason, findUpcoming, TitleFacts, TitleFactsStore } from '../store/titleFactsStore.js';
 import { SessionStore } from '../store/sessionStore.js';
+import { UserProfileStore } from '../store/userProfileStore.js';
 import { CastMemberDto, CategoryTab } from '../types.js';
 
 interface LibraryRoutesDeps {
@@ -59,6 +61,8 @@ interface LibraryRoutesDeps {
   facts?: TitleFactsStore;
   history?: AniListHistory;
   rewatches?: Rewatches;
+  marks?: WatchMarks;
+  profiles?: Pick<UserProfileStore, 'getLeftTitles' | 'leaveTitle'>;
   missing?: MissingEpisodes;
   sessions?: SessionStore;
   seerr: SeerrClient;
@@ -571,6 +575,8 @@ export function createLibraryRoutes({
   facts,
   history,
   rewatches,
+  marks,
+  profiles,
   missing,
   sessions,
   seerr,
@@ -618,21 +624,24 @@ export function createLibraryRoutes({
   };
 
   /** Changes a rewatch and answers with where the title stands then. */
-  const changeRewatch = async (
+  /** Changes what was seen of a title, and answers with how it is then. */
+  const changeSeen = async (
     req: AuthenticatedRequest,
     res: Response,
     failure: string,
-    change: (itemId: string) => Promise<boolean>
+    change: (itemId: string) => Promise<boolean | object | null>
   ) => {
     const { userId, jellyfinToken } = req.session!;
     const itemId = String(req.params.jellyfinId);
     try {
-      if (!(await change(itemId))) {
+      const changed = await change(itemId);
+      if (!changed) {
         res.status(400).json({ error: 'Nothing of this is installed' });
         return;
       }
       const thresholds = await resolveWatchThresholds(jellyfin, keyLoader, jellyfinToken);
       res.json({
+        ...(typeof changed === 'object' ? changed : {}),
         saved: await readSavedWatchState(
           jellyfin,
           userId,
@@ -881,6 +890,11 @@ export function createLibraryRoutes({
         ),
       ]);
 
+      const leftTitles = profiles?.getLeftTitles(session.userId) ?? {};
+      const isLeft = ({ id, lastPlayedAt }: { id: string; lastPlayedAt?: string }) => {
+        const leftAt = leftTitles[id.replace(/^jf-/, '')];
+        return Boolean(leftAt) && !(Date.parse(lastPlayedAt || '') > Date.parse(leftAt));
+      };
       const findStatuses = await history?.createStatusFinder(session.userId);
       res.json({
         items: listed.map((item) => {
@@ -889,7 +903,7 @@ export function createLibraryRoutes({
             item.libraryStatus === 'ready' && catalogMediaType(item.format) === 'movie';
           return {
             ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
-            shelved: filled?.shelved.has(item.id) || undefined,
+            shelved: filled?.shelved.has(item.id) || isLeft(item) || undefined,
             listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
@@ -996,16 +1010,41 @@ export function createLibraryRoutes({
       res.status(400).json({ error: 'Invalid seasons' });
       return;
     }
-    await changeRewatch(req, res, 'Could not start the rewatch', (itemId) =>
+    await changeSeen(req, res, 'Could not start the rewatch', (itemId) =>
       rewatches!.start(req.session!, itemId, seasons as number[] | undefined)
     );
   });
 
   router.delete('/:jellyfinId/rewatch', requireAuth, async (req: AuthenticatedRequest, res) => {
-    await changeRewatch(req, res, 'Could not stop the rewatch', async (itemId) => {
+    await changeSeen(req, res, 'Could not stop the rewatch', async (itemId) => {
       await rewatches!.stop(req.session!, itemId);
       return true;
     });
+  });
+
+  // Mark a title, a season or single episodes as watched or not watched
+  router.put('/:jellyfinId/watched', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const { watched, season, episodes } = (req.body || {}) as Partial<MarkChoice>;
+    const isValid =
+      typeof watched === 'boolean' &&
+      (season === undefined || Number.isInteger(season)) &&
+      (episodes === undefined ||
+        (Array.isArray(episodes) &&
+          episodes.length > 0 &&
+          episodes.every((ep) => Number.isInteger(ep?.season) && Number.isInteger(ep?.number))));
+    if (!isValid) {
+      res.status(400).json({ error: 'Invalid episodes' });
+      return;
+    }
+    await changeSeen(req, res, 'Could not save the mark', (itemId) =>
+      marks!.mark(req.session!, itemId, { watched, season, episodes })
+    );
+  });
+
+  // Take a title out of Continue Watching until it is played again
+  router.delete('/:jellyfinId/continue', requireAuth, (req: AuthenticatedRequest, res) => {
+    profiles!.leaveTitle(req.session!.userId, String(req.params.jellyfinId));
+    res.json({ ok: true });
   });
 
   // Admin: list remote artwork candidates for Not Installed (catalog) titles

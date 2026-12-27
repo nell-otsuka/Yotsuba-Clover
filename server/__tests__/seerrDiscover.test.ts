@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISCOVER_PAGE_SIZE } from '../services/discoverPaginator.js';
 import {
+  DiscoverMediaDto,
+  matchesSearchFilters,
   resolveReleaseStatus,
   SeerrClient,
   SeerrError,
@@ -316,6 +318,33 @@ describe('SeerrClient discover and search pagination', () => {
     expect(res.items[0].overview).toBe('');
     expect(res.items[0].genres).toEqual([]);
     expect(res.items[0].studio).toBe('');
+  });
+});
+
+describe('matchesSearchFilters', () => {
+  const show = {
+    genres: ['Drama'],
+    releaseDate: '2025-05-01',
+    format: 'tv-series',
+    releaseStatus: 'Releasing',
+  } as DiscoverMediaDto;
+  const today = '2025-06-01';
+  const matches = (filters: object, item = show) => matchesSearchFilters(item, filters, today);
+
+  it('filters by genre, season and status together', () => {
+    expect(matches({})).toBe(true);
+    expect(matches({ genre: 'Drama', season: '2025-spring', status: 'releasing' })).toBe(true);
+    expect(matches({ genre: 'Comedy' })).toBe(false);
+    expect(matches({ season: '2025-winter' })).toBe(false);
+    expect(matches({ status: 'finished' })).toBe(false);
+  });
+
+  it('tells what is not out yet from what is', () => {
+    const coming = { ...show, releaseDate: '2025-07-01', releaseStatus: 'Upcoming' } as typeof show;
+    expect(matches({ status: 'upcoming' }, coming)).toBe(true);
+    expect(matches({ status: 'releasing' }, coming)).toBe(false);
+    expect(matches({ status: 'upcoming' })).toBe(false);
+    expect(matches({ status: 'upcoming' }, { ...coming, releaseDate: '' })).toBe(true);
   });
 });
 

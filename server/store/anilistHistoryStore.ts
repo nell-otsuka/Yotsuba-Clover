@@ -9,6 +9,8 @@ export interface HistoryMark {
   mediaId: number;
   /** The date it got, to tell it from something that was played here later. */
   at: string;
+  /** The user marked it as not watched, so it is not marked again. */
+  isUnseen?: boolean;
 }
 
 export interface UserHistory {

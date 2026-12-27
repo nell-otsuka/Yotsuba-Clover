@@ -135,13 +135,13 @@ export function SettingsView({
     <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
       <aside className="flex min-w-0 flex-col gap-4">
         <NavGroup
-          title="Just You"
+          title="Personal"
           items={own}
           activeSection={activeSection}
           onSelect={onSelectSection}
         />
         <NavGroup
-          title="Everyone"
+          title="Admin"
           items={shared}
           activeSection={activeSection}
           onSelect={onSelectSection}
