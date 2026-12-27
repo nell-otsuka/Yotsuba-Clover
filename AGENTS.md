@@ -93,6 +93,8 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
 
 **Live first, CI after:** As soon as the local checks and the visual and behaviour checks pass, put app changes live from the branch: `npm run build`, restart the running server if backend code changed, confirm `/api/health` responds, and say right away that it can be tried. Do not ask first and never make the owner wait for CI, which only decides about merging. If CI fails, fix it on the branch and build again. The one exception is a change to how saved data is stored, which waits for green CI because going back could lose data. After the merge, build again only if `main` holds something the live build does not. Docs-only changes need no deploy.
 
+**Never wait for CI between tasks:** Once a PR is open and live, start the next piece of work right away (on its own branch off `main` or in a worktree). Do not sit idle waiting for CI runs; check and merge them when they finish.
+
 **Auto mode required:** This workflow depends on auto mode. If the session is not in auto mode, or an approval prompt blocks a step above, say so right away and ask directly for auto mode to be switched on before continuing.
 
 **Keep the task list current:** If you make a task list for a piece of work, ALWAYS keep it up to date. Mark each step the moment it starts or finishes, and rewrite the list when the plan changes. Never leave it showing an old state.

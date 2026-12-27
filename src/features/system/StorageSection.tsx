@@ -3,7 +3,6 @@ import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-reac
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
-import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useKeptState } from '../../hooks/useKeptState';
 import { MediaItem } from '../../types';
@@ -119,13 +118,12 @@ export function StorageSection({
     () => (chosen ? readyItems.filter((item) => isInCollection(item, chosen)) : readyItems),
     [readyItems, chosen]
   );
-  const pills = useMemo(
+  const collectionOptions = useMemo(
     () => [
-      { id: 'all', name: 'All', count: readyItems.length },
+      { value: 'all', label: `All (${readyItems.length})` },
       ...collections.map((c) => ({
-        id: c.id,
-        name: c.name,
-        count: readyItems.filter((item) => isInCollection(item, c)).length,
+        value: c.id,
+        label: `${c.name} (${readyItems.filter((item) => isInCollection(item, c)).length})`,
       })),
     ],
     [readyItems, collections]
@@ -220,68 +218,51 @@ export function StorageSection({
         )}
 
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            <TabStrip wraps>
-              {pills.map((pill) => {
-                const active = (chosen?.id ?? 'all') === pill.id;
-                return (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilterId(pill.id)}
-                    className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
-                      active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
-                    }`}
-                  >
-                    <span>{pill.name}</span>
-                    <span
-                      className={`text-[10px] tabular-nums ${
-                        active ? 'text-black/60' : 'text-zinc-600'
-                      }`}
-                    >
-                      {pill.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </TabStrip>
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center">
+            <div className="sm:w-auto sm:shrink-0">
+              <SelectMenu
+                ariaLabel="Collection"
+                value={chosen?.id ?? 'all'}
+                options={collectionOptions}
+                onChange={setFilterId}
+                align="left"
+                fullWidth
+              />
+            </div>
 
-            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-end lg:w-auto">
-              <div className="relative min-w-[12rem] flex-1 lg:w-52 lg:flex-none">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search titles..."
-                  aria-label="Search installed titles"
-                  autoComplete="off"
-                  data-lpignore="true"
-                  data-1p-ignore="true"
-                  className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+            <div className="relative min-w-0 flex-1 sm:min-w-[10rem]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search titles..."
+                aria-label="Search installed titles"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
 
-              <div className="sm:w-auto sm:shrink-0">
-                <SelectMenu<StorageSortMode>
-                  ariaLabel="Sort installed titles"
-                  value={sortMode}
-                  options={SORT_OPTIONS}
-                  onChange={setSortMode}
-                  fullWidth
-                />
-              </div>
+            <div className="sm:w-auto sm:shrink-0">
+              <SelectMenu<StorageSortMode>
+                ariaLabel="Sort installed titles"
+                value={sortMode}
+                options={SORT_OPTIONS}
+                onChange={setSortMode}
+                fullWidth
+              />
             </div>
           </div>
 
