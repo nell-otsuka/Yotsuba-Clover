@@ -9,8 +9,13 @@ import {
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
-import type { SpecialKind } from './specialsClassifier.js';
+import {
+  normalizeTitleWords,
+  type SpecialKind,
+  type SpecialMovieHint,
+} from './specialsClassifier.js';
 import { Live, readLive } from '../utils/live.js';
+import { TitleAnswers } from '../utils/titleAnswers.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 
@@ -508,6 +513,7 @@ export class SeerrError extends Error {
 
 export class SeerrClient {
   private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
+  private readonly relatedMovies = new TitleAnswers<SpecialMovieHint[]>(24 * 60 * 60_000);
   private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
 
   constructor(
@@ -742,6 +748,53 @@ export class SeerrClient {
     );
   }
 
+  /** Searches Seerr for theatrical films matching a series title (cached 24h). */
+  async findRelatedMovies(title: string, originalTitle?: string): Promise<SpecialMovieHint[]> {
+    const trimmed = title.trim();
+    if (!this.isOn || !trimmed) return [];
+    const seriesNames = [trimmed, originalTitle?.trim() ?? '']
+      .map(normalizeTitleWords)
+      .filter((name) => name.length >= 4);
+    if (seriesNames.length === 0) return [];
+    const cacheKey = [...new Set(seriesNames)].sort().join('|');
+    return this.relatedMovies.get(cacheKey, async (forget) => {
+      try {
+        const headers = await this.resolveHeaders();
+        const url = `${this.baseUrl}/api/v1/search?query=${encodeURIComponent(trimmed)}&page=1`;
+        const res = await fetchFrom('Seerr', url, {
+          headers,
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) {
+          forget();
+          return [];
+        }
+        const data = (await res.json()) as { results?: SeerrResultDto[] };
+        const out: SpecialMovieHint[] = [];
+        for (const item of data.results ?? []) {
+          if (item.mediaType !== 'movie') continue;
+          const rawTitles = [
+            ...new Set([item.title, item.originalTitle].map((t) => t?.trim() ?? '').filter(Boolean)),
+          ];
+          const matchesSeries = rawTitles.some((raw) => {
+            const padded = ` ${normalizeTitleWords(raw)} `;
+            return seriesNames.some((seriesName) => padded.includes(` ${seriesName} `));
+          });
+          if (!matchesSeries) continue;
+          out.push({
+            titles: rawTitles,
+            airDate: (item.releaseDate ?? '').trim().slice(0, 10),
+            matchByTitle: true,
+          });
+        }
+        return out;
+      } catch {
+        forget();
+        return [];
+      }
+    });
+  }
+
   async getMediaDetail(mediaType: 'movie' | 'tv', tmdbId: number): Promise<TmdbDetailDto | null> {
     if (!tmdbId || tmdbId <= 0) return null;
     const cacheKey = `${mediaType}:${tmdbId}`;
@@ -868,7 +921,8 @@ export class SeerrClient {
               season: ep.seasonNumber ?? sNum,
               title: ep.name || `Episode ${ep.episodeNumber}`,
               overview: ep.overview || '',
-              durationMin: ep.runtime && ep.runtime > 0 ? ep.runtime : defaultRuntime || 0,
+              durationMin:
+                ep.runtime && ep.runtime > 0 ? ep.runtime : sNum === 0 ? 0 : defaultRuntime || 0,
               airDate: ep.airDate || '',
               still: normalizeTmdbImage(ep.stillPath, 'w500'),
               downloaded: false,

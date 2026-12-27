@@ -91,6 +91,7 @@ describe('facts of a whole title', () => {
     expect(areFactsStale({ ...facts('Finished', 0), language: undefined }, now)).toBe(true);
     expect(areFactsStale({ ...facts('Finished', 0), specialsVersion: undefined }, now)).toBe(true);
     expect(areFactsStale({ ...facts('Finished', 0), specialsVersion: 1 }, now)).toBe(true);
+    expect(areFactsStale({ ...facts('Finished', 0), specialsVersion: 2 }, now)).toBe(true);
     expect(areFactsStale(facts('Releasing', FACTS_SHORT_TTL_MS), now)).toBe(true);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS), now)).toBe(false);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS, 0), now)).toBe(true);
@@ -209,6 +210,51 @@ describe('TitleFactsStore', () => {
       { titles: ['Harbor Movie'], airDate: '2024-09-01' },
     ]);
     await store.refresh([title], 1000);
+    expect(store.get(title)?.hasSpecials).toBe(false);
+    expect(store.get(title)?.specialsVersion).toBe(SPECIALS_VERSION);
+  });
+
+  it('uses findRelatedMovies hints to filter live-action Season 0 movies from hasSpecials', async () => {
+    const getMediaDetail = vi.fn().mockResolvedValue(
+      detail({
+        category: 'tv',
+        runtimeMin: 45,
+        episodes: [
+          {
+            season: 1,
+            number: 1,
+            title: 'Pilot',
+            overview: '',
+            durationMin: 45,
+            airDate: '2020-01-01',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+          {
+            season: 0,
+            number: 1,
+            title: 'Harbor Drama: Last Crossing',
+            overview: '',
+            durationMin: 0,
+            airDate: '2022-05-10',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+        ],
+      })
+    );
+    const findRelatedMovies = vi.fn().mockResolvedValue([
+      {
+        titles: ['Harbor Drama: Last Crossing'],
+        airDate: '2022-05-10',
+        matchByTitle: true,
+      },
+    ]);
+    const store = new TitleFactsStore(dir, { getMediaDetail, findRelatedMovies });
+    await store.refresh([title], 1000);
+    expect(findRelatedMovies).toHaveBeenCalledTimes(1);
     expect(store.get(title)?.hasSpecials).toBe(false);
     expect(store.get(title)?.specialsVersion).toBe(SPECIALS_VERSION);
   });

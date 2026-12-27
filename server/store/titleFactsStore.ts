@@ -23,7 +23,7 @@ const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
 /** Facts that stay the same only get a new date in the file this often. */
 const SAVE_AGAIN_MS = HOUR_MS;
 const PARALLEL_TITLES = 3;
-export const SPECIALS_VERSION = 2;
+export const SPECIALS_VERSION = 3;
 
 /** What TMDB knows about a whole title, also about seasons that are not installed. */
 export interface TitleFacts {
@@ -136,7 +136,8 @@ export class TitleFactsStore {
 
   constructor(
     dataDir: string,
-    private readonly seerr: Pick<SeerrClient, 'getMediaDetail'>,
+    private readonly seerr: Pick<SeerrClient, 'getMediaDetail'> &
+      Partial<Pick<SeerrClient, 'findRelatedMovies'>>,
     private readonly getAnimeMovies?: (key: string) => SpecialMovieHint[] | undefined
   ) {
     this.filePath = path.join(dataDir, 'title-facts.json');
@@ -160,10 +161,10 @@ export class TitleFactsStore {
   }
 
   /** Updates a title of the library that was just opened. */
-  remember(detail: TmdbDetailDto): void {
+  remember(detail: TmdbDetailDto, movies?: SpecialMovieHint[]): void {
     const known = this.get(detail);
     if (detail.incomplete || !known) return;
-    this.put(detail);
+    this.put(detail, movies);
     // Opening a page again must not write the whole file when nothing is new
     const { refreshedAt: before, ...old } = known;
     const { refreshedAt, ...now } = this.get(detail)!;
@@ -200,14 +201,25 @@ export class TitleFactsStore {
   private async load({ mediaType, tmdbId }: TitleRef): Promise<void> {
     const key = tmdbMediaKey(mediaType, tmdbId);
     const detail = await this.seerr.getMediaDetail(mediaType, tmdbId).catch(() => null);
-    if (detail && !detail.incomplete) this.put(detail);
-    else this.retryAt.set(key, Date.now() + RETRY_AFTER_FAILURE_MS);
+    if (detail && !detail.incomplete) {
+      const searchMovies =
+        detail.mediaType === 'tv' && detail.episodes.some((ep) => ep.season === 0)
+          ? ((await this.seerr
+              .findRelatedMovies?.(detail.title, detail.originalTitle)
+              .catch(() => [])) ?? [])
+          : [];
+      const animeMovies = detail.category === 'anime' ? (this.getAnimeMovies?.(key) ?? []) : [];
+      this.put(detail, [...animeMovies, ...searchMovies]);
+    } else {
+      this.retryAt.set(key, Date.now() + RETRY_AFTER_FAILURE_MS);
+    }
     this.loading.delete(key);
   }
 
-  private put(detail: TmdbDetailDto): void {
+  private put(detail: TmdbDetailDto, providedMovies?: SpecialMovieHint[]): void {
     const key = tmdbMediaKey(detail.mediaType, detail.tmdbId);
-    const movies = detail.category === 'anime' ? this.getAnimeMovies?.(key) : undefined;
+    const movies =
+      providedMovies ?? (detail.category === 'anime' ? this.getAnimeMovies?.(key) : undefined);
     const classified = classifySpecials(detail.episodes, {
       usualRuntimeMin: detail.runtimeMin,
       movies,

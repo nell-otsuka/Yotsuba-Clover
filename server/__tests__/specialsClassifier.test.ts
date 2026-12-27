@@ -250,4 +250,95 @@ describe('classifySpecials', () => {
     ]);
     expect(hasStandaloneSpecials(withOva)).toBe(true);
   });
+
+  it('drops Seerr-style unknown-runtime movies and keeps non-movie phrases', () => {
+    const result = classifySpecials(
+      [
+        regular(1, 1, '2024-01-01', 24),
+        { season: 0, number: 1, title: 'Harbor Tale: The Movie', durationMin: 0, downloaded: false },
+        { season: 0, number: 2, title: 'Harbor Tale Movie Part II', durationMin: 0, downloaded: false },
+        { season: 0, number: 3, title: 'Harbor Tale Movie', durationMin: 0, downloaded: false },
+        { season: 0, number: 4, title: 'Home Movie', durationMin: 0, downloaded: false },
+        { season: 0, number: 5, title: 'Movie Night', durationMin: 24, downloaded: false },
+        { season: 0, number: 6, title: 'Harbor Tale: The Movie', durationMin: 22, downloaded: false },
+      ],
+      { usualRuntimeMin: 24 }
+    ).filter((ep) => ep.season === 0);
+
+    expect(result.map((ep) => ep.number)).toEqual([4, 5, 6]);
+  });
+
+  it('supports boundary-safe prefix/suffix movie title matching and matchByTitle hints', () => {
+    const result = classifySpecials(
+      [
+        regular(1, 1, '2024-01-01', 45),
+        {
+          season: 0,
+          number: 1,
+          title: 'Starlight Harbor: Echoes of Dawn',
+          airDate: '2024-06-01',
+          durationMin: 0,
+          downloaded: false,
+        },
+        {
+          season: 0,
+          number: 2,
+          title: 'Holiday Broadcast',
+          airDate: '2024-09-10',
+          durationMin: 0,
+          downloaded: false,
+        },
+      ],
+      {
+        usualRuntimeMin: 45,
+        movies: [
+          { titles: ['Echoes of Dawn'], airDate: '2020-01-01', matchByTitle: true },
+          { titles: ['Unrelated Feature'], airDate: '2024-09-10', matchByTitle: true },
+        ],
+      }
+    ).filter((ep) => ep.season === 0);
+
+    expect(result.map((ep) => ep.number)).toEqual([2]);
+  });
+
+  it('prefers closest-day match over neighboring specials and skips OVA episodes for date-only hints', () => {
+    const result = classifySpecials(
+      [
+        regular(1, 1, '2015-01-01', 24),
+        {
+          season: 0,
+          number: 1,
+          title: 'Harbor Film I: Iron',
+          airDate: '2016-01-08',
+          durationMin: 0,
+          downloaded: false,
+        },
+        {
+          season: 0,
+          number: 2,
+          title: 'Side Short One',
+          airDate: '2016-01-09',
+          durationMin: 0,
+          downloaded: false,
+        },
+        {
+          season: 0,
+          number: 3,
+          title: 'Bonus OVA Episode',
+          airDate: '2017-05-01',
+          durationMin: 0,
+          downloaded: false,
+        },
+      ],
+      {
+        usualRuntimeMin: 24,
+        movies: [
+          { titles: ['Harbor Film I: Red'], airDate: '2016-01-08' },
+          { titles: ['Unrelated Film'], airDate: '2017-05-02' },
+        ],
+      }
+    ).filter((ep) => ep.season === 0);
+
+    expect(result.map((ep) => ep.number)).toEqual([2, 3]);
+  });
 });
