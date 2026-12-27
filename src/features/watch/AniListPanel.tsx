@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AniListIcon } from '../../components/ui/AniListIcon';
 import { AniListMatch } from '../../components/anilist/AniListMatch';
 import { useAniListSync } from '../../hooks/useAniListSync';
+import { aniListShortLabel } from '../../utils/anilist';
 import { MenuPanel } from './PlayerMenus';
 
 interface AniListPanelProps {
@@ -34,13 +35,15 @@ export function AniListPanel({
 
   if (!match && !loading && !error && !disconnected) return null;
 
+  const label = match ? `AniList: ${aniListShortLabel(match, isMovie)}` : 'AniList';
+
   return (
     <div>
       <button
         type="button"
         onClick={() => onToggle(!open)}
-        title="AniList"
-        aria-label="AniList"
+        title={label}
+        aria-label={label}
         className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors pointer-coarse:h-11 pointer-coarse:w-11 ${
           open ? 'bg-white/20 text-white' : 'text-zinc-200 hover:bg-white/15 hover:text-white'
         }`}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Settings } from 'lucide-react';
+import { Check, Palette } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { CHAT_COLOR_PRESETS, chatColorForeground, normalizeChatColor } from '../../utils/chatColor';
@@ -50,7 +50,7 @@ interface ChatColorButtonProps {
   onChange: (hex: string) => void;
 }
 
-/** Compact settings button placed to the left of the Syncplay chat input bar. */
+/** Compact button placed to the left of the Syncplay chat input bar. */
 export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -64,12 +64,12 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Chat settings"
-        aria-label="Chat settings"
+        title="Chat Color"
+        aria-label="Chat Color"
         aria-expanded={open}
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/50 text-zinc-400 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-zinc-200"
       >
-        <Settings className="h-3.5 w-3.5" />
+        <Palette className="h-3.5 w-3.5" />
       </button>
 
       <PopoverPanel

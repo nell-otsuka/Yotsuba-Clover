@@ -290,7 +290,7 @@ describe('SyncSession', () => {
     s.session.handleServerMessage({ Error: { message: 'Wrong password supplied' } });
     s.session.handleServerMessage({ Error: { message: 'Password required' } });
     const errors = s.toBrowser.filter((m) => m.type === 'error').map((m) => m.message);
-    expect(errors).toEqual(['Wrong server password.', 'This server requires a password.']);
+    expect(errors).toEqual(['Wrong server password', 'This server requires a password']);
   });
 
   it('immediately syncs a newly opened file to the room playstate', () => {

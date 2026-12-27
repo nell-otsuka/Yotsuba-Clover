@@ -22,6 +22,7 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
+import { hasAired } from '../../utils/format';
 import { recallHomeRows, rememberHomeRows } from '../../utils/homeRows';
 import { findScheduleMediaItem } from '../../utils/schedule';
 import { COLLECTION_PAGE_SIZE, getPageSlice } from '../../utils/pagination';
@@ -30,7 +31,7 @@ import { ComingSoonCard } from './ComingSoonCard';
 import { ContinueWatchingCard } from './ContinueWatchingCard';
 import { HeroCarousel } from './HeroCarousel';
 
-const HOME_ROW_SIZE = 12;
+const COMING_SOON_SIZE = 12;
 const GRID_COLUMNS =
   'grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6';
 
@@ -48,6 +49,7 @@ interface CategoryHomeProps {
   isScheduleLoading: boolean;
   loading?: boolean;
   onOpenItem: (item: MediaItem) => void;
+  onOpenUnknown?: (mediaId: string) => void;
   onWatchItem: (item: MediaItem) => void;
   onMark: (item: MediaItem, choice: MarkChoice) => void;
   onLeaveContinueWatching: (item: MediaItem) => void;
@@ -70,6 +72,7 @@ export function CategoryHome({
   isScheduleLoading,
   loading = false,
   onOpenItem,
+  onOpenUnknown,
   onWatchItem,
   onMark,
   onLeaveContinueWatching,
@@ -142,16 +145,18 @@ export function CategoryHome({
   );
 
   const continueWatching = useMemo(
-    () => getContinueWatching(libraryItems, HOME_ROW_SIZE),
+    () => getContinueWatching(libraryItems, Infinity),
     [libraryItems]
   );
   const upcomingSchedule = useMemo(
     () =>
       getComingSoon(
-        schedule.filter((event) =>
-          isEventInCollection(event, findScheduleMediaItem(allItems, event.mediaId), collection)
+        schedule.filter(
+          (event) =>
+            !hasAired(event) &&
+            isEventInCollection(event, findScheduleMediaItem(allItems, event.mediaId), collection)
         ),
-        HOME_ROW_SIZE
+        COMING_SOON_SIZE
       ),
     [schedule, allItems, collection]
   );
@@ -200,6 +205,7 @@ export function CategoryHome({
         events={upcomingSchedule}
         allItems={allItems}
         onOpenItem={onOpenItem}
+        onOpenUnknown={onOpenUnknown}
         onGoToSchedule={onGoToSchedule}
       />
 
@@ -238,7 +244,7 @@ export function CategoryHome({
           <PosterGridSkeleton className={GRID_COLUMNS} />
         ) : isCollectionEmpty ? (
             <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
-              <p className="text-sm font-medium text-zinc-200">Nothing here yet</p>
+              <p className="text-sm font-medium text-zinc-200">Nothing Here Yet</p>
               {canViewAdmin && discover && (
                 <div className="mt-4">
                   <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>

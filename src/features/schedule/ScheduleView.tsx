@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Calendar, Clock, Loader2 } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
@@ -18,6 +18,8 @@ interface ScheduleViewProps {
   openCollection?: string;
   onSelectCollection: (id?: string) => void;
   onOpenItem: (item: MediaItem) => void;
+  /** Opens a title that is not in the library, for those who can. */
+  onOpenUnknown?: (mediaId: string) => void;
   state: ScheduleState;
   onRetry: () => void;
 }
@@ -28,12 +30,14 @@ export function ScheduleView({
   openCollection,
   onSelectCollection,
   onOpenItem,
+  onOpenUnknown,
   state,
   onRetry,
 }: ScheduleViewProps) {
   const { collections } = useFeatures();
+  const [isRetrying, setRetrying] = useState(false);
   const tabs = [
-    { id: 'all', name: 'All Upcoming', icon: '' },
+    { id: 'all', name: 'All', icon: '' },
     ...collections.map(({ id, name, icon }) => ({ id, name, icon })),
   ];
   const filter = collections.some((c) => c.id === openCollection) ? openCollection! : 'all';
@@ -88,7 +92,23 @@ export function ScheduleView({
       )}
 
       <div className="flex flex-col gap-6">
-        {visible.length === 0 && state === 'loading' ? (
+        {visible.length > 0 && (state === 'failed' || (isRetrying && state === 'loading')) && (
+          <div className="glass-panel flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+            <p className="text-xs text-zinc-300">Some dates could not be loaded</p>
+            <button
+              type="button"
+              disabled={state === 'loading'}
+              onClick={() => {
+                setRetrying(true);
+                onRetry();
+              }}
+              className={`${SMALL_BUTTON_CLASS} shrink-0 disabled:opacity-50`}
+            >
+              Try Again
+            </button>
+          </div>
+        )}
+        {state === 'loading' && !(isRetrying && visible.length > 0) ? (
           <Loader2
             aria-label="Loading"
             className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
@@ -103,11 +123,6 @@ export function ScheduleView({
         ) : visible.length === 0 ? (
           <div className="glass-panel rounded-2xl px-6 py-16 text-center">
             <p className="text-sm font-medium text-zinc-200">Nothing Coming Up</p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Nothing in{' '}
-              {tabs.find((tab) => tab.id === filter && filter !== 'all')?.name ?? 'your library'}{' '}
-              has a release date yet.
-            </p>
           </div>
         ) : (
           days.map((dayEvents) => {
@@ -140,6 +155,7 @@ export function ScheduleView({
                     const { code, name } = splitSubtitle(ev.subtitle);
                     const time = formatAirTime(ev);
                     const media = findScheduleMediaItem(allItems, ev.mediaId);
+                    const canOpen = Boolean(media || onOpenUnknown);
                     const content = (
                       <>
                         <MediaImage
@@ -148,9 +164,11 @@ export function ScheduleView({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
-                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-                              {CATEGORY_LABELS[ev.category]}
-                            </span>
+                            {filter === 'all' && (
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+                                {CATEGORY_LABELS[ev.category]}
+                              </span>
+                            )}
                             <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
                               <Clock className="h-3 w-3 text-zinc-400" />
                               {formatCountdown(ev)}
@@ -159,7 +177,7 @@ export function ScheduleView({
                           </div>
                           <h3
                             className={`mt-1 font-display text-sm font-bold text-white${
-                              media ? ' group-hover:underline' : ''
+                              canOpen ? ' group-hover:underline' : ''
                             }`}
                           >
                             {ev.title}
@@ -176,10 +194,10 @@ export function ScheduleView({
                         key={ev.id}
                         className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 sm:flex-row sm:items-center"
                       >
-                        {media ? (
+                        {canOpen ? (
                           <button
                             type="button"
-                            onClick={() => onOpenItem(media)}
+                            onClick={() => (media ? onOpenItem(media) : onOpenUnknown?.(ev.mediaId))}
                             className="group flex min-w-0 w-full items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                           >
                             {content}

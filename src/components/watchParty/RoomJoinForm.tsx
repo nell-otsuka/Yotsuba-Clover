@@ -74,13 +74,12 @@ export function RoomJoinForm({
       )}
 
       <label className="flex flex-col gap-1">
-        <span className="text-[11px] font-medium text-zinc-400">Room name</span>
+        <span className="text-[11px] font-medium text-zinc-400">Room Name</span>
         <input
           type="text"
           autoComplete="off"
           data-lpignore="true"
           data-1p-ignore="true"
-          placeholder="Room name"
           value={room}
           onChange={(e) => setRoom(e.target.value)}
           className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
@@ -102,14 +101,14 @@ export function RoomJoinForm({
       </label>
 
       <label className="flex flex-col gap-1">
-        <span className="text-[11px] font-medium text-zinc-400">Password</span>
+        <span className="text-[11px] font-medium text-zinc-400">Server Password</span>
         <input
           type="password"
           autoComplete="new-password"
           data-lpignore="true"
           data-1p-ignore="true"
           autoFocus={Boolean(lockedRoom)}
-          placeholder={lockedRoom ? 'Password' : 'Optional'}
+          placeholder={lockedRoom ? undefined : 'Only If the Server Has One'}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="h-9 rounded-xl border border-white/10 bg-black/45 px-3 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
@@ -127,7 +126,7 @@ export function RoomJoinForm({
           ) : (
             <LogIn className="h-3.5 w-3.5" />
           )}
-          {connecting ? 'Joining...' : 'Join Room'}
+          {connecting ? 'Joining...' : 'Join or Start'}
         </button>
         {onToggleSaved && (
           <button
@@ -136,8 +135,8 @@ export function RoomJoinForm({
             onClick={() =>
               onToggleSaved(password ? { ...typedRoom, needsPassword: true } : typedRoom)
             }
-            title={isSaved ? 'Remove From Saved' : 'Save Room'}
-            aria-label={isSaved ? 'Remove From Saved' : 'Save Room'}
+            title={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
+            aria-label={isSaved ? 'Remove from Saved Rooms' : 'Save Room'}
             aria-pressed={isSaved}
             className="glass-pill flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-300 transition-colors hover:text-white disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11"
           >

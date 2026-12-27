@@ -6,6 +6,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinMediaSegmentDto, pickSkipSegments } from '../services/chapterSegments.js';
 import {
   JellyfinClient,
+  JellyfinError,
   JellyfinItemDto,
   JellyfinMediaSourceDto,
   JellyfinMediaStreamDto,
@@ -175,12 +176,7 @@ function trackInFile(streams: JellyfinMediaStreamDto[], stream: JellyfinMediaStr
   ).length;
 }
 
-function formatAudioLabel(s: {
-  Language?: string;
-  Codec?: string;
-  Channels?: number;
-  Title?: string;
-}): string {
+function formatAudioLabel(s: JellyfinMediaStreamDto): string {
   const lang = formatLangName(s.Language);
   const ch =
     s.Channels === 6
@@ -189,12 +185,22 @@ function formatAudioLabel(s: {
       ? '7.1'
       : s.Channels === 2
       ? '2.0'
+      : s.Channels === 1
+      ? 'Mono'
       : s.Channels
       ? `${s.Channels}ch`
       : '';
-  const codec = (s.Codec || '').toUpperCase();
-  const extra = [audioKind(s.Title), ch, codec].filter(Boolean).join(' ');
-  return extra ? `${lang} ${extra}` : lang;
+  return [lang, audioKind(s.Title), ch].filter(Boolean).join(' ');
+}
+
+/** The names of all audio tracks. The codec only helps to tell two of the same name apart. */
+export function labelAudioTracks(streams: JellyfinMediaStreamDto[]): string[] {
+  const labels = streams.map(formatAudioLabel);
+  return labels.map((label, i) =>
+    labels.indexOf(label) === labels.lastIndexOf(label)
+      ? label
+      : [label, streams[i].Codec?.toUpperCase()].filter(Boolean).join(' ')
+  );
 }
 
 /** Picks the first playable episode for a Series ID, preferring Season > 0 over Season 0 specials. */
@@ -259,13 +265,13 @@ export function createPlaybackRoutes({
       const videoBitDepth = videoStream?.BitDepth || 8;
       const container = (source?.Container || '').toLowerCase();
 
-      const audioTracks = streams
-        .filter((s) => s.Type === 'Audio')
-        .map((s) => ({
+      const audioStreams = streams.filter((s) => s.Type === 'Audio');
+      const audioLabels = labelAudioTracks(audioStreams);
+      const audioTracks = audioStreams.map((s, i) => ({
           index: s.Index,
           language: s.Language || 'und',
           codec: (s.Codec || '').toLowerCase(),
-          label: formatAudioLabel(s),
+          label: audioLabels[i],
           isDefault: Boolean(s.IsDefault),
           isExtra: Boolean(audioKind(s.Title)),
           trackInFile: trackInFile(streams, s),
@@ -286,7 +292,7 @@ export function createPlaybackRoutes({
             trackKey,
             language,
             codec: (s.Codec || 'srt').toLowerCase(),
-            label: isPicture ? `${label} (Picture)` : label,
+            label: isPicture ? `${label}, Fixed Look` : label,
             isDefault: Boolean(s.IsDefault),
             isExternal: Boolean(s.IsExternal),
             isPicture,
@@ -415,8 +421,11 @@ export function createPlaybackRoutes({
         trickplay,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load playback info';
-      res.status(502).json({ error: message });
+      if (!(err instanceof JellyfinError)) {
+        res.status(503).json({ error: 'Jellyfin does not answer' });
+        return;
+      }
+      res.status(err.status === 404 ? 404 : 502).json({ error: err.message });
     }
   });
 

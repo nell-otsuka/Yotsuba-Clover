@@ -42,6 +42,9 @@ describe('formatCountdown', () => {
     expect(formatCountdown(inHours(52), now)).toBe('In 2d 4h');
     expect(formatCountdown(inHours(10 * 24 + 5), now)).toBe('In 10 days');
     expect(formatCountdown(inHours(-1), now)).toBe('Aired');
+    // 20:00 on the 1st, which is less than eight full days away
+    expect(formatCountdown(inHours(7 * 24 + 23), now)).toBe('In 8 days');
+    expect(formatCountdown(inHours(7 * 24 + 8), now)).toBe('In 7 days');
   });
 
   it('counts whole days when only the day is known', () => {

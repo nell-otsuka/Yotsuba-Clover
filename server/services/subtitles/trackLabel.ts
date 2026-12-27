@@ -1,35 +1,17 @@
 import { JellyfinMediaStreamDto } from '../jellyfinClient.js';
 
-const LANG_NAMES: Record<string, string> = {
-  en: 'English',
-  eng: 'English',
-  ja: 'Japanese',
-  jpn: 'Japanese',
-  fr: 'French',
-  fre: 'French',
-  fra: 'French',
-  de: 'German',
-  ger: 'German',
-  deu: 'German',
-  es: 'Spanish',
-  spa: 'Spanish',
-  it: 'Italian',
-  ita: 'Italian',
-  pt: 'Portuguese',
-  por: 'Portuguese',
-  ko: 'Korean',
-  kor: 'Korean',
-  zh: 'Chinese',
-  zho: 'Chinese',
-  chi: 'Chinese',
-  ru: 'Russian',
-  rus: 'Russian',
-};
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
 
 export function formatLangName(code?: string): string {
   if (!code) return 'Unknown';
-  const c = code.toLowerCase();
-  return LANG_NAMES[c] || code.toUpperCase();
+  if (/^(und|mis|zxx)$/i.test(code)) return 'Unknown';
+  try {
+    const name = LANGUAGE_NAMES.of(code);
+    if (name && name.toLowerCase() !== code.toLowerCase()) return name;
+  } catch {
+    // Not a language code
+  }
+  return code.toUpperCase();
 }
 
 /**
@@ -52,7 +34,7 @@ export function formatSubtitleLabel(
     /signs|songs|forced|lyrics/i.test(`${s.Title || ''} ${s.DisplayTitle || ''}`);
   const title = (s.Title || '')
     .replace(/^english\s*subs?\s*/i, '')
-    .replace(new RegExp(`^${lang}\\b[\\s-]*`, 'i'), '')
+    .replace(new RegExp(`^${lang.replace(/[()]/g, '\\$&')}(?!\\w)[\\s-]*`, 'i'), '')
     .replace(/^[[(]([^\])]*)[\])]$/, '$1')
     .trim();
   const details = [

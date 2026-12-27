@@ -5,7 +5,7 @@ import { WatchParty } from '../types';
 /** How often the open rooms are checked, in milliseconds. */
 const REFRESH_MS = 5000;
 
-/** The open watch party rooms that play something, kept up to date while `enabled`. */
+/** The open watch party rooms, kept up to date while `enabled`. */
 export function useWatchParties(enabled: boolean) {
   const [parties, setParties] = useState<WatchParty[]>([]);
   const [isLoaded, setLoaded] = useState(false);
@@ -24,7 +24,7 @@ export function useWatchParties(enabled: boolean) {
         .list()
         .then((list) => {
           if (!stopped && reqId === latestReqId) {
-            setParties(list.filter((party) => party.playing));
+            setParties(list);
           }
         })
         .catch(() => undefined)

@@ -16,7 +16,7 @@ import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { summarizeDownloads } from '../../utils/downloads';
 import { formatReadableType } from '../../utils/format';
-import { withLibraryTitles } from '../../utils/mediaFilters';
+import { filterAndSortLibrary, NO_FILTERS, withLibraryTitles } from '../../utils/mediaFilters';
 import { MediaImage } from '../ui/MediaImage';
 import { RatingLabel } from '../ui/RatingLabel';
 import { ModalShell } from './ModalShell';
@@ -27,6 +27,18 @@ interface CommandPaletteProps {
   items: MediaItem[];
   onClose: () => void;
   onOpenItem: (item: MediaItem) => void;
+}
+
+/** How many titles each group lists. */
+const MAX_MATCHES = 10;
+const RECENT_COUNT = 8;
+
+function MoreNote({ children }: { children: ReactNode }) {
+  return (
+    <div role="presentation" className="px-2.5 py-1.5 text-xs text-zinc-500">
+      {children}
+    </div>
+  );
 }
 
 function GroupLabel({ children }: { children: ReactNode }) {
@@ -68,25 +80,29 @@ export function CommandPalette({
     [items, canViewAdmin]
   );
 
-  const libraryMatches = useMemo(() => {
+  const allLibraryMatches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return searchableItems.slice(0, 8);
-    return searchableItems
-      .filter(
-        (i) =>
-          i.title.toLowerCase().includes(q) ||
-          i.studio.toLowerCase().includes(q) ||
-          (i.studios?.some((s) => s.toLowerCase().includes(q)) ?? false) ||
-          i.genres.some((g) => g.toLowerCase().includes(q)) ||
-          i.year.includes(q)
-      )
-      .slice(0, 10);
+    if (!q) {
+      return filterAndSortLibrary(searchableItems, 'all', NO_FILTERS, 'added').slice(0, RECENT_COUNT);
+    }
+    return searchableItems.filter(
+      (i) =>
+        i.title.toLowerCase().includes(q) ||
+        (i.originalTitle?.toLowerCase().includes(q) ?? false) ||
+        i.studio.toLowerCase().includes(q) ||
+        (i.studios?.some((s) => s.toLowerCase().includes(q)) ?? false) ||
+        i.genres.some((g) => g.toLowerCase().includes(q)) ||
+        i.year.includes(q)
+    );
   }, [searchableItems, query]);
+  const libraryMatches = allLibraryMatches.slice(0, MAX_MATCHES);
+  const moreInLibrary = allLibraryMatches.length - libraryMatches.length;
 
   const discover = useDiscoverSearch(query, canDiscover && open);
-  const discoverMatches = withLibraryTitles(discover.items, items)
-    .filter((item) => !libraryMatches.some((match) => match.id === item.id))
-    .slice(0, 10);
+  const allDiscoverMatches = withLibraryTitles(discover.items, items).filter(
+    (item) => !allLibraryMatches.some((match) => match.id === item.id)
+  );
+  const discoverMatches = allDiscoverMatches.slice(0, MAX_MATCHES);
   const matches = [...libraryMatches, ...discoverMatches];
   const isSearching = query.trim().length > 0;
 
@@ -153,7 +169,7 @@ export function CommandPalette({
           }}
           onKeyDown={handleKeyDown}
           placeholder={
-            canDiscover ? 'Search your library and Discover...' : 'Search your library...'
+            canDiscover ? 'Search Library and Discover...' : 'Search Library...'
           }
           className="min-w-0 flex-1 text-ellipsis bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
         />
@@ -182,23 +198,25 @@ export function CommandPalette({
                 downloadSummary && !downloadSummary.needsAttention
               );
               const badgeLabel = showActiveDownload
-                ? downloadSummary!.label
+                ? downloadSummary!.progressPct === undefined
+                  ? downloadSummary!.label
+                  : `Downloading ${downloadSummary!.label}`
                 : item.libraryStatus === 'ready'
                   ? 'Installed'
                   : (downloadSummary?.label ??
-                    (item.libraryStatus === 'saved' ? 'Not Installed' : 'Discover'));
+                    (item.libraryStatus === 'saved' ? 'Not Installed' : null));
               const badgeTone = showActiveDownload
                 ? 'bg-white/15 text-white'
                 : item.libraryStatus === 'ready'
                   ? 'bg-emerald-500/15 text-emerald-300'
                   : downloadSummary
                     ? 'bg-white/15 text-white'
-                    : item.libraryStatus === 'saved'
-                      ? 'bg-white/[0.07] text-zinc-300'
-                      : 'bg-white/[0.04] text-zinc-500';
+                    : 'bg-white/[0.07] text-zinc-300';
               return (
                 <Fragment key={item.id}>
-                  {index === 0 && libraryMatches.length > 0 && <GroupLabel>Library</GroupLabel>}
+                  {index === 0 && libraryMatches.length > 0 && (
+                    <GroupLabel>{isSearching ? 'Library' : 'Recently Added'}</GroupLabel>
+                  )}
                   {index === libraryMatches.length && <GroupLabel>Discover</GroupLabel>}
                   <button
                     ref={(el) => {
@@ -237,12 +255,21 @@ export function CommandPalette({
                         )}
                       </div>
                     </div>
-                    <span
-                      className={`inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap sm:w-24 ${badgeTone}`}
-                    >
-                      {badgeLabel}
-                    </span>
+                    {badgeLabel && (
+                      <span
+                        className={`inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-center text-[10px] font-semibold tabular-nums whitespace-nowrap sm:min-w-28 ${badgeTone}`}
+                      >
+                        {badgeLabel}
+                      </span>
+                    )}
                   </button>
+                  {isSearching && index === libraryMatches.length - 1 && moreInLibrary > 0 && (
+                    <MoreNote>{moreInLibrary} more, type more to narrow down</MoreNote>
+                  )}
+                  {index === matches.length - 1 &&
+                    allDiscoverMatches.length > discoverMatches.length && (
+                      <MoreNote>There are more, type more to narrow down</MoreNote>
+                    )}
                 </Fragment>
               );
             })}
@@ -264,7 +291,7 @@ export function CommandPalette({
         )}
         {discover.failed && (
           <p className="py-4 text-center text-xs text-zinc-500">
-            Discover can't be reached right now
+            Could not search Discover. Try again in a moment.
           </p>
         )}
         {isSearching && matches.length === 0 && !discover.loading && !discover.failed && (

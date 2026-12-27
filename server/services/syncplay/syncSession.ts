@@ -52,10 +52,10 @@ function formatServerError(raw: unknown): string {
     raw && typeof raw === 'object' && typeof (raw as { message?: unknown }).message === 'string'
       ? (raw as { message: string }).message.trim()
       : '';
-  if (/wrong password/i.test(msg)) return 'Wrong server password.';
-  if (/password/i.test(msg)) return 'This server requires a password.';
+  if (/wrong password/i.test(msg)) return 'Wrong server password';
+  if (/password/i.test(msg)) return 'This server requires a password';
   if (msg.length > 0 && msg.length <= 140) return msg;
-  return 'The room refused the connection.';
+  return 'The room refused the connection';
 }
 
 /** 754 -> "12:34", 3723 -> "1:02:03". */
@@ -508,7 +508,7 @@ export class SyncSession {
       if (pick.chosen && !syncToRoom) {
         this.pendingPickUntil = this.now() + PICK_SWITCH_GRACE_SEC;
       }
-      this.links.toBrowser({ type: 'picked', ...pick });
+      this.links.toBrowser({ type: 'picked', ...pick, ...(syncToRoom ? { syncToRoom } : {}) });
       return;
     }
     const { username, waiting } = event;

@@ -62,6 +62,8 @@ export interface WatchParty {
 
 interface Member extends PartyMember {
   waiting: boolean;
+  /** The other title this person opened, which the room was told once. */
+  openedId?: string;
 }
 
 interface Room {
@@ -96,6 +98,16 @@ export class PartyBoard {
         if (!choice.chosen && room.playing) {
           // The room keeps playing what it plays: the one joining follows it
           const { username, choice: playing } = room.playing;
+          if (choice.itemId !== playing.itemId) {
+            if (member.openedId !== choice.itemId) {
+              tellOthers({ kind: 'picked', username: member.username(), ...choice });
+            }
+            member.openedId = choice.itemId;
+            // Alone, nobody else watches what was open before
+            if (member.status().people.length < 2) return;
+          } else {
+            member.openedId = undefined;
+          }
           member.onEvent({
             kind: 'picked',
             username,
