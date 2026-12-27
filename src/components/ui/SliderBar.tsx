@@ -121,7 +121,7 @@ export function SliderBar({
         formatTooltip &&
         hoverPct !== null && (
           <div
-            className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-[#111117] px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
+            className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-surface-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
             style={{ left: `${tooltipLeftPct}%` }}
           >
             {formatTooltip(hoverPct)}

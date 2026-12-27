@@ -173,7 +173,7 @@ export function MediaFilterBar<T extends string, S extends string>({
                     onClick={() => onSelectSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
                     aria-label={sortDir === 'asc' ? directions[0] : directions[1]}
                     title={sortDir === 'asc' ? directions[0] : directions[1]}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0e0e13] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white pointer-coarse:h-10 pointer-coarse:w-10"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-surface-field text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white pointer-coarse:h-10 pointer-coarse:w-10"
                   >
                     {sortDir === 'asc' ? (
                       <ArrowUpNarrowWide className="h-4 w-4" />

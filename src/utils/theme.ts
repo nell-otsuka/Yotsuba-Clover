@@ -1,5 +1,7 @@
 import type { AccentId } from '../types';
 
+export const BRAND_DEFAULT_COLOR = '#fb7185';
+
 export interface AccentPreset {
   id: AccentId;
   name: string;

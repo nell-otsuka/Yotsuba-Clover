@@ -22,6 +22,17 @@
   --color-accent-fg: var(--accent-fg);
 }
 
+@theme {
+  --color-obsidian: #08080b;
+  --color-surface-dim: #0c0c12;
+  --color-surface-field: #0e0e13;
+  --color-surface-elevated: #111117;
+  --color-surface-hover: #161620;
+  --color-brand: #fb7185;
+  --shadow-toast: 0 18px 40px -10px rgba(0, 0, 0, 0.9);
+  --shadow-modal: 0 32px 90px -20px rgba(0, 0, 0, 0.95);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -233,6 +244,14 @@ video[data-pip='true']::cue {
     -1.5px 1.5px 0 #000,
     1.5px 1.5px 0 #000,
     0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.subtitle-cue-text {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em rgba(0, 0, 0, 0.92);
+  text-shadow:
+    0 0.07em 0.2em rgba(0, 0, 0, 0.9),
+    0 0 0.1em rgba(0, 0, 0, 0.95);
 }
 
 /* Keep the page from scrolling and hide app chrome while the desktop window is fullscreen,

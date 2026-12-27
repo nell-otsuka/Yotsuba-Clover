@@ -3,7 +3,7 @@ import { Check, Loader2, Trash2, Upload } from 'lucide-react';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
-import { ACCENT_PRESETS } from '../../data/accounts';
+import { ACCENT_PRESETS } from '../../utils/theme';
 import type { AccentId, UserAccount } from '../../types';
 import { formatRoleLabel, formatUsername } from '../../utils/roles';
 import { PasswordCard } from './PasswordCard';

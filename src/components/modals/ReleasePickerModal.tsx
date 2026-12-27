@@ -85,7 +85,7 @@ export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProp
       onClose={props.onClose}
       variant="fullscreen"
       ariaLabelledBy="release-picker-title"
-      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
+      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
       <ReleasePicker key={pickerKey} {...props} request={shown} />
     </ModalShell>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { SkipForward, Undo2 } from 'lucide-react';
+import { MEDIA_FROST_CONTROL_CLASS } from '../../components/ui/overlayClasses';
 
 export interface PlayerSkipAction {
   kind: 'recap' | 'intro' | 'outro' | 'unskip' | 'continue';
@@ -48,7 +49,7 @@ export function SkipButton({ action, controlsVisible }: SkipButtonProps) {
         visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
-      <span className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/20 bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors group-hover/skip:border-[var(--accent)] group-hover/skip:bg-[var(--accent)] group-hover/skip:text-[var(--accent-fg)] pointer-fine:h-9 pointer-fine:px-3.5">
+      <span className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/20 ${MEDIA_FROST_CONTROL_CLASS} px-3 text-xs font-semibold text-white transition-colors group-hover/skip:border-transparent group-hover/skip:bg-accent group-hover/skip:text-accent-fg pointer-fine:h-9 pointer-fine:px-3.5`}>
         <Icon className="h-3.5 w-3.5" />
         {shownAction.label}
       </span>

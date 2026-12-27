@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
+import { buildFaviconDataUrl } from '../utils/brandIcon';
+import { BRAND_DEFAULT_COLOR } from '../utils/theme';
 
 describe('buildFaviconDataUrl', () => {
   it('encodes the four-leaf clover SVG with the requested hex accent', () => {

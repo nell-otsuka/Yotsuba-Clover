@@ -58,7 +58,7 @@ export function FilterButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white pointer-coarse:h-10 ${
+        className={`flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-surface-field px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white pointer-coarse:h-10 ${
           isIconOnPhones ? 'max-sm:w-10 max-sm:px-0' : ''
         }`}
       >

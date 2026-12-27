@@ -173,7 +173,7 @@ export function EpisodeList({
           value={filterState.titleKey === titleKey ? filterState.query : ''}
           onChange={(e) => setFilterState({ titleKey, query: e.target.value })}
           placeholder="Filter..."
-          className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+          className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-7 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
         />
         {filterState.titleKey === titleKey && filterState.query && (
           <button

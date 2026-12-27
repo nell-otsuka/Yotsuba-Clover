@@ -103,7 +103,7 @@ function Pill({ name, avatarUrl, color, dot, title, self = false }: PillProps) {
           className="!h-5 !w-5 !rounded-full !text-[9px]"
         />
         <span
-          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[#0c0c12] ${dot}`}
+          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-surface-dim ${dot}`}
         />
       </div>
       <span

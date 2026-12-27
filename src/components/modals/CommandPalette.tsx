@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Search, X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
+import { Z_CLASS } from '../ui/overlayClasses';
 import { useDiscoverSearch } from '../../hooks/useDiscoverSearch';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -143,9 +144,9 @@ export function CommandPalette({
       closing={closing}
       onClose={onClose}
       ariaLabel="Global search"
-      zIndexClass="z-[60]"
+      zIndexClass={Z_CLASS.modal}
       backdropClassName="items-start justify-center px-4 pt-[11vh]"
-      panelClassName="w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-[#111117] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.95)]"
+      panelClassName="w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-surface-elevated shadow-modal"
       initialFocusRef={inputRef}
     >
       <div className="flex items-center gap-3 border-b border-white/[0.08] py-3 pl-4 pr-3">

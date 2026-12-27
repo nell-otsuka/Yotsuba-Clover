@@ -66,7 +66,7 @@ export function TopBar({
   const canViewAdmin = canViewAdminPages(currentUser.role);
 
   return (
-    <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08080b]/65 px-1.5 backdrop-blur-xl backdrop-saturate-150 sm:h-16 sm:gap-4 sm:px-7">
+    <header className="app-chrome sticky top-0 z-[45] flex h-14 items-center justify-between gap-2 border-b border-white/[0.06] bg-obsidian/65 px-1.5 backdrop-blur-xl backdrop-saturate-150 sm:h-16 sm:gap-4 sm:px-7">
       <div className="flex min-w-0 items-center gap-0.5 sm:min-w-[100px] sm:shrink-0 sm:gap-2 lg:min-w-[120px]">
         {onOpenMobileNav && (
           <button

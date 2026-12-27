@@ -291,7 +291,7 @@ export function DiscoverView({
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
         placeholder="Search..."
-        className={`h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${inputValue ? 'pr-7' : 'pr-2'}`}
+        className={`h-8 w-full rounded-xl border border-white/10 bg-surface-field pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${inputValue ? 'pr-7' : 'pr-2'}`}
       />
       {inputValue && (
         <button

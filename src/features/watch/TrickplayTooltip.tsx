@@ -43,7 +43,7 @@ export function TrickplayTooltip({
           backgroundPosition: `${-col * PREVIEW_WIDTH_PX}px ${-row * displayH}px`,
         }}
       />
-      <div className="rounded-md border border-white/15 bg-[#111117]/95 px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg">
+      <div className="rounded-md border border-white/15 bg-surface-elevated/95 px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg">
         {formattedTime}
       </div>
     </div>

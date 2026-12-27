@@ -179,7 +179,7 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
+        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-surface-field px-3 ${isTall ? '' : 'text-xs'} font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
           isField
             ? `w-full justify-between ${isTall ? 'text-sm' : 'pointer-coarse:text-base'}`
             : fullWidth
@@ -207,12 +207,12 @@ export function SelectMenu<T extends string>({
       <PopoverPanel
         open={open}
         floatFrom={isField ? rootRef : undefined}
-        className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl ${
+        className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-surface-elevated p-1.5 shadow-2xl ${
           align === 'right' ? 'origin-top-right' : 'origin-top-left'
         }`}
       >
         {showSearch && (
-          <div className="sticky -top-1.5 z-10 -mt-1.5 bg-[#111117] pt-1.5 pb-1.5">
+          <div className="sticky -top-1.5 z-10 -mt-1.5 bg-surface-elevated pt-1.5 pb-1.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <input

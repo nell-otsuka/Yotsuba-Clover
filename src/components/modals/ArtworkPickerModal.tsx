@@ -57,7 +57,7 @@ export function ArtworkPickerModal({ item, onClose, onApplied, onFailed }: Artwo
       onClose={onClose}
       variant="fullscreen"
       ariaLabelledBy="artwork-picker-title"
-      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-[#111117] shadow-2xl sm:h-[min(88dvh,800px)] sm:rounded-2xl sm:border"
+      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:h-[min(88dvh,800px)] sm:rounded-2xl sm:border"
     >
       <ArtworkPicker
         key={lastItem.current.id}
@@ -316,7 +316,7 @@ function ArtworkPicker({
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search another title..."
-              className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
+              className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-8 text-xs text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-white/25 pointer-coarse:h-10"
             />
             {searchText && (
               <button

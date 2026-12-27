@@ -1,3 +1,4 @@
+import { MEDIA_FROST_PILL_CLASS } from '../../components/ui/overlayClasses';
 import type { SyncMessage, UserAccount } from '../../types';
 import { resolveChatColor } from '../../utils/chatColor';
 
@@ -24,7 +25,7 @@ export function ChatPopups({ messages, currentUser, assignedUsername }: ChatPopu
         return (
           <p
             key={message.id}
-            className="rounded-xl border border-white/10 bg-black/75 px-3 py-1.5 text-sm break-words text-zinc-100 shadow-lg backdrop-blur-md"
+            className={`rounded-xl border border-white/10 ${MEDIA_FROST_PILL_CLASS} px-3 py-1.5 text-sm break-words text-zinc-100 shadow-lg`}
           >
             <span className="mr-2 font-bold" style={{ color }}>
               {message.sender}

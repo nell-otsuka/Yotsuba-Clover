@@ -73,7 +73,7 @@ export function SheetPanel({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`sheet-panel absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col rounded-t-2xl border-t border-white/15 bg-[#111117] pb-[env(safe-area-inset-bottom)] text-white shadow-2xl outline-none landscape:inset-x-auto landscape:bottom-auto landscape:right-3 landscape:top-3 landscape:max-h-[calc(100dvh-1.5rem)] landscape:w-[min(21rem,42vw)] landscape:rounded-2xl landscape:border landscape:border-white/15 ${
+        className={`sheet-panel absolute inset-x-0 bottom-0 flex max-h-[78dvh] flex-col rounded-t-2xl border-t border-white/15 bg-surface-elevated pb-[env(safe-area-inset-bottom)] text-white shadow-2xl outline-none landscape:inset-x-auto landscape:bottom-auto landscape:right-3 landscape:top-3 landscape:max-h-[calc(100dvh-1.5rem)] landscape:w-[min(21rem,42vw)] landscape:rounded-2xl landscape:border landscape:border-white/15 ${
           tall ? 'h-[78dvh] landscape:h-[calc(100dvh-1.5rem)]' : ''
         }`}
       >

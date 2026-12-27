@@ -10,6 +10,7 @@ import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, listSeen } from '../../utils/seasons';
 import { isSeen } from '../../utils/watchAction';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
+import { Z_CLASS } from '../ui/overlayClasses';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ModalShell } from './ModalShell';
 
@@ -84,8 +85,8 @@ export function RewatchDialog({
       variant="center"
       ariaLabelledBy="rewatch-title"
       ariaDescribedBy="rewatch-message"
-      zIndexClass="z-[70]"
-      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
+      zIndexClass={Z_CLASS.dialog}
+      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
       initialFocusRef={startRef}
     >
       <div className="flex items-center justify-between gap-3">

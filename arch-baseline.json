@@ -220,7 +220,6 @@
       "dup/no-copy-paste-blocks": 2
     },
     "src/App.tsx": {
-      "ds/no-arbitrary-hex-color": 3,
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
@@ -240,31 +239,23 @@
       "soc/view-no-direct-api": 1
     },
     "src/components/downloads/DownloadCard.tsx": {
-      "ds/no-focus-within-hover-lock": 1,
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1
     },
-    "src/components/layout/AccountMenu.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/components/layout/Sidebar.tsx": {
-      "ds/no-arbitrary-hex-color": 4,
       "dup/no-copy-paste-blocks": 3,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
     "src/components/layout/TopBar.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-component-props": 1
     },
     "src/components/layout/WatchPartiesMenu.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
       "soc/components-no-feature-imports": 2
     },
     "src/components/media/EpisodeList.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2
@@ -273,7 +264,6 @@
       "soc/view-no-direct-api": 1
     },
     "src/components/modals/ArtworkPickerModal.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
@@ -281,32 +271,21 @@
       "soc/view-no-direct-api": 1
     },
     "src/components/modals/CommandPalette.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 1,
       "mod/max-complexity": 1,
       "mod/max-function-lines": 2
     },
-    "src/components/modals/ConfirmDialog.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 1
-    },
     "src/components/modals/ModalShell.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-component-props": 1
     },
     "src/components/modals/ReleasePickerModal.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
     "src/components/modals/RewatchDialog.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 1,
       "mod/max-complexity": 1
     },
     "src/components/modals/SubtitlesModal.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "dup/no-copy-paste-blocks": 1,
       "mod/max-complexity": 2,
       "mod/max-file-lines": 1,
@@ -314,71 +293,37 @@
       "mod/max-view-hooks": 1,
       "soc/view-no-direct-api": 3
     },
-    "src/components/modals/UpdateDialog.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 1
-    },
     "src/components/releases/EpisodeChooser.tsx": {
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
       "soc/view-no-direct-api": 1
     },
-    "src/components/ui/ActionMenu.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
-    "src/components/ui/ChatColorPicker.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/components/ui/CollectionIcon.tsx": {
       "mod/max-component-props": 1
     },
-    "src/components/ui/DownloadBadge.tsx": {
-      "ds/no-raw-overlay-backdrop": 1
-    },
-    "src/components/ui/FilterButton.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/components/ui/MediaFilterBar.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1
-    },
-    "src/components/ui/NumberStepper.tsx": {
-      "ds/no-arbitrary-hex-color": 1
     },
     "src/components/ui/PosterCard.tsx": {
       "mod/max-complexity": 1
     },
     "src/components/ui/ScrollRow.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "dup/no-copy-paste-blocks": 1
     },
     "src/components/ui/SelectMenu.tsx": {
-      "ds/no-arbitrary-hex-color": 3,
       "dup/no-copy-paste-blocks": 1,
       "mod/max-complexity": 1,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
     },
-    "src/components/ui/SheetPanel.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/components/ui/SliderBar.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-function-lines": 1
     },
-    "src/components/ui/ToastStack.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
-    "src/data/accounts.ts": {
-      "ds/no-arbitrary-hex-color": 14
-    },
     "src/features/anilist/ConnectAniListScreen.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "soc/view-no-direct-api": 1
     },
     "src/features/auth/LoginScreen.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "mod/max-function-lines": 1,
       "soc/view-no-direct-api": 1
     },
@@ -406,11 +351,7 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
-    "src/features/detail/TrailerRow.tsx": {
-      "ds/no-arbitrary-z-index": 1
-    },
     "src/features/discover/DiscoverView.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-complexity": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
@@ -427,7 +368,6 @@
       "mod/max-view-hooks": 1
     },
     "src/features/home/HeroCarousel.tsx": {
-      "ds/no-arbitrary-hex-color": 4,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
     },
@@ -488,12 +428,9 @@
       "mod/max-view-hooks": 1
     },
     "src/features/setup/SetupScreen.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "soc/no-cross-feature-internals": 4
     },
     "src/features/system/StorageSection.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-hardcoded-brand-palette": 3,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1,
       "soc/no-cross-feature-internals": 1
@@ -503,9 +440,6 @@
       "mod/max-component-props": 1,
       "mod/max-function-lines": 2,
       "soc/no-cross-feature-internals": 1
-    },
-    "src/features/watch/ChatPopups.tsx": {
-      "ds/no-raw-overlay-backdrop": 1
     },
     "src/features/watch/MpvScreen.tsx": {
       "mod/max-component-props": 1
@@ -518,34 +452,19 @@
       "mod/max-function-lines": 1
     },
     "src/features/watch/PlayerMenus.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "dup/no-copy-paste-blocks": 1,
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
-    "src/features/watch/ScreenshotNotePill.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
-    "src/features/watch/SkipButton.tsx": {
-      "ds/no-raw-overlay-backdrop": 1
-    },
-    "src/features/watch/StackedRoom.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/features/watch/SyncplayChat.tsx": {
       "mod/max-function-lines": 1
     },
     "src/features/watch/SyncplayPanel.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
       "mod/max-component-props": 1
     },
-    "src/features/watch/SyncplayPeople.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/features/watch/SyncplayPopoutView.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
     },
@@ -557,13 +476,7 @@
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1
     },
-    "src/features/watch/TrickplayTooltip.tsx": {
-      "ds/no-arbitrary-hex-color": 1
-    },
     "src/features/watch/VideoViewport.tsx": {
-      "ds/no-arbitrary-hex-color": 2,
-      "ds/no-invented-selection-styles": 1,
-      "ds/no-raw-overlay-backdrop": 4,
       "dup/no-copy-paste-blocks": 1,
       "mod/max-complexity": 1,
       "mod/max-component-props": 1,
@@ -577,9 +490,6 @@
       "mod/max-component-props": 1
     },
     "src/features/watch/WatchView.tsx": {
-      "ds/no-arbitrary-hex-color": 1,
-      "ds/no-arbitrary-z-index": 2,
-      "ds/no-raw-overlay-backdrop": 1,
       "mod/max-complexity": 2,
       "mod/max-component-props": 1,
       "mod/max-file-lines": 1,
@@ -644,9 +554,6 @@
     "src/hooks/useSystemState.ts": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-function-lines": 1
-    },
-    "src/utils/brandIcon.ts": {
-      "ds/no-arbitrary-hex-color": 1
     },
     "src/utils/downloads.ts": {
       "mod/max-file-lines": 1

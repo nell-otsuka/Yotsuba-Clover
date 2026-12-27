@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ModalShell } from '../../components/modals/ModalShell';
+import { Z_CLASS } from '../../components/ui/overlayClasses';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { ScrollRow } from '../../components/ui/ScrollRow';
@@ -75,7 +76,7 @@ export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
         onClose={() => setOpen(false)}
         variant="center"
         ariaLabel={playing?.name}
-        zIndexClass="z-[70]"
+        zIndexClass={Z_CLASS.dialog}
         backdropClassName="items-center justify-center p-3 sm:p-6"
         panelClassName="aspect-video w-full max-w-[min(80rem,calc((100dvh-3rem)*16/9))] overflow-hidden rounded-xl bg-black shadow-2xl"
       >
