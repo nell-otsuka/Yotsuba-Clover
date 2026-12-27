@@ -31,6 +31,14 @@ export interface AnimeTitle {
   releaseDate?: string;
 }
 
+export interface RelatedNode {
+  id: number;
+  type: string | null;
+  format: string | null;
+  title?: { romaji?: string | null; english?: string | null };
+  startDate: DatedEntry['startDate'];
+}
+
 export interface TaggedEntry {
   id: number;
   format: string | null;
@@ -48,7 +56,22 @@ export interface TaggedEntry {
     isMediaSpoiler: boolean;
     isAdult: boolean;
   }[];
+  relations?: { edges: { relationType: string; node: RelatedNode }[] };
 }
+
+const MOVIE_RELATION_TYPES = new Set([
+  'PREQUEL',
+  'SEQUEL',
+  'PARENT',
+  'SIDE_STORY',
+  'SPIN_OFF',
+  'ALTERNATIVE',
+  'SUMMARY',
+  'COMPILATION',
+  'CONTAINS',
+]);
+
+const MAX_MOVIE_HOPS = 2;
 
 const QUERY = `query ($ids: [Int]) {
   Page(perPage: ${ANILIST_PAGE}) {
@@ -56,6 +79,26 @@ const QUERY = `query ($ids: [Int]) {
       id format title { romaji english } popularity genres episodes
       startDate { year month day } endDate { year month day }
       tags { name rank category isGeneralSpoiler isMediaSpoiler isAdult }
+      relations {
+        edges {
+          relationType(version: 2)
+          node { id type format title { romaji english } startDate { year month day } }
+        }
+      }
+    }
+  }
+}`;
+
+const MOVIE_RELATIONS_QUERY = `query ($ids: [Int]) {
+  Page(perPage: ${ANILIST_PAGE}) {
+    media(id_in: $ids, type: ANIME) {
+      id format title { romaji english } startDate { year month day }
+      relations {
+        edges {
+          relationType(version: 2)
+          node { id type format title { romaji english } startDate { year month day } }
+        }
+      }
     }
   }
 }`;
@@ -81,11 +124,36 @@ export function readGenres(entries: TaggedEntry[]): string[] {
   return [...new Set([...main.genres, ...tags])].filter((name) => !SKIPPED.has(name));
 }
 
+export interface AnimeMovieHint {
+  titles: string[];
+  airDate: string;
+}
+
 interface Known {
   genres: string[];
   /** Its entries. Missing in what was saved before they were used. */
   runs?: AnimeRun[];
+  /** Franchise theatrical movie entries (own + related hops). Missing in older caches. */
+  movies?: AnimeMovieHint[];
   at: string;
+}
+
+function titlesOf(title?: { romaji?: string | null; english?: string | null }): string[] {
+  return [
+    ...new Set(
+      [title?.romaji, title?.english].map((value) => value?.trim() ?? '').filter(Boolean)
+    ),
+  ];
+}
+
+function toMovieHint(node: {
+  title?: { romaji?: string | null; english?: string | null };
+  startDate: DatedEntry['startDate'];
+}): AnimeMovieHint {
+  return {
+    titles: titlesOf(node.title),
+    airDate: startOf({ startDate: node.startDate }),
+  };
 }
 
 function toRun({ format, title, episodes, startDate, endDate }: TaggedEntry): AnimeRun {
@@ -96,13 +164,7 @@ function toRun({ format, title, episodes, startDate, endDate }: TaggedEntry): An
     end: startOf({ startDate: endDate }),
   };
   if (format === 'MOVIE') {
-    run.titles = [
-      ...new Set(
-        [title?.romaji, title?.english]
-          .map((value) => value?.trim() ?? '')
-          .filter(Boolean)
-      ),
-    ];
+    run.titles = titlesOf(title);
   }
   return run;
 }
@@ -133,9 +195,11 @@ export class AnimeGenreStore {
     return this.known.get(key)?.runs;
   }
 
-  /** Movie entries for a title, used to filter theatrical films out of Season 0 specials. */
-  getMovies(key: string): { titles: string[]; airDate: string }[] {
-    return (this.known.get(key)?.runs ?? [])
+  /** Movie entries for a title (own + related franchise hops), used to filter theatrical films out of Season 0 specials. */
+  getMovies(key: string): AnimeMovieHint[] {
+    const known = this.known.get(key);
+    if (known?.movies !== undefined) return known.movies;
+    return (known?.runs ?? [])
       .filter((run) => run.format === 'MOVIE')
       .map((run) => ({ titles: run.titles ?? [], airDate: run.start }));
   }
@@ -146,12 +210,16 @@ export class AnimeGenreStore {
     if (now < this.retryAt) return;
     const due = titles.filter(({ key }) => {
       const known = this.known.get(key);
+      const needsMovies = key.startsWith('tv:') && known?.movies === undefined;
       const hasMovieTitles = !known?.runs?.some(
         (run) => run.format === 'MOVIE' && run.titles === undefined
       );
       const isSettled =
-        known?.genres.length && known.runs?.every((run) => run.end) && hasMovieTitles;
-      const age = now - Date.parse((known?.runs && known.at) ?? '');
+        known?.genres.length &&
+        known.runs?.every((run) => run.end) &&
+        hasMovieTitles &&
+        !needsMovies;
+      const age = needsMovies ? Infinity : now - Date.parse((known?.runs && known.at) ?? '');
       return !this.loading.has(key) && !(age < (isSettled ? FRESH_MS : UNKNOWN_FRESH_MS));
     });
     if (due.length === 0) return;
@@ -187,10 +255,112 @@ export class AnimeGenreStore {
       const { media } = await askAniList<TaggedEntry>(QUERY, { ids });
       for (const entry of media) entries.set(entry.id, entry);
     }
+    const movieNodes = new Map<number, RelatedNode>();
+    const collectMovies = (
+      entry: Pick<TaggedEntry, 'id' | 'format' | 'title' | 'startDate' | 'relations'>
+    ): number[] => {
+      const discovered: number[] = [];
+      if (entry.format === 'MOVIE' && !movieNodes.has(entry.id)) {
+        movieNodes.set(entry.id, {
+          id: entry.id,
+          type: 'ANIME',
+          format: entry.format,
+          title: entry.title,
+          startDate: entry.startDate,
+        });
+      }
+      for (const edge of entry.relations?.edges ?? []) {
+        const node = edge.node;
+        if (!MOVIE_RELATION_TYPES.has(edge.relationType) || node?.type !== 'ANIME') continue;
+        if (node.format !== 'MOVIE') continue;
+        if (!movieNodes.has(node.id)) {
+          movieNodes.set(node.id, node);
+        }
+        discovered.push(node.id);
+      }
+      return discovered;
+    };
+
+    const moviesByKey = new Map<string, Set<number>>();
+    let frontier = new Set<number>();
+    const movieParents = new Map<number, Set<string>>();
+    const linkMovieToKey = (movieId: number, key: string) => {
+      let keys = movieParents.get(movieId);
+      if (!keys) {
+        keys = new Set();
+        movieParents.set(movieId, keys);
+      }
+      keys.add(key);
+      let ids = moviesByKey.get(key);
+      if (!ids) {
+        ids = new Set();
+        moviesByKey.set(key, ids);
+      }
+      ids.add(movieId);
+    };
+
+    for (const [key, ids] of idsOf) {
+      const own = ids.flatMap((id) => entries.get(id) ?? []);
+      for (const entry of own) {
+        if (entry.format === 'MOVIE') linkMovieToKey(entry.id, key);
+        for (const foundId of collectMovies(entry)) {
+          linkMovieToKey(foundId, key);
+          frontier.add(foundId);
+        }
+      }
+    }
+
+    const queriedMovies = new Set<number>(entries.keys());
+    for (let hop = 0; hop < MAX_MOVIE_HOPS && frontier.size > 0; hop += 1) {
+      const toFetch = [...frontier].filter((id) => !queriedMovies.has(id));
+      frontier = new Set<number>();
+      if (toFetch.length === 0) break;
+      for (const id of toFetch) queriedMovies.add(id);
+
+      const extra = new Map<number, TaggedEntry>();
+      for (let i = 0; i < toFetch.length; i += ANILIST_PAGE) {
+        const ids = toFetch.slice(i, i + ANILIST_PAGE);
+        const { media } = await askAniList<TaggedEntry>(MOVIE_RELATIONS_QUERY, { ids });
+        for (const entry of media) extra.set(entry.id, entry);
+      }
+      for (const [movieId, movieEntry] of extra) {
+        const owners = movieParents.get(movieId);
+        if (!owners?.size) continue;
+        // Backfill missing startDate/titles if the relation stub omitted them
+        const existing = movieNodes.get(movieId);
+        if (existing) {
+          movieNodes.set(movieId, {
+            ...existing,
+            title: movieEntry.title ?? existing.title,
+            startDate: movieEntry.startDate ?? existing.startDate,
+          });
+        }
+        for (const edge of movieEntry.relations?.edges ?? []) {
+          const node = edge.node;
+          if (!MOVIE_RELATION_TYPES.has(edge.relationType) || node?.type !== 'ANIME') continue;
+          if (node.format !== 'MOVIE') continue;
+          if (!movieNodes.has(node.id)) {
+            movieNodes.set(node.id, node);
+            frontier.add(node.id);
+          }
+          for (const key of owners) linkMovieToKey(node.id, key);
+        }
+      }
+    }
+
     const at = new Date().toISOString();
     for (const [key, ids] of idsOf) {
       const own = ids.flatMap((id) => entries.get(id) ?? []);
-      this.known.set(key, { genres: readGenres(own), runs: own.map(toRun), at });
+      const movies = [...(moviesByKey.get(key) ?? [])]
+        .map((id) => movieNodes.get(id))
+        .filter((node): node is RelatedNode => Boolean(node))
+        .map(toMovieHint);
+      this.known.set(key, {
+        genres: readGenres(own),
+        runs: own.map(toRun),
+        ...(key.startsWith('tv:') || movies.length > 0 ? { movies } : {}),
+        at,
+      });
     }
     try {
       writeJsonFile(this.filePath, Object.fromEntries(this.known));

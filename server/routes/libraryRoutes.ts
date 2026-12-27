@@ -897,13 +897,12 @@ export function createLibraryRoutes({
       const keyOf = (item: Parameters<typeof refOf>[0]) =>
         `${catalogMediaType(item.format)}:${item.tmdbId}`;
       const anime = listed.filter((item) => item.category === 'anime' && item.tmdbId > 0);
-      await Promise.all([
-        facts?.refresh(listed.map(refOf), FACTS_WAIT_MS),
-        genres?.refresh(
-          anime.map((item) => ({ ...item, key: keyOf(item) })),
-          FACTS_WAIT_MS
-        ),
-      ]);
+      // Populate anime movie hints first so titleFacts computes hasSpecials with them
+      await genres?.refresh(
+        anime.map((item) => ({ ...item, key: keyOf(item) })),
+        FACTS_WAIT_MS
+      );
+      await facts?.refresh(listed.map(refOf), FACTS_WAIT_MS);
 
       const leftTitles = profiles?.getLeftTitles(session.userId) ?? {};
       const isLeft = ({ id, lastPlayedAt }: { id: string; lastPlayedAt?: string }) => {
@@ -1043,9 +1042,17 @@ export function createLibraryRoutes({
         return [first, ...others];
       });
       const tmdbId = Number(jfItem.ProviderIds?.Tmdb || 0);
+      const hasSeasonZero = rawEpisodes.some((ep) => ep.season === 0);
+      const searchMovies =
+        hasSeasonZero && seerr.isOn
+          ? await seerr
+              .findRelatedMovies(jfItem.Name || '', jfItem.OriginalTitle)
+              .catch(() => [])
+          : [];
+      const animeMovies = tmdbId > 0 ? (genres?.getMovies(`tv:${tmdbId}`) ?? []) : [];
       const episodes = classifySpecials(rawEpisodes, {
         usualRuntimeMin: usualRuntime(rawEpisodes.filter((ep) => ep.season > 0)),
-        movies: tmdbId > 0 ? genres?.getMovies(`tv:${tmdbId}`) : undefined,
+        movies: [...animeMovies, ...searchMovies],
       });
 
       res.json({
@@ -1310,15 +1317,25 @@ export function createLibraryRoutes({
         return;
       }
       const animeKey = `${mediaType}:${tmdbId}`;
-      if (loaded.category === 'anime') {
-        await genres?.refresh([{ ...loaded, key: animeKey }], FACTS_WAIT_MS);
-      }
+      const hasSeasonZero =
+        mediaType === 'tv' && loaded.episodes.some((ep) => ep.season === 0);
+      const [, searchMovies] = await Promise.all([
+        loaded.category === 'anime'
+          ? genres?.refresh([{ ...loaded, key: animeKey }], FACTS_WAIT_MS)
+          : undefined,
+        hasSeasonZero && seerr.isOn
+          ? seerr.findRelatedMovies(loaded.title, loaded.originalTitle).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      const animeMovies =
+        loaded.category === 'anime' ? (genres?.getMovies(animeKey) ?? []) : [];
+      const combinedMovies = [...animeMovies, ...searchMovies];
       const classifiedEpisodes = classifySpecials(loaded.episodes, {
         usualRuntimeMin: loaded.runtimeMin,
-        movies: loaded.category === 'anime' ? genres?.getMovies(animeKey) : undefined,
+        movies: combinedMovies,
       });
       const classifiedLoaded = { ...loaded, episodes: classifiedEpisodes };
-      facts?.remember(classifiedLoaded);
+      facts?.remember(classifiedLoaded, combinedMovies);
       // Seerr only knows the posters of seasons when it reads them from TMDB
       const posters = classifiedLoaded.seasons?.some((s) => !s.poster)
         ? await arr?.getSeasonPosters(tmdbId)

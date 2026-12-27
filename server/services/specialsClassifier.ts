@@ -7,6 +7,8 @@ export interface SpecialMovieHint {
   title?: string;
   titles?: string[];
   airDate?: string;
+  /** When true (for example search-derived hints), match by title rather than airDate alone. */
+  matchByTitle?: boolean;
 }
 
 export interface SpecialsContext {
@@ -64,7 +66,22 @@ const EXTRA_DESC_RE =
 const SHORT_CLIP_RE =
   /\b(?:preview|promo|teaser|trailer|spot|cm\d*|pv\d*|opening|ending|op\d*|ed\d*|creditless|menu)\b/i;
 
-const MOVIE_TITLE_RE = /\b(?:the\s+movie|movie(?:\s+\d+)?|gekijouban|feature\s+film)\b/i;
+const MOVIE_TITLE_RE =
+  /(?:\bthe\s+movie\b|\bmovie\s*(?:\d+|[ivx]+|part\s*(?:\d+|[ivx]+))\b|\b(?:gekijouban|feature\s+film|theatrical\s+(?:film|movie|edition|version))\b|(?:^|[\s:-])movie$)/i;
+
+const NON_MOVIE_TITLE_RE =
+  /\b(?:home|scary|horror|silent|slasher|snuff|b|bad|good|first|last|new|old)\s+movie\b|\bmovie\s+night\b/i;
+
+/** Lowercased word-preserving form for boundary-safe prefix/suffix title matching. */
+export function normalizeTitleWords(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
 
 const RECAP_TITLE_RE =
   /\b(?:recaps?|summary|digest|soushuuhen|soshuhen|clip\s+show|retrospective|total\s+recap|recap\s+special)\b/i;
@@ -115,38 +132,114 @@ function isNonEpisodeExtra(ep: ClassifiableEpisode): boolean {
   return false;
 }
 
-function matchesMovieHint(ep: ClassifiableEpisode, movies: SpecialMovieHint[] | undefined): boolean {
-  if (!movies?.length) return false;
-  const epMs = parseIsoDayMs(ep.airDate);
-  const normEp = normalizeTitle(ep.title);
-  for (const movie of movies) {
-    const movieMs = parseIsoDayMs(movie.airDate);
-    if (epMs !== null && movieMs !== null && Math.abs(epMs - movieMs) <= SAME_DAY_TOLERANCE_MS) {
-      return true;
-    }
-    const candidateTitles = [movie.title, ...(movie.titles ?? [])];
-    for (const raw of candidateTitles) {
-      const normMovie = normalizeTitle(raw ?? '');
-      if (normEp.length >= 2 && normMovie.length >= 2 && normEp === normMovie) {
-        return true;
-      }
-    }
+function titlesMatch(rawEp: string, rawMovie: string): boolean {
+  const normEp = normalizeTitle(rawEp);
+  const normMovie = normalizeTitle(rawMovie);
+  if (normEp.length >= 2 && normMovie.length >= 2 && normEp === normMovie) {
+    return true;
   }
-  return false;
+  const wordsEp = normalizeTitleWords(rawEp);
+  const wordsMovie = normalizeTitleWords(rawMovie);
+  if (wordsEp.length < 2 || wordsMovie.length < 2) return false;
+  const shorter = wordsEp.length <= wordsMovie.length ? wordsEp : wordsMovie;
+  const longer = wordsEp.length <= wordsMovie.length ? wordsMovie : wordsEp;
+  const isDistinctive = shorter.includes(' ') ? shorter.length >= 6 : shorter.length >= 8;
+  if (!isDistinctive) return false;
+  return longer.endsWith(` ${shorter}`) || longer.startsWith(`${shorter} `);
+}
+
+const GENERIC_TITLE_TOKENS = new Set([
+  'part',
+  'episode',
+  'special',
+  'season',
+  'movie',
+  'film',
+  'story',
+  'chapter',
+  'the',
+  'and',
+]);
+
+function hasSharedDistinctiveToken(rawEp: string, rawMovie: string): boolean {
+  const epTokens = new Set(
+    normalizeTitleWords(rawEp)
+      .split(' ')
+      .filter((t) => t.length >= 4 && !GENERIC_TITLE_TOKENS.has(t))
+  );
+  if (epTokens.size === 0) return false;
+  return normalizeTitleWords(rawMovie)
+    .split(' ')
+    .some((t) => t.length >= 4 && !GENERIC_TITLE_TOKENS.has(t) && epTokens.has(t));
+}
+
+function findMovieMatchedIndices(
+  episodes: ClassifiableEpisode[],
+  movies: SpecialMovieHint[] | undefined
+): Set<number> {
+  const matched = new Set<number>();
+  if (!movies?.length) return matched;
+  const s0Indices: number[] = [];
+  for (let i = 0; i < episodes.length; i += 1) {
+    if ((episodes[i].season ?? 1) === 0) s0Indices.push(i);
+  }
+  if (s0Indices.length === 0) return matched;
+
+  for (const movie of movies) {
+    const candidateTitles = [movie.title, ...(movie.titles ?? [])].filter(
+      (t): t is string => Boolean(t)
+    );
+    const titleMatches = s0Indices.filter((idx) =>
+      candidateTitles.some((raw) => titlesMatch(episodes[idx].title, raw))
+    );
+    if (titleMatches.length > 0) {
+      for (const idx of titleMatches) matched.add(idx);
+      continue;
+    }
+    if (movie.matchByTitle) continue;
+
+    const movieMs = parseIsoDayMs(movie.airDate);
+    if (movieMs === null) continue;
+    const eligible: { idx: number; diff: number }[] = [];
+    for (const idx of s0Indices) {
+      const ep = episodes[idx];
+      if (OVA_TITLE_RE.test(ep.title)) continue;
+      const epMs = parseIsoDayMs(ep.airDate);
+      if (epMs === null) continue;
+      const diff = Math.abs(epMs - movieMs);
+      if (diff <= SAME_DAY_TOLERANCE_MS) eligible.push({ idx, diff });
+    }
+    if (eligible.length === 0) continue;
+
+    const minDiff = Math.min(...eligible.map((entry) => entry.diff));
+    const closest = eligible.filter((entry) => entry.diff === minDiff);
+    const tokenMatched = closest.filter((entry) =>
+      candidateTitles.some((raw) => hasSharedDistinctiveToken(episodes[entry.idx].title, raw))
+    );
+    const winners = tokenMatched.length > 0 ? tokenMatched : closest;
+    for (const entry of winners) matched.add(entry.idx);
+  }
+  return matched;
+}
+
+function hasExplicitMovieTitle(title: string): boolean {
+  return MOVIE_TITLE_RE.test(title) && !NON_MOVIE_TITLE_RE.test(title);
 }
 
 function isTheatricalMovie(
   ep: ClassifiableEpisode,
   usualRuntimeMin: number | undefined,
-  movies: SpecialMovieHint[] | undefined
+  isHintMatch: boolean
 ): boolean {
-  if (matchesMovieHint(ep, movies)) return true;
+  if (isHintMatch) return true;
+  if (!hasExplicitMovieTitle(ep.title)) return false;
   const durationMin = ep.durationMin ?? 0;
-  if (durationMin < 60) return false;
+  // Seerr Season 0 responses omit episode runtime, so 0 means unknown length
+  if (durationMin === 0) return true;
   const minMovieDuration = usualRuntimeMin
     ? Math.max(60, Math.round(usualRuntimeMin * 1.6))
     : 70;
-  return durationMin >= minMovieDuration && MOVIE_TITLE_RE.test(ep.title);
+  return durationMin >= minMovieDuration;
 }
 
 function isRecapEpisode(ep: ClassifiableEpisode): boolean {
@@ -280,9 +373,11 @@ export function classifySpecials<T extends ClassifiableEpisode>(
   const regular = episodes.filter((ep) => (ep.season ?? 1) > 0);
   const seasonMap = buildRegularSeasonMap(regular);
   const usualRuntimeMin = context.usualRuntimeMin ?? medianRuntime(regular);
+  const movieMatched = findMovieMatchedIndices(episodes, context.movies);
 
   const out: ClassifiedEpisode<T>[] = [];
-  for (const ep of episodes) {
+  for (let i = 0; i < episodes.length; i += 1) {
+    const ep = episodes[i];
     const cleaned = stripAiringHints(ep);
     if ((ep.season ?? 1) !== 0) {
       out.push(cleaned);
@@ -296,7 +391,7 @@ export function classifySpecials<T extends ClassifiableEpisode>(
       continue;
     }
 
-    if (isTheatricalMovie(ep, usualRuntimeMin, context.movies)) {
+    if (isTheatricalMovie(ep, usualRuntimeMin, movieMatched.has(i))) {
       if (ep.downloaded === true) {
         out.push({ ...cleaned, specialKind: 'movie' });
       }

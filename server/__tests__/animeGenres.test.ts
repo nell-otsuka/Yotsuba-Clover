@@ -148,6 +148,106 @@ describe('genres of anime', () => {
     ]);
     expect(store.getMovies('tv:99')).toEqual([]);
   });
+
+  it('discovers multi-hop related MOVIE entries without polluting runs', async () => {
+    const tvEntry = entry(10, {
+      format: 'TV',
+      relations: {
+        edges: [
+          {
+            relationType: 'SEQUEL',
+            node: {
+              id: 30,
+              type: 'ANIME',
+              format: 'MOVIE',
+              title: { romaji: 'Film Part 3', english: 'Film Part Three' },
+              startDate: { year: 2022, month: 3, day: 1 },
+            },
+          },
+        ],
+      },
+    });
+    const movie3 = entry(30, {
+      format: 'MOVIE',
+      title: { romaji: 'Film Part 3', english: 'Film Part Three' },
+      startDate: { year: 2022, month: 3, day: 1 },
+      relations: {
+        edges: [
+          {
+            relationType: 'PREQUEL',
+            node: {
+              id: 20,
+              type: 'ANIME',
+              format: 'MOVIE',
+              title: { romaji: 'Film Part 2', english: 'Film Part Two' },
+              startDate: { year: 2021, month: 6, day: 1 },
+            },
+          },
+        ],
+      },
+    });
+    const movie2 = entry(20, {
+      format: 'MOVIE',
+      title: { romaji: 'Film Part 2', english: 'Film Part Two' },
+      startDate: { year: 2021, month: 6, day: 1 },
+      relations: {
+        edges: [
+          {
+            relationType: 'PREQUEL',
+            node: {
+              id: 15,
+              type: 'ANIME',
+              format: 'MOVIE',
+              title: { romaji: 'Film Part 1', english: 'Film Part One' },
+              startDate: { year: 2020, month: 9, day: 1 },
+            },
+          },
+        ],
+      },
+    });
+    const byId = new Map<number, TaggedEntry>([
+      [10, tvEntry],
+      [30, movie3],
+      [20, movie2],
+    ]);
+    const fetchMock = vi.fn(async (_url: string, init?: { body?: string }) =>
+      answer((variablesOf(init).ids as number[]).flatMap((id) => byId.get(id) ?? []))
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const store = new AnimeGenreStore(dir, { findEntries: async () => [10] });
+    await store.refresh([{ key: 'tv:7', title: 'Series Seven' }], 1000);
+
+    expect(store.getRuns('tv:7')).toEqual([
+      { format: 'TV', episodes: 12, start: '2020-01-05', end: '2020-03-22' },
+    ]);
+    expect(store.getMovies('tv:7')).toEqual([
+      { titles: ['Film Part 3', 'Film Part Three'], airDate: '2022-03-01' },
+      { titles: ['Film Part 2', 'Film Part Two'], airDate: '2021-06-01' },
+      { titles: ['Film Part 1', 'Film Part One'], airDate: '2020-09-01' },
+    ]);
+  });
+
+  it('refreshes cached tv entries saved without movies', async () => {
+    const saved = {
+      'tv:8': {
+        genres: ['Drama'],
+        runs: [{ format: 'TV', episodes: 12, start: '2020-01-05', end: '2020-03-22' }],
+        at: new Date().toISOString(),
+      },
+    };
+    fs.writeFileSync(path.join(dir, 'anime-genres.json'), JSON.stringify(saved));
+    const fetchMock = vi.fn(async () => answer([entry(10)]));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = new AnimeGenreStore(dir, { findEntries: async () => [10] });
+
+    await store.refresh([{ key: 'tv:8', title: 'Cached Show' }], 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.getMovies('tv:8')).toEqual([]);
+
+    await store.refresh([{ key: 'tv:8', title: 'Cached Show' }], 1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Names of the same anime', () => {
