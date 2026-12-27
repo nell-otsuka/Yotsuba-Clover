@@ -20,6 +20,13 @@ function safeReplaceState(state: HistoryEntry, url: string) {
   }
 }
 
+function isBackForwardLoad(): boolean {
+  const nav = window.performance?.getEntriesByType?.('navigation')?.[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  return nav?.type === 'back_forward';
+}
+
 const currentUrl = () => `${window.location.pathname}${window.location.search}`;
 
 export function useRouter() {
@@ -29,8 +36,10 @@ export function useRouter() {
   const [{ canonical: isInitialCanonical, isUnknown: isInitialUnknown = false }] = useState(() =>
     parseRoute(window.location.pathname, window.location.search)
   );
-  // Reloading the page keeps the place, too
-  const pendingScrollYRef = useRef<number | null>(readHistoryState().scrollY || null);
+  // Restore scroll only on back/forward navigation, never on a page refresh
+  const pendingScrollYRef = useRef<number | null>(
+    isBackForwardLoad() ? readHistoryState().scrollY || null : null
+  );
   const historyIdxRef = useRef<number>(readHistoryState().idx);
 
   // Take over scroll restoration so Back from a title restores exact scroll position after render
@@ -40,18 +49,13 @@ export function useRouter() {
     }
     const existing = readHistoryState();
     historyIdxRef.current = existing.idx;
-    safeReplaceState(
-      existing,
-      `${window.location.pathname}${window.location.search}${window.location.hash}`
-    );
-    // Phones drop pages in the background without saying more than this
-    const keepScroll = () => {
-      if (document.hidden && !isWindowEntry()) {
-        safeReplaceState({ ...readHistoryState(), scrollY: window.scrollY }, currentUrl());
-      }
-    };
-    document.addEventListener('visibilitychange', keepScroll);
-    return () => document.removeEventListener('visibilitychange', keepScroll);
+    const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (isBackForwardLoad()) {
+      safeReplaceState(existing, url);
+    } else {
+      safeReplaceState({ ...existing, scrollY: 0 }, url);
+      if (!window.location.hash) window.scrollTo(0, 0);
+    }
   }, []);
 
   // Listen for browser Back and Forward
