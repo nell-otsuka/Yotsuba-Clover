@@ -71,7 +71,7 @@ export function DownloadCard({ download, actions, onOpen }: DownloadCardProps) {
   return (
     <article
       aria-label={[download.title, ...part].join(', ')}
-      className="glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 focus-within:z-10 sm:flex-row sm:gap-4 sm:p-4"
+      className="glass-panel relative flex flex-col gap-3 rounded-2xl p-3.5 has-[:focus-visible]:z-10 sm:flex-row sm:gap-4 sm:p-4"
     >
       {onOpen && (
         <button

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
-import { ACCENT_PRESETS } from '../../data/accounts';
+import { ACCENT_PRESETS } from '../../utils/theme';
 import type { UserAccount } from '../../types';
 import { buildFaviconDataUrl } from '../../utils/brandIcon';
 import {
@@ -178,7 +178,7 @@ export function SyncplayPopoutView() {
 
   if (!state.connected || !state.currentUser) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#08080b] p-6 text-center text-zinc-100">
+      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-obsidian p-6 text-center text-zinc-100">
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
           <Users className="h-5 w-5" />
         </div>
@@ -193,7 +193,7 @@ export function SyncplayPopoutView() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
+    <div className="flex h-screen flex-col bg-obsidian text-zinc-100 selection:bg-white selection:text-black">
       <SyncplayRoomHeader
         currentUser={state.currentUser as UserAccount}
         myUsername={state.assignedUsername}

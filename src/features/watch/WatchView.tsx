@@ -43,6 +43,7 @@ import {
   shownSeason,
 } from '../../utils/format';
 import { reactToPick } from '../../utils/watchPartyPick';
+import { MEDIA_FROST_PILL_CLASS, Z_CLASS } from '../../components/ui/overlayClasses';
 import {
   getAdjacentEpisodes,
   groupEpisodesBySeason,
@@ -1304,9 +1305,9 @@ export function WatchView({
     />
   );
 
-  // z-[35] floats above the z-[25] cinema grid
+  // playerHeader floats above playerGrid
   const titleStrip = (
-    <div className="app-chrome relative z-[35] flex flex-wrap items-center justify-between gap-3">
+    <div className={`app-chrome relative ${Z_CLASS.playerHeader} flex flex-wrap items-center justify-between gap-3`}>
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           onClick={onBackToDetail}
@@ -1349,7 +1350,7 @@ export function WatchView({
           sits next to the side pane under it. */}
       <div
         style={{ '--player-height': `${playerHeight}px` } as CSSProperties}
-        className={`relative z-[25] grid grid-cols-1 gap-5 [overflow-anchor:none] ${
+        className={`relative ${Z_CLASS.playerGrid} grid grid-cols-1 gap-5 [overflow-anchor:none] ${
           hasRightRail
             ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]'
             : ''
@@ -1567,7 +1568,7 @@ export function WatchView({
 
               {player.isBoosted && (
                 <div className="pointer-events-none absolute left-1/2 top-10 z-20 -translate-x-1/2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border border-white/15 ${MEDIA_FROST_PILL_CLASS} px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg`}>
                     <FastForward className="h-3.5 w-3.5 text-accent" />
                     2x
                   </span>
@@ -1750,7 +1751,7 @@ export function WatchView({
               <aside
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className="flex h-72 w-full shrink-0 flex-col border-t border-white/10 bg-[#0c0c12] select-text landscape:h-full landscape:w-72 landscape:border-l landscape:border-t-0 md:landscape:w-80 lg:landscape:w-[340px]"
+                className="flex h-72 w-full shrink-0 flex-col border-t border-white/10 bg-surface-dim select-text landscape:h-full landscape:w-72 landscape:border-l landscape:border-t-0 md:landscape:w-80 lg:landscape:w-[340px]"
               >
                 <SyncplayRoomHeader
                   currentUser={currentUser}

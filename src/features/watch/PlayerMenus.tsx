@@ -364,7 +364,7 @@ export function MenuPanel({
     <PopoverPanel
       open={open}
       direction="up"
-      className={`absolute bottom-14 right-2 z-50 max-h-[min(22rem,60dvh,calc(100%-3.5rem))] max-w-[calc(100vw-1.5rem)] origin-bottom-right rounded-xl border border-white/15 bg-[#111117] shadow-2xl sm:right-4 ${className}`}
+      className={`absolute bottom-14 right-2 z-50 max-h-[min(22rem,60dvh,calc(100%-3.5rem))] max-w-[calc(100vw-1.5rem)] origin-bottom-right rounded-xl border border-white/15 bg-surface-elevated shadow-2xl sm:right-4 ${className}`}
     >
       {children}
     </PopoverPanel>

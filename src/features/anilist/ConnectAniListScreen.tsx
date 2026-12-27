@@ -60,10 +60,10 @@ export function ConnectAniListScreen() {
   }[step.kind];
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[#08080b] px-4 text-zinc-100">
+    <div className="flex min-h-dvh items-center justify-center bg-obsidian px-4 text-zinc-100">
       <main className="glass-panel flex w-full max-w-md flex-col items-center gap-6 rounded-3xl p-7 text-center shadow-2xl">
         <div className="flex flex-col items-center">
-          <BrandIcon className="h-10 w-10 text-[#fb7185]" />
+          <BrandIcon className="h-10 w-10 text-brand" />
           <h1 className="mt-3 font-display text-xl font-bold text-white">{title}</h1>
           {step.kind === 'done' && (
             <p className="mt-1 text-sm text-zinc-400">You can close this page and go back.</p>

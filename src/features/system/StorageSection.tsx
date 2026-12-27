@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-reac
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { STORAGE_COLLECTION_COLORS as COLORS } from '../../components/ui/tokens';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useKeptState } from '../../hooks/useKeptState';
 import type { MediaItem } from '../../types';
@@ -28,17 +29,6 @@ const STORAGE_TONE_STYLES: Record<StoragePressureTone, { bar: string; readout: s
   critical: { bar: 'bg-red-400/85', readout: 'text-red-300' },
 };
 
-/** One for each collection, over again when there are more. */
-const COLORS = [
-  'bg-violet-400',
-  'bg-sky-400',
-  'bg-emerald-400',
-  'bg-orange-400',
-  'bg-pink-400',
-  'bg-lime-400',
-  'bg-indigo-400',
-  'bg-teal-400',
-];
 /** Titles that are in no collection. */
 const NO_COLLECTION = { id: '', name: 'Other Titles', color: 'bg-zinc-400' };
 
@@ -241,7 +231,7 @@ export function StorageSection({
                 autoComplete="off"
                 data-lpignore="true"
                 data-1p-ignore="true"
-                className="h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
+                className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
               />
               {searchQuery && (
                 <button

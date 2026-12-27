@@ -15,6 +15,10 @@ import { cleanCueText, hideSoundDescriptions, subtitleFontPx } from '../../utils
 import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
 import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
+import {
+  MEDIA_FROST_BADGE_CLASS,
+  MEDIA_FROST_CONTROL_CLASS,
+} from '../../components/ui/overlayClasses';
 import type { SubtitleSize } from '../../types';
 
 /** Subtitles stay above the player controls while they are shown. */
@@ -805,12 +809,7 @@ export function VideoViewport({
           {cueLines.map((line, idx) => (
             <span
               key={idx}
-              className="text-balance whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
-              style={{
-                paintOrder: 'stroke fill',
-                WebkitTextStroke: '0.14em rgba(0, 0, 0, 0.92)',
-                textShadow: '0 0.07em 0.2em rgba(0,0,0,0.9), 0 0 0.1em rgba(0,0,0,0.95)',
-              }}
+              className="subtitle-cue-text text-balance whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
             >
               {line}
             </span>
@@ -868,7 +867,7 @@ function NotInstalled({ title, onPickRelease }: { title: string; onPickRelease?:
 }
 
 const CARD_ACTION_CLASS =
-  'mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]';
+  'mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-transparent hover:bg-accent hover:text-accent-fg';
 
 /** Takes the place of the Play button. */
 function PlayerCard({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -878,7 +877,7 @@ function PlayerCard({ icon, children }: { icon: ReactNode; children: ReactNode }
       onDoubleClick={(e) => e.stopPropagation()}
       className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
     >
-      <div className="pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/80 px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl backdrop-blur-md">
+      <div className={`pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 ${MEDIA_FROST_BADGE_CLASS} px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl`}>
         {icon}
         {children}
       </div>
@@ -890,13 +889,13 @@ function PlayerCard({ icon, children }: { icon: ReactNode; children: ReactNode }
 function BigPlayIcon({ playLock }: { playLock: string | null }) {
   if (playLock) {
     return (
-      <div className="flex h-16 w-16 cursor-not-allowed items-center justify-center rounded-full border border-white/15 bg-black/70 text-zinc-300 shadow-2xl backdrop-blur-md">
+      <div className={`flex h-16 w-16 cursor-not-allowed items-center justify-center rounded-full border border-white/15 ${MEDIA_FROST_CONTROL_CLASS} text-zinc-300 shadow-2xl`}>
         <Lock className="h-6 w-6" />
       </div>
     );
   }
   return (
-    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-black/70 text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105">
+    <div className={`flex h-16 w-16 items-center justify-center rounded-full border border-white/25 ${MEDIA_FROST_CONTROL_CLASS} text-white shadow-2xl transition-transform hover:scale-105`}>
       <Play className="ml-1 h-7 w-7 fill-current" />
     </div>
   );
@@ -913,7 +912,7 @@ function LoadingSpinner({ touch }: { touch: boolean }) {
       {touch ? (
         <Loader2 className="h-10 w-10 animate-spin text-white" strokeWidth={1.75} />
       ) : (
-        <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white backdrop-blur-md">
+        <div className={`flex h-14 w-14 items-center justify-center rounded-full border border-white/20 ${MEDIA_FROST_CONTROL_CLASS} text-white`}>
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
       )}

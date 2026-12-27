@@ -54,7 +54,7 @@ export function ActionMenu({ ariaLabel, actions, size = 'sm', isLoading = false 
         open={open && !isLoading}
         floatFrom={rootRef}
         floatWidth={MENU_WIDTH}
-        className="absolute right-0 top-full z-40 mt-1.5 w-74 overflow-y-auto rounded-xl border border-white/15 bg-[#111117] p-1.5 shadow-2xl"
+        className="absolute right-0 top-full z-40 mt-1.5 w-74 overflow-y-auto rounded-xl border border-white/15 bg-surface-elevated p-1.5 shadow-2xl"
       >
         <div role="menu">
           {actions.map(({ label, icon: Icon, onSelect, isDangerous }) => (

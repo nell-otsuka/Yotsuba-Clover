@@ -13,7 +13,7 @@ interface StackedRoomProps {
 }
 
 const DOCKED =
-  'z-20 -mx-3.5 -mt-5 border-b border-white/[0.08] bg-[#0c0c12] sm:-mx-7 portrait:sticky portrait:top-[calc(3.5rem+var(--player-height))] portrait:sm:top-[calc(4rem+var(--player-height))]';
+  'z-20 -mx-3.5 -mt-5 border-b border-white/[0.08] bg-surface-dim sm:-mx-7 portrait:sticky portrait:top-[calc(3.5rem+var(--player-height))] portrait:sm:top-[calc(4rem+var(--player-height))]';
 /** The rest of the screen, so the message field is always in reach. */
 const DOCKED_HEIGHT =
   'h-[max(65dvh,18rem)] portrait:h-[calc(100dvh-3.5rem-var(--player-height))] portrait:min-h-40 portrait:pb-[env(safe-area-inset-bottom)] portrait:sm:h-[calc(100dvh-4rem-var(--player-height))]';

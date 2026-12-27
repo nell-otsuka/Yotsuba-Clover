@@ -1,5 +1,6 @@
 import type { DesktopUpdate } from '../../hooks/useDesktopUpdate';
 import { usePresence } from '../../hooks/usePresence';
+import { Z_CLASS } from '../ui/overlayClasses';
 import { ModalShell } from './ModalShell';
 
 const RELEASES_URL = 'https://github.com/nell-otsuka/Yotsuba-Clover/releases/tag/v';
@@ -24,8 +25,8 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
       }}
       variant="center"
       ariaLabelledBy="update-title"
-      zIndexClass="z-[70]"
-      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
+      zIndexClass={Z_CLASS.dialog}
+      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
     >
       <h2 id="update-title" className="font-display text-base font-bold text-white">
         Update Available

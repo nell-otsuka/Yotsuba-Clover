@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { authApi } from '../api/authApi';
 import { SESSION_ENDED_EVENT } from '../api/client';
-import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
-import { ACCENT_PRESETS } from '../data/accounts';
+import { buildFaviconDataUrl } from '../utils/brandIcon';
+import { ACCENT_PRESETS, BRAND_DEFAULT_COLOR } from '../utils/theme';
 import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { FULL_HOST, HostInfo } from '../utils/features';

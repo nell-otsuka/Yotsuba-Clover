@@ -946,7 +946,7 @@ export default function App() {
 
   return (
     <FeaturesContext.Provider value={features}>
-    <div className="relative min-h-screen bg-[#08080b] text-zinc-100 selection:bg-white selection:text-black">
+    <div className="relative min-h-screen bg-obsidian text-zinc-100 selection:bg-white selection:text-black">
       {detailBackdropUrl && (
         <div
           aria-hidden="true"
@@ -958,8 +958,8 @@ export default function App() {
             skeleton={false}
             imgClassName="opacity-70 transition-opacity duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#08080b]/40 via-[#08080b]/45 to-[#08080b]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08080b]/80 via-[#08080b]/35 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-b from-obsidian/40 via-obsidian/45 to-obsidian" />
+          <div className="absolute inset-0 bg-gradient-to-r from-obsidian/80 via-obsidian/35 to-transparent" />
         </div>
       )}
 

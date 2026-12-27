@@ -113,7 +113,7 @@ export function SyncplayPanel({
                 className={`h-4 w-4 transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}
               />
               {collapsed && hasUnread && (
-                <span className="bg-accent absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-[#0c0c12]" />
+                <span className="bg-accent absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-dim" />
               )}
             </button>
           )

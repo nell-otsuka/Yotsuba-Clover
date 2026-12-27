@@ -17,7 +17,7 @@ const DEFAULT_BACKDROP_BY_VARIANT: Record<ModalVariant, string> = {
 };
 
 const SHEET_PANEL_BASE_CLASS =
-  'rounded-t-2xl border-t border-white/15 bg-[#111117] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-2xl sm:border sm:pb-0';
+  'rounded-t-2xl border-t border-white/15 bg-surface-elevated pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-2xl sm:border sm:pb-0';
 
 interface ModalShellProps {
   mounted: boolean;

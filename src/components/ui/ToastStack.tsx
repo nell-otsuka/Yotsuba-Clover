@@ -29,7 +29,7 @@ function ToastCard({
     <div
       ref={cardRef}
       role={t.tone === 'warning' ? 'alert' : 'status'}
-      className={`pointer-events-auto mb-2 flex min-h-14 items-center gap-3 rounded-xl border border-white/15 bg-[#111117] py-2.5 pl-4 pr-1.5 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.9)] ${
+      className={`pointer-events-auto mb-2 flex min-h-14 items-center gap-3 rounded-xl border border-white/15 bg-surface-elevated py-2.5 pl-4 pr-1.5 shadow-toast ${
         t.exiting ? 'toast-exit' : 'toast-enter'
       }`}
     >

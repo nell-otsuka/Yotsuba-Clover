@@ -119,13 +119,13 @@ export function Sidebar({
       {id === 'downloads' && activeDownloadsCount === 0 && hasNewSeasons && (
         <span
           title="New Season"
-          className="bg-accent absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b]"
+          className="bg-accent absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-obsidian"
         />
       )}
       {id === 'system' && (
         <span
           title={health === 'warning' ? 'Needs Attention' : undefined}
-          className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#08080b] ${
+          className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-obsidian ${
             HEALTH_DOTS[health]
           }`}
         />
@@ -135,7 +135,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 hidden w-[68px] flex-col justify-between border-r border-white/[0.07] bg-[#08080b]/95 backdrop-blur-xl transition-[width] duration-200 ease-out has-[:focus-visible]:w-52 [@media(hover:hover)]:hover:w-52 sm:flex">
+      <aside className="app-chrome group fixed left-0 top-0 bottom-0 z-40 hidden w-[68px] flex-col justify-between border-r border-white/[0.07] bg-obsidian/95 backdrop-blur-xl transition-[width] duration-200 ease-out has-[:focus-visible]:w-52 [@media(hover:hover)]:hover:w-52 sm:flex">
         <nav
           aria-label="Main navigation"
           className="flex flex-1 flex-col justify-between overflow-y-auto"
@@ -261,7 +261,7 @@ export function Sidebar({
           />
           <aside
             ref={drawerRef}
-            className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/15 bg-[#111117] shadow-2xl"
+            className="nav-drawer-panel absolute inset-y-0 left-0 flex w-72 max-w-[82vw] flex-col border-r border-white/15 bg-surface-elevated shadow-2xl"
           >
             <div className="flex h-14 items-center justify-between border-b border-white/[0.07] pl-5 pr-3.5">
               <button

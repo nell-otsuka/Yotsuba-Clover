@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { usePresence } from '../../hooks/usePresence';
+import { Z_CLASS } from '../ui/overlayClasses';
 import { ModalShell } from './ModalShell';
 
 export interface ConfirmRequest {
@@ -34,8 +35,8 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       role="alertdialog"
       ariaLabelledBy="confirm-title"
       ariaDescribedBy="confirm-message"
-      zIndexClass="z-[70]"
-      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
+      zIndexClass={Z_CLASS.dialog}
+      panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
       initialFocusRef={cancelRef}
     >
       <h2 id="confirm-title" className="font-display text-base font-bold text-white">

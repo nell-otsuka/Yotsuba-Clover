@@ -60,7 +60,7 @@ export function ScrollRow({
         aria-label={`Scroll ${label} left`}
         aria-hidden={!canLeft}
         tabIndex={canLeft ? 0 : -1}
-        className={`absolute left-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canLeft ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`absolute left-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface-dim/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canLeft ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -71,7 +71,7 @@ export function ScrollRow({
         aria-label={`Scroll ${label} right`}
         aria-hidden={!canRight}
         tabIndex={canRight ? 0 : -1}
-        className={`absolute right-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#0c0c12]/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-[#161620] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canRight ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`absolute right-1.5 ${arrowOffsetClass} z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface-dim/90 text-white shadow-xl backdrop-blur-md transition-[opacity,background-color,border-color] duration-300 hover:border-white/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 pointer-fine:sm:flex ${canRight ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       >
         <ChevronRight className="h-4 w-4" />
       </button>

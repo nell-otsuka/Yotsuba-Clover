@@ -33,7 +33,7 @@ export function ChatColorSwatches({ value, onChange, compact = false }: ChatColo
               compact ? 'h-5 w-5' : 'h-7 w-7 sm:h-6 sm:w-6'
             } ${
               selected
-                ? 'border-transparent ring-2 ring-white ring-offset-2 ring-offset-[#111117]'
+                ? 'border-transparent ring-2 ring-white ring-offset-2 ring-offset-surface-elevated'
                 : 'border-white/15'
             }`}
           >
@@ -75,7 +75,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
       <PopoverPanel
         open={open}
         direction="up"
-        className="absolute bottom-full left-0 z-50 mb-[18px] w-48 origin-bottom-left rounded-xl border border-white/15 bg-[#111117] p-2.5 shadow-2xl"
+        className="absolute bottom-full left-0 z-50 mb-[18px] w-48 origin-bottom-left rounded-xl border border-white/15 bg-surface-elevated p-2.5 shadow-2xl"
       >
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
           Chat Color

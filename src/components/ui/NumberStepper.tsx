@@ -47,7 +47,7 @@ export function NumberStepper({
   };
 
   return (
-    <div className="flex h-8 items-center overflow-hidden rounded-xl pointer-coarse:h-10 border border-white/10 bg-[#0e0e13]">
+    <div className="flex h-8 items-center overflow-hidden rounded-xl pointer-coarse:h-10 border border-white/10 bg-surface-field">
       <button
         type="button"
         aria-label={`Lower ${ariaLabel}`}

@@ -145,7 +145,7 @@ export function WatchPartiesMenu({
         )}
         {sync.connected ? (
           <span
-            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 max-sm:right-1.5 max-sm:top-1.5 ring-[#08080b] ${
+            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 max-sm:right-1.5 max-sm:top-1.5 ring-obsidian ${
               hasUnread ? 'bg-accent animate-pulse' : 'bg-emerald-400'
             }`}
           />
@@ -160,7 +160,7 @@ export function WatchPartiesMenu({
 
       <PopoverPanel
         open={open && (arePartiesLoaded || sync.connected || sync.connecting)}
-        className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top rounded-2xl border border-white/15 bg-[#111117] shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
+        className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top rounded-2xl border border-white/15 bg-surface-elevated shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
           sync.connected
             ? 'overflow-hidden sm:w-80'
             : 'max-h-[calc(100dvh-82px)] overflow-y-auto p-3 sm:w-72'
