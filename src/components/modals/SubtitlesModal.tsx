@@ -804,7 +804,8 @@ function SubtitlesManager({
               )}
             </section>
 
-            {subtitleSearch && (
+            {/* Below the installed ones, so it waits for them */}
+            {subtitleSearch && !loadingState && (
               <section className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">

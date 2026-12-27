@@ -59,6 +59,7 @@ interface PlayerControlsProps {
   muted: boolean;
   subOptions?: TrackOption[];
   audioOptions?: TrackOption[];
+  areTracksLoading?: boolean;
   subTrack: string;
   audioTrack: string;
   qualities?: PlaybackQuality[];
@@ -133,6 +134,7 @@ export function PlayerControls({
   muted,
   subOptions,
   audioOptions,
+  areTracksLoading,
   subTrack,
   audioTrack,
   qualities,
@@ -254,6 +256,7 @@ export function PlayerControls({
       onToggleMenu={onToggleMenu}
       subOptions={subOptions}
       audioOptions={audioOptions}
+      isLoading={areTracksLoading}
       subTrack={subTrack}
       onSelectSub={onSelectSub}
       subtitleSize={subtitleSize}

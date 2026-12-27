@@ -482,6 +482,13 @@ export const startServer = ({ dist, video, port = 0 }) =>
         const u = new URL(q.url, 'http://x'),
           p = u.pathname;
         let m;
+        // The cookie `lag=1` makes every answer slow, each one differently, so they arrive one by one
+        if (/lag=1/.test(q.headers.cookie || '') && /^\/(api|art)\//.test(p)) {
+          const spread = [...p].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7);
+          await new Promise((next) => setTimeout(next, 250 + (spread % 5) * 150));
+          // The page was left in the meantime
+          if (q.socket.destroyed) return;
+        }
         if ((m = p.match(/^\/art\/(\d+)\/(\w)/))) {
           r.writeHead(200, { 'content-type': 'image/svg+xml' });
           return r.end(art(+m[1], m[2]));

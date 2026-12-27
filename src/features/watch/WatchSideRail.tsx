@@ -14,6 +14,8 @@ interface WatchSideRailProps {
   currentUser: UserAccount;
   isAdmin: boolean;
   hasEpisodes: boolean;
+  /** The episodes are not known yet. */
+  isLoading: boolean;
   hasSyncplay: boolean;
   /** Under the player: both get their own box, with the title between them. */
   stacked: boolean;
@@ -47,6 +49,7 @@ export function WatchSideRail({
   currentUser,
   isAdmin,
   hasEpisodes,
+  isLoading,
   hasSyncplay,
   stacked,
   touch,
@@ -87,9 +90,7 @@ export function WatchSideRail({
   // Specials are a list of their own
   const episodeCount = item.episodes?.filter((ep) => (ep.season ?? 1) > 0).length;
   const episodesHeading = (
-    <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">
-      Episodes ({episodeCount})
-    </div>
+    <div className="px-4 pt-3 text-xs font-semibold text-zinc-200">Episodes ({episodeCount})</div>
   );
   const room = (
     <SyncplayPanel
@@ -132,6 +133,11 @@ export function WatchSideRail({
             {room}
           </StackedRoom>
         )}
+        {isLoading && (
+          <RailBox className="order-3">
+            <EpisodesSkeleton />
+          </RailBox>
+        )}
         {hasEpisodes && (
           <RailBox className="order-3">
             {episodesHeading}
@@ -139,6 +145,14 @@ export function WatchSideRail({
           </RailBox>
         )}
       </>
+    );
+  }
+
+  if (isLoading && !hasSyncplay) {
+    return (
+      <RailBox>
+        <EpisodesSkeleton />
+      </RailBox>
     );
   }
 
@@ -178,6 +192,20 @@ export function WatchSideRail({
 
       {hasEpisodes && (!hasSyncplay || tab === 'episodes') ? episodes : room}
     </RailBox>
+  );
+}
+
+function EpisodesSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className="animate-pulse p-4">
+      <div className="h-9 rounded-xl bg-white/[0.04]" />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} className="mt-4 flex items-center gap-3">
+          <div className="aspect-video w-28 shrink-0 rounded-xl bg-white/[0.06]" />
+          <div className="h-3 flex-1 rounded bg-white/[0.06]" />
+        </div>
+      ))}
+    </div>
   );
 }
 

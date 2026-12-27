@@ -1,5 +1,11 @@
+interface ReleaseSkeletonProps {
+  isBest?: boolean;
+  /** When episodes can be picked, which adds a line on larger screens. */
+  hasEpisodes: boolean;
+}
+
 /** Built like a ReleaseRow, so that nothing moves when the real one takes its place. */
-export function ReleaseSkeleton({ isBest = false }: { isBest?: boolean }) {
+export function ReleaseSkeleton({ isBest = false, hasEpisodes }: ReleaseSkeletonProps) {
   return (
     <div
       aria-hidden="true"
@@ -10,7 +16,7 @@ export function ReleaseSkeleton({ isBest = false }: { isBest?: boolean }) {
         <div className="min-w-0 flex-1">
           <Line className="h-5 w-2/3 sm:w-1/2" />
           <Line className="mt-1.5 h-4 w-1/2 sm:w-1/3" />
-          <Line className="mt-1 h-4 w-2/5 sm:hidden" />
+          <Line className={`mt-1 h-[16.5px] w-2/5 ${hasEpisodes ? '' : 'sm:hidden'}`} />
         </div>
         <div className="h-9 w-9 shrink-0 rounded-xl bg-white/[0.06] max-sm:h-11 max-sm:w-11 sm:w-32" />
       </div>

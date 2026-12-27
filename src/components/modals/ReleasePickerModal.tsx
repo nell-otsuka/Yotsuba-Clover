@@ -192,6 +192,7 @@ function ReleasePicker({
     setChosenEpisode(null);
   };
   const showsEpisodes = outNumbers.length > 1;
+  const canChooseEpisodes = typeof season === 'number' && showsEpisodes && episode === null;
   const episodeOptions = [
     { value: 'all', label: isAiring || isSpecials ? 'All Available' : 'All Episodes' },
     ...out.map((e) => ({
@@ -329,7 +330,7 @@ function ReleasePicker({
             )}
           </div>
 
-          {!error && isSearching && <ReleaseSkeleton isBest />}
+          {!error && isSearching && <ReleaseSkeleton isBest hasEpisodes={canChooseEpisodes} />}
           {!isSearching && !error && choices.length > 0 && (
             <RecommendedRelease
               choice={best}
@@ -364,7 +365,7 @@ function ReleasePicker({
           ) : isSearching ? (
             <div className="flex flex-col gap-2">
               {Array.from({ length: 5 }, (_, i) => (
-                <ReleaseSkeleton key={i} />
+                <ReleaseSkeleton key={i} hasEpisodes={canChooseEpisodes} />
               ))}
             </div>
           ) : others.length > 0 ? (

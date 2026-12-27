@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { libraryApi } from '../../api/libraryApi';
+import { useState } from 'react';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
+import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { ScrollRow } from '../../components/ui/ScrollRow';
 import { usePresence } from '../../hooks/usePresence';
 import { Trailer } from '../../types';
@@ -9,45 +9,24 @@ import { formatSeason } from '../../utils/format';
 
 const CARD_CLASS = 'w-[248px] shrink-0 sm:w-[300px]';
 
-/** Shown at once when a title is opened again. */
-const known = new Map<string, Trailer[]>();
-
 interface TrailerRowProps {
-  mediaType: 'movie' | 'tv';
-  tmdbId: number;
+  /** Undefined while they load. */
+  trailers?: Trailer[];
   /** Keeps room for the season below each trailer while they load. */
   hasSeasons: boolean;
-  /** Shows only the ones of this season. */
-  season?: number;
 }
 
-export function TrailerRow({ mediaType, tmdbId, hasSeasons, season }: TrailerRowProps) {
-  const id = `${mediaType}:${tmdbId}`;
-  const [all, setAll] = useState(known.get(id));
-  const trailers = season === undefined ? all : all?.filter((t) => t.season === season);
+export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<Trailer | null>(null);
   const { mounted, closing } = usePresence(open, 140);
 
-  useEffect(() => {
-    let isCurrent = true;
-    void libraryApi
-      .getTrailers(mediaType, tmdbId)
-      .then((res) => {
-        known.set(id, res.trailers);
-        return res.trailers;
-      })
-      .catch(() => known.get(id) ?? [])
-      .then((list) => isCurrent && setAll(list));
-    return () => {
-      isCurrent = false;
-    };
-  }, [id, mediaType, tmdbId]);
-
-  if (trailers?.length === 0) return null;
+  if (!trailers)
+    return <CardRowSkeleton title="Trailers" kind="video" lines={hasSeasons ? 2 : 1} />;
+  if (trailers.length === 0) return null;
 
   // With one season there is nothing to tell apart
-  const isDivided = new Set(trailers?.flatMap((t) => t.season ?? [])).size > 1;
+  const isDivided = new Set(trailers.flatMap((t) => t.season ?? [])).size > 1;
 
   return (
     <section className="flex flex-col gap-3">
@@ -55,15 +34,7 @@ export function TrailerRow({ mediaType, tmdbId, hasSeasons, season }: TrailerRow
         Trailers
       </h2>
       <ScrollRow label="Trailers" className="gap-4" arrowOffsetClass="top-[70px] sm:top-[85px]">
-        {!trailers &&
-          [0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className={`${CARD_CLASS} animate-pulse`}>
-              <div className="aspect-video rounded-xl bg-white/[0.06]" />
-              <div className="mt-2.5 h-5 w-2/3 rounded bg-white/[0.06]" />
-              {hasSeasons && <div className="mt-1 h-4 w-14 rounded bg-white/[0.06]" />}
-            </div>
-          ))}
-        {trailers?.map((trailer) => (
+        {trailers.map((trailer) => (
           <button
             key={trailer.key}
             type="button"

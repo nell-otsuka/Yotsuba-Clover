@@ -24,6 +24,8 @@ import { findWaiting, isSeen } from '../../utils/watchAction';
 
 interface DetailActionBarProps {
   item: MediaItem;
+  /** The menu waits until every action is known. */
+  isLoading?: boolean;
   /** For one season, without what belongs to the whole title. */
   isSeason?: boolean;
   hasPlayableMedia: boolean;
@@ -52,6 +54,7 @@ const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '
 
 export function DetailActionBar({
   item,
+  isLoading,
   isSeason,
   hasPlayableMedia,
   isAdmin,
@@ -186,7 +189,12 @@ export function DetailActionBar({
           </button>
         )}
 
-        <ActionMenu ariaLabel="More actions" actions={readyActions} size="md" />
+        <ActionMenu
+          ariaLabel="More actions"
+          actions={readyActions}
+          size="md"
+          isLoading={isLoading}
+        />
       </div>
     );
   }

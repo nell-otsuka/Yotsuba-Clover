@@ -6,8 +6,9 @@ import { WatchParty } from '../types';
 const REFRESH_MS = 5000;
 
 /** The open watch party rooms that play something, kept up to date while `enabled`. */
-export function useWatchParties(enabled: boolean): WatchParty[] {
+export function useWatchParties(enabled: boolean) {
   const [parties, setParties] = useState<WatchParty[]>([]);
+  const [isLoaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (!enabled) {
@@ -26,7 +27,8 @@ export function useWatchParties(enabled: boolean): WatchParty[] {
             setParties(list.filter((party) => party.playing));
           }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => !stopped && setLoaded(true));
     };
     load();
     const id = window.setInterval(load, REFRESH_MS);
@@ -38,5 +40,5 @@ export function useWatchParties(enabled: boolean): WatchParty[] {
     };
   }, [enabled]);
 
-  return enabled ? parties : [];
+  return { parties: enabled ? parties : [], isLoaded };
 }

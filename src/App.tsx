@@ -167,7 +167,7 @@ export default function App() {
   const [rewatchRequest, setRewatchRequest] = useState<RewatchRequest | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchInMpv, setWatchInMpv] = useState(false);
-  const parties = useWatchParties(Boolean(currentUser?.syncplayEnabled));
+  const { parties, isLoaded: arePartiesLoaded } = useWatchParties(Boolean(currentUser?.syncplayEnabled));
   const sync = useSyncplay({ currentUser, notify });
 
   // Mirror the live Syncplay session to any popped-out chat window without opening a second connection
@@ -561,6 +561,7 @@ export default function App() {
           cast: detail.cast,
           seasons: detail.seasons,
           episodes: detail.episodes,
+          isDetailLoaded: true,
         };
         hydratedDetailRef.current = detailHydrationKey(routeItemId, hydrated);
         setOpenedExternalItem(hydrated);
@@ -859,15 +860,28 @@ export default function App() {
     );
   }
 
+  /** The page of a season is only known with its episodes. */
+  const waitingForSeason =
+    route.kind === 'title' &&
+    typeof route.season === 'number' &&
+    Boolean(resolvedItem && !resolvedItem.isDetailLoaded && !resolvedItem.episodes);
+  /** Running downloads stand above the seasons, so they come with the page. */
+  const waitingForDownloads =
+    route.kind === 'title' &&
+    canViewAdmin &&
+    features.downloads &&
+    !downloads.isSettled;
   const waitingForRouteItem =
-    routeItemId !== null &&
+    waitingForSeason ||
+    waitingForDownloads ||
+    (routeItemId !== null &&
     !resolvedItem &&
     (!library.libraryLoaded ||
       (routeItemId.startsWith('download-') &&
         canViewAdmin &&
         features.downloads &&
         !downloads.isLoaded) ||
-      resolvingTitleId === routeItemId);
+      resolvingTitleId === routeItemId));
 
   const isDiskNearlyFull =
     storagePressureTone(system.freeSpaceGB, system.totalSpaceGB) === 'critical';
@@ -923,6 +937,7 @@ export default function App() {
           onShuffle={handleShuffle}
           onOpenProfileSettings={() => openSettingsAt('profile')}
           parties={parties}
+          arePartiesLoaded={arePartiesLoaded}
           sync={sync}
           inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
@@ -982,6 +997,13 @@ export default function App() {
                   onNotify={notify}
                   sync={sync}
                 />
+                <div
+                  className={
+                    watchingItem.episodes || watchingItem.isDetailLoaded || isMovieFormat(watchingItem.format)
+                      ? 'contents'
+                      : 'hidden'
+                  }
+                >
                 <MoreLikeThis
                   item={watchingItem}
                   allItems={items}
@@ -992,6 +1014,7 @@ export default function App() {
                     isAdmin ? (it) => void library.toggleInCatalog(it) : undefined
                   }
                 />
+                </div>
               </div>
             ) : route.kind === 'title' && selectedItem ? (
               <DetailView
@@ -1043,6 +1066,7 @@ export default function App() {
                 allItems={items}
                 aniListConnected={features.anilist && currentUser.anilistConnected}
                 schedule={library.schedule}
+                isScheduleLoading={library.scheduleState === 'loading'}
                 loading={!library.libraryLoaded}
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}

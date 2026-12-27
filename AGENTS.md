@@ -45,7 +45,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - `server/store/` - File-backed JSON stores in `server/data/` (`sessionStore`, `userProfileStore`, `catalogStore`, `downloadStore`)
   - `server/middleware/auth.ts` - Cookie session + role enforcement
 - `.githooks/`, `scripts/check-private.sh` - Stop commits that hold something private
-- `scripts/ui-check/` - The visual check (`npm run ui-check`): stand-in server (`server.mjs`), hidden Chrome (`device.mjs`), balance check (`audit.mjs`), list of views and dialogs (`run.mjs`)
+- `scripts/ui-check/` - The visual check (`npm run ui-check`): stand-in server (`server.mjs`), hidden Chrome (`device.mjs`), balance check (`audit.mjs`), loading check (`jumps.mjs`), list of views and dialogs (`views.mjs`)
 - `flake.nix`, `nix/` - NixOS support: server package (`server.nix`), service module (`module.nix`), desktop app (`desktop.nix`) and virtual machine tests (`test.nix`, `desktop-test.nix`)
 - `src-tauri/` - Tauri v2 desktop wrapper (connects to any Yotsuba Clover server URL; `external_players.rs` starts MPV/Syncplay on the viewer's computer and never accepts a program path from the page)
 
@@ -71,6 +71,7 @@ Yotsuba Clover is an obsidian-minimal (`#08080b`), all-in-one self-hosted stream
   - **Lists get the screen:** On phones, a dialog scrolls as one page under its title. Never keep filters or cards fixed above a list that is left with a small strip.
   - **Swipe to close:** On touch screens, everything that slides in or covers the page can be swiped away with `useSwipeToClose`, in the direction it came from.
   - **Working buttons stay:** Never remove, move into a menu or turn into text a button that works, unless the owner asked for exactly that. A finding of an audit is not a request. When a button is unclear, fix its name, icon or look and leave it where it is.
+  - **Nothing moves while loading:** What arrives later has its place from the start (a skeleton in the final size), comes below what is already there, or waits so that everything shows at once. A window or menu opens in its final size.
   - **Settings explain themselves:** Someone who sees the app for the first time knows what a setting does from its name. If a name cannot say it, `SettingRow` gets one short line with the result for the viewer, not how it works.
   - **Say it once:** Never show the same title, status or number twice near each other, such as a card title under a tab with the same name.
   - **No separators:** Never put `·`, `•`, `|`, ` - ` or `+` between facts. Facts in a row use `MetaLine`, which keeps them apart by space alone, and a weaker color where two numbers meet. An episode is `S1 Episode 5`, or `S1 Ep 5` where that does not fit, never `E5`. A season stands under the title of the show, never beside it, next to a button or under the name of a window. Plain text such as toasts and menu options uses normal words, or a comma when it needs one. `5 / 12` is only for a real count. Lines are for lists of rows and for the edge of something that scrolls, never between two parts of one card.
@@ -123,7 +124,8 @@ Every session works the same way, in this order. Values in `<...>` depend on the
    - Sizes: `phone` 390x844, `small` 360x640, `land` 844x390, `tablet` 820x1180 (all touch), `desktop` 1440x900, `wide` 1920x1080 (mouse).
    - **Open every `ui-check-out/sheet-*.png` and look at it.** `report.txt` only helps: `ROWS` is a last row with fewer items, `HEIGHTS` is uneven rows, `CUT` is cut text, `ALIGN` is content off the middle of its row, `JUMPS` is a hover effect without animation. Poster grids and days in the schedule end unevenly because of their content, everything else gets fixed.
    - Fix, run again, and repeat until nothing reads as uneven.
-   - Add every new view or dialog to `PAGES`, `HOVERS` or `DIALOGS` in `run.mjs`, and its data to `server.mjs`.
+   - Add every new view or dialog to `PAGES`, `HOVERS` or `DIALOGS` in `views.mjs`, and its data to `server.mjs`.
+   - After a change to anything that loads, run `npm run ui-check:jumps`. It answers slowly, opens every view and lists what moves once the rest arrives. It has to say `Nothing moves`. Repeat a single finding alone, since a busy computer can cause one.
 6. **Behaviour check:** Pictures do not prove touch, animation or playback. Write a throwaway script on top of `device.mjs` (`tap`, `touch`, `js`, `shot`) that does what a person would do and reads positions while it happens. The cookie `stall=1` makes the video hang, and `guest=1` shows the signed-out app. Delete the script afterwards.
 7. **Code check:** Run the four checks from step 3 above. Run the tests alone, since some of them are sensitive to a busy computer.
 8. **Ship:** Update `docs/HANDOFF.md`, build, restart if the backend changed, check `/api/health`, and say that it is live. Then PR, green CI, squash-merge, pull `main`, delete the branch.

@@ -212,9 +212,10 @@ export function WatchView({
   const hasEpisodes = seasonGroups.length > 0;
   // A series knows its episodes only after the media server answered
   const waitingForEpisodes =
-    !item.episodes && Boolean(item.jellyfinId) && !isMovieFormat(item.format);
+    !item.episodes &&
+    !item.isDetailLoaded && Boolean(item.jellyfinId) && !isMovieFormat(item.format);
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
-  const hasRightRail = hasEpisodes || hasSyncplayRail;
+  const hasRightRail = hasEpisodes || waitingForEpisodes || hasSyncplayRail;
 
   const firstDownloadedSeason = pickDefaultSeason(seasonGroups);
 
@@ -1575,6 +1576,7 @@ export function WatchView({
                 muted={player.muted}
                 subOptions={subOptions}
                 audioOptions={audioOptions}
+                areTracksLoading={loadingStream && !playbackInfo}
                 subTrack={activeSubId}
                 audioTrack={activeAudioId}
                 speedIdx={player.speedIdx}
@@ -1727,6 +1729,8 @@ export function WatchView({
           {/* In one column: the room, the title, then the episodes */}
           <div className={`min-w-0 max-lg:order-2 ${effectiveTheaterMode ? 'md:self-start' : ''}`}>
             {touch ? (
+              // The episode comes first here, so nothing is shown before it is known
+              !waitingForEpisodes && (
               <TouchWatchInfo
                 item={item}
                 episode={currentEpisode}
@@ -1737,6 +1741,7 @@ export function WatchView({
                 menu={moreMenu}
                 onOpenDetails={onBackToDetail}
               />
+              )
             ) : (
               <WatchShowInfo item={item} onOpenDetails={onBackToDetail} />
             )}
@@ -1749,6 +1754,7 @@ export function WatchView({
             currentUser={currentUser}
             isAdmin={isAdmin}
             hasEpisodes={hasEpisodes}
+            isLoading={waitingForEpisodes}
             hasSyncplay={hasSyncplayRail}
             stacked={oneColumn}
             touch={touch}

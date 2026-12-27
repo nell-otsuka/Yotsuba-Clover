@@ -16,6 +16,8 @@ import { WatchPartyList } from '../watchParty/WatchPartyList';
 
 interface WatchPartiesMenuProps {
   parties: WatchParty[];
+  /** The menu opens once it knows the open rooms, so it never grows under the finger. */
+  arePartiesLoaded: boolean;
   currentUser: UserAccount;
   sync: SyncplayController;
   inPlayer: boolean;
@@ -29,6 +31,7 @@ interface WatchPartiesMenuProps {
 /** The app-wide Syncplay session hub in the top bar. */
 export function WatchPartiesMenu({
   parties,
+  arePartiesLoaded,
   currentUser,
   sync,
   inPlayer,
@@ -160,7 +163,7 @@ export function WatchPartiesMenu({
       </button>
 
       <PopoverPanel
-        open={open}
+        open={open && (arePartiesLoaded || sync.connected || sync.connecting)}
         className={`fixed inset-x-3 top-[70px] z-50 max-w-[calc(100vw-1.5rem)] origin-top rounded-2xl border border-white/15 bg-[#111117] shadow-2xl sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:origin-top-right ${
           sync.connected
             ? 'overflow-hidden sm:w-80'

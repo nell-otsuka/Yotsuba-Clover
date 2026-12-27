@@ -24,6 +24,8 @@ interface AniListMatchProps {
   playing?: { autoSync: boolean; thresholdPct: number };
   /** Changes the entry. It says what the entry is, so that is not said twice. */
   editor?: ReactNode;
+  /** How many rows the editor will have, which keep their place while the entry loads. */
+  editorRows?: number;
   /** Takes the title off the list, when it is on it. */
   onRemove?: () => void;
 }
@@ -53,10 +55,11 @@ export function AniListMatch({
   onSearching,
   playing,
   editor,
+  editorRows = 0,
   onRemove,
 }: AniListMatchProps) {
   const touch = useTouchDevice();
-  const { match, loading, error, disconnected, busy } = sync;
+  const { match, error, disconnected, busy } = sync;
   const needsUser = match?.state === 'unsure' || match?.state === 'none';
   const planLabel =
     playing && match
@@ -182,11 +185,42 @@ export function AniListMatch({
         )}
       </div>
     </>
-  ) : loading ? (
-    <div className="flex items-center gap-2 text-zinc-400">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking AniList
+  ) : (
+    <EntrySkeleton rows={editorRows} hasNote={Boolean(playing)} />
+  );
+}
+
+const BAR = 'rounded bg-white/[0.06]';
+
+/** An entry in its final size, while AniList is asked. */
+function EntrySkeleton({ rows, hasNote }: { rows: number; hasNote: boolean }) {
+  return (
+    <div role="status" aria-label="Loading" className="animate-pulse">
+      <div className="flex gap-2.5">
+        <div className={`h-14 w-10 shrink-0 roomy:h-24 roomy:w-17 ${BAR}`} />
+        <div className="flex-1 space-y-2">
+          <div className={`h-3 w-3/4 roomy:h-4 ${BAR}`} />
+          <div className={`h-3 w-1/2 ${BAR}`} />
+        </div>
+      </div>
+      {rows > 0 && (
+        <div className="mt-4 flex flex-col gap-3">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex h-8 items-center justify-between pointer-coarse:h-10">
+              <div className={`h-3 w-20 ${BAR}`} />
+              <div className="h-full w-44 rounded-xl bg-white/[0.06]" />
+            </div>
+          ))}
+        </div>
+      )}
+      {hasNote && <div className={`mt-2 h-4 w-2/3 roomy:mt-4 roomy:h-5 ${BAR}`} />}
+      <div className="mt-2 flex gap-1.5 roomy:mt-4 roomy:gap-2">
+        {[0, 1].map((i) => (
+          <div key={i} className={`h-[26px] w-20 roomy:h-[42px] roomy:flex-1 ${BAR}`} />
+        ))}
+      </div>
     </div>
-  ) : null;
+  );
 }
 
 interface AniListSearchProps {
@@ -251,7 +285,8 @@ function AniListSearch({ initialQuery, onSearch, onPick, onBack }: AniListSearch
           />
         </div>
       </form>
-      <div className="mt-2 max-h-56 space-y-0.5 overflow-y-auto roomy:max-h-none">
+      {/* Always the same height, whatever is found */}
+      <div className="mt-2 h-56 space-y-0.5 overflow-y-auto roomy:h-[min(24rem,45dvh)]">
         {loading && (
           <div className="flex items-center gap-2 py-2 text-zinc-400">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching

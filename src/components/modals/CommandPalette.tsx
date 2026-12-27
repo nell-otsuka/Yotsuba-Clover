@@ -166,7 +166,8 @@ export function CommandPalette({
         </button>
       </div>
 
-      <div className="max-h-[60dvh] overflow-y-auto p-2.5">
+      {/* Always the same height, whatever is found */}
+      <div className="h-[min(60dvh,36rem)] overflow-y-auto p-2.5">
         {matches.length > 0 && (
           <div
             id={listboxId}

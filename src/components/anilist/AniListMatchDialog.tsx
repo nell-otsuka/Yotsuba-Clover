@@ -14,6 +14,8 @@ import { AniListMatch } from './AniListMatch';
 
 /** For a page about the title, where the entry can be changed too. */
 interface EntryEditing {
+  /** The page knows already that nothing can be changed before the user picks an entry. */
+  isUnsure: boolean;
   /** The title this entry belongs to. */
   itemId: string;
   /** Right after an entry was changed, and again when AniList did not take it. */
@@ -108,6 +110,7 @@ function DialogBody({
               />
             )
           }
+          editorRows={editing && !editing.isUnsure ? (query.isMovie ? 3 : 4) : 0}
           onRemove={canEdit && match.entry ? remove : undefined}
         />
       </div>

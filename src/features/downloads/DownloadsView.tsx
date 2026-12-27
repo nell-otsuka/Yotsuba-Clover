@@ -72,6 +72,13 @@ export function DownloadsView({
       />
     ));
 
+  // Everything at once, or what comes first pushes the rest down
+  if (!isLoaded && isServerAnswering) {
+    return (
+      <Loader2 aria-label="Loading" className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500" />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 pb-14">
       {!isServerAnswering && (
@@ -116,18 +123,12 @@ export function DownloadsView({
           list(running)
         ) : (
           <div className="glass-panel flex min-h-[68px] items-center justify-between gap-3 rounded-2xl px-4 py-3">
-            {isLoaded || !isServerAnswering ? (
-              <>
-                <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
-                {discover && (
-                  <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
-                    <Compass className="h-3.5 w-3.5 text-zinc-400" />
-                    Open Discover
-                  </button>
-                )}
-              </>
-            ) : (
-              <Loader2 aria-label="Loading" className="mx-auto h-5 w-5 animate-spin" />
+            <p className="text-sm font-medium text-zinc-300">Nothing is downloading</p>
+            {discover && (
+              <button onClick={onGoToDiscover} className={SMALL_BUTTON_CLASS}>
+                <Compass className="h-3.5 w-3.5 text-zinc-400" />
+                Open Discover
+              </button>
             )}
           </div>
         )}

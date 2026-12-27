@@ -9,6 +9,7 @@ import {
   DownloadStart,
 } from '../types';
 import { isRunning, nameDownload } from '../utils/downloads';
+import { usePatience } from './usePatience';
 import { NotifyFn } from './useToasts';
 
 const BUSY_POLL_MS = 2000;
@@ -45,6 +46,7 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const [recent, setRecent] = useState<RecentImport[]>([]);
   const [isServerAnswering, setIsServerAnswering] = useState(true);
+  const isPatient = usePatience();
   const steps = useRef<Map<string, Download['step']> | null>(null);
   const suppressedGoneIdsRef = useRef<Set<string>>(new Set());
   const refreshSeqRef = useRef(0);
@@ -205,6 +207,8 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
         : known.downloads.map((d) => (cancelling.has(d.id) ? { ...d, isCancelling: true } : d)),
     recent,
     isLoaded: overview !== null,
+    /** Nothing has to wait for the first answer any longer. */
+    isSettled: overview !== null || !isServerAnswering || !isPatient,
     isServerAnswering,
     start,
     retry: (d: Download) => void act(() => downloadsApi.retry(d.id), 'Could Not Try Again'),
