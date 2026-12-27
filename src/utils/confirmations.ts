@@ -108,6 +108,16 @@ export function deleteAccountRequest(name: string, onConfirm: () => void): Confi
   };
 }
 
+export function reconnectVpnRequest(onConfirm: () => void): ConfirmRequest {
+  return {
+    title: 'Reconnect the VPN?',
+    message: 'Downloads stop for a moment. The VPN may come back in another country.',
+    confirmLabel: 'Reconnect',
+    cancelLabel: 'Back',
+    onConfirm,
+  };
+}
+
 export function makeAdminRequest(name: string, onConfirm: () => void): ConfirmRequest {
   return {
     title: `Make ${name} an Admin?`,

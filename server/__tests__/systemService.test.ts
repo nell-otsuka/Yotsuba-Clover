@@ -39,7 +39,7 @@ function makeService(overrides?: {
   qbitVersion?: string;
   dlSpeed?: number;
   keys?: Partial<typeof DEFAULT_KEYS>;
-  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; metric: string; isDown: boolean; canSwitch: boolean } | null;
+  vpn?: { status: 'healthy' | 'warning' | 'unknown'; label: string; detail: string; isDown: boolean; canSwitch: boolean } | null;
   seasonsMatch?: boolean;
 }) {
   const jfOk = overrides?.jfOk ?? true;
@@ -76,7 +76,6 @@ function makeService(overrides?: {
           status: 'healthy',
           label: 'Tokyo, Japan',
           detail: 'Tokyo, Japan (198.51.100.10)',
-          metric: 'Connected',
           isDown: false,
           canSwitch: false,
         },
@@ -129,13 +128,11 @@ describe('SystemService', () => {
     expect(status.seasonsMatch).toBe(true);
     expect(status.services.find((s) => s.id === 'sonarr')).toMatchObject({
       status: 'warning',
-      metricLabel: 'Status',
-      metric: 'Auth Error',
+      detail: 'The API key is wrong',
     });
     expect(status.services.find((s) => s.id === 'radarr')).toMatchObject({
       status: 'warning',
-      metricLabel: 'Status',
-      metric: 'Auth Error',
+      detail: 'The API key is wrong',
     });
   });
 
@@ -203,58 +200,40 @@ describe('SystemService', () => {
 
     expect(byId.jellyfin).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Streams',
-      metric: '2 active',
+      detail: '2 people are watching',
     });
-    expect(byId.jellyfin.detail).toMatch(/jf:8096.*\d+ms/);
 
     expect(byId.gluetun).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Status',
-      metric: 'Connected',
       detail: 'Tokyo, Japan (198.51.100.10)',
     });
 
     expect(byId.qbit).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Transfer',
-      metric: '2.5 MB/s',
-      detail: 'v5.0.3, 2 active',
+      detail: 'Downloading at 2.5 MB/s',
     });
 
     expect(byId.sonarr).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Series',
-      metric: '3',
+      detail: '3 shows',
     });
 
     expect(byId.radarr).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Movies',
-      metric: '2',
+      detail: '2 movies',
     });
 
     expect(byId.prowlarr).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Indexers',
-      metric: '2 active',
+      detail: 'Searches Nyaa.si, 1337x',
     });
-    expect(byId.prowlarr.detail).toContain('Nyaa.si, 1337x');
-    expect(byId.prowlarr.detail).not.toContain('DisabledSite');
-    expect(byId.prowlarr.detail).not.toContain('YTS');
 
     expect(byId.bazarr).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Providers',
-      metric: '2 / 3 active',
+      detail: '2 of 3 sites work right now',
     });
-    expect(byId.bazarr.detail).toContain('1 throttled or error');
 
-    expect(byId.seerr).toMatchObject({
-      status: 'healthy',
-      metricLabel: 'Response',
-    });
-    expect(byId.seerr.metric).toMatch(/^\d+ms$/);
+    expect(byId.seerr).toMatchObject({ status: 'healthy', detail: 'Connected' });
   });
 
   it('only lists what this host uses', async () => {
@@ -279,7 +258,7 @@ describe('SystemService', () => {
       );
     const address = await listen(server);
     expect(await card(address)).toMatchObject({ status: 'healthy', detail: address });
-    expect(await card(await listen(silent))).toMatchObject({ status: 'warning', metric: 'Offline' });
+    expect(await card(await listen(silent))).toMatchObject({ status: 'warning', detail: 'Does not answer' });
     server.close();
     silent.close();
   });
@@ -299,12 +278,11 @@ describe('SystemService', () => {
     const status = await makeService().getStatus();
     expect(status.services.find((s) => s.id === 'jellyfin')).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Library',
-      metric: '17 titles',
+      detail: '17 titles',
     });
   });
 
-  it('falls back cleanly to live latency instead of static badges when metric endpoints fail', async () => {
+  it('only says that a service answers when nothing else is known', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -318,13 +296,9 @@ describe('SystemService', () => {
 
     for (const id of ['jellyfin', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'seerr']) {
       expect(byId[id].status).toBe('healthy');
-      expect(byId[id].metricLabel).toBe('Response');
-      expect(byId[id].metric).toMatch(/^\d+ms$/);
+      expect(byId[id].detail).toBe('Connected');
     }
-
-    expect(byId.prowlarr.detail).not.toMatch(/Nyaa\.si|TPB|YTS/);
-    expect(byId.qbit.detail).not.toContain('active');
-    expect(byId.qbit).toMatchObject({ metricLabel: 'Transfer', metric: '0 KB/s' });
+    expect(byId.qbit.detail).toBe('Connected');
   });
 
   it('summarizes more than three Prowlarr indexers concisely and handles zero enabled indexers', async () => {
@@ -346,8 +320,7 @@ describe('SystemService', () => {
 
     const many = await makeService().getStatus();
     const prowlarrMany = many.services.find((s) => s.id === 'prowlarr')!;
-    expect(prowlarrMany).toMatchObject({ metricLabel: 'Indexers', metric: '4 active' });
-    expect(prowlarrMany.detail).toContain('Nyaa.si, 1337x, TPB and 1 more');
+    expect(prowlarrMany.detail).toBe('Searches Nyaa.si, 1337x, TPB and 1 more');
 
     vi.stubGlobal(
       'fetch',
@@ -362,11 +335,10 @@ describe('SystemService', () => {
 
     const empty = await makeService().getStatus();
     const prowlarrEmpty = empty.services.find((s) => s.id === 'prowlarr')!;
-    expect(prowlarrEmpty).toMatchObject({ metricLabel: 'Indexers', metric: '0 active' });
-    expect(prowlarrEmpty.detail).toContain('No indexers enabled');
+    expect(prowlarrEmpty.detail).toBe('No indexer is turned on');
   });
 
-  it('reports Status: Offline for unhealthy services and Status: Not Checked for unknown VPN', async () => {
+  it('says which services do not answer, and that the VPN is unknown', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -378,7 +350,7 @@ describe('SystemService', () => {
       jfOk: false,
       seerrOk: false,
       qbitOk: false,
-      vpn: { status: 'unknown', label: 'VPN Not Checked', detail: 'VPN status is not available', metric: 'Not Checked', isDown: false, canSwitch: false },
+      vpn: { status: 'unknown', label: 'VPN Not Checked', detail: 'VPN status is not available', isDown: false, canSwitch: false },
     }).getStatus();
 
     const byId = Object.fromEntries(status.services.map((s) => [s.id, s]));
@@ -386,14 +358,12 @@ describe('SystemService', () => {
     for (const id of ['jellyfin', 'qbit', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'seerr']) {
       expect(byId[id]).toMatchObject({
         status: 'warning',
-        metricLabel: 'Status',
-        metric: 'Offline',
+        detail: 'Does not answer',
       });
     }
     expect(byId.gluetun).toMatchObject({
       status: 'unknown',
-      metricLabel: 'Status',
-      metric: 'Not Checked',
+      detail: 'VPN status is not available',
     });
   });
 
@@ -450,7 +420,7 @@ describe('SystemService', () => {
     expect(service.getDiskSpace()).toEqual({ freeSpaceGB: 0, totalSpaceGB: 0 });
   });
 
-  it('reports Seerr warning / Auth Error when hasSonarrSeasons rejects with 401 or 403', async () => {
+  it('says that the Seerr key is wrong when hasSonarrSeasons rejects with 401 or 403', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
 
     for (const authStatus of [401, 403]) {
@@ -473,9 +443,7 @@ describe('SystemService', () => {
       const status = await service.getStatus();
       expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
         status: 'warning',
-        detail: 'API key rejected (check configuration)',
-        metricLabel: 'Status',
-        metric: 'Auth Error',
+        detail: 'The API key is wrong',
       });
     }
   });
@@ -504,7 +472,7 @@ describe('SystemService', () => {
     expect(status.seasonsMatch).toBe(true);
     expect(status.services.find((s) => s.id === 'seerr')).toMatchObject({
       status: 'healthy',
-      metricLabel: 'Response',
+      detail: 'Connected',
     });
   });
 });

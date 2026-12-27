@@ -94,7 +94,7 @@ SONARR_API_KEY=your-key
 - **Logs:** `journalctl -u yotsuba-clover -f`
 - **Data:** accounts, sessions and the catalog are kept in `/var/lib/yotsuba-clover`.
 - **Other options:** `port` (default 5175), and `autoDiscover = false` to enter every address yourself.
-- **VPN status:** set `GLUETUN_URL` if you use Gluetun. The Switch VPN Node button needs Docker and is hidden.
+- **VPN status:** set `GLUETUN_URL` if you use Gluetun. The Reconnect VPN button needs Docker and is hidden.
 - **Without flakes:** add `"${fetchTarball "https://github.com/nell-otsuka/Yotsuba-Clover/archive/main.tar.gz"}/nix/module.nix"` to `imports` instead of step 1.
 
 ## Linux with systemd
@@ -159,7 +159,7 @@ The `yotsuba` user has no access to Docker, so set these in `.env`:
 - The API key of each service you use.
 - `GLUETUN_URL` for the VPN status. Publish the Gluetun control port on the host first, for local use only: `127.0.0.1:8000:8000`.
 
-Adding `yotsuba` to the `docker` group also enables key auto-discovery and the Switch VPN Node button. Members of that group have full control of the machine, so only do this if you accept that.
+Adding `yotsuba` to the `docker` group also enables key auto-discovery and the Reconnect VPN button. Members of that group have full control of the machine, so only do this if you accept that.
 
 ## Docker Compose
 
@@ -184,7 +184,7 @@ Edit the line marked `CHANGE` in `docker-compose.yml` before starting. As addres
 - **Update:** `docker compose pull`, then `docker compose up -d`.
 - **Build from source:** in a clone of the repository, replace the `image:` line with `build: .` and add `--build` to the commands.
 
-### Switch VPN Node in Docker
+### Reconnect VPN in Docker
 Yotsuba Clover never needs the Docker socket itself. The optional `docker-proxy` service only lets it restart or stop existing containers. To turn it on, uncomment `DOCKER_HOST` in `docker-compose.yml`, then run:
 
 ```bash

@@ -55,7 +55,7 @@ export type AppRoute =
   | { kind: 'discover'; query: DiscoverQuery }
   | { kind: 'schedule' }
   | { kind: 'downloads' }
-  | { kind: 'system' }
+  | { kind: 'system'; tab?: 'storage' }
   | { kind: 'settings'; section: SettingsSectionId }
   /** With the page of one season, or of every episode in the order they came out. */
   | { kind: 'title'; itemId: string; season?: number | 'all' }
@@ -241,7 +241,7 @@ export function formatRoute(route: AppRoute): string {
     case 'downloads':
       return '/downloads';
     case 'system':
-      return '/system';
+      return route.tab === 'storage' ? '/system/storage' : '/system';
     case 'settings':
       return `/settings/${route.section}`;
     case 'title': {
@@ -297,6 +297,8 @@ export function parseRoute(pathname: string, search = ''): ParsedRoute {
       return finish({ kind: 'downloads' });
     } else if (first === 'system' && !second) {
       return finish({ kind: 'system' });
+    } else if (first === 'system' && second === 'storage') {
+      return finish({ kind: 'system', tab: 'storage' });
     } else if (first === 'settings') {
       if (!second) {
         return { route: { kind: 'settings', section: 'profile' }, canonical: false };

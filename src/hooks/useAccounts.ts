@@ -379,7 +379,7 @@ export function useAccounts(notify: NotifyFn) {
     username: string,
     password: string,
     displayName?: string
-  ): Promise<boolean> => {
+  ): Promise<UserAccount | null> => {
     try {
       const { user } = await authApi.createUser(username, password, displayName);
       setAccounts((prev) => [...prev, user]);
@@ -388,14 +388,14 @@ export function useAccounts(notify: NotifyFn) {
         `${user.displayName} (@${formatUsername(user.username)})`,
         'success'
       );
-      return true;
+      return user;
     } catch (err) {
       notify(
         'Could Not Create Account',
         err instanceof Error ? err.message : 'Server error',
         'warning'
       );
-      return false;
+      return null;
     }
   };
 

@@ -284,23 +284,20 @@ const sched = Array.from({ length: 14 }, (_, k) => ({
   monitored: true,
 }));
 const svc = [
-  ['jellyfin', 'Jellyfin', 'Media server', 'Streams', '2'],
-  ['sonarr', 'Sonarr', 'Series', 'Queue', '1'],
-  ['radarr', 'Radarr', 'Movies', 'Queue', '1'],
-  ['prowlarr', 'Prowlarr', 'Indexers', 'Indexers', '6'],
-  ['bazarr', 'Bazarr', 'Subtitles', 'Missing', '0'],
-  ['qbit', 'qBittorrent', 'Downloads', 'Speed', '27.6 MB/s'],
-  ['seerr', 'Seerr', 'Discovery', 'Requests', '3'],
-  ['gluetun', 'Gluetun', 'VPN', 'Exit', 'Zurich'],
-  ['syncplay', 'Syncplay', 'Watch Together', 'Response', '24ms'],
-].map(([id, name, role, metricLabel, metric]) => ({
+  ['jellyfin', 'Jellyfin', '2 people are watching'],
+  ['gluetun', 'Gluetun', 'Zurich, Switzerland (198.51.100.10)'],
+  ['qbit', 'qBittorrent', 'Downloading at 27.6 MB/s'],
+  ['sonarr', 'Sonarr', '21 shows'],
+  ['radarr', 'Radarr', '8 movies'],
+  ['prowlarr', 'Prowlarr', 'Searches Nyaa, AnimeTosho, TorrentLeech and 3 more'],
+  ['bazarr', 'Bazarr', 'No subtitle site works right now'],
+  ['seerr', 'Seerr', 'Connected'],
+  ['syncplay', 'Syncplay', 'syncplay.pl:8999'],
+].map(([id, name, detail]) => ({
   id,
   name,
-  role,
   status: id === 'bazarr' ? 'warning' : 'healthy',
-  detail: id === 'bazarr' ? 'One provider is resting' : 'Connected',
-  metricLabel,
-  metric,
+  detail,
 }));
 const rel = Array.from({ length: 9 }, (_, k) => ({
   id: 'r' + k,

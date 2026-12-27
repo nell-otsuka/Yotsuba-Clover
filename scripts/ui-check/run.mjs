@@ -52,6 +52,7 @@ const PAGES = {
   'discover-anime': '/discover?tab=anime',
   downloads: '/downloads',
   system: '/system',
+  storage: '/system/storage',
   profile: '/settings/profile',
   playback: '/settings/playback',
   syncplay: '/settings/syncplay',

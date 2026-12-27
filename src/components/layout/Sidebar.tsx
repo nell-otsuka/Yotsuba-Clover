@@ -30,6 +30,8 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
   activeDownloadsCount: number;
+  /** A download that will not go on by itself. */
+  hasStuckDownload: boolean;
   hasNewSeasons: boolean;
   health: HealthTone;
   currentUser: UserAccount;
@@ -55,6 +57,7 @@ export function Sidebar({
   activeTab,
   onSelect,
   activeDownloadsCount,
+  hasStuckDownload,
   hasNewSeasons,
   health,
   currentUser,
@@ -97,7 +100,12 @@ export function Sidebar({
   const renderBadge = (id: NavTab) => (
     <>
       {id === 'downloads' && activeDownloadsCount > 0 && (
-        <span className="bg-accent text-accent-fg absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold">
+        <span
+          title={hasStuckDownload ? 'Needs Attention' : undefined}
+          className={`absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
+            hasStuckDownload ? 'bg-amber-400 text-black' : 'bg-accent text-accent-fg'
+          }`}
+        >
           {activeDownloadsCount}
         </span>
       )}

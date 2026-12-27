@@ -16,8 +16,6 @@ export interface VpnStatus {
   status: 'healthy' | 'warning' | 'unknown';
   label: string;
   detail: string;
-  /** One or two words. */
-  metric: string;
   /** Gluetun said that it has no connection, or it is not running. */
   isDown: boolean;
   canSwitch: boolean;
@@ -34,7 +32,6 @@ const OFFLINE = {
   status: 'warning',
   label: 'VPN Offline',
   detail: 'Not connected to the VPN',
-  metric: 'Offline',
   isDown: true,
 } as const;
 
@@ -43,7 +40,6 @@ const notChecked = (detail: string, status: VpnStatus['status'] = 'unknown') => 
   status,
   label: 'VPN Not Checked',
   detail,
-  metric: 'Not Checked',
   isDown: false,
 });
 
@@ -55,7 +51,6 @@ function describeAddress(body: string): Omit<VpnStatus, 'canSwitch'> {
     status: 'healthy',
     label,
     detail: `${label} (${data.public_ip})`,
-    metric: 'Connected',
     isDown: false,
   };
 }

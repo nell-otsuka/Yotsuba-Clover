@@ -15,7 +15,12 @@ interface UsersAdminSectionProps {
   currentUserId: string;
   isAdmin: boolean;
   accounts: UserAccount[];
-  onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;
+  onAddUser: (
+    username: string,
+    password: string,
+    displayName: string | undefined,
+    role: UserRole
+  ) => Promise<boolean>;
   onChangeRole: (account: UserAccount, role: UserRole) => void;
   onResetPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (account: UserAccount) => void;
@@ -33,6 +38,7 @@ export function UsersAdminSection({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('member');
   const [addingUser, setAddingUser] = useState(false);
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [resetPw, setResetPw] = useState('');
@@ -45,11 +51,17 @@ export function UsersAdminSection({
     if (!username.trim() || password.length < 4 || addingUser) return;
     setAddingUser(true);
     try {
-      const ok = await onAddUser(username.trim(), password, displayName.trim() || undefined);
+      const ok = await onAddUser(
+        username.trim(),
+        password,
+        displayName.trim() || undefined,
+        newRole
+      );
       if (ok) {
         setUsername('');
         setPassword('');
         setDisplayName('');
+        setNewRole('member');
       }
     } finally {
       setAddingUser(false);
@@ -196,7 +208,7 @@ export function UsersAdminSection({
         <form
           onSubmit={(e) => void handleSubmit(e)}
           autoComplete="off"
-          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
+          className="grid grid-cols-1 gap-2 border-t border-white/[0.07] pt-4 sm:grid-cols-2"
         >
           <input
             type="text"
@@ -231,17 +243,25 @@ export function UsersAdminSection({
             placeholder="Display Name"
             className="h-10 rounded-xl border border-white/10 bg-black/45 px-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
           />
+          <SelectMenu<UserRole>
+            isField
+            isTall
+            ariaLabel="Role"
+            value={newRole}
+            options={ROLE_OPTIONS}
+            onChange={setNewRole}
+          />
           <button
             type="submit"
             disabled={addingUser || !username.trim() || password.length < 4}
-            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
+            className="bg-accent text-accent-fg inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap sm:col-span-2 rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
           >
             {addingUser ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Plus className="h-3.5 w-3.5" />
             )}
-            Add Watcher
+            Add Account
           </button>
         </form>
       )}

@@ -138,6 +138,10 @@ describe('parseRoute & formatRoute', () => {
     expect(parseRoute('/schedule')).toEqual({ route: { kind: 'schedule' }, canonical: true });
     expect(parseRoute('/downloads')).toEqual({ route: { kind: 'downloads' }, canonical: true });
     expect(parseRoute('/system')).toEqual({ route: { kind: 'system' }, canonical: true });
+    expect(parseRoute('/system/storage')).toEqual({
+      route: { kind: 'system', tab: 'storage' },
+      canonical: true,
+    });
   });
 
   it('parses settings routes and defaults bare /settings to profile', () => {

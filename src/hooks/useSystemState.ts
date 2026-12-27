@@ -66,18 +66,18 @@ export function useSystemState(
   const health = summarizeServices(services, isAnswering);
 
   const switchVpn = useCallback(() => {
-    notify('Switching VPN Node...', 'Downloads pause for a moment');
+    notify('Reconnecting the VPN', 'Downloads stop for a moment');
     setBusyAction('vpn');
     void systemApi
       .switchVpn()
       .then((res) => {
         setStatus((prev) => (prev ? { ...prev, vpnNode: res.vpnNode } : prev));
         void refreshSystem();
-        notify('Switched VPN Node', `Connected to ${res.vpnNode}`, 'success');
+        notify('VPN Reconnected', res.vpnNode, 'success');
       })
       .catch((err) => {
         notify(
-          'Could Not Switch VPN Node',
+          'Could Not Reconnect the VPN',
           err instanceof Error ? err.message : 'Check that Docker is running',
           'warning'
         );

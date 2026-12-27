@@ -40,10 +40,19 @@ import { useSyncplay } from './hooks/useSyncplay';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
 import { useWatchParties } from './hooks/useWatchParties';
-import { Download, ExternalRoomRequest, MediaItem, NavTab, WatchParty } from './types';
+import {
+  Download,
+  ExternalRoomRequest,
+  MediaItem,
+  NavTab,
+  UserAccount,
+  UserRole,
+  WatchParty,
+} from './types';
+import { storagePressureTone } from './utils/storage';
 import {
   deleteSeasonRequest,
-  deleteAccountRequest, deleteTitleRequest, makeAdminRequest,
+  deleteAccountRequest, deleteTitleRequest, makeAdminRequest, reconnectVpnRequest,
   cancelDownloadRequest,
   replaceReleaseRequest,
 } from './utils/confirmations';
@@ -52,6 +61,7 @@ import {
   attachDownloads,
   isEpisodeDownloading,
   isOpen,
+  needsAttention,
   isReplacingRelease,
   isSameTitle,
   itemFromDownload,
@@ -89,6 +99,9 @@ const DiscoverView = lazyView(() =>
 );
 const DownloadsView = lazyView(() =>
   import('./features/downloads/DownloadsView').then((m) => m.DownloadsView)
+);
+const StorageSection = lazyView(() =>
+  import('./features/system/StorageSection').then((m) => m.StorageSection)
 );
 const SystemView = lazyView(() => import('./features/system/SystemView').then((m) => m.SystemView));
 
@@ -644,7 +657,7 @@ export default function App() {
     if (!isSignedIn) return;
     const timer = setTimeout(() => {
       const views = canViewAdmin
-        ? [WatchView, SettingsView, DiscoverView, DownloadsView, SystemView]
+        ? [WatchView, SettingsView, DiscoverView, DownloadsView, SystemView, StorageSection]
         : [WatchView, SettingsView];
       void Promise.allSettled(views.map((view) => view.preload()));
     }, PRELOAD_DELAY_MS);
@@ -839,6 +852,17 @@ export default function App() {
         !downloads.isLoaded) ||
       resolvingTitleId === routeItemId);
 
+  const isDiskNearlyFull =
+    storagePressureTone(system.freeSpaceGB, system.totalSpaceGB) === 'critical';
+
+  const askToReconnectVpn = () => setConfirmRequest(reconnectVpnRequest(system.switchVpn));
+
+  const askToChangeRole = (account: UserAccount, role: UserRole) => {
+    const change = () => void changeUserRole(account.id, role);
+    if (role === 'admin') setConfirmRequest(makeAdminRequest(account.displayName, change));
+    else change();
+  };
+
   const detailBackdropUrl =
     !watchingItem && selectedItem && currentUser.detailBackdrop ? selectedItem.backdrop : null;
 
@@ -865,8 +889,9 @@ export default function App() {
         activeTab={activeTab}
         onSelect={openTab}
         activeDownloadsCount={downloads.downloads.filter(isOpen).length}
+        hasStuckDownload={downloads.downloads.some((d) => isOpen(d) && needsAttention(d))}
         hasNewSeasons={isAdmin && features.canDownload('tv') && listNewSeasons(items).length > 0}
-        health={system.health.tone}
+        health={isDiskNearlyFull ? 'warning' : system.health.tone}
         currentUser={currentUser}
         mobileOpen={mobileNavOpen}
         onOpenMobile={() => setMobileNavOpen(true)}
@@ -1035,13 +1060,10 @@ export default function App() {
                 onOpenItem={openItem}
                 onWatchItem={(it) => watchTitle(it)}
                 onOpenReleases={(item, season) => void openReleases(item, season)}
-                onSwitchVpn={isAdmin && system.canSwitchVpn ? system.switchVpn : undefined}
-                isSwitchingVpn={system.busyAction === 'vpn'}
+                onReconnectVpn={isAdmin && system.canSwitchVpn ? askToReconnectVpn : undefined}
+                isReconnectingVpn={system.busyAction === 'vpn'}
                 onGoToDiscover={() => openTab('discover')}
                 isAdmin={isAdmin}
-                freeSpaceGB={system.freeSpaceGB}
-                totalSpaceGB={system.totalSpaceGB}
-                onDeleteTitle={askDeleteTitle}
               />
             ) : route.kind === 'schedule' ? (
               <ScheduleView
@@ -1054,12 +1076,28 @@ export default function App() {
             ) : route.kind === 'system' && canViewAdmin ? (
               <SystemView
                 isAdmin={isAdmin}
+                tab={route.tab ?? 'services'}
+                onSelectTab={(tab) =>
+                  pushRoute(tab === 'storage' ? { kind: 'system', tab } : { kind: 'system' })
+                }
+                isDiskNearlyFull={isDiskNearlyFull}
+                storage={
+                  <StorageSection
+                    isAdmin={isAdmin}
+                    freeSpaceGB={system.freeSpaceGB}
+                    totalSpaceGB={system.totalSpaceGB}
+                    items={items}
+                    onOpenReleases={(item) => void openReleases(item)}
+                    onDeleteTitle={askDeleteTitle}
+                    onOpenItem={openItem}
+                  />
+                }
                 canSwitchVpn={system.canSwitchVpn}
                 services={system.services}
                 health={system.health}
                 seasonsMatch={system.seasonsMatch}
                 busyAction={system.busyAction}
-                onSwitchVpn={system.switchVpn}
+                onReconnectVpn={askToReconnectVpn}
                 onScanJellyfin={system.scanJellyfin}
                 onSyncProwlarr={system.syncProwlarr}
                 onMatchSeasons={system.matchSeasons}
@@ -1087,13 +1125,12 @@ export default function App() {
                 onUploadAvatar={uploadAvatar}
                 onRemoveAvatar={() => void removeAvatar()}
                 onChangePassword={changeMyPassword}
-                onAddUser={createUser}
-                onChangeUserRole={(account, role) => {
-                  const change = () => void changeUserRole(account.id, role);
-                  if (role === 'admin') {
-                    setConfirmRequest(makeAdminRequest(account.displayName, change));
-                  } else change();
+                onAddUser={async (username, password, displayName, role) => {
+                  const user = await createUser(username, password, displayName);
+                  if (user && role !== 'member') askToChangeRole(user, role);
+                  return Boolean(user);
                 }}
+                onChangeUserRole={askToChangeRole}
                 onResetUserPassword={resetUserPassword}
                 onDeleteUser={(account) =>
                   setConfirmRequest(

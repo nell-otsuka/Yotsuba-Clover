@@ -75,7 +75,10 @@ describe('VPN health', () => {
 
   it('is healthy when the VPN reports a public address', async () => {
     vpnReplies(CONNECTED);
-    expect(await vpnCard()).toMatchObject({ status: 'healthy', metric: 'Connected' });
+    expect(await vpnCard()).toMatchObject({
+      status: 'healthy',
+      detail: 'Oslo, Norway (203.0.113.7)',
+    });
   });
 
   it.each([
@@ -83,7 +86,10 @@ describe('VPN health', () => {
     ['there is no public address', JSON.stringify({ public_ip: '' })],
   ])('warns when %s', async (_name, reply) => {
     vpnReplies(reply);
-    expect(await vpnCard()).toMatchObject({ status: 'warning', metric: 'Offline' });
+    expect(await vpnCard()).toMatchObject({
+      status: 'warning',
+      detail: 'Not connected to the VPN',
+    });
     expect((await service.getStatus()).isVpnDown).toBe(true);
   });
 
@@ -113,7 +119,10 @@ describe('VPN health', () => {
 
   it('does not call it offline when the check itself fails', async () => {
     vpnReplies(new Error('wget: server returned error: 401'));
-    expect(await vpnCard()).toMatchObject({ status: 'unknown', metric: 'Not Checked' });
+    expect(await vpnCard()).toMatchObject({
+      status: 'unknown',
+      detail: 'Does not say if it is connected',
+    });
   });
 
   it('knows of no VPN when the container does not exist', async () => {
@@ -165,7 +174,10 @@ describe('VPN health', () => {
         canSwitch: true,
       });
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('refused')));
-      expect(await createDirect().getStatus()).toMatchObject({ metric: 'Not Checked', isDown: false });
+      expect(await createDirect().getStatus()).toMatchObject({
+        detail: 'Does not answer',
+        isDown: false,
+      });
     });
   });
 

@@ -156,10 +156,7 @@ export type ScheduleState = 'loading' | 'ready' | 'failed';
 export interface ServiceHealth {
   id: string;
   name: string;
-  role: string;
   status: 'healthy' | 'warning' | 'unknown';
   detail: string;
-  metricLabel?: string;
-  metric: string;
   url?: string;
 }

@@ -9,11 +9,8 @@ import { VpnService } from './vpnService.js';
 export interface LiveServiceHealth {
   id: string;
   name: string;
-  role: string;
   status: 'healthy' | 'warning' | 'unknown';
   detail: string;
-  metricLabel: string;
-  metric: string;
   url?: string;
 }
 
@@ -36,7 +33,6 @@ const METRIC_CACHE_TTL_MS = 15_000;
 interface HttpProbeResult {
   ok: boolean;
   authError?: boolean;
-  latencyMs: number;
 }
 
 interface MetricCacheEntry<T> {
@@ -66,18 +62,13 @@ interface JellyfinItemCountsResponse {
   SeriesCount?: number;
 }
 
-async function probeHttp(
-  url: string,
-  headers?: Record<string, string>
-): Promise<HttpProbeResult> {
-  const start = Date.now();
+async function probeHttp(url: string, headers?: Record<string, string>): Promise<HttpProbeResult> {
   try {
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     void res.body?.cancel().catch(() => {});
-    const authError = res.status === 401 || res.status === 403;
-    return { ok: res.ok, authError, latencyMs: Date.now() - start };
+    return { ok: res.ok, authError: res.status === 401 || res.status === 403 };
   } catch {
-    return { ok: false, latencyMs: Date.now() - start };
+    return { ok: false };
   }
 }
 
@@ -86,10 +77,7 @@ function whenOn<T>(address: string, ask: () => Promise<T>): Promise<T | null> {
   return address ? ask() : Promise.resolve(null);
 }
 
-async function fetchJsonTimed<T>(
-  url: string,
-  headers?: Record<string, string>
-): Promise<T | null> {
+async function fetchJsonTimed<T>(url: string, headers?: Record<string, string>): Promise<T | null> {
   if (!url) return null;
   try {
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
@@ -103,19 +91,16 @@ async function fetchJsonTimed<T>(
   }
 }
 
-function probeDetail(url: string, probe: HttpProbeResult, okDetail: string): string {
+const CONNECTED = 'Connected';
+const NO_ANSWER = 'Does not answer';
+
+function probeDetail(probe: HttpProbeResult, okDetail: string): string {
   if (probe.ok) return okDetail;
-  if (probe.authError) return 'API key rejected (check configuration)';
-  return `Unreachable on ${hostOf(url)}`;
+  return probe.authError ? 'The API key is wrong' : NO_ANSWER;
 }
 
-function probeFooter(
-  probe: HttpProbeResult,
-  okLabel: string,
-  okMetric: string
-): { metricLabel: string; metric: string } {
-  if (probe.ok) return { metricLabel: okLabel, metric: okMetric };
-  return { metricLabel: 'Status', metric: probe.authError ? 'Auth Error' : 'Offline' };
+function countOf(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 function formatIndexerNames(names: string[]): string {
@@ -123,25 +108,11 @@ function formatIndexerNames(names: string[]): string {
   return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 function formatBytesPerSec(bytesPerSec: number): string {
   if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 KB/s';
   const mb = bytesPerSec / (1024 * 1024);
   if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
   return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
-}
-
-async function timedCall<T>(fn: () => Promise<T>): Promise<{ value: T; latencyMs: number }> {
-  const start = Date.now();
-  const value = await fn();
-  return { value, latencyMs: Date.now() - start };
 }
 
 export class SystemService {
@@ -190,10 +161,8 @@ export class SystemService {
     return { Authorization: header };
   }
 
-  private async fetchJellyfinMetric(
-    baseUrl: string,
-    apiKey: string
-  ): Promise<{ metricLabel: string; metric: string } | null> {
+  /** Who is watching, or how much there is to watch. */
+  private async describeJellyfin(baseUrl: string, apiKey: string): Promise<string | null> {
     if (!baseUrl || !apiKey) return null;
     const headers = this.jellyfinAuthHeaders(apiKey);
     const sessions = await fetchJsonTimed<JellyfinSessionResponse[]>(
@@ -202,7 +171,8 @@ export class SystemService {
     );
     if (Array.isArray(sessions)) {
       const active = sessions.filter((s) => Boolean(s && s.NowPlayingItem)).length;
-      return { metricLabel: 'Streams', metric: `${active} active` };
+      if (active === 0) return 'Nobody is watching';
+      return active === 1 ? 'One person is watching' : `${active} people are watching`;
     }
     const totalTitles = await this.getCachedMetric('jellyfin-library', async () => {
       const counts = await fetchJsonTimed<JellyfinItemCountsResponse>(
@@ -215,13 +185,7 @@ export class SystemService {
       }
       return (counts.MovieCount ?? 0) + (counts.SeriesCount ?? 0);
     });
-    if (totalTitles !== null) {
-      return {
-        metricLabel: 'Library',
-        metric: `${totalTitles} ${totalTitles === 1 ? 'title' : 'titles'}`,
-      };
-    }
-    return null;
+    return totalTitles === null ? null : countOf(totalTitles, 'title', 'titles');
   }
 
   private async fetchBazarrProviderSummary(
@@ -277,11 +241,8 @@ export class SystemService {
     const gluetun: LiveServiceHealth | null = vpn && {
       id: 'gluetun',
       name: 'Gluetun',
-      role: 'VPN',
       status: vpn.status,
       detail: vpn.detail,
-      metricLabel: 'Status',
-      metric: vpn.metric,
     };
     const services = [
       jellyfin,
@@ -308,42 +269,32 @@ export class SystemService {
 
   private async checkJellyfin(apiKey: string): Promise<LiveServiceHealth> {
     const url = this.jellyfin.getBaseUrl();
-    const [{ value: ok, latencyMs }, metric] = await Promise.all([
-      timedCall(() => this.jellyfin.ping()),
-      this.fetchJellyfinMetric(url, apiKey),
+    const [ok, detail] = await Promise.all([
+      this.jellyfin.ping(),
+      this.describeJellyfin(url, apiKey),
     ]);
     return {
       id: 'jellyfin',
       name: 'Jellyfin',
-      role: 'Media Engine',
       status: ok ? 'healthy' : 'warning',
-      detail: ok
-        ? `${hostOf(url)} (${latencyMs}ms)`
-        : `Unreachable on ${hostOf(url)}`,
-      ...(ok
-        ? metric || { metricLabel: 'Response', metric: `${latencyMs}ms` }
-        : { metricLabel: 'Status', metric: 'Offline' }),
+      detail: ok ? (detail ?? CONNECTED) : NO_ANSWER,
       url,
     };
   }
 
   private async checkQbit(): Promise<LiveServiceHealth> {
     const url = this.opts.services.qbitUrl;
-    const [ping, transfer, active] = await Promise.all([
-      this.qbit.ping(),
-      this.qbit.getTransferInfo(),
-      this.qbit.getTorrents('active').catch(() => null),
-    ]);
-    const details = [ping.version || 'WebUI'];
-    if (active) details.push(`${active.length} active`);
+    const [ping, transfer] = await Promise.all([this.qbit.ping(), this.qbit.getTransferInfo()]);
+    const speed = transfer?.dl_info_speed ?? 0;
     return {
       id: 'qbit',
       name: 'qBittorrent',
-      role: 'Torrent Client',
       status: ping.ok ? 'healthy' : 'warning',
-      detail: ping.ok ? details.join(', ') : ping.error || `Unreachable on ${hostOf(url)}`,
-      metricLabel: ping.ok ? 'Transfer' : 'Status',
-      metric: ping.ok ? formatBytesPerSec(transfer?.dl_info_speed ?? 0) : 'Offline',
+      detail: !ping.ok
+        ? ping.error || NO_ANSWER
+        : speed > 0
+          ? `Downloading at ${formatBytesPerSec(speed)}`
+          : CONNECTED,
       url,
     };
   }
@@ -353,12 +304,8 @@ export class SystemService {
     return {
       id: 'sonarr',
       name: 'Sonarr',
-      role: 'Series Automation',
       status: probe.ok ? 'healthy' : 'warning',
-      detail: probeDetail(this.opts.services.sonarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
-      ...(count !== null
-        ? probeFooter(probe, 'Series', String(count))
-        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      detail: probeDetail(probe, count === null ? CONNECTED : countOf(count, 'show', 'shows')),
       url: this.opts.services.sonarrUrl,
     };
   }
@@ -368,12 +315,8 @@ export class SystemService {
     return {
       id: 'radarr',
       name: 'Radarr',
-      role: 'Movie Automation',
       status: probe.ok ? 'healthy' : 'warning',
-      detail: probeDetail(this.opts.services.radarrUrl, probe, `API v3 healthy (${probe.latencyMs}ms)`),
-      ...(count !== null
-        ? probeFooter(probe, 'Movies', String(count))
-        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      detail: probeDetail(probe, count === null ? CONNECTED : countOf(count, 'movie', 'movies')),
       url: this.opts.services.radarrUrl,
     };
   }
@@ -412,20 +355,16 @@ export class SystemService {
     ]);
     const okDetail =
       indexers === null
-        ? 'API v1 healthy'
+        ? CONNECTED
         : indexers.length === 0
-          ? 'No indexers enabled'
-          : formatIndexerNames(indexers);
+          ? 'No indexer is turned on'
+          : `Searches ${formatIndexerNames(indexers)}`;
     return {
       id: 'prowlarr',
       name: 'Prowlarr',
-      role: 'Indexer Manager',
       // Without an indexer, every search stays empty
       status: probe.ok && indexers?.length !== 0 ? 'healthy' : 'warning',
-      detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
-      ...(indexers !== null
-        ? probeFooter(probe, 'Indexers', `${indexers.length} active`)
-        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      detail: probeDetail(probe, okDetail),
       url,
     };
   }
@@ -438,22 +377,20 @@ export class SystemService {
     ]);
     const okDetail =
       providers === null
-        ? 'API healthy'
+        ? CONNECTED
         : providers.total === 0
-          ? 'No subtitle providers enabled'
-          : providers.healthy === providers.total
-            ? `All ${providers.total} providers healthy`
-            : `${providers.total - providers.healthy} throttled or error`;
+          ? 'No subtitle site is turned on'
+          : providers.healthy === 0
+            ? 'No subtitle site works right now'
+            : providers.healthy === providers.total
+              ? `Searches ${countOf(providers.total, 'site', 'sites')}`
+              : `${providers.healthy} of ${providers.total} sites work right now`;
     return {
       id: 'bazarr',
       name: 'Bazarr',
-      role: 'Subtitles',
       // One that rests for a while is normal, but without any, no subtitles are found
       status: probe.ok && providers?.healthy !== 0 ? 'healthy' : 'warning',
-      detail: probeDetail(url, probe, `${okDetail} (${probe.latencyMs}ms)`),
-      ...(providers !== null
-        ? probeFooter(probe, 'Providers', `${providers.healthy} / ${providers.total} active`)
-        : probeFooter(probe, 'Response', `${probe.latencyMs}ms`)),
+      detail: probeDetail(probe, okDetail),
       url,
     };
   }
@@ -461,8 +398,8 @@ export class SystemService {
   private async checkSeerr(): Promise<{ card: LiveServiceHealth; seasonsMatch: boolean }> {
     const url = this.opts.services.seerrUrl;
     let keyRejected = false;
-    const [{ value: ping, latencyMs }, seasonsMatch] = await Promise.all([
-      timedCall(() => this.seerr.ping()),
+    const [ping, seasonsMatch] = await Promise.all([
+      this.seerr.ping(),
       // Only an answer from Seerr can say that the seasons differ
       this.seerr.hasSonarrSeasons().catch(async (err: unknown) => {
         const status =
@@ -476,17 +413,14 @@ export class SystemService {
     const probe: HttpProbeResult = {
       ok: ping.ok && !keyRejected,
       authError: ping.ok && keyRejected,
-      latencyMs,
     };
     return {
       seasonsMatch,
       card: {
         id: 'seerr',
         name: 'Seerr',
-        role: 'Discover & Requests',
         status: probe.ok ? 'healthy' : 'warning',
-        detail: probeDetail(url, probe, `v${ping.version || 'latest'} with live TMDB metadata`),
-        ...probeFooter(probe, 'Response', `${latencyMs}ms`),
+        detail: probeDetail(probe, CONNECTED),
         url,
       },
     };
@@ -501,11 +435,8 @@ export class SystemService {
     return {
       id: 'syncplay',
       name: 'Syncplay',
-      role: 'Watch Together',
       status: answer ? 'healthy' : 'warning',
-      detail: answer ? address : `Unreachable on ${address}`,
-      metricLabel: answer ? 'Response' : 'Status',
-      metric: answer ? `${answer.latencyMs}ms` : 'Offline',
+      detail: answer ? address : NO_ANSWER,
     };
   }
 }
