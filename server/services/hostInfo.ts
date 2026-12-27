@@ -21,6 +21,9 @@ export interface HostInfo {
   setupDone: boolean;
 }
 
+/** The app only opens after this, so a slow Jellyfin must not hold it up for long. */
+const VIEWS_TIMEOUT_MS = 4_000;
+
 export type HostInfoReader = (userId: string, token: string) => Promise<HostInfo>;
 
 export function createHostInfoReader(
@@ -30,7 +33,9 @@ export function createHostInfoReader(
 ): HostInfoReader {
   return async (userId, token) => {
     const { libraries, collections, subtitleLanguage, setupDone } = settings.get();
-    const views = await jellyfin.getUserViews(userId, token).catch(() => []);
+    const views = await jellyfin
+      .getUserViews(userId, token, AbortSignal.timeout(VIEWS_TIMEOUT_MS))
+      .catch(() => []);
     const categories = listCategories(readLibraries(views, libraries));
     return {
       services: getServices(),

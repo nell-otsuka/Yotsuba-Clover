@@ -92,6 +92,13 @@ export function WatchPartiesMenu({
     effectiveUsername,
   ]);
 
+  // The form stays until the room is open, so a wrong password does not empty it
+  useEffect(() => {
+    if (!syncConnected) return;
+    setJoinFormOpen(false);
+    setLockedRoom(null);
+  }, [syncConnected]);
+
   // Leaving the room on the page does not open the menu again
   useEffect(() => {
     if (isOnPage) setOpen(false);
@@ -181,125 +188,128 @@ export function WatchPartiesMenu({
               />
             </div>
           </div>
-        ) : sync.connecting ? (
-          <div className="flex flex-col items-center gap-3 px-2 py-4 text-center">
-            <Loader2 className="h-5 w-5 animate-spin text-zinc-300" />
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-white">Joining {sync.roomName}...</div>
-              {sync.serverAddress && (
-                <div className="font-mono text-[11px] text-zinc-500">{sync.serverAddress}</div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={sync.leave}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : showDirectForm ? (
-          <div className="flex flex-col gap-2.5">
-            {!joinFormOpen && (
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-white">Syncplay</span>
-                {sync.canReconnect && sync.connectionError && (
-                  <button
-                    type="button"
-                    onClick={sync.reconnect}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                    Reconnect
-                  </button>
-                )}
-              </div>
-            )}
-            <RoomJoinForm
-              defaultServer={currentUser.syncplayServer}
-              defaultRoomName={ownRoomName(currentUser.displayName)}
-              lastRoomName={currentUser.lastSyncplayRoom}
-              lockedRoom={lockedRoom}
-              savedRooms={allSaved}
-              connecting={sync.connecting}
-              error={sync.connectionError}
-              onBack={
-                joinFormOpen
-                  ? () => {
-                      setJoinFormOpen(false);
-                      setLockedRoom(null);
-                    }
-                  : undefined
-              }
-              onSaveLastRoom={onSaveLastRoom}
-              onToggleSaved={(room) => {
-                const isNew = !allSaved.some((r) => isSameRoom(r, room));
-                toggleSaved(room);
-                // Back to the list, where the new room is one tap away
-                setJoinFormOpen(!isNew);
-                if (isNew) setLockedRoom(null);
-              }}
-              onSubmit={(room) => {
-                setJoinFormOpen(false);
-                setLockedRoom(null);
-                onJoinExternal(room);
-              }}
-            />
-          </div>
         ) : (
           <>
-            {sync.connectionError && (
-              <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                {sync.connectionError}
-              </p>
-            )}
-            {parties.length > 0 && (
-              <>
-                <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">
-                  Open Rooms
+            {sync.connecting && (
+              <div className="flex flex-col items-center gap-3 px-2 py-4 text-center">
+                <Loader2 className="h-5 w-5 animate-spin text-zinc-300" />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-white">Joining {sync.roomName}...</div>
+                  {sync.serverAddress && (
+                    <div className="font-mono text-[11px] text-zinc-500">{sync.serverAddress}</div>
+                  )}
                 </div>
-                <WatchPartyList
-                  parties={parties}
-                  currentUserName={currentUser.displayName}
-                  onJoin={(party) => {
-                    onSaveLastRoom?.(party.name);
-                    closeMenu();
-                    onJoin(party);
-                  }}
-                />
-              </>
-            )}
-            {savedRooms.length > 0 && (
-              <>
-                <div
-                  className={`px-1 pb-2 text-xs font-semibold text-white ${parties.length > 0 ? 'pt-3' : 'pt-0.5'}`}
+                <button
+                  type="button"
+                  onClick={sync.leave}
+                  className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  Saved Rooms
-                </div>
-                <SavedRoomList
-                  rooms={savedRooms}
-                  onRemove={toggleSaved}
-                  onJoin={(room) => {
-                    if (room.needsPassword) {
-                      setLockedRoom(room);
-                      setJoinFormOpen(true);
-                      return;
-                    }
-                    onSaveLastRoom?.(room.name);
-                    onJoinExternal(room);
-                  }}
-                />
-              </>
+                  Cancel
+                </button>
+              </div>
             )}
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => setJoinFormOpen(true)}
-                className="flex h-8 w-full items-center justify-center gap-1.5 pointer-coarse:h-11 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
-              >
-                <LogIn className="h-3.5 w-3.5 text-zinc-400" />
-                Join or Start Room
-              </button>
+            <div hidden={sync.connecting}>
+              {showDirectForm ? (
+                <div className="flex flex-col gap-2.5">
+                  {!joinFormOpen && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-white">Syncplay</span>
+                      {sync.canReconnect && sync.connectionError && (
+                        <button
+                          type="button"
+                          onClick={sync.reconnect}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Reconnect
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <RoomJoinForm
+                    defaultServer={currentUser.syncplayServer}
+                    defaultRoomName={ownRoomName(currentUser.displayName)}
+                    lastRoomName={currentUser.lastSyncplayRoom}
+                    lockedRoom={lockedRoom}
+                    savedRooms={allSaved}
+                    connecting={sync.connecting}
+                    error={sync.connectionError}
+                    onBack={
+                      joinFormOpen
+                        ? () => {
+                            setJoinFormOpen(false);
+                            setLockedRoom(null);
+                          }
+                        : undefined
+                    }
+                    onSaveLastRoom={onSaveLastRoom}
+                    onToggleSaved={(room) => {
+                      const isNew = !allSaved.some((r) => isSameRoom(r, room));
+                      toggleSaved(room);
+                      // Back to the list, where the new room is one tap away
+                      setJoinFormOpen(!isNew);
+                      if (isNew) setLockedRoom(null);
+                    }}
+                    onSubmit={onJoinExternal}
+                  />
+                </div>
+              ) : (
+                <>
+                  {sync.connectionError && (
+                    <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                      {sync.connectionError}
+                    </p>
+                  )}
+                  {parties.length > 0 && (
+                    <>
+                      <div className="px-1 pb-2 pt-0.5 text-xs font-semibold text-white">
+                        Open Rooms
+                      </div>
+                      <WatchPartyList
+                        parties={parties}
+                        currentUserName={currentUser.displayName}
+                        onJoin={(party) => {
+                          onSaveLastRoom?.(party.name);
+                          closeMenu();
+                          onJoin(party);
+                        }}
+                      />
+                    </>
+                  )}
+                  {savedRooms.length > 0 && (
+                    <>
+                      <div
+                        className={`px-1 pb-2 text-xs font-semibold text-white ${parties.length > 0 ? 'pt-3' : 'pt-0.5'}`}
+                      >
+                        Saved Rooms
+                      </div>
+                      <SavedRoomList
+                        rooms={savedRooms}
+                        onRemove={toggleSaved}
+                        onJoin={(room) => {
+                          if (room.needsPassword) {
+                            setLockedRoom(room);
+                            setJoinFormOpen(true);
+                            return;
+                          }
+                          onSaveLastRoom?.(room.name);
+                          onJoinExternal(room);
+                        }}
+                      />
+                    </>
+                  )}
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setJoinFormOpen(true)}
+                      className="flex h-8 w-full items-center justify-center gap-1.5 pointer-coarse:h-11 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+                    >
+                      <LogIn className="h-3.5 w-3.5 text-zinc-400" />
+                      Join or Start Room
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </>
         )}

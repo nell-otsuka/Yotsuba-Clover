@@ -73,7 +73,8 @@ export function createDiscoverRoutes({
               const items = await jellyfin.getLibraryItems(
                 session.userId,
                 session.jellyfinToken,
-                view.id
+                view.id,
+                'ProviderIds'
               );
               for (const item of items) {
                 const tmdbId = Number(item.ProviderIds?.Tmdb || 0);

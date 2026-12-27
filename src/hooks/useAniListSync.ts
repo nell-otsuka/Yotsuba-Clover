@@ -137,6 +137,8 @@ export function useAniListSync({
 
   const { key, episode } = query;
   const episodeKey = `${key}:${episode}`;
+  const matchEntryRef = useRef(matchEntry);
+  matchEntryRef.current = matchEntry;
   const match = matchEntry && matchEntry.key === episodeKey ? matchEntry.data : null;
   const matchMediaId = match?.media?.id ?? null;
   const currentMediaIdRef = useRef<number | null>(matchMediaId);
@@ -284,6 +286,7 @@ export function useAniListSync({
       generationRef.current++;
       requestRef.current++;
       coordinatorRef.current.reset();
+      const before = matchEntryRef.current;
       setSyncedKey(null);
       setMatchEntry(null);
       setBusy(true);
@@ -293,6 +296,7 @@ export function useAniListSync({
         await reload();
       } catch (err) {
         if (!handleDisconnect(err)) {
+          setMatchEntry(before);
           onNotify(
             'Could Not Save AniList Match',
             err instanceof Error ? err.message : 'AniList is unavailable',
@@ -312,6 +316,7 @@ export function useAniListSync({
     generationRef.current++;
     requestRef.current++;
     coordinatorRef.current.reset();
+    const before = matchEntryRef.current;
     setSyncedKey(null);
     setMatchEntry(null);
     void anilistApi
@@ -321,9 +326,15 @@ export function useAniListSync({
         return reload();
       })
       .catch((err) => {
-        handleDisconnect(err);
+        if (handleDisconnect(err)) return;
+        setMatchEntry(before);
+        onNotify(
+          'Could Not Remove AniList Match',
+          err instanceof Error ? err.message : 'AniList is unavailable',
+          'warning'
+        );
       });
-  }, [handleDisconnect, reload]);
+  }, [handleDisconnect, onNotify, reload]);
 
   /** Shows an entry that was changed somewhere else on the page. */
   const showEntry = useCallback((media: AniListMedia, entry: AniListEntry | null) => {

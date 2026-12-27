@@ -1,11 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { authApi } from '../api/authApi';
+import { SESSION_ENDED_EVENT } from '../api/client';
 import { BRAND_DEFAULT_COLOR, buildFaviconDataUrl } from '../utils/brandIcon';
 import { ACCENT_PRESETS } from '../data/accounts';
 import { DEFAULT_WATCH_THRESHOLDS, UserAccount, UserRole, WatchThresholds } from '../types';
 import { canViewAdminPages, formatRoleLabel, formatUsername } from '../utils/roles';
 import { FULL_HOST, HostInfo } from '../utils/features';
 import { NotifyFn } from './useToasts';
+
+const RETRY_MS = 3000;
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+const readDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('The picture could not be read'));
+    reader.readAsDataURL(file);
+  });
+/** Tells the other tabs that someone signed in or out. */
+const ACCOUNT_CHANNEL = 'yotsuba-account';
 
 export function mergeConfirmedProfileFields(
   base: UserAccount,
@@ -56,6 +70,7 @@ export function useAccounts(notify: NotifyFn) {
   const [host, setHost] = useState<HostInfo>(FULL_HOST);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
+  const [isServerAnswering, setIsServerAnswering] = useState(true);
   const sessionSeqRef = useRef(0);
   const profileSeqRef = useRef(0);
   const avatarSeqRef = useRef(0);
@@ -99,8 +114,9 @@ export function useAccounts(notify: NotifyFn) {
   // Bootstrap real Jellyfin session on mount
   useEffect(() => {
     let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const initialSessionSeq = sessionSeqRef.current;
-    (async () => {
+    const load = async () => {
       try {
         const { user, watchThresholds: thresholds, host: info } = await authApi.getMe();
         if (!active || sessionSeqRef.current !== initialSessionSeq) return;
@@ -109,19 +125,73 @@ export function useAccounts(notify: NotifyFn) {
         setCurrentUser(user);
         setWatchThresholds(thresholds ?? DEFAULT_WATCH_THRESHOLDS);
         setHost(info ?? FULL_HOST);
+        setIsServerAnswering(true);
         if (canViewAdminPages(user?.role)) {
           await refreshAdminUsers();
         }
-      } catch {
-        // Backend unreachable
-      } finally {
         if (active) setAuthLoading(false);
+      } catch {
+        if (!active) return;
+        // The server may only be restarting, which is no reason to show the sign-in
+        setIsServerAnswering(false);
+        retry = setTimeout(() => void load(), RETRY_MS);
       }
-    })();
+    };
+    void load();
     return () => {
       active = false;
+      clearTimeout(retry);
     };
   }, [refreshAdminUsers]);
+
+  const forgetSession = useCallback(() => {
+    sessionSeqRef.current += 1;
+    profileSeqRef.current += 1;
+    avatarSeqRef.current += 1;
+    pendingProfilePatchesRef.current.clear();
+    lastConfirmedUserRef.current = null;
+    currentUserRef.current = null;
+    setCurrentUser(null);
+    setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
+    setAccounts([]);
+  }, []);
+
+  // A session can run out, and all tabs of a browser share one account
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    const endSession = () => {
+      if (!currentUserRef.current) return;
+      forgetSession();
+      notify('Signed Out', 'Sign in again to go on', 'warning');
+    };
+    const check = async () => {
+      const before = currentUserRef.current?.id;
+      if (document.hidden || !before) return;
+      const seq = profileSeqRef.current;
+      const { user } = await authApi.getMe();
+      if (currentUserRef.current?.id !== before) return;
+      if (!user) endSession();
+      else if (user.id !== before) window.location.reload();
+      else if (seq === profileSeqRef.current && pendingProfilePatchesRef.current.size === 0) {
+        // What another device changed, or an AniList sign-in that ran out
+        lastConfirmedUserRef.current = user;
+        setCurrentUser(user);
+      }
+    };
+    const checkQuietly = () => void check().catch(() => {});
+    const channel =
+      typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(ACCOUNT_CHANNEL);
+    channelRef.current = channel;
+    if (channel) channel.onmessage = checkQuietly;
+    window.addEventListener(SESSION_ENDED_EVENT, endSession);
+    document.addEventListener('visibilitychange', checkQuietly);
+    return () => {
+      channel?.close();
+      channelRef.current = null;
+      window.removeEventListener(SESSION_ENDED_EVENT, endSession);
+      document.removeEventListener('visibilitychange', checkQuietly);
+    };
+  }, [forgetSession, notify]);
 
   const login = async (username: string, password: string): Promise<UserAccount> => {
     const {
@@ -143,6 +213,7 @@ export function useAccounts(notify: NotifyFn) {
     } else {
       setAccounts([]);
     }
+    channelRef.current?.postMessage('changed');
     return user;
   };
 
@@ -157,17 +228,12 @@ export function useAccounts(notify: NotifyFn) {
     try {
       await authApi.logout();
     } catch {
-      // ignore
+      // Saying it worked would leave the account open for the next person
+      notify('Could Not Sign Out', 'The server does not answer', 'warning');
+      return;
     }
-    sessionSeqRef.current += 1;
-    profileSeqRef.current += 1;
-    avatarSeqRef.current += 1;
-    pendingProfilePatchesRef.current.clear();
-    lastConfirmedUserRef.current = null;
-    currentUserRef.current = null;
-    setCurrentUser(null);
-    setWatchThresholds(DEFAULT_WATCH_THRESHOLDS);
-    setAccounts([]);
+    forgetSession();
+    channelRef.current?.postMessage('changed');
   };
 
   const applyAccountSnapshot = (nextUser: UserAccount) => {
@@ -268,7 +334,7 @@ export function useAccounts(notify: NotifyFn) {
     }
   };
 
-  const uploadAvatar = async (dataUrl: string) => {
+  const uploadAvatar = async (file: File) => {
     const activeUser = currentUserRef.current;
     if (!activeUser) return;
     const sessionSeq = sessionSeqRef.current;
@@ -276,7 +342,8 @@ export function useAccounts(notify: NotifyFn) {
     const avatarSeq = ++avatarSeqRef.current;
     profileSeqRef.current += 1;
     try {
-      const { user } = await authApi.uploadMyAvatar(dataUrl);
+      if (file.size > MAX_AVATAR_BYTES) throw new Error('The picture must be smaller than 5 MB');
+      const { user } = await authApi.uploadMyAvatar(await readDataUrl(file));
       applyAvatarResult(userId, sessionSeq, avatarSeq, user.avatarUrl);
     } catch (err) {
       if (sessionSeqRef.current !== sessionSeq || currentUserRef.current?.id !== userId) return;
@@ -410,6 +477,7 @@ export function useAccounts(notify: NotifyFn) {
     isAdmin,
     canViewAdmin,
     authLoading,
+    isServerAnswering,
     login,
     signOut,
     updateMyProfile,

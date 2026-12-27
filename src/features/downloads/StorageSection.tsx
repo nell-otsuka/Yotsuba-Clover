@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { TabStrip } from '../../components/ui/TabStrip';
 import { useFeatures } from '../../hooks/useFeatures';
+import { useKeptState } from '../../hooks/useKeptState';
 import { MediaItem } from '../../types';
 import { findCollection, isInCollection } from '../../utils/collections';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
@@ -80,11 +81,11 @@ export function StorageSection({
 }: StorageSectionProps) {
   const features = useFeatures();
   const { collections } = features;
-  const [filterId, setFilterId] = useState('all');
+  const [filterId, setFilterId] = useKeptState('storage-collection', 'all');
   const chosen = collections.find((c) => c.id === filterId);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState<StorageSortMode>('largest');
-  const [showAll, setShowAll] = useState(false);
+  const [searchQuery, setSearchQuery] = useKeptState('storage-search', '');
+  const [sortMode, setSortMode] = useKeptState<StorageSortMode>('storage-sort', 'largest');
+  const [showAll, setShowAll] = useKeptState('storage-all', false);
 
   const readyItems = useMemo(() => items.filter((i) => i.libraryStatus === 'ready'), [items]);
   // The space of a title counts once, in the first collection it is in

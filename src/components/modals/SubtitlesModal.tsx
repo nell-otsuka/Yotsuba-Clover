@@ -20,6 +20,7 @@ import {
   subtitlesApi,
 } from '../../api/subtitlesApi';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
@@ -45,6 +46,8 @@ interface SubtitlesModalProps {
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
   onAskConfirm: (request: ConfirmRequest) => void;
+  /** Something went wrong after this was closed. */
+  onFailed: (item: MediaItem, reason: string) => void;
 }
 
 const FIT_LABELS: Partial<Record<NonNullable<ManagedSubtitleTrack['fit']>, string>> = {
@@ -194,7 +197,13 @@ function ProviderWarningBadge({ provider }: { provider: SubtitleProviderStatus }
   );
 }
 
-export function SubtitlesModal({ request, onClose, onChanged, onAskConfirm }: SubtitlesModalProps) {
+export function SubtitlesModal({
+  request,
+  onClose,
+  onChanged,
+  onAskConfirm,
+  onFailed,
+}: SubtitlesModalProps) {
   const lastRequest = useRef(request);
   if (request) lastRequest.current = request;
   const { mounted, closing } = usePresence(Boolean(request), 140);
@@ -217,6 +226,7 @@ export function SubtitlesModal({ request, onClose, onChanged, onAskConfirm }: Su
         onClose={onClose}
         onChanged={onChanged}
         onAskConfirm={onAskConfirm}
+        onFailed={onFailed}
       />
     </ModalShell>
   );
@@ -227,12 +237,15 @@ function SubtitlesManager({
   onClose,
   onChanged,
   onAskConfirm,
+  onFailed,
 }: {
   request: SubtitlesModalRequest;
   onClose: () => void;
   onChanged?: (jellyfinItemId: string) => void;
   onAskConfirm: (request: ConfirmRequest) => void;
+  onFailed: (item: MediaItem, reason: string) => void;
 }) {
+  const isOpen = useIsOpen();
   const { subtitleSearch } = useFeatures();
   const isMovie = isMovieFormat(item.format);
   const seasons = useMemo(
@@ -508,7 +521,9 @@ function SubtitlesManager({
       }
       onChanged?.(query.jellyfinItemId);
     } catch (err) {
-      if (activeItemIdRef.current === query.jellyfinItemId) {
+      if (!isOpen.current) {
+        onFailed(item, err instanceof Error ? err.message : 'Could not delete subtitle');
+      } else if (activeItemIdRef.current === query.jellyfinItemId) {
         setError(err instanceof Error ? err.message : 'Could not delete subtitle');
       }
     } finally {
@@ -537,7 +552,9 @@ function SubtitlesManager({
       }
       onChanged?.(query.jellyfinItemId);
     } catch (err) {
-      if (activeItemIdRef.current === query.jellyfinItemId) {
+      if (!isOpen.current) {
+        onFailed(item, err instanceof Error ? err.message : 'Could not download subtitle');
+      } else if (activeItemIdRef.current === query.jellyfinItemId) {
         setSearchError(err instanceof Error ? err.message : 'Could not download subtitle');
         if (err instanceof ApiError && err.status === 422) {
           setResults((prev) =>

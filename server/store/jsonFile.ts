@@ -51,18 +51,28 @@ export function writeFileAtomic(
     ...(options?.mode !== undefined ? { mode: options.mode } : {}),
     flush: true,
   };
-  fs.writeFileSync(tempPath, data, writeOpts);
   try {
-    renameWithRetry(tempPath, filePath);
-  } catch {
-    // Windows refuses the swap while another program, such as a virus scanner, has the file open
-    fs.writeFileSync(filePath, data, writeOpts);
+    fs.writeFileSync(tempPath, data, writeOpts);
+    try {
+      renameWithRetry(tempPath, filePath);
+    } catch {
+      // Windows refuses the swap while another program, such as a virus scanner, has the file open
+      fs.writeFileSync(filePath, data, writeOpts);
+    }
   } finally {
     try {
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
     } catch {
       // Ignore cleanup errors for temporary file
     }
+  }
+}
+
+/** Deletes temporary files that a crash left behind. Only for the start, when nothing is written. */
+export function removeLeftovers(dataDir: string): void {
+  if (!fs.existsSync(dataDir)) return;
+  for (const name of fs.readdirSync(dataDir)) {
+    if (/\.\d+\.[0-9a-f]{8}\.tmp$/.test(name)) fs.rmSync(path.join(dataDir, name), { force: true });
   }
 }
 

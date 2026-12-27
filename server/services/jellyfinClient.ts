@@ -460,10 +460,14 @@ export class JellyfinClient {
     );
   }
 
-  async getUserViews(userId: string, token: string): Promise<JellyfinViewDto[]> {
+  async getUserViews(
+    userId: string,
+    token: string,
+    signal?: AbortSignal
+  ): Promise<JellyfinViewDto[]> {
     const res = await this.request(
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Views`,
-      { headers: { Authorization: this.authHeader(token) } }
+      { headers: { Authorization: this.authHeader(token) }, signal }
     );
     if (!res.ok) throw new JellyfinError(`Failed to load Jellyfin views (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinViewDto[] };
@@ -489,14 +493,14 @@ export class JellyfinClient {
   async getLibraryItems(
     userId: string,
     token: string,
-    parentId: string
+    parentId: string,
+    fields = 'Overview,Genres,Studios,ProviderIds,People,MediaSources,ChildCount,RecursiveItemCount,Status,OriginalTitle,DateCreated'
   ): Promise<JellyfinItemDto[]> {
     const params = new URLSearchParams({
       ParentId: parentId,
       IncludeItemTypes: 'Movie,Series',
       Recursive: 'true',
-      Fields:
-        'Overview,Genres,Studios,ProviderIds,People,MediaSources,ChildCount,RecursiveItemCount,Status,OriginalTitle,DateCreated',
+      Fields: fields,
       SortBy: 'DateCreated,SortName',
       SortOrder: 'Descending',
     });

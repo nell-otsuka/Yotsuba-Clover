@@ -1,6 +1,7 @@
 import { ReactNode, RefObject, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -44,6 +45,7 @@ export function ModalShell({
   const portalContainer = useFullscreenContainer();
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
+  useBackToClose(mounted && !closing, onClose);
   useDialogFocus(dialogRef, mounted && !closing);
   useSwipeToClose(dialogRef, mounted && !closing, () => ['down'], onClose);
 

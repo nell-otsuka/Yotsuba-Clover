@@ -122,7 +122,7 @@ describe('ProfileSection', () => {
       const tree = ProfileSection({
         currentUser: baseUser,
         onUpdateProfile,
-        onUploadAvatar: () => {},
+        onUploadAvatar: async () => {},
         onRemoveAvatar: () => {},
         onChangePassword: async () => true,
       });

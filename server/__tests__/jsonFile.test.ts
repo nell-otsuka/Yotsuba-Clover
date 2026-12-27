@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readJsonFile, writeFileAtomic, writeJsonFile } from '../store/jsonFile.js';
+import { readJsonFile, removeLeftovers, writeFileAtomic, writeJsonFile } from '../store/jsonFile.js';
 import { DownloadStore } from '../store/downloadStore.js';
 
 const tempDirs: string[] = [];
@@ -117,5 +117,16 @@ describe('DownloadStore', () => {
     const store = new DownloadStore(dir);
     expect([...store.records.keys()]).toEqual(['valid-1']);
     expect([...store.temporarySeries.entries()]).toEqual([[42, 999]]);
+  });
+});
+
+describe('removeLeftovers', () => {
+  it('deletes only the temporary files a crash left', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-left-'));
+    const names = ['users.json', 'users.json.812.0a1b2c3d.tmp', 'mine.tmp'];
+    names.forEach((name) => fs.writeFileSync(path.join(dir, name), '{}'));
+    removeLeftovers(dir);
+    expect(fs.readdirSync(dir).sort()).toEqual(['mine.tmp', 'users.json']);
+    fs.rmSync(dir, { recursive: true });
   });
 });

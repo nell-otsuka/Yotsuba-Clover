@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
@@ -65,6 +66,7 @@ export function Sidebar({
   const drawerRef = useRef<HTMLElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   useEscapeKey(mobileOpen, () => onCloseMobile?.());
+  useBackToClose(mobileOpen, () => onCloseMobile?.());
   useSwipeToClose(
     drawerRef,
     mobileOpen,

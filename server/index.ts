@@ -52,6 +52,7 @@ import { attachSyncplayBridge } from './services/syncplayBridge.js';
 import { PartyBoard } from './services/syncplay/partyBoard.js';
 import { SystemService } from './services/systemService.js';
 import { VpnService } from './services/vpnService.js';
+import { removeLeftovers } from './store/jsonFile.js';
 import { AddedDateStore } from './store/addedDateStore.js';
 import { RewatchStore } from './store/rewatchStore.js';
 import { AniListHistoryStore } from './store/anilistHistoryStore.js';
@@ -71,6 +72,7 @@ const DEFAULT_MIN_SEEDERS = 3;
 
 export function createApp(config: ServerConfig) {
   const app = express();
+  removeLeftovers(config.dataDir);
   app.use(express.json({ limit: '8mb' }));
   app.use(ensureBody);
   app.use(cookieParser());
@@ -383,6 +385,8 @@ const isMain = Boolean(
 );
 
 if (isMain) {
+  // A job in the background that fails must not take the whole server down
+  process.on('unhandledRejection', (err) => console.error('[yotsuba-server] a job failed:', err));
   const config = loadConfig();
   const {
     app,

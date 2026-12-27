@@ -164,4 +164,35 @@ describe('SessionStore', () => {
     const reloaded = new SessionStore(dir);
     expect(reloaded.get(created.sessionId)?.isAdmin).toBe(true);
   });
+
+  it('asks Jellyfin once for many requests, and nobody waits again when it does not answer', async () => {
+    const dir = makeTempDir();
+    const store = new SessionStore(dir);
+    const session = store.create({
+      userId: 'user1',
+      username: 'Mika',
+      isAdmin: false,
+      jellyfinToken: 'tok',
+    });
+    session.createdAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const getUser = vi.fn(async () => {
+      throw new Error('timeout');
+    });
+    const { requireAuth } = createAuthMiddleware(
+      store,
+      new UserProfileStore(dir, {} as never),
+      { getUser } as unknown as JellyfinClient
+    );
+    const next = vi.fn();
+    const ask = () =>
+      requireAuth(
+        { cookies: { [SESSION_COOKIE]: session.sessionId } } as unknown as Request,
+        {} as Response,
+        next
+      );
+    await Promise.all([ask(), ask(), ask()]);
+    await ask();
+    expect(next).toHaveBeenCalledTimes(4);
+    expect(getUser).toHaveBeenCalledOnce();
+  });
 });
