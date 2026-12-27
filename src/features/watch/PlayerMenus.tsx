@@ -410,8 +410,8 @@ function SubtitleSettings({
           </button>
         ))}
       </div>
-      <ToggleRow label="Honorifics" help="For example -san and -chan" checked={keepHonorifics} onChange={onToggleHonorifics} />
-      <ToggleRow label="Sound Descriptions" help="For example [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
+      <ToggleRow label="Honorifics" help="Keeps -san and -chan in subtitles" checked={keepHonorifics} onChange={onToggleHonorifics} />
+      <ToggleRow label="Sound Descriptions" help="Shows lines like [door slams]" checked={keepSoundDescriptions} onChange={onToggleSoundDescriptions} />
     </div>
   );
 }

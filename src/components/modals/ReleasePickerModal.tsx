@@ -167,8 +167,6 @@ function ReleasePicker({
   });
   const best = findBestChoice(choices);
   const rows = filterChoices(choices, filters);
-  // The best choice is right above the list
-  const others = rows.filter((choice) => choice !== best);
   const isComing = (choice: ReleaseChoice) => {
     const episodes = listChosen(choice);
     return (
@@ -377,9 +375,9 @@ function ReleasePicker({
                 <ReleaseSkeleton key={i} hasEpisodes={canChooseEpisodes} />
               ))}
             </div>
-          ) : others.length > 0 ? (
+          ) : rows.length > 0 ? (
             <ul className="flex flex-col gap-2" aria-label="Releases">
-              {others.map((choice) => (
+              {rows.map((choice) => (
                 <li key={choice.id}>
                   <ReleaseRow
                     choice={choice}
@@ -393,8 +391,6 @@ function ReleasePicker({
                 </li>
               ))}
             </ul>
-          ) : rows.length > 0 ? (
-            <p className="py-10 text-center text-sm text-zinc-300">No other release</p>
           ) : choices.length > 0 ? (
             <div className="flex flex-col items-center gap-3 py-10">
               <p className="text-sm text-zinc-300">No release matches these filters</p>

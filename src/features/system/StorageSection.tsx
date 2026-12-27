@@ -46,7 +46,7 @@ const NO_COLLECTION = { id: '', name: 'Other Titles', color: 'bg-zinc-400' };
 const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'largest', label: 'Largest' },
   { value: 'smallest', label: 'Smallest' },
-  { value: 'least-recently-watched', label: 'Least Recently Watched by You' },
+  { value: 'least-recently-watched', label: 'Least Recently Watched' },
 ];
 
 function formatPct(value: number, hasBytes: boolean): string {
@@ -152,7 +152,7 @@ export function StorageSection({
       side={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-sm:w-full max-sm:justify-between max-sm:gap-x-2 max-sm:text-[11px]">
           <span className="text-zinc-400">
-            <span className="text-zinc-200">{mediaReadout}</span> installed
+            <span className="text-zinc-200">{mediaReadout}</span> used
           </span>
           {isSpaceLoading && <span className="w-32 animate-pulse rounded bg-white/[0.06]">&nbsp;</span>}
           {hasDiskMetrics && (
@@ -220,7 +220,7 @@ export function StorageSection({
         )}
 
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <TabStrip wraps>
               {pills.map((pill) => {
                 const active = (chosen?.id ?? 'all') === pill.id;
@@ -247,8 +247,8 @@ export function StorageSection({
               })}
             </TabStrip>
 
-            <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:min-w-[20rem] sm:flex-1 sm:justify-end">
-              <div className="relative min-w-0 flex-1 lg:w-52 lg:flex-none">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-end lg:w-auto">
+              <div className="relative min-w-[12rem] flex-1 lg:w-52 lg:flex-none">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
@@ -273,13 +273,15 @@ export function StorageSection({
                 )}
               </div>
 
-              <SelectMenu<StorageSortMode>
-                ariaLabel="Sort installed titles"
-                value={sortMode}
-                options={SORT_OPTIONS}
-                onChange={setSortMode}
-                fullWidth
-              />
+              <div className="sm:w-auto sm:shrink-0">
+                <SelectMenu<StorageSortMode>
+                  ariaLabel="Sort installed titles"
+                  value={sortMode}
+                  options={SORT_OPTIONS}
+                  onChange={setSortMode}
+                  fullWidth
+                />
+              </div>
             </div>
           </div>
 
@@ -332,13 +334,13 @@ export function StorageSection({
                         >
                           {item.title}
                         </button>
-                        <div className="mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-[11px] text-zinc-400 max-sm:flex-wrap">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400">
                           <span className="flex shrink-0 items-center gap-1.5">
                             <span className={`h-1.5 w-1.5 rounded-full ${colorOf(item)}`} />
                             {formatReadableType(item.format)}
                           </span>
                           {installedCount && <span className="shrink-0">{installedCount}</span>}
-                          <span className="truncate text-zinc-500 max-sm:w-full">{lastWatched}</span>
+                          <span className="text-zinc-500 max-sm:w-full">{lastWatched}</span>
                         </div>
                       </div>
                     </div>
