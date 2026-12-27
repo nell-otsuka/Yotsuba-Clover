@@ -1,4 +1,5 @@
-import { ComponentType, useEffect, useRef } from 'react';
+import type { ComponentType } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Blocks,
   Download,
@@ -18,10 +19,11 @@ import type { NotifyFn } from '../../hooks/useToasts';
 import type { MediaItem, ServiceHealth, UserAccount, UserRole } from '../../types';
 import { canViewAdminPages } from '../../utils/roles';
 import type { SettingsSectionId } from '../../utils/routes';
-import { ExternalPlayers, isTauriRuntime } from '../../utils/tauriDesktop';
-import { CollectionsList } from '../collections/CollectionsList';
-import { LibrariesList } from '../libraries/LibrariesList';
-import { ServicesList } from '../services/ServicesList';
+import type { ExternalPlayers } from '../../utils/tauriDesktop';
+import { isTauriRuntime } from '../../utils/tauriDesktop';
+import { CollectionsList } from '../collections';
+import { LibrariesList } from '../libraries';
+import { ServicesList } from '../services';
 import { AniListSection } from './AniListSection';
 import { DesktopAppSection } from './DesktopAppSection';
 import { ExternalPlayerSection } from './ExternalPlayerSection';

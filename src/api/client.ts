@@ -1,17 +1,7 @@
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number
-  ) {
-    super(message);
-  }
-}
+import { ApiError, NO_ANSWER, SESSION_ENDED_EVENT } from '../utils/apiError';
 
-/** What the user reads when the app's own server is away. */
-export const NO_ANSWER = 'Yotsuba does not answer';
+export { ApiError, NO_ANSWER, SESSION_ENDED_EVENT };
 
-/** The server does not know who this is anymore. */
-export const SESSION_ENDED_EVENT = 'yotsuba:session-ended';
 const SESSION_ENDED = 'Not authenticated';
 
 async function readError(res: Response): Promise<string> {

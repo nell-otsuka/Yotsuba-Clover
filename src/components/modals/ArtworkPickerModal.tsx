@@ -1,7 +1,12 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
-import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
+import type { ArtworkType, RemoteArtworkOption } from '../../api/libraryApi';
+import {
+  applyRemoteArtwork,
+  applyUploadedArtwork,
+  useArtworkOptions,
+} from '../../hooks/useArtworkPicker';
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import type { MediaItem } from '../../types';
@@ -87,60 +92,36 @@ function ArtworkPicker({
   const [tab, setTab] = useState<ArtworkType>('Primary');
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
-  const [images, setImages] = useState<RemoteArtworkOption[]>([]);
-  const [providers, setProviders] = useState<string[]>([]);
-  const [selectedProvider, setSelectedProvider] = useState('All');
-  const [selectedLanguage, setSelectedLanguage] = useState('all');
-  const [loading, setLoading] = useState(true);
   const [applyingUrl, setApplyingUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const jellyfinId = item.jellyfinId;
   const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
   const canEdit = Boolean(jellyfinId) || item.tmdbId > 0;
+  const {
+    images,
+    providers,
+    selectedProvider,
+    setSelectedProvider,
+    selectedLanguage,
+    setSelectedLanguage,
+    loading,
+    error,
+    setError,
+  } = useArtworkOptions({
+    canEdit,
+    jellyfinId,
+    mediaType,
+    tmdbId: item.tmdbId,
+    title: item.title,
+    tab,
+    query,
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(searchText.trim()), SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [searchText]);
-
-  useEffect(() => {
-    if (!canEdit) {
-      setLoading(false);
-      setImages([]);
-      setProviders([]);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setSelectedProvider('All');
-    setSelectedLanguage('all');
-    const request = query
-      ? libraryApi.searchArtwork(query, tab)
-      : jellyfinId
-        ? libraryApi.getRemoteImages(jellyfinId, tab)
-        : libraryApi.getTmdbRemoteImages(mediaType, item.tmdbId, tab, item.title);
-    request
-      .then((res) => {
-        if (cancelled) return;
-        setImages(res.images);
-        setProviders(res.providers);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setImages([]);
-        setProviders([]);
-        setError(err instanceof Error ? err.message : 'Could not load artwork options');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [canEdit, jellyfinId, mediaType, item.tmdbId, item.title, tab, query]);
 
   const languages = useMemo(() => {
     const set = new Set<string>();
@@ -174,14 +155,16 @@ function ArtworkPicker({
     setApplyingUrl(img.url);
     setError(null);
     try {
-      const updated = await libraryApi.applyArtwork({
-        tmdbId: item.tmdbId,
-        mediaType,
-        jellyfinId,
-        type: tab,
-        imageUrl: img.url,
-        providerName: img.provider,
-      });
+      const updated = await applyRemoteArtwork(
+        {
+          tmdbId: item.tmdbId,
+          mediaType,
+          jellyfinId,
+          type: tab,
+        },
+        img.url,
+        img.provider
+      );
       onApplied(item, updated);
     } catch (err) {
       fail(err, 'Could not apply artwork');
@@ -208,13 +191,15 @@ function ArtworkPicker({
     reader.onload = async () => {
       try {
         const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-        const updated = await libraryApi.applyArtwork({
-          tmdbId: item.tmdbId,
-          mediaType,
-          jellyfinId,
-          type: tab,
-          dataUrl,
-        });
+        const updated = await applyUploadedArtwork(
+          {
+            tmdbId: item.tmdbId,
+            mediaType,
+            jellyfinId,
+            type: tab,
+          },
+          dataUrl
+        );
         onApplied(item, updated);
       } catch (err) {
         fail(err, 'Could not upload artwork');

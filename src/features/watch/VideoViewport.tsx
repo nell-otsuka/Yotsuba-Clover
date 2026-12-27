@@ -1,15 +1,15 @@
 import { ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { AlertCircle, Download, Loader2, Lock, Play, RefreshCw } from 'lucide-react';
+import type { PlaybackInfo, PlaybackSubtitleTrack, ProgressReport } from '../../api/playbackApi';
+import { fetchPlaybackInfo, reportPlaybackProgress } from '../../hooks/usePlaybackApi';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
   canDirectPlayInBrowser,
-  playbackApi,
-  PlaybackInfo,
-  PlaybackSubtitleTrack,
-  ProgressReport,
-} from '../../api/playbackApi';
+  describeFailure,
+  shouldFlushProgress,
+} from '../../utils/playbackHelpers';
 import { MIN_RESUME_SEC } from '../../utils/skipSegments';
 import { cleanCueText, hideSoundDescriptions, subtitleFontPx } from '../../utils/subtitles';
 import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
@@ -33,34 +33,6 @@ const RETRY_MS = 3000;
 /** Subtitles can come late, since Jellyfin first has to take them out of the file. */
 const SUBTITLE_RETRIES = 5;
 const SUBTITLE_RETRY_MS = 5000;
-/** A position this old may have been passed on another device since. */
-const FRESH_MS = 60_000;
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function describeFailure(status: number | undefined): string {
-  if (status === 404) return 'The file of this video was not found';
-  if (status === 503) return 'Jellyfin does not answer';
-  return status ? 'Jellyfin could not play this video' : 'Yotsuba does not answer';
-}
-
-/** Returns true when playback progress should be flushed on pause, pagehide, or teardown. */
-// eslint-disable-next-line react-refresh/only-export-components
-export function shouldFlushProgress(state: {
-  positionSec: number;
-  playbackStarted: boolean;
-  explicitSeek: boolean;
-  stoppedReported: boolean;
-  /** What the server knows already. */
-  reported?: { sec: number; at: number } | null;
-}): boolean {
-  if (state.stoppedReported) return false;
-  const { reported, positionSec } = state;
-  // A tab left open must not take the title back to where it was paused days ago
-  if (reported && Math.abs(positionSec - reported.sec) < 1 && Date.now() - reported.at > FRESH_MS) {
-    return false;
-  }
-  return state.positionSec > 1 || state.playbackStarted || state.explicitSeek;
-}
 
 /** Plays, or shows Play again when the browser refuses. Changing the source also ends a play
  *  request, and one that cannot be played is replaced, but the new source goes on playing. */
@@ -308,7 +280,7 @@ export function VideoViewport({
       hls?.destroy();
       hls = null;
       // The app shows the sign-in when that is what is missing
-      if (status === 401) void playbackApi.getInfo(playbackInfo.itemId).catch(() => {});
+      if (status === 401) void fetchPlaybackInfo(playbackInfo.itemId).catch(() => {});
       const isAnswer = status !== undefined && status >= 400 && status < 500;
       if (isAnswer || failuresRef.current >= RETRIES) return fail(status);
       failuresRef.current += 1;
@@ -414,7 +386,7 @@ export function VideoViewport({
       video.removeAttribute('src');
       video.load();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Reload stream only when source URL, item, or retry attempt changes; callbacks use refs.
   }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay, attempt]);
 
   const tryAgain = useCallback(() => {
@@ -607,18 +579,16 @@ export function VideoViewport({
       }
       stoppedReportedRef.current = true;
       noteReported(lastTimeRef.current);
-      void playbackApi
-        .reportProgress(
-          {
-            itemId: progressItemId,
-            mediaSourceId,
-            positionSec: lastTimeRef.current,
-            isPaused: !isPlayingRef.current,
-            stopped: true,
-          },
-          { keepalive: true }
-        )
-        .catch(() => {});
+      void reportPlaybackProgress(
+        {
+          itemId: progressItemId,
+          mediaSourceId,
+          positionSec: lastTimeRef.current,
+          isPaused: !isPlayingRef.current,
+          stopped: true,
+        },
+        { keepalive: true }
+      ).catch(() => {});
     };
 
     const interval = setInterval(() => {

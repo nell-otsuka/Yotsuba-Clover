@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Loader2, Server } from 'lucide-react';
-import { authApi } from '../../api/authApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
+import { getAuthSetup, saveJellyfinAddress } from '../../hooks/useServices';
 import type { UserAccount } from '../../types';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
@@ -21,15 +21,16 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
 
   useEffect(() => {
     let active = true;
-    authApi
-      .getSetup()
+    getAuthSetup()
       .then((setup) => {
         if (!active) return;
         setIsNew(setup.isNew);
         setNeedsJellyfin(setup.needsJellyfin);
         setAddress(setup.found);
       })
-      .catch(() => {});
+      .catch(() => {
+        // Keep the sign-in form usable if the setup probe fails
+      });
     return () => {
       active = false;
     };
@@ -40,7 +41,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
     setSubmitting(true);
     setError('');
     try {
-      await authApi.setJellyfin(address);
+      await saveJellyfinAddress(address);
       setNeedsJellyfin(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Not saved');

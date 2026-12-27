@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
-import { FolderListing, MediaLibrary, settingsApi } from '../../api/settingsApi';
+import type { FolderListing, MediaLibrary } from '../../api/settingsApi';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
+import { getFolders } from '../../hooks/useHostAdmin';
 
 interface FolderPickerProps {
   /** Folder of another library. New ones are mostly next to it. */
@@ -32,11 +33,9 @@ export function FolderPicker({ near, libraries, chosen, onPick, onBack }: Folder
     const request = ++requestRef.current;
     setError('');
     try {
-      const next = await settingsApi
-        .getFolders(path)
-        .catch((err) =>
-          fallback === undefined ? Promise.reject(err) : settingsApi.getFolders('')
-        );
+      const next = await getFolders(path).catch((err) =>
+        fallback === undefined ? Promise.reject(err) : getFolders('')
+      );
       if (request === requestRef.current) setListing(next);
     } catch (err) {
       if (request !== requestRef.current) return;

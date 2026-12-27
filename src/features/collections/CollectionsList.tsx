@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
-import {
-  CollectionChoices,
-  GeneralSettings,
-  HostChoices,
-  settingsApi,
-} from '../../api/settingsApi';
+import type { CollectionChoices, GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
 import { useFeatures } from '../../hooks/useFeatures';
+import { getCollectionChoices } from '../../hooks/useHostAdmin';
 import type { MediaItem, UserAccount } from '../../types';
 import {
   Collection,
@@ -55,10 +51,11 @@ export function CollectionsList({
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
   useEffect(() => {
-    void settingsApi
-      .getCollectionChoices()
+    void getCollectionChoices()
       .then(setSources)
-      .catch(() => {});
+      .catch(() => {
+        // Optional sources stay unavailable until next load
+      });
   }, []);
 
   const titles = useMemo(() => getLibraryItems(items), [items]);

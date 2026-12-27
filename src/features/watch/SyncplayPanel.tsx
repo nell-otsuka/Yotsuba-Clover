@@ -1,8 +1,8 @@
 import { ChevronDown, Loader2 } from 'lucide-react';
+import { SyncplayChat } from '../../components/watchParty/SyncplayChat';
+import { SyncplayRoomHeader } from '../../components/watchParty/SyncplayRoomHeader';
 import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import type { SavedRoom, SyncMessage, UserAccount } from '../../types';
-import { SyncplayChat } from './SyncplayChat';
-import { SyncplayRoomHeader } from './SyncplayRoomHeader';
 
 interface SyncplayPanelProps {
   currentUser: UserAccount;
@@ -90,9 +90,7 @@ export function SyncplayPanel({
       <SyncplayRoomHeader
         currentUser={currentUser}
         myUsername={myUsername}
-        roomName={roomName}
-        serverAddress={serverAddress}
-        needsPassword={needsPassword}
+        room={{ name: roomName, server: serverAddress, needsPassword }}
         isReady={isReady}
         peers={peers}
         currentFileName={currentFileName}

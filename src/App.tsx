@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { libraryApi } from './api/libraryApi';
 import type { ServiceId } from './api/settingsApi';
 import { MoreLikeThis } from './components/media/MoreLikeThis';
 import { Sidebar } from './components/layout/Sidebar';
@@ -35,6 +34,7 @@ import { FeaturesContext } from './hooks/useFeatures';
 import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
+import { fetchTmdbTitleDetail } from './hooks/useLibraryExtras';
 import { useRouter } from './hooks/useRouter';
 import { usePatience } from './hooks/usePatience';
 import { useSyncplay } from './hooks/useSyncplay';
@@ -540,8 +540,7 @@ export default function App() {
 
     let cancelled = false;
     setResolvingTitleId(routeItemId);
-    libraryApi
-      .getTmdbDetail(tmdb.mediaType, tmdb.tmdbId)
+    fetchTmdbTitleDetail(tmdb.mediaType, tmdb.tmdbId)
       .then((detail) => {
         if (cancelled) return;
         const hydrated: MediaItem = {

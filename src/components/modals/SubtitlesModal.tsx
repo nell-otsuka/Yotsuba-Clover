@@ -9,24 +9,32 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ApiError } from '../../api/client';
-import { resolvePlayableJellyfinId } from '../../api/playbackApi';
-import {
+import type {
   ManagedSubtitleTrack,
   ManualSubtitleResult,
   SeriesSubtitleState,
   SeriesSubtitleTrack,
   SubtitleProviderStatus,
-  subtitlesApi,
 } from '../../api/subtitlesApi';
+import {
+  downloadSubtitle,
+  fetchSeriesSubtitleState,
+  fetchSubtitleState,
+  removeSubtitle,
+  searchSubtitles,
+  setSubtitleVisibility,
+  setSubtitleVisibilityBatch,
+} from '../../hooks/useSubtitleManager';
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import type { MediaItem } from '../../types';
+import { ApiError } from '../../utils/apiError';
 import { nameSeason } from '../../utils/downloads';
 import { isMovieFormat, shownNumber } from '../../utils/format';
 import { countOf } from '../../utils/anilist';
 import { deleteSubtitleRequest } from '../../utils/confirmations';
+import { resolvePlayableJellyfinId } from '../../utils/playbackHelpers';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
 import { nameLanguage } from '../../utils/subtitles';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
@@ -280,7 +288,7 @@ function SubtitlesManager({
     setLoadingState(true);
     setError(null);
     try {
-      const res = await subtitlesApi.getState(targetQuery);
+      const res = await fetchSubtitleState(targetQuery);
       if (stateReqIdRef.current !== reqId) return;
       setProviders(res.providers);
       setTracks(res.tracks);
@@ -302,7 +310,7 @@ function SubtitlesManager({
     setSearching(true);
     setSearchError(null);
     try {
-      const res = await subtitlesApi.search(targetQuery);
+      const res = await searchSubtitles(targetQuery);
       if (searchReqIdRef.current !== reqId) return;
       setResults(res.results);
       if (res.providers.length > 0) setProviders(res.providers);
@@ -321,7 +329,7 @@ function SubtitlesManager({
     setLoadingSeriesState(true);
     setError(null);
     try {
-      const res = await subtitlesApi.getSeriesState(
+      const res = await fetchSeriesSubtitleState(
         item.jellyfinId,
         scope === 'season' ? season : undefined
       );
@@ -361,7 +369,7 @@ function SubtitlesManager({
       prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: nextHidden } : t))
     );
     try {
-      await subtitlesApi.setVisibility(targetId, track.trackKey, nextHidden);
+      await setSubtitleVisibility(targetId, track.trackKey, nextHidden);
       onChanged?.(targetId);
     } catch (err) {
       if (activeItemIdRef.current === targetId) {
@@ -394,7 +402,7 @@ function SubtitlesManager({
       );
     showHidden(nextHidden ? track.episodeCount : 0);
     try {
-      await subtitlesApi.setVisibilityBatch({
+      await setSubtitleVisibilityBatch({
         seriesJellyfinId: item.jellyfinId,
         season: scope === 'season' ? season : undefined,
         signature: track.signature,
@@ -423,7 +431,7 @@ function SubtitlesManager({
     setDeletingKey(track.trackKey);
     setError(null);
     try {
-      await subtitlesApi.remove(query, {
+      await removeSubtitle(query, {
         language: track.language,
         forced: track.forced,
         hi: track.hi,
@@ -450,7 +458,7 @@ function SubtitlesManager({
     setDownloadingId(candidate.id);
     setSearchError(null);
     try {
-      await subtitlesApi.download(query, {
+      await downloadSubtitle(query, {
         provider: candidate.provider,
         subtitle: candidate.subtitle,
         releaseInfo: candidate.releaseInfo,

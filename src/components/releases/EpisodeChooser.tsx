@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, Check, Download as DownloadIcon } from 'lucide-react';
-import { downloadsApi } from '../../api/downloadsApi';
+import { fetchReleaseContents } from '../../hooks/useReleaseSearch';
 import type { Download, EpisodeItem, MediaItem, ReleaseContents } from '../../types';
 import {
   describeEpisodes,
@@ -72,8 +72,7 @@ export function EpisodeChooser({
   useEffect(() => {
     if (!needsOpening) return;
     const controller = new AbortController();
-    downloadsApi
-      .readContents(item, season, release.id, controller.signal)
+    fetchReleaseContents(item, season, release.id, controller.signal)
       .then(setContents)
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;

@@ -1,15 +1,26 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, FastForward, X } from 'lucide-react';
-import {
-  pickPreferredAudioIndex,
-  pickPreferredSubtitleIndex,
-  playbackApi,
+import type {
   PlaybackAudioTrack,
   PlaybackInfo,
   PlaybackSubtitleTrack,
   ProgressReport,
-  resolvePlayableJellyfinId,
 } from '../../api/playbackApi';
+import {
+  fetchPlaybackInfo,
+  pickPreferredAudioIndex,
+  pickPreferredSubtitleIndex,
+} from '../../hooks/usePlaybackApi';
+import {
+  computeWatchedPct,
+  describeFailure,
+  resolveInitialEpisode,
+  resolveInitialSeason,
+  resolvePlayableJellyfinId,
+  resolveRefreshedSubtitleIndex,
+  shouldAcceptMediaEvent,
+  versionedSubtitleTrack,
+} from '../../utils/playbackHelpers';
 import { ActionMenu } from '../../components/ui/ActionMenu';
 import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useFeatures } from '../../hooks/useFeatures';
@@ -48,7 +59,6 @@ import {
   getAdjacentEpisodes,
   groupEpisodesBySeason,
   groupForDisplay,
-  SeasonGroup,
   pickDefaultSeason,
 } from '../../utils/seasons';
 import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
@@ -67,16 +77,16 @@ import {
   skipTargetSec,
 } from '../../utils/skipSegments';
 import type { WatchProgressUpdate } from '../../utils/watchProgress';
-import { ApiError } from '../../api/client';
+import { ApiError } from '../../utils/apiError';
 import { AniListPanel } from './AniListPanel';
 import { ChatPopups } from './ChatPopups';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
 import { PlayerControls } from './PlayerControls';
 import type { PlayerSkipAction } from './SkipButton';
 import type { PlayerPopoverId, TrackOption } from './PlayerMenus';
-import { SyncplayChat } from './SyncplayChat';
-import { SyncplayRoomHeader } from './SyncplayRoomHeader';
-import { describeFailure, VideoViewport } from './VideoViewport';
+import { SyncplayChat } from '../../components/watchParty/SyncplayChat';
+import { SyncplayRoomHeader } from '../../components/watchParty/SyncplayRoomHeader';
+import { VideoViewport } from './VideoViewport';
 import { supportsPipToggle } from '../../hooks/useFullscreenContainer';
 import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../../utils/videoQuality';
 import { EpisodePager } from './EpisodePager';
@@ -115,85 +125,6 @@ interface WatchViewProps {
   onSaveRooms: (rooms: SavedRoom[]) => void;
   onNotify: NotifyFn;
   sync: SyncplayController;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function shouldAcceptMediaEvent(
-  playableJellyfinId: string | null | undefined,
-  loadedId: string | null | undefined,
-  eventItemId?: string
-): boolean {
-  if (!playableJellyfinId || !loadedId || loadedId !== playableJellyfinId) return false;
-  if (eventItemId !== undefined && eventItemId !== playableJellyfinId) return false;
-  return true;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function resolveRefreshedSubtitleIndex(
-  prevSubIdx: number | null,
-  subtitleTracks: PlaybackSubtitleTrack[],
-  /** What is chosen by itself, or null for none. */
-  usual: number | null,
-  prevTrackKey?: string,
-  prevHadVisibleTracks?: boolean
-): number | null {
-  if (prevSubIdx === null) {
-    return prevHadVisibleTracks === false ? usual : null;
-  }
-  if (prevTrackKey) {
-    const byKey = subtitleTracks.find((t) => t.trackKey === prevTrackKey && !t.hidden);
-    return byKey ? byKey.index : usual;
-  }
-  const stillVisible = subtitleTracks.some((t) => t.index === prevSubIdx && !t.hidden);
-  return stillVisible ? prevSubIdx : usual;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function versionedSubtitleTrack(
-  track: PlaybackSubtitleTrack,
-  subtitlesVersion: number
-): PlaybackSubtitleTrack {
-  if (subtitlesVersion <= 0) return track;
-  if (!track.vttUrl) return track;
-  const sep = track.vttUrl.includes('?') ? '&' : '?';
-  return { ...track, vttUrl: `${track.vttUrl}${sep}v=${subtitlesVersion}` };
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function computeWatchedPct(opts: {
-  hasChosenInfo: boolean;
-  progressDirty: boolean;
-  currentTime: number;
-  durationSec: number;
-}): number {
-  if (!opts.hasChosenInfo || !opts.progressDirty || opts.durationSec <= 60) return 0;
-  return (opts.currentTime / opts.durationSec) * 100;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function resolveInitialSeason(opts: {
-  initialSeason?: number;
-  resumeSeason?: number;
-  firstDownloadedSeason?: number;
-}): number {
-  return opts.initialSeason ?? opts.resumeSeason ?? opts.firstDownloadedSeason ?? 1;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function resolveInitialEpisode(
-  seasonGroups: SeasonGroup[],
-  season: number,
-  opts: { initialEpisode?: number; resumeEpisode?: number }
-): number {
-  if (opts.initialEpisode !== undefined) return opts.initialEpisode;
-  if (opts.resumeEpisode !== undefined) return opts.resumeEpisode;
-  const group = seasonGroups.find((g) => g.seasonNum === season);
-  const picked =
-    group?.episodes.find((e) => e.downloaded && !e.watched)?.number ??
-    group?.episodes.find((e) => e.downloaded)?.number ??
-    group?.episodes[0]?.number;
-  if (picked !== undefined) return picked;
-  return seasonGroups.length > 0 ? 1 : 0;
 }
 
 /** How long after a skip it can still be taken back. */
@@ -510,8 +441,7 @@ export function WatchView({
 
     let cancelled = false;
     if (!isSubtitleRefresh) setLoadingStream(true);
-    playbackApi
-      .getInfo(playableJellyfinId)
+    fetchPlaybackInfo(playableJellyfinId)
       .then((info) => {
         if (cancelled) return;
         setLoaded({ id: playableJellyfinId, info });
@@ -1756,9 +1686,11 @@ export function WatchView({
                 <SyncplayRoomHeader
                   currentUser={currentUser}
                   myUsername={sync.assignedUsername}
-                  roomName={sync.roomName}
-                  serverAddress={sync.serverAddress}
-                  needsPassword={sync.needsPassword}
+                  room={{
+                    name: sync.roomName,
+                    server: sync.serverAddress,
+                    needsPassword: sync.needsPassword,
+                  }}
                   isReady={sync.isReady}
                   peers={sync.peers}
                   currentFileName={syncFileName}

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef } from 'react';
 import { Send } from 'lucide-react';
-import { ChatColorButton } from '../../components/ui/ChatColorPicker';
-import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useKeptState } from '../../hooks/useKeptState';
 import type { SyncMessage, UserAccount } from '../../types';
 import { formatChatTime, startsChatGroup } from '../../utils/chat';
 import { resolveChatColor } from '../../utils/chatColor';
+import { ChatColorButton } from '../ui/ChatColorPicker';
+import { UserAvatar } from '../ui/UserAvatar';
 
 interface SyncplayChatProps {
   messages: SyncMessage[];
@@ -63,83 +63,17 @@ export function SyncplayChat({
         {messages.length === 0 ? (
           <div className="my-auto py-6 text-center text-[11px] text-zinc-500">No messages yet</div>
         ) : (
-          messages.map((msg, index) => {
-            const showNewDivider =
-              unreadDividerMessageId !== null && msg.id === unreadDividerMessageId;
-            const divider = showNewDivider ? (
-              <div
-                className={`flex items-center gap-2 ${index === 0 ? 'mb-2.5' : 'my-2.5'}`}
-                role="separator"
-                aria-label="New messages"
-              >
-                <div className="bg-accent/45 h-px flex-1" />
-                <span className="text-accent text-[10px] font-bold uppercase tracking-wider">
-                  New
-                </span>
-                <div className="bg-accent/45 h-px flex-1" />
-              </div>
-            ) : null;
-
-            if (msg.system) {
-              return (
-                <Fragment key={msg.id}>
-                  {divider}
-                  <div className="py-1.5 text-center text-[11px] text-zinc-500">
-                    {msg.text}
-                  </div>
-                </Fragment>
-              );
-            }
-
-            const prev = index > 0 ? messages[index - 1] : null;
-
-            if (!showNewDivider && !startsChatGroup(prev, msg)) {
-              return (
-                <p
-                  key={msg.id}
-                  className="mt-0.5 break-words pl-[38px] leading-relaxed text-zinc-100"
-                >
-                  {msg.text}
-                </p>
-              );
-            }
-
-            const senderColor = resolveChatColor(
-              msg.sender,
-              msg.chatColor,
-              currentUser,
-              assignedUsername
-            );
-
-            return (
-              <Fragment key={msg.id}>
-                {divider}
-                <div className={`flex gap-2.5 ${index === 0 || showNewDivider ? '' : 'mt-3'}`}>
-                  <UserAvatar
-                    name={msg.sender}
-                    avatarUrl={msg.avatarUrl}
-                    color={senderColor}
-                    size="sm"
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <span
-                        className="truncate font-semibold"
-                        style={{ color: senderColor }}
-                      >
-                        {msg.sender}
-                      </span>
-                      <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
-                        {formatChatTime(msg.at)}
-                      </span>
-                    </div>
-                    <p className="break-words leading-relaxed text-zinc-100">{msg.text}</p>
-                  </div>
-                </div>
-              </Fragment>
-            );
-          })
+          messages.map((msg, index) => (
+            <ChatMessageRow
+              key={msg.id}
+              msg={msg}
+              prev={index > 0 ? messages[index - 1] : null}
+              isFirst={index === 0}
+              showNewDivider={unreadDividerMessageId !== null && msg.id === unreadDividerMessageId}
+              currentUser={currentUser}
+              assignedUsername={assignedUsername}
+            />
+          ))
         )}
       </div>
 
@@ -177,5 +111,78 @@ export function SyncplayChat({
         </button>
       </form>
     </div>
+  );
+}
+
+interface ChatMessageRowProps {
+  msg: SyncMessage;
+  prev: SyncMessage | null;
+  isFirst: boolean;
+  showNewDivider: boolean;
+  currentUser?: Pick<UserAccount, 'displayName' | 'chatColor'> | null;
+  assignedUsername?: string;
+}
+
+function ChatMessageRow({
+  msg,
+  prev,
+  isFirst,
+  showNewDivider,
+  currentUser,
+  assignedUsername,
+}: ChatMessageRowProps) {
+  const divider = showNewDivider ? (
+    <div
+      className={`flex items-center gap-2 ${isFirst ? 'mb-2.5' : 'my-2.5'}`}
+      role="separator"
+      aria-label="New messages"
+    >
+      <div className="bg-accent/45 h-px flex-1" />
+      <span className="text-accent text-[10px] font-bold uppercase tracking-wider">New</span>
+      <div className="bg-accent/45 h-px flex-1" />
+    </div>
+  ) : null;
+
+  if (msg.system) {
+    return (
+      <Fragment>
+        {divider}
+        <div className="py-1.5 text-center text-[11px] text-zinc-500">{msg.text}</div>
+      </Fragment>
+    );
+  }
+
+  if (!showNewDivider && !startsChatGroup(prev, msg)) {
+    return (
+      <p className="mt-0.5 break-words pl-[38px] leading-relaxed text-zinc-100">{msg.text}</p>
+    );
+  }
+
+  const senderColor = resolveChatColor(msg.sender, msg.chatColor, currentUser, assignedUsername);
+
+  return (
+    <Fragment>
+      {divider}
+      <div className={`flex gap-2.5 ${isFirst || showNewDivider ? '' : 'mt-3'}`}>
+        <UserAvatar
+          name={msg.sender}
+          avatarUrl={msg.avatarUrl}
+          color={senderColor}
+          size="sm"
+          className="mt-0.5"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="truncate font-semibold" style={{ color: senderColor }}>
+              {msg.sender}
+            </span>
+            <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+              {formatChatTime(msg.at)}
+            </span>
+          </div>
+          <p className="break-words leading-relaxed text-zinc-100">{msg.text}</p>
+        </div>
+      </div>
+    </Fragment>
   );
 }

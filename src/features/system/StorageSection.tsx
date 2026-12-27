@@ -10,16 +10,15 @@ import type { MediaItem } from '../../types';
 import { findCollection, isInCollection } from '../../utils/collections';
 import { formatGB } from '../../utils/downloads';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
+import type { StoragePressureTone, StorageSortMode } from '../../utils/storage';
 import {
-  StoragePressureTone,
-  StorageSortMode,
   computeCategoryStorageBreakdown,
   filterAndSortStorageItems,
   formatLastWatched,
   formatStorageBytes,
   totalItemBytes,
 } from '../../utils/storage';
-import { Section } from '../downloads/Section';
+import { Section } from '../downloads';
 
 const DEFAULT_VISIBLE_ITEMS = 6;
 

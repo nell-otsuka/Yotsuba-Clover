@@ -19,7 +19,7 @@ import type { ServiceHealth } from '../../types';
 import { fillRows } from '../../utils/format';
 import type { HealthSummary, HealthTone } from '../../utils/serviceHealth';
 import { resolveServiceHref } from '../../utils/serviceLink';
-import { SERVICE_INFO, SERVICE_ORDER } from '../services/serviceInfo';
+import { SERVICE_INFO, SERVICE_ORDER } from '../services';
 
 const HEALTH_BADGE_STYLES: Record<HealthTone, string> = {
   checking: 'border-white/10 bg-white/[0.04] text-zinc-300',

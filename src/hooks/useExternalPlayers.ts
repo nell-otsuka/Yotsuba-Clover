@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { playbackApi, resolvePlayableJellyfinId } from '../api/playbackApi';
+import { playbackApi } from '../api/playbackApi';
+import { resolvePlayableJellyfinId } from '../utils/playbackHelpers';
 import type { MediaItem, UserAccount } from '../types';
 import { formatEpisodeName } from '../utils/format';
 import {

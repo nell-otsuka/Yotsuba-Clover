@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import { discoverApi } from '../api/arrApi';
+import type { DiscoverBrowseParams } from '../api/arrApi';
 import type { MediaItem } from '../types';
 
 const DEBOUNCE_MS = 250;
 const MIN_LENGTH = 2;
+
+/** Fetches a page of Discover titles matching the given browse parameters. */
+export function browseDiscover(params: DiscoverBrowseParams) {
+  return discoverApi.browse(params);
+}
 
 /** Searches every title that Discover knows while someone types. */
 export function useDiscoverSearch(query: string, enabled: boolean) {
@@ -19,8 +25,7 @@ export function useDiscoverSearch(query: string, enabled: boolean) {
     if (!active) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      discoverApi
-        .browse({ tab: 'all', query: q })
+      browseDiscover({ tab: 'all', query: q })
         .then((res) => {
           if (!cancelled) setResult({ q, items: res.items, failed: false });
         })
