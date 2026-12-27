@@ -116,6 +116,75 @@ export class DiscoverPaginator<T extends { id: string }> {
     );
   }
 
+  private async primeBuffer(
+    buffer: StreamBuffer<T>,
+    fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>
+  ): Promise<void> {
+    if (buffer.upstreamTotalPages !== null) return;
+    const first = await fetchUpstream(1);
+    const hadRaw = this.appendPage(buffer, first);
+    buffer.nextUpstreamPage = 2;
+    if (!hadRaw || (!first.partial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
+      buffer.exhausted = true;
+    }
+  }
+
+  private shouldJumpPage(
+    buffer: StreamBuffer<T>,
+    needed: number,
+    visibleLength: number,
+    avgYield: number
+  ): boolean {
+    if (buffer.exhausted || buffer.isOpenEnded || buffer.upstreamTotalPages === null) {
+      return false;
+    }
+    const maxSequentialItems = MAX_BATCHES_PER_REQUEST * PARALLEL_BATCH * avgYield;
+    return needed - visibleLength > maxSequentialItems;
+  }
+
+  private async fetchSequentialBatch(
+    buffer: StreamBuffer<T>,
+    needed: number,
+    visibleLength: number,
+    fetchUpstream: (upstreamPage: number) => Promise<UpstreamPage<T>>
+  ): Promise<boolean> {
+    const totalUpstream = buffer.upstreamTotalPages ?? 1;
+    const remaining = totalUpstream - buffer.nextUpstreamPage + 1;
+    if (remaining <= 0) {
+      buffer.exhausted = true;
+      return false;
+    }
+    const currentAvg = Math.max(5, visibleLength / Math.max(1, buffer.fetchedPages));
+    const estimatedNeededPages = Math.ceil((needed - visibleLength) / currentAvg);
+    const count = Math.min(PARALLEL_BATCH, remaining, Math.max(1, estimatedNeededPages));
+    const pageNums = Array.from({ length: count }, (_, i) => buffer.nextUpstreamPage + i);
+    const results = await Promise.all(pageNums.map((num) => fetchUpstream(num)));
+
+    buffer.nextUpstreamPage += count;
+    const hitEmpty = results.some((res) => !this.appendPage(buffer, res));
+    const anyPartial = results.some((res) => res.partial);
+    if (hitEmpty || (!anyPartial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
+      buffer.exhausted = true;
+    }
+    return true;
+  }
+
+  private buildPackedPage(buffer: StreamBuffer<T>, visible: T[], safePage: number): PackedPage<T> {
+    const totalPages = this.estimateTotalPages(buffer, visible.length, safePage);
+    const loadedPages = Math.max(1, Math.ceil(visible.length / this.pageSize));
+    const resolvedPage = buffer.exhausted
+      ? Math.min(safePage, totalPages)
+      : buffer.isOpenEnded
+        ? Math.min(safePage, loadedPages)
+        : safePage;
+    const sliceStart = (resolvedPage - 1) * this.pageSize;
+    return {
+      items: visible.slice(sliceStart, sliceStart + this.pageSize),
+      page: resolvedPage,
+      totalPages,
+    };
+  }
+
   private async loadPage(
     cacheKey: string,
     page: number,
@@ -127,33 +196,19 @@ export class DiscoverPaginator<T extends { id: string }> {
     const filter = (list: T[]) => (exclude ? list.filter((item) => !exclude(item)) : list);
 
     // Prime page 1 first so upstreamTotalPages is known before firing parallel batches
-    if (buffer.upstreamTotalPages === null) {
-      const first = await fetchUpstream(1);
-      const hadRaw = this.appendPage(buffer, first);
-      buffer.nextUpstreamPage = 2;
-      if (!hadRaw || (!first.partial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
-        buffer.exhausted = true;
-      }
-    }
+    await this.primeBuffer(buffer, fetchUpstream);
 
     const needed = safePage * this.pageSize + 1;
     let visible = filter(buffer.items);
-
     const avgYield =
       buffer.fetchedPages > 0 ? Math.max(1, visible.length / buffer.fetchedPages) : 20;
-    const maxSequentialItems = MAX_BATCHES_PER_REQUEST * PARALLEL_BATCH * avgYield;
 
     // Distant page jump (e.g. jumping straight from page 1 to page 40): fetch a direct window
-    if (
-      !buffer.exhausted &&
-      !buffer.isOpenEnded &&
-      buffer.upstreamTotalPages !== null &&
-      needed - visible.length > maxSequentialItems
-    ) {
+    if (this.shouldJumpPage(buffer, needed, visible.length, avgYield)) {
       return this.fetchJumpedPage(
         safePage,
         avgYield,
-        buffer.upstreamTotalPages,
+        buffer.upstreamTotalPages!,
         fetchUpstream,
         exclude
       );
@@ -161,53 +216,31 @@ export class DiscoverPaginator<T extends { id: string }> {
 
     let batches = 0;
     while (visible.length < needed && !buffer.exhausted && batches < MAX_BATCHES_PER_REQUEST) {
-      const totalUpstream = buffer.upstreamTotalPages ?? 1;
-      const remaining = totalUpstream - buffer.nextUpstreamPage + 1;
-      if (remaining <= 0) {
-        buffer.exhausted = true;
-        break;
-      }
-
-      const currentAvg = Math.max(5, visible.length / Math.max(1, buffer.fetchedPages));
-      const estimatedNeededPages = Math.ceil((needed - visible.length) / currentAvg);
-      const count = Math.min(PARALLEL_BATCH, remaining, Math.max(1, estimatedNeededPages));
-
-      const pageNums = Array.from({ length: count }, (_, i) => buffer.nextUpstreamPage + i);
-      const results = await Promise.all(pageNums.map((num) => fetchUpstream(num)));
-
-      buffer.nextUpstreamPage += count;
+      const fetched = await this.fetchSequentialBatch(buffer, needed, visible.length, fetchUpstream);
+      if (!fetched) break;
       batches += 1;
-
-      let hitEmpty = false;
-      for (const res of results) {
-        if (!this.appendPage(buffer, res)) {
-          hitEmpty = true;
-          break;
-        }
-      }
-
-      const anyPartial = results.some((r) => r.partial);
-      if (hitEmpty || (!anyPartial && buffer.nextUpstreamPage > (buffer.upstreamTotalPages ?? 1))) {
-        buffer.exhausted = true;
-      }
-
       visible = filter(buffer.items);
     }
 
-    const totalPages = this.estimateTotalPages(buffer, visible.length, safePage);
-    const loadedPages = Math.max(1, Math.ceil(visible.length / this.pageSize));
-    const resolvedPage = buffer.exhausted
-      ? Math.min(safePage, totalPages)
-      : buffer.isOpenEnded
-        ? Math.min(safePage, loadedPages)
-        : safePage;
-    const sliceStart = (resolvedPage - 1) * this.pageSize;
+    return this.buildPackedPage(buffer, visible, safePage);
+  }
 
-    return {
-      items: visible.slice(sliceStart, sliceStart + this.pageSize),
-      page: resolvedPage,
-      totalPages,
-    };
+  private collectJumpedResults(
+    results: UpstreamPage<T>[],
+    state: { collected: T[]; seen: Set<string>; totalUpstream: number },
+    exclude?: (item: T) => boolean
+  ): boolean {
+    for (const res of results) {
+      const clamped = Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1));
+      state.totalUpstream = Math.min(state.totalUpstream, clamped);
+      if ((res.rawCount ?? res.items.length) === 0) return true;
+      for (const item of res.items) {
+        if (state.seen.has(item.id) || exclude?.(item)) continue;
+        state.seen.add(item.id);
+        state.collected.push(item);
+      }
+    }
+    return false;
   }
 
   private async fetchJumpedPage(
@@ -219,43 +252,27 @@ export class DiscoverPaginator<T extends { id: string }> {
   ): Promise<PackedPage<T>> {
     const startIdx = (safePage - 1) * this.pageSize;
     let cursor = Math.min(upstreamTotalPages, Math.max(1, Math.floor(startIdx / avgYield) + 1));
-    const collected: T[] = [];
-    const seen = new Set<string>();
-    let totalUpstream = upstreamTotalPages;
+    const state = { collected: [] as T[], seen: new Set<string>(), totalUpstream: upstreamTotalPages };
     let batches = 0;
     let hitEmpty = false;
 
     while (
-      collected.length < this.pageSize + 1 &&
-      cursor <= totalUpstream &&
+      state.collected.length < this.pageSize + 1 &&
+      cursor <= state.totalUpstream &&
       batches < MAX_BATCHES_PER_REQUEST
     ) {
-      const count = Math.min(PARALLEL_BATCH, totalUpstream - cursor + 1);
+      const count = Math.min(PARALLEL_BATCH, state.totalUpstream - cursor + 1);
       const pageNums = Array.from({ length: count }, (_, i) => cursor + i);
       const results = await Promise.all(pageNums.map((num) => fetchUpstream(num)));
       cursor += count;
       batches += 1;
-
-      for (const res of results) {
-        totalUpstream = Math.min(totalUpstream, Math.min(MAX_UPSTREAM_PAGES, Math.max(1, res.totalPages || 1)));
-        const rawCount = res.rawCount ?? res.items.length;
-        if (rawCount === 0) {
-          hitEmpty = true;
-          break;
-        }
-        for (const item of res.items) {
-          if (seen.has(item.id)) continue;
-          if (exclude && exclude(item)) continue;
-          seen.add(item.id);
-          collected.push(item);
-        }
-      }
+      hitEmpty = this.collectJumpedResults(results, state, exclude);
       if (hitEmpty) break;
     }
 
-    const hasMore = collected.length > this.pageSize;
-    const exhausted = hitEmpty || cursor > totalUpstream;
-    const estimated = Math.max(1, Math.ceil((avgYield * totalUpstream) / this.pageSize));
+    const hasMore = state.collected.length > this.pageSize;
+    const exhausted = hitEmpty || cursor > state.totalUpstream;
+    const estimated = Math.max(1, Math.ceil((avgYield * state.totalUpstream) / this.pageSize));
     const totalPages = exhausted
       ? hasMore
         ? safePage + 1
@@ -263,7 +280,7 @@ export class DiscoverPaginator<T extends { id: string }> {
       : Math.max(safePage + 1, estimated);
 
     return {
-      items: collected.slice(0, this.pageSize),
+      items: state.collected.slice(0, this.pageSize),
       page: safePage,
       totalPages: Math.min(MAX_UPSTREAM_PAGES, totalPages),
     };

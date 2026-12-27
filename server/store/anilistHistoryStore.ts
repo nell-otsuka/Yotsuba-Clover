@@ -1,8 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { ListEntry } from '../services/anilistLibraryMatch.js';
-import { normalizeUserId } from '../utils/userId.js';
-import { readJsonFile, writeJsonFile } from './jsonFile.js';
+import { UserJsonStore } from './jsonFile.js';
 
 /** An episode or movie that was marked as seen because of AniList. */
 export interface HistoryMark {
@@ -24,37 +21,27 @@ export interface UserHistory {
 
 /** A copy of each user's AniList list and what was marked from it, one file per user. */
 export class AniListHistoryStore {
-  private readonly dir: string;
-  private readonly cache = new Map<string, UserHistory>();
+  private readonly files: UserJsonStore<UserHistory>;
 
   constructor(dataDir: string) {
-    this.dir = path.join(dataDir, 'anilist');
-  }
-
-  private fileOf(userId: string): string {
-    return path.join(this.dir, `${normalizeUserId(userId).replace(/[^\w-]/g, '')}.json`);
-  }
-
-  get(userId: string): UserHistory {
-    const key = normalizeUserId(userId);
-    let history = this.cache.get(key);
-    if (!history) {
-      const saved = readJsonFile(this.fileOf(userId)) as Partial<UserHistory> | null;
-      history = {
+    this.files = new UserJsonStore(dataDir, 'anilist', (raw) => {
+      const saved = raw as Partial<UserHistory> | null;
+      return {
         username: saved?.username,
         fetchedAt: saved?.fetchedAt,
         entries: Array.isArray(saved?.entries) ? saved.entries : [],
         marks: saved?.marks && typeof saved.marks === 'object' ? saved.marks : {},
       };
-      this.cache.set(key, history);
-    }
-    return history;
+    });
+  }
+
+  get(userId: string): UserHistory {
+    return this.files.read(userId);
   }
 
   update(userId: string, patch: Partial<UserHistory>): void {
     const next = { ...this.get(userId), ...patch };
-    this.cache.set(normalizeUserId(userId), next);
-    writeJsonFile(this.fileOf(userId), next);
+    this.files.write(userId, next);
   }
 
   /** Forgets the list, but not what was marked from it. */
@@ -64,7 +51,6 @@ export class AniListHistoryStore {
   }
 
   delete(userId: string): void {
-    this.cache.delete(normalizeUserId(userId));
-    fs.rmSync(this.fileOf(userId), { force: true });
+    this.files.delete(userId);
   }
 }

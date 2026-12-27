@@ -75,19 +75,40 @@ const isYear = (value: unknown) =>
 
 const isFolder = (value: unknown) => typeof value === 'string' && value.length <= 500;
 
-function isCollection(value: unknown): value is Collection {
-  if (typeof value !== 'object' || value === null) return false;
-  const c = value as Record<keyof Collection, unknown>;
+const COLLECTION_LIST_KEYS = [
+  'libraries',
+  'genres',
+  'languages',
+  'studios',
+  'added',
+  'removed',
+] as const;
+
+function hasValidIdentity(c: Record<keyof Collection, unknown>): boolean {
   return (
     typeof c.id === 'string' &&
     ID.test(c.id) &&
     !RESERVED.includes(c.id) &&
     isText(c.name, 40) &&
-    isText(c.icon, 40) &&
+    isText(c.icon, 40)
+  );
+}
+
+function hasValidRules(c: Record<keyof Collection, unknown>): boolean {
+  return (
     isList(c.kinds) &&
     c.kinds.every((kind) => COLLECTION_KINDS.includes(kind as CollectionKind)) &&
-    [c.libraries, c.genres, c.languages, c.studios, c.added, c.removed].every((l) => isList(l)) &&
-    (c.genreSource === undefined || c.genreSource === 'tmdb') &&
+    COLLECTION_LIST_KEYS.every((key) => isList(c[key])) &&
+    (c.genreSource === undefined || c.genreSource === 'tmdb')
+  );
+}
+
+function isCollection(value: unknown): value is Collection {
+  if (typeof value !== 'object' || value === null) return false;
+  const c = value as Record<keyof Collection, unknown>;
+  return (
+    hasValidIdentity(c) &&
+    hasValidRules(c) &&
     isYear(c.fromYear) &&
     isYear(c.toYear) &&
     isFolder(c.movieFolder) &&

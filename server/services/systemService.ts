@@ -4,17 +4,27 @@ import type { QbitClient } from './qbitClient.js';
 import { SeerrClient, SeerrError } from './seerrClient.js';
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { probeSyncplay } from './syncplay/probe.js';
+import {
+  CONNECTED,
+  countOf,
+  fetchBazarrProviderSummary,
+  fetchJsonTimed,
+  formatBazarrDetail,
+  formatBytesPerSec,
+  formatProwlarrDetail,
+  HttpProbeResult,
+  JellyfinItemCountsResponse,
+  JellyfinSessionResponse,
+  LiveServiceHealth,
+  NO_ANSWER,
+  probeDetail,
+  probeHttp,
+  ProwlarrIndexerResponse,
+  whenOn,
+} from './systemChecks.js';
 import type { VpnService } from './vpnService.js';
 
-export interface LiveServiceHealth {
-  id: string;
-  name: string;
-  status: 'healthy' | 'warning' | 'unknown';
-  detail: string;
-  url?: string;
-  /** It answers, but something has to be set in the service itself. */
-  fixInService?: boolean;
-}
+export type { LiveServiceHealth };
 
 export interface LiveSystemStatus {
   services: LiveServiceHealth[];
@@ -29,92 +39,11 @@ export interface LiveSystemStatus {
   seasonsMatch: boolean;
 }
 
-const PROBE_TIMEOUT_MS = 3500;
 const METRIC_CACHE_TTL_MS = 15_000;
-
-interface HttpProbeResult {
-  ok: boolean;
-  authError?: boolean;
-}
 
 interface MetricCacheEntry<T> {
   value: T;
   expiresAt: number;
-}
-
-interface BazarrProvidersResponse {
-  data?: { name?: string; status?: string; retry?: string }[];
-}
-
-interface BazarrSettingsResponse {
-  general?: { enabled_providers?: string[] };
-}
-
-interface ProwlarrIndexerResponse {
-  name?: string;
-  enable?: boolean;
-}
-
-interface JellyfinSessionResponse {
-  NowPlayingItem?: unknown;
-}
-
-interface JellyfinItemCountsResponse {
-  MovieCount?: number;
-  SeriesCount?: number;
-}
-
-async function probeHttp(url: string, headers?: Record<string, string>): Promise<HttpProbeResult> {
-  try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    void res.body?.cancel().catch(() => {});
-    return { ok: res.ok, authError: res.status === 401 || res.status === 403 };
-  } catch {
-    return { ok: false };
-  }
-}
-
-/** Services that are off are not asked. */
-function whenOn<T>(address: string, ask: () => Promise<T>): Promise<T | null> {
-  return address ? ask() : Promise.resolve(null);
-}
-
-async function fetchJsonTimed<T>(url: string, headers?: Record<string, string>): Promise<T | null> {
-  if (!url) return null;
-  try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    if (!res.ok) {
-      void res.body?.cancel().catch(() => {});
-      return null;
-    }
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  }
-}
-
-const CONNECTED = 'Connected';
-const NO_ANSWER = 'Does not answer';
-
-function probeDetail(probe: HttpProbeResult, okDetail: string): string {
-  if (probe.ok) return okDetail;
-  return probe.authError ? 'The API key is wrong' : NO_ANSWER;
-}
-
-function countOf(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-function formatIndexerNames(names: string[]): string {
-  if (names.length <= 3) return names.join(', ');
-  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
-}
-
-function formatBytesPerSec(bytesPerSec: number): string {
-  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 KB/s';
-  const mb = bytesPerSec / (1024 * 1024);
-  if (mb >= 1) return `${Number(mb.toFixed(1))} MB/s`;
-  return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
 }
 
 export class SystemService {
@@ -163,7 +92,6 @@ export class SystemService {
     return { Authorization: header };
   }
 
-  /** Who is watching, or how much there is to watch. */
   private async describeJellyfin(baseUrl: string, apiKey: string): Promise<string | null> {
     if (!baseUrl || !apiKey) return null;
     const headers = this.jellyfinAuthHeaders(apiKey);
@@ -188,31 +116,6 @@ export class SystemService {
       return (counts.MovieCount ?? 0) + (counts.SeriesCount ?? 0);
     });
     return totalTitles === null ? null : countOf(totalTitles, 'title', 'titles');
-  }
-
-  private async fetchBazarrProviderSummary(
-    baseUrl: string,
-    apiKey: string
-  ): Promise<{ healthy: number; total: number } | null> {
-    if (!baseUrl) return null;
-    const headers = { 'X-API-KEY': apiKey };
-    const [settings, provRes] = await Promise.all([
-      fetchJsonTimed<BazarrSettingsResponse>(`${baseUrl}/api/system/settings`, headers),
-      fetchJsonTimed<BazarrProvidersResponse>(`${baseUrl}/api/providers`, headers),
-    ]);
-    if (!provRes || !Array.isArray(provRes.data)) return null;
-    const enabled = settings?.general?.enabled_providers ?? [];
-    const byName = new Map(
-      provRes.data
-        .filter((p): p is { name: string; status?: string; retry?: string } => Boolean(p?.name))
-        .map((p) => [p.name, p])
-    );
-    const names = enabled.length > 0 ? enabled : Array.from(byName.keys());
-    const healthy = names.filter((name) => {
-      const status = byName.get(name)?.status || 'Good';
-      return status.toLowerCase() === 'good';
-    }).length;
-    return { healthy, total: names.length };
   }
 
   getDiskSpace(): { freeSpaceGB: number; totalSpaceGB: number } {
@@ -282,7 +185,10 @@ export class SystemService {
       id: 'jellyfin',
       name: 'Jellyfin',
       status: ok && !isKeyWrong ? 'healthy' : 'warning',
-      detail: probeDetail({ ok: ok && !isKeyWrong, authError: ok && isKeyWrong }, detail ?? CONNECTED),
+      detail: probeDetail(
+        { ok: ok && !isKeyWrong, authError: ok && isKeyWrong },
+        detail ?? CONNECTED
+      ),
       url,
     };
   }
@@ -358,18 +264,11 @@ export class SystemService {
           .map((i) => i.name.trim());
       }),
     ]);
-    const okDetail =
-      indexers === null
-        ? CONNECTED
-        : indexers.length === 0
-          ? 'No torrent site is turned on'
-          : `Searches ${formatIndexerNames(indexers)}`;
     return {
       id: 'prowlarr',
       name: 'Prowlarr',
-      // Without an indexer, every search stays empty
       status: probe.ok && indexers?.length !== 0 ? 'healthy' : 'warning',
-      detail: probeDetail(probe, okDetail),
+      detail: probeDetail(probe, formatProwlarrDetail(indexers)),
       fixInService: probe.ok,
       url,
     };
@@ -379,24 +278,13 @@ export class SystemService {
     const url = this.opts.services.bazarrUrl;
     const [probe, providers] = await Promise.all([
       probeHttp(`${url}/api/system/status`, { 'X-API-KEY': apiKey }),
-      this.getCachedMetric('bazarr-providers', () => this.fetchBazarrProviderSummary(url, apiKey)),
+      this.getCachedMetric('bazarr-providers', () => fetchBazarrProviderSummary(url, apiKey)),
     ]);
-    const okDetail =
-      providers === null
-        ? CONNECTED
-        : providers.total === 0
-          ? 'No subtitle site is turned on'
-          : providers.healthy === 0
-            ? 'No subtitle site works right now'
-            : providers.healthy === providers.total
-              ? `Searches ${countOf(providers.total, 'site', 'sites')}`
-              : `${providers.healthy} of ${providers.total} sites work right now`;
     return {
       id: 'bazarr',
       name: 'Bazarr',
-      // One that rests for a while is normal, but without any, no subtitles are found
       status: probe.ok && providers?.healthy !== 0 ? 'healthy' : 'warning',
-      detail: probeDetail(probe, okDetail),
+      detail: probeDetail(probe, formatBazarrDetail(providers)),
       fixInService: probe.ok,
       url,
     };
@@ -407,7 +295,6 @@ export class SystemService {
     let keyRejected = false;
     const [ping, seasonsMatch] = await Promise.all([
       this.seerr.ping(),
-      // Only an answer from Seerr can say that the seasons differ
       this.seerr.hasSonarrSeasons().catch(async (err: unknown) => {
         const status =
           err instanceof SeerrError ? err.status : (err as { status?: unknown } | null)?.status;

@@ -58,6 +58,40 @@ const RELATIONS_QUERY = `query ($ids: [Int]) {
     }
   }
 }`;
+interface RankAccumulator {
+  own: string;
+  findTitle: (anilistId: number) => string | undefined;
+  series: Set<string>;
+  movies: Map<number, AnimeNode>;
+  votes: Map<string, number>;
+}
+
+function recordRelationEdge(
+  edge: AnimeRelations['relations']['edges'][number],
+  acc: RankAccumulator
+): void {
+  if (!SAME_SERIES.has(edge.relationType) || edge.node.type !== 'ANIME') return;
+  const key = acc.findTitle(edge.node.id);
+  // Some movies are listed as an extra of their series, but have their own page
+  if (edge.node.format === 'MOVIE' && !key?.startsWith('movie:')) {
+    acc.movies.set(edge.node.id, edge.node);
+  } else if (key && key !== acc.own) {
+    acc.series.add(key);
+  }
+}
+
+function recordRecommendationNode(
+  node: AnimeRelations['recommendations']['nodes'][number],
+  acc: RankAccumulator
+): void {
+  const other = node.mediaRecommendation;
+  if (!other || other.isAdult || node.rating <= 0) return;
+  const key = acc.findTitle(other.id);
+  if (key && key !== acc.own) {
+    acc.votes.set(key, Math.max(acc.votes.get(key) ?? 0, node.rating));
+  }
+}
+
 /** The titles of the same series, its movies without a link, and the recommended ones. */
 export function rankAnime(
   own: string,
@@ -65,30 +99,25 @@ export function rankAnime(
   tmdb: string[],
   findTitle: (anilistId: number) => string | undefined
 ): { series: string[]; movies: AnimeNode[]; recommended: string[] } {
-  const series = new Set<string>();
-  const movies = new Map<number, AnimeNode>();
-  const votes = new Map<string, number>();
+  const acc: RankAccumulator = {
+    own,
+    findTitle,
+    series: new Set<string>(),
+    movies: new Map<number, AnimeNode>(),
+    votes: new Map<string, number>(),
+  };
   for (const { relations, recommendations } of entries) {
-    for (const { relationType, node } of relations.edges) {
-      if (!SAME_SERIES.has(relationType) || node.type !== 'ANIME') continue;
-      const key = findTitle(node.id);
-      // Some movies are listed as an extra of their series, but have their own page
-      if (node.format === 'MOVIE' && !key?.startsWith('movie:')) movies.set(node.id, node);
-      else if (key && key !== own) series.add(key);
-    }
-    for (const { rating, mediaRecommendation: other } of recommendations.nodes) {
-      const key = other && !other.isAdult && rating > 0 ? findTitle(other.id) : undefined;
-      if (key && key !== own) votes.set(key, Math.max(votes.get(key) ?? 0, rating));
-    }
+    for (const edge of relations.edges) recordRelationEdge(edge, acc);
+    for (const node of recommendations.nodes) recordRecommendationNode(node, acc);
   }
-  const most = Math.max(...votes.values(), 1);
+  const most = Math.max(...acc.votes.values(), 1);
   // The first ones get many times the votes of others that fit just as well
-  const points = new Map([...votes].map(([key, rating]) => [key, Math.sqrt(rating / most)]));
+  const points = new Map([...acc.votes].map(([key, rating]) => [key, Math.sqrt(rating / most)]));
   tmdb.forEach((key, i) => {
     points.set(key, (points.get(key) ?? 0) + TMDB_WEIGHT * (1 - i / tmdb.length));
   });
   const recommended = [...points].sort(([, a], [, b]) => b - a).map(([key]) => key);
-  return { series: [...series], movies: [...movies.values()], recommended };
+  return { series: [...acc.series], movies: [...acc.movies.values()], recommended };
 }
 
 /** The closest ones when a series has many, in the order they came out. */

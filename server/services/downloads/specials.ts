@@ -203,43 +203,39 @@ function readPart(name: string): number | null {
 
 type Evidence = 'this' | 'pack' | 'maybe' | null;
 
-/** How surely a name stands for a special. Null when it is something else. */
-function readEvidence(
-  name: string,
-  parsed: ParsedRelease,
-  info: TitleInfo,
-  special: Special
-): Evidence {
-  const text = clean(name);
-  const { episodeNumber } = special.episode;
-
+function matchExplicitSpecialNumber(text: string, episodeNumber: number): Evidence | undefined {
   const numbered = /\bS00[ ]*E(\d{1,3})(?:[ ]*-[ ]*(?:S00)?E?(\d{1,3})(?!\d|[pi]))?/i.exec(text);
   if (numbered) {
     const [from, to] = [Number(numbered[1]), Number(numbered[2] ?? numbered[1])];
     if (episodeNumber < from || episodeNumber > to) return null;
     return to > from ? 'pack' : 'this';
   }
-  if (/\bS(?!00)\d{1,2}[ ]*E\d/i.test(text)) return null;
+  return /\bS(?!00)\d{1,2}[ ]*E\d/i.test(text) ? null : undefined;
+}
 
+function matchNamedSpecial(name: string, text: string, special: Special): Evidence | undefined {
   const key = normalizeTitle(text);
   const named = special.names.find((n) => key.includes(normalizeTitle(n.title)));
-  if (named) {
-    if (named.part === null) return 'this';
-    const range = readEpisodeRange(text);
-    if (range) return named.part >= range[0] && named.part <= range[1] ? 'pack' : null;
-    const part = readPart(name);
-    return part === null ? 'pack' : part === named.part ? 'this' : null;
-  }
+  if (!named) return undefined;
+  if (named.part === null) return 'this';
+  const range = readEpisodeRange(text);
+  if (range) return named.part >= range[0] && named.part <= range[1] ? 'pack' : null;
+  const part = readPart(name);
+  return part === null ? 'pack' : part === named.part ? 'this' : null;
+}
 
+function matchParsedSpecial(
+  parsed: ParsedRelease,
+  info: TitleInfo,
+  episodeNumber: number
+): Evidence | undefined {
   const read = parsed.series?.id === info.arrId ? (parsed.episodes ?? []) : [];
-  if (read.length > 0 && read.every((e) => e.seasonNumber === 0)) {
-    return read.some((e) => e.episodeNumber === episodeNumber)
-      ? read.length > 1
-        ? 'pack'
-        : 'this'
-      : null;
-  }
+  if (read.length === 0 || !read.every((e) => e.seasonNumber === 0)) return undefined;
+  if (!read.some((e) => e.episodeNumber === episodeNumber)) return null;
+  return read.length > 1 ? 'pack' : 'this';
+}
 
+function matchGenericSpecialWord(text: string, info: TitleInfo, special: Special): Evidence {
   const rest = stripKnownTitles(text, info.names);
   const word = SPECIAL_WORD.exec(rest);
   if (!word && !/\bS00\b/i.test(rest)) return null;
@@ -250,6 +246,27 @@ function readEvidence(
   }
   if (special.isOnly) return 'this';
   return number === null ? 'maybe' : null;
+}
+
+/** How surely a name stands for a special. Null when it is something else. */
+function readEvidence(
+  name: string,
+  parsed: ParsedRelease,
+  info: TitleInfo,
+  special: Special
+): Evidence {
+  const text = clean(name);
+  const { episodeNumber } = special.episode;
+  const checks = [
+    () => matchExplicitSpecialNumber(text, episodeNumber),
+    () => matchNamedSpecial(name, text, special),
+    () => matchParsedSpecial(parsed, info, episodeNumber),
+  ];
+  for (const check of checks) {
+    const result = check();
+    if (result !== undefined) return result;
+  }
+  return matchGenericSpecialWord(text, info, special);
 }
 
 export interface SpecialContents {

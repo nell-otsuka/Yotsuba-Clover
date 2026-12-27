@@ -65,6 +65,44 @@ interface PossibleStart extends SeasonPart {
   isLoose?: boolean;
 }
 
+function matchByOffset(
+  query: SeasonQuery,
+  media: AniListMedia,
+  entry: ListedEntry,
+  dated: SeasonQuery['episodes'],
+  place: ListedEntry['places'][number]
+): PossibleStart[] {
+  const isClear = entry.places.every(
+    (p) => p.season === query.season && p.offset === place.offset
+  );
+  if (!isClear || !SEASON_FORMATS.has(media.format ?? '')) return [];
+  const startsAt = query.firstEpisode + place.offset;
+  if (dated.length === 0 || !media.startDate) {
+    const isSameYear = !query.year || !media.year || query.year === media.year;
+    return isSameYear ? [{ media, startsAt, isPlaced: true }] : [];
+  }
+  const airDate = dated.find(({ number }) => number === startsAt)?.airDate;
+  const isNear = daysApart(media.startDate, airDate) <= SAME_SEASON_DAYS;
+  const isAll = place.offset === 0 && media.episodes === query.episodes.length;
+  if (!isNear && !isAll && place.offset === 0) return [];
+  return [{ media, startsAt, isPlaced: true, isLoose: !isNear && !isAll }];
+}
+
+function matchListedEntry(
+  query: SeasonQuery,
+  media: AniListMedia,
+  entry: ListedEntry,
+  dated: SeasonQuery['episodes']
+): PossibleStart[] {
+  // Sonarr counts seasons like TheTVDB, other libraries like TMDB
+  const place = entry.places.find(({ season }) => season === query.season);
+  if (entry.places.length > 0 && !place) return [];
+  const sameDay =
+    dated.length > 0 && media.startDate ? findStart(media, dated) : undefined;
+  if (sameDay !== undefined) return [{ media, startsAt: sameDay, isPlaced: Boolean(place) }];
+  return place ? matchByOffset(query, media, entry, dated, place) : [];
+}
+
 function findStarts(
   query: SeasonQuery,
   series: AniListMedia[],
@@ -72,26 +110,8 @@ function findStarts(
 ): PossibleStart[] {
   const dated = query.episodes.filter((e) => e.airDate);
   return series.flatMap((media): PossibleStart[] => {
-    const { places } = listed.find(({ id }) => id === media.id)!;
-    // Sonarr counts seasons like TheTVDB, other libraries like TMDB
-    const place = places.find(({ season }) => season === query.season);
-    if (places.length > 0 && !place) return [];
-    const isDated = dated.length > 0 && Boolean(media.startDate);
-    const sameDay = isDated ? findStart(media, dated) : undefined;
-    if (sameDay !== undefined) return [{ media, startsAt: sameDay, isPlaced: Boolean(place) }];
-
-    const isClear = places.every((p) => p.season === query.season && p.offset === place?.offset);
-    if (!place || !isClear || !SEASON_FORMATS.has(media.format ?? '')) return [];
-    const startsAt = query.firstEpisode + place.offset;
-    if (!isDated) {
-      const isSameYear = !query.year || !media.year || query.year === media.year;
-      return isSameYear ? [{ media, startsAt, isPlaced: true }] : [];
-    }
-    const airDate = dated.find(({ number }) => number === startsAt)?.airDate;
-    const isNear = daysApart(media.startDate, airDate) <= SAME_SEASON_DAYS;
-    const isAll = place.offset === 0 && media.episodes === query.episodes.length;
-    if (!isNear && !isAll && place.offset === 0) return [];
-    return [{ media, startsAt, isPlaced: true, isLoose: !isNear && !isAll }];
+    const entry = listed.find(({ id }) => id === media.id)!;
+    return matchListedEntry(query, media, entry, dated);
   });
 }
 

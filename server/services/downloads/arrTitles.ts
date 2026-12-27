@@ -1,12 +1,25 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { mapLimit } from '../../utils/mapLimit.js';
 import { DEFAULT_LANGUAGE, getLanguage } from '../../utils/languages.js';
-import { arrRequest, ArrSource, isMovieFormat } from '../arrRequest.js';
+import { arrRequest, isMovieFormat } from '../arrRequest.js';
+import type { ArrSource } from '../arrRequest.js';
 import type { SeerrClient } from '../seerrClient.js';
 import type { ServiceKeyLoader } from '../serviceKeyLoader.js';
-import { KnownTitle, normalizeTitle } from './releaseName.js';
-import { describeSpecial, shortName, Special } from './specials.js';
-import { AnimeName, findAnimeNames, isOva, startedTogether } from './titleNames.js';
+import {
+  buildSeriesKnownNames,
+  enrichMovieAnimeNames,
+  lookupSeriesToAdd,
+  matchAnimeEntriesToSeries,
+  resolveFolderChoice,
+  selectSeriesSpecials,
+  uniqueTitles,
+} from './arrTitleHelpers.js';
+import type { ArrRecord, ArrRequester } from './arrTitleHelpers.js';
+import type { KnownTitle } from './releaseName.js';
+import { shortName } from './specials.js';
+import type { Special } from './specials.js';
+import { findAnimeNames, isOva } from './titleNames.js';
+import type { AnimeName } from './titleNames.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const NEW_SERIES_WAIT_MS = 30_000;
@@ -57,20 +70,6 @@ export interface TitleInfo {
   isOva?: boolean;
 }
 
-interface ArrRecord {
-  id: number;
-  title: string;
-  originalTitle?: string;
-  originalLanguage?: { name: string };
-  year: number;
-  path?: string;
-  tmdbId?: number;
-  tvdbId?: number;
-  qualityProfileId: number;
-  seasons?: { seasonNumber: number; monitored: boolean }[];
-  alternateTitles?: { title: string; seasonNumber?: number; sceneSeasonNumber?: number }[];
-}
-
 export interface ParsedRelease {
   series?: { id: number };
   episodes?: { id: number; seasonNumber: number; episodeNumber: number }[];
@@ -87,28 +86,11 @@ export interface ParsedRelease {
   customFormatScore?: number;
 }
 
-function guessFolder(
-  folders: { path: string }[],
-  profiles: { id: number }[],
-  titles: ArrRecord[],
-  anime: boolean
-): { rootFolderPath: string; qualityProfileId: number } {
-  const isIn = (folder: string) => titles.filter((t) => t.path?.startsWith(folder));
-  const fitting = folders.filter((f) => /anime/i.test(f.path) === anime);
-  const [{ path }] = (fitting.length > 0 ? fitting : [...folders]).sort(
-    (a, b) => isIn(b.path).length - isIn(a.path).length
-  );
-  const neighbours = isIn(path);
-  const used = (neighbours.length > 0 ? neighbours : titles).map((t) => t.qualityProfileId);
-  const uses = (id: number) => used.filter((u) => u === id).length;
-  const [profile] = [...profiles].sort((a, b) => uses(b.id) - uses(a.id));
-  return { rootFolderPath: path, qualityProfileId: profile.id };
-}
-
 /** Adds titles to Sonarr and Radarr without monitoring them, and tells what they know about them. */
 export class ArrTitles {
   /** Two seasons of a new series can start at the same time. */
   private readonly adding = new Map<number, Promise<{ id: number; added: boolean }>>();
+  private readonly apiRequest: ArrRequester = (source, path, opts) => this.request(source, path, opts);
   private readonly movieQueue = new KeyedQueue();
 
   constructor(
@@ -160,17 +142,9 @@ export class ArrTitles {
     ]);
     const anime = target.format === 'anime-movie';
     const names = [movie.title, movie.originalTitle, ...(movie.alternateTitles ?? []).map((t) => t.title)];
-    const romanized: string[] = [];
-    const own: AnimeName[] = [];
-    if (anime) {
-      const search = movie.originalTitle || movie.title;
-      for (const entry of await findAnimeNames(search).catch(() => [])) {
-        if (!sharesTitle(entry.titles, names)) continue;
-        names.push(...entry.titles);
-        romanized.push(entry.titles[0]);
-        own.push(entry);
-      }
-    }
+    const { romanized, own } = anime
+      ? await enrichMovieAnimeNames(names, movie.originalTitle || movie.title)
+      : { romanized: [], own: [] };
     return {
       source: 'radarr',
       title: movie.title,
@@ -186,28 +160,28 @@ export class ArrTitles {
     };
   }
 
-  private async describeSeries(target: DownloadTarget): Promise<TitleInfo> {
+  private async loadOrCreateSeries(
+    target: DownloadTarget
+  ): Promise<{ series: ArrRecord; arrId: number; added: boolean; episodes: ArrEpisode[] }> {
     const existing = await this.findExisting('sonarr', target.tmdbId);
     const created = existing ? null : await this.addSeriesOnce(target);
     const arrId = existing?.id ?? created!.id;
-    const isAdded = Boolean(created?.added);
+    const added = Boolean(created?.added);
     let episodes: ArrEpisode[];
     try {
       episodes = await this.waitForEpisodes(arrId);
     } catch (err) {
-      if (isAdded) {
-        await this.removeUnused(arrId).catch(() => {});
-      }
+      if (added) await this.removeUnused(arrId).catch(() => {});
       throw err;
     }
     const series = existing ?? (await this.request<ArrRecord>('sonarr', `series/${arrId}`));
-    const anime = target.format === 'anime-series';
+    return { series, arrId, added, episodes };
+  }
 
-    const names: KnownTitle[] = [{ title: series.title, season: null }, { title: target.title, season: null }];
-    for (const { title, seasonNumber, sceneSeasonNumber } of series.alternateTitles ?? []) {
-      const season = seasonNumber ?? sceneSeasonNumber ?? -1;
-      names.push({ title, season: season > 0 ? season : null });
-    }
+  private async describeSeries(target: DownloadTarget): Promise<TitleInfo> {
+    const { series, arrId, added, episodes } = await this.loadOrCreateSeries(target);
+    const anime = target.format === 'anime-series';
+    const names = buildSeriesKnownNames(series, target.title);
     const other = names.slice(2).find((n) => n.season === null);
     const { found: romanized, own } = anime
       ? await this.findRomanizedNames(target, names, episodes)
@@ -225,7 +199,7 @@ export class ArrTitles {
       searchNames: anime && second ? [series.title, second.title] : [series.title],
       arrId,
       episodes,
-      added: isAdded,
+      added,
       isOva: own.length > 0 && own.every(isOva),
     };
   }
@@ -257,25 +231,7 @@ export class ArrTitles {
     const entries = [
       ...new Map([...series, ...own.flat()].map((entry) => [entry.id, entry])).values(),
     ];
-    let refusal = 'Sonarr does not know this special';
-    const specials = numbers.flatMap((number) => {
-      const special = describeSpecial(info, number, entries);
-      if (!special) return [];
-      // Seerr can number specials like TMDB, and then the same number is another special
-      const shown = detail?.episodes.find((e) => e.season === 0 && e.number === number);
-      const { airDate, title } = special.episode;
-      const isOther =
-        shown?.airDate &&
-        airDate &&
-        !startedTogether(shown.airDate, airDate) &&
-        normalizeTitle(shown.title) !== normalizeTitle(title ?? '');
-      if (!isOther) return [special];
-      refusal =
-        'Sonarr has another special at this number. Press Use Sonarr Seasons on the System page.';
-      return [];
-    });
-    if (specials.length === 0) throw new Error(refusal);
-    return specials;
+    return selectSeriesSpecials(info, numbers, entries, detail);
   }
 
   private async findEntries(target: DownloadTarget): Promise<AnimeName[]> {
@@ -289,28 +245,8 @@ export class ArrTitles {
     episodes: ArrEpisode[]
   ): Promise<{ found: KnownTitle[]; own: AnimeName[] }> {
     const original = await this.seerr.getOriginalTitle(target.tmdbId).catch(() => null);
-    const general = [...names.filter((n) => n.season === null).map((n) => n.title), original ?? ''];
     const entries = await findAnimeNames(original || target.title).catch(() => [] as AnimeName[]);
-    const found: KnownTitle[] = [];
-    const own: AnimeName[] = [];
-    const seasonEntries: AnimeName[] = [];
-    for (const entry of entries) {
-      if (sharesTitle(entry.titles, general)) {
-        own.push(entry);
-        general.push(...entry.titles);
-        found.push(...entry.titles.map((title) => ({ title, season: null })));
-      } else if (!isOva(entry)) {
-        seasonEntries.push(entry);
-      }
-    }
-    for (const { titles, startDate } of seasonEntries) {
-      const started = episodes.find(
-        (e) => e.episodeNumber === 1 && e.seasonNumber > 0 && startedTogether(e.airDate, startDate)
-      );
-      if (!started || !sharesTitleFamily(titles, general)) continue;
-      found.push(...titles.map((title) => ({ title, season: started.seasonNumber })));
-    }
-    return { found, own };
+    return matchAnimeEntriesToSeries(entries, names, original, episodes);
   }
 
   async findExisting(source: ArrSource, tmdbId: number): Promise<ArrRecord | undefined> {
@@ -331,29 +267,9 @@ export class ArrTitles {
   }
 
   private async addSeries(target: DownloadTarget): Promise<{ id: number; added: boolean }> {
-    const tvdbId = await this.seerr.getTvdbId(target.tmdbId).catch(() => null);
-    let lookup: ArrRecord | undefined;
-    if (tvdbId) {
-      const known = (await this.request<ArrRecord[]>('sonarr', 'series')).find((s) => s.tvdbId === tvdbId);
-      if (known) return { id: known.id, added: false };
-      [lookup] = await this.request<ArrRecord[]>('sonarr', `series/lookup?term=tvdb:${tvdbId}`);
-    } else {
-      const matches = await this.request<ArrRecord[]>(
-        'sonarr',
-        `series/lookup?term=tmdb:${target.tmdbId}`
-      );
-      lookup =
-        matches.find((m) => m.tmdbId === target.tmdbId) ??
-        (matches.length === 1 && !matches[0].tmdbId ? matches[0] : undefined);
-      if (!lookup) throw new Error('This series is not on TVDB, so Sonarr cannot add it');
-      if (lookup.tvdbId) {
-        const known = (await this.request<ArrRecord[]>('sonarr', 'series')).find(
-          (s) => s.tvdbId === lookup!.tvdbId
-        );
-        if (known) return { id: known.id, added: false };
-      }
-    }
-    if (!lookup) throw new Error('Sonarr could not find this series');
+    const resolved = await lookupSeriesToAdd(this.apiRequest, this.seerr, target);
+    if ('existingId' in resolved) return { id: resolved.existingId, added: false };
+    const { lookup } = resolved;
     const anime = target.format === 'anime-series';
     const settings = await this.seerr.getSeriesDefaults(anime).catch(() => null);
     const folder = await this.chooseFolder('sonarr', anime, settings, target.folder);
@@ -403,64 +319,27 @@ export class ArrTitles {
     });
   }
 
-  /**
-   * Without Seerr, new titles go where most of the others are. Seerr knows one movie folder, so
-   * anime movies go to the folder with "anime" in its name, if any.
-   */
   private async chooseFolder(
     source: ArrSource,
     anime: boolean,
     defaults: { rootFolderPath: string; qualityProfileId: number } | null,
     ownFolder?: string
   ): Promise<{ rootFolderPath: string; qualityProfileId: number }> {
-    const serviceName = source === 'sonarr' ? 'Sonarr' : 'Radarr';
     const [folders, profiles, titles] = await Promise.all([
       this.request<{ path: string }[]>(source, 'rootfolder'),
       this.request<{ id: number; name: string }[]>(source, 'qualityprofile'),
       this.request<ArrRecord[]>(source, source === 'radarr' ? 'movie' : 'series'),
     ]);
-    if (ownFolder) {
-      const own = folders.find((f) => samePath(f.path, ownFolder));
-      if (!own) throw new Error(`The folder "${ownFolder}" was not found in ${serviceName}`);
-      if (profiles.length > 0) return guessFolder([own], profiles, titles, anime);
-    }
-    const isAnime = (text: string) => /anime/i.test(text);
-    if (!this.seerr.isOn && folders.length > 0 && profiles.length > 0) {
-      return guessFolder(folders, profiles, titles, anime);
-    }
-    const animeFolder = anime && source === 'radarr' ? folders.find((f) => isAnime(f.path)) : undefined;
-    const wanted = defaults?.rootFolderPath
-      ? folders.find((f) => samePath(f.path, defaults.rootFolderPath))
-      : undefined;
-    const rootFolderPath = (animeFolder ?? wanted)?.path;
-    if (!rootFolderPath) {
-      if (folders.length === 0) {
-        throw new Error(`No media folder is set in ${serviceName}`);
-      }
-      throw new Error(
-        defaults?.rootFolderPath
-          ? `The default folder "${defaults.rootFolderPath}" was not found in ${serviceName}`
-          : `Choose a default folder for ${serviceName} in Seerr`
-      );
-    }
-    const neighbour = animeFolder && titles.find((t) => t.path?.startsWith(animeFolder.path));
-    const animeProfile = animeFolder && profiles.find((p) => isAnime(p.name));
-    const defaultProfile = defaults?.qualityProfileId
-      ? profiles.find((p) => p.id === defaults.qualityProfileId)
-      : undefined;
-    const qualityProfileId =
-      neighbour?.qualityProfileId ?? (animeProfile ?? defaultProfile)?.id;
-    if (!qualityProfileId) {
-      if (profiles.length === 0) {
-        throw new Error(`No quality profile is set in ${serviceName}`);
-      }
-      throw new Error(
-        defaults?.qualityProfileId
-          ? `The default quality profile (${defaults.qualityProfileId}) was not found in ${serviceName}`
-          : `Choose a default quality profile for ${serviceName} in Seerr`
-      );
-    }
-    return { rootFolderPath, qualityProfileId };
+    return resolveFolderChoice({
+      source,
+      anime,
+      defaults,
+      ownFolder,
+      seerrIsOn: this.seerr.isOn,
+      folders,
+      profiles,
+      titles,
+    });
   }
 
   /** The folders titles can be saved in. */
@@ -494,36 +373,4 @@ export class ArrTitles {
     if (episodes.some((e) => e.hasFile) || series.seasons?.some((s) => s.monitored)) return;
     await this.request('sonarr', `series/${seriesId}?deleteFiles=false`, { method: 'DELETE' });
   }
-}
-
-function samePath(a: string, b?: string): boolean {
-  const clean = (path?: string) => path?.replace(/[\\/]+$/, '');
-  return clean(a) === clean(b);
-}
-
-function sharesTitle(a: string[], b: (string | undefined)[]): boolean {
-  const known = new Set(b.filter(Boolean).map((t) => normalizeTitle(t!)));
-  return a.some((t) => known.has(normalizeTitle(t)));
-}
-
-const MIN_FAMILY_TITLE_LEN = 4;
-
-/** Checks whether a season-level entry shares a recognizable title stem with known series titles. */
-function sharesTitleFamily(a: string[], b: (string | undefined)[]): boolean {
-  const known = b
-    .filter(Boolean)
-    .map((t) => normalizeTitle(t!))
-    .filter((t) => t.length >= MIN_FAMILY_TITLE_LEN);
-  const candidates = a.map(normalizeTitle).filter((t) => t.length >= MIN_FAMILY_TITLE_LEN);
-  return candidates.some((c) => known.some((k) => c.includes(k) || k.includes(c)));
-}
-
-/** A title that also stands for one season is kept for the season only. */
-function uniqueTitles(titles: KnownTitle[]): KnownTitle[] {
-  const byName = new Map<string, KnownTitle>();
-  for (const title of titles) {
-    const key = normalizeTitle(title.title);
-    if (key && (byName.get(key)?.season ?? null) === null) byName.set(key, title);
-  }
-  return [...byName.values()];
 }

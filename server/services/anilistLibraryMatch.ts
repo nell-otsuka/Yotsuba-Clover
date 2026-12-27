@@ -147,6 +147,72 @@ interface SeasonMatch {
   unsure: boolean;
 }
 
+interface SeasonLookupContext {
+  title: LibraryTitle;
+  season: number;
+  first: LibraryEpisode;
+  names: string[];
+  list: AniListIndex;
+  sameName: ListEntry[];
+  chain: Set<ListEntry>;
+  isFree: (entry: ListEntry) => boolean;
+}
+
+/** Same series, and started on the day this episode aired. */
+function findEntriesStartingWith(
+  episode: LibraryEpisode,
+  ctx: SeasonLookupContext
+): ListEntry[] {
+  const found = ctx.list.entries.filter((entry) => {
+    const days = daysApart(entry.startDate, episode.airDate);
+    if (days > SAME_START_DAYS || !ctx.isFree(entry)) return false;
+    if (ctx.chain.has(entry)) return SEASON_FORMATS.has(entry.format || '');
+    // Small extras often carry the name of the series and start in the same week
+    return (
+      entry.format === 'TV' &&
+      days <= 1 &&
+      entry.names.some((known) =>
+        ctx.names.some(
+          (name) => known.startsWith(`${name} `) || sharedWords(known, name) >= SAME_NAME_WORDS
+        )
+      )
+    );
+  });
+  const nearest = Math.min(...found.map((e) => daysApart(e.startDate, episode.airDate)));
+  return found.filter((e) => daysApart(e.startDate, episode.airDate) === nearest);
+}
+
+/** The number the season begins with, which is not known when its first episode is missing. */
+function findSeasonStartNumber(
+  title: LibraryTitle,
+  season: number,
+  first: LibraryEpisode,
+  entry: ListEntry
+): number | undefined {
+  if (season === 1 || first.number === 1) return 1;
+  const before = title.episodes.filter((ep) => ep.season === season - 1).at(-1);
+  if (before?.lastNumber === first.number - 1) return first.number;
+  return entry.episodes && entry.episodes < first.number ? first.number : undefined;
+}
+
+/** Without the first episode there is no day to compare, but the name and year can be enough. */
+function findFallbackByYear(
+  ctx: SeasonLookupContext,
+  seasonYear: number
+): ListEntry | undefined {
+  const pool = ctx.season === 1 ? ctx.sameName : [...ctx.chain];
+  const sameYear = pool.filter(
+    (entry) =>
+      ctx.isFree(entry) &&
+      entry.year === seasonYear &&
+      (ctx.season === 1
+        ? entry.format !== 'MUSIC'
+        : SEASON_FORMATS.has(entry.format || '') &&
+          entry.names.some((name) => namesSeason(name, ctx.season)))
+  );
+  return sameYear.length === 1 ? sameYear[0] : undefined;
+}
+
 function matchSeason(
   title: LibraryTitle,
   season: number,
@@ -158,73 +224,45 @@ function matchSeason(
   const first = episodes[0];
   const sameName = list.named(names).filter((entry) => entry.format !== 'MOVIE');
   const listed = list.entries.filter((entry) => title.listedIds?.includes(entry.id));
-  const chain = list.chain([...sameName, ...listed]);
-  const isFree = (entry: ListEntry) => !used.has(entry.id);
-
-  /** Same series, and started on the day this episode aired. */
-  const startingWith = (episode: LibraryEpisode): ListEntry[] => {
-    const found = list.entries.filter((entry) => {
-      const days = daysApart(entry.startDate, episode.airDate);
-      if (days > SAME_START_DAYS || !isFree(entry)) return false;
-      if (chain.has(entry)) return SEASON_FORMATS.has(entry.format || '');
-      // Small extras often carry the name of the series and start in the same week
-      return (
-        entry.format === 'TV' &&
-        days <= 1 &&
-        entry.names.some((known) =>
-          names.some(
-            (name) => known.startsWith(`${name} `) || sharedWords(known, name) >= SAME_NAME_WORDS
-          )
-        )
-      );
-    });
-    const nearest = Math.min(...found.map((e) => daysApart(e.startDate, episode.airDate)));
-    return found.filter((e) => daysApart(e.startDate, episode.airDate) === nearest);
-  };
-
-  /** The number the season begins with, which is not known when its first episode is missing. */
-  const startOf = (entry: ListEntry): number | undefined => {
-    if (season === 1 || first.number === 1) return 1;
-    const before = title.episodes.filter((ep) => ep.season === season - 1).at(-1);
-    if (before?.lastNumber === first.number - 1) return first.number;
-    return entry.episodes && entry.episodes < first.number ? first.number : undefined;
+  const ctx: SeasonLookupContext = {
+    title,
+    season,
+    first,
+    names,
+    list,
+    sameName,
+    chain: list.chain([...sameName, ...listed]),
+    isFree: (entry) => !used.has(entry.id),
   };
 
   const parts: SeasonMatch['parts'] = [];
   const seasonYear = season === 1 ? title.year : Number(first.airDate?.slice(0, 4)) || undefined;
-  const candidates = startingWith(first);
-  if (candidates.length === 1) {
-    const startsAt = startOf(candidates[0]);
-    if (startsAt) parts.push({ startsAt, entry: candidates[0] });
-  } else if (candidates.length === 0 && seasonYear) {
-    // Without the first episode there is no day to compare, but the name and year can be enough
-    const sameYear = (season === 1 ? sameName : [...chain]).filter(
-      (entry) =>
-        isFree(entry) &&
-        entry.year === seasonYear &&
-        (season === 1
-          ? entry.format !== 'MUSIC'
-          : SEASON_FORMATS.has(entry.format || '') &&
-            entry.names.some((name) => namesSeason(name, season)))
-    );
-    if (sameYear.length === 1) {
-      const startsAt = startOf(sameYear[0]);
-      if (startsAt) parts.push({ startsAt, entry: sameYear[0] });
-    }
+  const candidates = findEntriesStartingWith(first, ctx);
+  const picked =
+    candidates.length === 1
+      ? candidates[0]
+      : candidates.length === 0 && seasonYear
+        ? findFallbackByYear(ctx, seasonYear)
+        : undefined;
+  if (picked) {
+    const startsAt = findSeasonStartNumber(title, season, first, picked);
+    if (startsAt) parts.push({ startsAt, entry: picked });
   }
 
   // The season goes on in the next entry where the one before it ends
   for (let last = parts.at(-1); last?.entry.episodes; last = parts.at(-1)) {
     const startsAt: number = last.startsAt + last.entry.episodes;
     const episode = episodes.find((ep) => ep.number === startsAt);
-    const next = episode ? startingWith(episode).filter((entry) => entry !== last?.entry) : [];
+    const next = episode
+      ? findEntriesStartingWith(episode, ctx).filter((entry) => entry !== last?.entry)
+      : [];
     if (next.length !== 1 || parts.some((part) => part.entry === next[0])) break;
     parts.push({ startsAt, entry: next[0] });
   }
 
-  const probable = [...chain].filter(
+  const probable = [...ctx.chain].filter(
     (entry) =>
-      isFree(entry) &&
+      ctx.isFree(entry) &&
       entry.status !== 'PLANNING' &&
       SEASON_FORMATS.has(entry.format || '') &&
       seasonYear !== undefined &&

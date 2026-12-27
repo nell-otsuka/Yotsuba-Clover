@@ -51,6 +51,45 @@ export function joinEntries(parts: SeasonPart[]): AniListEdit | null {
   return { status: next.entry?.status ?? 'CURRENT', progress: next.offset, ...shared };
 }
 
+interface SplitContext {
+  edit: AniListEdit;
+  before: AniListEdit | null;
+  at: number;
+  isRewatch: boolean;
+  isMoved: boolean;
+  isRecounted: boolean;
+}
+
+function applyMovedPart(
+  next: AniListEdit,
+  part: SeasonPart,
+  index: number,
+  old: AniListEdit | null,
+  ctx: SplitContext
+): void {
+  const end = part.episodes ?? Math.max(old?.progress ?? 0, ctx.edit.progress - part.offset);
+  if (index < ctx.at || (index > ctx.at && ctx.isRewatch)) {
+    Object.assign(next, { status: 'COMPLETED', progress: end });
+  } else if (index === ctx.at) {
+    Object.assign(next, { status: ctx.edit.status, progress: ctx.edit.progress - part.offset });
+  } else if (old) {
+    Object.assign(next, { status: 'PLANNING', progress: 0 });
+  }
+}
+
+function buildPartEdit(part: SeasonPart, index: number, ctx: SplitContext): AniListEdit | null {
+  const old = part.entry && toEdit(part.entry);
+  // A later part comes on the list once it is reached
+  if (!old && (!ctx.isMoved || index > ctx.at)) return null;
+  const next: AniListEdit = old ? { ...old } : { ...ctx.edit, repeat: 0 };
+  if (ctx.isMoved) applyMovedPart(next, part, index, old, ctx);
+  if (ctx.isRecounted) next.repeat = ctx.edit.repeat + (ctx.isRewatch && index < ctx.at ? 1 : 0);
+  if (ctx.edit.score !== ctx.before?.score) next.score = ctx.edit.score;
+  const isSame =
+    old && (Object.keys(next) as (keyof AniListEdit)[]).every((key) => next[key] === old[key]);
+  return isSame ? null : next;
+}
+
 /**
  * What every part has to say, so together they are what the user set. `seen` are the parts that a
  * running rewatch is through with.
@@ -65,29 +104,12 @@ export function splitEdit(edit: AniListEdit, parts: SeasonPart[]): { edits: Edit
   const isMoved = edit.status !== before?.status || edit.progress !== before.progress;
   const isRecounted =
     edit.repeat !== before?.repeat || (isMoved && (isRewatch || before.status === 'REPEATING'));
+  const ctx: SplitContext = { edit, before, at, isRewatch, isMoved, isRecounted };
 
   const edits: Edits = new Map();
-  parts.forEach((part, i) => {
-    const { mediaId, entry, episodes, offset } = part;
-    const old = entry && toEdit(entry);
-    const end = episodes ?? Math.max(old?.progress ?? 0, edit.progress - offset);
-    const next: AniListEdit = old ? { ...old } : { ...edit, repeat: 0 };
-    if (isMoved) {
-      if (i < at || (i > at && isRewatch)) {
-        Object.assign(next, { status: 'COMPLETED', progress: end });
-      } else if (i === at) {
-        Object.assign(next, { status: edit.status, progress: edit.progress - offset });
-      } else if (old) {
-        Object.assign(next, { status: 'PLANNING', progress: 0 });
-      }
-    }
-    // A later part comes on the list once it is reached
-    if (!old && (!isMoved || i > at)) return;
-    if (isRecounted) next.repeat = edit.repeat + (isRewatch && i < at ? 1 : 0);
-    if (edit.score !== before?.score) next.score = edit.score;
-    const isSame =
-      old && (Object.keys(next) as (keyof AniListEdit)[]).every((key) => next[key] === old[key]);
-    if (!isSame) edits.set(mediaId, next);
+  parts.forEach((part, index) => {
+    const next = buildPartEdit(part, index, ctx);
+    if (next) edits.set(part.mediaId, next);
   });
 
   const isOver = !['REPEATING', 'PAUSED', 'DROPPED'].includes(edit.status);

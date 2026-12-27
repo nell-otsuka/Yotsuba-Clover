@@ -101,33 +101,62 @@ export function readGroup(name: string): string | null {
   return afterCodec.exec(name)?.[1] ?? null;
 }
 
+interface LanguageSignals {
+  text: string;
+  isRaw: boolean;
+  isOther: boolean;
+  isEnglish: boolean;
+  opts: { anime: boolean; inOwnLanguage: boolean; subtitleLanguage: string };
+}
+
+interface SubtitleSignals extends LanguageSignals {
+  audio: ReleaseAudio;
+  wantsEnglish: boolean;
+  hasEnglish: boolean;
+  hasWanted: boolean;
+}
+
+const NO_DUB = /\b(?:no|non)[ ._-]*dub/i;
+
+const AUDIO_RULES: [ReleaseAudio, (s: LanguageSignals) => boolean][] = [
+  ['dual', (s) => SEVERAL_AUDIO.test(s.text)],
+  ['dubbed', (s) => DUB.test(s.text) && !NO_DUB.test(s.text)],
+  ['original', (s) => s.opts.anime || s.isRaw || s.isEnglish || s.isOther || s.opts.inOwnLanguage],
+];
+
+const SUBTITLE_RULES: [(s: SubtitleSignals) => boolean, (s: SubtitleSignals) => ReleaseSubtitles][] = [
+  [(s) => SEVERAL_SUBS.test(s.text) || s.hasWanted, () => 'wanted'],
+  [(s) => s.hasEnglish || s.isOther || OTHER_SUBS.test(s.text), () => 'other'],
+  [(s) => s.isRaw, () => 'none'],
+  [(s) => s.isEnglish && s.audio !== 'dubbed', (s) => (s.wantsEnglish ? 'wanted' : 'other')],
+];
+
 export function readLanguage(
   name: string,
   categories: number[],
   opts: { anime: boolean; inOwnLanguage: boolean; subtitleLanguage: string }
 ): ReleaseLanguage {
-  const text = name.replace(/_/g, ' ');
-  const isRaw = categories.includes(NYAA_RAW);
-  const isOther = categories.includes(NYAA_OTHER_LANGUAGE);
-  const isEnglish = categories.includes(NYAA_ENGLISH);
-
-  const severalAudio = SEVERAL_AUDIO.test(text);
-  const dubbed = DUB.test(text) && !/\b(?:no|non)[ ._-]*dub/i.test(text);
-  let audio: ReleaseAudio = 'unknown';
-  if (severalAudio) audio = 'dual';
-  else if (dubbed) audio = 'dubbed';
-  else if (opts.anime || isRaw || isEnglish || isOther || opts.inOwnLanguage) audio = 'original';
-
-  let subtitles: ReleaseSubtitles = 'unknown';
+  const signals: LanguageSignals = {
+    text: name.replace(/_/g, ' '),
+    isRaw: categories.includes(NYAA_RAW),
+    isOther: categories.includes(NYAA_OTHER_LANGUAGE),
+    isEnglish: categories.includes(NYAA_ENGLISH),
+    opts,
+  };
+  const audio = AUDIO_RULES.find(([, test]) => test(signals))?.[0] ?? 'unknown';
   const wantsEnglish = opts.subtitleLanguage === 'en';
-  const hasEnglish = ENGLISH_SUBS.test(text);
-  const hasWanted = wantsEnglish ? hasEnglish : namesLanguage(text, opts.subtitleLanguage);
-  if (SEVERAL_SUBS.test(text) || hasWanted) subtitles = 'wanted';
-  else if (hasEnglish || isOther || OTHER_SUBS.test(text)) subtitles = 'other';
-  else if (isRaw) subtitles = 'none';
-  else if (isEnglish && audio !== 'dubbed') subtitles = wantsEnglish ? 'wanted' : 'other';
+  const hasEnglish = ENGLISH_SUBS.test(signals.text);
+  const subSignals: SubtitleSignals = {
+    ...signals,
+    audio,
+    wantsEnglish,
+    hasEnglish,
+    hasWanted: wantsEnglish ? hasEnglish : namesLanguage(signals.text, opts.subtitleLanguage),
+  };
+  const matchedSub = SUBTITLE_RULES.find(([test]) => test(subSignals));
+  const subtitles: ReleaseSubtitles = matchedSub ? matchedSub[1](subSignals) : 'unknown';
 
-  return { audio, subtitles, burnedIn: subtitles !== 'wanted' && BURNED_IN.test(text) };
+  return { audio, subtitles, burnedIn: subtitles !== 'wanted' && BURNED_IN.test(signals.text) };
 }
 
 /** Prowlarr adds "S01" to every Nyaa name without a season. Radarr then takes a movie for a series. */
