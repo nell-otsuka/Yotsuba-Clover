@@ -31,6 +31,20 @@ describe('UserProfileStore', () => {
     expect(store.getPrefs('user-1').autoSkipSegments).toBe(false);
     expect('autoSkipIntro' in store.getPrefs('user-1')).toBe(false);
     expect(store.getPrefs('user-2').autoSkipSegments).toBe(true);
+    expect(store.getPrefs('user-2').skipRecaps).toBe(false);
+  });
+
+  it('defaults skipRecaps to false and sanitizes non-boolean saved values', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'users.json'),
+      JSON.stringify({ 'user-1': { skipRecaps: true }, 'user-2': { skipRecaps: 'yes' } })
+    );
+    const store = new UserProfileStore(dir, { syncplayServer: 's:1' });
+    expect(store.getPrefs('user-1').skipRecaps).toBe(true);
+    expect(store.hydrate({ Id: 'user-1', Name: 'Mika', Policy: {} }).skipRecaps).toBe(true);
+    expect(store.getPrefs('user-2').skipRecaps).toBe(false);
+    expect(store.getPrefs('user-3').skipRecaps).toBe(false);
   });
 
   it('uses the Syncplay server of the host when someone clears their own', () => {

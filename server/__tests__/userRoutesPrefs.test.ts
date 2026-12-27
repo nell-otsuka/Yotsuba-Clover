@@ -66,4 +66,10 @@ describe('PREF_VALIDATORS / pickSafePrefs', () => {
     expect(pickSafePrefs({ lastSyncplayRoom: 'x'.repeat(129) })).toEqual({});
     expect(pickSafePrefs({ lastSyncplayRoom: 123 })).toEqual({});
   });
+
+  it('validates skipRecaps as a strict boolean', () => {
+    expect(pickSafePrefs({ skipRecaps: true })).toEqual({ skipRecaps: true });
+    expect(pickSafePrefs({ skipRecaps: false })).toEqual({ skipRecaps: false });
+    expect(pickSafePrefs({ skipRecaps: 'true' })).toEqual({});
+  });
 });

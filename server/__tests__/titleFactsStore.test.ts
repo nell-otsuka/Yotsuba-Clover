@@ -10,6 +10,7 @@ import {
   findNewSeason,
   findUpcoming,
   listStartDates,
+  SPECIALS_VERSION,
   TitleFactsStore,
 } from '../store/titleFactsStore.js';
 
@@ -82,11 +83,14 @@ describe('facts of a whole title', () => {
       language: 'ja',
       genres: ['Drama'],
       hasSpecials: false,
+      specialsVersion: SPECIALS_VERSION,
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);
     expect(areFactsStale({ ...facts('Finished', 0), upcoming: undefined }, now)).toBe(true);
     expect(areFactsStale({ ...facts('Finished', 0), language: undefined }, now)).toBe(true);
+    expect(areFactsStale({ ...facts('Finished', 0), specialsVersion: undefined }, now)).toBe(true);
+    expect(areFactsStale({ ...facts('Finished', 0), specialsVersion: 1 }, now)).toBe(true);
     expect(areFactsStale(facts('Releasing', FACTS_SHORT_TTL_MS), now)).toBe(true);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS), now)).toBe(false);
     expect(areFactsStale(facts('Finished', FACTS_SHORT_TTL_MS, 0), now)).toBe(true);
@@ -158,6 +162,55 @@ describe('TitleFactsStore', () => {
     await store.refresh([title], 1000);
     expect(store.get(title)).toBeUndefined();
     expect(getMediaDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies specials using anime movie hints when computing hasSpecials', async () => {
+    const getMediaDetail = vi.fn().mockResolvedValue(
+      detail({
+        category: 'anime',
+        episodes: [
+          {
+            season: 1,
+            number: 1,
+            title: 'Episode 1',
+            overview: '',
+            durationMin: 24,
+            airDate: '2024-01-07',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+          {
+            season: 0,
+            number: 1,
+            title: 'NCOP 1',
+            overview: '',
+            durationMin: 2,
+            airDate: '2024-01-07',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+          {
+            season: 0,
+            number: 2,
+            title: 'Harbor Movie',
+            overview: '',
+            durationMin: 95,
+            airDate: '2024-09-01',
+            still: '',
+            downloaded: false,
+            watched: false,
+          },
+        ],
+      })
+    );
+    const store = new TitleFactsStore(dir, { getMediaDetail }, () => [
+      { titles: ['Harbor Movie'], airDate: '2024-09-01' },
+    ]);
+    await store.refresh([title], 1000);
+    expect(store.get(title)?.hasSpecials).toBe(false);
+    expect(store.get(title)?.specialsVersion).toBe(SPECIALS_VERSION);
   });
 
   it('does not make the library wait for a slow answer', async () => {

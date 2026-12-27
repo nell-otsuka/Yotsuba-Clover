@@ -192,6 +192,24 @@ export function formatEpisodeName(item: SeasonsOf, epNumber: number, season = 1)
   return hasSeveralSeasons(item, season) ? `S${season} ${name}` : name;
 }
 
+/** "Episode 5.5" / "Ep 5.5" / "Recap" for in-season recaps, else standard episode naming. */
+export function formatEpisodeLabel(
+  item: SeasonsOf,
+  ep: Pick<EpisodeItem, 'season' | 'number' | 'specialKind' | 'displaySeason' | 'afterEpisode'>,
+  compact = false
+): string {
+  if (ep.displaySeason !== undefined && ep.specialKind === 'recap') {
+    const season = ep.displaySeason;
+    const prefix = hasSeveralSeasons(item, season) ? `S${season} ` : '';
+    if (ep.afterEpisode && ep.afterEpisode > 0) {
+      const word = compact ? 'Ep' : 'Episode';
+      return `${prefix}${word} ${shownNumber(item, ep.afterEpisode, season)}.5`;
+    }
+    return `${prefix}Recap`;
+  }
+  return (compact ? formatEpisodeCode : formatEpisodeName)(item, ep.number, ep.season ?? 1);
+}
+
 /** Whether someone typed this episode, as "S2 Episode 7", "s2 ep 7" or "S2E7". */
 export function isEpisodeQuery(query: string, epNumber: number, season = 1): boolean {
   const typed = query

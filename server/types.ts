@@ -56,6 +56,7 @@ export interface UserProfilePrefs {
   subtitleSoundDescriptions: boolean;
   autoPlay: boolean;
   autoSkipSegments: boolean;
+  skipRecaps: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;
@@ -103,6 +104,7 @@ export interface HydratedUser {
   subtitleSoundDescriptions: boolean;
   autoPlay: boolean;
   autoSkipSegments: boolean;
+  skipRecaps: boolean;
   autoNext: boolean;
   seekThumbnails: boolean;
   syncplayEnabled: boolean;

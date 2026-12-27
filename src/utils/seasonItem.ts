@@ -1,7 +1,7 @@
 import { EpisodeItem, MediaItem } from '../types';
 import { isInShownSeason } from './downloads';
 import { localTodayIso, shownSeason } from './format';
-import { isMissing, listAnnounced, SeasonGroup, sumSize } from './seasons';
+import { isMissing, isOptionalRecap, listAnnounced, SeasonGroup, sumSize } from './seasons';
 
 type WatchFields = Pick<
   MediaItem,
@@ -36,10 +36,16 @@ function watchFieldsOf(item: MediaItem, group: SeasonGroup, today: string): Watc
   if (started) return goOnAt(started);
 
   const after = episodes.slice(episodes.map((e) => e.watched).lastIndexOf(true) + 1);
-  // Nobody waits for a special, or for a season that was not started
+  // Nobody waits for a special, an optional in-season recap, or a season that was not started
   const waits = season > 0 && after.length > 0 && after.length < episodes.length;
-  if (waits && isMissing(after[0], today) && !listAnnounced(item).has(after[0])) {
-    return { nextMissing: { season: after[0].season ?? 1, episode: after[0].number } };
+  const nextRequired = after.find((e) => !isOptionalRecap(e));
+  if (
+    waits &&
+    nextRequired &&
+    isMissing(nextRequired, today) &&
+    !listAnnounced(item).has(nextRequired)
+  ) {
+    return { nextMissing: { season: nextRequired.season ?? 1, episode: nextRequired.number } };
   }
   const next = after.find(isLeft) ?? episodes.find(isLeft);
   if (next) return goOnAt(next);

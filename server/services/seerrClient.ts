@@ -9,6 +9,7 @@ import {
 } from './discoverPaginator.js';
 import { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { RelatedVideo } from './trailers.js';
+import type { SpecialKind } from './specialsClassifier.js';
 import { Live, readLive } from '../utils/live.js';
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
@@ -254,6 +255,9 @@ export interface TmdbDetailEpisodeDto {
   still: string;
   downloaded: false;
   watched: false;
+  specialKind?: SpecialKind;
+  displaySeason?: number;
+  afterEpisode?: number;
 }
 
 export interface TmdbDetailDto {

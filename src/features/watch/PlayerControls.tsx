@@ -49,6 +49,8 @@ interface PlayerControlsProps {
   currentTime: number;
   durationSec: number;
   bufferedPct?: number;
+  recapStart?: number;
+  recapEnd?: number;
   introStart?: number;
   introEnd?: number;
   outroStart?: number;
@@ -68,6 +70,7 @@ interface PlayerControlsProps {
   speedIdx: number;
   speedLocked?: boolean;
   autoSkipSegments: boolean;
+  skipRecaps: boolean;
   autoNext: boolean;
   theaterMode: boolean;
   canToggleTheater?: boolean;
@@ -99,6 +102,7 @@ interface PlayerControlsProps {
   onSelectAudio: (t: string) => void;
   onSelectSpeedIdx: (idx: number) => void;
   onToggleAutoSkipSegments: () => void;
+  onToggleSkipRecaps: () => void;
   onToggleAutoNext: () => void;
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
@@ -124,6 +128,8 @@ export function PlayerControls({
   currentTime,
   durationSec,
   bufferedPct,
+  recapStart,
+  recapEnd,
   introStart,
   introEnd,
   outroStart,
@@ -143,6 +149,7 @@ export function PlayerControls({
   speedIdx,
   speedLocked = false,
   autoSkipSegments,
+  skipRecaps,
   autoNext,
   theaterMode,
   canToggleTheater = true,
@@ -173,6 +180,7 @@ export function PlayerControls({
   onSelectAudio,
   onSelectSpeedIdx,
   onToggleAutoSkipSegments,
+  onToggleSkipRecaps,
   onToggleAutoNext,
   onToggleTheater,
   onToggleFullscreen,
@@ -210,6 +218,12 @@ export function PlayerControls({
   const resolvedBuffered = bufferedPct ?? 0;
 
   const highlightRanges: { startPct: number; widthPct: number }[] = [];
+  if (recapStart !== undefined && recapEnd !== undefined && recapEnd > recapStart) {
+    highlightRanges.push({
+      startPct: (recapStart / safeDuration) * 100,
+      widthPct: ((recapEnd - recapStart) / safeDuration) * 100,
+    });
+  }
   if (introStart !== undefined && introEnd !== undefined && introEnd > introStart) {
     highlightRanges.push({
       startPct: (introStart / safeDuration) * 100,
@@ -275,6 +289,8 @@ export function PlayerControls({
       onSelectSpeedIdx={onSelectSpeedIdx}
       autoSkipSegments={autoSkipSegments}
       onToggleAutoSkipSegments={onToggleAutoSkipSegments}
+      skipRecaps={skipRecaps}
+      onToggleSkipRecaps={onToggleSkipRecaps}
       autoNext={autoNext}
       onToggleAutoNext={onToggleAutoNext}
       onManageSubtitles={onManageSubtitles}

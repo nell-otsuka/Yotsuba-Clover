@@ -19,8 +19,7 @@ import {
 import {
   episodeTitle,
   formatDurationMinutes,
-  formatEpisodeCode,
-  formatEpisodeName,
+  formatEpisodeLabel,
   formatReleaseDate,
   formatSeason,
   isEpisodeQuery,
@@ -215,7 +214,8 @@ export function EpisodeList({
     const download = ep.downloaded ? null : describeEpisodeDownload(coming, ep.number);
     const canPick =
       Boolean(onPickRelease) && !ep.downloaded && !isUpcoming && !download;
-    const code = (isCards ? formatEpisodeName : formatEpisodeCode)(item, ep.number, season);
+    const code = formatEpisodeLabel(item, ep, !isCards);
+    const isRecap = ep.specialKind === 'recap';
 
     const earlier = shownEpisodes.slice(0, shownEpisodes.indexOf(ep));
     const menu = isCards && onMark && ep.downloaded ? listEpisodeMarks(ep, earlier, onMark) : [];
@@ -245,11 +245,22 @@ export function EpisodeList({
     const text = (
       <>
         <span
-          className={`block text-[13px] font-medium transition-colors group-hover:text-white ${
-            isCards ? 'truncate' : 'line-clamp-2 leading-snug'
-          } ${menu.length > 0 ? 'pr-7 pointer-coarse:pr-9' : ''} ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
+          className={`flex min-w-0 items-center gap-1.5 ${
+            menu.length > 0 ? 'pr-7 pointer-coarse:pr-9' : ''
+          }`}
         >
-          {episodeTitle(item, ep)}
+          <span
+            className={`min-w-0 text-[13px] font-medium transition-colors group-hover:text-white ${
+              isCards ? 'truncate' : 'line-clamp-2 leading-snug'
+            } ${isPlaying ? 'text-white' : isWatched ? 'text-zinc-400' : 'text-zinc-100'}`}
+          >
+            {episodeTitle(item, ep)}
+          </span>
+          {isRecap && (
+            <span className="inline-flex shrink-0 items-center rounded-md border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-300">
+              Recap
+            </span>
+          )}
         </span>
         {/* One line everywhere. Details that do not fit are left out. */}
         <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">

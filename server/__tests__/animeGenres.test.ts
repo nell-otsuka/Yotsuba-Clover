@@ -127,6 +127,27 @@ describe('genres of anime', () => {
     await store.refresh([{ key: 'tv:1', title: 'One' }], 1000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('stores movie titles and air dates on MOVIE entries for specials filtering', async () => {
+    const fetchMock = vi.fn(async () =>
+      answer([
+        entry(10, { format: 'TV' }),
+        entry(20, {
+          format: 'MOVIE',
+          title: { romaji: 'Hoshi no Tabi', english: 'Starlight Journey' },
+          startDate: { year: 2021, month: 6, day: 15 },
+          endDate: { year: 2021, month: 6, day: 15 },
+        }),
+      ])
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const store = new AnimeGenreStore(dir, { findEntries: async () => [10, 20] });
+    await store.refresh([{ key: 'tv:5', title: 'Starlight' }], 1000);
+    expect(store.getMovies('tv:5')).toEqual([
+      { titles: ['Hoshi no Tabi', 'Starlight Journey'], airDate: '2021-06-15' },
+    ]);
+    expect(store.getMovies('tv:99')).toEqual([]);
+  });
 });
 
 describe('Names of the same anime', () => {

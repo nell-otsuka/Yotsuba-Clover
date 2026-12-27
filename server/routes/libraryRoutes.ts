@@ -14,7 +14,13 @@ import {
 } from '../services/jellyfinClient.js';
 import type { ArrClient } from '../services/arrClient.js';
 import { ArtworkOption, findTitleArtwork, searchArtwork } from '../services/artworkFinder.js';
-import { resolveReleaseStatus, SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
+import {
+  resolveReleaseStatus,
+  SeerrClient,
+  TmdbDetailDto,
+  usualRuntime,
+} from '../services/seerrClient.js';
+import { classifySpecials, hasStandaloneSpecials } from '../services/specialsClassifier.js';
 import { AnimeIds } from '../services/animeIds.js';
 import { AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
 import { findJoined, withJoined } from '../services/joinedSeasons.js';
@@ -798,6 +804,7 @@ export function createLibraryRoutes({
       const installedItems = [];
       const installedTmdbKeys = new Set<string>();
       const seasonsByItem = new Map<string, Set<number>>();
+      const installedSpecialSeries = new Map<string, JellyfinItemDto[]>();
 
       const filled = await history?.fill(session, libraries);
       const running = rewatches?.fill(session, libraries, filled?.titles ?? []);
@@ -814,7 +821,13 @@ export function createLibraryRoutes({
           if (jfItem.Type === 'Series') {
             const own = episodesBySeries.get(jfItem.Id) || [];
             item.sizeGB = toGB(sumBytes(own));
-            seasonsByItem.set(item.id, new Set(own.map((ep) => ep.ParentIndexNumber ?? 1)));
+            seasonsByItem.set(
+              item.id,
+              new Set(own.map((ep) => ep.ParentIndexNumber ?? 1).filter((s) => s > 0))
+            );
+            if (own.some((ep) => (ep.ParentIndexNumber ?? 1) === 0)) {
+              installedSpecialSeries.set(item.id, own);
+            }
           }
           if (addedDates && item.tmdbId > 0) {
             const mediaType: AddedDateMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
@@ -897,6 +910,35 @@ export function createLibraryRoutes({
         const leftAt = leftTitles[id.replace(/^jf-/, '')];
         return Boolean(leftAt) && !(Date.parse(lastPlayedAt || '') > Date.parse(leftAt));
       };
+      const hasInstalledSpecials = (item: {
+        id: string;
+        category: CategoryTab;
+        format: CatalogMediaEntry['format'];
+        tmdbId: number;
+      }) => {
+        const own = installedSpecialSeries.get(item.id);
+        if (!own) return false;
+        const mapped = own.map((ep) => ({
+          season: ep.ParentIndexNumber ?? 1,
+          number: ep.IndexNumber ?? 1,
+          title: ep.Name || `Episode ${ep.IndexNumber ?? 1}`,
+          overview: ep.Overview || '',
+          durationMin: ep.RunTimeTicks
+            ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
+            : 0,
+          airDate: ep.PremiereDate?.slice(0, 10) || '',
+          // Check with downloaded: false so extras and movies do not trigger the Specials badge
+          downloaded: false,
+          airsBeforeSeason: ep.AirsBeforeSeasonNumber,
+          airsBeforeEpisode: ep.AirsBeforeEpisodeNumber,
+          airsAfterSeason: ep.AirsAfterSeasonNumber,
+        }));
+        const classified = classifySpecials(mapped, {
+          usualRuntimeMin: usualRuntime(mapped.filter((ep) => ep.season > 0)),
+          movies: item.category === 'anime' ? genres?.getMovies(keyOf(item)) : undefined,
+        });
+        return hasStandaloneSpecials(classified);
+      };
       const findStatuses = await history?.createStatusFinder(session.userId);
       res.json({
         items: listed.map((item) => {
@@ -907,7 +949,7 @@ export function createLibraryRoutes({
             ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
             shelved: filled?.shelved.has(item.id) || isLeft(item) || undefined,
             listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
-            hasSpecials: known?.hasSpecials || seasonsByItem.get(item.id)?.has(0) || undefined,
+            hasSpecials: known?.hasSpecials || hasInstalledSpecials(item) || undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };
@@ -958,7 +1000,7 @@ export function createLibraryRoutes({
 
       const taken = new Set(eps.map((ep) => `${ep.ParentIndexNumber ?? 1}:${ep.IndexNumber ?? 1}`));
 
-      const episodes = eps.flatMap((ep) => {
+      const rawEpisodes = eps.flatMap((ep) => {
         const src = ep.MediaSources?.[0];
         const durationMin = ep.RunTimeTicks
           ? Math.max(1, Math.round(ep.RunTimeTicks / TICKS_PER_MINUTE))
@@ -980,14 +1022,30 @@ export function createLibraryRoutes({
           watched: Boolean(ep.UserData?.Played),
           progressPct: progressPercent(ep, watchThresholds),
           sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
+          airsBeforeSeason: ep.AirsBeforeSeasonNumber,
+          airsBeforeEpisode: ep.AirsBeforeEpisodeNumber,
+          airsAfterSeason: ep.AirsAfterSeasonNumber,
         };
         // One file can hold several episodes, and each of them is installed
         const others = [];
         for (let n = first.number + 1; n <= (ep.IndexNumberEnd ?? 0); n += 1) {
           if (taken.has(`${first.season}:${n}`)) continue;
-          others.push({ ...first, number: n, title: `Episode ${n}`, sizeGB: undefined });
+          others.push({
+            ...first,
+            number: n,
+            title: `Episode ${n}`,
+            sizeGB: undefined,
+            airsBeforeSeason: undefined,
+            airsBeforeEpisode: undefined,
+            airsAfterSeason: undefined,
+          });
         }
         return [first, ...others];
+      });
+      const tmdbId = Number(jfItem.ProviderIds?.Tmdb || 0);
+      const episodes = classifySpecials(rawEpisodes, {
+        usualRuntimeMin: usualRuntime(rawEpisodes.filter((ep) => ep.season > 0)),
+        movies: tmdbId > 0 ? genres?.getMovies(`tv:${tmdbId}`) : undefined,
       });
 
       res.json({
@@ -1251,24 +1309,29 @@ export function createLibraryRoutes({
         res.status(404).json({ error: 'TMDB metadata not found' });
         return;
       }
-      facts?.remember(loaded);
       const animeKey = `${mediaType}:${tmdbId}`;
       if (loaded.category === 'anime') {
         await genres?.refresh([{ ...loaded, key: animeKey }], FACTS_WAIT_MS);
       }
+      const classifiedEpisodes = classifySpecials(loaded.episodes, {
+        usualRuntimeMin: loaded.runtimeMin,
+        movies: loaded.category === 'anime' ? genres?.getMovies(animeKey) : undefined,
+      });
+      const classifiedLoaded = { ...loaded, episodes: classifiedEpisodes };
+      facts?.remember(classifiedLoaded);
       // Seerr only knows the posters of seasons when it reads them from TMDB
-      const posters = loaded.seasons?.some((s) => !s.poster)
+      const posters = classifiedLoaded.seasons?.some((s) => !s.poster)
         ? await arr?.getSeasonPosters(tmdbId)
         : undefined;
-      const seasons = loaded.seasons?.map((s) => ({
+      const seasons = classifiedLoaded.seasons?.map((s) => ({
         ...s,
         poster: s.poster || posters?.get(s.number) || '',
       }));
-      const joined = loaded.incomplete
+      const joined = classifiedLoaded.incomplete
         ? undefined
-        : findJoined(loaded.episodes, genres?.getRuns(animeKey));
+        : findJoined(classifiedLoaded.episodes, genres?.getRuns(animeKey));
       const detail = withJoined(
-        withAnimeGenres({ ...loaded, seasons }, genres?.get(animeKey)),
+        withAnimeGenres({ ...classifiedLoaded, seasons }, genres?.get(animeKey)),
         joined
       );
       const { userId } = req.session!;

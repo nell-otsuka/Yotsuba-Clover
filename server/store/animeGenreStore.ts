@@ -34,6 +34,7 @@ export interface AnimeTitle {
 export interface TaggedEntry {
   id: number;
   format: string | null;
+  title?: { romaji?: string | null; english?: string | null };
   popularity: number | null;
   episodes: number | null;
   startDate: DatedEntry['startDate'];
@@ -52,7 +53,7 @@ export interface TaggedEntry {
 const QUERY = `query ($ids: [Int]) {
   Page(perPage: ${ANILIST_PAGE}) {
     media(id_in: $ids, type: ANIME) {
-      id format popularity genres episodes
+      id format title { romaji english } popularity genres episodes
       startDate { year month day } endDate { year month day }
       tags { name rank category isGeneralSpoiler isMediaSpoiler isAdult }
     }
@@ -87,8 +88,23 @@ interface Known {
   at: string;
 }
 
-function toRun({ format, episodes, startDate, endDate }: TaggedEntry): AnimeRun {
-  return { format, episodes, start: startOf({ startDate }), end: startOf({ startDate: endDate }) };
+function toRun({ format, title, episodes, startDate, endDate }: TaggedEntry): AnimeRun {
+  const run: AnimeRun = {
+    format,
+    episodes,
+    start: startOf({ startDate }),
+    end: startOf({ startDate: endDate }),
+  };
+  if (format === 'MOVIE') {
+    run.titles = [
+      ...new Set(
+        [title?.romaji, title?.english]
+          .map((value) => value?.trim() ?? '')
+          .filter(Boolean)
+      ),
+    ];
+  }
+  return run;
 }
 
 /** Keeps the genres and tags AniList has for the anime people open or have. */
@@ -117,13 +133,24 @@ export class AnimeGenreStore {
     return this.known.get(key)?.runs;
   }
 
+  /** Movie entries for a title, used to filter theatrical films out of Season 0 specials. */
+  getMovies(key: string): { titles: string[]; airDate: string }[] {
+    return (this.known.get(key)?.runs ?? [])
+      .filter((run) => run.format === 'MOVIE')
+      .map((run) => ({ titles: run.titles ?? [], airDate: run.start }));
+  }
+
   /** Loads what is missing or old, and waits for it only for a moment. */
   async refresh(titles: AnimeTitle[], waitMs: number): Promise<void> {
     const now = Date.now();
     if (now < this.retryAt) return;
     const due = titles.filter(({ key }) => {
       const known = this.known.get(key);
-      const isSettled = known?.genres.length && known.runs?.every((run) => run.end);
+      const hasMovieTitles = !known?.runs?.some(
+        (run) => run.format === 'MOVIE' && run.titles === undefined
+      );
+      const isSettled =
+        known?.genres.length && known.runs?.every((run) => run.end) && hasMovieTitles;
       const age = now - Date.parse((known?.runs && known.at) ?? '');
       return !this.loading.has(key) && !(age < (isSettled ? FRESH_MS : UNKNOWN_FRESH_MS));
     });

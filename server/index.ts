@@ -183,7 +183,11 @@ export function createApp(config: ServerConfig) {
   const catalog = new CatalogStore(config.dataDir);
   const artwork = new ArtworkStore(config.dataDir);
   const addedDates = new AddedDateStore(config.dataDir);
-  const titleFacts = new TitleFactsStore(config.dataDir, seerr);
+  const animeIds = new AnimeIds(config.dataDir);
+  const animeGenres = new AnimeGenreStore(config.dataDir, animeIds);
+  const titleFacts = new TitleFactsStore(config.dataDir, seerr, (key) =>
+    animeGenres.getMovies(key)
+  );
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
   const subtitleFits = new SubtitleFitStore(config.dataDir);
   const subtitleGuard = new SubtitleGuard({
@@ -195,7 +199,6 @@ export function createApp(config: ServerConfig) {
   });
   const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
-  const animeIds = new AnimeIds(config.dataDir);
   const anilistHistory = new AniListHistory({
     anilist,
     jellyfin,
@@ -262,7 +265,7 @@ export function createApp(config: ServerConfig) {
       sessions,
       seerr,
       animeIds,
-      genres: new AnimeGenreStore(config.dataDir, animeIds),
+      genres: animeGenres,
       canDiscover: ({ userId, isAdmin }) => profiles.getRole(userId, isAdmin) !== 'member',
       keyLoader,
       getLibraryUses,

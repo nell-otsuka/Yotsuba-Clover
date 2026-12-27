@@ -8,6 +8,8 @@ import {
   findNextInOrder,
   getAdjacentEpisodes,
   groupEpisodesBySeason,
+  groupForDisplay,
+  isMissing,
   listOutSpecials,
   listAiredEpisodes,
   listAnnounced,
@@ -16,6 +18,8 @@ import {
   listMissing,
   listDeletableSeasons,
 } from '../seasons';
+import { toSeasonItem } from '../seasonItem';
+import { createItem } from './fixtures';
 
 const mockEpisodes: EpisodeItem[] = [
   {
@@ -350,5 +354,177 @@ describe('what is installed of a series', () => {
 
   it('leaves out specials and announced seasons', () => {
     expect(countSeasons(groups, today)).toEqual({ out: 2, installed: 2 });
+  });
+});
+
+describe('in-season recaps', () => {
+  const today = '2026-06-10';
+  const makeEp = (patch: Partial<EpisodeItem> & Pick<EpisodeItem, 'season' | 'number'>): EpisodeItem => ({
+    title: `Ep ${patch.number}`,
+    overview: '',
+    durationMin: 24,
+    airDate: '2026-01-01',
+    still: '',
+    downloaded: true,
+    watched: false,
+    ...patch,
+  });
+
+  it('places recaps into displaySeason ordered as Ep 5 -> Ep 5.5 -> Ep 6, afterEpisode 0 first, and offsets joined runs', () => {
+    const episodes = [
+      makeEp({ season: 1, number: 1 }),
+      makeEp({ season: 1, number: 5 }),
+      makeEp({ season: 1, number: 6 }),
+      makeEp({
+        season: 0,
+        number: 1,
+        title: 'Mid-season Recap',
+        specialKind: 'recap',
+        displaySeason: 1,
+        afterEpisode: 5,
+      }),
+      makeEp({
+        season: 0,
+        number: 2,
+        title: 'Prologue Recap',
+        specialKind: 'recap',
+        displaySeason: 1,
+        afterEpisode: 0,
+      }),
+      makeEp({
+        season: 0,
+        number: 3,
+        title: 'OVA',
+        specialKind: 'ova',
+      }),
+    ];
+    const groups = groupForDisplay({ episodes });
+    expect(groups.map((g) => g.seasonNum)).toEqual([1, 0]);
+    expect(groups[0].episodes.map((e) => `${e.season}x${e.number}`)).toEqual([
+      '0x2',
+      '1x1',
+      '1x5',
+      '0x1',
+      '1x6',
+    ]);
+    expect(groups[1].episodes.map((e) => `${e.season}x${e.number}`)).toEqual(['0x3']);
+
+    const joinedEpisodes = [
+      makeEp({ season: 1, number: 13 }),
+      makeEp({ season: 2, number: 5 }),
+      makeEp({ season: 2, number: 6 }),
+      makeEp({
+        season: 0,
+        number: 1,
+        specialKind: 'recap',
+        displaySeason: 2,
+        afterEpisode: 5,
+      }),
+      makeEp({
+        season: 0,
+        number: 2,
+        specialKind: 'recap',
+        displaySeason: 2,
+        afterEpisode: 0,
+      }),
+    ];
+    const [joinedGroup] = groupForDisplay({
+      episodes: joinedEpisodes,
+      joined: { 1: { from: 1, to: 13 }, 2: { from: 14, to: 24 } },
+    });
+    expect(joinedGroup.episodes.map((e) => `${e.season}x${e.number}`)).toEqual([
+      '1x13',
+      '0x2',
+      '2x5',
+      '0x1',
+      '2x6',
+    ]);
+  });
+
+  it('never marks a complete season incomplete or blocks nextMissing for an uninstalled in-season recap', () => {
+    const episodes = [
+      makeEp({ season: 1, number: 5, watched: true }),
+      makeEp({
+        season: 0,
+        number: 1,
+        specialKind: 'recap',
+        displaySeason: 1,
+        afterEpisode: 5,
+        downloaded: false,
+      }),
+      makeEp({ season: 1, number: 6, watched: false }),
+    ];
+    expect(isMissing(episodes[1], today)).toBe(false);
+    const [group] = groupForDisplay({ episodes });
+    expect(group).toMatchObject({
+      seasonNum: 1,
+      total: 3,
+      downloadedCount: 2,
+      allReady: true,
+      partial: false,
+    });
+    expect(describeInstalled(group)).toBe(', Installed');
+    expect(findNextSeason([group])).toBeUndefined();
+
+    const seasonItem = toSeasonItem(createItem({ episodes, seasonsCount: 1 }), group, today);
+    expect(seasonItem.nextMissing).toBeUndefined();
+    expect(seasonItem.resumeSeason).toBe(1);
+    expect(seasonItem.resumeEpisode).toBe(6);
+
+    const withMissingRegular = [
+      episodes[0],
+      episodes[1],
+      makeEp({ season: 1, number: 6, downloaded: false, watched: false }),
+    ];
+    const [missingGroup] = groupForDisplay({ episodes: withMissingRegular });
+    expect(missingGroup.allReady).toBe(false);
+    const missingItem = toSeasonItem(
+      createItem({ episodes: withMissingRegular, seasonsCount: 1 }),
+      missingGroup,
+      today
+    );
+    expect(missingItem.nextMissing).toEqual({ season: 1, episode: 6 });
+  });
+
+  it('includes in-season recaps in navigation and skips them when skipRecaps is true', () => {
+    const episodes = [
+      makeEp({ season: 1, number: 5, jellyfinEpisodeId: 'ep-5', watched: true }),
+      makeEp({
+        season: 0,
+        number: 1,
+        jellyfinEpisodeId: 'recap-1',
+        specialKind: 'recap',
+        displaySeason: 1,
+        afterEpisode: 5,
+        downloaded: true,
+        watched: false,
+      }),
+      makeEp({ season: 1, number: 6, jellyfinEpisodeId: 'ep-6', watched: false }),
+    ];
+
+    expect(getAdjacentEpisodes(episodes, 1, 5, today, false, false).next).toMatchObject({
+      season: 0,
+      number: 1,
+    });
+    expect(getAdjacentEpisodes(episodes, 1, 5, today, false, true).next).toMatchObject({
+      season: 1,
+      number: 6,
+    });
+    expect(getAdjacentEpisodes(episodes, 0, 1, today, false, true)).toMatchObject({
+      prev: { season: 1, number: 5 },
+      next: { season: 1, number: 6 },
+    });
+
+    expect(findNextUp(episodes, 1, 5, false)).toMatchObject({ season: 0, number: 1 });
+    expect(findNextUp(episodes, 1, 5, true)).toMatchObject({ season: 1, number: 6 });
+    expect(findNextUp(episodes, 0, 1, false)).toMatchObject({ season: 1, number: 6 });
+
+    const uninstalledRecap = episodes.map((e) =>
+      e.specialKind === 'recap' ? { ...e, downloaded: false } : e
+    );
+    expect(getAdjacentEpisodes(uninstalledRecap, 1, 5, today, false, false)).toMatchObject({
+      next: { season: 1, number: 6 },
+      missing: null,
+    });
   });
 });

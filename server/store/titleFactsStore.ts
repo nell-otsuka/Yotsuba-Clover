@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { episodeKey, KnownEpisode } from '../services/missingEpisodes.js';
 import type { SeerrClient, TmdbDetailDto } from '../services/seerrClient.js';
+import {
+  classifySpecials,
+  hasStandaloneSpecials,
+  SpecialMovieHint,
+} from '../services/specialsClassifier.js';
 import { describeEpisode, pickUpcoming } from '../utils/upcoming.js';
 import { mapLimit } from '../utils/mapLimit.js';
 import { sleep } from '../utils/sleep.js';
@@ -18,6 +23,7 @@ const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
 /** Facts that stay the same only get a new date in the file this often. */
 const SAVE_AGAIN_MS = HOUR_MS;
 const PARALLEL_TITLES = 3;
+export const SPECIALS_VERSION = 2;
 
 /** What TMDB knows about a whole title, also about seasons that are not installed. */
 export interface TitleFacts {
@@ -33,6 +39,7 @@ export interface TitleFacts {
   studios?: string[];
   seasonsCount?: number;
   hasSpecials?: boolean;
+  specialsVersion?: number;
   episodesCount?: number;
   latestSeason?: { number: number; startedAt: string };
   /** The day each part of a series started. A break within a season makes a new part. */
@@ -62,6 +69,7 @@ export function areFactsStale(facts: TitleFacts | undefined, nowMs = Date.now())
     facts.episodes &&
     facts.genres &&
     facts.hasSpecials !== undefined &&
+    facts.specialsVersion === SPECIALS_VERSION &&
     facts.language !== undefined;
   if (!isWhole || !Number.isFinite(refreshedMs)) return true;
   const changesSoon =
@@ -128,7 +136,8 @@ export class TitleFactsStore {
 
   constructor(
     dataDir: string,
-    private readonly seerr: Pick<SeerrClient, 'getMediaDetail'>
+    private readonly seerr: Pick<SeerrClient, 'getMediaDetail'>,
+    private readonly getAnimeMovies?: (key: string) => SpecialMovieHint[] | undefined
   ) {
     this.filePath = path.join(dataDir, 'title-facts.json');
     this.facts = new Map(Object.entries((readJsonFile(this.filePath) ?? {}) as object));
@@ -197,7 +206,13 @@ export class TitleFactsStore {
   }
 
   private put(detail: TmdbDetailDto): void {
-    this.facts.set(tmdbMediaKey(detail.mediaType, detail.tmdbId), {
+    const key = tmdbMediaKey(detail.mediaType, detail.tmdbId);
+    const movies = detail.category === 'anime' ? this.getAnimeMovies?.(key) : undefined;
+    const classified = classifySpecials(detail.episodes, {
+      usualRuntimeMin: detail.runtimeMin,
+      movies,
+    });
+    this.facts.set(key, {
       rating: detail.rating,
       ratingVotes: detail.ratingVotes,
       releaseDate: detail.releaseDate || undefined,
@@ -208,7 +223,8 @@ export class TitleFactsStore {
       studio: detail.studio,
       studios: detail.studios,
       seasonsCount: detail.seasonsCount,
-      hasSpecials: detail.episodes.some((ep) => ep.season === 0),
+      hasSpecials: hasStandaloneSpecials(classified),
+      specialsVersion: SPECIALS_VERSION,
       episodesCount: detail.episodesCount,
       latestSeason: detail.latestSeason,
       startDates: listStartDates(detail.episodes),

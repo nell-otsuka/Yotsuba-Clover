@@ -81,6 +81,7 @@ export function usePlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const autoPlay = currentUser.autoPlay;
   const autoSkipSegments = currentUser.autoSkipSegments;
+  const skipRecaps = currentUser.skipRecaps;
   const autoNext = currentUser.autoNext;
 
   const isPlayingRef = useRef(isPlaying);
@@ -99,8 +100,8 @@ export function usePlayer({
   beforeEscapeRef.current = onBeforeEscape;
   const onUpdateProfileRef = useRef(onUpdateProfile);
   onUpdateProfileRef.current = onUpdateProfile;
-  const prefValuesRef = useRef({ autoSkipSegments, autoNext });
-  prefValuesRef.current = { autoSkipSegments, autoNext };
+  const prefValuesRef = useRef({ autoSkipSegments, skipRecaps, autoNext });
+  prefValuesRef.current = { autoSkipSegments, skipRecaps, autoNext };
 
   // Persist volume & muted state across episodes, titles, and reloads
   useEffect(() => {
@@ -391,6 +392,10 @@ export function usePlayer({
     onUpdateProfileRef.current?.({ autoSkipSegments: !prefValuesRef.current.autoSkipSegments });
   }, []);
 
+  const toggleSkipRecaps = useCallback(() => {
+    onUpdateProfileRef.current?.({ skipRecaps: !prefValuesRef.current.skipRecaps });
+  }, []);
+
   const toggleAutoNext = useCallback(() => {
     onUpdateProfileRef.current?.({ autoNext: !prefValuesRef.current.autoNext });
   }, []);
@@ -421,6 +426,8 @@ export function usePlayer({
     autoPlay,
     autoSkipSegments,
     toggleAutoSkipSegments,
+    skipRecaps,
+    toggleSkipRecaps,
     autoNext,
     toggleAutoNext,
   };
