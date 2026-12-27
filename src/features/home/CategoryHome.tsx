@@ -22,7 +22,7 @@ import {
   LibrarySortMode,
   LibraryStatusFilter,
 } from '../../utils/mediaFilters';
-import { hasAired } from '../../utils/format';
+import { hasAired, isMovieFormat } from '../../utils/format';
 import { recallHomeRows, rememberHomeRows } from '../../utils/homeRows';
 import { findScheduleMediaItem } from '../../utils/schedule';
 import { COLLECTION_PAGE_SIZE, getPageSlice } from '../../utils/pagination';
@@ -209,8 +209,12 @@ export function CategoryHome({
         onGoToSchedule={onGoToSchedule}
       />
 
-      <div ref={gridTopRef} className="flex flex-col gap-4">
-        {isListWaiting && <div className="h-9 animate-pulse rounded-xl bg-white/[0.03]" />}
+      {/* At least one screen high, so a filter that leaves few titles does not move the page */}
+      <div
+        ref={gridTopRef}
+        className={`flex flex-col gap-4 ${isCollectionEmpty ? '' : 'min-h-dvh'}`}
+      >
+        {isListWaiting && <div className="h-9.5 animate-pulse rounded-xl bg-white/[0.03] pointer-coarse:h-10" />}
         {!isCollectionEmpty && !isListWaiting && (
           <MediaFilterBar<LibraryStatusFilter, LibrarySortMode>
             tabs={[
@@ -221,22 +225,24 @@ export function CategoryHome({
             activeTab={statusFilter}
             onSelectTab={setStatusFilter}
             showListFilter={hasListFilter}
+            isMoviesOnly={libraryItems.every((i) => isMovieFormat(i.format))}
             genres={genres}
             filters={query}
             onChangeFilters={(patch) => onQueryChange({ ...query, ...patch, page: 1 })}
             firstYear={firstYear}
             sortOptions={[
-              { value: 'added', label: 'Date Added' },
-              { value: 'rating', label: 'Rating' },
-              { value: 'year', label: 'Release Date' },
-              { value: 'title', label: 'Title' },
-              { value: 'size', label: 'File Size' },
+              { value: 'added', label: 'Date Added', directions: ['Oldest First', 'Newest First'] },
+              { value: 'year', label: 'Release Date', directions: ['Oldest First', 'Newest First'] },
+              { value: 'rating', label: 'Rating', directions: ['Lowest First', 'Highest First'] },
+              { value: 'size', label: 'File Size', directions: ['Smallest First', 'Largest First'] },
+              { value: 'title', label: 'Title', directions: ['A to Z', 'Z to A'] },
             ]}
             sortValue={sortMode}
             onSelectSort={setSortMode}
             sortDir={sortDir}
             onSelectSortDir={setSortDir}
-            sortAriaLabel="Sort library"
+            isSortChanged={sortMode !== 'added' || sortDir !== 'desc'}
+            onReset={() => onQueryChange({ ...DEFAULT_COLLECTION_QUERY, status: statusFilter })}
           />
         )}
 

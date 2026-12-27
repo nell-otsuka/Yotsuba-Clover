@@ -2,18 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { discoverApi, DiscoverSortMode } from '../../api/arrApi';
-import { MediaFilterBar } from '../../components/ui/MediaFilterBar';
+import { MediaFilterBar, SortOption } from '../../components/ui/MediaFilterBar';
 import { Pagination } from '../../components/ui/Pagination';
 import { PosterCard } from '../../components/ui/PosterCard';
 import { PosterGridSkeleton } from '../../components/ui/PosterGridSkeleton';
-import { SelectMenu } from '../../components/ui/SelectMenu';
 import { Download, MediaItem } from '../../types';
 import { useFeatures } from '../../hooks/useFeatures';
 import { CATEGORY_LABELS } from '../../utils/categories';
 import { attachDownloads } from '../../utils/downloads';
 import {
   defaultDiscoverSortDir,
-  DiscoverLibraryFilter,
   extractTopGenres,
   filterDiscoverInLibrary,
   filterDiscoverItems,
@@ -22,7 +20,7 @@ import {
   withLibraryTitles,
 } from '../../utils/mediaFilters';
 import { getPageSlice } from '../../utils/pagination';
-import { DiscoverQuery, DiscoverTab } from '../../utils/routes';
+import { DEFAULT_DISCOVER_QUERY, DiscoverQuery, DiscoverTab } from '../../utils/routes';
 
 const DISCOVER_IN_LIBRARY_PAGE_SIZE = 60;
 
@@ -39,16 +37,10 @@ interface DiscoverViewProps {
   onToggleInCatalog: (item: MediaItem) => void;
 }
 
-const DISCOVER_SORT_OPTIONS: { value: DiscoverSortMode; label: string }[] = [
-  { value: 'newest', label: 'Release Date' },
-  { value: 'popular', label: 'Popularity' },
-  { value: 'rating', label: 'Rating' },
-];
-
-const DISCOVER_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
-  { value: 'all', label: 'All Titles' },
-  { value: 'not-in-library', label: 'Not in Library' },
-  { value: 'in-library', label: 'In Library' },
+const DISCOVER_SORT_OPTIONS: SortOption<DiscoverSortMode>[] = [
+  { value: 'newest', label: 'Release Date', directions: ['Oldest First', 'Newest First'] },
+  { value: 'popular', label: 'Popularity', directions: ['Least Popular', 'Most Popular'] },
+  { value: 'rating', label: 'Rating', directions: ['Lowest First', 'Highest First'] },
 ];
 
 const GRID_COLUMNS =
@@ -287,55 +279,40 @@ export function DiscoverView({
     lastPushedQueryRef.current = '';
   };
 
-  const trailingControls = (
-    <>
-      <div className="max-sm:-order-1">
-        <SelectMenu<DiscoverLibraryFilter>
-          ariaLabel="Filter by library status"
-          fullWidth
-          value={libraryFilter}
-          options={DISCOVER_LIBRARY_OPTIONS}
-          onChange={(library) => onQueryChange({ ...query, library, page: 1 })}
-        />
-      </div>
-      <div
-        className={`relative w-full xl:w-44 ${
-          hasListFilter ? 'max-sm:-order-2 max-xl:col-span-full' : 'max-sm:-order-1'
-        }`}
-      >
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-        <input
-          type="text"
-          aria-label="Search discover"
-          autoComplete="off"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          placeholder="Search..."
-          className={`h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${inputValue ? 'pr-7' : 'pr-2'}`}
-        />
-        {inputValue && (
-          <button
-            type="button"
-            onClick={() => {
-              clearLocalSearch();
-              if (searchQuery !== '') {
-                onQueryChange({ ...query, q: '', page: 1 });
-              }
-            }}
-            aria-label="Clear search"
-            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-    </>
+  const searchField = (
+    <div className="relative min-w-0 flex-1 sm:max-w-64">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+      <input
+        type="text"
+        aria-label="Search discover"
+        autoComplete="off"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        value={inputValue}
+        onChange={(e) => setInputValue(e.target.value)}
+        placeholder="Search..."
+        className={`h-8 w-full rounded-xl border border-white/10 bg-[#0e0e13] pointer-coarse:h-10 pl-9 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-white/25 ${inputValue ? 'pr-7' : 'pr-2'}`}
+      />
+      {inputValue && (
+        <button
+          type="button"
+          onClick={() => {
+            clearLocalSearch();
+            if (searchQuery !== '') {
+              onQueryChange({ ...query, q: '', page: 1 });
+            }
+          }}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
   );
 
   return (
-    <div ref={gridTopRef} className="flex flex-col gap-5 pb-14">
+    <div ref={gridTopRef} className="flex min-h-dvh flex-col gap-5 pb-14">
       <div className="flex flex-col gap-3">
         <MediaFilterBar<DiscoverTab, DiscoverSortMode>
           tabs={[
@@ -354,8 +331,11 @@ export function DiscoverView({
               page: 1,
             });
           }}
+          library={libraryFilter}
+          onSelectLibrary={(library) => onQueryChange({ ...query, library, page: 1 })}
           showFilters={hasFilters}
           showListFilter={hasListFilter}
+          isMoviesOnly={activeTab === 'movies'}
           genres={effectiveGenres}
           filters={query}
           onChangeFilters={(patch) =>
@@ -377,10 +357,16 @@ export function DiscoverView({
           onSelectSort={(sort) =>
             onQueryChange({ ...query, sort, dir: defaultDiscoverSortDir(sort, release), page: 1 })
           }
-          sortDir={isByMatch ? undefined : sortDir}
+          sortDir={sortDir}
           onSelectSortDir={(dir) => onQueryChange({ ...query, dir, page: 1 })}
-          sortAriaLabel="Sort discover results"
-          trailing={trailingControls}
+          isSortChanged={
+            !isByMatch &&
+            (sortMode !== 'newest' || sortDir !== defaultDiscoverSortDir(sortMode, release))
+          }
+          onReset={() =>
+            onQueryChange({ ...DEFAULT_DISCOVER_QUERY, tab: activeTab, q: searchQuery })
+          }
+          search={searchField}
         />
       </div>
 
@@ -468,7 +454,13 @@ export function DiscoverView({
               <button
                 type="button"
                 onClick={() =>
-                  onQueryChange({ ...query, ...NO_FILTERS, library: 'all', page: 1 })
+                  onQueryChange({
+                    ...query,
+                    ...NO_FILTERS,
+                    library: 'all',
+                    dir: release === 'all' ? sortDir : defaultDiscoverSortDir(sortMode, 'all'),
+                    page: 1,
+                  })
                 }
                 className={SMALL_BUTTON_CLASS}
               >

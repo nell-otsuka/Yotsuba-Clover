@@ -10,8 +10,8 @@ export function parseSeasonFilter(raw: string | null): SeasonFilter {
 }
 
 /** "Spring 2026", or "2026" for a whole year. */
-export function formatSeasonFilter(season: SeasonFilter): string {
-  if (season === 'all') return 'Any Season';
+function formatSeasonFilter(season: SeasonFilter): string {
+  if (season === 'all') return 'Any';
   const [year, name] = season.split('-');
   return name ? `${name[0].toUpperCase()}${name.slice(1)} ${year}` : year;
 }

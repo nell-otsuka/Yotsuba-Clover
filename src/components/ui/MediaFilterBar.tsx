@@ -1,10 +1,10 @@
 import { ReactNode } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
 import { DiscoverStatusFilter, ListStatusFilter, SortDirection } from '../../api/arrApi';
 import { LIST_STATUSES, STATUS_LABELS } from '../../utils/anilist';
-import { MediaFilters } from '../../utils/mediaFilters';
-import { SeasonMenu } from './SeasonMenu';
-import { SelectMenu } from './SelectMenu';
+import { DiscoverLibraryFilter, MediaFilters } from '../../utils/mediaFilters';
+import { FilterButton, FilterGroup } from './FilterButton';
+import { SeasonFilter } from './SeasonFilter';
+import { TabStrip } from './TabStrip';
 
 export interface FilterBarTab<T extends string> {
   id: T;
@@ -15,17 +15,32 @@ export interface FilterBarTab<T extends string> {
 export interface SortOption<S extends string> {
   value: S;
   label: string;
+  /** What the two directions are called, up and down. */
+  directions?: [string, string];
 }
 
+const LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
+  { value: 'all', label: 'Any' },
+  { value: 'not-in-library', label: 'Not in Library' },
+  { value: 'in-library', label: 'In Library' },
+];
+
 const STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
-  { value: 'all', label: 'Any Status' },
+  { value: 'all', label: 'Any' },
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'releasing', label: 'Releasing' },
   { value: 'finished', label: 'Finished' },
 ];
 
+const MOVIE_STATUS_OPTIONS: typeof STATUS_OPTIONS = [
+  { value: 'all', label: 'Any' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'releasing', label: 'Just Released' },
+  { value: 'finished', label: 'Released' },
+];
+
 const LIST_OPTIONS: { value: ListStatusFilter; label: string }[] = [
-  { value: 'all', label: 'Any AniList Status' },
+  { value: 'all', label: 'Any' },
   ...LIST_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
 ];
 
@@ -33,10 +48,15 @@ interface MediaFilterBarProps<T extends string, S extends string> {
   tabs: FilterBarTab<T>[];
   activeTab: T;
   onSelectTab: (tab: T) => void;
-  /** Hides the filters and the sorting where the list has none. */
+  /** Only where titles are listed that are not in the library. */
+  library?: DiscoverLibraryFilter;
+  onSelectLibrary?: (library: DiscoverLibraryFilter) => void;
+  /** Hides the other filters and the sorting where the list has none. */
   showFilters?: boolean;
   /** Only for anime, and with an AniList account. */
   showListFilter?: boolean;
+  /** Movies come out on one day, so their statuses have other names. */
+  isMoviesOnly?: boolean;
   genres: string[];
   filters: MediaFilters;
   onChangeFilters: (patch: Partial<MediaFilters>) => void;
@@ -45,20 +65,24 @@ interface MediaFilterBarProps<T extends string, S extends string> {
   sortOptions: SortOption<S>[];
   sortValue: S;
   onSelectSort: (sort: S) => void;
-  /** Missing when the order cannot be turned around. */
-  sortDir?: SortDirection;
+  sortDir: SortDirection;
   onSelectSortDir: (dir: SortDirection) => void;
-  sortAriaLabel?: string;
-  /** Shown at the far right. On phones, it goes first. */
-  trailing?: ReactNode;
+  /** The order is not the one the list starts with. */
+  isSortChanged: boolean;
+  onReset: () => void;
+  /** The search field, beside the filters. */
+  search?: ReactNode;
 }
 
 export function MediaFilterBar<T extends string, S extends string>({
   tabs,
   activeTab,
   onSelectTab,
+  library = 'all',
+  onSelectLibrary,
   showFilters = true,
   showListFilter = false,
+  isMoviesOnly = false,
   genres,
   filters,
   onChangeFilters,
@@ -68,13 +92,31 @@ export function MediaFilterBar<T extends string, S extends string>({
   onSelectSort,
   sortDir,
   onSelectSortDir,
-  sortAriaLabel = 'Sort titles',
-  trailing,
+  isSortChanged,
+  onReset,
+  search,
 }: MediaFilterBarProps<T, S>) {
-  const genreOptions = genres.length > 0 ? genres : ['All'];
+  const directions = sortOptions.find((option) => option.value === sortValue)?.directions;
+  const count = [
+    library !== 'all',
+    showFilters && filters.genre !== 'All',
+    showFilters && filters.season !== 'all',
+    showFilters && filters.release !== 'all',
+    showFilters && showListFilter && filters.list !== 'all',
+    showFilters && isSortChanged,
+  ].filter(Boolean).length;
+  // The genre in the address may be missing in this list
+  const shownGenres = [...new Set(['All', ...genres, filters.genre])];
+
   return (
-    <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-      <div className="grid w-full auto-cols-fr grid-flow-col rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex sm:w-auto sm:items-center">
+    <div
+      className={
+        search
+          ? 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'
+          : 'flex items-center justify-between gap-2'
+      }
+    >
+      <TabStrip>
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -99,118 +141,87 @@ export function MediaFilterBar<T extends string, S extends string>({
             </button>
           );
         })}
-      </div>
+      </TabStrip>
 
-      {(showFilters || trailing) && (
-        <div
-          className={`grid w-full grid-cols-2 items-center gap-2 text-xs sm:max-xl:[&_[aria-haspopup]]:w-full xl:flex ${
-            // Too long to stand next to the tabs, so it gets a whole row
-            showFilters && showListFilter && trailing
-              ? 'xl:[&>*]:flex-auto xl:[&_[aria-haspopup]]:w-full'
-              : 'xl:w-auto'
-          } ${
-            !showFilters
-              ? ''
-              : trailing
-                ? 'sm:grid-cols-3'
-                : showListFilter
-                  ? // Five of them: three above two, and the last one alone on phones
-                    'max-sm:[&>:last-child]:col-span-2 sm:max-xl:grid-cols-6 sm:max-xl:[&>*]:col-span-2 sm:max-xl:[&>:nth-child(n+4)]:col-span-3'
-                  : 'sm:grid-cols-4'
-          }`}
+      <div className={`flex items-center gap-2 ${search ? 'sm:flex-1 sm:justify-end' : ''}`}>
+        {search}
+        <FilterButton
+          count={count}
+          onReset={onReset}
+          isIconOnPhones={!search}
+          isTall={showFilters}
         >
+          {onSelectLibrary && (
+            <FilterGroup
+              label="Library"
+              options={LIBRARY_OPTIONS}
+              value={library}
+              onChange={onSelectLibrary}
+            />
+          )}
           {showFilters && (
             <>
-              <SelectMenu
-                ariaLabel="Filter by genre"
-                fullWidth
-                align="left"
-                value={filters.genre}
-                options={genreOptions.map((g) => ({
-                  value: g,
-                  label: g === 'All' ? 'All Genres' : g,
-                }))}
-                onChange={(genre) => onChangeFilters({ genre })}
+              <FilterGroup
+                label="Status"
+                options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
+                value={filters.release}
+                onChange={(release) => onChangeFilters({ release })}
               />
-              <SeasonMenu
+              {showListFilter && (
+                <FilterGroup
+                  label="AniList Status"
+                  options={LIST_OPTIONS}
+                  value={filters.list}
+                  onChange={(list) => onChangeFilters({ list })}
+                />
+              )}
+              <SeasonFilter
                 value={filters.season}
                 onChange={(season) => onChangeFilters({ season })}
                 firstYear={firstYear}
               />
-              <SelectMenu<DiscoverStatusFilter>
-                ariaLabel="Filter by release status"
-                fullWidth
-                align="left"
-                value={filters.release}
-                options={STATUS_OPTIONS}
-                onChange={(release) => onChangeFilters({ release })}
-              />
-              {showListFilter && (
-                <SelectMenu<ListStatusFilter>
-                  ariaLabel="Filter by AniList status"
-                  fullWidth
-                  align="left"
-                  value={filters.list}
-                  options={LIST_OPTIONS}
-                  onChange={(list) => onChangeFilters({ list })}
-                />
-              )}
-              <SelectMenu<S>
-                ariaLabel={sortAriaLabel}
-                fullWidth
-                value={sortValue}
+              <FilterGroup
+                label="Sort By"
+                className="flex flex-wrap cramped:grid cramped:grid-cols-3 cramped:[&>button]:px-1"
                 options={sortOptions}
+                value={sortValue}
                 onChange={onSelectSort}
-                triggerSuffix={
-                  !sortDir ? undefined : sortDir === 'asc' ? (
-                    <ArrowUp className="h-3 w-3 text-zinc-400" />
-                  ) : (
-                    <ArrowDown className="h-3 w-3 text-zinc-400" />
-                  )
-                }
-                footer={
-                  sortDir && (
-                    <div
-                      className="grid grid-cols-2 gap-1"
-                      role="group"
-                      aria-label="Sort direction"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={sortDir === 'asc'}
-                        onClick={() => onSelectSortDir('asc')}
-                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                          sortDir === 'asc'
-                            ? 'bg-accent text-accent-fg'
-                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                        }`}
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                        Asc
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={sortDir === 'desc'}
-                        onClick={() => onSelectSortDir('desc')}
-                        className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                          sortDir === 'desc'
-                            ? 'bg-accent text-accent-fg'
-                            : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
-                        }`}
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                        Desc
-                      </button>
+                action={
+                  directions && (
+                    <div className="flex gap-1" role="group" aria-label="Sort Direction">
+                      {(['asc', 'desc'] as const).map((dir, i) => (
+                        <button
+                          key={dir}
+                          type="button"
+                          aria-pressed={dir === sortDir}
+                          onClick={() => onSelectSortDir(dir)}
+                          className={`h-7 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors pointer-coarse:h-9 pointer-coarse:px-3 ${
+                            dir === sortDir
+                              ? 'bg-accent text-accent-fg'
+                              : 'text-zinc-400 hover:bg-white/10 hover:text-zinc-100'
+                          }`}
+                        >
+                          {directions[i]}
+                        </button>
+                      ))}
                     </div>
                   )
                 }
               />
+              {/* Last, since it is the longest and comes with the titles */}
+              <FilterGroup
+                label="Genre"
+                options={shownGenres.map((value) => ({
+                  value,
+                  label: value === 'All' ? 'Any' : value,
+                }))}
+                value={filters.genre}
+                onChange={(genre) => onChangeFilters({ genre })}
+              />
             </>
           )}
-
-          {trailing}
-        </div>
-      )}
+        </FilterButton>
+      </div>
     </div>
   );
 }

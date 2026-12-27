@@ -1,6 +1,6 @@
 import { useFeatures } from '../../hooks/useFeatures';
-import { ReleaseFilters } from '../../utils/releases';
-import { SelectMenu } from '../ui/SelectMenu';
+import { NO_FILTERS, ReleaseFilters } from '../../utils/releases';
+import { FilterButton, FilterGroup } from '../ui/FilterButton';
 
 interface ReleaseFilterBarProps {
   filters: ReleaseFilters;
@@ -10,40 +10,37 @@ interface ReleaseFilterBarProps {
 
 export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseFilterBarProps) {
   const language = useFeatures().subtitleLanguage.name;
+  const count = (Object.keys(filters) as (keyof ReleaseFilters)[]).filter(
+    (key) => filters[key] !== NO_FILTERS[key]
+  ).length;
   return (
-    <div
-      className={`grid items-center gap-2 sm:flex sm:flex-wrap ${needsSubtitles ? 'grid-cols-[repeat(3,auto)] max-sm:gap-1.5 max-sm:tracking-tight max-sm:[&_button]:gap-1 max-sm:[&_button]:px-1.5 max-sm:[&_button]:text-[11px]' : 'grid-cols-2'}`}
-    >
-      <SelectMenu
-        ariaLabel="Quality"
-        align="left"
-        fullWidth
-        value={filters.quality}
-        options={[
-          { value: 'all', label: 'Any Quality' },
-          { value: '2160', label: '4K' },
-          { value: '1080', label: '1080p' },
-          { value: '720', label: '720p' },
-        ]}
-        onChange={(quality) => onChange({ ...filters, quality })}
-      />
-      {needsSubtitles && (
-        <SelectMenu
-          ariaLabel="Subtitles"
-          align="left"
-          fullWidth
-          value={filters.subtitles}
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="font-display text-sm font-bold text-white">Releases</h3>
+      <FilterButton count={count} onReset={() => onChange(NO_FILTERS)} panelWidth={288}>
+        <FilterGroup
+          label="Quality"
+          value={filters.quality}
           options={[
-            { value: 'all', label: 'Any Subtitles' },
-            { value: 'wanted', label: `${language} Subtitles` },
+            { value: 'all', label: 'Any' },
+            { value: '2160', label: '4K' },
+            { value: '1080', label: '1080p' },
+            { value: '720', label: '720p' },
           ]}
-          onChange={(subtitles) => onChange({ ...filters, subtitles })}
+          onChange={(quality) => onChange({ ...filters, quality })}
         />
-      )}
-      <div className="min-w-0 sm:ml-auto">
-        <SelectMenu
-          ariaLabel="Sort"
-          fullWidth
+        {needsSubtitles && (
+          <FilterGroup
+            label="Subtitles"
+            value={filters.subtitles}
+            options={[
+              { value: 'all', label: 'Any' },
+              { value: 'wanted', label: language },
+            ]}
+            onChange={(subtitles) => onChange({ ...filters, subtitles })}
+          />
+        )}
+        <FilterGroup
+          label="Sort By"
           value={filters.sort}
           options={[
             { value: 'seeders', label: 'Most Seeders' },
@@ -51,7 +48,7 @@ export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseF
           ]}
           onChange={(sort) => onChange({ ...filters, sort })}
         />
-      </div>
+      </FilterButton>
     </div>
   );
 }

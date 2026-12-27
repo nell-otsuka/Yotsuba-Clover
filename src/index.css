@@ -426,29 +426,29 @@ body:has(.window-fullscreen) .app-chrome {
   .popover-down-exit,
   .popover-up-enter,
   .popover-up-exit,
-  .player-sheet-panel,
+  .sheet-panel,
   .nav-drawer-panel,
   .view-enter {
     animation-duration: 1ms !important;
   }
 }
 
-/* Player sheets on phones and tablets: up from the bottom, or in from the side in landscape */
-.player-sheet {
+/* Sheets on phones and tablets: up from the bottom, or in from the side in landscape */
+.sheet {
   --sheet-from: translateY(100%);
 }
 @media (orientation: landscape) {
-  .player-sheet {
+  .sheet {
     --sheet-from: translateX(calc(100% + 1rem));
   }
 }
-.player-sheet-panel {
+.sheet-panel {
   animation: yotsuba-sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.player-sheet.is-closing {
+.sheet.is-closing {
   pointer-events: none;
 }
-.player-sheet.is-closing .player-sheet-panel {
+.sheet.is-closing .sheet-panel {
   transform: var(--sheet-from);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
