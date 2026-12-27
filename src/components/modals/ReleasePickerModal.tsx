@@ -15,6 +15,7 @@ import {
 import { formatSeason, isMovieFormat, localTodayIso } from '../../utils/format';
 import {
   describeMissingSpace,
+  explainNoBest,
   filterChoices,
   findBestChoice,
   listChoices,
@@ -187,6 +188,8 @@ function ReleasePicker({
       label: `${formatSeason(s.seasonNum)}${describeInstalled(s)}`,
     })),
   ];
+  // The counts do not fit on the closed menu
+  const seasonLabel = typeof season === 'number' ? formatSeason(season) : undefined;
   const changeSeason = (value: string) => {
     setSeason(value === 'all' ? value : Number(value));
     setChosenEpisode(null);
@@ -218,12 +221,15 @@ function ReleasePicker({
             >
               {item.title}
             </h2>
-            <MetaLine tight className="mt-0.5 h-4 text-xs tabular-nums text-zinc-400">
-              {isReplacingTarget && (
-                <span className="text-zinc-200">{formatInstalledSize(installedGB)}</span>
-              )}
-              {freeGB !== null && `${formatGB(freeGB)} left`}
-            </MetaLine>
+            <div className="mt-0.5 flex gap-x-2.5 text-xs text-zinc-400 max-sm:flex-col">
+              <span className="shrink-0">Pick Release</span>
+              <MetaLine tight className="h-4 tabular-nums">
+                {isReplacingTarget && (
+                  <span className="text-zinc-200">{formatInstalledSize(installedGB)}</span>
+                )}
+                {freeGB !== null && `${formatGB(freeGB)} Free`}
+              </MetaLine>
+            </div>
           </div>
           <div
             className={`hidden min-w-0 items-center gap-2 [&>div]:max-w-44 ${opened ? '' : 'sm:flex'}`}
@@ -232,6 +238,7 @@ function ReleasePicker({
               <SelectMenu
                 ariaLabel="Season"
                 value={String(season)}
+                valueLabel={seasonLabel}
                 options={seasonOptions}
                 onChange={changeSeason}
               />
@@ -270,6 +277,7 @@ function ReleasePicker({
                 fullWidth
                 align="left"
                 value={String(season)}
+                valueLabel={seasonLabel}
                 options={seasonOptions}
                 onChange={changeSeason}
               />
@@ -313,7 +321,7 @@ function ReleasePicker({
                 onClick={search.showResultsNow}
                 className="glass-pill h-8 shrink-0 rounded-xl px-3 text-xs font-medium text-zinc-200"
               >
-                Show Now
+                Show Results
               </button>
             ) : isSearching ? (
               <span className="shrink-0 text-xs tabular-nums text-zinc-400">
@@ -339,6 +347,7 @@ function ReleasePicker({
               isDownloading={best ? isComing(best) : false}
               isReplacing={best ? isReplacing(best) : false}
               note={describeMissingSpace(choices, best)}
+              reason={explainNoBest(choices)}
               onChoose={best && canChoose(best) ? setOpened : undefined}
               onPick={pick}
             />
@@ -396,7 +405,7 @@ function ReleasePicker({
           ) : (
             <p className="py-10 text-center text-sm text-zinc-300">
               {search.sites.length > 0 && search.sites.every((s) => s.state === 'failed')
-                ? 'No site answered'
+                ? 'No site answered. Search again in a minute.'
                 : season === 'all'
                   ? 'No release holds every season'
                   : `No release found for ${

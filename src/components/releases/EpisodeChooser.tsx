@@ -143,7 +143,7 @@ export function EpisodeChooser({
               describeQuality(release),
               release.source,
               release.group,
-              known && `${choice.picks.length} releases`,
+              known && `${choice.picks.length} Releases`,
             ].filter(Boolean)}
           </MetaLine>
         </div>
@@ -172,7 +172,7 @@ export function EpisodeChooser({
               ariaLabel="Start From"
               fullWidth
               value={isFrom ? open[from].key : ''}
-              valueLabel="From"
+              valueLabel="Start From"
               options={open.map((row) => ({
                 value: row.key,
                 label: `From ${what} ${formatNumbers(row.numbers)}`,
@@ -204,7 +204,7 @@ export function EpisodeChooser({
         ) : rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-zinc-300">
             {season === 0
-              ? 'It is not sure which files are specials'
+              ? 'It is not clear which files are specials'
               : `Nothing of Season ${season} is in this release`}
           </p>
         ) : (
@@ -258,9 +258,9 @@ export function EpisodeChooser({
         )}
         {contents && contents.unknown.length > 0 && (
           <section className="mt-3 px-2 pb-2">
-            <h4 className="text-xs font-semibold text-zinc-300">Not Downloaded</h4>
+            <h4 className="text-xs font-semibold text-zinc-300">Not Included</h4>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Nobody knows which {what.toLowerCase()} these are.
+              It is not clear which {what.toLowerCase()}s these are.
             </p>
             <ul className="mt-2 flex flex-col gap-1.5 font-mono text-[11px] text-zinc-500">
               {contents.unknown.map(({ name, sizeGB }, i) => (
@@ -285,7 +285,7 @@ export function EpisodeChooser({
           </div>
           <div className={`text-xs ${tooBig ? 'text-amber-300' : 'text-zinc-400'}`}>
             {rows.length > 0 && `${known ? '~' : ''}${formatGB(needsGB)}`}
-            {tooBig && ' is more than there is space for'}
+            {tooBig && ', not enough space'}
           </div>
         </div>
         <button

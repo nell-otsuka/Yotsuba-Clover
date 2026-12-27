@@ -284,7 +284,6 @@ export function DetailView({
                 title: 'Stop Rewatch?',
                 message: 'Everything is marked as it was before you started again.',
                 confirmLabel: 'Stop Rewatch',
-                cancelLabel: 'Cancel',
                 onConfirm: () => void stopRewatch(),
               })
             }

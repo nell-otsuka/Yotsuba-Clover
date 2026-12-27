@@ -61,7 +61,7 @@ describe('AniList labels', () => {
     expect(aniListEntryLabel(match({ entry: { status: 'CURRENT', progress: 4 } }), false)).toBe(
       'Watching 4 / 12',
     );
-    expect(aniListEntryLabel(match({ entry: null }), false)).toBe('Not on your list');
+    expect(aniListEntryLabel(match({ entry: null }), false)).toBe('Not on Your List');
   });
 
   it('names no episode for a movie, also when AniList did not say what it is', () => {
@@ -91,10 +91,19 @@ describe('AniList labels', () => {
         }),
         false,
       ),
-    ).toBe('Episode 12 will be saved and marked Completed');
+    ).toBe('Episode 12 will be saved and the show set to Completed');
     expect(
       aniListPlanLabel(match({ entry: null, plan: { progress: 1, status: 'CURRENT' } }), false),
-    ).toBe('Episode 1 will be saved and marked Watching');
+    ).toBe('Episode 1 will be saved and the show set to Watching');
+    expect(
+      aniListPlanLabel(
+        match({
+          entry: { status: 'COMPLETED', progress: 12 },
+          plan: { progress: 5, status: 'REPEATING' },
+        }),
+        false,
+      ),
+    ).toBe('Episode 5 will be saved and the show set to Rewatching');
     expect(
       aniListPlanLabel(match({ entry: null, plan: { progress: 1, status: 'COMPLETED' } }), true),
     ).toBe('Will be marked Completed');

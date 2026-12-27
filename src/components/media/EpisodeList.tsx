@@ -27,6 +27,7 @@ import {
   describeInstalled,
   findNextInOrder,
   findNextInSeason,
+  listAnnounced,
   orderByRelease,
   SeasonGroup,
 } from '../../utils/seasons';
@@ -131,6 +132,7 @@ export function EpisodeList({
   if (!group) return null;
 
   const today = todayIso ?? localTodayIso();
+  const announced = listAnnounced(item);
   const running = listSeasonDownloads(item.downloads, isAll ? 'all' : group.seasonNum);
   const hasOverviews = isCards && shownEpisodes.some((ep) => ep.overview.trim());
 
@@ -201,7 +203,7 @@ export function EpisodeList({
     const isStarted = display.state === 'in-progress';
     const isWatched = display.state === 'watched';
     const airDate = ep.airDate ? ep.airDate.slice(0, 10) : '';
-    const isUpcoming = !ep.downloaded && airDate > today;
+    const isUpcoming = !ep.downloaded && (airDate > today || announced.has(ep));
     const coming = isAll ? listSeasonDownloads(running, season) : running;
     const download = ep.downloaded ? null : describeEpisodeDownload(coming, ep.number);
     const canPick =
@@ -217,7 +219,7 @@ export function EpisodeList({
     ) : download ? (
       <span className="font-medium tabular-nums text-zinc-200">{download}</span>
     ) : isUpcoming ? (
-      <span>Airs {formatReleaseDate(ep.airDate, ep.airDate)}</span>
+      <span>{airDate ? `Airs ${formatReleaseDate(ep.airDate, ep.airDate)}` : 'Not Released'}</span>
     ) : canPick ? (
       <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
         <Download className="h-3 w-3" />

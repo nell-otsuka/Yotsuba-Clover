@@ -1,5 +1,18 @@
 import { SubtitleSize } from '../types';
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
+/** Codes that only Bazarr uses. */
+const BAZARR_CODES: Record<string, string> = { pb: 'pt-BR', zt: 'zh-Hant', ea: 'es-419' };
+
+/** "English" for "en". What is no language code stays as it is. */
+export function nameLanguage(code: string): string {
+  try {
+    return LANGUAGE_NAMES.of(BAZARR_CODES[code] ?? code) ?? code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
+}
+
 export const SUBTITLE_SIZES: { id: SubtitleSize; label: string }[] = [
   { id: 'small', label: 'Small' },
   { id: 'normal', label: 'Normal' },

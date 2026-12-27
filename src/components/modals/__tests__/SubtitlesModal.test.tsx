@@ -7,24 +7,21 @@ interface HookInstance {
   index: number;
   effects: Array<{ fn: () => void | (() => void); deps?: unknown[]; slotIdx: number }>;
   prevDeps: Array<unknown[] | undefined>;
-  idCounter: number;
 }
 
 function createHookInstance(): HookInstance {
-  return { slots: [], index: 0, effects: [], prevDeps: [], idCounter: 0 };
+  return { slots: [], index: 0, effects: [], prevDeps: [] };
 }
 
 const runtime = vi.hoisted(() => ({
   current: null as HookInstance | null,
   instances: new Map<string, HookInstance>(),
-  escapeHandlers: [] as Array<{ enabled: boolean; cb: () => void }>,
   getState: vi.fn(),
   search: vi.fn(),
   getSeriesState: vi.fn(),
   reset() {
     this.current = null;
     this.instances.clear();
-    this.escapeHandlers = [];
     this.getState.mockReset();
     this.search.mockReset();
     this.getSeriesState.mockReset();
@@ -79,25 +76,11 @@ vi.mock('react', async () => {
       const slotIdx = inst.index++;
       inst.effects.push({ fn, deps, slotIdx });
     },
-    useId: () => {
-      const inst = getInst();
-      const idx = inst.index++;
-      if (!(idx in inst.slots)) {
-        inst.slots[idx] = `sub-id-${++inst.idCounter}`;
-      }
-      return inst.slots[idx];
-    },
   };
 });
 
 vi.mock('../../../hooks/usePresence', () => ({
   usePresence: (open: boolean) => ({ mounted: open, closing: false }),
-}));
-
-vi.mock('../../../hooks/useEscapeKey', () => ({
-  useEscapeKey: (enabled: boolean, cb: () => void) => {
-    runtime.escapeHandlers.push({ enabled, cb });
-  },
 }));
 
 vi.mock('../../../api/subtitlesApi', () => ({
@@ -293,7 +276,7 @@ describe('SubtitlesModal accessibility and layout', () => {
     expect(afterWrap[2].props['aria-selected']).toBe(true);
   });
 
-  it('marks error banners with role=alert and makes provider warning tooltips keyboard-focusable and edge-aware', async () => {
+  it('marks error banners with role=alert and says what is wrong with a site', async () => {
     runtime.getState.mockRejectedValueOnce(new Error('State load failed'));
     runtime.search.mockRejectedValueOnce(new Error('Search failed'));
 
@@ -329,48 +312,7 @@ describe('SubtitlesModal accessibility and layout', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     ({ tree } = renderManager());
-    const badgeEl = findElements(
-      tree,
-      (el) => typeof el.type === 'function' && el.type.name === 'ProviderWarningBadge'
-    )[0];
-    expect(badgeEl).toBeDefined();
-
-    const renderBadge = () => renderComponent('badge', badgeEl);
-    let badge = renderBadge();
-    const btn = findElements(badge.tree, (el) => el.type === 'button')[0];
-    const tooltip = findElements(badge.tree, (el) => el.props?.role === 'tooltip')[0];
-    expect(btn).toBeDefined();
-    expect(String(btn.props.className)).toContain('focus-visible:');
-    expect(btn.props['aria-describedby']).toBe(tooltip.props.id);
-    expect(String(tooltip.props.className)).toContain('group-focus-within:opacity-100');
-    expect(String(tooltip.props.className)).toContain('left-0');
-
-    // Simulate trigger near the right edge of the dialog so tooltip flips to right-0.
-    const dialog = {
-      getBoundingClientRect: () => ({ left: 100, right: 500 }),
-    };
-    const btnRef = getElementRef(btn) as { current: unknown };
-    const tipRef = getElementRef(tooltip) as { current: unknown };
-    btnRef.current = {
-      getBoundingClientRect: () => ({ left: 460, right: 480 }),
-      closest: () => dialog,
-    };
-    tipRef.current = {
-      getBoundingClientRect: () => ({ width: 200 }),
-    };
-
-    (btn.props.onFocus as () => void)();
-    badge = renderBadge();
-    const flippedTooltip = findElements(badge.tree, (el) => el.props?.role === 'tooltip')[0];
-    expect(String(flippedTooltip.props.className)).toContain('right-0');
-    expect(String(flippedTooltip.props.className)).not.toContain('left-0');
-
-    // Pressing Escape while focused dismisses the tooltip.
-    const activeEsc = runtime.escapeHandlers.filter((h) => h.enabled).at(-1);
-    expect(activeEsc).toBeDefined();
-    activeEsc!.cb();
-    badge = renderBadge();
-    const dismissedTooltip = findElements(badge.tree, (el) => el.props?.role === 'tooltip')[0];
-    expect(String(dismissedTooltip.props.className)).not.toContain('group-focus-within:opacity-100');
+    const texts = findElements(tree, (el) => el.type === 'span').map((el) => el.props.children);
+    expect(texts).toContain('opensubtitlescom, daily limit reached (in 2h)');
   });
 });

@@ -3,7 +3,7 @@ import { Film, Tv2 } from 'lucide-react';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { MediaItem } from '../../types';
 import { formatReadableType, isMovieFormat } from '../../utils/format';
-import { countSeasons, SeasonGroup } from '../../utils/seasons';
+import { countSeasons, listAnnounced, SeasonGroup } from '../../utils/seasons';
 import { formatStorageBytes, totalItemBytes } from '../../utils/storage';
 
 interface DetailFactsProps {
@@ -26,7 +26,10 @@ export function DetailFacts({ item, seasonGroups, canViewAdmin, isRewatch }: Det
 
   const studios =
     item.studios && item.studios.length > 0 ? item.studios : item.studio ? [item.studio] : [];
-  const seasons = countSeasons(seasonGroups);
+  const announced = listAnnounced(item);
+  const seasons = countSeasons(
+    seasonGroups.filter((g) => !g.episodes.every((e) => announced.has(e)))
+  );
   const FormatIcon = isMovie ? Film : Tv2;
 
   return (

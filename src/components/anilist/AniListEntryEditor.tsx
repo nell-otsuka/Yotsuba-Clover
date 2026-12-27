@@ -102,7 +102,7 @@ export function AniListEntryEditor({
       )}
       <Row
         label="Rewatches"
-        note={isRewatching ? `This is the ${ordinal((entry.repeat ?? 0) + 1)}` : undefined}
+        note={isRewatching ? `${ordinal((entry.repeat ?? 0) + 1)} Rewatch Running` : undefined}
       >
         <NumberStepper
           ariaLabel="Rewatches"

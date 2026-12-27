@@ -1,6 +1,6 @@
 import { EpisodeItem, MediaItem } from '../types';
 import { localTodayIso } from './format';
-import { isMissing, SeasonGroup, sumSize } from './seasons';
+import { isMissing, listAnnounced, SeasonGroup, sumSize } from './seasons';
 
 type WatchFields = Pick<
   MediaItem,
@@ -37,7 +37,7 @@ function watchFieldsOf(item: MediaItem, group: SeasonGroup, today: string): Watc
   const after = episodes.slice(episodes.map((e) => e.watched).lastIndexOf(true) + 1);
   // Nobody waits for a special, or for a season that was not started
   const waits = season > 0 && after.length > 0 && after.length < episodes.length;
-  if (waits && isMissing(after[0], today)) {
+  if (waits && isMissing(after[0], today) && !listAnnounced(item).has(after[0])) {
     return { nextMissing: { season, episode: after[0].number } };
   }
   const next = after.find(isLeft) ?? episodes.find(isLeft);
@@ -54,15 +54,17 @@ function releaseStatusOf(
   { seasonNum, episodes }: SeasonGroup,
   today: string
 ): string {
+  const announced = listAnnounced(item);
+  const isComing = (e: EpisodeItem) =>
+    !e.downloaded && (announced.has(e) || e.airDate.slice(0, 10) > today);
+  if (episodes.every(isComing)) return 'Upcoming';
   const undated = episodes.filter((e) => !e.downloaded && !e.airDate);
   const isLast = !item.episodes?.some((e) => (e.season ?? 1) > seasonNum);
   const isOver = /ended|finished|released|cancel/i.test(item.releaseStatus);
   if (undated.length > 0 && seasonNum > 0 && isLast && !isOver) {
     return undated.length === episodes.length ? '' : 'Releasing';
   }
-  const upcoming = episodes.filter((e) => !e.downloaded && e.airDate.slice(0, 10) > today);
-  if (upcoming.length === 0) return 'Finished';
-  return upcoming.length === episodes.length ? 'Upcoming' : 'Releasing';
+  return episodes.some(isComing) ? 'Releasing' : 'Finished';
 }
 
 /** One season in the form of a title, so everything shown about it means only this season. */

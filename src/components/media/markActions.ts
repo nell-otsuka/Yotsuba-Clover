@@ -23,7 +23,7 @@ export function listEpisodeMarks(
   const open = earlier.filter((ep) => ep.downloaded && !ep.watched);
   if (open.length > 0) {
     actions.push({
-      label: 'Watched Up to Here',
+      label: 'Mark as Watched Up to Here',
       icon: CheckCheck,
       onSelect: () => onMark({ watched: true, episodes: [...open, episode].map(place) }),
     });

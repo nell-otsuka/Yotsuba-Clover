@@ -44,10 +44,11 @@ export function isAniListDisconnectedError(err: unknown): boolean {
 /** Who did not answer, in words for the user. */
 export function describeAniListProblem(err: unknown): string {
   // A proxy in front of Yotsuba answers without a reason
-  const isAnswer = err instanceof ApiError && !err.message.startsWith('Request failed');
-  if (!isAnswer) return 'Yotsuba could not be reached.';
+  const isAnswer =
+    err instanceof ApiError && !/^(Request failed|Yotsuba does not answer)/.test(err.message);
+  if (!isAnswer) return 'Yotsuba does not answer';
   if (err.status === 429) return 'AniList is busy. Try again in a minute.';
-  return err.status === 502 ? 'AniList did not answer.' : 'Something went wrong in Yotsuba.';
+  return err.status === 502 ? 'AniList does not answer' : 'AniList could not be loaded. Try again.';
 }
 
 export function buildAniListSyncKey(
@@ -254,7 +255,7 @@ export function useAniListSync({
         if (manual) {
           onNotify(
             'Could Not Update AniList',
-            err instanceof Error ? err.message : 'Could not update AniList',
+            err instanceof Error ? err.message : 'AniList does not answer',
             'warning'
           );
         }
@@ -298,8 +299,8 @@ export function useAniListSync({
         if (!handleDisconnect(err)) {
           setMatchEntry(before);
           onNotify(
-            'Could Not Save AniList Match',
-            err instanceof Error ? err.message : 'AniList is unavailable',
+            'Could Not Save AniList Entry',
+            err instanceof Error ? err.message : 'AniList does not answer',
             'warning'
           );
         }
@@ -329,8 +330,8 @@ export function useAniListSync({
         if (handleDisconnect(err)) return;
         setMatchEntry(before);
         onNotify(
-          'Could Not Remove AniList Match',
-          err instanceof Error ? err.message : 'AniList is unavailable',
+          'Could Not Change AniList Entry',
+          err instanceof Error ? err.message : 'AniList does not answer',
           'warning'
         );
       });

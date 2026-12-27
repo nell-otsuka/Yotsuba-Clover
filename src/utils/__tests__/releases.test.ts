@@ -38,16 +38,16 @@ describe('holdsEpisode', () => {
 describe('release texts', () => {
   it('names the quality', () => {
     expect(describeQuality(foreign)).toBe('4K');
-    expect(describeQuality(createRelease({ resolution: null }))).toBe('Quality not known');
+    expect(describeQuality(createRelease({ resolution: null }))).toBe('Unknown Quality');
   });
 
   it('leaves subtitles out when the original language is English', () => {
-    expect(describeLanguage(season, true, 'English')).toEqual(['Original audio', 'English subtitles']);
-    expect(describeLanguage(season, false, 'English')).toEqual(['Original audio']);
+    expect(describeLanguage(season, true, 'English')).toEqual(['Original Audio', 'English Subtitles']);
+    expect(describeLanguage(season, false, 'English')).toEqual(['Original Audio']);
   });
 
   it('does not repeat as a problem what the row says already', () => {
-    expect(listProblems(['quality', 'noSubtitles', 'fewSeeders'], 1, 'English')).toEqual(['No English subtitles', 'Few seeders']);
+    expect(listProblems(['quality', 'noSubtitles', 'fewSeeders'], 1, 'English')).toEqual(['No English Subtitles', 'Few Seeders']);
   });
 });
 
@@ -120,8 +120,8 @@ describe('installed target and release action labels', () => {
   });
 
   it('formats installed badge with size when available', () => {
-    expect(formatInstalledSize(3.8)).toBe('3.8 GB installed');
-    expect(formatInstalledSize(14.2)).toBe('14.2 GB installed');
+    expect(formatInstalledSize(3.8)).toBe('3.8 GB Installed');
+    expect(formatInstalledSize(14.2)).toBe('14.2 GB Installed');
     expect(formatInstalledSize(null)).toBe('Installed');
     expect(formatInstalledSize(0)).toBe('Installed');
   });

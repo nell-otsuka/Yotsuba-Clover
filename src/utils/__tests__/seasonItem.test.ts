@@ -80,6 +80,22 @@ describe('toSeasonItem', () => {
     expect(statusOf('Releasing', 1)).toBe('');
     expect(statusOf('Finished')).toBe('Finished');
   });
+
+  it('takes a last season without any date as announced while the title goes on', () => {
+    const undated = season(2, 'mm').map((e) => ({ ...e, airDate: '' }));
+    const statusOf = (releaseStatus: string, first = season(1, 'ss'), second = undated) => {
+      const episodes = [...first, ...second];
+      const group = groupEpisodesBySeason(episodes, TODAY)[1];
+      return toSeasonItem(createItem({ episodes, releaseStatus }), group, TODAY).releaseStatus;
+    };
+    expect(statusOf('Releasing')).toBe('Upcoming');
+    // Only the first day is known
+    expect(statusOf('Releasing', undefined, [{ ...undated[0], airDate: '2026-09-01' }, undated[1]])).toBe('Upcoming');
+    expect(statusOf('Releasing', undefined, [{ ...undated[0], airDate: '2026-01-01' }, undated[1]])).toBe('Releasing');
+    expect(statusOf('Finished')).toBe('Finished');
+    // Nobody wrote down any date, so it may be out
+    expect(statusOf('Releasing', season(1, 'mm').map((e) => ({ ...e, airDate: '' })))).toBe('');
+  });
 });
 
 describe('hasSeasonPages', () => {

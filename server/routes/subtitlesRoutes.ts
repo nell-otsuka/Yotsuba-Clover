@@ -344,7 +344,7 @@ export function createSubtitlesRoutes({
 
       res.json({ providers, tracks });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load subtitle status';
+      const message = err instanceof Error ? err.message : 'Could not load the subtitles';
       res.status(502).json({ error: message });
     }
   });
@@ -362,7 +362,7 @@ export function createSubtitlesRoutes({
     try {
       const arrTarget = await resolveArrTarget(titles, tmdbId, format);
       if (!arrTarget) {
-        res.status(404).json({ error: 'This title is not indexed in Sonarr or Radarr yet' });
+        res.status(404).json({ error: 'Sonarr or Radarr does not know this title yet. Try again later.' });
         return;
       }
       const [results, providers] = await Promise.all([
@@ -417,7 +417,7 @@ export function createSubtitlesRoutes({
     try {
       const arrTarget = await resolveArrTarget(titles, tmdbId, format);
       if (!arrTarget) {
-        res.status(404).json({ error: 'This title is not indexed in Sonarr or Radarr yet' });
+        res.status(404).json({ error: 'Sonarr or Radarr does not know this title yet. Try again later.' });
         return;
       }
       const itemId = typeof body.jellyfinItemId === 'string' ? body.jellyfinItemId.trim() : '';
@@ -524,7 +524,7 @@ export function createSubtitlesRoutes({
     try {
       const arrTarget = await resolveArrTarget(titles, tmdbId, format);
       if (!arrTarget) {
-        res.status(404).json({ error: 'This title is not indexed in Sonarr or Radarr yet' });
+        res.status(404).json({ error: 'Sonarr or Radarr does not know this title yet. Try again later.' });
         return;
       }
       const deletedPath = body.path.trim();
@@ -607,7 +607,7 @@ export function createSubtitlesRoutes({
       const tracks = groupSeriesSubtitleTracks(scoped, subtitleVisibility);
       res.json({ totalEpisodes: scoped.length, tracks });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load series subtitle state';
+      const message = err instanceof Error ? err.message : 'Could not load the subtitles';
       res.status(502).json({ error: message });
     }
   });
@@ -688,7 +688,7 @@ export function createSubtitlesRoutes({
       subtitleVisibility.setHiddenBatch(updates, hidden);
       res.json({ matchedEpisodes, totalEpisodes: scoped.length });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to apply subtitle visibility across episodes';
+      const message = err instanceof Error ? err.message : 'Could not change the subtitles';
       res.status(502).json({ error: message });
     }
   });

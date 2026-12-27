@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import { SeasonChoice } from '../../types';
+import { countOf } from '../../utils/anilist';
 import { formatEpisodes } from '../../utils/downloads';
 import { describeChoice, formatNeededSize, ReleaseChoice } from '../../utils/releaseChoices';
 import {
@@ -54,7 +55,7 @@ export function ReleaseRow({
   const language = useFeatures().subtitleLanguage.name;
   const facts = [
     describeChoice(choice, season),
-    isTogether && `${choice.picks.length} releases`,
+    isTogether && `${choice.picks.length} Releases`,
     ...describeLanguage(release, needsSubtitles, language),
   ].filter(Boolean);
   const origin = [
@@ -66,7 +67,7 @@ export function ReleaseRow({
   const problems = [
     choice.missing.length > 0 && `Without ${formatEpisodes(choice.missing, season as number)}`,
     ...listProblems(choice.problems, season, language),
-    choice.isTooBig && 'Not enough space',
+    choice.isTooBig && 'Not Enough Space',
   ].filter((problem) => typeof problem === 'string');
   const hasNotes = Boolean(onChoose) || Boolean(note) || problems.length > 0;
 
@@ -104,7 +105,7 @@ export function ReleaseRow({
             <span className="font-semibold tabular-nums text-zinc-100 sm:hidden">
               {formatNeededSize(choice)}
             </span>
-            <span className="tabular-nums text-zinc-400 sm:hidden">{choice.seeders} seeders</span>
+            <span className="tabular-nums text-zinc-400 sm:hidden">{countOf(choice.seeders, 'seeder')}</span>
             {onChoose && (
               <button
                 type="button"
@@ -132,7 +133,7 @@ export function ReleaseRow({
 
         <div className="hidden w-20 shrink-0 text-right text-xs tabular-nums sm:block">
           <div className="font-semibold text-zinc-100">{formatNeededSize(choice)}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-400">{choice.seeders} seeders</div>
+          <div className="mt-0.5 text-[11px] text-zinc-400">{countOf(choice.seeders, 'seeder')}</div>
         </div>
 
         <button
@@ -157,7 +158,7 @@ export function ReleaseRow({
       <div className="mt-2 font-mono text-[11px] text-zinc-500">
         <p className="wrap-anywhere max-sm:line-clamp-2">
           {release.title}
-          {isTogether && <span className="font-sans"> and {choice.picks.length - 1} more</span>}
+          {isTogether && <span className="font-sans"> and {choice.picks.length - 1} more releases</span>}
         </p>
       </div>
     </div>

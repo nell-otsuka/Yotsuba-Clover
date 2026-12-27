@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { AniListMatchQuery } from '../../api/anilistApi';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePresence } from '../../hooks/usePresence';
@@ -8,6 +9,7 @@ import { buildAniListQuery } from '../../utils/anilist';
 import { isMovieFormat } from '../../utils/format';
 import { groupEpisodesBySeason, listSeen } from '../../utils/seasons';
 import { isSeen } from '../../utils/watchAction';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { SelectMenu } from '../ui/SelectMenu';
 import { ModalShell } from './ModalShell';
 
@@ -64,6 +66,9 @@ export function RewatchDialog({
   // Something is left to watch, so nobody asked to play what was seen
   const offersPlay = only === undefined ? Boolean(shown && isSeen(shown.item)) : seen.isAll;
 
+  const regular = groups.filter((g) => g.seasonNum > 0).length;
+  const allLabel = seasons.length < regular ? 'All Watched Seasons' : 'All Seasons';
+
   const isKnown = choice !== ALL && seasons.includes(Number(choice));
   const chosen = isKnown ? [Number(choice)] : seasons;
 
@@ -81,11 +86,17 @@ export function RewatchDialog({
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-[#111117] p-5 shadow-2xl"
       initialFocusRef={startRef}
     >
-      <h2 id="rewatch-title" className="font-display text-base font-bold text-white">
-        Start Rewatch?
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="rewatch-title" className="font-display text-base font-bold text-white">
+          Start Rewatch?
+        </h2>
+        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
       <p id="rewatch-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
-        A rewatch starts from the beginning. What you have seen is not lost.
+        A rewatch keeps its own progress from the beginning.
+        {offersPlay && ' Just Play starts the video without one.'}
         {isOnAniList && match?.entry?.status === 'COMPLETED' && ' AniList is set to Rewatching.'}
       </p>
       {seasons.length > 1 && (
@@ -95,7 +106,7 @@ export function RewatchDialog({
             ariaLabel="Seasons to Rewatch"
             value={isKnown ? choice : ALL}
             options={[
-              { value: ALL, label: 'All Seasons' },
+              { value: ALL, label: allLabel },
               ...seasons.map((season) => ({ value: String(season), label: `Season ${season}` })),
             ]}
             onChange={setChoice}

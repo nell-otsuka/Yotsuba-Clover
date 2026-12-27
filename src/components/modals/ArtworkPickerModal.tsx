@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
-import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
+import { Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
+import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
@@ -12,9 +12,10 @@ import { ModalShell } from './ModalShell';
 
 const SEARCH_DELAY_MS = 500;
 const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+const UPLOAD_RULE = 'Use a PNG, JPEG or WebP image under 6 MB';
 
 const LANGUAGE_LABELS: Record<string, string> = {
-  '': 'No text',
+  '': 'No Text',
   en: 'English',
   ja: 'Japanese',
   fr: 'French',
@@ -162,6 +163,11 @@ function ArtworkPicker({
     });
   }, [images, selectedProvider, selectedLanguage]);
 
+  const resetFilters = () => {
+    setSelectedProvider('All');
+    setSelectedLanguage('all');
+  };
+
   const applyRemote = async (img: RemoteArtworkOption) => {
     if (!canEdit || applyingUrl || uploading) return;
     setApplyingUrl(img.url);
@@ -188,11 +194,11 @@ function ArtworkPicker({
     e.target.value = '';
     if (!file || !canEdit || applyingUrl || uploading) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setError('Choose a PNG, JPEG, or WebP image.');
+      setError(UPLOAD_RULE);
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError('Image must be smaller than 6 MB.');
+      setError(UPLOAD_RULE);
       return;
     }
     setUploading(true);
@@ -217,7 +223,7 @@ function ArtworkPicker({
     };
     reader.onerror = () => {
       setUploading(false);
-      setError('Could not read the selected image.');
+      setError('Could not read the selected image');
     };
     reader.readAsDataURL(file);
   };
@@ -237,7 +243,7 @@ function ArtworkPicker({
             >
               {item.title}
             </h2>
-            <p className="truncate text-xs text-zinc-400">Change cover or background artwork</p>
+            <p className="truncate text-xs text-zinc-400">Change Artwork</p>
           </div>
 
           <div className="hidden items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:flex">
@@ -329,12 +335,12 @@ function ArtworkPicker({
           <div className="flex gap-2 max-sm:order-last max-sm:w-full">
             {providers.length > 1 && (
               <SelectMenu
-                ariaLabel="Filter by provider"
+                ariaLabel="Filter by site"
                 align="left"
                 fullWidth
                 value={selectedProvider}
                 options={[
-                  { value: 'All', label: 'All Providers' },
+                  { value: 'All', label: 'All Sites' },
                   ...providers.map((p) => ({ value: p, label: p })),
                 ]}
                 onChange={setSelectedProvider}
@@ -369,13 +375,14 @@ function ArtworkPicker({
           title="Upload Image"
           disabled={uploading || Boolean(applyingUrl)}
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 pointer-coarse:h-10 pointer-coarse:w-10 sm:w-auto sm:px-3 sm:pointer-coarse:w-auto"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 pointer-coarse:h-10"
         >
           {uploading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Upload className="h-3.5 w-3.5 text-zinc-400" />
           )}
+          <span className="sm:hidden">Upload</span>
           <span className="max-sm:hidden">{uploading ? 'Uploading...' : 'Upload Image'}</span>
         </button>
       </div>
@@ -408,13 +415,19 @@ function ArtworkPicker({
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-zinc-400">
-            <ImageIcon className="h-7 w-7 text-zinc-600" />
-            <p className="text-sm font-medium text-zinc-300">No artwork found</p>
-            <p className="text-xs text-zinc-500">
-              Search for another title or upload your own image.
-            </p>
-          </div>
+          images.length > 0 ? (
+            <div className="flex flex-col items-center gap-3 py-16">
+              <p className="text-sm text-zinc-300">No artwork matches these filters</p>
+              <button type="button" onClick={resetFilters} className={SMALL_BUTTON_CLASS}>
+                Reset Filters
+              </button>
+            </div>
+          ) : error ? null : (
+            <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+              <ImageIcon className="h-7 w-7 text-zinc-600" />
+              <p className="text-sm font-medium text-zinc-300">No Artwork Found</p>
+            </div>
+          )
         ) : (
           <div
             className={`grid gap-3 ${
@@ -455,13 +468,9 @@ function ArtworkPicker({
                     )}
                   </div>
 
-                  {isApplying ? (
+                  {isApplying && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
                       <Loader2 className="h-5 w-5 animate-spin text-white" />
-                    </div>
-                  ) : (
-                    <div className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                      <Check className="h-3.5 w-3.5" />
                     </div>
                   )}
                 </button>

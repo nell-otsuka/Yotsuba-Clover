@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -19,14 +19,15 @@ import {
   SubtitleProviderStatus,
   subtitlesApi,
 } from '../../api/subtitlesApi';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { useFeatures } from '../../hooks/useFeatures';
 import { MediaItem } from '../../types';
 import { formatSeason, isMovieFormat } from '../../utils/format';
+import { countOf } from '../../utils/anilist';
 import { deleteSubtitleRequest } from '../../utils/confirmations';
 import { groupEpisodesBySeason, pickDefaultSeason } from '../../utils/seasons';
+import { nameLanguage } from '../../utils/subtitles';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
@@ -97,104 +98,14 @@ function TriStateToggle({
   );
 }
 
-function formatProviderWarning(p: SubtitleProviderStatus): string {
-  const reason =
-    p.status === 'DownloadLimitExceeded'
-      ? 'Daily limit reached'
-      : p.status === 'AuthenticationError'
-        ? 'Login failed'
-        : p.status === 'HTTPError'
-          ? 'Unavailable'
-          : p.status;
-  return p.retry ? `${reason} (${p.retry})` : reason;
-}
+const PROVIDER_PROBLEMS: Record<string, string> = {
+  DownloadLimitExceeded: 'daily limit reached',
+  AuthenticationError: 'login failed',
+};
 
-function ProviderWarningBadge({ provider }: { provider: SubtitleProviderStatus }) {
-  const warning = formatProviderWarning(provider);
-  const tooltipId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const tooltipRef = useRef<HTMLSpanElement>(null);
-  const [placement, setPlacement] = useState<'left' | 'right'>('left');
-  const [shiftX, setShiftX] = useState<number | null>(null);
-  const [focused, setFocused] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-
-  useEscapeKey(focused && !dismissed, () => setDismissed(true));
-
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    const tooltip = tooltipRef.current;
-    if (!trigger || !tooltip) return;
-    const triggerRect = trigger.getBoundingClientRect();
-    const tooltipWidth = tooltip.getBoundingClientRect().width;
-    const boundary = trigger.closest('[role="dialog"]') ?? trigger.parentElement?.parentElement;
-    const boundRect = boundary
-      ? boundary.getBoundingClientRect()
-      : { left: 0, right: window.innerWidth };
-    const margin = 12;
-
-    if (triggerRect.left + tooltipWidth <= boundRect.right - margin) {
-      setPlacement('left');
-      setShiftX(null);
-    } else if (triggerRect.right - tooltipWidth >= boundRect.left + margin) {
-      setPlacement('right');
-      setShiftX(null);
-    } else {
-      const clampedLeft = Math.max(
-        boundRect.left + margin,
-        boundRect.right - margin - tooltipWidth
-      );
-      setPlacement('left');
-      setShiftX(Math.round(clampedLeft - triggerRect.left));
-    }
-  }, []);
-
-  const showTooltip = () => {
-    setDismissed(false);
-    updatePosition();
-  };
-
-  return (
-    <span className="inline-flex items-center gap-1.5 text-amber-300">
-      <span className="group relative inline-flex items-center">
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-label={`${provider.name} warning`}
-          aria-describedby={tooltipId}
-          onMouseEnter={showTooltip}
-          onMouseLeave={() => setDismissed(false)}
-          onFocus={() => {
-            setFocused(true);
-            showTooltip();
-          }}
-          onBlur={() => {
-            setFocused(false);
-            setDismissed(false);
-          }}
-          className="inline-flex items-center rounded p-0.5 text-amber-400 transition-colors hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
-        >
-          <AlertTriangle className="h-3 w-3" />
-        </button>
-        <span
-          ref={tooltipRef}
-          id={tooltipId}
-          role="tooltip"
-          style={shiftX !== null ? { left: `${shiftX}px` } : undefined}
-          className={`pointer-events-none absolute top-full z-40 mt-1.5 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal rounded-lg border border-white/15 bg-[#111117] px-2.5 py-1 text-[11px] font-medium text-amber-200 shadow-xl transition-opacity duration-150 sm:whitespace-nowrap ${
-            shiftX === null ? (placement === 'right' ? 'right-0' : 'left-0') : ''
-          } ${
-            dismissed
-              ? 'opacity-0'
-              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-          }`}
-        >
-          {warning}
-        </span>
-      </span>
-      <span>{provider.name}</span>
-    </span>
-  );
+function describeProvider({ name, status, retry }: SubtitleProviderStatus): string {
+  const reason = PROVIDER_PROBLEMS[status] ?? 'not available';
+  return `${name}, ${reason}${retry ? ` (${retry})` : ''}`;
 }
 
 export function SubtitlesModal({
@@ -311,7 +222,9 @@ function SubtitlesManager({
   const canBatchScopeRef = useRef(canBatchScope);
   canBatchScopeRef.current = canBatchScope;
   const scopeTabs = useMemo(() => {
-    const tabs: { id: SubtitleScope; label: string }[] = [{ id: 'episode', label: 'This Episode' }];
+    const tabs: { id: SubtitleScope; label: string }[] = [
+      { id: 'episode', label: season === 0 ? 'This Special' : 'This Episode' },
+    ];
     if (season !== undefined) {
       tabs.push({ id: 'season', label: formatSeason(season) });
     }
@@ -371,7 +284,7 @@ function SubtitlesManager({
       setTracks(res.tracks);
     } catch (err) {
       if (stateReqIdRef.current !== reqId) return;
-      setError(err instanceof Error ? err.message : 'Could not load current subtitles');
+      setError(err instanceof Error ? err.message : 'Could not load the subtitles');
     } finally {
       if (stateReqIdRef.current === reqId) setLoadingState(false);
     }
@@ -414,7 +327,7 @@ function SubtitlesManager({
       setSeriesState(res);
     } catch (err) {
       if (seriesReqIdRef.current !== reqId) return;
-      setError(err instanceof Error ? err.message : 'Could not load series subtitle state');
+      setError(err instanceof Error ? err.message : 'Could not load the subtitles');
     } finally {
       if (seriesReqIdRef.current === reqId) setLoadingSeriesState(false);
     }
@@ -453,7 +366,7 @@ function SubtitlesManager({
         setTracks((prev) =>
           prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: !nextHidden } : t))
         );
-        setError(err instanceof Error ? err.message : 'Could not update subtitle visibility');
+        setError(err instanceof Error ? err.message : 'Could not change the subtitles');
       }
     } finally {
       setTogglingKey(null);
@@ -496,9 +409,7 @@ function SubtitlesManager({
       if (targetId) onChanged?.(targetId);
     } catch (err) {
       showHidden(track.hiddenCount);
-      setError(
-        err instanceof Error ? err.message : 'Could not update subtitle visibility across episodes'
-      );
+      setError(err instanceof Error ? err.message : 'Could not change the subtitles');
     } finally {
       setTogglingSignature(null);
     }
@@ -603,11 +514,11 @@ function SubtitlesManager({
       {showEpisodePicker && (
         <SelectMenu
           fullWidth
-          ariaLabel="Episode"
+          ariaLabel={season === 0 ? 'Special' : 'Episode'}
           value={String(episode)}
           options={downloadedEpisodes.map((ep) => ({
             value: String(ep.number),
-            label: `Episode ${ep.number}`,
+            label: `${season === 0 ? 'Special' : 'Episode'} ${ep.number}`,
           }))}
           onChange={(value) => setEpisode(Number(value))}
         />
@@ -691,11 +602,14 @@ function SubtitlesManager({
                     <span>{p.name}</span>
                   </span>
                 ) : (
-                  <ProviderWarningBadge key={p.name} provider={p} />
+                  <span key={p.name} className="inline-flex items-center gap-1.5 text-amber-300">
+                    <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+                    <span>{describeProvider(p)}</span>
+                  </span>
                 )
               )
             ) : (
-              <span className="text-zinc-500">Checking subtitle providers...</span>
+              <span className="text-zinc-500">Checking sites...</span>
             )}
           </div>
 
@@ -729,17 +643,17 @@ function SubtitlesManager({
         {scope === 'episode' ? (
           <>
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <h3 className="text-xs font-semibold text-zinc-300">
                 Installed Subtitles
               </h3>
               {loadingState ? (
                 <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading tracks...
+                  Loading subtitles...
                 </div>
               ) : tracks.length === 0 ? (
                 <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-500">
-                  No subtitle tracks found for this video yet.
+                  No subtitles installed
                 </p>
               ) : (
                 <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
@@ -759,11 +673,11 @@ function SubtitlesManager({
                           {track.label}
                         </div>
                         <MetaLine tight className="mt-1 h-4 text-[11px] leading-4 text-zinc-500">
-                          <span>{track.isExternal ? 'Downloaded' : 'Embedded'}</span>
+                          <span>{track.isExternal ? 'Downloaded' : 'In the Video'}</span>
+                          {track.hidden && track.fit !== 'wrong' && <span>Hidden</span>}
                           {track.fit && FIT_LABELS[track.fit] && (
                             <span>{FIT_LABELS[track.fit]}</span>
                           )}
-                          <span className="uppercase">{track.codec}</span>
                         </MetaLine>
                       </div>
 
@@ -782,7 +696,7 @@ function SubtitlesManager({
                             }
                             title="Delete Subtitle"
                             aria-label={`Delete ${track.label}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50"
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-red-300 transition-colors hover:border-red-400/30 hover:bg-red-500/15 disabled:opacity-50"
                           >
                             {deletingKey === track.trackKey ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -791,12 +705,21 @@ function SubtitlesManager({
                             )}
                           </button>
                         )}
-                        <ToggleSwitch
-                          checked={!track.hidden && track.fit !== 'wrong'}
-                          disabled={track.fit === 'wrong'}
-                          onChange={(enabled) => void handleToggleTrack(track, enabled)}
-                          ariaLabel={`${track.hidden ? 'Show' : 'Hide'} ${track.label}`}
-                        />
+                        <span
+                          className="flex"
+                          title={
+                            track.hidden || track.fit === 'wrong'
+                              ? 'Hidden in Player'
+                              : 'Shown in Player'
+                          }
+                        >
+                          <ToggleSwitch
+                            checked={!track.hidden && track.fit !== 'wrong'}
+                            disabled={track.fit === 'wrong'}
+                            onChange={(enabled) => void handleToggleTrack(track, enabled)}
+                            ariaLabel={`${track.hidden ? 'Show' : 'Hide'} ${track.label}`}
+                          />
+                        </span>
                       </div>
                     </div>
                   ))}
@@ -808,7 +731,7 @@ function SubtitlesManager({
             {subtitleSearch && !loadingState && (
               <section className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  <h3 className="text-xs font-semibold text-zinc-300">
                     Available Subtitles {!searching && `(${filteredResults.length})`}
                   </h3>
                   {languages.length > 1 && (
@@ -817,7 +740,7 @@ function SubtitlesManager({
                       value={languageFilter}
                       options={[
                         { value: 'all', label: 'All Languages' },
-                        ...languages.map((lang) => ({ value: lang, label: lang.toUpperCase() })),
+                        ...languages.map((lang) => ({ value: lang, label: nameLanguage(lang) })),
                       ]}
                       onChange={setLanguageFilter}
                     />
@@ -836,15 +759,12 @@ function SubtitlesManager({
                 {searching ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching subtitle providers...
+                    Searching...
                   </div>
                 ) : filteredResults.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] py-10 text-center text-zinc-400">
                     <Subtitles className="h-6 w-6 text-zinc-600" />
                     <p className="text-xs font-medium text-zinc-300">No subtitles found</p>
-                    <p className="text-[11px] text-zinc-500">
-                      Check the provider statuses above for rate limits or errors.
-                    </p>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -858,20 +778,20 @@ function SubtitlesManager({
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-white">
-                                {cand.score}%
+                                {cand.score}% Match
                               </span>
-                              <span className="font-medium uppercase text-zinc-200">
-                                {cand.language}
+                              <span className="font-medium text-zinc-200">
+                                {nameLanguage(cand.language)}
                               </span>
                               <span className="text-zinc-400">{cand.provider}</span>
                               {cand.hi && (
                                 <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                  HI
+                                  SDH
                                 </span>
                               )}
                               {cand.forced && (
                                 <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                  Forced
+                                  Foreign Lines Only
                                 </span>
                               )}
                               {cand.uploader && (
@@ -911,27 +831,19 @@ function SubtitlesManager({
           </>
         ) : (
           <section className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                {scope === 'season'
-                  ? `${formatSeason(season ?? 1)} Subtitles`
-                  : 'All Seasons Subtitles'}
-              </h3>
-              {seriesState && !loadingSeriesState && (
-                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">
-                  {seriesState.totalEpisodes} episodes
-                </span>
-              )}
-            </div>
+            {/* The place is kept while it loads */}
+            <h3 className="h-4 text-xs font-semibold tabular-nums text-zinc-300">
+              {seriesState && !loadingSeriesState && countOf(seriesState.totalEpisodes, 'Episode')}
+            </h3>
 
             {loadingSeriesState ? (
               <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Loading series tracks...
+                Loading subtitles...
               </div>
             ) : !seriesState || seriesState.tracks.length === 0 ? (
               <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-500">
-                No subtitle tracks found across these episodes.
+                No subtitles installed
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
@@ -948,7 +860,7 @@ function SubtitlesManager({
                   const visibleCount = track.episodeCount - track.hiddenCount;
                   const variantTooltip =
                     track.variantLabels.length > 0
-                      ? `Variants:\n${track.variantLabels.join('\n')}`
+                      ? track.variantLabels.join('\n')
                       : undefined;
 
                   return (
@@ -971,8 +883,8 @@ function SubtitlesManager({
                           {toggleState === 'mixed' && (
                             <span className="tabular-nums">{visibleCount} Shown</span>
                           )}
-                          <span>{track.isExternal ? 'Downloaded' : 'Embedded'}</span>
-                          <span className="uppercase">{track.codec}</span>
+                          <span>{track.isExternal ? 'Downloaded' : 'In the Video'}</span>
+                          {allHidden && <span>Hidden</span>}
                         </MetaLine>
                       </div>
 
@@ -982,12 +894,8 @@ function SubtitlesManager({
                           state={toggleState}
                           disabled={Boolean(togglingSignature)}
                           onClick={() => void handleToggleSeriesTrack(track)}
-                          ariaLabel={`${allVisible ? 'Hide' : 'Show'} ${track.label} on all ${track.episodeCount} episodes`}
-                          title={
-                            allVisible
-                              ? `Hide on all ${track.episodeCount} episodes`
-                              : `Show on all ${track.episodeCount} episodes`
-                          }
+                          ariaLabel={`${allVisible ? 'Hide' : 'Show'} ${track.label} on ${countOf(track.episodeCount, 'Episode')}`}
+                          title={`${allVisible ? 'Hide' : 'Show'} on ${countOf(track.episodeCount, 'Episode')}`}
                         />
                       </div>
                     </div>

@@ -104,6 +104,8 @@ function findMatchingDownloadEvent(
 /** Bazarr's name for OpenSubtitles.com. */
 const OPENSUBTITLES = 'opensubtitlescom';
 
+const UNKNOWN_EPISODE = 'Bazarr does not know this episode yet. Try again later.';
+
 export interface OpenSubtitlesState {
   /** The saved username, when an account is set and turned on. */
   username: string | null;
@@ -350,7 +352,7 @@ export class BazarrClient {
       `${this.baseUrl}/api/${kind}/subtitles?${new URLSearchParams(this.subtitleFileParams(file))}`,
       { method: 'POST', headers: { 'X-Api-Key': bazarr }, body, signal: AbortSignal.timeout(60_000) }
     );
-    if (!res.ok) throw new Error(`Bazarr refused the subtitle (${res.status})`);
+    if (!res.ok) throw new Error('Bazarr could not add this subtitle. Try another one.');
   }
 
   private async findVideo(
@@ -421,7 +423,7 @@ export class BazarrClient {
     let queryPath: string;
     if (source === 'sonarr') {
       const video = await this.findVideo(source, arrId, episode);
-      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr yet');
+      if (!video?.sonarrEpisodeId) throw new Error(UNKNOWN_EPISODE);
       queryPath = `providers/episodes?episodeid=${video.sonarrEpisodeId}`;
     } else {
       queryPath = `providers/movies?radarrid=${arrId}`;
@@ -469,7 +471,7 @@ export class BazarrClient {
     let endpoint: string;
     if (source === 'sonarr') {
       const video = await this.findVideo(source, arrId, episode);
-      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr');
+      if (!video?.sonarrEpisodeId) throw new Error(UNKNOWN_EPISODE);
       params.set('seriesid', String(arrId));
       params.set('episodeid', String(video.sonarrEpisodeId));
       endpoint = `providers/episodes?${params.toString()}`;
@@ -496,7 +498,7 @@ export class BazarrClient {
     let endpoint: string;
     if (source === 'sonarr') {
       const video = await this.findVideo(source, arrId, episode);
-      if (!video?.sonarrEpisodeId) throw new Error('Episode not found in Bazarr');
+      if (!video?.sonarrEpisodeId) throw new Error(UNKNOWN_EPISODE);
       params.set('seriesid', String(arrId));
       params.set('episodeid', String(video.sonarrEpisodeId));
       endpoint = `episodes/subtitles?${params.toString()}`;

@@ -76,5 +76,5 @@ export const DIALOGS = {
   'player-room': ['/watch/jf-0?s=1&e=5', '^Syncplay', '^Join$'],
   'player-room-hidden': ['/watch/jf-0?s=1&e=5', '^Syncplay', '^Join$', '^Hide Chat$'],
   'player-anilist': ['/watch/jf-0?s=1&e=5', '^AniList'],
-  'player-anilist-search': ['/watch/jf-0?s=1&e=5', '^AniList', '^(Rematch|Change Entry|Find Entry)$'],
+  'player-anilist-search': ['/watch/jf-0?s=1&e=5', '^AniList', '^(Change|Find) Entry$'],
 };

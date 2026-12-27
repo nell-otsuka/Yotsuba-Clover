@@ -13,9 +13,9 @@ export function CastStrip({ cast }: CastStripProps) {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
-        Cast &amp; Voice Actors
+        Cast
       </h2>
-      <ScrollRow label="Cast and voice actors" className="gap-4" arrowOffsetClass="top-12">
+      <ScrollRow label="Cast" className="gap-4" arrowOffsetClass="top-12">
         {visibleCast.map((member) => (
           <div
             key={`${member.name}-${member.character}`}

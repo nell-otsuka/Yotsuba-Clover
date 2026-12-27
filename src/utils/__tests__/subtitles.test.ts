@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCueText, hideSoundDescriptions, fitPicture, subtitleFontPx } from '../subtitles';
+import {
+  cleanCueText,
+  hideSoundDescriptions,
+  fitPicture,
+  nameLanguage,
+  subtitleFontPx,
+} from '../subtitles';
+
+describe('nameLanguage', () => {
+  it('knows the codes of Bazarr and keeps what is no code', () => {
+    expect(['en', 'pb', 'x!'].map(nameLanguage)).toEqual(['English', 'Brazilian Portuguese', 'X!']);
+  });
+});
 
 describe('cleanCueText', () => {
   it('unwraps Aegisub honorific markers cleanly', () => {

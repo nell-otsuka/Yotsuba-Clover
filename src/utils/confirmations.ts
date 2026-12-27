@@ -10,16 +10,16 @@ function describeSpace(sizeGB: number): string {
 /** What is on its way goes too. */
 function describeRunning({ downloads }: MediaItem, season: SeasonChoice): string {
   return listSeasonDownloads(downloads, season).length > 0
-    ? ' What is downloading stops and goes too.'
+    ? ' Running downloads are cancelled too.'
     : '';
 }
 
 export function deleteTitleRequest(item: MediaItem, onConfirm: () => void): ConfirmRequest {
   const what = isMovieFormat(item.format)
     ? `the movie file of ${item.title}`
-    : `every downloaded episode of ${item.title}`;
+    : `every installed episode of ${item.title}`;
   return {
-    title: `Delete ${item.title}?`,
+    title: `Delete the Files of ${item.title}?`,
     message: `This deletes ${what}.${describeRunning(item, isMovieFormat(item.format) ? null : 'all')}${describeSpace(item.sizeGB ?? 0)} The title stays in your library.`,
     confirmLabel: 'Delete Files',
     onConfirm,
@@ -46,8 +46,8 @@ export function deleteSeasonRequest(
 export function markNotWatchedRequest(count: number, onConfirm: () => void): ConfirmRequest {
   return {
     title: `Mark ${count} Episodes as Not Watched?`,
-    message: 'Where you stopped in them is cleared too.',
-    confirmLabel: 'Mark',
+    message: 'This also clears where you stopped.',
+    confirmLabel: 'Mark as Not Watched',
     onConfirm,
   };
 }
@@ -104,7 +104,6 @@ export function replaceReleaseRequest(
     title: `Replace ${item.title}${part.trimEnd()}?`,
     message: `This ${goes.join(' and ')}, then downloads the new release.`,
     confirmLabel: 'Replace',
-    cancelLabel: 'Back',
     onConfirm,
   };
 }
@@ -123,7 +122,6 @@ export function reconnectVpnRequest(onConfirm: () => void): ConfirmRequest {
     title: 'Reconnect the VPN?',
     message: 'Downloads stop for a moment. The VPN may come back in another country.',
     confirmLabel: 'Reconnect',
-    cancelLabel: 'Back',
     onConfirm,
   };
 }
@@ -134,15 +132,14 @@ export function makeAdminRequest(name: string, onConfirm: () => void): ConfirmRe
     message:
       'Admins can change every setting, delete files and manage all accounts, in Jellyfin too.',
     confirmLabel: 'Make Admin',
-    cancelLabel: 'Back',
     onConfirm,
   };
 }
 
 export function deleteSubtitleRequest(name: string, onConfirm: () => void): ConfirmRequest {
   return {
-    title: 'Delete Subtitle?',
-    message: `This deletes the file of ${name}.`,
+    title: `Delete ${name} Subtitles?`,
+    message: 'This deletes the subtitle file.',
     confirmLabel: 'Delete Subtitle',
     onConfirm,
   };

@@ -57,7 +57,7 @@ describe('replaceReleaseRequest', () => {
 describe('deleting', () => {
   it('says that what is downloading goes too', () => {
     const busy = { ...show, downloads: [createDownload({ season: 1, step: 'downloading' })] };
-    const goes = 'What is downloading stops and goes too.';
+    const goes = 'Running downloads are cancelled too.';
     expect(deleteTitleRequest(busy, nothing).message).toContain(goes);
     expect(deleteSeasonRequest(busy, 1, nothing).message).toContain(goes);
     expect(deleteSeasonRequest(show, 1, nothing).message).not.toContain(goes);

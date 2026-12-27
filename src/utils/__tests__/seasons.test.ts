@@ -10,6 +10,7 @@ import {
   groupEpisodesBySeason,
   listOutSpecials,
   listAiredEpisodes,
+  listAnnounced,
   orderByRelease,
   pickDefaultSeason,
   listMissing,
@@ -94,6 +95,32 @@ describe('airing seasons', () => {
     expect(listMissing(aired, (n) => n === 2)).toEqual([3]);
     const done = airing(['2026-10-01', '2026-10-08', '2027-01-01'], [1, 2]);
     expect(listMissing(listAiredEpisodes(done, '2026-12-13')!, () => false)).toEqual([]);
+  });
+});
+
+describe('listAnnounced', () => {
+  const ep = (season: number, number: number, airDate = '', patch = {}) => ({
+    ...mockEpisodes[3],
+    season,
+    number,
+    airDate,
+    ...patch,
+  });
+  const announced = (episodes: EpisodeItem[], releaseStatus = 'Releasing') =>
+    [...listAnnounced({ episodes, releaseStatus })].map((e) => `${e.season}x${e.number}`);
+
+  it('lists what has no date after the last known episode', () => {
+    const first = ep(1, 1, '2024-01-01');
+    expect(announced([first, ep(2, 1), ep(2, 2)])).toEqual(['2x1', '2x2']);
+    expect(announced([first, ep(1, 2), ep(1, 3, '2024-01-15')])).toEqual([]);
+    expect(announced([first, ep(2, 1, '', { downloaded: true }), ep(2, 2)])).toEqual(['2x2']);
+    expect(announced([first, ep(0, 1)])).toEqual([]);
+    expect(announced([first, ep(2, 1)], 'Finished')).toEqual([]);
+  });
+
+  it('only trusts missing dates of a title without any when it is not out', () => {
+    expect(announced([ep(1, 1), ep(1, 2)])).toEqual([]);
+    expect(announced([ep(1, 1), ep(1, 2)], 'Upcoming')).toEqual(['1x1', '1x2']);
   });
 });
 
