@@ -92,7 +92,6 @@ describe('Layout accessibility and layering', () => {
         parties={[]}
         arePartiesLoaded
         sync={fakeSync}
-        inPlayer={false}
         onJoinParty={noop}
         onOpenParty={noop}
         onJoinExternalRoom={noop}
