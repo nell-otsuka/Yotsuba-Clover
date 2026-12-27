@@ -986,7 +986,6 @@ export default function App() {
           parties={parties}
           arePartiesLoaded={arePartiesLoaded}
           sync={sync}
-          inPlayer={Boolean(watchingItem)}
           onJoinParty={joinParty}
           onOpenParty={(party) => {
             if (!openParty(party)) notify('This Title Is Not in the Library', undefined, 'warning');

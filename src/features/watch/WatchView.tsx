@@ -15,7 +15,7 @@ import { useReleaseOrder } from '../../hooks/useReleaseOrder';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useChatPopups } from '../../hooks/useChatPopups';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useOneColumn, usePortrait, useTouchDevice } from '../../hooks/useMediaQuery';
+import { useOneColumn, useTouchDevice } from '../../hooks/useMediaQuery';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { usePlayer } from '../../hooks/usePlayer';
@@ -243,7 +243,6 @@ export function WatchView({
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
   );
   const oneColumn = useOneColumn();
-  const portrait = usePortrait();
   const roomRef = useRef<HTMLElement>(null);
   const [roomCollapsed, setRoomCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<PlayerPopoverId>(null);
@@ -699,22 +698,6 @@ export function WatchView({
       if (hasEpisodes) setRailTab('episodes');
     }
   }, [sync.connected, sync.connecting, hasEpisodes]);
-
-  // The Syncplay button at the top leads to the room on this page
-  const { showRoomRequest } = sync;
-  const handledRoomRequestRef = useRef(showRoomRequest);
-  useEffect(() => {
-    if (handledRoomRequestRef.current === showRoomRequest) return;
-    handledRoomRequestRef.current = showRoomRequest;
-    setRailTab('syncplay');
-    setRoomCollapsed(false);
-    // On phones in portrait, the room is always on the screen
-    if (oneColumn && touch && portrait) return;
-    roomRef.current?.scrollIntoView({
-      block: oneColumn ? 'start' : 'nearest',
-      behavior: 'smooth',
-    });
-  }, [showRoomRequest, oneColumn, touch, portrait]);
 
   useEffect(() => {
     if (!sync.connected) {

@@ -20,7 +20,6 @@ interface WatchPartiesMenuProps {
   arePartiesLoaded: boolean;
   currentUser: UserAccount;
   sync: SyncplayController;
-  inPlayer: boolean;
   onJoin: (party: WatchParty) => void;
   /** Opens what the room plays, for someone who is in it already. */
   onOpen: (party: WatchParty) => void;
@@ -36,7 +35,6 @@ export function WatchPartiesMenu({
   arePartiesLoaded,
   currentUser,
   sync,
-  inPlayer,
   onJoin,
   onOpen,
   onJoinExternal,
@@ -45,9 +43,7 @@ export function WatchPartiesMenu({
   onChangeChatColor,
 }: WatchPartiesMenuProps) {
   const [isOpen, setOpen] = useState(false);
-  // The player page shows the room itself
-  const isOnPage = inPlayer && (sync.connected || sync.connecting);
-  const open = isOpen && !isOnPage;
+  const open = isOpen;
   const [joinFormOpen, setJoinFormOpen] = useState(false);
   /** The saved room whose password the form asks for. */
   const [lockedRoom, setLockedRoom] = useState<SavedRoom | null>(null);
@@ -104,11 +100,6 @@ export function WatchPartiesMenu({
     setLockedRoom(null);
   }, [syncConnected]);
 
-  // Leaving the room on the page does not open the menu again
-  useEffect(() => {
-    if (isOnPage) setOpen(false);
-  }, [isOnPage]);
-
   const hasUnread = sync.connected && !open && sync.hasUnreadMessages;
 
   const allSaved = currentUser.savedSyncplayRooms ?? [];
@@ -136,8 +127,7 @@ export function WatchPartiesMenu({
     <div ref={menuRef} className="relative shrink-0">
       <button
         onClick={() => {
-          if (isOnPage) sync.showRoom();
-          else if (open) closeMenu();
+          if (open) closeMenu();
           else setOpen(true);
         }}
         title={sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay'}
@@ -316,7 +306,6 @@ export function WatchPartiesMenu({
                       </div>
                       <SavedRoomList
                         rooms={savedRooms}
-                        ownServer={currentUser.syncplayServer}
                         onRemove={toggleSaved}
                         onJoin={(room) => {
                           if (room.needsPassword) {

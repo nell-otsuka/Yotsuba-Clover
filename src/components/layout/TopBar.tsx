@@ -23,7 +23,6 @@ interface TopBarProps {
   parties: WatchParty[];
   arePartiesLoaded: boolean;
   sync: SyncplayController;
-  inPlayer: boolean;
   onJoinParty: (party: WatchParty) => void;
   onOpenParty: (party: WatchParty) => void;
   onJoinExternalRoom: (room: ExternalRoomRequest) => void;
@@ -52,7 +51,6 @@ export function TopBar({
   parties,
   arePartiesLoaded,
   sync,
-  inPlayer,
   onJoinParty,
   onOpenParty,
   onJoinExternalRoom,
@@ -117,7 +115,6 @@ export function TopBar({
             arePartiesLoaded={arePartiesLoaded}
             currentUser={currentUser}
             sync={sync}
-            inPlayer={inPlayer}
             onJoin={onJoinParty}
             onOpen={onOpenParty}
             onJoinExternal={onJoinExternalRoom}

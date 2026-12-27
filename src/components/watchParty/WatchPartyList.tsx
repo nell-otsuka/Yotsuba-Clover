@@ -18,6 +18,11 @@ export function WatchPartyList({ parties, onJoin }: WatchPartyListProps) {
         >
           <div className="min-w-0 flex-1 text-left">
             <div className="truncate text-xs font-semibold text-white">{party.name}</div>
+            {party.server && (
+              <div className="truncate font-mono text-[11px] text-zinc-500" title={party.server}>
+                {party.server}
+              </div>
+            )}
             <div className="truncate text-[11px] text-zinc-300">
               {party.playing?.label ?? 'Nothing Playing Yet'}
             </div>

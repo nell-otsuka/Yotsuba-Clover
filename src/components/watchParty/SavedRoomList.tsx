@@ -1,17 +1,14 @@
 import { Bookmark, Lock } from 'lucide-react';
 import { SavedRoom } from '../../types';
-import { isSameServer } from '../../utils/savedRooms';
 
 interface SavedRoomListProps {
   rooms: SavedRoom[];
-  /** The server someone usually uses, which needs no mention. */
-  ownServer: string;
   onJoin: (room: SavedRoom) => void;
   onRemove: (room: SavedRoom) => void;
 }
 
 /** The rooms someone saved, each with a Join button. */
-export function SavedRoomList({ rooms, ownServer, onJoin, onRemove }: SavedRoomListProps) {
+export function SavedRoomList({ rooms, onJoin, onRemove }: SavedRoomListProps) {
   return (
     <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
       {rooms.map((room) => (
@@ -25,7 +22,7 @@ export function SavedRoomList({ rooms, ownServer, onJoin, onRemove }: SavedRoomL
               {room.needsPassword && (
                 <Lock aria-label="Needs a password" className="h-3 w-3 shrink-0" />
               )}
-              {!isSameServer(room.server, ownServer) && (
+              {room.server && (
                 <span className="truncate font-mono text-[11px]" title={room.server}>
                   {room.server}
                 </span>
