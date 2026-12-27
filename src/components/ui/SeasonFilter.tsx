@@ -51,7 +51,6 @@ export function SeasonFilter({ value, onChange, firstYear }: SeasonFilterProps) 
       <div className="grid grid-cols-2 gap-2">
         <SelectMenu
           isField
-          isTall
           searchable
           ariaLabel="Release Year"
           align="left"
@@ -61,7 +60,6 @@ export function SeasonFilter({ value, onChange, firstYear }: SeasonFilterProps) 
         />
         <SelectMenu
           isField
-          isTall
           ariaLabel="Release Season"
           value={selectedQuarter || 'all'}
           options={QUARTER_OPTIONS}

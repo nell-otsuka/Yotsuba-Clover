@@ -189,12 +189,13 @@ export function SelectMenu<T extends string>({
       >
         <span className="grid min-w-0 text-left">
           <span className="truncate">{valueLabel ?? active?.label ?? value}</span>
-          {/* The widest option sets the width, so the button and its list are always the same size */}
-          {options.map((opt) => (
-            <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-5">
-              {opt.label}
-            </span>
-          ))}
+          {/* The widest option sets the width, so the button and its list match */}
+          {!isField &&
+            options.map((opt) => (
+              <span key={opt.value} aria-hidden="true" className="invisible h-0 overflow-hidden pr-2">
+                {opt.label}
+              </span>
+            ))}
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-150 ${

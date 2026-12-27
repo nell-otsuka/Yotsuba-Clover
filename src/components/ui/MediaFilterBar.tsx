@@ -27,6 +27,12 @@ const LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
   { value: 'in-library', label: 'In Library' },
 ];
 
+const INLINE_LIBRARY_OPTIONS: { value: DiscoverLibraryFilter; label: string }[] = [
+  { value: 'all', label: 'All Titles' },
+  { value: 'not-in-library', label: 'Not in Library' },
+  { value: 'in-library', label: 'In Library' },
+];
+
 const STATUS_OPTIONS: { value: DiscoverStatusFilter; label: string }[] = [
   { value: 'all', label: 'Any' },
   { value: 'upcoming', label: 'Upcoming' },
@@ -147,94 +153,39 @@ export function MediaFilterBar<T extends string, S extends string>({
 
       <div className={`flex items-center gap-2 ${search ? 'sm:flex-1 sm:justify-end' : ''}`}>
         {search}
-        <FilterButton mode="modal" count={count} onReset={onReset} isIconOnPhones={!search}>
-          {showFilters ? (
-            <>
-              <FilterField label="Sort By">
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <SelectMenu
-                      isField
-                      isTall
-                      ariaLabel="Sort By"
-                      align="left"
-                      value={sortValue}
-                      options={sortOptions.map(({ value, label }) => ({ value, label }))}
-                      onChange={onSelectSort}
-                    />
-                  </div>
-                  {directions && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
-                      aria-label={sortDir === 'asc' ? directions[0] : directions[1]}
-                      title={sortDir === 'asc' ? directions[0] : directions[1]}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0e0e13] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
-                    >
-                      {sortDir === 'asc' ? (
-                        <ArrowUpNarrowWide className="h-4 w-4" />
-                      ) : (
-                        <ArrowDownWideNarrow className="h-4 w-4" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              </FilterField>
-
-              {onSelectLibrary && (
-                <SegmentedFilter
-                  label="Library"
-                  options={LIBRARY_OPTIONS}
-                  value={library}
-                  columnsClass="grid-cols-3"
-                  onChange={onSelectLibrary}
-                />
-              )}
-              <SegmentedFilter
-                label="Status"
-                options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
-                value={filters.release}
-                columnsClass={
-                  isMoviesOnly ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 min-[380px]:grid-cols-4'
-                }
-                onChange={(release) => onChangeFilters({ release })}
-              />
-              <FilterField label="Genre">
-                <SelectMenu
-                  isField
-                  isTall
-                  searchable
-                  ariaLabel="Genre"
-                  align="left"
-                  value={filters.genre}
-                  options={shownGenres.map((value) => ({
-                    value,
-                    label: value === 'All' ? 'Any Genre' : value,
-                  }))}
-                  onChange={(genre) => onChangeFilters({ genre })}
-                />
-              </FilterField>
-              {showListFilter && (
-                <FilterField label="AniList Status">
+        {showFilters ? (
+          <FilterButton count={count} onReset={onReset} isIconOnPhones={!search} panelWidth={400}>
+            <FilterField label="Sort By">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
                   <SelectMenu
                     isField
-                    isTall
-                    ariaLabel="AniList Status"
+                    ariaLabel="Sort By"
                     align="left"
-                    value={filters.list}
-                    options={LIST_OPTIONS}
-                    onChange={(list) => onChangeFilters({ list })}
+                    value={sortValue}
+                    options={sortOptions.map(({ value, label }) => ({ value, label }))}
+                    onChange={onSelectSort}
                   />
-                </FilterField>
-              )}
-              <SeasonFilter
-                value={filters.season}
-                onChange={(season) => onChangeFilters({ season })}
-                firstYear={firstYear}
-              />
-            </>
-          ) : (
-            onSelectLibrary && (
+                </div>
+                {directions && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
+                    aria-label={sortDir === 'asc' ? directions[0] : directions[1]}
+                    title={sortDir === 'asc' ? directions[0] : directions[1]}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0e0e13] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white pointer-coarse:h-10 pointer-coarse:w-10"
+                  >
+                    {sortDir === 'asc' ? (
+                      <ArrowUpNarrowWide className="h-4 w-4" />
+                    ) : (
+                      <ArrowDownWideNarrow className="h-4 w-4" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </FilterField>
+
+            {onSelectLibrary && (
               <SegmentedFilter
                 label="Library"
                 options={LIBRARY_OPTIONS}
@@ -242,9 +193,58 @@ export function MediaFilterBar<T extends string, S extends string>({
                 columnsClass="grid-cols-3"
                 onChange={onSelectLibrary}
               />
-            )
-          )}
-        </FilterButton>
+            )}
+            <SegmentedFilter
+              label="Status"
+              options={isMoviesOnly ? MOVIE_STATUS_OPTIONS : STATUS_OPTIONS}
+              value={filters.release}
+              columnsClass={
+                isMoviesOnly ? 'grid-cols-2' : 'grid-cols-2 min-[380px]:grid-cols-4'
+              }
+              onChange={(release) => onChangeFilters({ release })}
+            />
+            <FilterField label="Genre">
+              <SelectMenu
+                isField
+                searchable
+                ariaLabel="Genre"
+                align="left"
+                value={filters.genre}
+                options={shownGenres.map((value) => ({
+                  value,
+                  label: value === 'All' ? 'Any Genre' : value,
+                }))}
+                onChange={(genre) => onChangeFilters({ genre })}
+              />
+            </FilterField>
+            {showListFilter && (
+              <FilterField label="AniList Status">
+                <SelectMenu
+                  isField
+                  ariaLabel="AniList Status"
+                  align="left"
+                  value={filters.list}
+                  options={LIST_OPTIONS}
+                  onChange={(list) => onChangeFilters({ list })}
+                />
+              </FilterField>
+            )}
+            <SeasonFilter
+              value={filters.season}
+              onChange={(season) => onChangeFilters({ season })}
+              firstYear={firstYear}
+            />
+          </FilterButton>
+        ) : (
+          onSelectLibrary && (
+            <SelectMenu<DiscoverLibraryFilter>
+              ariaLabel="Library"
+              value={library}
+              options={INLINE_LIBRARY_OPTIONS}
+              onChange={onSelectLibrary}
+            />
+          )
+        )}
       </div>
     </div>
   );
