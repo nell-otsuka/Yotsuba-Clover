@@ -742,7 +742,7 @@ export function createPlaybackRoutes({
       res.json({ ok: true, saved });
     } catch {
       if (!res.headersSent) {
-        res.status(502).json({ error: 'Could not reach Jellyfin to save the position' });
+        res.status(502).json({ error: 'Jellyfin does not answer' });
       }
     } finally {
       progressAbort.cleanup();

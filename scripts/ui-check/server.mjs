@@ -628,7 +628,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               totalPages: 9,
               genres: ['Action', 'Drama', 'Fantasy', 'Mystery', 'Comedy'],
             });
-          if (p === '/api/schedule') return j(r, { events: sched });
+          if (p === '/api/schedule') return j(r, { events: sched, isComplete: true });
           if (p === '/api/downloads')
             return j(r, { downloads, speedMBs: 27.6, freeGB: 412, unreachable: [] });
           if (p === '/api/downloads/recent')

@@ -111,7 +111,7 @@ export function replaceReleaseRequest(
 export function deleteAccountRequest(name: string, onConfirm: () => void): ConfirmRequest {
   return {
     title: `Delete ${name}?`,
-    message: 'This deletes the account and what it has watched. It cannot be brought back.',
+    message: 'This deletes the account and what it has watched, in Jellyfin too. It cannot be brought back.',
     confirmLabel: 'Delete Account',
     onConfirm,
   };

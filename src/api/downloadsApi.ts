@@ -7,7 +7,7 @@ import {
   ReleaseSearchState,
   SeasonChoice,
 } from '../types';
-import { ApiError, apiFetch, readError } from './client';
+import { apiFetch, apiRequest, NO_ANSWER } from './client';
 
 type Target = Pick<MediaItem, 'tmdbId' | 'format' | 'title' | 'poster' | 'folder'>;
 
@@ -78,8 +78,8 @@ export const downloadsApi = {
     if (specials) params.set('episodes', specials.join(','));
     if (item.folder) params.set('folder', item.folder);
     if (fresh) params.set('fresh', '1');
-    const res = await fetch(`/api/downloads/releases?${params}`, { credentials: 'include', signal });
-    if (!res.ok || !res.body) throw new ApiError(await readError(res), res.status);
+    const res = await apiRequest(`/api/downloads/releases?${params}`, { signal });
+    if (!res.body) throw new Error(NO_ANSWER);
 
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = '';

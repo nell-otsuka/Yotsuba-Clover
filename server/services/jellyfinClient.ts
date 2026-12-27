@@ -475,7 +475,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Views`,
       { headers: { Authorization: this.authHeader(token) }, signal }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to load Jellyfin views (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinViewDto[] };
     return (data.Items || []).filter(({ Id }) => !this.goneLibraries.has(Id));
   }
@@ -491,7 +491,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to load collections (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return (data.Items ?? []).map(({ Id, Name }) => ({ id: Id, name: Name }));
   }
@@ -514,7 +514,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to load library items (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -536,7 +536,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to load library episodes (${res.status})`);
+    if (!res.ok) throw new Error(`Jellyfin has a problem (${res.status})`);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -546,7 +546,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to load item (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     return (await res.json()) as JellyfinItemDto;
   }
 
@@ -565,7 +565,7 @@ export class JellyfinClient {
         headers: { Authorization: this.authHeader(token) },
       }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to save the mark (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
   }
 
   async getSeriesEpisodes(
@@ -581,7 +581,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Shows/${encodeURIComponent(seriesId)}/Episodes?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to load episodes (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     const data = (await res.json()) as { Items?: JellyfinItemDto[] };
     return data.Items || [];
   }
@@ -607,7 +607,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Items/${encodeURIComponent(itemId)}/RemoteImages?${params.toString()}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new Error(`Failed to fetch remote artwork (${res.status})`);
+    if (!res.ok) throw new Error(`Jellyfin has a problem (${res.status})`);
     return (await res.json()) as JellyfinRemoteImagesResponse;
   }
 
@@ -615,7 +615,7 @@ export class JellyfinClient {
     const res = await this.request(`${this.baseUrl}/Items/${encodeURIComponent(itemId)}/Images`, {
       headers: { Authorization: this.authHeader(token) },
     });
-    if (!res.ok) throw new JellyfinError(`Failed to load item images (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     return (await res.json()) as JellyfinItemImageDto[];
   }
 
@@ -640,7 +640,7 @@ export class JellyfinClient {
         headers: { Authorization: this.authHeader(token) },
       }
     );
-    if (!res.ok) throw new Error(`Failed to apply remote artwork (${res.status})`);
+    if (!res.ok) throw new Error(`Jellyfin has a problem (${res.status})`);
     if (type === 'Backdrop') {
       await this.replaceOldBackdrops(token, itemId, beforeBackdrops);
     }
@@ -666,7 +666,7 @@ export class JellyfinClient {
         body: base64Data,
       }
     );
-    if (!res.ok) throw new Error(`Failed to upload artwork (${res.status})`);
+    if (!res.ok) throw new Error(`Jellyfin has a problem (${res.status})`);
     if (type === 'Backdrop') {
       await this.replaceOldBackdrops(token, itemId, beforeBackdrops);
     }
@@ -784,7 +784,7 @@ export class JellyfinClient {
     const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
       headers: { Authorization: this.authHeader(apiKey) },
     });
-    if (!res.ok) throw new JellyfinError(`Failed to load videos (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     return ((await res.json()) as { Items?: JellyfinItemDto[] }).Items || [];
   }
 
@@ -793,7 +793,7 @@ export class JellyfinClient {
     const res = await this.request(`${this.baseUrl}/Items?${params.toString()}`, {
       headers: { Authorization: this.authHeader(apiKey) },
     });
-    if (!res.ok) throw new JellyfinError(`Failed to load item (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     return ((await res.json()) as { Items?: JellyfinItemDto[] }).Items?.[0] ?? null;
   }
 
@@ -819,7 +819,7 @@ export class JellyfinClient {
       }
     );
     if (!res.ok || !res.body) {
-      throw new JellyfinError(`Failed to read the audio (${res.status})`, res.status);
+      throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     }
     return res.body as unknown as AsyncIterable<Uint8Array>;
   }
@@ -835,7 +835,7 @@ export class JellyfinClient {
       `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Subtitles/${index}/0/Stream.${format}`,
       { headers: { Authorization: this.authHeader(token) } }
     );
-    if (!res.ok) throw new JellyfinError(`Failed to read the subtitle (${res.status})`, res.status);
+    if (!res.ok) throw new JellyfinError(`Jellyfin has a problem (${res.status})`, res.status);
     return res.text();
   }
 

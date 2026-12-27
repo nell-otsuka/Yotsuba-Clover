@@ -57,7 +57,7 @@ describe('PosterCard upcoming title actions', () => {
     expect(markOf('ready', false)).toBeUndefined();
     expect(markOf('ready', true)).toBe('Installed');
     expect(markOf('saved', true)).toBe('In Library');
-    expect(markOf('saved', false)).toBe('In Library');
+    expect(markOf('saved', false)).toBe('Not Installed');
     expect(markOf('discover', true)).toBeUndefined();
   });
 

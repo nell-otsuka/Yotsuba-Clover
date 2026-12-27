@@ -292,16 +292,22 @@ export function useLibrary({
     }
     setScheduleState((shown) => (shown === 'failed' ? 'loading' : shown));
     const isCurrent = scheduleReqRef.current.start();
+    // What was there before still helps
+    const fail = () => setScheduleState((shown) => (shown === 'ready' ? shown : 'failed'));
     try {
-      const { events } = await scheduleApi.getCalendar();
+      const { events, isComplete } = await scheduleApi.getCalendar();
       if (!isCurrent()) {
         return;
       }
-      setSchedule(events);
-      setScheduleState('ready');
+      if (isComplete) {
+        setSchedule(events);
+        setScheduleState('ready');
+      } else {
+        setSchedule((shown) => (shown.length > 0 ? shown : events));
+        fail();
+      }
     } catch {
-      // What was there before still helps
-      if (isCurrent()) setScheduleState((shown) => (shown === 'ready' ? shown : 'failed'));
+      if (isCurrent()) fail();
     }
   }, [userId]);
 

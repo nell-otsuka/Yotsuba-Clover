@@ -30,7 +30,8 @@ export async function readError(res: Response): Promise<string> {
     : `Yotsuba did not accept this (${res.status})`;
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** The answer as it is, for what comes in pieces. */
+export async function apiRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, {
     credentials: 'include',
     ...init,
@@ -44,6 +45,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   });
 
   if (!res.ok) throw new ApiError(await readError(res), res.status);
+  return res;
+}
 
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await apiRequest(path, init);
   return (await res.json()) as T;
 }
