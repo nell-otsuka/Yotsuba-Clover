@@ -23,6 +23,8 @@ interface SelectMenuProps<T extends string> {
    * list is not cut off by the dialog.
    */
   isField?: boolean;
+  /** As high as the text fields of a form. */
+  isTall?: boolean;
   triggerSuffix?: ReactNode;
   footer?: ReactNode;
 }
@@ -36,6 +38,7 @@ export function SelectMenu<T extends string>({
   align = 'right',
   fullWidth = false,
   isField = false,
+  isTall = false,
   triggerSuffix,
   footer,
 }: SelectMenuProps<T>) {
@@ -147,7 +150,7 @@ export function SelectMenu<T extends string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex h-8 max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
+        className={`flex ${isTall ? 'h-10' : 'h-8'} max-w-full items-center gap-2 whitespace-nowrap pointer-coarse:h-10 rounded-xl border border-white/10 bg-[#0e0e13] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white ${
           isField
             ? 'w-full justify-between pointer-coarse:text-base'
             : fullWidth

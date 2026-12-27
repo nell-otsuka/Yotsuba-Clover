@@ -194,7 +194,7 @@ Services can be added, changed and removed in Settings -> Services without a res
 | `ANILIST_CLIENT_SECRET` | - | Secret of the same client. Lets people sign in on AniList instead of copying a token |
 | `OPENSUBTITLES_API_KEY` | - | OpenSubtitles.com app key to verify accounts in Settings |
 | `HOMESERVER_ROOT` / `DOCKER_COMPOSE_PROJECT` | cwd / `homeserver` | Service key auto-discovery and VPN node switching |
-| `GLUETUN_CONTAINER` / `QBIT_CONTAINER` | `<project>-gluetun-1` / `<project>-qbittorrent-1` | Containers restarted by Switch VPN Node |
+| `GLUETUN_CONTAINER` / `QBIT_CONTAINER` | `<project>-gluetun-1` / `<project>-qbittorrent-1` | Containers restarted by Reconnect VPN |
 | `STORAGE_PATH` | - | Folder or drive for the free space. Sonarr and Radarr are asked when blank |
 | `YOTSUBA_DATA_DIR` | `server/data` | Persistent data directory (profiles, artwork, subtitle visibility, state) |
 

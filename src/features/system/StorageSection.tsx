@@ -18,7 +18,7 @@ import {
   formatStorageBytes,
   totalItemBytes,
 } from '../../utils/storage';
-import { Section } from './Section';
+import { Section } from '../downloads/Section';
 
 const DEFAULT_VISIBLE_ITEMS = 6;
 
@@ -145,7 +145,7 @@ export function StorageSection({
 
   return (
     <Section
-      title="Storage"
+      title="Installed"
       side={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-sm:w-full max-sm:justify-between max-sm:gap-x-2 max-sm:text-[11px]">
           <span className="text-zinc-400">

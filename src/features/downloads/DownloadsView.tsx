@@ -15,7 +15,6 @@ import {
 import { NewSeasons } from './NewSeasons';
 import { RecentAdditions } from './RecentAdditions';
 import { Section } from './Section';
-import { StorageSection } from './StorageSection';
 
 interface DownloadsViewProps {
   items: MediaItem[];
@@ -31,13 +30,10 @@ interface DownloadsViewProps {
   onOpenDownload: (download: Download) => void;
   onOpenItem: (item: MediaItem) => void;
   onWatchItem: (item: MediaItem) => void;
-  onSwitchVpn?: () => void;
-  isSwitchingVpn?: boolean;
+  onReconnectVpn?: () => void;
+  isReconnectingVpn?: boolean;
   onGoToDiscover: () => void;
   isAdmin: boolean;
-  freeSpaceGB: number;
-  totalSpaceGB: number;
-  onDeleteTitle: (item: MediaItem) => void;
   onOpenReleases: (item: MediaItem, season?: number) => void;
 }
 
@@ -54,13 +50,10 @@ export function DownloadsView({
   onOpenDownload,
   onOpenItem,
   onWatchItem,
-  onSwitchVpn,
-  isSwitchingVpn = false,
+  onReconnectVpn,
+  isReconnectingVpn = false,
   onGoToDiscover,
   isAdmin,
-  freeSpaceGB,
-  totalSpaceGB,
-  onDeleteTitle,
   onOpenReleases,
 }: DownloadsViewProps) {
   const open = downloads.filter(isOpen);
@@ -93,14 +86,14 @@ export function DownloadsView({
       {isVpnDown && (
         <Notice>
           The VPN is not connected. Downloads may stand still until it is back.
-          {onSwitchVpn && (
+          {onReconnectVpn && (
             <button
-              onClick={onSwitchVpn}
-              disabled={isSwitchingVpn}
+              onClick={onReconnectVpn}
+              disabled={isReconnectingVpn}
               className={`${SMALL_BUTTON_CLASS} mt-2 flex`}
             >
-              {isSwitchingVpn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Switch VPN Node
+              {isReconnectingVpn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Reconnect VPN
             </button>
           )}
         </Notice>
@@ -155,16 +148,6 @@ export function DownloadsView({
           />
         </Section>
       )}
-
-      <StorageSection
-        isAdmin={isAdmin}
-        freeSpaceGB={freeSpaceGB}
-        totalSpaceGB={totalSpaceGB}
-        items={items}
-        onOpenReleases={onOpenReleases}
-        onDeleteTitle={onDeleteTitle}
-        onOpenItem={onOpenItem}
-      />
     </div>
   );
 }
