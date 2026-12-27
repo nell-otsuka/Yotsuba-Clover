@@ -36,6 +36,7 @@ import { useExternalPlayers } from './hooks/useExternalPlayers';
 import { useGeneralSettings } from './hooks/useGeneralSettings';
 import { useLibrary } from './hooks/useLibrary';
 import { useRouter } from './hooks/useRouter';
+import { usePatience } from './hooks/usePatience';
 import { useSyncplay } from './hooks/useSyncplay';
 import { useSystemState } from './hooks/useSystemState';
 import { useToasts } from './hooks/useToasts';
@@ -390,6 +391,7 @@ export default function App() {
   );
 
   const routeItemId = route.kind === 'title' || route.kind === 'watch' ? route.itemId : null;
+  const isPatient = usePatience(routeItemId ?? '');
 
   const resolvedItem = useMemo(
     () =>
@@ -871,8 +873,15 @@ export default function App() {
     canViewAdmin &&
     features.downloads &&
     !downloads.isSettled;
+  /** Discover knows little about a title. The seasons, the length and the studio come together. */
+  const waitingForFacts =
+    route.kind === 'title' &&
+    isPatient &&
+    resolvedItem?.libraryStatus === 'discover' &&
+    !resolvedItem.isDetailLoaded;
   const waitingForRouteItem =
     waitingForSeason ||
+    waitingForFacts ||
     waitingForDownloads ||
     (routeItemId !== null &&
     !resolvedItem &&

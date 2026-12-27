@@ -10,8 +10,6 @@ interface SeasonEpisodesPanelProps {
   activeSeason: number;
   showsAll: boolean;
   isAdmin: boolean;
-  /** Missing on the page of a season. */
-  onSelectSeason?: (season: number | 'all') => void;
   onWatchEpisode: (item: MediaItem, epNumber: number, seasonNum: number) => void;
   onMark: (choice: MarkChoice) => void;
   onOpenReleases: (item: MediaItem, seasonNum: number, epNumber: number) => void;
@@ -23,7 +21,6 @@ export function SeasonEpisodesPanel({
   activeSeason,
   showsAll,
   isAdmin,
-  onSelectSeason,
   onWatchEpisode,
   onMark,
   onOpenReleases,
@@ -39,7 +36,6 @@ export function SeasonEpisodesPanel({
       seasonGroups={seasonGroups}
       activeSeason={showsAll ? 'all' : currentGroup.seasonNum}
       layout="cards"
-      onSelectSeason={onSelectSeason}
       onSelectEpisode={(ep, seasonNum) => onWatchEpisode(item, ep.number, seasonNum)}
       onPickRelease={
         isAdmin && canDownload(item.format)

@@ -47,8 +47,10 @@ const TAGS = [
   ['Adventure', 'Drama', 'Fantasy', 'Travel', 'Magic', 'Philosophy', 'Medieval', 'Found Family'],
   ['Comedy', 'Slice of Life', 'Outdoor Activities', 'Camping', 'Iyashikei'],
 ];
+/** Two titles have one season, the second of them with specials. */
+const seasonCount = (i) => (i === 11 || i === 12 ? 1 : 2);
 const eps = (i) =>
-  [1, 2].flatMap((s) =>
+  [1, 2].slice(0, seasonCount(i)).flatMap((s) =>
     Array.from({ length: 12 }, (_, k) => ({
       jellyfinEpisodeId: `e${i}-${s}-${k + 1}`,
       season: s,
@@ -153,7 +155,8 @@ const items = T.map(([title, category, format], i) => {
     ...(category === 'anime' ? { genres: TAGS[i % 2], tmdbGenres: ['Drama', 'Mystery'] } : {}),
     runtimeMin: movie ? 118 : 24,
     episodesCount: movie ? undefined : 24,
-    seasonsCount: movie ? undefined : 2,
+    seasonsCount: movie ? undefined : seasonCount(i),
+    hasSpecials: !movie && i % 6 === 0,
     releaseStatus: i === 13 ? 'Upcoming' : movie ? 'Released' : i % 3 ? 'Finished' : 'Releasing',
     language: category === 'anime' ? 'ja' : i % 4 ? 'en' : 'ko',
     studio: 'Studio Harbour',
@@ -475,6 +478,24 @@ const listServices = (isNew) =>
     if (id === 'gluetun' && !isNew) return { id, isOn: true, isFound: true, fields: shown };
     return { id, isOn: Object.values(shown).some(Boolean), fields: shown };
   });
+/** What Discover does not know about a title before it is opened. */
+const FROM_DISCOVER = {
+  jellyfinId: undefined,
+  libraryStatus: 'discover',
+  inWatchlist: false,
+  runtimeMin: 0,
+  studio: '',
+  studios: undefined,
+  cast: undefined,
+  seasonsCount: undefined,
+  hasSpecials: undefined,
+  episodesCount: undefined,
+  sizeGB: undefined,
+  resumeMinutes: undefined,
+  resumeSeason: undefined,
+  resumeEpisode: undefined,
+};
+
 export const startServer = ({ dist, video, port = 0 }) =>
   new Promise((done) => {
     const server = http
@@ -521,7 +542,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               id: `tmdb-tv-${8000 + i}`,
               tmdbId: 8000 + i,
               title: `Not Here ${i}`,
-              libraryStatus: 'discover',
+              ...FROM_DISCOVER,
             });
             const key = (t) => `${/movie/.test(t.format) ? 'movie' : 'tv'}:${t.tmdbId}`;
             const near = [3, 5, 8].map((i) => ({ key: key(items[(+m[1] + i) % items.length]) }));
@@ -537,7 +558,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
               mv = /movie/.test(T[i][2]);
             return j(r, {
               episodes: mv ? [] : [...listSpecials(i), ...eps(i)].filter((e) => e.downloaded),
-              seasonsCount: mv ? undefined : 2,
+              seasonsCount: mv ? undefined : seasonCount(i),
               episodesCount: mv ? undefined : 24,
               sizeGB: 28.8,
               watched: items[i].watched,
@@ -600,9 +621,7 @@ export const startServer = ({ dist, video, port = 0 }) =>
                 poster: `/art/${k + 30}/p`,
                 backdrop: `/art/${k + 30}/b`,
                 title: T[(k * 5) % 28][0],
-                libraryStatus: 'discover',
-                resumeMinutes: undefined,
-                resumeEpisode: undefined,
+                ...FROM_DISCOVER,
               })),
               page: 1,
               totalPages: 9,

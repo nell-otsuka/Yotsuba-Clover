@@ -8,6 +8,8 @@ export const PAGES = {
   movie: '/title/jf-15',
   missing: '/title/jf-6',
   upcoming: '/title/jf-13',
+  'one-season': '/title/jf-11',
+  'one-season-specials': '/title/jf-12',
   schedule: '/schedule',
   discover: '/discover',
   'discover-anime': '/discover?tab=anime',

@@ -905,6 +905,7 @@ export function createLibraryRoutes({
             ...withAnimeGenres(withFacts(item, known), genres?.get(keyOf(item))),
             shelved: filled?.shelved.has(item.id) || isLeft(item) || undefined,
             listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
+            hasSpecials: known?.hasSpecials || seasonsByItem.get(item.id)?.has(0) || undefined,
             newSeason: findNewSeason(known, seasonsByItem.get(item.id) ?? new Set()),
             upcoming: isInstalledMovie ? undefined : findUpcoming(known),
           };

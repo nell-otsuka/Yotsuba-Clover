@@ -81,6 +81,7 @@ describe('facts of a whole title', () => {
       episodes: {},
       language: 'ja',
       genres: ['Drama'],
+      hasSpecials: false,
       refreshedAt: new Date(now - age).toISOString(),
     });
     expect(areFactsStale(undefined, now)).toBe(true);

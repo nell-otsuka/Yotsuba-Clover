@@ -10,6 +10,13 @@ import { DIALOGS, PAGES } from './views.mjs';
 const [sizes = 'phone,desktop', only = ''] = process.argv.slice(2);
 const OUT = path.resolve('ui-check-out');
 const PER_SIZE = 5;
+/** Titles opened from inside the app, which knows a part of them already. */
+const INSIDE = {
+  'open-title': ['/anime', '^Open Lanterns'],
+  'open-missing': ['/anime', '^Open Hollow'],
+  'open-similar': ['/title/jf-0', '^Open Not Here 1'],
+  'open-discover': ['/discover?tab=anime', '^Open '],
+};
 
 /**
  * Runs in the page before the app does. Remembers where every heading, button, field and section
@@ -19,6 +26,7 @@ const WATCH = `(() => {
   window.__jumps = new Map();
   const seen = new Map();
   let scope = null;
+  let page = '';
   window.__forget = () => {
     seen.clear();
     scope = null;
@@ -36,7 +44,8 @@ const WATCH = `(() => {
   setInterval(() => {
     const windows = [...document.querySelectorAll('[aria-modal=true],[role=dialog],[role=menu],[role=listbox]')].filter((e) => e.getClientRects().length && !e.parentElement.closest('[role=dialog]'));
     const top = windows.at(-1) || document;
-    if (top !== scope) seen.clear();
+    if (top !== scope || page !== location.pathname) seen.clear();
+    page = location.pathname;
     scope = top;
     // A window that still opens is not in its place yet
     if (top !== document && document.getAnimations().some((a) => a.effect?.target?.contains(top))) return seen.clear();
@@ -63,6 +72,7 @@ const server = await startServer({ dist: `${OUT}/dist`, video: `${OUT}/video.mp4
 const views = [
   ...Object.entries(PAGES).map(([name, url]) => [name, [url]]),
   ...Object.entries(DIALOGS),
+  ...Object.entries(INSIDE),
 ].filter(([name]) => !only || only.split(',').some((part) => name.startsWith(part)));
 const found = [];
 
