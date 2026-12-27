@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { Send } from 'lucide-react';
 import { ChatColorButton } from '../../components/ui/ChatColorPicker';
 import { UserAvatar } from '../../components/ui/UserAvatar';
+import { useKeptState } from '../../hooks/useKeptState';
 import { SyncMessage, UserAccount } from '../../types';
 import { formatChatTime, startsChatGroup } from '../../utils/chat';
 import { resolveChatColor } from '../../utils/chatColor';
@@ -28,7 +29,8 @@ export function SyncplayChat({
   autoFocusInput = false,
   unreadDividerMessageId = null,
 }: SyncplayChatProps) {
-  const [chatInput, setChatInput] = useState('');
+  // The chat closes while the room reconnects, which must not take the message with it
+  const [chatInput, setChatInput] = useKeptState('chat', '');
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 

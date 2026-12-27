@@ -62,6 +62,9 @@ export function mergeRefreshedItem(
 }
 
 const RETRY_MS = 5_000;
+/** While the app stays open, others add and watch things. */
+const KEEP_FRESH_MS = 10 * 60_000;
+const RETURN_AFTER_MS = 60_000;
 
 /** True when the media server gave no answer, which says nothing about what is installed. */
 export function isNoAnswer(err: unknown): boolean {
@@ -218,6 +221,7 @@ export function useLibrary({
   }, []);
 
   const libraryRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadedAtRef = useRef(0);
   const refreshLibraryRef = useRef<() => Promise<unknown>>(async () => null);
   const refreshLibrary = useCallback(async (): Promise<MediaItem[] | null> => {
     if (!userId) {
@@ -237,6 +241,7 @@ export function useLibrary({
       }
       if (libraryRetryRef.current) clearTimeout(libraryRetryRef.current);
       libraryRetryRef.current = null;
+      loadedAtRef.current = Date.now();
       // Preserve lazy-hydrated episodes/cast and guarded watch state across background refreshes
       setItems((prev) => {
         if (prev.length === 0) return liveItems;
@@ -295,6 +300,22 @@ export function useLibrary({
     void refreshLibrary();
     void refreshSchedule();
   }, [refreshLibrary, refreshSchedule]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const refreshAfter = (ms: number) => {
+      if (document.hidden || !loadedAtRef.current || Date.now() - loadedAtRef.current < ms) return;
+      void refreshLibrary();
+      void refreshSchedule();
+    };
+    const onVisible = () => refreshAfter(RETURN_AFTER_MS);
+    const timer = setInterval(() => refreshAfter(KEEP_FRESH_MS), RETURN_AFTER_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [userId, refreshLibrary, refreshSchedule]);
 
   // Newly imported Jellyfin titles briefly lack a poster while metadata scans finish
   const pendingPosterCount = items.filter((i) => i.libraryStatus === 'ready' && !i.poster).length;
@@ -431,22 +452,24 @@ export function useLibrary({
 
   const deleteSeason = (item: MediaItem, seasonNum: number) => {
     if (!isAdmin) return;
+    const episodes = item.episodes?.map((ep) =>
+      (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
+    );
+    patchItem(item, {
+      episodes,
+      watched: episodes && areAllSeen(episodes),
+      ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
+    });
     void downloadsApi
       .deleteFiles(item, seasonNum)
       .then(() => {
-        const episodes = item.episodes?.map((ep) =>
-          (ep.season ?? 1) === seasonNum ? { ...ep, downloaded: false } : ep
-        );
-        patchItem(item, {
-          episodes,
-          watched: episodes && areAllSeen(episodes),
-          ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
-        });
         notify(`${formatSeason(seasonNum)} Deleted`, item.title, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => void refreshLibrary(), 2500);
       })
       .catch((err) => {
+        patchItem(item, item);
+        void refreshLibrary();
         notify(
           'Could Not Delete Season',
           err instanceof Error ? err.message : 'Server error',
@@ -457,6 +480,8 @@ export function useLibrary({
 
   const deleteTitle = (item: MediaItem) => {
     if (!isAdmin) return;
+    // Deleting takes a while, so the page answers right away and goes back if it fails
+    patchItem(item, buildDeletedTitlePatch(item, {}));
     void downloadsApi
       .deleteFiles(item)
       .then((response) => {
@@ -473,6 +498,8 @@ export function useLibrary({
         }, 7000);
       })
       .catch((err) => {
+        patchItem(item, item);
+        void refreshLibrary();
         notify(
           'Could Not Delete Files',
           err instanceof Error ? err.message : 'Server error',

@@ -17,12 +17,14 @@ export function createAuthMiddleware(
   jellyfin?: JellyfinClient
 ) {
   const lastSessionCheck = new WeakMap<SessionRecord, number>();
+  /** A page asks for many things at once, and one answer from Jellyfin is enough for all of them. */
+  const checks = new WeakMap<SessionRecord, Promise<boolean>>();
 
-  const revalidateSession = async (
+  /** False when the account is gone. */
+  const checkSession = async (
     session: SessionRecord,
-    res: Response
+    jellyfin: JellyfinClient
   ): Promise<boolean> => {
-    if (!jellyfin) return true;
     const now = Date.now();
     const last = lastSessionCheck.get(session) ?? Date.parse(session.createdAt);
     if (Number.isFinite(last) && now - last < SESSION_REVALIDATE_TTL_MS) return true;
@@ -45,13 +47,24 @@ export function createAuthMiddleware(
         } catch {
           // Ensure auth rejection still sends even if session storage write fails
         }
-        res.clearCookie(SESSION_COOKIE, { path: '/' });
-        res.status(401).json({ error: 'Not authenticated' });
         return false;
       }
-      // Jellyfin is temporarily unavailable; keep the cached session for now
+      // Jellyfin does not answer, so the session stays, and nobody waits again for a while
+      lastSessionCheck.set(session, now);
       return true;
     }
+  };
+
+  const revalidateSession = async (session: SessionRecord, res: Response): Promise<boolean> => {
+    if (!jellyfin) return true;
+    const running = checks.get(session) ?? checkSession(session, jellyfin);
+    checks.set(session, running);
+    const isValid = await running.finally(() => checks.delete(session));
+    if (!isValid) {
+      res.clearCookie(SESSION_COOKIE, { path: '/' });
+      res.status(401).json({ error: 'Not authenticated' });
+    }
+    return isValid;
   };
 
   const authenticate = async (

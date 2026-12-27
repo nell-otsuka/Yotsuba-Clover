@@ -15,6 +15,8 @@ const NEW_SEASON_MS = 30 * 24 * HOUR_MS;
 /** Longer than any holiday week without an episode. */
 const BREAK_MS = 45 * 24 * HOUR_MS;
 const RETRY_AFTER_FAILURE_MS = HOUR_MS / 4;
+/** Facts that stay the same only get a new date in the file this often. */
+const SAVE_AGAIN_MS = HOUR_MS;
 const PARALLEL_TITLES = 3;
 
 /** What TMDB knows about a whole title, also about seasons that are not installed. */
@@ -148,9 +150,14 @@ export class TitleFactsStore {
 
   /** Updates a title of the library that was just opened. */
   remember(detail: TmdbDetailDto): void {
-    if (detail.incomplete || !this.get(detail)) return;
+    const known = this.get(detail);
+    if (detail.incomplete || !known) return;
     this.put(detail);
-    this.save();
+    // Opening a page again must not write the whole file when nothing is new
+    const { refreshedAt: before, ...old } = known;
+    const { refreshedAt, ...now } = this.get(detail)!;
+    const isRecent = Date.parse(refreshedAt) - Date.parse(before) < SAVE_AGAIN_MS;
+    if (!isRecent || JSON.stringify(old) !== JSON.stringify(now)) this.save();
   }
 
   /** Loads what is missing or old, and waits for it only for a moment. */

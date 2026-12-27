@@ -132,6 +132,7 @@ interface FoundServicesProps {
 /** Services that run nearby. The ones that need nothing else are added with one press. */
 function FoundServices({ found, save, onOpen }: FoundServicesProps) {
   const [isAdding, setIsAdding] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<ServiceId, string>>>({});
   if (!found) {
     return (
       <p className="flex h-8 items-center gap-2 text-xs text-zinc-400" role="status">
@@ -146,7 +147,9 @@ function FoundServices({ found, save, onOpen }: FoundServicesProps) {
   const add = async (services: FoundService[]) => {
     setIsAdding(true);
     for (const { id, address } of services) {
-      if (await save(id, { address })) onOpen(id);
+      const error = await save(id, { address });
+      setErrors((shown) => ({ ...shown, [id]: error }));
+      if (error) onOpen(id);
     }
     setIsAdding(false);
   };
@@ -174,8 +177,10 @@ function FoundServices({ found, save, onOpen }: FoundServicesProps) {
               <p className="truncate text-xs font-medium text-zinc-100">
                 {SERVICE_INFO[service.id].name}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-zinc-500">
-                {withoutScheme(service.address)}
+              <p
+                className={`mt-0.5 truncate text-[11px] ${errors[service.id] ? 'text-red-300' : 'text-zinc-500'}`}
+              >
+                {errors[service.id] || withoutScheme(service.address)}
               </p>
             </div>
             <button

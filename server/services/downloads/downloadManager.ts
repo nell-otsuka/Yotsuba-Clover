@@ -499,6 +499,7 @@ export class DownloadManager {
         const reason = err instanceof Error ? err.message : 'Something went wrong';
         this.setStep(record, 'failed', reason);
       })
+      .catch((err) => console.error('[downloads] could not save what failed:', err))
       .finally(() => {
         if (this.tasks.get(record.id)?.controller === controller) this.tasks.delete(record.id);
       });

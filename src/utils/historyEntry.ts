@@ -4,6 +4,8 @@ export interface HistoryEntry {
   scrollY: number;
   /** Address of the entry right below this one, when the app added it. */
   from?: string;
+  /** The extra entry of an open window, see `windowHistory.ts`. */
+  isWindow?: true;
 }
 
 export function readHistoryEntry(raw: unknown): HistoryEntry {

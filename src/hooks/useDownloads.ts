@@ -112,8 +112,28 @@ export function useDownloads({ notify, canView, onFinished }: UseDownloadsOption
   const isBusy = overview?.downloads.some(isRunning) ?? false;
   useEffect(() => {
     if (!canView) return;
-    const timer = setInterval(() => void refresh(), isBusy ? BUSY_POLL_MS : IDLE_POLL_MS);
-    return () => clearInterval(timer);
+    // Asks again only after the last answer, or a slow server never gets to give one
+    let timer: ReturnType<typeof setTimeout>;
+    let isOver = false;
+    const wait = () => {
+      timer = setTimeout(
+        async () => {
+          if (!document.hidden) await refresh();
+          if (!isOver) wait();
+        },
+        isBusy ? BUSY_POLL_MS : IDLE_POLL_MS
+      );
+    };
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    wait();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [canView, isBusy, refresh]);
 
   useEffect(() => {

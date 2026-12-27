@@ -16,6 +16,8 @@ const DEFAULT_SETTINGS: GeneralSettings = {
   setupDone: true,
 };
 
+const RETRY_MS = 5000;
+
 /** Settings the rest of the app has to be read again for. */
 const HOST_KEYS: (keyof GeneralSettings)[] = [
   'libraries',
@@ -30,6 +32,8 @@ export function useGeneralSettings(
   onHostChanged: () => void
 ) {
   const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_SETTINGS);
+  /** Nothing can be changed before, or the usual values would be saved over the real ones. */
+  const [isLoaded, setIsLoaded] = useState(false);
   const [choices, setChoices] = useState<HostChoices | null>(null);
   const [saving, setSaving] = useState(false);
   const onHostChangedRef = useRef(onHostChanged);
@@ -38,22 +42,35 @@ export function useGeneralSettings(
   const userId = currentUser?.id;
   const isAdmin = currentUser?.role === 'admin';
 
+  const requestRef = useRef(0);
+  const retryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Reads them again, since another admin or another device can have changed them. */
+  const reload = useCallback(async () => {
+    const request = ++requestRef.current;
+    clearTimeout(retryRef.current);
+    try {
+      const data = await settingsApi.getGeneral();
+      if (request !== requestRef.current) return;
+      setSettings(data);
+      setIsLoaded(true);
+    } catch {
+      if (request !== requestRef.current) return;
+      retryRef.current = setTimeout(() => void reload(), RETRY_MS);
+    }
+  }, []);
+
   useEffect(() => {
     if (!userId) {
       setSettings(DEFAULT_SETTINGS);
+      setIsLoaded(false);
       return;
     }
-    let active = true;
-    void settingsApi
-      .getGeneral()
-      .then((data) => {
-        if (active) setSettings(data);
-      })
-      .catch(() => {});
+    void reload();
     return () => {
-      active = false;
+      requestRef.current += 1;
+      clearTimeout(retryRef.current);
     };
-  }, [userId]);
+  }, [userId, reload]);
 
   const loadChoices = useCallback(
     () =>
@@ -70,6 +87,7 @@ export function useGeneralSettings(
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
       setSaving(true);
+      requestRef.current += 1;
       try {
         const next = await settingsApi.updateGeneral(patch);
         setSettings(next);
@@ -99,5 +117,5 @@ export function useGeneralSettings(
     [notify]
   );
 
-  return { settings, choices, saving, updateSettings, loadChoices };
+  return { settings, choices, saving: saving || !isLoaded, updateSettings, loadChoices, reload };
 }

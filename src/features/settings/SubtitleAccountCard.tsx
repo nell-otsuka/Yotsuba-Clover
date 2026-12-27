@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SubtitleAccount } from '../../api/settingsApi';
 import { useSubtitleAccount } from '../../hooks/useSubtitleAccount';
 
@@ -20,6 +21,7 @@ export function SubtitleAccountCard() {
   const [editing, setEditing] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
   const status = account ? STATUS[account.status] : null;
   const showForm = account && (!account.username || account.status === 'wrong' || editing);
@@ -74,7 +76,14 @@ export function SubtitleAccountCard() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={() =>
+                setQuestion({
+                  title: 'Remove OpenSubtitles Account?',
+                  message: 'Bazarr stops looking for subtitles there. Subtitles you have stay.',
+                  confirmLabel: 'Remove',
+                  onConfirm: () => void remove(),
+                })
+              }
               className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
             >
               Remove
@@ -141,6 +150,7 @@ export function SubtitleAccountCard() {
       )}
 
       {error && <p className="text-xs text-red-300">{error}</p>}
+      <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Upload } from 'lucide-react';
+import { Check, Loader2, Upload } from 'lucide-react';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -11,7 +11,7 @@ import { PasswordCard } from './PasswordCard';
 interface ProfileSectionProps {
   currentUser: UserAccount;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
-  onUploadAvatar: (dataUrl: string) => void;
+  onUploadAvatar: (file: File) => Promise<void>;
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
 }
@@ -44,17 +44,13 @@ export function ProfileSection({
     }
   };
 
+  const [uploading, setUploading] = useState(false);
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUploadAvatar(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setUploading(true);
+    void onUploadAvatar(file).finally(() => setUploading(false));
   };
 
   return (
@@ -74,10 +70,15 @@ export function ProfileSection({
               className="hidden"
             />
             <button
+              disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
             >
-              <Upload className="h-3.5 w-3.5 text-zinc-400" />
+              {uploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+              ) : (
+                <Upload className="h-3.5 w-3.5 text-zinc-400" />
+              )}
               Upload Avatar
             </button>
             {currentUser.avatarUrl && (

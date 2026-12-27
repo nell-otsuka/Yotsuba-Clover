@@ -113,8 +113,13 @@ interface HistoryRecord {
   movie?: ArrMedia;
 }
 
+const OTHERS_TIMEOUT_MS = 5_000;
+
 /** Puts downloads of this app and those of Sonarr and Radarr into one list. */
 export class DownloadOverviewReader {
+  /** The page asks every few seconds, so it shows what was there last when a service is slow. */
+  private readonly lastOthers = new Map<ArrSource, DownloadView[]>();
+
   constructor(
     private readonly manager: DownloadManager,
     private readonly titles: ArrTitles
@@ -124,10 +129,15 @@ export class DownloadOverviewReader {
     const unreachable: string[] = [];
     const others = await Promise.all(
       this.titles.sources.map((source) =>
-        this.readOthers(source).catch(() => {
-          unreachable.push(SERVICE_NAMES[source]);
-          return [];
-        })
+        this.readOthers(source)
+          .then((views) => {
+            this.lastOthers.set(source, views);
+            return views;
+          })
+          .catch(() => {
+            unreachable.push(SERVICE_NAMES[source]);
+            return this.lastOthers.get(source) ?? [];
+          })
       )
     );
     if (!this.manager.isTorrentClientAnswering) unreachable.push('qBittorrent');
@@ -235,8 +245,10 @@ export class DownloadOverviewReader {
   private async readOthers(source: ArrSource): Promise<DownloadView[]> {
     const include = source === 'sonarr' ? 'includeSeries=true&includeEpisode=true' : 'includeMovie=true';
     const [queue, commands] = await Promise.all([
-      this.titles.request<{ records?: QueueRecord[] }>(source, `queue?pageSize=1000&${include}`),
-      this.titles.request<CommandRecord[]>(source, 'command'),
+      this.titles.request<{ records?: QueueRecord[] }>(source, `queue?pageSize=1000&${include}`, {
+        timeoutMs: OTHERS_TIMEOUT_MS,
+      }),
+      this.titles.request<CommandRecord[]>(source, 'command', { timeoutMs: OTHERS_TIMEOUT_MS }),
     ]);
     const own = this.manager.ownHashes();
     const groups = new Map<string, QueueRecord[]>();

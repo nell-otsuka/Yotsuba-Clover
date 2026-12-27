@@ -1,6 +1,7 @@
-import { ReactNode, useMemo, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { CollectionChoices, MediaLibrary, settingsApi } from '../../api/settingsApi';
+import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ModalShell } from '../../components/modals/ModalShell';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { COLLECTION_ICONS, CollectionIcon } from '../../components/ui/CollectionIcon';
@@ -70,18 +71,39 @@ export function CollectionEditor({ collection, onClose, ...rest }: CollectionEdi
   if (collection) lastRef.current = collection;
   const { mounted, closing } = usePresence(Boolean(collection), 140);
   const shown = collection ?? lastRef.current;
+  const isEditedRef = useRef(false);
+  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   if (!shown || !mounted) return null;
+  const askClose = () => {
+    if (!isEditedRef.current) return onClose();
+    setQuestion({
+      title: 'Discard Changes?',
+      message: 'What you changed in this collection is not saved yet.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Back',
+      onConfirm: onClose,
+    });
+  };
   return (
-    <ModalShell
-      mounted={mounted}
-      closing={closing}
-      onClose={onClose}
-      ariaLabel={shown.id ? `Edit ${shown.name}` : 'New Collection'}
-      backdropClassName="items-end justify-center sm:items-center sm:p-4"
-      panelClassName="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-t-2xl border border-white/15 bg-[#111117] shadow-2xl sm:max-h-[85dvh] sm:rounded-2xl"
-    >
-      <EditorBody key={shown.id} collection={shown} onClose={onClose} {...rest} />
-    </ModalShell>
+    <>
+      <ModalShell
+        mounted={mounted}
+        closing={closing}
+        onClose={askClose}
+        ariaLabel={shown.id ? `Edit ${shown.name}` : 'New Collection'}
+        backdropClassName="items-end justify-center sm:items-center sm:p-4"
+        panelClassName="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-t-2xl border border-white/15 bg-[#111117] shadow-2xl sm:max-h-[85dvh] sm:rounded-2xl"
+      >
+        <EditorBody
+          key={shown.id}
+          collection={shown}
+          onClose={askClose}
+          onEdited={(isEdited) => (isEditedRef.current = isEdited)}
+          {...rest}
+        />
+      </ModalShell>
+      <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
+    </>
   );
 }
 
@@ -95,9 +117,17 @@ function EditorBody({
   onSave,
   onDelete,
   onClose,
-}: CollectionEditorProps & { collection: Collection }) {
+  onEdited,
+}: CollectionEditorProps & {
+  collection: Collection;
+  onEdited: (isEdited: boolean) => void;
+}) {
   const { categories } = useFeatures();
   const [draft, setDraft] = useState(collection);
+  useEffect(() => {
+    onEdited(JSON.stringify(draft) !== JSON.stringify(collection));
+    return () => onEdited(false);
+  });
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [copyError, setCopyError] = useState('');
   const boxSets = sources?.boxSets ?? [];

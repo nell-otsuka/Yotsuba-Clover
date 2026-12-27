@@ -1,6 +1,7 @@
 import { ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, X } from 'lucide-react';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
 import { usePresence } from '../../hooks/usePresence';
@@ -35,6 +36,7 @@ export function PlayerSheet({
   const container = useFullscreenContainer();
   useScrollLock(open);
   useEscapeKey(open, onClose);
+  useBackToClose(open, onClose);
   useSwipeToClose(
     panelRef,
     open,

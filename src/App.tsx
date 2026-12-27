@@ -60,6 +60,7 @@ import {
 import { readFeatures } from './utils/features';
 import { isMovieFormat } from './utils/format';
 import { lazyView } from './utils/lazyView';
+import { restoreScroll } from './utils/restoreScroll';
 import { isSeen } from './utils/watchAction';
 import {
   canAccessRoute,
@@ -109,6 +110,7 @@ export default function App() {
     isAdmin,
     canViewAdmin,
     authLoading,
+    isServerAnswering,
     login,
     signOut,
     updateMyProfile,
@@ -120,6 +122,7 @@ export default function App() {
     resetUserPassword,
     deleteUser,
   } = useAccounts(notify);
+  const isSignedIn = Boolean(currentUser);
   const features = useMemo(() => readFeatures(host), [host]);
 
   const {
@@ -277,6 +280,11 @@ export default function App() {
     void system.refreshSystem();
   };
   const general = useGeneralSettings(currentUser, notify, handleHostChanged);
+  const { reload: reloadSettings } = general;
+  const showsSettings = route.kind === 'settings' || collectionsItem !== null;
+  useEffect(() => {
+    if (isSignedIn && showsSettings) void reloadSettings();
+  }, [isSignedIn, showsSettings, reloadSettings]);
   const library = useLibrary({
     notify,
     onRefreshSystem: () => void system.refreshSystem(),
@@ -556,14 +564,11 @@ export default function App() {
           ? Boolean(watchingItem)
           : true;
   useEffect(() => {
-    if (!currentUser || !readyForScroll) return;
+    if (!isSignedIn || !readyForScroll) return;
     const savedY = consumePendingScroll();
     if (savedY === null) return;
-    const raf = window.requestAnimationFrame(() => {
-      window.scrollTo(0, savedY);
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [currentUser, route, readyForScroll, consumePendingScroll]);
+    return restoreScroll(savedY);
+  }, [isSignedIn, route, readyForScroll, consumePendingScroll]);
 
   useEffect(() => {
     if (route.kind !== 'watch') setWatchInMpv(false);
@@ -613,9 +618,8 @@ export default function App() {
   ]);
 
   // Fetch the remaining pages once the home page has settled, so opening them is instant
-  const signedIn = Boolean(currentUser);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!isSignedIn) return;
     const timer = setTimeout(() => {
       const views = canViewAdmin
         ? [WatchView, SettingsView, DiscoverView, DownloadsView, SystemView]
@@ -623,7 +627,7 @@ export default function App() {
       void Promise.allSettled(views.map((view) => view.preload()));
     }, PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [signedIn, canViewAdmin]);
+  }, [isSignedIn, canViewAdmin]);
 
   const openTab = (tab: NavTab) => {
     setOpenedExternalItem(null);
@@ -777,7 +781,7 @@ export default function App() {
   };
 
   if (authLoading) {
-    return <LoadingScreen />;
+    return <LoadingScreen note={isServerAnswering ? undefined : 'The server does not answer yet'} />;
   }
 
   if (!currentUser) {
@@ -1047,7 +1051,7 @@ export default function App() {
                 section={route.section}
                 onSelectSection={openSettingsAt}
                 onUpdateProfile={(patch) => void updateMyProfile(patch)}
-                onUploadAvatar={(dataUrl) => void uploadAvatar(dataUrl)}
+                onUploadAvatar={uploadAvatar}
                 onRemoveAvatar={() => void removeAvatar()}
                 onChangePassword={changeMyPassword}
                 onAddUser={createUser}
@@ -1100,9 +1104,12 @@ export default function App() {
             ...(updated.backdrop ? { backdrop: updated.backdrop } : {}),
             ...(updated.artworkBytes !== undefined ? { artworkBytes: updated.artworkBytes } : {}),
           });
-          setArtworkItem(null);
+          setArtworkItem((opened) => (opened?.id === target.id ? null : opened));
           notify('Artwork Updated', target.title, 'success');
         }}
+        onFailed={(target, reason) =>
+          notify('Could Not Change Artwork', `${target.title}: ${reason}`, 'warning')
+        }
       />
 
       <TitleCollectionsDialog
@@ -1118,6 +1125,9 @@ export default function App() {
         onClose={() => setSubtitlesRequest(null)}
         onChanged={() => setSubtitlesVersion((v) => v + 1)}
         onAskConfirm={setConfirmRequest}
+        onFailed={(target, reason) =>
+          notify('Could Not Change Subtitles', `${target.title}: ${reason}`, 'warning')
+        }
       />
 
       <CommandPalette

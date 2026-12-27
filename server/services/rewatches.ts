@@ -309,7 +309,9 @@ export class Rewatches {
       .sort((a, b) => a.season - b.season || a.number - b.number)
       .at(-1);
     if (last && !rewatch.episodes[keyOf(last.season, last.number)]?.isDone) return;
-    void this.end(user, key, items, true, (entry) => (entry.isFinished ? null : entry));
+    this.end(user, key, items, true, (entry) => (entry.isFinished ? null : entry)).catch((err) =>
+      console.warn('[rewatch] could not end it:', err)
+    );
   }
 
   // Playing

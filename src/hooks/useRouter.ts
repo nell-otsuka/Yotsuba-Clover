@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HistoryEntry, isRightBelow, readHistoryEntry } from '../utils/historyEntry';
 import { AppRoute, formatRoute, parseRoute } from '../utils/routes';
+import {
+  afterWindows,
+  closeWindowOnBack,
+  isWindowEntry,
+  noteAddress,
+} from '../utils/windowHistory';
 
 function readHistoryState(): HistoryEntry {
   return readHistoryEntry(window.history.state);
@@ -23,7 +29,8 @@ export function useRouter() {
   const [isInitialCanonical] = useState<boolean>(
     () => parseRoute(window.location.pathname, window.location.search).canonical
   );
-  const pendingScrollYRef = useRef<number | null>(null);
+  // Reloading the page keeps the place, too
+  const pendingScrollYRef = useRef<number | null>(readHistoryState().scrollY || null);
   const historyIdxRef = useRef<number>(readHistoryState().idx);
 
   // Take over scroll restoration so Back from a title restores exact scroll position after render
@@ -37,11 +44,20 @@ export function useRouter() {
       existing,
       `${window.location.pathname}${window.location.search}${window.location.hash}`
     );
+    // Phones drop pages in the background without saying more than this
+    const keepScroll = () => {
+      if (document.hidden && !isWindowEntry()) {
+        safeReplaceState({ ...readHistoryState(), scrollY: window.scrollY }, currentUrl());
+      }
+    };
+    document.addEventListener('visibilitychange', keepScroll);
+    return () => document.removeEventListener('visibilitychange', keepScroll);
   }, []);
 
   // Listen for browser Back and Forward
   useEffect(() => {
     const onPopState = () => {
+      if (closeWindowOnBack(historyIdxRef.current)) return;
       const state = readHistoryState();
       historyIdxRef.current = state.idx;
       pendingScrollYRef.current = state.scrollY;
@@ -52,7 +68,7 @@ export function useRouter() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const pushRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
+  const pushRouteNow = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
     const fromUrl = currentUrl();
     const shouldScrollTop = options?.scrollTop ?? true;
@@ -81,12 +97,20 @@ export function useRouter() {
     if (shouldScrollTop) window.scrollTo(0, 0);
   }, []);
 
+  const pushRoute = useCallback(
+    (next: AppRoute, options?: { scrollTop?: boolean }) =>
+      afterWindows(() => pushRouteNow(next, options)),
+    [pushRouteNow]
+  );
+
   const replaceRoute = useCallback((next: AppRoute, options?: { scrollTop?: boolean }) => {
     const targetUrl = formatRoute(next);
     const shouldScrollTop = Boolean(options?.scrollTop);
+    noteAddress(targetUrl);
     safeReplaceState(
       {
         ...readHistoryState(),
+        ...(isWindowEntry() ? { isWindow: true } : {}),
         scrollY: shouldScrollTop ? 0 : window.scrollY,
       } satisfies HistoryEntry,
       targetUrl
@@ -97,21 +121,23 @@ export function useRouter() {
 
   /** Opens a parent page, such as the title page from its player, without growing the history. */
   const goUpTo = useCallback(
-    (parent: AppRoute) => {
-      if (isRightBelow(readHistoryState(), formatRoute(parent))) window.history.back();
-      else replaceRoute(parent, { scrollTop: true });
-    },
+    (parent: AppRoute) =>
+      afterWindows(() => {
+        if (isRightBelow(readHistoryState(), formatRoute(parent))) window.history.back();
+        else replaceRoute(parent, { scrollTop: true });
+      }),
     [replaceRoute]
   );
 
   const goBackOr = useCallback(
-    (fallback: AppRoute) => {
-      if (historyIdxRef.current > 0 && window.history.length > 1) {
-        window.history.back();
-      } else {
-        pushRoute(fallback);
-      }
-    },
+    (fallback: AppRoute) =>
+      afterWindows(() => {
+        if (historyIdxRef.current > 0 && window.history.length > 1) {
+          window.history.back();
+        } else {
+          pushRoute(fallback);
+        }
+      }),
     [pushRoute]
   );
 

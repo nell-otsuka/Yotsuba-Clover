@@ -2,6 +2,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { ArtworkType, libraryApi, RemoteArtworkOption } from '../../api/libraryApi';
+import { useIsOpen } from '../../hooks/useIsOpen';
 import { usePresence } from '../../hooks/usePresence';
 import { MediaItem } from '../../types';
 import { isMovieFormat } from '../../utils/format';
@@ -38,9 +39,11 @@ interface ArtworkPickerModalProps {
     item: MediaItem,
     updated: { poster: string; backdrop: string; artworkBytes?: number }
   ) => void;
+  /** Something went wrong after this was closed. */
+  onFailed: (item: MediaItem, reason: string) => void;
 }
 
-export function ArtworkPickerModal({ item, onClose, onApplied }: ArtworkPickerModalProps) {
+export function ArtworkPickerModal({ item, onClose, onApplied, onFailed }: ArtworkPickerModalProps) {
   const lastItem = useRef(item);
   if (item) lastItem.current = item;
   const { mounted, closing } = usePresence(Boolean(item), 140);
@@ -59,6 +62,7 @@ export function ArtworkPickerModal({ item, onClose, onApplied }: ArtworkPickerMo
         item={lastItem.current}
         onClose={onClose}
         onApplied={onApplied}
+        onFailed={onFailed}
       />
     </ModalShell>
   );
@@ -68,14 +72,14 @@ function ArtworkPicker({
   item,
   onClose,
   onApplied,
-}: {
-  item: MediaItem;
-  onClose: () => void;
-  onApplied: (
-    item: MediaItem,
-    updated: { poster: string; backdrop: string; artworkBytes?: number }
-  ) => void;
-}) {
+  onFailed,
+}: ArtworkPickerModalProps & { item: MediaItem }) {
+  const isOpen = useIsOpen();
+  const fail = (err: unknown, fallback: string) => {
+    const reason = err instanceof Error ? err.message : fallback;
+    if (isOpen.current) setError(reason);
+    else onFailed(item, reason);
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<ArtworkType>('Primary');
@@ -173,7 +177,7 @@ function ArtworkPicker({
       });
       onApplied(item, updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not apply artwork');
+      fail(err, 'Could not apply artwork');
     } finally {
       setApplyingUrl(null);
     }
@@ -206,7 +210,7 @@ function ArtworkPicker({
         });
         onApplied(item, updated);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not upload artwork');
+        fail(err, 'Could not upload artwork');
       } finally {
         setUploading(false);
       }

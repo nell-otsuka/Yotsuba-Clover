@@ -517,7 +517,9 @@ export class AniListHistory {
         userId,
         new Map(titles.map(({ title, seenElsewhere }) => [title.key, seenElsewhere]))
       );
-      void this.apply(user, titles);
+      this.apply(user, titles).catch((err) =>
+        console.warn('[anilist] could not save what was seen:', err)
+      );
       return { shelved: listShelved(titles), titles };
     } catch (err) {
       // The library is more important than its marks

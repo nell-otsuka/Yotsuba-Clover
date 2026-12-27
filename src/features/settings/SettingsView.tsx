@@ -48,7 +48,7 @@ interface SettingsViewProps {
   onServicesChanged: () => void;
   onChooseExternalPlayer: () => void;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
-  onUploadAvatar: (dataUrl: string) => void;
+  onUploadAvatar: (file: File) => Promise<void>;
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   onAddUser: (username: string, password: string, displayName?: string) => Promise<boolean>;

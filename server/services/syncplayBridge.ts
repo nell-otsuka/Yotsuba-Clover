@@ -647,6 +647,11 @@ export function attachSyncplayBridge(
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // Whoever signs out or loses the account also leaves the room
+      const sessionTimer = setInterval(() => {
+        if (!sessions.get(sid)) ws.close();
+      }, WS_PING_INTERVAL_MS);
+      sessionTimer.unref?.();
       const connection = new SyncplayConnection(
         ws,
         session.userId,
@@ -658,7 +663,10 @@ export function attachSyncplayBridge(
         options?.acceptsAnyCertificate?.()
       );
       ws.on('message', (data) => connection.handleBrowserMessage(data.toString('utf8')));
-      ws.on('close', () => connection.close());
+      ws.on('close', () => {
+        clearInterval(sessionTimer);
+        connection.close();
+      });
       ws.on('error', () => ws.terminate());
     });
   });
