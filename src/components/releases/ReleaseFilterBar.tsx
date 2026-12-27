@@ -17,7 +17,6 @@ export function ReleaseFilterBar({ filters, needsSubtitles, onChange }: ReleaseF
     <div className="flex items-center justify-between gap-3">
       <h3 className="font-display text-sm font-bold text-white">Releases</h3>
       <FilterButton
-        mode="popover"
         count={count}
         onReset={() => onChange(NO_FILTERS)}
         panelWidth={312}

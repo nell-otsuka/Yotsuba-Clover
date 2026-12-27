@@ -1,12 +1,9 @@
 import { ReactNode, useRef, useState } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useCramped } from '../../hooks/useMediaQuery';
-import { usePresence } from '../../hooks/usePresence';
-import { ModalShell } from '../modals/ModalShell';
-import { CLOSE_BUTTON_CLASS } from './buttonClasses';
-import { OVERLAY_HEADER_CLASS, OVERLAY_SURFACE_CLASS } from './overlayClasses';
+import { OVERLAY_SURFACE_CLASS } from './overlayClasses';
 import { PopoverPanel } from './PopoverPanel';
 import { SheetPanel } from './SheetPanel';
 
@@ -14,35 +11,29 @@ interface FilterButtonProps {
   /** How many choices differ from what is normal, the sorting included. */
   count: number;
   onReset: () => void;
-  /** `modal` uses a sheet/centered dialog; `popover` keeps small filter sets inline. */
-  mode?: 'modal' | 'popover';
   /** Without its name on phones, where it stands beside tabs. */
   isIconOnPhones?: boolean;
-  /** Of the panel on larger screens in popover mode, in pixels. */
+  /** Of the panel on larger screens, in pixels. */
   panelWidth?: number;
   children: ReactNode;
 }
 
-/** The one button for every filter of a list: a modal dialog by default, or an inline popover. */
+/** The one button for every filter of a list: a popover on desktop, a sheet on phones. */
 export function FilterButton({
   count,
   onReset,
-  mode = 'modal',
   isIconOnPhones = false,
-  panelWidth = 312,
+  panelWidth = 384,
   children,
 }: FilterButtonProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const isCramped = useCramped();
-  const isSheet = mode === 'popover' && isCramped;
-  const isPopover = mode === 'popover' && !isSheet;
-  const { mounted, closing } = usePresence(mode === 'modal' && open, 180);
+  const isSheet = useCramped();
   const close = () => setOpen(false);
 
-  useClickOutside([rootRef], open && isPopover, close);
-  useEscapeKey(open && isPopover, () => {
+  useClickOutside([rootRef], open && !isSheet, close);
+  useEscapeKey(open && !isSheet, () => {
     close();
     triggerRef.current?.focus();
   });
@@ -81,31 +72,9 @@ export function FilterButton({
         </span>
       )}
 
-      {mode === 'modal' ? (
-        <ModalShell
-          mounted={mounted}
-          closing={closing}
-          onClose={close}
-          variant="sheet"
-          ariaLabel="Filters"
-          panelClassName="flex max-h-[85dvh] w-full flex-col sm:max-w-md"
-        >
-          <div className={`${OVERLAY_HEADER_CLASS} pt-3 pb-3 pr-3.5`}>
-            <h2 className="min-w-0 flex-1 truncate font-display text-base font-bold text-white">
-              Filters
-            </h2>
-            {reset}
-            <button type="button" onClick={close} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5">
-            {children}
-          </div>
-        </ModalShell>
-      ) : isSheet ? (
+      {isSheet ? (
         <SheetPanel open={open} title="Filters" onClose={close} action={reset}>
-          <div className="flex flex-col gap-4 px-5 py-4">{children}</div>
+          <div className="flex flex-col gap-3.5 px-4 py-3">{children}</div>
         </SheetPanel>
       ) : (
         <PopoverPanel
@@ -119,7 +88,7 @@ export function FilterButton({
               <h2 className="font-display text-sm font-bold text-white">Filters</h2>
               {reset}
             </div>
-            <div className="flex flex-col gap-4 p-4">{children}</div>
+            <div className="flex flex-col gap-3.5 p-4">{children}</div>
           </div>
         </PopoverPanel>
       )}

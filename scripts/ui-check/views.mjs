@@ -56,7 +56,7 @@ export const DIALOGS = {
   delete: ['/title/jf-0', '^More actions$', 'Delete Files'],
   language: ['/settings/downloads', '^Subtitle Language$'],
   filters: ['/anime', '^Filters'],
-  'filters-trending': ['/discover', '^Filters'],
+  'filters-trending': ['/discover', '^Library$'],
   'filters-discover': ['/discover?tab=anime&season=2026-spring', '^Filters'],
   'filters-movies': ['/discover?tab=movies', '^Filters'],
   'filters-releases': ['/title/jf-6', '^Pick Release|^Releases', '^Filters'],
