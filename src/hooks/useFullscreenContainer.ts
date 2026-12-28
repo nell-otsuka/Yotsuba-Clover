@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useInsertionEffect, useState } from 'react';
 import { isTouchDevice } from './useMediaQuery';
 
 interface FullscreenDocumentLike {
@@ -12,29 +12,36 @@ export function resolveFullscreenContainer(doc?: FullscreenDocumentLike | null):
   return doc.fullscreenElement ?? doc.body ?? null;
 }
 
-function getCurrentContainer(): Element | null {
-  if (typeof document === 'undefined') return null;
-  return resolveFullscreenContainer(document);
-}
-
 /**
- * Tracks the container where top-layer portals (modals, toasts) should mount so
- * they remain visible and interactive inside browser Fullscreen.
+ * Where a window, menu or toast is drawn while it is `active`: last in the page, or in the player
+ * while that is fullscreen. The element moves along as it is, so what is open keeps its state.
  */
-export function useFullscreenContainer(): Element | null {
-  const [container, setContainer] = useState<Element | null>(getCurrentContainer);
+export function usePortalHost(active: boolean): HTMLElement {
+  const [host] = useState(() => {
+    const element = document.createElement('div');
+    element.style.display = 'contents';
+    return element;
+  });
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () => setContainer(resolveFullscreenContainer(document));
-    sync();
-    document.addEventListener('fullscreenchange', sync);
-    return () => {
-      document.removeEventListener('fullscreenchange', sync);
+  // Has to be in the page before anything inside asks for the focus
+  useInsertionEffect(() => {
+    if (!active) return;
+    const move = () => {
+      const container = resolveFullscreenContainer(document);
+      if (!container || host.parentElement === container) return;
+      const focused = host.contains(document.activeElement) ? document.activeElement : null;
+      container.appendChild(host);
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
     };
-  }, []);
+    move();
+    document.addEventListener('fullscreenchange', move);
+    return () => {
+      document.removeEventListener('fullscreenchange', move);
+      host.remove();
+    };
+  }, [active, host]);
 
-  return container;
+  return host;
 }
 
 /** Turns the screen on its side while the player is fullscreen. Leaving fullscreen ends it. */

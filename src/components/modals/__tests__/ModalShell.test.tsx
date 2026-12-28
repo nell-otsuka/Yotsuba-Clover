@@ -57,11 +57,12 @@ describe('ModalShell', () => {
   it('stays visible when the player goes fullscreen and comes back', () => {
     const player = document.body.appendChild(document.createElement('div'));
     renderModal();
-    expect(backdrop().parentElement).toBe(document.body);
+    expect(player).not.toContainElement(dialog());
     setFullscreen(player);
     expect(player).toContainElement(dialog());
     setFullscreen(null);
-    expect(backdrop().parentElement).toBe(document.body);
+    expect(player).not.toContainElement(dialog());
+    expect(document.body).toContainElement(dialog());
     player.remove();
   });
 
@@ -75,7 +76,20 @@ describe('ModalShell', () => {
     expect(removed).toHaveBeenCalledWith('fullscreenchange', listeners[0][1]);
   });
 
-  it.todo('keeps what was typed, the keyboard and swiping when the player goes fullscreen');
+  it('keeps what was typed, the keyboard and swiping when the player goes fullscreen', async () => {
+    setNarrowScreen(true);
+    const player = document.body.appendChild(document.createElement('div'));
+    const { user, onClose } = renderModal({ variant: 'sheet' });
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.type(name, 'Mystery');
+    setFullscreen(player);
+    expect(player).toContainElement(name);
+    expect(name).toHaveValue('Mystery');
+    expect(name).toHaveFocus();
+    swipe(0, 300);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    player.remove();
+  });
 
   it('closes on a click next to the window, not on one inside it', async () => {
     const { user, onClose } = renderModal();
@@ -95,7 +109,14 @@ describe('ModalShell', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it.todo('stays open when the mouse is pressed next to it and let go inside it');
+  it('stays open when the mouse is pressed next to it and let go inside it', () => {
+    const { onClose } = renderModal();
+    fireEvent.mouseDown(backdrop());
+    fireEvent.mouseUp(dialog());
+    // The browser clicks what both have in common
+    fireEvent.click(backdrop());
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
   it('ignores a click whose press began before it was open', () => {
     const { onClose } = renderModal();

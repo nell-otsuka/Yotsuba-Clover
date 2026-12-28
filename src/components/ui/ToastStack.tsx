@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
-import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
+import { usePortalHost } from '../../hooks/useFullscreenContainer';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import type { ToastNotice } from '../../types';
 
@@ -57,9 +57,9 @@ function ToastCard({
 }
 
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
-  const portalContainer = useFullscreenContainer();
+  const portalHost = usePortalHost(true);
 
-  const content = (
+  return createPortal(
     <div
       aria-live="polite"
       aria-atomic="false"
@@ -72,8 +72,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
           </div>
         </div>
       ))}
-    </div>
+    </div>,
+    portalHost
   );
-
-  return portalContainer ? createPortal(content, portalContainer) : content;
 }
