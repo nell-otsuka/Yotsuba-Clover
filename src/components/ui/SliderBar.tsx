@@ -1,10 +1,16 @@
-import { KeyboardEvent, ReactNode, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { nextSliderPct } from '../../utils/slider';
+
+interface HighlightRange {
+  startPct: number;
+  widthPct: number;
+}
 
 interface SliderBarProps {
   valuePct: number;
   bufferedPct?: number;
-  highlightRanges?: { startPct: number; widthPct: number }[];
+  highlightRanges?: HighlightRange[];
   onChangePct: (pct: number) => void;
   onCommitPct?: (pct: number) => void;
   formatTooltip?: (pct: number) => string;
@@ -13,6 +19,62 @@ interface SliderBarProps {
   ariaLabel: string;
   size?: 'sm' | 'md';
   className?: string;
+}
+
+interface SliderTooltipProps {
+  hoverPct: number;
+  leftPct: number;
+  formatTooltip?: (pct: number) => string;
+  renderTooltip?: (pct: number) => ReactNode;
+}
+
+function SliderTooltip({ hoverPct, leftPct, formatTooltip, renderTooltip }: SliderTooltipProps) {
+  if (renderTooltip) {
+    return (
+      <div
+        className="pointer-events-none absolute bottom-7 -translate-x-1/2"
+        style={{ left: `${leftPct}%` }}
+      >
+        {renderTooltip(hoverPct)}
+      </div>
+    );
+  }
+  if (!formatTooltip) return null;
+  return (
+    <div
+      className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-surface-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
+      style={{ left: `${leftPct}%` }}
+    >
+      {formatTooltip(hoverPct)}
+    </div>
+  );
+}
+
+function SliderHighlights({
+  ranges,
+  clamped,
+}: {
+  ranges: HighlightRange[];
+  clamped: number;
+}) {
+  return (
+    <div className="absolute inset-0 overflow-hidden rounded-full">
+      {ranges.map(({ startPct, widthPct }) => (
+        <div
+          key={startPct}
+          className="absolute inset-y-0 border-x-2 border-black/50 bg-emerald-400/45 bg-clip-padding"
+          style={{ left: `${startPct}%`, width: `${widthPct}%` }}
+        >
+          <div
+            className="h-full bg-emerald-400"
+            style={{
+              width: `${Math.max(0, Math.min(100, ((clamped - startPct) / widthPct) * 100))}%`,
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function SliderBar({
@@ -110,23 +172,13 @@ export function SliderBar({
       onPointerLeave={() => setHoverPct(null)}
       className={`group/slider relative flex h-5 touch-none pointer-coarse:h-9 items-center select-none ${className}`}
     >
-      {hoverPct !== null && renderTooltip ? (
-        <div
-          className="pointer-events-none absolute bottom-7 -translate-x-1/2"
-          style={{ left: `${tooltipLeftPct}%` }}
-        >
-          {renderTooltip(hoverPct)}
-        </div>
-      ) : (
-        formatTooltip &&
-        hoverPct !== null && (
-          <div
-            className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md border border-white/15 bg-surface-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-lg"
-            style={{ left: `${tooltipLeftPct}%` }}
-          >
-            {formatTooltip(hoverPct)}
-          </div>
-        )
+      {hoverPct !== null && (
+        <SliderTooltip
+          hoverPct={hoverPct}
+          leftPct={tooltipLeftPct}
+          formatTooltip={formatTooltip}
+          renderTooltip={renderTooltip}
+        />
       )}
 
       <div className="relative h-1 w-full rounded-full bg-white/25 transition-[height,background-color] group-hover/slider:h-1.5">
@@ -141,24 +193,7 @@ export function SliderBar({
           style={{ width: `${clamped}%` }}
         />
         {/* Above the watched part, and brighter there. The dark edges show it on a green accent too */}
-        {highlightRanges && (
-          <div className="absolute inset-0 overflow-hidden rounded-full">
-            {highlightRanges.map(({ startPct, widthPct }) => (
-              <div
-                key={startPct}
-                className="absolute inset-y-0 border-x-2 border-black/50 bg-emerald-400/45 bg-clip-padding"
-                style={{ left: `${startPct}%`, width: `${widthPct}%` }}
-              >
-                <div
-                  className="h-full bg-emerald-400"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, ((clamped - startPct) / widthPct) * 100))}%`,
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        {highlightRanges && <SliderHighlights ranges={highlightRanges} clamped={clamped} />}
         <div
           className={`bg-accent absolute top-1/2 ${thumbCls} -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md transition-transform group-hover/slider:scale-110`}
           style={{ left: `${clamped}%` }}

@@ -1,14 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import type { AniListConfigResponse } from '../../api/anilistApi';
-import {
-  connectAniList,
-  getAniListConfig,
-  startAniListSignIn,
-} from '../../hooks/useAniListAccount';
+import { useAniListConnectState } from '../../hooks/useAniListConnectState';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { UserAccount } from '../../types';
-import { isTauriRuntime } from '../../utils/tauriDesktop';
 
 interface AniListConnectProps {
   currentUser: UserAccount;
@@ -16,109 +9,23 @@ interface AniListConnectProps {
   onNotify: NotifyFn;
 }
 
-const CHECK_MS = 3000;
 const PRIMARY =
   'bg-accent text-accent-fg inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-50';
 
 /** Connects an AniList account, the way the host chose. */
 export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListConnectProps) {
-  const [config, setConfig] = useState<AniListConfigResponse | null>(null);
-  const [isAway, setIsAway] = useState(false);
-  const [tokenInput, setTokenInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  /** AniList is open, maybe in another browser, and this page looks for the answer. */
-  const [isWaiting, setIsWaiting] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = async () => {
-      try {
-        const loaded = await getAniListConfig();
-        if (active) setConfig(loaded);
-      } catch {
-        if (!active) return;
-        setIsAway(true);
-        retry = setTimeout(() => void load(), CHECK_MS);
-      }
-    };
-    void load();
-    return () => {
-      active = false;
-      clearTimeout(retry);
-    };
-  }, []);
-
-  const showConnected = (username: string) => {
-    onUpdateUser(currentUser.id, { anilistConnected: true, anilistUsername: username });
-    onNotify('AniList Connected', `@${username}`, 'success');
-  };
-  const showConnectedRef = useRef(showConnected);
-  showConnectedRef.current = showConnected;
-
-  useEffect(() => {
-    if (!isWaiting) return;
-    let active = true;
-    const check = async () => {
-      if (document.hidden) return;
-      const found = await getAniListConfig().catch(() => null);
-      if (active && found?.username) {
-        active = false;
-        setIsWaiting(false);
-        showConnectedRef.current(found.username);
-      }
-    };
-    const timer = setInterval(() => void check(), CHECK_MS);
-    document.addEventListener('visibilitychange', check);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', check);
-    };
-  }, [isWaiting]);
-
-  const connect = async (run: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await run();
-    } catch (err) {
-      onNotify(
-        'Could Not Connect AniList',
-        err instanceof Error ? err.message : 'Yotsuba does not answer',
-        'warning'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signIn = () =>
-    connect(async () => {
-      const { url, appAddress } = await startAniListSignIn();
-      setIsWaiting(true);
-      // The desktop app opens AniList in the browser. At another address of the same server, this
-      // page has to stay open too, because AniList comes back to the main address.
-      const staysOpen = isTauriRuntime() || window.location.origin !== appAddress;
-      const opened = staysOpen && window.open(url, '_blank');
-      if (opened) opened.opener = null;
-      else if (!isTauriRuntime()) window.location.assign(url);
-    });
-
-  const pasteToken = (e: React.FormEvent) => {
-    e.preventDefault();
-    const token = tokenInput.trim();
-    if (!token) return;
-    void connect(async () => {
-      const { username } = await connectAniList(token);
-      showConnected(username);
-    });
-  };
-
-  const openTokenPage = () => {
-    window.open(config?.authorizeUrl || 'https://anilist.co/settings/developer', '_blank');
-    window.addEventListener('focus', () => inputRef.current?.focus(), { once: true });
-  };
+  const {
+    config,
+    isAway,
+    tokenInput,
+    setTokenInput,
+    busy,
+    isWaiting,
+    inputRef,
+    signIn,
+    pasteToken,
+    openTokenPage,
+  } = useAniListConnectState({ currentUser, onUpdateUser, onNotify });
 
   if (!config) {
     return (

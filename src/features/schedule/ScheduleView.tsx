@@ -23,6 +23,151 @@ interface ScheduleViewProps {
   onRetry: () => void;
 }
 
+function sortScheduleEvents(events: ScheduleEvent[]): ScheduleEvent[] {
+  return [...events].sort((a, b) => {
+    const ta = Date.parse(a.airDate);
+    const tb = Date.parse(b.airDate);
+    const validA = Number.isFinite(ta);
+    const validB = Number.isFinite(tb);
+    if (validA && validB) return ta - tb;
+    if (validA) return -1;
+    if (validB) return 1;
+    return a.airDate.localeCompare(b.airDate);
+  });
+}
+
+function groupEventsByDay(events: ScheduleEvent[]): ScheduleEvent[][] {
+  const byDay = new Map<string, ScheduleEvent[]>();
+  for (const event of events) {
+    const day = formatAirDate(event);
+    byDay.set(day, [...(byDay.get(day) ?? []), event]);
+  }
+  return [...byDay.values()];
+}
+
+interface ScheduleEventCardProps {
+  event: ScheduleEvent;
+  allItems: MediaItem[];
+  showCategory: boolean;
+  onOpenItem: (item: MediaItem) => void;
+  onOpenUnknown?: (mediaId: string) => void;
+}
+
+function ScheduleEventCard({
+  event,
+  allItems,
+  showCategory,
+  onOpenItem,
+  onOpenUnknown,
+}: ScheduleEventCardProps) {
+  const { code, name } = splitSubtitle(event.subtitle);
+  const time = formatAirTime(event);
+  const media = findScheduleMediaItem(allItems, event.mediaId);
+  const canOpen = Boolean(media || onOpenUnknown);
+  const content = (
+    <>
+      <MediaImage
+        src={event.poster}
+        className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
+          {showCategory && (
+            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+              {CATEGORY_LABELS[event.category]}
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+            <Clock className="h-3 w-3 text-zinc-400" />
+            {formatCountdown(event)}
+          </span>
+          {time && <span className="text-zinc-500">{time}</span>}
+        </div>
+        <h3
+          className={`mt-1 font-display text-sm font-bold text-white${
+            canOpen ? ' group-hover:underline' : ''
+          }`}
+        >
+          {event.title}
+        </h3>
+        <p className="text-xs text-zinc-500">
+          {code && <span className="mr-2 text-zinc-300">{code}</span>}
+          {name}
+        </p>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 sm:flex-row sm:items-center">
+      {canOpen ? (
+        <button
+          type="button"
+          onClick={() => (media ? onOpenItem(media) : onOpenUnknown?.(event.mediaId))}
+          className="group flex min-w-0 w-full items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="flex items-center gap-4">{content}</div>
+      )}
+    </div>
+  );
+}
+
+interface ScheduleDaySectionProps {
+  dayEvents: ScheduleEvent[];
+  allItems: MediaItem[];
+  showCategory: boolean;
+  onOpenItem: (item: MediaItem) => void;
+  onOpenUnknown?: (mediaId: string) => void;
+}
+
+function ScheduleDaySection({
+  dayEvents,
+  allItems,
+  showCategory,
+  onOpenItem,
+  onOpenUnknown,
+}: ScheduleDaySectionProps) {
+  const day = getAirDay(dayEvents[0]);
+  return (
+    <section className="flex gap-3 sm:gap-5">
+      <h2 className="w-11 shrink-0 pt-1 text-center font-display sm:w-14">
+        {day ? (
+          <>
+            <span
+              className={`block text-[11px] font-bold uppercase tracking-wider ${
+                day.isToday ? 'text-accent' : 'text-zinc-500'
+              }`}
+            >
+              {day.isToday ? 'Today' : day.weekday}
+            </span>
+            <span className="block text-3xl font-bold leading-9 tabular-nums text-white">
+              {day.date}
+            </span>
+            <span className="block text-[11px] font-medium text-zinc-500">{day.month}</span>
+          </>
+        ) : (
+          <span className="text-xs font-medium text-zinc-500">No date</span>
+        )}
+      </h2>
+      <div className="grid min-w-0 flex-1 gap-2.5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+        {dayEvents.map((event) => (
+          <ScheduleEventCard
+            key={event.id}
+            event={event}
+            allItems={allItems}
+            showCategory={showCategory}
+            onOpenItem={onOpenItem}
+            onOpenUnknown={onOpenUnknown}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function ScheduleView({
   events,
   allItems,
@@ -47,26 +192,48 @@ export function ScheduleView({
           isEventInCollection(e, findScheduleMediaItem(allItems, e.mediaId), collection)
         )
       : events;
-    return [...filtered].sort((a, b) => {
-      const ta = Date.parse(a.airDate);
-      const tb = Date.parse(b.airDate);
-      const validA = Number.isFinite(ta);
-      const validB = Number.isFinite(tb);
-      if (validA && validB) return ta - tb;
-      if (validA) return -1;
-      if (validB) return 1;
-      return a.airDate.localeCompare(b.airDate);
-    });
+    return sortScheduleEvents(filtered);
   }, [events, allItems, collections, filter]);
 
-  const days = useMemo(() => {
-    const byDay = new Map<string, ScheduleEvent[]>();
-    for (const event of visible) {
-      const day = formatAirDate(event);
-      byDay.set(day, [...(byDay.get(day) ?? []), event]);
+  const days = useMemo(() => groupEventsByDay(visible), [visible]);
+
+  const renderContent = () => {
+    if (state === 'loading' && !(isRetrying && visible.length > 0)) {
+      return (
+        <Loader2
+          aria-label="Loading"
+          className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
+        />
+      );
     }
-    return [...byDay.values()];
-  }, [visible]);
+    if (visible.length === 0 && state === 'failed') {
+      return (
+        <div className="glass-panel flex flex-col items-center gap-4 rounded-2xl px-6 py-16">
+          <p className="text-sm font-medium text-zinc-200">Could not load the schedule</p>
+          <button type="button" onClick={onRetry} className={SMALL_BUTTON_CLASS}>
+            Try Again
+          </button>
+        </div>
+      );
+    }
+    if (visible.length === 0) {
+      return (
+        <div className="glass-panel rounded-2xl px-6 py-16 text-center">
+          <p className="text-sm font-medium text-zinc-200">Nothing Coming Up</p>
+        </div>
+      );
+    }
+    return days.map((dayEvents) => (
+      <ScheduleDaySection
+        key={formatAirDate(dayEvents[0])}
+        dayEvents={dayEvents}
+        allItems={allItems}
+        showCategory={filter === 'all'}
+        onOpenItem={onOpenItem}
+        onOpenUnknown={onOpenUnknown}
+      />
+    ));
+  };
 
   return (
     <div className="flex flex-col gap-5 pb-14">
@@ -100,111 +267,7 @@ export function ScheduleView({
             </button>
           </div>
         )}
-        {state === 'loading' && !(isRetrying && visible.length > 0) ? (
-          <Loader2
-            aria-label="Loading"
-            className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
-          />
-        ) : visible.length === 0 && state === 'failed' ? (
-          <div className="glass-panel flex flex-col items-center gap-4 rounded-2xl px-6 py-16">
-            <p className="text-sm font-medium text-zinc-200">Could not load the schedule</p>
-            <button type="button" onClick={onRetry} className={SMALL_BUTTON_CLASS}>
-              Try Again
-            </button>
-          </div>
-        ) : visible.length === 0 ? (
-          <div className="glass-panel rounded-2xl px-6 py-16 text-center">
-            <p className="text-sm font-medium text-zinc-200">Nothing Coming Up</p>
-          </div>
-        ) : (
-          days.map((dayEvents) => {
-            const day = getAirDay(dayEvents[0]);
-            return (
-              <section key={formatAirDate(dayEvents[0])} className="flex gap-3 sm:gap-5">
-                <h2 className="w-11 shrink-0 pt-1 text-center font-display sm:w-14">
-                  {day ? (
-                    <>
-                      <span
-                        className={`block text-[11px] font-bold uppercase tracking-wider ${
-                          day.isToday ? 'text-accent' : 'text-zinc-500'
-                        }`}
-                      >
-                        {day.isToday ? 'Today' : day.weekday}
-                      </span>
-                      <span className="block text-3xl font-bold leading-9 tabular-nums text-white">
-                        {day.date}
-                      </span>
-                      <span className="block text-[11px] font-medium text-zinc-500">
-                        {day.month}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-xs font-medium text-zinc-500">No date</span>
-                  )}
-                </h2>
-                <div className="grid min-w-0 flex-1 gap-2.5 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
-                  {dayEvents.map((ev) => {
-                    const { code, name } = splitSubtitle(ev.subtitle);
-                    const time = formatAirTime(ev);
-                    const media = findScheduleMediaItem(allItems, ev.mediaId);
-                    const canOpen = Boolean(media || onOpenUnknown);
-                    const content = (
-                      <>
-                        <MediaImage
-                          src={ev.poster}
-                          className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
-                            {filter === 'all' && (
-                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-                                {CATEGORY_LABELS[ev.category]}
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
-                              <Clock className="h-3 w-3 text-zinc-400" />
-                              {formatCountdown(ev)}
-                            </span>
-                            {time && <span className="text-zinc-500">{time}</span>}
-                          </div>
-                          <h3
-                            className={`mt-1 font-display text-sm font-bold text-white${
-                              canOpen ? ' group-hover:underline' : ''
-                            }`}
-                          >
-                            {ev.title}
-                          </h3>
-                          <p className="text-xs text-zinc-500">
-                            {code && <span className="mr-2 text-zinc-300">{code}</span>}
-                            {name}
-                          </p>
-                        </div>
-                      </>
-                    );
-                    return (
-                      <div
-                        key={ev.id}
-                        className="glass-panel flex flex-col justify-between gap-4 rounded-2xl p-3 sm:p-4 sm:flex-row sm:items-center"
-                      >
-                        {canOpen ? (
-                          <button
-                            type="button"
-                            onClick={() => (media ? onOpenItem(media) : onOpenUnknown?.(ev.mediaId))}
-                            className="group flex min-w-0 w-full items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                          >
-                            {content}
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-4">{content}</div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })
-        )}
+        {renderContent()}
       </div>
     </div>
   );

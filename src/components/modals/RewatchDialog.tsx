@@ -36,6 +36,21 @@ interface RewatchDialogProps {
 const ALL = 'all';
 const NO_QUERY: AniListMatchQuery = { key: '', title: '', isMovie: false, season: 1, episode: 1 };
 
+function computeRewatchPlan(shown: RewatchRequest | null, aniListSyncs: boolean, choice: string) {
+  const groups = groupEpisodesBySeason(shown?.item.episodes);
+  const only = shown?.season;
+  const seen = listSeen(only === undefined ? groups : groups.filter((g) => g.seasonNum === only));
+  const seasons = !shown || isMovieFormat(shown.item.format) ? [1] : seen.seasons;
+  const isOnAniList = Boolean(aniListSyncs && shown?.item.category === 'anime' && seasons.length > 0);
+  const offersPlay = only === undefined ? Boolean(shown && isSeen(shown.item)) : seen.isAll;
+  const regular = groups.filter((g) => g.seasonNum > 0).length;
+  const allLabel = seasons.length < regular ? 'All Watched Seasons' : 'All Seasons';
+  const canChoose = seasons.length > 1 && !shown?.item.joined;
+  const isKnown = canChoose && choice !== ALL && seasons.includes(Number(choice));
+  const chosen = isKnown ? [Number(choice)] : seasons;
+  return { groups, seasons, isOnAniList, offersPlay, allLabel, canChoose, isKnown, chosen };
+}
+
 export function RewatchDialog({
   request,
   aniListSyncs,
@@ -51,29 +66,18 @@ export function RewatchDialog({
   const [choice, setChoice] = useState(ALL);
   const startRef = useRef<HTMLButtonElement>(null);
 
-  const groups = groupEpisodesBySeason(shown?.item.episodes);
-  const only = shown?.season;
-  const seen = listSeen(only === undefined ? groups : groups.filter((g) => g.seasonNum === only));
-  const seasons = !shown || isMovieFormat(shown.item.format) ? [1] : seen.seasons;
-  const isOnAniList = aniListSyncs && shown?.item.category === 'anime' && seasons.length > 0;
+  const plan = computeRewatchPlan(shown, aniListSyncs, choice);
   const { match } = useAniListSync({
-    enabled: mounted && isOnAniList,
-    query: shown && isOnAniList ? buildAniListQuery(shown.item, groups, seasons[0], 1) : NO_QUERY,
+    enabled: mounted && plan.isOnAniList,
+    query:
+      shown && plan.isOnAniList
+        ? buildAniListQuery(shown.item, plan.groups, plan.seasons[0], 1)
+        : NO_QUERY,
     autoSync: false,
     watchedPct: 0,
     fromCopy: true,
     onNotify,
   });
-  // Something is left to watch, so nobody asked to play what was seen
-  const offersPlay = only === undefined ? Boolean(shown && isSeen(shown.item)) : seen.isAll;
-
-  const regular = groups.filter((g) => g.seasonNum > 0).length;
-  const allLabel = seasons.length < regular ? 'All Watched Seasons' : 'All Seasons';
-
-  // One run has no seasons to choose from
-  const canChoose = seasons.length > 1 && !shown?.item.joined;
-  const isKnown = canChoose && choice !== ALL && seasons.includes(Number(choice));
-  const chosen = isKnown ? [Number(choice)] : seasons;
 
   if (!shown) return null;
 
@@ -99,18 +103,23 @@ export function RewatchDialog({
       </div>
       <p id="rewatch-message" className="mt-2 text-sm leading-relaxed text-zinc-300">
         A rewatch keeps its own progress from the beginning.
-        {offersPlay && ' Just Play starts the video without one.'}
-        {isOnAniList && match?.entry?.status === 'COMPLETED' && ' AniList is set to Rewatching.'}
+        {plan.offersPlay && ' Just Play starts the video without one.'}
+        {plan.isOnAniList &&
+          match?.entry?.status === 'COMPLETED' &&
+          ' AniList is set to Rewatching.'}
       </p>
-      {canChoose && (
+      {plan.canChoose && (
         <div className="mt-4 flex items-center justify-between gap-3">
           <span className="text-sm text-zinc-300">Seasons</span>
           <SelectMenu
             ariaLabel="Seasons to Rewatch"
-            value={isKnown ? choice : ALL}
+            value={plan.isKnown ? choice : ALL}
             options={[
-              { value: ALL, label: allLabel },
-              ...seasons.map((season) => ({ value: String(season), label: `Season ${season}` })),
+              { value: ALL, label: plan.allLabel },
+              ...plan.seasons.map((season) => ({
+                value: String(season),
+                label: `Season ${season}`,
+              })),
             ]}
             onChange={setChoice}
           />
@@ -121,11 +130,11 @@ export function RewatchDialog({
           type="button"
           onClick={() => {
             onClose();
-            if (offersPlay) onJustPlay(shown);
+            if (plan.offersPlay) onJustPlay(shown);
           }}
           className="glass-pill h-10 rounded-xl px-4 text-xs font-medium text-zinc-200"
         >
-          {offersPlay ? 'Just Play' : 'Cancel'}
+          {plan.offersPlay ? 'Just Play' : 'Cancel'}
         </button>
         <button
           ref={startRef}
@@ -133,7 +142,7 @@ export function RewatchDialog({
           disabled={closing}
           onClick={() => {
             onClose();
-            onStart(shown, chosen);
+            onStart(shown, plan.chosen);
           }}
           className="bg-accent text-accent-fg h-10 rounded-xl px-4 text-xs font-semibold transition-colors"
         >

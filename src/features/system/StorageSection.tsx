@@ -1,24 +1,24 @@
 import { useMemo } from 'react';
-import { ChevronDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
-import { MediaImage } from '../../components/ui/MediaImage';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { STORAGE_COLLECTION_COLORS as COLORS } from '../../components/ui/tokens';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useKeptState } from '../../hooks/useKeptState';
 import type { MediaItem } from '../../types';
+import type { Collection } from '../../utils/collections';
 import { findCollection, isInCollection } from '../../utils/collections';
 import { formatGB } from '../../utils/downloads';
-import { formatReadableType, isMovieFormat } from '../../utils/format';
 import type { StoragePressureTone, StorageSortMode } from '../../utils/storage';
 import {
   computeCategoryStorageBreakdown,
   filterAndSortStorageItems,
-  formatLastWatched,
   formatStorageBytes,
   totalItemBytes,
 } from '../../utils/storage';
 import { Section } from '../downloads';
+import { StorageBreakdownBar } from './StorageBreakdownBar';
+import { StorageItemRow } from './StorageItemRow';
 
 const DEFAULT_VISIBLE_ITEMS = 6;
 
@@ -37,15 +37,113 @@ const SORT_OPTIONS: { value: StorageSortMode; label: string }[] = [
   { value: 'least-recently-watched', label: 'Least Recently Watched' },
 ];
 
-function formatPct(value: number, hasBytes: boolean): string {
-  if (!hasBytes) return '0%';
-  return value < 1 ? '<1%' : `${value}%`;
+interface StorageFiltersBarProps {
+  filterValue: string;
+  collectionOptions: { value: string; label: string }[];
+  searchQuery: string;
+  sortMode: StorageSortMode;
+  onFilterChange: (value: string) => void;
+  onSearchChange: (value: string) => void;
+  onSortChange: (value: StorageSortMode) => void;
 }
 
-function formatInstalledCount(item: MediaItem): string {
-  const count = item.installedEpisodes ?? 0;
-  if (isMovieFormat(item.format) || count <= 0) return '';
-  return `${count} ${count === 1 ? 'Episode' : 'Episodes'}`;
+function StorageFiltersBar({
+  filterValue,
+  collectionOptions,
+  searchQuery,
+  sortMode,
+  onFilterChange,
+  onSearchChange,
+  onSortChange,
+}: StorageFiltersBarProps) {
+  return (
+    <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center">
+      <div className="sm:w-auto sm:shrink-0">
+        <SelectMenu
+          ariaLabel="Collection"
+          value={filterValue}
+          options={collectionOptions}
+          onChange={onFilterChange}
+          align="left"
+          fullWidth
+        />
+      </div>
+
+      <div className="relative min-w-0 flex-1 sm:min-w-[10rem]">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search titles..."
+          aria-label="Search installed titles"
+          autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => onSearchChange('')}
+            aria-label="Clear search"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="sm:w-auto sm:shrink-0">
+        <SelectMenu<StorageSortMode>
+          ariaLabel="Sort installed titles"
+          value={sortMode}
+          options={SORT_OPTIONS}
+          onChange={onSortChange}
+          fullWidth
+        />
+      </div>
+    </div>
+  );
+}
+
+// The space of a title counts once, in the first collection it is in
+function groupItemsByCollection(items: MediaItem[], collections: Collection[]) {
+  const all = collections.map(({ id, name }, index) => ({
+    id,
+    name,
+    color: COLORS[index % COLORS.length],
+    items: [] as MediaItem[],
+  }));
+  const rest = { ...NO_COLLECTION, items: [] as MediaItem[] };
+  for (const item of items) {
+    const home = findCollection(item, collections)?.id;
+    (all.find((group) => group.id === home) ?? rest).items.push(item);
+  }
+  return rest.items.some((item) => totalItemBytes(item) > 0) ? [...all, rest] : all;
+}
+
+function StorageEmptyState({
+  hasAnyInstalled,
+  hasActiveFilter,
+  onReset,
+}: {
+  hasAnyInstalled: boolean;
+  hasActiveFilter: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-8 text-center">
+      <p className="text-sm font-medium text-zinc-200">
+        {hasAnyInstalled ? 'No titles match these filters' : 'Nothing is installed yet'}
+      </p>
+      {hasActiveFilter && (
+        <button type="button" onClick={onReset} className={SMALL_BUTTON_CLASS}>
+          Reset Filters
+        </button>
+      )}
+    </div>
+  );
 }
 
 interface StorageSectionProps {
@@ -80,21 +178,7 @@ export function StorageSection({
   const [showAll, setShowAll] = useKeptState('storage-all', false);
 
   const readyItems = useMemo(() => items.filter((i) => i.libraryStatus === 'ready'), [items]);
-  // The space of a title counts once, in the first collection it is in
-  const groups = useMemo(() => {
-    const all = collections.map(({ id, name }, index) => ({
-      id,
-      name,
-      color: COLORS[index % COLORS.length],
-      items: [] as MediaItem[],
-    }));
-    const rest = { ...NO_COLLECTION, items: [] as MediaItem[] };
-    for (const item of items) {
-      const home = findCollection(item, collections)?.id;
-      (all.find((group) => group.id === home) ?? rest).items.push(item);
-    }
-    return rest.items.some((item) => totalItemBytes(item) > 0) ? [...all, rest] : all;
-  }, [items, collections]);
+  const groups = useMemo(() => groupItemsByCollection(items, collections), [items, collections]);
   const colorOf = (item: MediaItem) =>
     groups.find((group) => group.items.includes(item))?.color ?? NO_COLLECTION.color;
   const breakdown = useMemo(
@@ -119,11 +203,7 @@ export function StorageSection({
   );
 
   const filteredItems = useMemo(
-    () =>
-      filterAndSortStorageItems(chosenItems, {
-        query: searchQuery,
-        sort: sortMode,
-      }),
+    () => filterAndSortStorageItems(chosenItems, { query: searchQuery, sort: sortMode }),
     [chosenItems, searchQuery, sortMode]
   );
 
@@ -152,202 +232,49 @@ export function StorageSection({
     >
       <div className="glass-panel flex flex-col gap-5 rounded-2xl p-3.5 sm:p-5">
         {(hasDiskMetrics || isSpaceLoading) && (
-          <div>
-            <div className="flex h-3 w-full gap-px overflow-hidden rounded-full bg-white/[0.06]">
-              {groups.map((meta, index) => {
-                const slice = breakdown.slices[index];
-                if (slice.widthPct <= 0) return null;
-                const tooltip = `${meta.name}: ${formatGB(slice.gb)} (${formatPct(slice.mediaPct, slice.bytes > 0)} of media, ${formatPct(slice.pct, slice.bytes > 0)} of disk)`;
-                return (
-                  <div
-                    key={meta.id}
-                    title={tooltip}
-                    className={`h-full ${meta.color} transition-colors`}
-                    style={{ width: `${slice.widthPct}%` }}
-                  />
-                );
-              })}
-              {breakdown.otherWidthPct > 0 && (
-                <div
-                  title={`Other Files: ${formatGB(breakdown.otherGB)} (${formatPct(breakdown.otherPct, breakdown.otherGB > 0)} of disk)`}
-                  className={`h-full ${storageStyles.bar} transition-colors`}
-                  style={{ width: `${breakdown.otherWidthPct}%` }}
-                />
-              )}
-              {breakdown.freeGB > 0 && (
-                <div
-                  title={`Free space: ${formatGB(breakdown.freeGB)} (${formatPct(breakdown.freePct, breakdown.freeGB > 0)} of disk)`}
-                  className="h-full flex-1 bg-transparent"
-                />
-              )}
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-2 justify-between gap-x-3 gap-y-1.5 whitespace-nowrap text-[11px] sm:justify-start sm:gap-x-4 sm:flex sm:flex-wrap sm:items-center text-zinc-400">
-              {groups.map((meta, index) => {
-                const slice = breakdown.slices[index];
-                if (slice.bytes <= 0) return null;
-                return (
-                  <span
-                    key={meta.id}
-                    className="inline-flex min-w-0 items-center gap-1.5 tabular-nums"
-                  >
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${meta.color}`} />
-                    <span className="truncate">{meta.name}</span>
-                    <span className="shrink-0">{formatGB(slice.gb)}</span>
-                  </span>
-                );
-              })}
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className={`h-2 w-2 rounded-full ${storageStyles.bar}`} />
-                <span>Other Files</span>
-                {!isSpaceLoading && <span>{formatGB(breakdown.otherGB)}</span>}
-              </span>
-            </div>
-          </div>
+          <StorageBreakdownBar
+            groups={groups}
+            breakdown={breakdown}
+            barClass={storageStyles.bar}
+            isSpaceLoading={isSpaceLoading}
+          />
         )}
 
         <div className="flex flex-col gap-3">
-          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center">
-            <div className="sm:w-auto sm:shrink-0">
-              <SelectMenu
-                ariaLabel="Collection"
-                value={chosen?.id ?? 'all'}
-                options={collectionOptions}
-                onChange={setFilterId}
-                align="left"
-                fullWidth
-              />
-            </div>
-
-            <div className="relative min-w-0 flex-1 sm:min-w-[10rem]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search titles..."
-                aria-label="Search installed titles"
-                autoComplete="off"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                className="h-8 w-full rounded-xl border border-white/10 bg-surface-field pl-9 pr-7 pointer-coarse:h-10 text-xs text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-white/25"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="sm:w-auto sm:shrink-0">
-              <SelectMenu<StorageSortMode>
-                ariaLabel="Sort installed titles"
-                value={sortMode}
-                options={SORT_OPTIONS}
-                onChange={setSortMode}
-                fullWidth
-              />
-            </div>
-          </div>
+          <StorageFiltersBar
+            filterValue={chosen?.id ?? 'all'}
+            collectionOptions={collectionOptions}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            onFilterChange={setFilterId}
+            onSearchChange={setSearchQuery}
+            onSortChange={setSortMode}
+          />
 
           {filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-8 text-center">
-              <p className="text-sm font-medium text-zinc-200">
-                {readyItems.length === 0
-                  ? 'Nothing is installed yet'
-                  : 'No titles match these filters'}
-              </p>
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterId('all');
-                    setSearchQuery('');
-                  }}
-                  className={SMALL_BUTTON_CLASS}
-                >
-                  Reset Filters
-                </button>
-              )}
-            </div>
+            <StorageEmptyState
+              hasAnyInstalled={readyItems.length > 0}
+              hasActiveFilter={hasActiveFilter}
+              onReset={() => {
+                setFilterId('all');
+                setSearchQuery('');
+              }}
+            />
           ) : (
             <div className="flex flex-col gap-2">
-              {visibleItems.map((item) => {
-                const bytes = totalItemBytes(item);
-                const lastWatched = formatLastWatched(item.lastPlayedAt);
-                const installedCount = formatInstalledCount(item);
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-col gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-white/[0.12] hover:bg-white/[0.035] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onOpenItem(item)}
-                        aria-label={`Open ${item.title}`}
-                        className="shrink-0 overflow-hidden rounded-md border border-white/10 transition-colors hover:border-white/25"
-                      >
-                        <MediaImage src={item.poster} className="h-12 w-8" />
-                      </button>
-
-                      <div className="min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenItem(item)}
-                          className="block max-w-full truncate text-left text-xs font-semibold text-zinc-100 transition-colors hover:text-white hover:underline"
-                        >
-                          {item.title}
-                        </button>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400">
-                          <span className="flex shrink-0 items-center gap-1.5">
-                            <span className={`h-1.5 w-1.5 rounded-full ${colorOf(item)}`} />
-                            {formatReadableType(item.format)}
-                          </span>
-                          {installedCount && <span className="shrink-0">{installedCount}</span>}
-                          <span className="text-zinc-500 max-sm:w-full">{lastWatched}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2.5">
-                      <span className="shrink-0 whitespace-nowrap text-xs text-zinc-200 tabular-nums sm:min-w-[60px] sm:text-right">
-                        {bytes > 0 ? formatStorageBytes(bytes) : 'Size Unknown'}
-                      </span>
-
-                      {isAdmin && (
-                        <div className="flex items-center gap-2 max-[380px]:[&_svg]:hidden">
-                          {features.canDownload(item.format) && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenReleases(item)}
-                              className={SMALL_BUTTON_CLASS}
-                            >
-                              <Download className="h-3.5 w-3.5 text-zinc-400" />
-                              Pick Release
-                            </button>
-                          )}
-                          {features.canDelete(item.format) && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteTitle(item)}
-                              className={`${SMALL_BUTTON_CLASS} hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-red-400" />
-                              Delete Files
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {visibleItems.map((item) => (
+                <StorageItemRow
+                  key={item.id}
+                  item={item}
+                  dotColor={colorOf(item)}
+                  isAdmin={isAdmin}
+                  canDownload={features.canDownload(item.format)}
+                  canDelete={features.canDelete(item.format)}
+                  onOpenItem={onOpenItem}
+                  onOpenReleases={onOpenReleases}
+                  onDeleteTitle={onDeleteTitle}
+                />
+              ))}
 
               {canToggleShowAll && (
                 <button

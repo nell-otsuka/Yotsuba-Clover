@@ -1,5 +1,7 @@
+import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GeneralSettings, HostChoices, settingsApi } from '../api/settingsApi';
+import type { GeneralSettings, HostChoices } from '../api/settingsApi';
+import { settingsApi } from '../api/settingsApi';
 import type { UserAccount } from '../types';
 import type { NotifyFn } from './useToasts';
 
@@ -27,51 +29,12 @@ const HOST_KEYS: (keyof GeneralSettings)[] = [
   'setupDone',
 ];
 
-export function useGeneralSettings(
-  currentUser: UserAccount | null,
-  notify: NotifyFn,
-  onHostChanged: () => void
+function useHostChoicesPolling(
+  userId: string | undefined,
+  isAdmin: boolean,
+  onHostChangedRef: MutableRefObject<() => void>
 ) {
-  const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_SETTINGS);
-  /** Nothing can be changed before, or the usual values would be saved over the real ones. */
-  const [isLoaded, setIsLoaded] = useState(false);
   const [choices, setChoices] = useState<HostChoices | null>(null);
-  const [saving, setSaving] = useState(false);
-  const onHostChangedRef = useRef(onHostChanged);
-  onHostChangedRef.current = onHostChanged;
-
-  const userId = currentUser?.id;
-  const isAdmin = currentUser?.role === 'admin';
-
-  const requestRef = useRef(0);
-  const retryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Reads them again, since another admin or another device can have changed them. */
-  const reload = useCallback(async () => {
-    const request = ++requestRef.current;
-    clearTimeout(retryRef.current);
-    try {
-      const data = await settingsApi.getGeneral();
-      if (request !== requestRef.current) return;
-      setSettings(data);
-      setIsLoaded(true);
-    } catch {
-      if (request !== requestRef.current) return;
-      retryRef.current = setTimeout(() => void reload(), RETRY_MS);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!userId) {
-      setSettings(DEFAULT_SETTINGS);
-      setIsLoaded(false);
-      return;
-    }
-    void reload();
-    return () => {
-      requestRef.current += 1;
-      clearTimeout(retryRef.current);
-    };
-  }, [userId, reload]);
 
   const loadChoices = useCallback(
     () =>
@@ -100,6 +63,61 @@ export function useGeneralSettings(
     };
   }, [isScanning, loadChoices]);
 
+  return { choices, loadChoices };
+}
+
+function useGeneralSettingsLoader(userId: string | undefined) {
+  const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_SETTINGS);
+  /** Nothing can be changed before, or the usual values would be saved over the real ones. */
+  const [isLoaded, setIsLoaded] = useState(false);
+  const requestRef = useRef(0);
+  const retryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /** Reads them again, since another admin or another device can have changed them. */
+  const reload = useCallback(async () => {
+    const request = ++requestRef.current;
+    clearTimeout(retryRef.current);
+    try {
+      const data = await settingsApi.getGeneral();
+      if (request !== requestRef.current) return;
+      setSettings(data);
+      setIsLoaded(true);
+    } catch {
+      if (request !== requestRef.current) return;
+      retryRef.current = setTimeout(() => void reload(), RETRY_MS);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setSettings(DEFAULT_SETTINGS);
+      setIsLoaded(false);
+      return;
+    }
+    void reload();
+    return () => {
+      requestRef.current += 1;
+      clearTimeout(retryRef.current);
+    };
+  }, [userId, reload]);
+
+  return { settings, setSettings, isLoaded, requestRef, reload };
+}
+
+export function useGeneralSettings(
+  currentUser: UserAccount | null,
+  notify: NotifyFn,
+  onHostChanged: () => void
+) {
+  const [saving, setSaving] = useState(false);
+  const onHostChangedRef = useRef(onHostChanged);
+  onHostChangedRef.current = onHostChanged;
+
+  const userId = currentUser?.id;
+  const isAdmin = currentUser?.role === 'admin';
+  const { settings, setSettings, isLoaded, requestRef, reload } = useGeneralSettingsLoader(userId);
+  const { choices, loadChoices } = useHostChoicesPolling(userId, isAdmin, onHostChangedRef);
+
   const updateSettings = useCallback(
     async (patch: Partial<GeneralSettings>): Promise<boolean> => {
       setSaving(true);
@@ -120,7 +138,7 @@ export function useGeneralSettings(
         setSaving(false);
       }
     },
-    [notify]
+    [notify, requestRef, setSettings]
   );
 
   /** After a library was made, changed or removed. A renamed one has a new id everywhere. */
@@ -129,5 +147,13 @@ export function useGeneralSettings(
     onHostChangedRef.current();
   }, [reload, loadChoices]);
 
-  return { settings, choices, saving: saving || !isLoaded, updateSettings, loadChoices, reload, reloadLibraries };
+  return {
+    settings,
+    choices,
+    saving: saving || !isLoaded,
+    updateSettings,
+    loadChoices,
+    reload,
+    reloadLibraries,
+  };
 }

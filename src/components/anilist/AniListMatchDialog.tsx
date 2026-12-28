@@ -5,11 +5,12 @@ import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../ui/overlayClasses'
 import type { AniListEntry, AniListMatchQuery, AniListMedia } from '../../api/anilistApi';
 import { saveAniListEntry } from '../../hooks/useAniListAccount';
 import { useAniListSync } from '../../hooks/useAniListSync';
-import { usePresence } from '../../hooks/usePresence';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import type { NotifyFn } from '../../hooks/useToasts';
 import { formatSeason } from '../../utils/format';
 import { createEntrySaver } from '../../utils/entrySaver';
-import { ConfirmDialog, ConfirmRequest } from '../modals/ConfirmDialog';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
+import type { ConfirmRequest } from '../modals/ConfirmDialog';
 import { ModalShell } from '../modals/ModalShell';
 import { AniListEntryEditor } from './AniListEntryEditor';
 import { AniListMatch } from './AniListMatch';
@@ -40,10 +41,7 @@ interface AniListMatchDialogProps {
 
 /** The user's AniList entry of a season, and which one it is, outside of the player. */
 export function AniListMatchDialog({ query, ...props }: AniListMatchDialogProps) {
-  const lastQueryRef = useRef(query);
-  if (query) lastQueryRef.current = query;
-  const shown = query ?? lastQueryRef.current;
-  const { mounted, closing } = usePresence(Boolean(query), 180);
+  const { shown, mounted, closing } = useLatchedPresence(query, 180);
   if (!shown || !mounted) return null;
 
   return (

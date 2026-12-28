@@ -9,6 +9,33 @@ interface PlaybackSectionProps {
   onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
 }
 
+type BooleanPlaybackKey =
+  | 'subtitleHonorifics'
+  | 'subtitleSoundDescriptions'
+  | 'seekThumbnails'
+  | 'autoPlay'
+  | 'autoNext'
+  | 'autoSkipSegments'
+  | 'skipRecaps';
+
+const PLAYBACK_TOGGLES: { key: BooleanPlaybackKey; title: string; help?: string }[] = [
+  { key: 'subtitleHonorifics', title: 'Honorifics', help: 'Keeps -san and -chan in subtitles' },
+  {
+    key: 'subtitleSoundDescriptions',
+    title: 'Sound Descriptions',
+    help: 'Shows lines like [door slams]',
+  },
+  { key: 'seekThumbnails', title: 'Seek Bar Previews', help: 'Small pictures as you move along' },
+  { key: 'autoPlay', title: 'Autoplay', help: 'Starts a video as soon as you open it' },
+  { key: 'autoNext', title: 'Auto Next Episode' },
+  { key: 'autoSkipSegments', title: 'Skip Openings & Endings' },
+  {
+    key: 'skipRecaps',
+    title: 'Skip Recaps',
+    help: 'Skips recap episodes and "previously on" segments',
+  },
+];
+
 export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionProps) {
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -30,58 +57,15 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
           />
         </SettingRow>
-        <SettingRow title="Honorifics" help="Keeps -san and -chan in subtitles">
-          <ToggleSwitch
-            checked={currentUser.subtitleHonorifics}
-            onChange={(next) => onUpdateUser(currentUser.id, { subtitleHonorifics: next })}
-            ariaLabel="Honorifics"
-          />
-        </SettingRow>
-        <SettingRow title="Sound Descriptions" help="Shows lines like [door slams]">
-          <ToggleSwitch
-            checked={currentUser.subtitleSoundDescriptions}
-            onChange={(next) => onUpdateUser(currentUser.id, { subtitleSoundDescriptions: next })}
-            ariaLabel="Sound Descriptions"
-          />
-        </SettingRow>
-        <SettingRow title="Seek Bar Previews" help="Small pictures as you move along">
-          <ToggleSwitch
-            checked={currentUser.seekThumbnails}
-            onChange={(next) => onUpdateUser(currentUser.id, { seekThumbnails: next })}
-            ariaLabel="Seek Bar Previews"
-          />
-        </SettingRow>
-        <SettingRow title="Autoplay" help="Starts a video as soon as you open it">
-          <ToggleSwitch
-            checked={currentUser.autoPlay}
-            onChange={(next) => onUpdateUser(currentUser.id, { autoPlay: next })}
-            ariaLabel="Autoplay"
-          />
-        </SettingRow>
-        <SettingRow title="Auto Next Episode">
-          <ToggleSwitch
-            checked={currentUser.autoNext}
-            onChange={(next) => onUpdateUser(currentUser.id, { autoNext: next })}
-            ariaLabel="Auto Next Episode"
-          />
-        </SettingRow>
-        <SettingRow title="Skip Openings & Endings">
-          <ToggleSwitch
-            checked={currentUser.autoSkipSegments}
-            onChange={(next) => onUpdateUser(currentUser.id, { autoSkipSegments: next })}
-            ariaLabel="Skip Openings & Endings"
-          />
-        </SettingRow>
-        <SettingRow
-          title="Skip Recaps"
-          help='Skips recap episodes and "previously on" segments'
-        >
-          <ToggleSwitch
-            checked={currentUser.skipRecaps}
-            onChange={(next) => onUpdateUser(currentUser.id, { skipRecaps: next })}
-            ariaLabel="Skip Recaps"
-          />
-        </SettingRow>
+        {PLAYBACK_TOGGLES.map(({ key, title, help }) => (
+          <SettingRow key={key} title={title} help={help}>
+            <ToggleSwitch
+              checked={currentUser[key]}
+              onChange={(next) => onUpdateUser(currentUser.id, { [key]: next })}
+              ariaLabel={title}
+            />
+          </SettingRow>
+        ))}
       </div>
     </section>
   );

@@ -50,100 +50,15 @@
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1
     },
-    "src/api/arrApi.ts": {
-      "mod/max-complexity": 1
-    },
-    "src/components/anilist/AniListMatch.tsx": {
-      "mod/max-complexity": 1
-    },
-    "src/components/downloads/DownloadCard.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/components/layout/Sidebar.tsx": {
-      "dup/no-copy-paste-blocks": 3,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
     "src/components/layout/TopBar.tsx": {
       "mod/max-component-props": 1
     },
-    "src/components/layout/WatchPartiesMenu.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/components/media/EpisodeList.tsx": {
-      "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2
-    },
-    "src/components/modals/ArtworkPickerModal.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1
-    },
-    "src/components/modals/CommandPalette.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 2
-    },
     "src/components/modals/ModalShell.tsx": {
-      "mod/max-component-props": 1
-    },
-    "src/components/modals/ReleasePickerModal.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/components/modals/RewatchDialog.tsx": {
-      "mod/max-complexity": 1
-    },
-    "src/components/modals/SubtitlesModal.tsx": {
-      "dup/no-copy-paste-blocks": 1,
-      "mod/max-complexity": 2,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1
-    },
-    "src/components/releases/EpisodeChooser.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/components/ui/CollectionIcon.tsx": {
       "mod/max-component-props": 1
     },
     "src/components/ui/MediaFilterBar.tsx": {
       "mod/max-component-props": 1,
       "mod/max-function-lines": 1
-    },
-    "src/components/ui/PosterCard.tsx": {
-      "mod/max-complexity": 1
-    },
-    "src/components/ui/ScrollRow.tsx": {
-      "dup/no-copy-paste-blocks": 1
-    },
-    "src/components/ui/SelectMenu.tsx": {
-      "dup/no-copy-paste-blocks": 1,
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1
-    },
-    "src/components/ui/SliderBar.tsx": {
-      "mod/max-function-lines": 1
-    },
-    "src/features/auth/LoginScreen.tsx": {
-      "mod/max-function-lines": 1
-    },
-    "src/features/collections/CollectionEditor.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/features/collections/CollectionsList.tsx": {
-      "mod/max-function-lines": 1
-    },
-    "src/features/collections/TitleCollectionsDialog.tsx": {
-      "dup/no-copy-paste-blocks": 1
     },
     "src/features/detail/DetailActionBar.tsx": {
       "mod/max-complexity": 1,
@@ -171,50 +86,9 @@
       "mod/max-function-lines": 1,
       "mod/max-view-hooks": 1
     },
-    "src/features/home/HeroCarousel.tsx": {
-      "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1
-    },
-    "src/features/libraries/LibraryEditor.tsx": {
-      "dup/no-copy-paste-blocks": 2,
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/features/schedule/ScheduleView.tsx": {
-      "mod/max-function-lines": 2
-    },
-    "src/features/services/ServicesList.tsx": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/features/settings/AniListConnect.tsx": {
-      "mod/max-function-lines": 1,
-      "mod/max-view-hooks": 1
-    },
-    "src/features/settings/PasswordCard.tsx": {
-      "dup/no-copy-paste-blocks": 2
-    },
-    "src/features/settings/PlaybackSection.tsx": {
-      "dup/no-copy-paste-blocks": 2
-    },
-    "src/features/settings/ProfileSection.tsx": {
-      "mod/max-function-lines": 1
-    },
     "src/features/settings/SettingsView.tsx": {
       "dup/no-copy-paste-blocks": 1,
       "mod/max-component-props": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/features/settings/SyncplaySection.tsx": {
-      "dup/no-copy-paste-blocks": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/features/settings/UsersAdminSection.tsx": {
-      "mod/max-function-lines": 2,
-      "mod/max-view-hooks": 1
-    },
-    "src/features/system/StorageSection.tsx": {
-      "mod/max-file-lines": 1,
       "mod/max-function-lines": 1
     },
     "src/features/system/SystemView.tsx": {
@@ -268,94 +142,6 @@
       "mod/max-file-lines": 1,
       "mod/max-function-lines": 2,
       "mod/max-view-hooks": 1
-    },
-    "src/hooks/useAccounts.ts": {
-      "dup/no-copy-paste-blocks": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useAniListSync.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useDownloads.ts": {
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useDragScroll.ts": {
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useExternalPlayers.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useGeneralSettings.ts": {
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useLibrary.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2,
-      "mod/max-nesting-depth": 1
-    },
-    "src/hooks/useMpvScreen.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/usePlayer.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 2
-    },
-    "src/hooks/useRouter.ts": {
-      "mod/max-function-lines": 1
-    },
-    "src/hooks/useSwipeToClose.ts": {
-      "mod/max-function-lines": 2
-    },
-    "src/hooks/useSwipeToOpen.ts": {
-      "mod/max-function-lines": 2
-    },
-    "src/hooks/useSyncplay.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 3
-    },
-    "src/hooks/useSystemState.ts": {
-      "dup/no-copy-paste-blocks": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/utils/downloads.ts": {
-      "mod/max-file-lines": 1
-    },
-    "src/utils/mediaFilters.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-file-lines": 1
-    },
-    "src/utils/routes.ts": {
-      "mod/max-complexity": 5,
-      "mod/max-file-lines": 1
-    },
-    "src/utils/seasonItem.ts": {
-      "mod/max-complexity": 1
-    },
-    "src/utils/seasons.ts": {
-      "mod/max-file-lines": 1
-    },
-    "src/utils/skipSegments.ts": {
-      "mod/max-complexity": 1
-    },
-    "src/utils/storage.ts": {
-      "mod/max-file-lines": 1,
-      "mod/max-function-lines": 1
-    },
-    "src/utils/tauriDesktop.ts": {
-      "dup/no-copy-paste-blocks": 1
-    },
-    "src/utils/watchProgress.ts": {
-      "mod/max-complexity": 1,
-      "mod/max-function-lines": 1
     }
   }
 }

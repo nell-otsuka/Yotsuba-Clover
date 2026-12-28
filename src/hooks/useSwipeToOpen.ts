@@ -1,6 +1,12 @@
-import { RefObject, useEffect, useRef } from 'react';
+import type { MutableRefObject, RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { swipeCompletes } from '../utils/swipe';
+import {
+  advanceSwipeSample,
+  clearSwipeStyles,
+  didSwipeComplete,
+  INITIAL_SWIPE_SAMPLE,
+} from './swipeGestureHelpers';
 import { scrollsAlong, SETTLE_MS, SLOP_PX } from './useSwipeToClose';
 
 /** Phones keep the outer edge for their own back swipe, so the start area reaches further in. */
@@ -21,6 +27,98 @@ function isTaken(from: EventTarget | null, x: number): boolean {
   );
 }
 
+function placeDrawer(
+  panel: HTMLElement | null,
+  backdrop: HTMLElement | null,
+  px: number,
+  animate: boolean
+) {
+  if (!panel || !backdrop) return;
+  const width = panel.offsetWidth;
+  const shown = Math.min(px, width);
+  // Without this, the opening animations would win over the finger
+  panel.parentElement?.setAttribute('data-pulled', '');
+  panel.style.transition = animate ? `transform ${SETTLE_MS}ms ease-out` : 'none';
+  panel.style.transform = `translateX(${shown - width}px)`;
+  backdrop.style.transition = animate ? `opacity ${SETTLE_MS}ms ease-out` : 'none';
+  backdrop.style.opacity = `${shown / width}`;
+}
+
+function attachSwipeToOpen(
+  panelRef: RefObject<HTMLElement | null>,
+  backdropRef: RefObject<HTMLElement | null>,
+  latest: MutableRefObject<{ onOpen: () => void; onClose: () => void }>
+): () => void {
+  let start: { x: number; y: number } | null = null;
+  let pulling = false;
+  let sample = INITIAL_SWIPE_SAMPLE;
+  let settleTimer: number | undefined;
+
+  const onStart = (e: TouchEvent) => {
+    if (e.touches.length > 1) {
+      onEnd(e);
+      return;
+    }
+    const { clientX: x, clientY: y } = e.touches[0];
+    start =
+      window.matchMedia(PHONE_QUERY).matches &&
+      x <= window.innerWidth * START_SHARE &&
+      !isTaken(e.target, x)
+        ? { x, y }
+        : null;
+    pulling = false;
+    sample = { distance: 0, time: e.timeStamp, speed: 0 };
+  };
+
+  const onMove = (e: TouchEvent) => {
+    if (!start) return;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    if (!pulling) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP_PX) return;
+      // Something under the finger already follows it, or the page scrolls
+      if (dx <= Math.abs(dy) || e.defaultPrevented || !e.cancelable) {
+        start = null;
+        return;
+      }
+      pulling = true;
+      window.clearTimeout(settleTimer);
+      // A quick flick can end before the next render, and the drawer has to be there by then
+      flushSync(() => latest.current.onOpen());
+    }
+    if (e.cancelable) e.preventDefault();
+    sample = advanceSwipeSample(sample, Math.max(0, dx), e.timeStamp);
+    placeDrawer(panelRef.current, backdropRef.current, sample.distance, false);
+  };
+
+  const onEnd = (e: TouchEvent) => {
+    const wasPulling = start !== null && pulling;
+    start = null;
+    pulling = false;
+    if (!wasPulling) return;
+    const width = panelRef.current?.offsetWidth ?? 0;
+    const opens = didSwipeComplete(e, sample, width);
+    placeDrawer(panelRef.current, backdropRef.current, opens ? width : 0, true);
+    if (!opens) panelRef.current?.parentElement?.setAttribute('data-pulled', 'back');
+    settleTimer = window.setTimeout(() => {
+      if (opens) clearSwipeStyles([panelRef.current, backdropRef.current]);
+      else latest.current.onClose();
+    }, SETTLE_MS);
+  };
+
+  document.addEventListener('touchstart', onStart, { passive: true });
+  document.addEventListener('touchmove', onMove, { passive: false });
+  document.addEventListener('touchend', onEnd);
+  document.addEventListener('touchcancel', onEnd);
+  return () => {
+    window.clearTimeout(settleTimer);
+    document.removeEventListener('touchstart', onStart);
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    document.removeEventListener('touchcancel', onEnd);
+  };
+}
+
 /**
  * Lets a finger pull a drawer in from the left side of the page. The drawer follows the finger,
  * stays when it was pulled far or fast enough, and goes back otherwise.
@@ -34,104 +132,5 @@ export function useSwipeToOpen(
   const latest = useRef({ onOpen, onClose });
   latest.current = { onOpen, onClose };
 
-  useEffect(() => {
-    let start: { x: number; y: number } | null = null;
-    let pulling = false;
-    let distance = 0;
-    let speed = 0;
-    let last = { distance: 0, time: 0 };
-    let settleTimer: number | undefined;
-
-    const place = (px: number, animate: boolean) => {
-      const panel = panelRef.current;
-      const backdrop = backdropRef.current;
-      if (!panel || !backdrop) return;
-      const width = panel.offsetWidth;
-      const shown = Math.min(px, width);
-      // Without this, the opening animations would win over the finger
-      panel.parentElement?.setAttribute('data-pulled', '');
-      panel.style.transition = animate ? `transform ${SETTLE_MS}ms ease-out` : 'none';
-      panel.style.transform = `translateX(${shown - width}px)`;
-      backdrop.style.transition = animate ? `opacity ${SETTLE_MS}ms ease-out` : 'none';
-      backdrop.style.opacity = `${shown / width}`;
-    };
-    const release = () => {
-      for (const el of [panelRef.current, backdropRef.current]) {
-        if (!el) continue;
-        el.style.transition = '';
-        el.style.transform = '';
-        el.style.opacity = '';
-      }
-    };
-
-    const onStart = (e: TouchEvent) => {
-      if (e.touches.length > 1) {
-        onEnd(e);
-        return;
-      }
-      const { clientX: x, clientY: y } = e.touches[0];
-      start =
-        window.matchMedia(PHONE_QUERY).matches &&
-        x <= window.innerWidth * START_SHARE &&
-        !isTaken(e.target, x)
-          ? { x, y }
-          : null;
-      pulling = false;
-      distance = 0;
-      speed = 0;
-      last = { distance: 0, time: e.timeStamp };
-    };
-
-    const onMove = (e: TouchEvent) => {
-      if (!start) return;
-      const dx = e.touches[0].clientX - start.x;
-      const dy = e.touches[0].clientY - start.y;
-      if (!pulling) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP_PX) return;
-        // Something under the finger already follows it, or the page scrolls
-        if (dx <= Math.abs(dy) || e.defaultPrevented || !e.cancelable) {
-          start = null;
-          return;
-        }
-        pulling = true;
-        window.clearTimeout(settleTimer);
-        // A quick flick can end before the next render, and the drawer has to be there by then
-        flushSync(() => latest.current.onOpen());
-      }
-      if (e.cancelable) e.preventDefault();
-      distance = Math.max(0, dx);
-      const elapsed = e.timeStamp - last.time;
-      if (elapsed > 0) speed = (distance - last.distance) / elapsed;
-      last = { distance, time: e.timeStamp };
-      place(distance, false);
-    };
-
-    const onEnd = (e: TouchEvent) => {
-      const wasPulling = start !== null && pulling;
-      start = null;
-      pulling = false;
-      if (!wasPulling) return;
-      const width = panelRef.current?.offsetWidth ?? 0;
-      const flick = e.timeStamp - last.time > 120 ? 0 : speed;
-      const opens = e.type === 'touchend' && swipeCompletes(distance, flick, width);
-      place(opens ? width : 0, true);
-      if (!opens) panelRef.current?.parentElement?.setAttribute('data-pulled', 'back');
-      settleTimer = window.setTimeout(() => {
-        if (opens) release();
-        else latest.current.onClose();
-      }, SETTLE_MS);
-    };
-
-    document.addEventListener('touchstart', onStart, { passive: true });
-    document.addEventListener('touchmove', onMove, { passive: false });
-    document.addEventListener('touchend', onEnd);
-    document.addEventListener('touchcancel', onEnd);
-    return () => {
-      window.clearTimeout(settleTimer);
-      document.removeEventListener('touchstart', onStart);
-      document.removeEventListener('touchmove', onMove);
-      document.removeEventListener('touchend', onEnd);
-      document.removeEventListener('touchcancel', onEnd);
-    };
-  }, [panelRef, backdropRef]);
+  useEffect(() => attachSwipeToOpen(panelRef, backdropRef, latest), [panelRef, backdropRef]);
 }

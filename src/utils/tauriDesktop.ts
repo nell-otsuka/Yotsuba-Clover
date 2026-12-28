@@ -21,8 +21,7 @@ export async function toggleTauriFullscreen(): Promise<boolean> {
 }
 
 export async function openServerPicker(): Promise<void> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('open_server_picker');
+  await invokeDesktop<void>('open_server_picker');
 }
 
 /** File name of MPV as found on this computer, or null when it is missing. */
@@ -41,13 +40,7 @@ export interface ExternalLaunchRequest {
 }
 
 export async function getExternalPlayers(): Promise<ExternalPlayers | null> {
-  if (!isTauriRuntime()) return null;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<ExternalPlayers>('external_players');
-  } catch {
-    return null;
-  }
+  return invokeDesktopOrNull<ExternalPlayers>('external_players');
 }
 
 // Desktop apps up to 0.4.0 also launch Syncplay, so they need to be told which player
@@ -67,23 +60,15 @@ export interface ScreenshotSettings {
 }
 
 export async function getScreenshotSettings(): Promise<ScreenshotSettings | null> {
-  if (!isTauriRuntime()) return null;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<ScreenshotSettings>('screenshot_settings');
-  } catch {
-    return null;
-  }
+  return invokeDesktopOrNull<ScreenshotSettings>('screenshot_settings');
 }
 
 export async function setScreenshotSaving(enabled: boolean): Promise<ScreenshotSettings> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<ScreenshotSettings>('set_screenshot_saving', { enabled });
+  return invokeDesktop<ScreenshotSettings>('set_screenshot_saving', { enabled });
 }
 
 export async function chooseScreenshotFolder(): Promise<ScreenshotSettings> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<ScreenshotSettings>('choose_screenshot_folder');
+  return invokeDesktop<ScreenshotSettings>('choose_screenshot_folder');
 }
 
 /** Saves the PNG in the folder chosen in the desktop app. Null when saving is turned off. */
@@ -133,6 +118,15 @@ async function invokeDesktop<T>(command: string, args?: Record<string, unknown>)
   return invoke<T>(command, args);
 }
 
+async function invokeDesktopOrNull<T>(command: string): Promise<T | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invokeDesktop<T>(command);
+  } catch {
+    return null;
+  }
+}
+
 export const mpvScreen = {
   open: (request: MpvOpenRequest) => invokeDesktop<void>('mpv_open', { request }),
   /** Null once the MPV window has been closed. */
@@ -150,12 +144,7 @@ export interface AppVersion {
 
 /** Null in the browser and in desktop apps older than the updater. */
 export async function getAppVersion(): Promise<AppVersion | null> {
-  if (!isTauriRuntime()) return null;
-  try {
-    return await invokeDesktop<AppVersion>('app_version');
-  } catch {
-    return null;
-  }
+  return invokeDesktopOrNull<AppVersion>('app_version');
 }
 
 export const checkForUpdate = () => invokeDesktop<string | null>('check_for_update');

@@ -107,6 +107,45 @@ export function markUnskipped(
   state.lastTimeSec = startSec;
 }
 
+function selectEligibleSegment(
+  state: SkipEpisodeState,
+  params: EvaluateAutoSkipParams
+): { kind: SkipKind; range: SkipRange } | null {
+  const { enabled, skipRecaps = false, isPlaying, inWatchParty, ranges, currentTime, nowMs } =
+    params;
+  if ((!enabled && !skipRecaps) || !isPlaying || inWatchParty) return null;
+  if (nowMs < state.cooldownUntilMs) return null;
+  const kind = segmentAt(ranges, currentTime);
+  if (!kind || state.suppressed.has(kind)) return null;
+  const kindEnabled = kind === 'recap' ? skipRecaps : enabled;
+  const range = ranges[kind];
+  return kindEnabled && range ? { kind, range } : null;
+}
+
+function isNaturalSkipEntry(entry: {
+  prevTime: number | null;
+  currentTime: number;
+  kind: SkipKind;
+  range: SkipRange;
+  ranges: SkipRanges;
+  playbackRate: number;
+}): boolean {
+  const { prevTime, currentTime, kind, range, ranges, playbackRate } = entry;
+  const maxStepSec = MAX_PLAYBACK_STEP_SEC * Math.max(1, playbackRate);
+  const crossedNaturally =
+    prevTime !== null &&
+    currentTime >= prevTime &&
+    currentTime - prevTime <= maxStepSec &&
+    segmentAt(ranges, prevTime) !== kind;
+  if (crossedNaturally) return true;
+  return (
+    (kind === 'intro' || kind === 'recap') &&
+    range.startSec <= 2 &&
+    currentTime <= range.startSec + 2 &&
+    (prevTime === null || prevTime <= 1)
+  );
+}
+
 /**
  * Decide whether to auto-skip right now based on natural forward playback entry.
  * Mutates `state` to track playback position, suppressed segments, and post-skip cooldown.
@@ -115,69 +154,31 @@ export function evaluateAutoSkip(
   state: SkipEpisodeState,
   params: EvaluateAutoSkipParams
 ): SkipKind | null {
-  const {
-    enabled,
-    skipRecaps = false,
-    isPlaying,
-    inWatchParty,
-    loading,
-    waitingForResume,
-    ranges,
-    currentTime,
-    durationSec,
-    playbackRate = 1,
-    nowMs,
-  } = params;
-
-  if (loading || waitingForResume) {
-    return null;
-  }
+  if (params.loading || params.waitingForResume) return null;
 
   const prevTime = state.lastTimeSec;
-  state.lastTimeSec = currentTime;
+  state.lastTimeSec = params.currentTime;
 
-  if ((!enabled && !skipRecaps) || !isPlaying || inWatchParty) {
-    return null;
-  }
+  const eligible = selectEligibleSegment(state, params);
+  if (!eligible) return null;
 
-  if (nowMs < state.cooldownUntilMs) {
-    return null;
-  }
-
-  const kind = segmentAt(ranges, currentTime);
-  if (!kind || state.suppressed.has(kind)) {
-    return null;
-  }
-
-  const kindEnabled = kind === 'recap' ? skipRecaps : enabled;
-  if (!kindEnabled) {
-    return null;
-  }
-
-  const range = ranges[kind];
-  if (!range) return null;
-
-  const maxStepSec = MAX_PLAYBACK_STEP_SEC * Math.max(1, playbackRate);
-  const crossedNaturally =
-    prevTime !== null &&
-    currentTime >= prevTime &&
-    currentTime - prevTime <= maxStepSec &&
-    segmentAt(ranges, prevTime) !== kind;
-
-  const startedAtZeroOpening =
-    (kind === 'intro' || kind === 'recap') &&
-    range.startSec <= 2 &&
-    currentTime <= range.startSec + 2 &&
-    (prevTime === null || prevTime <= 1);
-
-  if (!crossedNaturally && !startedAtZeroOpening) {
-    // Playback jumped directly into this segment (e.g. resume or scrub); do not fight it.
-    state.suppressed.add(kind);
-    return null;
-  }
+  const { kind, range } = eligible;
+  const natural = isNaturalSkipEntry({
+    prevTime,
+    currentTime: params.currentTime,
+    kind,
+    range,
+    ranges: params.ranges,
+    playbackRate: params.playbackRate ?? 1,
+  });
 
   state.suppressed.add(kind);
-  state.cooldownUntilMs = nowMs + SKIP_SEEK_COOLDOWN_MS;
-  state.lastTimeSec = skipTargetSec(range, durationSec);
+  if (!natural) {
+    // Playback jumped directly into this segment (e.g. resume or scrub); do not fight it.
+    return null;
+  }
+
+  state.cooldownUntilMs = params.nowMs + SKIP_SEEK_COOLDOWN_MS;
+  state.lastTimeSec = skipTargetSec(range, params.durationSec);
   return kind;
 }

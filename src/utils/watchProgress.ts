@@ -29,15 +29,20 @@ export function areAllSeen(episodes: EpisodeItem[]): true | undefined {
   return listSeen(groupEpisodesBySeason(episodes)).isAll || undefined;
 }
 
-/**
- * Computes the immediate local library patch after watching, seeking, or finishing
- * a movie or episode so the UI updates without waiting for a full page reload.
- */
-export function applyWatchProgress(
-  item: MediaItem,
-  { positionSec, durationSec, seasonNumber, episodeNumber }: WatchProgressUpdate,
-  thresholds: WatchThresholds = DEFAULT_WATCH_THRESHOLDS
-): Partial<MediaItem> {
+interface NormalizedProgress {
+  safePos: number;
+  safeDuration: number;
+  pct: number;
+  finished: boolean;
+  belowMinResume: boolean;
+  nowIso: string;
+}
+
+function normalizeProgress(
+  positionSec: number,
+  durationSec: number,
+  thresholds: WatchThresholds
+): NormalizedProgress {
   const safeDuration = Math.max(0, durationSec);
   const safePos = Math.max(0, Math.min(safeDuration || positionSec, positionSec));
   const pct = safeDuration > 0 ? (safePos / safeDuration) * 100 : 0;
@@ -47,89 +52,133 @@ export function applyWatchProgress(
     safePos <= 0 ||
     safeDuration < thresholds.minResumeDurationSeconds ||
     pct < thresholds.minResumePct;
+  return {
+    safePos,
+    safeDuration,
+    pct,
+    finished,
+    belowMinResume,
+    nowIso: new Date().toISOString(),
+  };
+}
 
-  const isSeries =
-    item.format === 'anime-series' || item.format === 'tv' || Boolean(item.episodes?.length);
-
-  const nowIso = new Date().toISOString();
-
-  if (!isSeries) {
-    if (finished || belowMinResume || item.watched) {
-      return {
-        ...NO_RESUME_POINT,
-        ...(finished ? { watched: true } : {}),
-        ...(finished || item.watched ? { lastPlayedAt: nowIso } : {}),
-      };
-    }
+function applyMovieProgress(item: MediaItem, progress: NormalizedProgress): Partial<MediaItem> {
+  const { safePos, safeDuration, finished, belowMinResume, nowIso } = progress;
+  if (finished || belowMinResume || item.watched) {
     return {
-      resumeMinutes: Math.max(1, Math.round(safePos / 60)),
-      resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
-      resumeSeason: undefined,
-      resumeEpisode: undefined,
-      lastPlayedAt: nowIso,
+      ...NO_RESUME_POINT,
+      ...(finished ? { watched: true } : {}),
+      ...(finished || item.watched ? { lastPlayedAt: nowIso } : {}),
     };
   }
+  return {
+    resumeMinutes: Math.max(1, Math.round(safePos / 60)),
+    resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
+    resumeSeason: undefined,
+    resumeEpisode: undefined,
+    lastPlayedAt: nowIso,
+  };
+}
 
-  const targetSeason = seasonNumber ?? 1;
-  const targetEp = episodeNumber ?? 1;
+function updateEpisodeEntry(ep: EpisodeItem, progress: NormalizedProgress): EpisodeItem {
+  if (progress.finished) return { ...ep, watched: true, progressPct: undefined };
+  if (progress.belowMinResume || ep.watched) return { ...ep, progressPct: undefined };
+  return { ...ep, progressPct: Math.min(99, Math.max(1, Math.round(progress.pct))) };
+}
+
+function patchTargetEpisodes(
+  episodes: EpisodeItem[] | undefined,
+  targetSeason: number,
+  targetEp: number,
+  progress: NormalizedProgress
+) {
   const isNamed = (ep: EpisodeItem) => (ep.season ?? 1) === targetSeason && ep.number === targetEp;
-  const file = item.episodes?.find(isNamed)?.jellyfinEpisodeId;
+  const file = episodes?.find(isNamed)?.jellyfinEpisodeId;
   // Several episodes can share one file
   const isTarget = (ep: EpisodeItem) => (file ? ep.jellyfinEpisodeId === file : isNamed(ep));
-  const updatedEpisodes = item.episodes?.map((ep) => {
-    if (!isTarget(ep)) return ep;
-    if (finished) {
-      return { ...ep, watched: true, progressPct: undefined };
-    }
-    if (belowMinResume || ep.watched) {
-      return { ...ep, progressPct: undefined };
-    }
-    return {
-      ...ep,
-      progressPct: Math.min(99, Math.max(1, Math.round(pct))),
-    };
-  });
-
+  const updatedEpisodes = episodes?.map((ep) =>
+    isTarget(ep) ? updateEpisodeEntry(ep, progress) : ep
+  );
   // A watched episode stays watched, so the resume point does not move back to it
-  const alreadyWatched = Boolean(item.episodes?.find(isTarget)?.watched);
+  const alreadyWatched = Boolean(episodes?.find(isTarget)?.watched);
   const patch = updatedEpisodes
     ? { episodes: updatedEpisodes, watched: areAllSeen(updatedEpisodes) }
     : {};
+  return { updatedEpisodes, alreadyWatched, patch };
+}
 
-  if (finished || belowMinResume || alreadyWatched) {
-    const nextUp = finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
+function resolveClearedResumePatch(
+  item: MediaItem,
+  targetSeason: number,
+  targetEp: number,
+  belowMinResume: boolean
+): Partial<MediaItem> {
+  const clearsCurrent =
+    item.resumeEpisode === undefined ||
+    (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
+  if (!clearsCurrent) return {};
+  if (belowMinResume && item.resumeEpisode !== undefined) {
+    // Still the one to watch, from its beginning
+    return { resumeMinutes: undefined, resumeRuntimeMin: undefined };
+  }
+  return NO_RESUME_POINT;
+}
+
+function applySeriesProgress(
+  item: MediaItem,
+  targetSeason: number,
+  targetEp: number,
+  progress: NormalizedProgress
+): Partial<MediaItem> {
+  const { updatedEpisodes, alreadyWatched, patch } = patchTargetEpisodes(
+    item.episodes,
+    targetSeason,
+    targetEp,
+    progress
+  );
+  if (progress.finished || progress.belowMinResume || alreadyWatched) {
+    const nextUp = progress.finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
     if (nextUp) {
       return {
         ...patch,
         ...NO_RESUME_POINT,
         resumeSeason: nextUp.season ?? 1,
         resumeEpisode: nextUp.number,
-        lastPlayedAt: nowIso,
+        lastPlayedAt: progress.nowIso,
       };
     }
-    const clearsCurrentResume =
-      item.resumeEpisode === undefined ||
-      (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
     return {
       ...patch,
-      ...(clearsCurrentResume
-        ? belowMinResume && item.resumeEpisode !== undefined
-          ? // Still the one to watch, from its beginning
-            { resumeMinutes: undefined, resumeRuntimeMin: undefined }
-          : NO_RESUME_POINT
-        : {}),
-      ...(finished || alreadyWatched ? { lastPlayedAt: nowIso } : {}),
+      ...resolveClearedResumePatch(item, targetSeason, targetEp, progress.belowMinResume),
+      ...(progress.finished || alreadyWatched ? { lastPlayedAt: progress.nowIso } : {}),
     };
   }
-
   return {
     ...patch,
-    resumeMinutes: Math.max(1, Math.round(safePos / 60)),
-    resumeRuntimeMin: Math.max(1, Math.round(safeDuration / 60)),
+    resumeMinutes: Math.max(1, Math.round(progress.safePos / 60)),
+    resumeRuntimeMin: Math.max(1, Math.round(progress.safeDuration / 60)),
     resumeSeason: targetSeason,
     resumeEpisode: targetEp,
-    lastPlayedAt: nowIso,
+    lastPlayedAt: progress.nowIso,
   };
+}
+
+/**
+ * Computes the immediate local library patch after watching, seeking, or finishing
+ * a movie or episode so the UI updates without waiting for a full page reload.
+ */
+export function applyWatchProgress(
+  item: MediaItem,
+  { positionSec, durationSec, seasonNumber, episodeNumber }: WatchProgressUpdate,
+  thresholds: WatchThresholds = DEFAULT_WATCH_THRESHOLDS
+): Partial<MediaItem> {
+  const progress = normalizeProgress(positionSec, durationSec, thresholds);
+  const isSeries =
+    item.format === 'anime-series' || item.format === 'tv' || Boolean(item.episodes?.length);
+  if (!isSeries) {
+    return applyMovieProgress(item, progress);
+  }
+  return applySeriesProgress(item, seasonNumber ?? 1, episodeNumber ?? 1, progress);
 }
 
 /** The library patch for marking by hand, until the server answers. */

@@ -1,11 +1,19 @@
-import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { playbackApi, ProgressReport } from '../api/playbackApi';
+import type { MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ProgressReport } from '../api/playbackApi';
+import { playbackApi } from '../api/playbackApi';
 import type { SyncMessage } from '../types';
-import { endedTooEarly, MpvExpected, MpvTracks, readMpv, SETTLE_MS } from '../utils/mpvSync';
-import { MpvChange, mpvScreen, MpvState } from '../utils/tauriDesktop';
+import type { MpvExpected, MpvTracks } from '../utils/mpvSync';
+import { SETTLE_MS } from '../utils/mpvSync';
+import type { MpvChange } from '../utils/tauriDesktop';
+import { mpvScreen } from '../utils/tauriDesktop';
+import {
+  shouldApplyMpvSeek,
+  useMpvControlSync,
+  useMpvScreenPolling,
+} from './useMpvScreenPolling';
 
-const POLL_MS = 250;
-const PROGRESS_MS = 8000;
+export { shouldApplyMpvSeek };
 
 export interface MpvScreenOptions {
   /** Null while the episode's stream info is still loading. */
@@ -52,12 +60,49 @@ function describeMpvError(err: unknown): string {
     : message;
 }
 
-export function shouldApplyMpvSeek(
-  ready: boolean,
-  request: { sec: number; nonce: number } | null,
-  appliedNonce: number | undefined
-): boolean {
-  return Boolean(ready && request && request.nonce !== appliedNonce);
+async function openMpvVideo(
+  itemId: string,
+  options: MpvScreenOptions,
+  expected: MutableRefObject<MpvExpected>,
+  isCancelled: () => boolean
+): Promise<boolean> {
+  const {
+    title,
+    startSec,
+    inRoom,
+    isPlaying,
+    isAnime,
+    subtitlesOff,
+    subtitleLanguages,
+    mediaSourceId,
+    roomSpeed,
+    playbackRate,
+    tracks,
+  } = options;
+  const { streamPath } = await playbackApi.getNativeSource(itemId, mediaSourceId);
+  if (isCancelled()) return false;
+  const initialPaused = !isPlaying;
+  expected.current = {
+    position: startSec,
+    paused: initialPaused,
+    speed: roomSpeed ?? playbackRate ?? 1,
+    at: Date.now(),
+    settleUntil: Date.now() + SETTLE_MS,
+  };
+  await mpvScreen.open({
+    streamPath,
+    title,
+    startSec: Math.floor(startSec),
+    inRoom,
+    paused: initialPaused,
+    isAnime,
+    subtitlesOff,
+    subtitleLanguages,
+    audioTrack: tracks?.audioTrack,
+    subtitleTrack: tracks?.subtitleTrack,
+    subtitlePaths: tracks?.subtitleFiles.map((file) => streamPath + file),
+  });
+  return true;
 }
 
 /** Plays one video in MPV and keeps it matching the player, both ways. */
@@ -93,16 +138,12 @@ export function useMpvScreen(options: MpvScreenOptions) {
   const report = useCallback((stopped: boolean) => {
     const target = shown.current;
     if (!target) return;
-    const { saveProgress } = latest.current;
     const { position, paused } = expected.current;
     if (position <= 1) return;
     if (stopped) stoppedReported.current = true;
-    void saveProgress({
-      ...target,
-      positionSec: position,
-      isPaused: paused,
-      stopped,
-    }).catch(() => {});
+    void latest.current
+      .saveProgress({ ...target, positionSec: position, isPaused: paused, stopped })
+      .catch(() => {});
   }, []);
 
   const { itemId } = options;
@@ -110,55 +151,19 @@ export function useMpvScreen(options: MpvScreenOptions) {
     if (!itemId) return;
     let cancelled = false;
     stoppedReported.current = false;
-    const open = async () => {
-      const {
-        title,
-        startSec,
-        inRoom,
-        isPlaying,
-        isAnime,
-        subtitlesOff,
-        subtitleLanguages,
-        mediaSourceId,
-        roomSpeed,
-        playbackRate,
-        tracks,
-      } = latest.current;
-      const { streamPath } = await playbackApi.getNativeSource(itemId, mediaSourceId);
-      if (cancelled) return;
-      const initialPaused = !isPlaying;
-      expected.current = {
-        position: startSec,
-        paused: initialPaused,
-        speed: roomSpeed ?? playbackRate ?? 1,
-        at: Date.now(),
-        settleUntil: Date.now() + SETTLE_MS,
-      };
-      await mpvScreen.open({
-        streamPath,
-        title,
-        startSec: Math.floor(startSec),
-        inRoom,
-        paused: initialPaused,
-        isAnime,
-        subtitlesOff,
-        subtitleLanguages,
-        audioTrack: tracks?.audioTrack,
-        subtitleTrack: tracks?.subtitleTrack,
-        subtitlePaths: tracks?.subtitleFiles.map((file) => streamPath + file),
-      });
-      if (cancelled) {
-        if (!mountedRef.current) {
-          void mpvScreen.close().catch(() => {});
+    openMpvVideo(itemId, latest.current, expected, () => cancelled)
+      .then((opened) => {
+        if (!opened) return;
+        if (cancelled) {
+          if (!mountedRef.current) void mpvScreen.close().catch(() => {});
+          return;
         }
-        return;
-      }
-      shown.current = { itemId, mediaSourceId: latest.current.mediaSourceId };
-      setOpenItem(itemId);
-    };
-    open().catch((err: unknown) => {
-      if (!cancelled) latest.current.onFailed(describeMpvError(err));
-    });
+        shown.current = { itemId, mediaSourceId: latest.current.mediaSourceId };
+        setOpenItem(itemId);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) latest.current.onFailed(describeMpvError(err));
+      });
     return () => {
       cancelled = true;
       setOpenItem(null);
@@ -177,125 +182,6 @@ export function useMpvScreen(options: MpvScreenOptions) {
   }, []);
 
   const ready = Boolean(itemId && openItem === itemId);
-
-  useEffect(() => {
-    if (ready) apply({ paused: !options.isPlaying });
-  }, [ready, options.isPlaying, apply]);
-
-  // Apply room or solo playback speed changes, keeping the user's mpv.conf speed on initial solo 1x
-  const appliedSpeedRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!ready) {
-      appliedSpeedRef.current = null;
-      return;
-    }
-    const target = options.roomSpeed ?? options.playbackRate;
-    if (target === undefined) return;
-    if (appliedSpeedRef.current === null && options.roomSpeed === null && target === 1) {
-      appliedSpeedRef.current = 1;
-      return;
-    }
-    if (appliedSpeedRef.current === target) return;
-    appliedSpeedRef.current = target;
-    apply({ speed: target });
-  }, [ready, options.roomSpeed, options.playbackRate, apply]);
-
-  // Seeks made before MPV took over are already in where it started
-  const nonce = options.seekRequest?.nonce;
-  const appliedNonce = useRef<number | undefined>(nonce);
-  const prevSeekItemIdRef = useRef(itemId);
-  useEffect(() => {
-    if (prevSeekItemIdRef.current === itemId) return;
-    prevSeekItemIdRef.current = itemId;
-    appliedNonce.current = undefined;
-  }, [itemId]);
-  useEffect(() => {
-    const request = latest.current.seekRequest;
-    if (!shouldApplyMpvSeek(ready, request, appliedNonce.current) || !request) return;
-    appliedNonce.current = request.nonce;
-    apply({ seek: request.sec });
-  }, [ready, nonce, apply]);
-
-  useEffect(() => {
-    if (!ready) return;
-    let stopped = false;
-    let ended = false;
-    let loading = false;
-    let hasStarted = false;
-    let timer = 0;
-    const look = async () => {
-      let state: MpvState | null;
-      try {
-        state = await mpvScreen.state();
-      } catch {
-        // Keep polling on transient IPC errors instead of falsely closing the screen.
-        if (!stopped) timer = window.setTimeout(look, POLL_MS);
-        return;
-      }
-      if (stopped) return;
-      if (!state) {
-        if (hasStarted) latest.current.onClosed();
-        else latest.current.onLost('It closed before the video started');
-        return;
-      }
-      if (!state.loading) hasStarted = true;
-      const now = Date.now();
-      const read = readMpv(expected.current, state, now);
-      expected.current = read.expected;
-      latest.current.positionRef.current = () => {
-        const { position, paused, at, speed = 1 } = expected.current;
-        return paused ? position : position + ((Date.now() - at) / 1000) * speed;
-      };
-      if (!state.loading && now >= read.expected.settleUntil) {
-        latest.current.onTime(state.position);
-      }
-      if (read.soughtTo !== undefined) latest.current.onViewerSeek(read.soughtTo);
-      if (read.paused !== undefined) {
-        const refusal = latest.current.onViewerPause(read.paused, state.position);
-        if (refusal) {
-          apply({ paused: true });
-          void mpvScreen.showText(refusal).catch(() => {});
-        }
-      }
-      if (loading !== state.loading) latest.current.onLoading((loading = state.loading));
-      if (state.ended && !ended) {
-        report(true);
-        if (endedTooEarly(state.position, latest.current.durationSec)) {
-          latest.current.onLost('The video stopped before its end');
-          return;
-        }
-        latest.current.onEnded();
-      }
-      ended = state.ended;
-      timer = window.setTimeout(look, POLL_MS);
-    };
-    timer = window.setTimeout(look, POLL_MS);
-    const progress = window.setInterval(() => {
-      if (!expected.current.paused) report(false);
-    }, PROGRESS_MS);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.clearInterval(progress);
-      latest.current.positionRef.current = null;
-    };
-  }, [ready, apply, report]);
-
-  const osdText = options.messages.map((m) => `${m.sender}: ${m.text}`).join('\n');
-  const hadOsdRef = useRef(false);
-  useEffect(() => {
-    if (!ready) {
-      hadOsdRef.current = false;
-      return;
-    }
-    if (!osdText) {
-      if (hadOsdRef.current) {
-        hadOsdRef.current = false;
-        void mpvScreen.showText('').catch(() => {});
-      }
-      return;
-    }
-    hadOsdRef.current = true;
-    void mpvScreen.showText(osdText).catch(() => {});
-  }, [ready, osdText]);
+  useMpvControlSync(ready, options, latest, apply);
+  useMpvScreenPolling(ready, { latest, expected, apply, report });
 }

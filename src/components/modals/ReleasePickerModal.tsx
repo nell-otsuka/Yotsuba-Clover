@@ -1,62 +1,21 @@
-import { useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
-import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
-import { usePresence } from '../../hooks/usePresence';
-import { useReleaseSearch } from '../../hooks/useReleaseSearch';
-import { ModalShell } from './ModalShell';
+import { RefreshCw } from 'lucide-react';
+import { useReleasePickerState } from '../../hooks/useReleasePickerState';
+import type { ReleasePickerRequestData } from '../../hooks/useReleasePickerState';
 import type { Download, MediaItem, SeasonChoice } from '../../types';
-import {
-  formatGB,
-  isEpisodeDownloading,
-  isReplacingRelease,
-  isSameTitle,
-  listSeasonDownloads,
-  nameSeason,
-} from '../../utils/downloads';
-import { formatSeason, isMovieFormat, localTodayIso, shownNumber } from '../../utils/format';
-import {
-  describeMissingSpace,
-  explainNoBest,
-  filterChoices,
-  findBestChoice,
-  listChoices,
-  listChosen,
-  ReleaseChoice,
-  ReleasePick,
-} from '../../utils/releaseChoices';
-import {
-  formatInstalledSize,
-  getInstalledSizeGB,
-  holdsEpisode,
-  NO_FILTERS,
-} from '../../utils/releases';
-import {
-  describeInstalled,
-  findNextSeason,
-  groupEpisodesBySeason,
-  listAiredEpisodes,
-  listOutSpecials,
-  listMissing,
-} from '../../utils/seasons';
+import { formatGB } from '../../utils/downloads';
+import type { ReleasePick } from '../../utils/releaseChoices';
+import { formatInstalledSize } from '../../utils/releases';
 import { EpisodeChooser } from '../releases/EpisodeChooser';
-import { RecommendedRelease } from '../releases/RecommendedRelease';
-import { ReleaseFilterBar } from '../releases/ReleaseFilterBar';
-import { ReleaseRow } from '../releases/ReleaseRow';
-import { ReleaseSkeleton } from '../releases/ReleaseSkeleton';
-import { SearchSites } from '../releases/SearchSites';
-import { MediaImage } from '../ui/MediaImage';
 import { MetaLine } from '../ui/MetaLine';
-import { SelectMenu } from '../ui/SelectMenu';
+import { MediaPickerHeader } from './MediaPickerModalFrame';
+import { PickerRequestModal, useStickyModalRequest } from './PickerRequestModal';
+import {
+  ReleasePickerResults,
+  ReleasePickerSelectors,
+  ReleasePickerStatusRow,
+} from './ReleasePickerParts';
 
-export interface ReleasePickerRequest {
-  item: MediaItem;
-  /** Without one, the first season that is not complete is shown. */
-  season?: number | 'all';
-  /** Without one, everything that is missing of the season is shown. */
-  episode?: number;
-  /** This download goes for the new release, so its episodes are picked again. */
-  instead?: Download;
-}
+export type ReleasePickerRequest = ReleasePickerRequestData;
 
 interface PickerProps {
   downloads: Download[];
@@ -70,356 +29,120 @@ interface ReleasePickerModalProps extends PickerProps {
 }
 
 export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProps) {
-  const lastRequest = useRef(request);
-  if (request) lastRequest.current = request;
-  const { mounted, closing } = usePresence(Boolean(request), 140);
-  if (!lastRequest.current) return null;
-
-  const shown = lastRequest.current;
+  const { shown, mounted, closing } = useStickyModalRequest(request);
+  if (!shown) return null;
   const pickerKey = `${shown.item.id}:${shown.season ?? 'default'}:${shown.episode ?? ''}`;
 
   return (
-    <ModalShell
+    <PickerRequestModal
       mounted={mounted}
       closing={closing}
       onClose={props.onClose}
-      variant="fullscreen"
       ariaLabelledBy="release-picker-title"
-      panelClassName="flex h-full w-full max-w-3xl flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:h-[min(88dvh,780px)] sm:rounded-2xl sm:border"
     >
       <ReleasePicker key={pickerKey} {...props} request={shown} />
-    </ModalShell>
+    </PickerRequestModal>
   );
 }
 
 function ReleasePicker({
-  request: { item, season: requestedSeason, episode: requestedEpisode, instead },
+  request,
   downloads,
   freeGB,
   onClose,
   onPick,
 }: PickerProps & { request: ReleasePickerRequest }) {
-  const seasons = groupEpisodesBySeason(item.episodes);
-  const validRequestedSeason =
-    requestedSeason === 'all' || seasons.some((s) => s.seasonNum === requestedSeason)
-      ? requestedSeason
-      : undefined;
-  const [season, setSeason] = useState<SeasonChoice>(() =>
-    isMovieFormat(item.format)
-      ? null
-      : (validRequestedSeason ?? findNextSeason(seasons) ?? seasons[0]?.seasonNum ?? 1)
-  );
-  const [chosenEpisode, setChosenEpisode] = useState<number | null>(requestedEpisode ?? null);
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const [opened, setOpened] = useState<ReleaseChoice | null>(null);
-  const running = listSeasonDownloads(
-    downloads.filter((d) => isSameTitle(d, item) && d.id !== instead?.id),
-    season
-  );
-  const runningIds = running.flatMap((d) => d.torrentHashes);
-
-  // Everything that is out, or only one of them
-  const isSpecials = season === 0;
-  const group = seasons.find((s) => s.seasonNum === season);
-  const today = localTodayIso();
-  const aired = group && (isSpecials ? listOutSpecials : listAiredEpisodes)(group, today);
-  const isAiring = Boolean(aired) && !isSpecials;
-  const out = group ? (aired ?? group.episodes) : [];
-  const outNumbers = out.map((e) => e.number);
-  const missing = listMissing(out, (n) => isEpisodeDownloading(running, n));
-  const episode =
-    outNumbers.length === 1
-      ? outNumbers[0]
-      : chosenEpisode !== null && outNumbers.includes(chosenEpisode)
-        ? chosenEpisode
-        : null;
-  const again =
-    instead && instead.season === season && !instead.alsoSeasons
-      ? outNumbers.filter((n) => instead.episodes.some((e) => e.number === n))
-      : [];
-  // What is installed already is only downloaded again when nothing else is left
-  const wanted =
-    episode !== null
-      ? [episode]
-      : again.length > 0
-        ? again
-        : outNumbers.length > 0
-          ? missing.length > 0
-            ? missing
-            : outNumbers
-          : null;
-  const { releases, isSearching, needsSubtitles, error, ...search } = useReleaseSearch(
-    item,
-    season,
-    isSpecials ? (episode !== null ? [episode] : outNumbers) : undefined
-  );
-  const isReplacingTarget =
-    season === null
-      ? item.libraryStatus === 'ready'
-      : isReplacingRelease(item, season, episode !== null ? [episode] : null);
-  const installedGB = isReplacingTarget ? getInstalledSizeGB(item, season) : null;
-  const choices = listChoices(releases, {
-    season,
-    wanted,
-    isEverything: !isAiring && wanted?.length === outNumbers.length,
-    freeGB,
-    measureOld: (episodes) =>
-      (getInstalledSizeGB(item, season, episodes) ?? 0) +
-      (again.length > 0 || season === null ? (instead?.sizeGB ?? 0) : 0),
-  });
-  const best = findBestChoice(choices);
-  const rows = filterChoices(choices, filters);
-  const isComing = (choice: ReleaseChoice) => {
-    const episodes = listChosen(choice);
-    return (
-      runningIds.includes(choice.id) &&
-      (!episodes || episodes.every((n) => isEpisodeDownloading(running, n)))
-    );
+  const { item } = request;
+  const picker = useReleasePickerState({ request, downloads, freeGB, onPick });
+  const showSeasons = picker.seasons.length > 1;
+  const selectorProps = {
+    showSeasons,
+    showEpisodes: picker.showsEpisodes,
+    season: picker.season,
+    seasonLabel: picker.seasonLabel,
+    seasonOptions: picker.seasonOptions,
+    episode: picker.episode,
+    isSpecials: picker.isSpecials,
+    episodeOptions: picker.episodeOptions,
+    onChangeSeason: picker.changeSeason,
+    onChangeEpisode: picker.changeEpisode,
   };
-  const isReplacing = (choice: ReleaseChoice) =>
-    isReplacingRelease(item, season, listChosen(choice));
-  const canChoose = ({ picks }: ReleaseChoice) =>
-    typeof season === 'number' &&
-    (picks.length > 1 || outNumbers.filter((n) => holdsEpisode(picks[0].release, n)).length > 1);
-  const seasonOptions = [
-    { value: 'all', label: 'All Seasons' },
-    ...seasons.map((s) => ({
-      value: String(s.seasonNum),
-      // Releases go by the season, also when its episodes count on here
-      label: `${formatSeason(s.seasonNum)}${item.joined?.[s.seasonNum] ? `, ${nameSeason(item, s.seasonNum)}` : ''}${describeInstalled(s)}`,
-    })),
-  ];
-  // The counts do not fit on the closed menu
-  const seasonLabel = typeof season === 'number' ? formatSeason(season) : undefined;
-  const changeSeason = (value: string) => {
-    setSeason(value === 'all' ? value : Number(value));
-    setChosenEpisode(null);
-  };
-  const showsEpisodes = outNumbers.length > 1;
-  const canChooseEpisodes = typeof season === 'number' && showsEpisodes && episode === null;
-  const episodeOptions = [
-    { value: 'all', label: isAiring || isSpecials ? 'All Available' : 'All Episodes' },
-    ...out.map((e) => ({
-      value: String(e.number),
-      label: isSpecials ? `${e.number}. ${e.title}` : `Episode ${shownNumber(item, e.number, e.season)}`,
-    })),
-  ];
-  const changeEpisode = (value: string) => setChosenEpisode(value === 'all' ? null : Number(value));
-  const pick = (choice: ReleaseChoice) => onPick(item, season, choice.picks);
 
   return (
     <>
-      <header className="border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-        <div className="flex items-center gap-3">
-          <MediaImage
-            src={item.poster}
-            className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-          />
-          <div className="min-w-0 flex-1">
-            <h2
-              id="release-picker-title"
-              className="truncate font-display text-base font-bold text-white"
-            >
-              {item.title}
-            </h2>
-            <div className="mt-0.5 flex gap-x-2.5 text-xs text-zinc-400 max-sm:flex-col">
-              <span className="shrink-0">Pick Release</span>
-              <MetaLine tight className="h-4 tabular-nums">
-                {isReplacingTarget && (
-                  <span className="text-zinc-200">{formatInstalledSize(installedGB)}</span>
-                )}
-                {freeGB !== null && `${formatGB(freeGB)} Free`}
-              </MetaLine>
-            </div>
+      <MediaPickerHeader
+        item={item}
+        titleId="release-picker-title"
+        onClose={onClose}
+        subtitle={
+          <div className="mt-0.5 flex gap-x-2.5 text-xs text-zinc-400 max-sm:flex-col">
+            <span className="shrink-0">Pick Release</span>
+            <MetaLine tight className="h-4 tabular-nums">
+              {picker.isReplacingTarget && (
+                <span className="text-zinc-200">{formatInstalledSize(picker.installedGB)}</span>
+              )}
+              {freeGB !== null && `${formatGB(freeGB)} Free`}
+            </MetaLine>
           </div>
+        }
+        desktopControls={
           <div
-            className={`hidden min-w-0 items-center gap-2 [&>div]:max-w-44 ${opened ? '' : 'sm:flex'}`}
+            className={`hidden min-w-0 items-center gap-2 [&>div]:max-w-44 ${picker.opened ? '' : 'sm:flex'}`}
           >
-            {seasons.length > 1 && (
-              <SelectMenu
-                ariaLabel="Season"
-                value={String(season)}
-                valueLabel={seasonLabel}
-                options={seasonOptions}
-                onChange={changeSeason}
-              />
-            )}
-            {showsEpisodes && (
-              <SelectMenu
-                ariaLabel={isSpecials ? 'Special' : 'Episode'}
-                value={episode === null ? 'all' : String(episode)}
-                options={episodeOptions}
-                onChange={changeEpisode}
-              />
-            )}
+            <ReleasePickerSelectors {...selectorProps} />
           </div>
+        }
+        mobileAction={
           <button
             type="button"
-            onClick={search.searchAgain}
-            disabled={isSearching}
-            hidden={Boolean(opened)}
+            onClick={picker.search.searchAgain}
+            disabled={picker.isSearching}
+            hidden={Boolean(picker.opened)}
             aria-label="Search Again"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-400 transition-colors hover:text-white sm:hidden"
           >
-            <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${picker.isSearching ? 'animate-spin' : ''}`} />
           </button>
-          <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        }
+        mobileControls={
+          !picker.opened && (showSeasons || picker.showsEpisodes) ? (
+            <div
+              className={`mt-3 grid gap-2 sm:hidden ${showSeasons && picker.showsEpisodes ? 'grid-cols-2' : 'grid-cols-1'}`}
+            >
+              <ReleasePickerSelectors {...selectorProps} mobile />
+            </div>
+          ) : undefined
+        }
+      />
 
-        {!opened && (seasons.length > 1 || showsEpisodes) && (
-          <div
-            className={`mt-3 grid gap-2 sm:hidden ${seasons.length > 1 && showsEpisodes ? 'grid-cols-2' : 'grid-cols-1'}`}
-          >
-            {seasons.length > 1 && (
-              <SelectMenu
-                ariaLabel="Season"
-                fullWidth
-                align="left"
-                value={String(season)}
-                valueLabel={seasonLabel}
-                options={seasonOptions}
-                onChange={changeSeason}
-              />
-            )}
-            {showsEpisodes && (
-              <SelectMenu
-                ariaLabel={isSpecials ? 'Special' : 'Episode'}
-                fullWidth
-                value={episode === null ? 'all' : String(episode)}
-                options={episodeOptions}
-                onChange={changeEpisode}
-              />
-            )}
-          </div>
-        )}
-      </header>
-
-      {opened && typeof season === 'number' && (
+      {picker.opened && typeof picker.season === 'number' && (
         <EpisodeChooser
-          key={opened.id}
+          key={picker.opened.id}
           item={item}
-          season={season}
-          choice={opened}
-          running={running}
+          season={picker.season}
+          choice={picker.opened}
+          running={picker.running}
           freeGB={freeGB}
-          onBack={() => setOpened(null)}
-          onPick={(picks) => onPick(item, season, picks)}
+          onBack={() => picker.setOpened(null)}
+          onPick={(picks) => onPick(item, picker.season, picks)}
         />
       )}
 
       {/* Everything below the header scrolls together so providers and best choice never eat the viewport */}
       <div
-        hidden={Boolean(opened)}
+        hidden={Boolean(picker.opened)}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-4 py-3 sm:px-5 pointer-fine:sm:pr-3.5"
       >
         <div className="flex flex-col gap-3">
-          <div className="flex min-h-8 items-center justify-between gap-3">
-            <SearchSites sites={search.sites} isSearching={isSearching} />
-            {search.canShowNow ? (
-              <button
-                onClick={search.showResultsNow}
-                className="glass-pill h-8 shrink-0 rounded-xl px-3 text-xs font-medium text-zinc-200"
-              >
-                Show Results
-              </button>
-            ) : isSearching ? (
-              <span className="shrink-0 text-xs tabular-nums text-zinc-400">
-                {search.elapsedSeconds} s
-              </span>
-            ) : (
-              <button
-                onClick={search.searchAgain}
-                className="glass-pill hidden h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 sm:inline-flex text-xs font-medium text-zinc-200"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Search Again
-              </button>
-            )}
-          </div>
-
-          {!error && isSearching && <ReleaseSkeleton isBest hasEpisodes={canChooseEpisodes} />}
-          {!isSearching && !error && choices.length > 0 && (
-            <RecommendedRelease
-              choice={best}
-              joined={item.joined}
-              season={season}
-              needsSubtitles={needsSubtitles}
-              isDownloading={best ? isComing(best) : false}
-              isReplacing={best ? isReplacing(best) : false}
-              note={describeMissingSpace(choices, best)}
-              reason={explainNoBest(choices)}
-              onChoose={best && canChoose(best) ? setOpened : undefined}
-              onPick={pick}
-            />
-          )}
-
-          <ReleaseFilterBar
-            filters={filters}
-            needsSubtitles={needsSubtitles}
-            onChange={setFilters}
+          <ReleasePickerStatusRow
+            sites={picker.search.sites}
+            isSearching={picker.isSearching}
+            canShowNow={picker.search.canShowNow}
+            elapsedSeconds={picker.search.elapsedSeconds}
+            onShowResultsNow={picker.search.showResultsNow}
+            onSearchAgain={picker.search.searchAgain}
           />
-
-          <p role="status" className="sr-only">
-            {isSearching ? 'Searching' : `${choices.length} releases found`}
-          </p>
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-            >
-              {error}
-            </p>
-          ) : isSearching ? (
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 5 }, (_, i) => (
-                <ReleaseSkeleton key={i} hasEpisodes={canChooseEpisodes} />
-              ))}
-            </div>
-          ) : rows.length > 0 ? (
-            <ul className="flex flex-col gap-2" aria-label="Releases">
-              {rows.map((choice) => (
-                <li key={choice.id}>
-                  <ReleaseRow
-                    choice={choice}
-                    joined={item.joined}
-                    season={season}
-                    needsSubtitles={needsSubtitles}
-                    isDownloading={isComing(choice)}
-                    isReplacing={isReplacing(choice)}
-                    onChoose={canChoose(choice) ? setOpened : undefined}
-                    onPick={pick}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : choices.length > 0 ? (
-            <div className="flex flex-col items-center gap-3 py-10">
-              <p className="text-sm text-zinc-300">No release matches these filters</p>
-              <button onClick={() => setFilters(NO_FILTERS)} className={SMALL_BUTTON_CLASS}>
-                Reset Filters
-              </button>
-            </div>
-          ) : (
-            <p className="py-10 text-center text-sm text-zinc-300">
-              {search.sites.length > 0 && search.sites.every((s) => s.state === 'failed')
-                ? 'No site answered. Search again in a minute.'
-                : season === 'all'
-                  ? 'No release holds every season'
-                  : `No release found for ${
-                      season === null
-                        ? 'this movie'
-                        : isSpecials
-                          ? episode === null
-                            ? 'these specials'
-                            : 'this special'
-                          : episode === null
-                            ? `Season ${season}`
-                            : `Episode ${shownNumber(item, episode, Number(season))}`
-                    }`}
-            </p>
-          )}
+          <ReleasePickerResults item={item} picker={picker} />
         </div>
       </div>
     </>
