@@ -166,7 +166,7 @@ export function HeroCarousel({
                 onClick={() => i !== shownIndex && goTo(i, i > shownIndex ? 1 : -1)}
                 aria-label={`Show ${slide.title}`}
                 aria-current={i === shownIndex}
-                className="group flex h-11 min-w-7 items-center justify-center px-1.5 pointer-coarse:min-w-11"
+                className="group flex h-10 items-center justify-center px-1"
               >
                 <span
                   className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
