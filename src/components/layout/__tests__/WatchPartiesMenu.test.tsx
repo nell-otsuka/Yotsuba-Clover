@@ -93,4 +93,38 @@ describe('WatchPartiesMenu', () => {
     expect(popover.className).toContain('max-h-[calc(100dvh-5rem)]');
     expect(popover.className).toContain('overflow-y-auto');
   });
+
+  it('does not hijack arrow or Home/End navigation inside the nested ChatColorButton', async () => {
+    const user = userEvent.setup();
+    render(
+      <WatchPartiesMenu
+        parties={[]}
+        arePartiesLoaded
+        currentUser={USER}
+        sync={createSync({ connected: true, roomName: 'MovieNight' })}
+        onJoin={vi.fn()}
+        onOpen={vi.fn()}
+        onJoinExternal={vi.fn()}
+        onSaveRooms={vi.fn()}
+        onChangeChatColor={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Syncplay: MovieNight' }));
+    const colorTrigger = screen.getByRole('button', { name: 'Chat Color' });
+    await user.click(colorTrigger);
+
+    const colorDialog = screen.getByRole('dialog', { name: 'Chat Color' });
+    const swatches = Array.from(colorDialog.querySelectorAll('button'));
+    expect(swatches.length).toBeGreaterThan(7);
+
+    await user.keyboard('{Home}');
+    expect(swatches[0]).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(swatches[7]).toHaveFocus();
+
+    await user.keyboard('{End}');
+    expect(swatches[swatches.length - 1]).toHaveFocus();
+  });
 });

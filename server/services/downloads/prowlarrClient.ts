@@ -2,6 +2,12 @@ import { arrRequest, fetchFrom } from '../arrRequest.js';
 import type { TorrentSource } from '../qbitClient.js';
 import type { ServiceKeyLoader } from '../serviceKeyLoader.js';
 import { Live, readLive } from '../../utils/live.js';
+import {
+  assertSafeExternalTorrentUrl,
+  type ExternalTorrentRequester,
+  readBoundedResponseBlob,
+  requestExternalTorrentHop,
+} from './safeTorrentFetch.js';
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const MAX_REDIRECTS = 5;
@@ -14,6 +20,17 @@ function isProwlarrLocalUrl(url: URL, base: URL): boolean {
     return true;
   }
   return false;
+}
+
+function normalizeTorrentHopUrl(url: URL, base: URL, refusal: string): URL {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(refusal);
+  }
+  if (isProwlarrLocalUrl(url, base)) {
+    url.protocol = base.protocol;
+    url.host = base.host;
+  }
+  return url;
 }
 
 export interface Indexer {
@@ -42,7 +59,8 @@ interface SearchRecord extends Omit<IndexerResult, 'categories'> {
 export class ProwlarrClient {
   constructor(
     private readonly address: Live<string>,
-    private readonly keyLoader: ServiceKeyLoader
+    private readonly keyLoader: ServiceKeyLoader,
+    private readonly requestExternal: ExternalTorrentRequester = requestExternalTorrentHop
   ) {}
 
   private get baseUrl(): string {
@@ -145,7 +163,21 @@ export class ProwlarrClient {
     );
   }
 
-  /** Follows Prowlarr-local links and HTTP/HTTPS redirects while returning magnet links directly. */
+  private async fetchTorrentHop(url: URL, base: URL, refusal: string) {
+    const signal = AbortSignal.timeout(30_000);
+    if (isProwlarrLocalUrl(url, base)) {
+      const res = await fetchFrom('Prowlarr', url, { redirect: 'manual', signal });
+      return {
+        status: res.status,
+        location: res.headers.get('location'),
+        blob: () => readBoundedResponseBlob(res, refusal),
+      };
+    }
+    assertSafeExternalTorrentUrl(url, refusal);
+    return this.requestExternal(url, refusal, signal);
+  }
+
+  /** Follows Prowlarr-local links and validated HTTP/HTTPS redirects while returning magnet links directly. */
   async fetchTorrent(result: IndexerResult): Promise<TorrentSource> {
     if (result.guid.startsWith('magnet:')) return { magnet: result.guid };
     const link = result.magnetUrl ?? result.downloadUrl;
@@ -154,34 +186,18 @@ export class ProwlarrClient {
 
     const refusal = `${result.indexer} did not give the torrent. Pick another release.`;
     const base = new URL(this.baseUrl);
-    let url = new URL(link, base);
-    if (isProwlarrLocalUrl(url, base)) {
-      url.protocol = base.protocol;
-      url.host = base.host;
-    }
+    let url = normalizeTorrentHopUrl(new URL(link, base), base, refusal);
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-      const res = await fetchFrom('Prowlarr', url, {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get('location');
-        if (!location) throw new Error(refusal);
-        if (location.startsWith('magnet:')) return { magnet: location };
-        const next = new URL(location, url);
-        if (next.protocol !== 'http:' && next.protocol !== 'https:') {
-          throw new Error(refusal);
-        }
-        if (isProwlarrLocalUrl(next, base)) {
-          next.protocol = base.protocol;
-          next.host = base.host;
-        }
-        url = next;
+      const hop = await this.fetchTorrentHop(url, base, refusal);
+      if (hop.status >= 300 && hop.status < 400) {
+        if (!hop.location) throw new Error(refusal);
+        if (hop.location.startsWith('magnet:')) return { magnet: hop.location };
+        url = normalizeTorrentHopUrl(new URL(hop.location, url), base, refusal);
         continue;
       }
-      if (!res.ok) throw new Error(refusal);
-      return { file: await res.blob() };
+      if (hop.status < 200 || hop.status >= 300) throw new Error(refusal);
+      return { file: await hop.blob() };
     }
     throw new Error(refusal);
   }

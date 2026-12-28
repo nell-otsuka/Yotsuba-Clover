@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProwlarrClient } from '../services/downloads/prowlarrClient.js';
+import {
+  createSafeTorrentLookup,
+  readBoundedResponseBlob,
+  type ExternalTorrentRequester,
+} from '../services/downloads/safeTorrentFetch.js';
 import { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 
 const keys = { getKeys: () => ({ prowlarr: 'pk' }) } as unknown as ServiceKeyLoader;
@@ -83,16 +88,26 @@ describe('ProwlarrClient', () => {
             headers: { location: 'https://cdn.example.org/file.torrent' },
           });
         }
-        if (url === 'https://nyaa.si/download/123.torrent') {
-          return new Response(null, {
-            status: 302,
-            headers: { location: 'https://mirror.nyaa.si/123.torrent' },
-          });
-        }
         return new Response('torrent-bytes', { status: 200 });
       })
     );
-    const client = new ProwlarrClient('http://prowlarr:9696', keys);
+    const requestExternal: ExternalTorrentRequester = vi.fn(async (url) => {
+      const target = String(url);
+      called.push(target);
+      if (target === 'https://nyaa.si/download/123.torrent') {
+        return {
+          status: 302,
+          location: 'https://mirror.nyaa.si/123.torrent',
+          blob: async () => new Blob(),
+        };
+      }
+      return {
+        status: 200,
+        location: null,
+        blob: async () => new Blob(['torrent-bytes']),
+      };
+    });
+    const client = new ProwlarrClient('http://prowlarr:9696', keys, requestExternal);
 
     const local = await client.fetchTorrent({
       title: 'Test',
@@ -123,5 +138,86 @@ describe('ProwlarrClient', () => {
       'https://nyaa.si/download/123.torrent',
       'https://mirror.nyaa.si/123.torrent',
     ]);
+  });
+
+  it('blocks non-HTTP(S) initial URLs and SSRF redirects to loopback, metadata, or LAN hosts', async () => {
+    const metadataIp = [169, 254, 169, 254].join('.');
+    const lanIp = [10, 0, 0, 50].join('.');
+    const requestExternal = vi.fn<ExternalTorrentRequester>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: `http://${metadataIp}/latest/meta-data/` },
+        })
+      )
+    );
+    const client = new ProwlarrClient('http://prowlarr:9696', keys, requestExternal);
+
+    await expect(
+      client.fetchTorrent({
+        title: 'Bad scheme',
+        indexer: 'Evil',
+        size: 1,
+        seeders: 1,
+        guid: 'g3',
+        downloadUrl: 'file:///etc/passwd',
+        categories: [],
+      })
+    ).rejects.toThrow('Evil did not give the torrent');
+
+    await expect(
+      client.fetchTorrent({
+        title: 'Metadata redirect',
+        indexer: 'Evil',
+        size: 1,
+        seeders: 1,
+        guid: 'g4',
+        downloadUrl: 'http://prowlarr:9696/1/download?apikey=pk&link=evil',
+        categories: [],
+      })
+    ).rejects.toThrow('Evil did not give the torrent');
+
+    await expect(
+      client.fetchTorrent({
+        title: 'LAN IP',
+        indexer: 'Evil',
+        size: 1,
+        seeders: 1,
+        guid: 'g5',
+        downloadUrl: `http://${lanIp}:8080/api/v2/auth/login`,
+        categories: [],
+      })
+    ).rejects.toThrow('Evil did not give the torrent');
+
+    expect(requestExternal).not.toHaveBeenCalled();
+  });
+
+  it('rejects DNS rebinding to private IPs and oversized torrent responses', async () => {
+    const lookup = createSafeTorrentLookup('refused', (_host, _opts, cb) => {
+      cb(null, [{ address: '127.0.0.1', family: 4 }]);
+    });
+    await expect(
+      new Promise((resolve, reject) => {
+        lookup('tracker.example.org', { all: true }, (err, addresses) => {
+          if (err) reject(err);
+          else resolve(addresses);
+        });
+      })
+    ).rejects.toThrow('refused');
+
+    const declaredTooBig = new Response('small', {
+      status: 200,
+      headers: { 'content-length': '2048' },
+    });
+    await expect(readBoundedResponseBlob(declaredTooBig, 'too big', 1024)).rejects.toThrow(
+      'too big'
+    );
+
+    const streamedTooBig = new Response(new Uint8Array(2048), { status: 200 });
+    await expect(readBoundedResponseBlob(streamedTooBig, 'too big', 1024)).rejects.toThrow(
+      'too big'
+    );
   });
 });

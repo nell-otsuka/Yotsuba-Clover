@@ -55,6 +55,7 @@ function useWatchPartiesMenuA11y(open: boolean, panelOpen: boolean) {
   }, [panelOpen]);
 
   const handlePanelKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const panel = panelRef.current;
     if (panel && navigateMenuItems(panel, e.key)) e.preventDefault();
