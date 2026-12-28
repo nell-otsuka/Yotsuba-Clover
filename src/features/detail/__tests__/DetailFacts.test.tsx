@@ -1,90 +1,33 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
 import { createItem } from '../../../utils/__tests__/fixtures';
-
-const hookState = vi.hoisted(() => ({
-  slots: [] as unknown[],
-  index: 0,
-  reset() {
-    this.slots = [];
-    this.index = 0;
-  },
-}));
-
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react');
-  return {
-    ...actual,
-    useState: (init: unknown) => {
-      const idx = hookState.index++;
-      if (!(idx in hookState.slots)) {
-        hookState.slots[idx] = typeof init === 'function' ? (init as () => unknown)() : init;
-      }
-      const setState = (next: unknown) => {
-        hookState.slots[idx] =
-          typeof next === 'function'
-            ? (next as (prev: unknown) => unknown)(hookState.slots[idx])
-            : next;
-      };
-      return [hookState.slots[idx], setState];
-    },
-    useEffect: () => {},
-  };
-});
-
 import { DetailFacts } from '../DetailFacts';
 
-function collectElements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {
-  if (Array.isArray(node)) {
-    for (const child of node) collectElements(child, out);
-    return out;
-  }
-  if (!isValidElement(node)) return out;
-  out.push(node);
-  const props = node.props as { children?: ReactNode };
-  if (props.children) collectElements(props.children, out);
-  return out;
-}
-
-function collectText(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === 'boolean') return '';
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(collectText).join('');
-  if (isValidElement(node)) {
-    return collectText((node.props as { children?: ReactNode }).children);
-  }
-  return '';
-}
-
-afterEach(() => {
-  hookState.reset();
-});
+const facts = (id: string) => (
+  <DetailFacts
+    item={createItem({ id, studio: 'Madhouse', studios: ['Madhouse', 'Aniplex', 'MAPPA'] })}
+    seasonGroups={[]}
+    canViewAdmin={false}
+  />
+);
 
 describe('DetailFacts', () => {
-  it('names every studio once when opened', () => {
-    const item = createItem({
-      studio: 'Madhouse',
-      studios: ['Madhouse', 'Aniplex', 'MAPPA'],
-    });
-    const render = () => {
-      hookState.index = 0;
-      return DetailFacts({ item, seasonGroups: [], canViewAdmin: false });
-    };
+  it('names every studio once when opened, and only the first on the next title', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(facts('one'));
+    const more = screen.getByRole('button', { name: 'Show all studios' });
+    expect(more).toHaveTextContent('2 more');
+    expect(screen.getByText('Madhouse')).toBeInTheDocument();
+    expect(screen.queryByText('Aniplex')).not.toBeInTheDocument();
 
-    const collapsed = render();
-    expect(collectText(collapsed)).toContain('Madhouse');
-    expect(collectText(collapsed)).toContain('2 more');
-    expect(collectText(collapsed)).not.toContain('Aniplex');
+    await user.click(more);
+    expect(screen.getByText('Aniplex')).toBeInTheDocument();
+    expect(screen.getByText('MAPPA')).toBeInTheDocument();
+    expect(screen.getAllByText('Madhouse')).toHaveLength(1);
+    expect(more).not.toBeInTheDocument();
 
-    const toggle = collectElements(collapsed).find((el) => el.type === 'button') as ReactElement<{
-      onClick: () => void;
-    }>;
-    toggle.props.onClick();
-
-    const expanded = render();
-    const expandedText = collectText(expanded);
-    expect(expandedText).toContain('Aniplex');
-    expect(expandedText).toContain('MAPPA');
-    expect(expandedText.match(/Madhouse/g)?.length).toBe(1);
+    rerender(facts('two'));
+    expect(screen.queryByText('Aniplex')).not.toBeInTheDocument();
   });
 });

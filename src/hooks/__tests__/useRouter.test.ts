@@ -1,211 +1,71 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const hookState = vi.hoisted(() => ({
-  slots: [] as unknown[],
-  index: 0,
-  effects: [] as Array<() => void | (() => void)>,
-  reset() {
-    this.slots = [];
-    this.effects = [];
-    this.index = 0;
-  },
-  flushEffects() {
-    const queue = this.effects.splice(0, this.effects.length);
-    for (const fn of queue) fn();
-  },
-}));
-
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react');
-  return {
-    ...actual,
-    useState: (init: unknown) => {
-      const idx = hookState.index++;
-      if (!(idx in hookState.slots)) {
-        hookState.slots[idx] = typeof init === 'function' ? (init as () => unknown)() : init;
-      }
-      const setState = (next: unknown) => {
-        hookState.slots[idx] =
-          typeof next === 'function'
-            ? (next as (prev: unknown) => unknown)(hookState.slots[idx])
-            : next;
-      };
-      return [hookState.slots[idx], setState];
-    },
-    useRef: (init: unknown) => {
-      const idx = hookState.index++;
-      if (!(idx in hookState.slots)) {
-        hookState.slots[idx] = { current: init };
-      }
-      return hookState.slots[idx];
-    },
-    useCallback: <T>(fn: T) => fn,
-    useEffect: (fn: () => void | (() => void)) => {
-      hookState.effects.push(fn);
-    },
-  };
-});
-
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useRouter } from '../useRouter';
 
-interface Entry {
-  state: unknown;
-  url: string;
+/** Opens the app the way a browser does, scrolled down to where it was left. */
+function openApp(navType: NavigationTimingType, state: unknown, url = '/anime') {
+  window.history.replaceState(state, '', url);
+  window.history.scrollRestoration = 'auto';
+  window.scrollTo(0, 500);
+  vi.spyOn(window.performance, 'getEntriesByType').mockReturnValue([
+    { type: navType } as PerformanceNavigationTiming,
+  ]);
+  return renderHook(() => useRouter()).result;
 }
 
-function stubBrowser(navType: NavigationTimingType, initialState: unknown, initialUrl = '/anime') {
-  const entries: Entry[] = [{ state: initialState, url: initialUrl }];
-  let at = 0;
-  const windowListeners = new Map<string, Array<() => void>>();
-  const documentListeners = new Map<string, Array<() => void>>();
-  const scrollTo = vi.fn();
-  const fakeWindow = {
-    scrollY: 0,
-    scrollTo,
-    location: {
-      pathname: initialUrl.split('?')[0],
-      search: initialUrl.includes('?') ? `?${initialUrl.split('?')[1]}` : '',
-      hash: '',
-    },
-    performance: {
-      getEntriesByType: (entryType: string) =>
-        entryType === 'navigation' ? [{ type: navType }] : [],
-    },
-    history: {
-      scrollRestoration: 'auto' as ScrollRestoration,
-      get length() {
-        return entries.length;
-      },
-      get state() {
-        return entries[at].state;
-      },
-      replaceState: (state: unknown, _title: string, url?: string) => {
-        entries[at] = { state, url: url ?? entries[at].url };
-        const [pathname, rest = ''] = entries[at].url.split('?');
-        fakeWindow.location.pathname = pathname;
-        fakeWindow.location.search = rest ? `?${rest}` : '';
-      },
-      pushState: (state: unknown, _title: string, url?: string) => {
-        entries.splice(++at, entries.length, { state, url: url ?? entries[at].url });
-        const [pathname, rest = ''] = entries[at].url.split('?');
-        fakeWindow.location.pathname = pathname;
-        fakeWindow.location.search = rest ? `?${rest}` : '';
-      },
-      back: () => {
-        if (at <= 0) return;
-        at -= 1;
-        const [pathname, rest = ''] = entries[at].url.split('?');
-        fakeWindow.location.pathname = pathname;
-        fakeWindow.location.search = rest ? `?${rest}` : '';
-        for (const cb of windowListeners.get('popstate') ?? []) cb();
-      },
-    },
-    addEventListener: (name: string, cb: () => void) => {
-      windowListeners.set(name, [...(windowListeners.get(name) ?? []), cb]);
-    },
-    removeEventListener: (name: string, cb: () => void) => {
-      windowListeners.set(
-        name,
-        (windowListeners.get(name) ?? []).filter((fn) => fn !== cb)
-      );
-    },
-  };
-  const fakeDocument = {
-    hidden: false,
-    addEventListener: (name: string, cb: () => void) => {
-      documentListeners.set(name, [...(documentListeners.get(name) ?? []), cb]);
-    },
-    removeEventListener: (name: string, cb: () => void) => {
-      documentListeners.set(
-        name,
-        (documentListeners.get(name) ?? []).filter((fn) => fn !== cb)
-      );
-    },
-  };
-  vi.stubGlobal('window', fakeWindow);
-  vi.stubGlobal('document', fakeDocument);
-  return {
-    fakeWindow,
-    fakeDocument,
-    scrollTo,
-    entries,
-    documentListeners,
-    now: () => entries[at],
-    fireVisibilityChange: () => {
-      for (const cb of documentListeners.get('visibilitychange') ?? []) cb();
-    },
-  };
-}
-
-function mountRouter() {
-  hookState.reset();
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const router = useRouter();
-  hookState.flushEffects();
-  return router;
-}
-
-describe('useRouter scroll restoration', () => {
-  beforeEach(() => {
-    hookState.reset();
-  });
-
+describe('useRouter', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'hidden');
   });
 
   it.each<NavigationTimingType>(['navigate', 'reload'])(
-    'ignores and resets saved scrollY on %s load',
+    'starts at the top on a %s, whatever was saved',
     (navType) => {
-      const browser = stubBrowser(navType, { idx: 1, scrollY: 900 });
-      const router = mountRouter();
-
-      expect(browser.fakeWindow.history.scrollRestoration).toBe('manual');
-      expect(router.consumePendingScroll()).toBeNull();
-      expect(browser.now().state).toEqual({ idx: 1, scrollY: 0 });
-      expect(browser.scrollTo).toHaveBeenCalledWith(0, 0);
+      const router = openApp(navType, { idx: 1, scrollY: 900 });
+      expect(window.history.scrollRestoration).toBe('manual');
+      expect(router.current.consumePendingScroll()).toBeNull();
+      expect(window.history.state).toEqual({ idx: 1, scrollY: 0 });
+      expect(window.scrollY).toBe(0);
     }
   );
 
   it('tells only once that the first address was unknown', () => {
-    stubBrowser('navigate', null, '/no-such-page/at/all');
-    const router = mountRouter();
-    expect(router.consumeFirstAddress()).toEqual({ isCanonical: false, isUnknown: true });
-    expect(router.consumeFirstAddress()).toEqual({ isCanonical: true, isUnknown: false });
+    const router = openApp('navigate', null, '/no-such-page/at/all');
+    expect(router.current.consumeFirstAddress()).toEqual({ isCanonical: false, isUnknown: true });
+    expect(router.current.consumeFirstAddress()).toEqual({ isCanonical: true, isUnknown: false });
   });
 
-  it('restores saved scrollY on back_forward load once', () => {
-    const browser = stubBrowser('back_forward', { idx: 1, scrollY: 900 });
-    const router = mountRouter();
-
-    expect(router.consumePendingScroll()).toBe(900);
-    expect(router.consumePendingScroll()).toBeNull();
-    expect(browser.now().state).toEqual({ idx: 1, scrollY: 900 });
-    expect(browser.scrollTo).not.toHaveBeenCalled();
+  it('hands out the saved position once after Back or Forward from another site', () => {
+    const router = openApp('back_forward', { idx: 1, scrollY: 900 });
+    expect(router.current.consumePendingScroll()).toBe(900);
+    expect(router.current.consumePendingScroll()).toBeNull();
+    expect(window.history.state).toEqual({ idx: 1, scrollY: 900 });
+    expect(window.scrollY).toBe(500);
   });
 
-  it('snapshots scrollY on pushRoute and restores it on popstate back', () => {
-    const browser = stubBrowser('navigate', { idx: 0, scrollY: 0 });
-    const router = mountRouter();
+  it('opens a page at its top, and Back returns to where the last one was left', () => {
+    const router = openApp('navigate', { idx: 0, scrollY: 0 });
+    const first = router.current.route;
+    window.scrollTo(0, 640);
 
-    browser.fakeWindow.scrollY = 640;
-    router.pushRoute({ kind: 'title', itemId: 'jf-1' });
-    expect(browser.entries[0].state).toEqual({ idx: 0, scrollY: 640 });
-    expect(browser.now().state).toEqual({ idx: 1, scrollY: 0, from: '/anime' });
+    act(() => router.current.pushRoute({ kind: 'title', itemId: 'jf-1' }));
+    expect(router.current.route).toMatchObject({ kind: 'title', itemId: 'jf-1' });
+    expect(window.history.state).toEqual({ idx: 1, scrollY: 0, from: '/anime' });
+    expect(window.scrollY).toBe(0);
 
-    browser.fakeWindow.history.back();
-    expect(router.consumePendingScroll()).toBe(640);
+    act(() => window.history.back());
+    expect(window.location.pathname).toBe('/anime');
+    expect(router.current.route).toEqual(first);
+    expect(window.history.state).toEqual({ idx: 0, scrollY: 640 });
+    expect(router.current.consumePendingScroll()).toBe(640);
   });
 
-  it('does not attach visibilitychange or write scrollY when hiding the tab', () => {
-    const browser = stubBrowser('navigate', { idx: 0, scrollY: 0 });
-    mountRouter();
-
-    expect(browser.documentListeners.get('visibilitychange') ?? []).toHaveLength(0);
-    browser.fakeWindow.scrollY = 480;
-    browser.fakeDocument.hidden = true;
-    browser.fireVisibilityChange();
-    expect(browser.now().state).toEqual({ idx: 0, scrollY: 0 });
+  it('saves nothing when the tab is hidden', () => {
+    openApp('navigate', { idx: 0, scrollY: 0 });
+    window.scrollTo(0, 480);
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(window.history.state).toEqual({ idx: 0, scrollY: 0 });
   });
 });
