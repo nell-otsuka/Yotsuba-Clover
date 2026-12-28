@@ -49,6 +49,7 @@ export function ChatColorSwatches({
     const next = resolveSwatchNavIndex(e.key, index, CHAT_COLOR_PRESETS.length);
     if (next === null) return;
     e.preventDefault();
+    e.stopPropagation();
     setFocusedIndex(next);
     swatchRefs.current[next]?.focus();
   };
@@ -118,6 +119,7 @@ export function ChatColorButton({ value, onChange }: ChatColorButtonProps) {
   const handleTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       setOpen(true);
     }
   };

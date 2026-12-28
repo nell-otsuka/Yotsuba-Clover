@@ -1,12 +1,13 @@
 # Project Handoff & Live State
 
-> Updated: 2026-12-28 | Latest change: #644 (ESLint zero-warning gate, arch-check loophole closures, AGENTS.md rules) | Next: Final Convergence Audit | Release: `v0.6.0-alpha.2`
+> Updated: 2026-12-28 | Latest change: Final Convergence Audit fixes (`WatchPartiesMenu` nested `ChatColorButton` keyboard nav, `ProwlarrClient.fetchTorrent` SSRF & size cap) | Next: None (hardening program #641 - #644 complete, 0 Critical/High issues) | Release: `v0.6.0-alpha.2`
 
 ## Active Hardening Program (Issues #641 - #644)
 ### Live Repo State
 - **Zero-debt mode:** there is no `arch-baseline.json`, so every violation of the architecture check blocks. CI has 5 checks, and all have to be green.
-- **#641 - #644 are complete (pending Final Convergence Audit), not live yet:** the running app needs `npm run build` and a restart of the server.
+- **#641 - #644 + Final Convergence Audit are complete, not live yet:** the running app needs `npm run build` and a restart of the server when ready.
 - **Independent Re-Audit #1:** completed across `#641` (`a000106`) and `#642` (`521105b`) with 0 Critical/High issues.
+- **Final Convergence Audit:** completed across `#643`, `#644`, and `server/` - found and resolved 2 High issues (nested `ChatColorButton` keyboard nav in `WatchPartiesMenu`; SSRF/DNS-pinning + 10 MB cap in `ProwlarrClient.fetchTorrent` via `safeTorrentFetch.ts`), leaving **0 Critical / 0 High** issues.
 - **What #641 brought:**
   - **Tests:** `src/**` runs on `happy-dom` with Testing Library (`vitest.config.ts`, `src/__tests__/setup.ts`), and `npm run typecheck` also covers the server tests (`tsconfig.server.test.json`). `src/hooks/__tests__/watchFixtures.ts` has made-up users, episodes, rooms and `createDeferred` for late answers. Jest-DOM stays at `^6.6.3` until Vitest 5. Vitest warns that `environmentMatchGlobs` is replaced by `test.projects`.
   - **Player:** `useWatchPartyState` stands above the playback chain, so the speed and play lock of the room reach `usePlayer`. `useVideoStream` ends a broken stream before it tries again, once per attach, and a place the room asks for counts more than the saved one, also when it comes while the stream starts. `WatchView` and `DetailView` start new for each title.
@@ -31,8 +32,7 @@
   - **Engineering Contract:** Updated `AGENTS.md` Section 3 to ban zero-hook `use*` API wrappers, circular `useRef` render-order bridges, >12-concern prop grab-bags, and `vi.mock('react')` / `readFileSync` non-behavioral tests.
 
 ### Remaining Roadmap (Full Details Posted on GitHub Issues #641 - #644)
-- **Milestones 1 - 4 (`#641` - `#644`):** Complete, pending Final Convergence Audit.
-- **Final Convergence Audit:** Run final independent convergence audit across `#641` - `#644` until 0 Critical/High issues remain.
+- **Hardening Program (`#641` - `#644`) + Final Convergence Audit:** Complete (0 Critical/High issues remaining).
 
 ### Operational Constraints
 - **Do NOT touch Tailscale** and do NOT restart/disrupt the running live server unless explicitly asked.
