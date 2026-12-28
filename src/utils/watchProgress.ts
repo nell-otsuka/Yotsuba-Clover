@@ -7,7 +7,8 @@ import {
 } from '../types';
 import type { MarkChoice } from '../api/libraryApi';
 import { isMovieFormat } from './format';
-import { findNextUp, groupEpisodesBySeason, listSeen } from './seasons';
+import { findNextAfter, isRewatchOver } from './seasonOrder';
+import { groupEpisodesBySeason, listSeen } from './seasons';
 
 export interface WatchProgressUpdate {
   positionSec: number;
@@ -67,7 +68,8 @@ function applyMovieProgress(item: MediaItem, progress: NormalizedProgress): Part
   if (finished || belowMinResume || item.watched) {
     return {
       ...NO_RESUME_POINT,
-      ...(finished ? { watched: true } : {}),
+      // The end of a movie is the end of its rewatch
+      ...(finished ? { watched: true, rewatch: undefined } : {}),
       ...(finished || item.watched ? { lastPlayedAt: nowIso } : {}),
     };
   }
@@ -107,16 +109,26 @@ function patchTargetEpisodes(
   return { updatedEpisodes, alreadyWatched, patch };
 }
 
+const goOnAt = (next: EpisodeItem | null): Partial<MediaItem> => ({
+  ...NO_RESUME_POINT,
+  ...(next ? { resumeSeason: next.season ?? 1, resumeEpisode: next.number } : {}),
+});
+
 function resolveClearedResumePatch(
   item: MediaItem,
   targetSeason: number,
   targetEp: number,
-  belowMinResume: boolean
+  belowMinResume: boolean,
+  episodes: EpisodeItem[] = []
 ): Partial<MediaItem> {
   const clearsCurrent =
     item.resumeEpisode === undefined ||
     (item.resumeEpisode === targetEp && (item.resumeSeason ?? 1) === targetSeason);
   if (!clearsCurrent) return {};
+  if (targetSeason === 0 && item.resumeEpisode !== undefined) {
+    // A special was on the side, so the series goes on where it was
+    return goOnAt(findNextAfter(episodes, targetSeason, targetEp, item.rewatch?.seasons));
+  }
   if (belowMinResume && item.resumeEpisode !== undefined) {
     // Still the one to watch, from its beginning
     return { resumeMinutes: undefined, resumeRuntimeMin: undefined };
@@ -137,19 +149,18 @@ function applySeriesProgress(
     progress
   );
   if (progress.finished || progress.belowMinResume || alreadyWatched) {
-    const nextUp = progress.finished ? findNextUp(updatedEpisodes, targetSeason, targetEp) : null;
-    if (nextUp) {
-      return {
-        ...patch,
-        ...NO_RESUME_POINT,
-        resumeSeason: nextUp.season ?? 1,
-        resumeEpisode: nextUp.number,
-        lastPlayedAt: progress.nowIso,
-      };
-    }
+    const again = item.rewatch?.seasons;
+    const endsRewatch = progress.finished && isRewatchOver(updatedEpisodes, again);
+    const nextUp =
+      progress.finished && targetSeason > 0
+        ? findNextAfter(updatedEpisodes, targetSeason, targetEp, endsRewatch ? undefined : again)
+        : null;
     return {
       ...patch,
-      ...resolveClearedResumePatch(item, targetSeason, targetEp, progress.belowMinResume),
+      ...(endsRewatch ? { rewatch: undefined } : {}),
+      ...(nextUp
+        ? goOnAt(nextUp)
+        : resolveClearedResumePatch(item, targetSeason, targetEp, progress.belowMinResume, updatedEpisodes)),
       ...(progress.finished || alreadyWatched ? { lastPlayedAt: progress.nowIso } : {}),
     };
   }
@@ -188,10 +199,12 @@ export function applyMark(item: MediaItem, choice: MarkChoice): Partial<MediaIte
     return { ...NO_RESUME_POINT, watched: watched || undefined };
   }
   if (!item.episodes) return {};
+  // Specials only count when there is nothing else
+  const hasRegular = item.episodes.some((ep) => ep.downloaded && (ep.season ?? 1) > 0);
   const isChosen = (ep: EpisodeItem) => {
     const own = ep.season ?? 1;
     if (chosen) return chosen.some((c) => c.season === own && c.number === ep.number);
-    return season === undefined ? own > 0 : own === season;
+    return season === undefined ? own > 0 || !hasRegular : own === season;
   };
   const episodes = item.episodes.map((ep) =>
     ep.downloaded && isChosen(ep) ? { ...ep, watched, progressPct: undefined } : ep

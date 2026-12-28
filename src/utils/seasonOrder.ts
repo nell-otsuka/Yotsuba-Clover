@@ -167,25 +167,52 @@ export function getAdjacentEpisodes(
   };
 }
 
+/** Specials and recaps are watched on the side, so they never decide where a series goes on. */
+const isRegular = (e: EpisodeItem) => (e.season ?? 1) > 0 && !e.unnumbered;
+
 /** The first unwatched episode after this one, unless something is missing between. */
 export function findNextUp(
   episodes: EpisodeItem[] | undefined,
   season: number,
-  epNumber: number,
-  skipRecaps = false
+  epNumber: number
 ): EpisodeItem | null {
-  const current = episodes?.find((e) => (e.season ?? 1) === season && e.number === epNumber);
-  if (season === 0 && current?.displaySeason === undefined) return null;
-  let { next } = getAdjacentEpisodes(episodes, season, epNumber, undefined, false, skipRecaps);
-  while (next?.watched) {
-    next = getAdjacentEpisodes(
-      episodes,
-      next.season ?? 1,
-      next.number,
-      undefined,
-      false,
-      skipRecaps
-    ).next;
-  }
+  const regular = episodes?.filter(isRegular);
+  let { next } = getAdjacentEpisodes(regular, season, epNumber);
+  while (next?.watched) next = getAdjacentEpisodes(regular, next.season ?? 1, next.number).next;
   return next;
+}
+
+/** The installed episodes that decide where a series goes on, in order. */
+export function listRegular(episodes: EpisodeItem[]): EpisodeItem[] {
+  return episodes
+    .filter((e) => e.downloaded && isRegular(e))
+    .sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || a.number - b.number);
+}
+
+const listOf = (seasons: number[], episodes: EpisodeItem[]) =>
+  listRegular(episodes).filter((e) => seasons.includes(e.season ?? 1));
+
+/** A rewatch ends with its last installed episode, also when one was skipped. */
+export function isRewatchOver(episodes: EpisodeItem[] = [], again: number[] = []): boolean {
+  return Boolean(listOf(again, episodes).at(-1)?.watched);
+}
+
+/**
+ * Where a series goes on after an episode. The seasons that are watched again (`again`) and the
+ * others stay apart, and a rewatch waits for nothing that is not installed.
+ */
+export function findNextAfter(
+  episodes: EpisodeItem[] | undefined = [],
+  season: number,
+  epNumber: number,
+  again: number[] = []
+): EpisodeItem | null {
+  const others = episodes.filter((e) => !again.includes(e.season ?? 1));
+  // A special was on the side, so the series goes on where it was
+  const last = listRegular(others).filter((e) => e.watched).at(-1);
+  const from = season > 0 ? { season, number: epNumber } : again.length === 0 ? last : undefined;
+  const next = from && findNextUp(others, from.season ?? 1, from.number);
+  if (next) return next;
+  const own = listOf(again, episodes);
+  return own.slice(own.map((e) => e.watched).lastIndexOf(true) + 1).find((e) => !e.watched) ?? null;
 }

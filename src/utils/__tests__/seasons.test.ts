@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EpisodeItem } from '../../types';
 import {
   countSeasons,
@@ -515,9 +515,8 @@ describe('in-season recaps', () => {
       next: { season: 1, number: 6 },
     });
 
-    expect(findNextUp(episodes, 1, 5, false)).toMatchObject({ season: 0, number: 1 });
-    expect(findNextUp(episodes, 1, 5, true)).toMatchObject({ season: 1, number: 6 });
-    expect(findNextUp(episodes, 0, 1, false)).toMatchObject({ season: 1, number: 6 });
+    // The player shows it on the way, but a series never goes on at a recap
+    expect(findNextUp(episodes, 1, 5)).toMatchObject({ season: 1, number: 6 });
 
     const uninstalledRecap = episodes.map((e) =>
       e.specialKind === 'recap' ? { ...e, downloaded: false } : e
@@ -526,5 +525,23 @@ describe('in-season recaps', () => {
       next: { season: 1, number: 6 },
       missing: null,
     });
+  });
+});
+
+describe('what is out', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['Pacific/Auckland', '2026-12-04T20:00:00Z', true],
+    ['America/Los_Angeles', '2026-12-05T03:00:00Z', false],
+  ])('goes by the day it is here, in %s', (zone, now, isOut) => {
+    vi.stubEnv('TZ', zone);
+    vi.useFakeTimers({ now: new Date(now) });
+    const [first, second] = mockEpisodes;
+    const later = { ...second, downloaded: false, watched: false, airDate: '2026-12-05' };
+    expect(Boolean(getAdjacentEpisodes([first, later], 1, 1).missing)).toBe(isOut);
   });
 });

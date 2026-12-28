@@ -186,6 +186,12 @@ function findNextUp(
   return undefined;
 }
 
+/** The day it is here, like the app counts it. Air dates are days without a time. */
+function localToday(now = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 /** The next episode of a season that was started, when it is out but not installed. */
 function findNextMissing(
   episodes: JellyfinItemDto[],
@@ -195,7 +201,7 @@ function findNextMissing(
   const next = findNextUp(all)?.next;
   if (!next || next.Id) return undefined;
   const { ParentIndexNumber: season, IndexNumber: episode, PremiereDate: airDate } = next;
-  const isOut = Boolean(airDate) && airDate! <= new Date().toISOString().slice(0, 10);
+  const isOut = Boolean(airDate) && airDate!.slice(0, 10) <= localToday();
   const isStarted = all.some((ep) => ep.UserData?.Played && ep.ParentIndexNumber === season);
   if (!isOut || !isStarted) return undefined;
   return { season: season!, episode: episode! };

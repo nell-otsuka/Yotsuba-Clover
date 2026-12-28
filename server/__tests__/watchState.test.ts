@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JellyfinItemDto } from '../services/jellyfinClient.js';
 import {
   progressPercent,
@@ -294,5 +294,85 @@ describe('watch state', () => {
       resumeEpisode: 0,
       lastPlayedAt: undefined,
     });
+  });
+});
+
+/** The app is tested with the same cases in `src/utils/__tests__/watchProgress.test.ts`. */
+describe('the same answer as the app', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const series = { Id: 's', Type: 'Series' } as JellyfinItemDto;
+  const ep = (season: number, number: number, day?: number): JellyfinItemDto => ({
+    ...episode(
+      `s${season}e${number}`,
+      number,
+      day ? { Played: true, LastPlayedDate: `2026-12-0${day}T10:00:00Z` } : {}
+    ),
+    ParentIndexNumber: season,
+  });
+  const view = (...seasons: number[]) => ({ seasons, sortedAt: '2026-12-01T00:00:00Z' });
+
+  it('goes on after a recap inside a season, never at it', () => {
+    const next = { resumeSeason: 1, resumeEpisode: 6 };
+    expect(titleWatchState(series, [ep(1, 5, 1), ep(0, 1), ep(1, 6)])).toMatchObject(next);
+    expect(titleWatchState(series, [ep(1, 5, 1), ep(0, 1, 2), ep(1, 6)])).toMatchObject(next);
+  });
+
+  it('counts a series as seen without its recap', () => {
+    expect(titleWatchState(series, [ep(1, 5, 1), ep(0, 1)]).watched).toBe(true);
+    expect(titleWatchState(series, [ep(1, 5), ep(0, 1, 1)]).watched).toBeUndefined();
+  });
+
+  it('goes on in the seasons that are watched again, over gaps', () => {
+    const state = (...episodes: JellyfinItemDto[]) =>
+      titleWatchState(series, episodes, undefined, view(1, 3));
+    expect(state(ep(1, 1, 1), ep(1, 3), ep(2, 1), ep(3, 1))).toMatchObject({
+      resumeSeason: 1,
+      resumeEpisode: 3,
+    });
+    expect(state(ep(1, 1, 1), ep(1, 3, 2), ep(2, 1), ep(3, 1))).toMatchObject({
+      resumeSeason: 3,
+      resumeEpisode: 1,
+    });
+  });
+
+  it('goes on in another season next to a rewatch', () => {
+    const state = (...episodes: JellyfinItemDto[]) =>
+      titleWatchState(series, episodes, undefined, view(1));
+    expect(state(ep(1, 1, 1), ep(1, 2), ep(2, 1, 2), ep(2, 2))).toMatchObject({
+      resumeSeason: 2,
+      resumeEpisode: 2,
+    });
+    expect(state(ep(1, 1, 1), ep(1, 2), ep(2, 1), ep(2, 2, 2))).toMatchObject({
+      resumeSeason: 1,
+      resumeEpisode: 2,
+    });
+  });
+
+  it('has no next episode and is never seen with specials only', () => {
+    const started = { ...ep(0, 1), UserData: { PlaybackPositionTicks: 12 * MIN } };
+    expect(titleWatchState(series, [started, ep(0, 2)])).toMatchObject({
+      resumeSeason: 0,
+      resumeEpisode: 1,
+    });
+    for (const episodes of [[ep(0, 1), ep(0, 2)], [ep(0, 1, 1), ep(0, 2)]]) {
+      const state = titleWatchState(series, episodes);
+      expect(state.resumeEpisode).toBeUndefined();
+      expect(state.watched).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['Pacific/Auckland', '2026-12-04T20:00:00Z', true],
+    ['America/Los_Angeles', '2026-12-05T03:00:00Z', false],
+  ])('counts an episode as out by the day it is here, in %s', (zone, now, isOut) => {
+    vi.stubEnv('TZ', zone);
+    vi.useFakeTimers({ now: new Date(now) });
+    const missing = [{ season: 1, number: 2, airDate: '2026-12-05' }];
+    const { nextMissing } = titleWatchState(series, [ep(1, 1, 1)], undefined, undefined, missing);
+    expect(Boolean(nextMissing)).toBe(isOut);
   });
 });

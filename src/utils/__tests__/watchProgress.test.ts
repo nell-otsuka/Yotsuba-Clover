@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MediaItem } from '../../types';
+import type { EpisodeItem, MediaItem } from '../../types';
+import { groupForDisplay, listSeen } from '../seasons';
 import {
   applyMark,
   applySavedWatchState,
   applyWatchProgress,
   keepEpisodeProgress,
+  NO_RESUME_POINT,
   resumePercent,
 } from '../watchProgress';
 
@@ -298,6 +300,83 @@ describe('applyWatchProgress', () => {
   });
 });
 
+/** The server is tested with the same cases in `server/__tests__/watchState.test.ts`. */
+describe('the same answer as the server', () => {
+  const ep = (season: number, number: number, patch: Partial<EpisodeItem> = {}): EpisodeItem => ({
+    ...baseSeries.episodes![1],
+    season,
+    number,
+    ...patch,
+  });
+  const seen = { watched: true };
+  const recap = (patch: Partial<EpisodeItem> = {}) =>
+    ep(0, 1, { specialKind: 'recap', displaySeason: 1, afterEpisode: 5, ...patch });
+  const play = (patch: Partial<MediaItem>, season: number, number: number, percent = 100) => {
+    const item = { ...baseSeries, ...NO_RESUME_POINT, ...patch };
+    const update = { positionSec: percent * 14.4, durationSec: 1440 };
+    return {
+      ...item,
+      ...applyWatchProgress(item, { ...update, seasonNumber: season, episodeNumber: number }),
+    };
+  };
+
+  it('goes on after a recap inside a season, never at it', () => {
+    const episodes = [ep(1, 5), recap(), ep(1, 6)];
+    expect(play({ episodes }, 1, 5)).toMatchObject({ resumeSeason: 1, resumeEpisode: 6 });
+    const atRecap = { episodes: [ep(1, 5, seen), recap(), ep(1, 6)], resumeSeason: 0, resumeEpisode: 1 };
+    expect(play(atRecap, 0, 1)).toMatchObject({ resumeSeason: 1, resumeEpisode: 6 });
+    expect(play(atRecap, 0, 1, 1)).toMatchObject({ resumeSeason: 1, resumeEpisode: 6 });
+  });
+
+  it('counts a series as seen without its recap', () => {
+    expect(play({ episodes: [ep(1, 5), recap()] }, 1, 5).watched).toBe(true);
+    const shown = groupForDisplay({ episodes: [ep(1, 5), recap(seen)] });
+    expect(listSeen(shown)).toEqual({ seasons: [], isAll: false });
+  });
+
+  it('goes on in the seasons that are watched again, over gaps', () => {
+    const rewatch = { seasons: [1, 3] };
+    const episodes = [ep(1, 1), ep(1, 3), ep(2, 1), ep(3, 1)];
+    expect(play({ rewatch, episodes }, 1, 1)).toMatchObject({ resumeSeason: 1, resumeEpisode: 3 });
+    expect(play({ rewatch, episodes }, 1, 3)).toMatchObject({ resumeSeason: 3, resumeEpisode: 1, rewatch });
+  });
+
+  it('goes on in another season next to a rewatch', () => {
+    const rewatch = { seasons: [1] };
+    const episodes = [ep(1, 1, seen), ep(1, 2), ep(2, 1), ep(2, 2)];
+    expect(play({ rewatch, episodes }, 2, 1)).toMatchObject({ resumeSeason: 2, resumeEpisode: 2 });
+    // Nothing is left there, so the rewatch is next
+    expect(play({ rewatch, episodes }, 2, 2)).toMatchObject({ resumeSeason: 1, resumeEpisode: 2 });
+  });
+
+  it('ends a rewatch with its last episode', () => {
+    const rewatch = { seasons: [1] };
+    const episodes = [ep(1, 1, seen), ep(1, 2), ep(2, 1, seen)];
+    const done = play({ rewatch, episodes }, 1, 2);
+    expect(done.rewatch).toBeUndefined();
+    expect(done).toMatchObject({ watched: true, resumeEpisode: undefined });
+    const update = { positionSec: 119 * 60, durationSec: 120 * 60 };
+    const movie = { ...baseMovie, rewatch, ...applyWatchProgress({ ...baseMovie, rewatch }, update) };
+    expect(movie.rewatch).toBeUndefined();
+  });
+
+  it('has no next episode and is never seen with specials only', () => {
+    const episodes = [ep(0, 1), ep(0, 2)];
+    expect(play({ episodes }, 0, 1, 50)).toMatchObject({ resumeSeason: 0, resumeEpisode: 1 });
+    const started = { episodes, resumeSeason: 0, resumeEpisode: 1, resumeMinutes: 12 };
+    for (const percent of [1, 100]) {
+      const state = play(started, 0, 1, percent);
+      expect(state.resumeEpisode).toBeUndefined();
+      expect(state.watched).toBeUndefined();
+    }
+  });
+
+  it('marks the specials when a title has nothing else', () => {
+    const marks = applyMark({ ...baseSeries, episodes: [ep(0, 1), ep(0, 2)] }, { watched: true });
+    expect(marks.episodes?.map((e) => e.watched)).toEqual([true, true]);
+  });
+});
+
 describe('applySavedWatchState', () => {
   it('replaces the local guess with what Jellyfin saved', () => {
     const series = {
@@ -380,9 +459,10 @@ describe('applyMark', () => {
       episodes: [
         { ...first, season: 0 },
         { ...second, downloaded: false },
+        { ...second, number: 3 },
       ],
     };
-    expect(marks(applyMark(show, { watched: true }))).toEqual([false, false]);
+    expect(marks(applyMark(show, { watched: true }))).toEqual([false, false, true]);
   });
 
   it('forgets where a movie stopped', () => {
