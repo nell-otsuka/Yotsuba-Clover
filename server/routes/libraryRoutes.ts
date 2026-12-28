@@ -30,6 +30,7 @@ import {
   createSafeImageLookup,
   fetchImageBuffer,
   isBlockedRemoteImageIp,
+  safeImageType,
   withProviders,
 } from '../services/remoteArtwork.js';
 import type { Rewatches } from '../services/rewatches.js';
@@ -171,7 +172,13 @@ function registerArtworkReadRoutes(router: Router, deps: LibraryRoutesDeps): voi
         res.status(upstream.status >= 500 ? 502 : 404).end();
         return;
       }
-      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
+      const type = safeImageType(upstream.headers.get('content-type'));
+      if (!type) {
+        void upstream.body?.cancel().catch(() => {});
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', type);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(Buffer.from(await upstream.arrayBuffer()));
     } catch {

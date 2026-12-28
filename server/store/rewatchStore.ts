@@ -77,7 +77,7 @@ export class RewatchStore {
   update(userId: string, change: (rewatches: UserRewatches) => void): void {
     const next = structuredClone(this.get(userId));
     change(next);
-    this.files.write(userId, next, { writeFirst: true });
+    this.files.write(userId, next);
   }
 
   delete(userId: string): void {

@@ -127,6 +127,16 @@ function assertDeclaredLength(res: http.IncomingMessage): void {
   }
 }
 
+const SAFE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
+
+/** The type to pass a picture on with, or null for SVG and everything else that can run scripts. */
+export function safeImageType(contentType: string | null): string | null {
+  if (!contentType) return 'image/jpeg';
+  const type = contentType.split(';')[0].trim().toLowerCase();
+  if (type === 'image/jpg') return 'image/jpeg';
+  return SAFE_IMAGE_TYPES.includes(type) ? type : null;
+}
+
 /** What the first bytes say a picture is, whatever its name or header claims. */
 function detectImageType(buffer: Buffer): string | null {
   if (buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return 'image/png';

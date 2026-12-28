@@ -85,6 +85,7 @@ describe('artwork library routes permissions', () => {
   let adminCookie: string;
   let memberCookie: string;
   const uploadItemImage = vi.fn().mockResolvedValue(undefined);
+  let jellyfin: JellyfinClient;
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-artwork-'));
@@ -104,7 +105,7 @@ describe('artwork library routes permissions', () => {
       jellyfinToken: 'tok-member',
     }).sessionId;
 
-    const jellyfin = {
+    jellyfin = {
       getRemoteImages: vi.fn().mockResolvedValue({
         Images: [
           {
@@ -150,6 +151,25 @@ describe('artwork library routes permissions', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(dir, { recursive: true, force: true });
     uploadItemImage.mockClear();
+  });
+
+  it('never passes on a file that can run scripts as a picture', async () => {
+    const read = () =>
+      fetch(`${base}/api/library/image/item-1/Primary`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${memberCookie}` },
+      });
+    const picture = await read();
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get('content-type')).toContain('image/jpeg');
+
+    for (const type of ['image/svg+xml', 'text/html; charset=utf-8']) {
+      vi.mocked(jellyfin.fetchItemImage).mockResolvedValueOnce(
+        new Response('<svg onload="alert(1)"/>', { headers: { 'content-type': type } })
+      );
+      const res = await read();
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('');
+    }
   });
 
   it('blocks non-admin users from reading or changing artwork', async () => {
