@@ -1,9 +1,7 @@
 import type { Rewatches } from './rewatches.js';
 import type { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode, MissingEpisodes } from './missingEpisodes.js';
-
-const TICKS_PER_SECOND = 10_000_000;
-const TICKS_PER_MINUTE = 600_000_000;
+import { TICKS_PER_MINUTE, TICKS_PER_SEC } from '../utils/ticks.js';
 
 /** Where a movie or series resumes. Includes lastPlayedAt even after completion. */
 export interface WatchState {
@@ -44,7 +42,7 @@ export function isInProgress(item: JellyfinItemDto, thresholds?: WatchThresholds
   if (!thresholds) return true;
   const runtime = item.RunTimeTicks || 0;
   if (runtime <= 0) return true;
-  const durationSec = runtime / TICKS_PER_SECOND;
+  const durationSec = runtime / TICKS_PER_SEC;
   const pct = (pos / runtime) * 100;
   if (durationSec < thresholds.minResumeDurationSeconds) return false;
   if (pct < thresholds.minResumePct) return false;

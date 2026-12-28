@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinError } from '../services/jellyfinClient.js';
 import type { JellyfinClient } from '../services/jellyfinClient.js';
-import { parseDataUrlImage } from '../services/remoteArtwork.js';
+import { parseDataUrlImage, safeImageType } from '../services/remoteArtwork.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import type { RewatchStore } from '../store/rewatchStore.js';
@@ -131,15 +131,11 @@ function isValidPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 4;
 }
 
-/** Pictures that cannot run anything when they are opened on their own, unlike SVG. */
-const isSafePicture = (contentType: string) =>
-  /^image\/(?:png|jpe?g|webp|gif|avif)\s*(?:;|$)/i.test(contentType);
-
 async function sendAvatarStream(jellyfin: JellyfinClient, userId: string, res: Response): Promise<void> {
   try {
     const upstream = await jellyfin.fetchAvatarStream(userId);
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-    if (!upstream.ok || !isSafePicture(contentType)) {
+    const contentType = safeImageType(upstream.headers.get('content-type'));
+    if (!upstream.ok || !contentType) {
       void upstream.body?.cancel().catch(() => {});
       const status = upstream.status >= 500 ? 502 : 404;
       res.status(status).end();

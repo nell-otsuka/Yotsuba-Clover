@@ -241,7 +241,6 @@ export const ENTRY_FILES = new Set([
 export const TOKEN_FILES = new Set([
   'src/components/ui/overlayClasses.ts',
   'src/components/ui/buttonClasses.ts',
-  'src/components/ui/tokens.ts',
   'scripts/arch-check/rules.mjs',
   'scripts/arch-check/patterns.mjs',
 ]);

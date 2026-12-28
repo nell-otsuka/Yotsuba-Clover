@@ -33,8 +33,8 @@ afterEach(() => {
 describe('arch-check v3 analyzers', () => {
   it('enforces design-system rules, narrow token exemptions, and CSS checks', () => {
     const dir = createFixture({
-      'src/main.tsx': "import './features/Page';\nimport './components/ui/tokens';\nimport './components/ui/BadUi';\n",
-      'src/components/ui/tokens.ts': "export const TOKEN = 'bg-[#12121a]';\n",
+      'src/main.tsx': "import './features/Page';\nimport './components/ui/buttonClasses';\nimport './components/ui/BadUi';\n",
+      'src/components/ui/buttonClasses.ts': "export const TOKEN = 'bg-[#12121a]';\n",
       'src/components/ui/BadUi.tsx': `
 export function BadUi() {
   return <div className="bg-[#12121a] text-purple-500 border-accent bg-white/[0.12] z-[60]" />;
@@ -75,7 +75,7 @@ export function Page() {
     const { violations } = analyzeProject(dir);
     const rulesFor = (file) => violations.filter((v) => v.file === file && v.rule.startsWith('ds/')).map((v) => v.rule);
 
-    expect(rulesFor('src/components/ui/tokens.ts')).toEqual([]);
+    expect(rulesFor('src/components/ui/buttonClasses.ts')).toEqual([]);
     expect(rulesFor('src/components/ui/BadUi.tsx')).toEqual(
       expect.arrayContaining([
         'ds/no-arbitrary-hex-color',

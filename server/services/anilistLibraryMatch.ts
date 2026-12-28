@@ -148,9 +148,7 @@ interface SeasonMatch {
 }
 
 interface SeasonLookupContext {
-  title: LibraryTitle;
   season: number;
-  first: LibraryEpisode;
   names: string[];
   list: AniListIndex;
   sameName: ListEntry[];
@@ -225,9 +223,7 @@ function matchSeason(
   const sameName = list.named(names).filter((entry) => entry.format !== 'MOVIE');
   const listed = list.entries.filter((entry) => title.listedIds?.includes(entry.id));
   const ctx: SeasonLookupContext = {
-    title,
     season,
-    first,
     names,
     list,
     sameName,

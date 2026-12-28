@@ -1,7 +1,6 @@
 const COLOR_TOKEN_FILES = new Set([
   'src/components/ui/overlayClasses.ts',
   'src/components/ui/buttonClasses.ts',
-  'src/components/ui/tokens.ts',
   'src/components/ui/BrandIcon.tsx',
   'src/components/ui/AniListIcon.tsx',
 ]);
@@ -21,7 +20,6 @@ const NATIVE_CONTROL_PRIMITIVES = new Set([
 
 const Z_INDEX_LAYER_FILES = new Set([
   'src/components/ui/overlayClasses.ts',
-  'src/components/ui/tokens.ts',
   'src/components/ui/SheetPanel.tsx',
   'src/components/ui/ToastStack.tsx',
   'src/components/modals/ModalShell.tsx',
