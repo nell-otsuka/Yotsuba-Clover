@@ -30,6 +30,7 @@ const SAVE_WAIT_MS = 2_500;
  * AniList. A rewatch has its own progress next to the marks in Jellyfin, which stay as they are.
  */
 export class Rewatches {
+  /** What each user is playing. Only what never changes with watching is read from it. */
   private readonly playing = new Map<string, JellyfinItemDto>();
   private readonly retryAt = new Map<string, number>();
   private readonly saving = new Map<string, Promise<unknown>>();
@@ -89,7 +90,7 @@ export class Rewatches {
   ): Map<string, RewatchView> {
     const views = new Map<string, RewatchView>();
     try {
-      this.followList(user, matched);
+      void this.followList(user, matched);
       for (const { items, episodesBySeries } of libraries) {
         items.forEach((item, index) => {
           const isMovie = item.Type === 'Movie';
@@ -122,7 +123,7 @@ export class Rewatches {
     }
     const finished = findFinishedEpisodes(rewatch, episodes);
     for (const ep of finished) this.finishEpisode(user, key, ep, ep.UserData!.LastPlayedDate!);
-    if (finished.length > 0) this.endWhenDone(user, key, episodes);
+    if (finished.length > 0) void this.endWhenDone(user, key, episodes);
   }
 
   /** Starts over with the given seasons, or with everything that is installed. */
@@ -141,6 +142,7 @@ export class Rewatches {
 
     const now = new Date().toISOString();
     beginRewatchInStore({ store, userId, title, items: episodes, seasons, sortedAt: now });
+    this.forgetPlaying(userId);
     const first = title.episodes.find((ep) => ep.season === seasons[0])!;
     this.note(userId, title.key, title.id, first.season, first.number, 0);
     await this.saveSoon(userId);
@@ -194,12 +196,20 @@ export class Rewatches {
     );
   }
 
-  private endWhenDone(user: RewatchUser, key: string, items: JellyfinItemDto[]): void {
+  private forgetPlaying(userId: string): void {
+    for (const key of this.playing.keys()) {
+      if (key.startsWith(`${userId}:`)) this.playing.delete(key);
+    }
+  }
+
+  private async endWhenDone(user: RewatchUser, key: string, items: JellyfinItemDto[]): Promise<void> {
     const rewatch = this.deps.store.get(user.userId).running[key];
     if (!rewatch || !isLastEpisodeDone(rewatch, items)) return;
-    this.end(user, key, items, true, (entry) => (entry.isFinished ? null : entry)).catch((err) =>
-      console.warn('[rewatch] could not end it:', err)
-    );
+    try {
+      await this.end(user, key, items, true, (entry) => (entry.isFinished ? null : entry));
+    } catch (err) {
+      console.warn('[rewatch] could not end it:', err);
+    }
   }
 
   /** Follows what is played. Does nothing for a title that is not watched again. */
@@ -211,9 +221,11 @@ export class Rewatches {
   ): Promise<void> {
     const { userId, jellyfinToken } = user;
     if (Object.keys(this.deps.store.get(userId).running).length === 0) return;
-    const item = this.playing.get(itemId) ?? (await this.deps.jellyfin.getItem(userId, jellyfinToken, itemId));
+    const { jellyfin, store } = this.deps;
+    const playingKey = `${userId}:${itemId}`;
+    const item = this.playing.get(playingKey) ?? (await jellyfin.getItem(userId, jellyfinToken, itemId));
     if (this.playing.size > 100) this.playing.clear();
-    this.playing.set(itemId, item);
+    this.playing.set(playingKey, item);
     const found = this.find(userId, item.SeriesId ?? item.Id);
     const place = placeOf(item);
     if (!found || !found[1].seasons.includes(place.season)) return;
@@ -221,21 +233,25 @@ export class Rewatches {
     if (rewatch.episodes[keyOf(place.season, place.number)]?.isDone) return;
     const at = new Date().toISOString();
     const isDone = Boolean(item.RunTimeTicks) && (positionTicks / item.RunTimeTicks!) * 100 >= thresholds.maxResumePct;
-    if (!isDone) return void savePlayProgress(this.deps.store, userId, key, place, positionTicks, at);
+    if (!isDone) return void savePlayProgress(store, userId, key, place, positionTicks, at);
+    // Read now, since the end compares the marks from before with the ones in Jellyfin
+    const items = rewatch.isMovie
+      ? [await jellyfin.getItem(userId, jellyfinToken, itemId)]
+      : await jellyfin.getSeriesEpisodes(userId, jellyfinToken, rewatch.itemId);
+    if (store.get(userId).running[key]?.startedAt !== rewatch.startedAt) return;
     this.finishEpisode(user, key, item, at);
-    const items = rewatch.isMovie ? [item] : await this.deps.jellyfin.getSeriesEpisodes(userId, jellyfinToken, rewatch.itemId);
-    this.endWhenDone(user, key, items);
+    await this.endWhenDone(user, key, items);
   }
 
   /** Marks episodes by hand in the rewatch they belong to. */
-  mark(
+  async mark(
     user: RewatchUser,
     itemId: string,
     all: JellyfinItemDto[],
     chosen: JellyfinItemDto[],
     watched: boolean,
     at: string
-  ): Set<string> {
+  ): Promise<Set<string>> {
     const found = this.find(user.userId, itemId);
     if (!found) return new Set();
     const [key, { seasons }] = found;
@@ -249,7 +265,7 @@ export class Rewatches {
         });
       }
     }
-    if (watched && own.length > 0) this.endWhenDone(user, key, all);
+    if (watched && own.length > 0) await this.endWhenDone(user, key, all);
     return new Set(own.map((item) => item.Id));
   }
 
@@ -320,7 +336,7 @@ export class Rewatches {
       const parts = matched.match.parts.filter(
         ({ mediaId }) => mediaId !== null && mediaIds.includes(mediaId)
       );
-      this.followList(user, [{ ...matched, match: { ...matched.match, parts } }], seen);
+      await this.followList(user, [{ ...matched, match: { ...matched.match, parts } }], seen);
     } catch (err) {
       console.warn('[rewatch] could not follow the changed entry:', err);
     }
@@ -331,8 +347,12 @@ export class Rewatches {
   private async saveSoon(userId: string): Promise<void> {
     await Promise.race([this.saveWaiting(userId), new Promise((done) => setTimeout(done, SAVE_WAIT_MS))]);
   }
-  private followList(user: RewatchUser, matched: MatchedTitle[], seenByHand: number[] = []): void {
-    followListMatches(this.deps.store, user, matched, seenByHand, (u, key, items) => this.endWhenDone(u, key, items));
+  private followList(user: RewatchUser, matched: MatchedTitle[], seenByHand: number[] = []): Promise<unknown> {
+    const ends: Promise<void>[] = [];
+    followListMatches(this.deps.store, user, matched, seenByHand, (u, key, items) => {
+      ends.push(this.endWhenDone(u, key, items));
+    });
+    return Promise.all(ends);
   }
 
   /** Saves what AniList has not heard yet. After a failure, it is tried again later. */

@@ -93,7 +93,7 @@ export class WatchMarks {
     const { watched } = choice;
     const now = new Date().toISOString();
     // A rewatch has its own progress. What was seen before it stays seen
-    const again = rewatches.mark(user, itemId, all, chosen, watched, now);
+    const again = await rewatches.mark(user, itemId, all, chosen, watched, now);
     const isOpen = ({ UserData }: JellyfinItemDto) =>
       watched ? !UserData?.Played : Boolean(UserData?.Played || UserData?.PlaybackPositionTicks);
     const changed = chosen.filter((item) => isOpen(item) && (watched || !again.has(item.Id)));
