@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLatchedPresence } from '../../hooks/usePresence';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -31,6 +31,17 @@ export function EditorSheetModal<T>({
   const { shown, mounted, closing } = useLatchedPresence(value, 180);
   const isEditedRef = useRef(false);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+  const onEdited = useCallback((edited: boolean) => {
+    isEditedRef.current = edited;
+  }, []);
+
+  // What is opened next starts clean, also while the last one is still leaving
+  const [opened, setOpened] = useState({ value, count: 0 });
+  if (value !== opened.value) setOpened({ value, count: opened.count + (value ? 1 : 0) });
+  useLayoutEffect(() => {
+    isEditedRef.current = false;
+    setQuestion(null);
+  }, [value]);
 
   if (!shown || !mounted) return null;
 
@@ -59,13 +70,7 @@ export function EditorSheetModal<T>({
         ariaLabel={ariaLabel(shown)}
         panelClassName={panelClassName}
       >
-        {children({
-          shown,
-          onClose: askClose,
-          onEdited: (edited) => {
-            isEditedRef.current = edited;
-          },
-        })}
+        <Fragment key={opened.count}>{children({ shown, onClose: askClose, onEdited })}</Fragment>
       </ModalShell>
       <ConfirmDialog request={question} onClose={() => setQuestion(null)} />
     </>

@@ -106,6 +106,17 @@ describe('AniList history', () => {
     await new Promise((done) => setTimeout(done, 5));
     return { seen, shelved };
   };
+  /** The user picks an entry of which only the first episode was seen. */
+  const chooseOther = () => {
+    list = [listed(), listed({ id: 2, title: 'Other', names: ['other'], progress: 1 })];
+    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
+    profiles.setAniListMatch('u1', 'tmdb-tv-9:1', {
+      mediaId: 2,
+      localTitle: 'Paper Fox',
+      season: 1,
+      confirmed: true,
+    });
+  };
   const listChanges = (patch: Partial<ListEntry>) => {
     list = [listed(patch)];
     store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
@@ -246,16 +257,21 @@ describe('AniList history', () => {
 
   it('corrects its marks when the user chooses another entry', async () => {
     await history.turnOn(user);
-    list = [listed(), listed({ id: 2, title: 'Other', names: ['other'], progress: 1 })];
-    store.update('u1', { fetchedAt: '2020-01-01T00:00:00Z' });
-    profiles.setAniListMatch('u1', 'tmdb-tv-9:1', {
-      mediaId: 2,
-      localTitle: 'Paper Fox',
-      season: 1,
-      confirmed: true,
-    });
+    chooseOther();
     expect((await open()).seen).toEqual(['e1']);
     expect(jellyfin.played()).toEqual(['e1']);
+  });
+
+  it('leaves an episode unseen that was marked so, also after another entry was chosen', async () => {
+    await history.turnOn(user);
+    const [show] = await jellyfin.getLibraryItems();
+    const episodes = await jellyfin.getLibraryEpisodes();
+    history.keepUnseen('u1', show, episodes, [episodes[0]]);
+    jellyfin.data.set('e1', { Played: false });
+    chooseOther();
+    expect((await open()).seen).toEqual([]);
+    expect((await open()).seen).toEqual([]);
+    expect(jellyfin.played()).toEqual([]);
   });
 
   it('keeps paused titles out of Continue Watching until they are played here', async () => {

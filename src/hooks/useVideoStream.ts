@@ -56,10 +56,12 @@ function createResumeHandler(
 ) {
   return () => {
     setBuffering(false);
-    const targetPos = refs.pendingSeekRef.current ?? resumePosition;
+    const pendingSeek = refs.pendingSeekRef.current;
     refs.pendingSeekRef.current = null;
-    if (targetPos > MIN_RESUME_SEC && (!Number.isFinite(video.duration) || targetPos < video.duration - 5)) {
-      video.currentTime = targetPos;
+    if (pendingSeek !== null) {
+      video.currentTime = pendingSeek;
+    } else if (resumePosition > MIN_RESUME_SEC && (!Number.isFinite(video.duration) || resumePosition < video.duration - 5)) {
+      video.currentTime = resumePosition;
     }
     if (refs.isPlayingRef.current) startPlaying(video, onPlayingStateChangeRef.current);
   };
@@ -69,17 +71,17 @@ function useStreamAttachment(
   options: UseVideoStreamOptions,
   hlsUrl: string | null,
   shouldDirectPlay: boolean,
-  disableHevcHls: boolean,
-  setForceHls: (val: boolean) => void,
-  setDisableHevcHls: (val: boolean) => void
+  hevcOk: boolean,
+  onForceHls: () => void,
+  onDisableHevcHls: () => void
 ) {
   const { videoRef, playbackInfo, setBuffering, refs } = options;
   const [playError, setPlayError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const playbackInfoRef = useRef(playbackInfo);
   playbackInfoRef.current = playbackInfo;
-  const disableHevcHlsRef = useRef(disableHevcHls);
-  disableHevcHlsRef.current = disableHevcHls;
+  const hevcOkRef = useRef(hevcOk);
+  hevcOkRef.current = hevcOk;
   const onPlayingStateChangeRef = useRef(options.onPlayingStateChange);
   onPlayingStateChangeRef.current = options.onPlayingStateChange;
   const onLoadingChangeRef = useRef(options.onLoadingChange);
@@ -89,11 +91,13 @@ function useStreamAttachment(
   useEffect(() => {
     const video = videoRef.current;
     const info = playbackInfoRef.current;
+    if (!info) setPlayError(null);
     if (!video || !info || !hlsUrl || !playbackItemId) return;
     const resumePosition = resolveInitialResume(
-      info, refs.resumeAppliedRef, refs.initialSeekSecRef, refs.lastTimeRef, refs.reportedRef
+      info, refs.resumeAppliedRef, refs.initialSeekSecRef, refs.lastTimeRef, refs.reportedRef, refs.pendingSeekRef
     );
     let retryTimer: number | undefined;
+    let hasRetried = false;
     setBuffering(true);
     setPlayError(null);
     const fail = (status?: number) => {
@@ -102,25 +106,29 @@ function useStreamAttachment(
       onLoadingChangeRef.current?.(true);
     };
     const retry = (status?: number) => {
+      // Every attempt gets one follow-up, however many errors it reports
+      if (hasRetried) return;
+      hasRetried = true;
       if (status === 401) void fetchPlaybackInfo(info.itemId).catch(() => {});
       const isAnswer = status !== undefined && status >= 400 && status < 500;
       if (isAnswer || refs.failuresRef.current >= STREAM_RETRIES) return fail(status);
       refs.failuresRef.current += 1;
       setBuffering(true);
+      window.clearTimeout(retryTimer);
       retryTimer = window.setTimeout(() => setAttempt((n) => n + 1), STREAM_RETRY_MS);
     };
     const applyResumeAndPlay = createResumeHandler(video, resumePosition, refs, onPlayingStateChangeRef, setBuffering);
     const ctx = {
       video, playbackInfo: info, hlsUrl, resumePosition,
-      disableHevcHls: disableHevcHlsRef.current, isPlayingRef: refs.isPlayingRef,
+      hevcOk: hevcOkRef.current, isPlayingRef: refs.isPlayingRef,
       pendingSeekRef: refs.pendingSeekRef, onPlayingStateChangeRef,
-      setBuffering, setForceHls, setDisableHevcHls,
+      setBuffering, onForceHls, onDisableHevcHls,
     };
     const detach = shouldDirectPlay
       ? attachDirectStream(ctx, retry, applyResumeAndPlay)
       : attachHlsOrFileStream(ctx, fail, retry, applyResumeAndPlay);
     return () => { window.clearTimeout(retryTimer); detach(); };
-  }, [videoRef, playbackItemId, hlsUrl, shouldDirectPlay, attempt, setBuffering, refs, setForceHls, setDisableHevcHls]);
+  }, [videoRef, playbackItemId, hlsUrl, shouldDirectPlay, attempt, setBuffering, refs, onForceHls, onDisableHevcHls]);
 
   const tryAgain = useCallback(() => {
     refs.failuresRef.current = 0;
@@ -138,8 +146,14 @@ function useStreamAttachment(
 
 export function useVideoStream(options: UseVideoStreamOptions) {
   const { playbackInfo, loadingStream, isPlaying, touch, buffering, selectedAudioIndex, quality, selectedSubtitle } = options;
-  const [forceHls, setForceHls] = useState(false);
-  const [disableHevcHls, setDisableHevcHls] = useState(false);
+  // Kept with the file they are about, so the next one starts without them
+  const sourceKey = `${playbackInfo?.itemId}:${playbackInfo?.mediaSourceId}`;
+  const [forcedHlsKey, setForcedHlsKey] = useState<string | null>(null);
+  const [noHevcKey, setNoHevcKey] = useState<string | null>(null);
+  const forceHls = forcedHlsKey === sourceKey;
+  const disableHevcHls = noHevcKey === sourceKey;
+  const onForceHls = useCallback(() => setForcedHlsKey(sourceKey), [sourceKey]);
+  const onDisableHevcHls = useCallback(() => setNoHevcKey(sourceKey), [sourceKey]);
   const hevcOk = !disableHevcHls && browserSupportsHevc(playbackInfo?.videoBitDepth || 8);
   const shouldDirectPlay =
     Boolean(playbackInfo) &&
@@ -157,18 +171,13 @@ export function useVideoStream(options: UseVideoStreamOptions) {
       )
     : null;
 
-  useEffect(() => {
-    setForceHls(false);
-    setDisableHevcHls(false);
-  }, [playbackInfo?.itemId, playbackInfo?.mediaSourceId]);
-
   const { playError, tryAgain } = useStreamAttachment(
     options,
     hlsUrl,
     shouldDirectPlay,
-    disableHevcHls,
-    setForceHls,
-    setDisableHevcHls
+    hevcOk,
+    onForceHls,
+    onDisableHevcHls
   );
 
   // A paused video on a phone can stay unloaded until Play is pressed, so Play must be there

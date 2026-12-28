@@ -13,13 +13,13 @@ export interface StreamAttachContext {
   playbackInfo: PlaybackInfo;
   hlsUrl: string;
   resumePosition: number;
-  disableHevcHls: boolean;
+  hevcOk: boolean;
   isPlayingRef: MutableRefObject<boolean>;
   pendingSeekRef: MutableRefObject<number | null>;
   onPlayingStateChangeRef: MutableRefObject<(playing: boolean) => void>;
   setBuffering: (val: boolean) => void;
-  setForceHls: (val: boolean) => void;
-  setDisableHevcHls: (val: boolean) => void;
+  onForceHls: () => void;
+  onDisableHevcHls: () => void;
 }
 
 export function resolveInitialResume(
@@ -27,14 +27,17 @@ export function resolveInitialResume(
   resumeAppliedRef: MutableRefObject<boolean>,
   initialSeekSecRef: MutableRefObject<number | null>,
   lastTimeRef: MutableRefObject<number>,
-  reportedRef: MutableRefObject<{ sec: number; at: number } | null>
+  reportedRef: MutableRefObject<{ sec: number; at: number } | null>,
+  pendingSeekRef: MutableRefObject<number | null>
 ): number {
   const initialSeek = initialSeekSecRef.current;
   initialSeekSecRef.current = null;
-  const resumePosition = resumeAppliedRef.current
-    ? lastTimeRef.current
-    : (initialSeek ?? info.resumeSec ?? 0);
-  if (!resumeAppliedRef.current && initialSeek === null) {
+  // A seek that waits for the video is newer than the saved position. It is applied once the video loads.
+  const requested = pendingSeekRef.current ?? initialSeek;
+  const resumePosition =
+    pendingSeekRef.current ??
+    (resumeAppliedRef.current ? lastTimeRef.current : (initialSeek ?? info.resumeSec ?? 0));
+  if (!resumeAppliedRef.current && requested === null) {
     reportedRef.current = { sec: resumePosition, at: 0 };
   }
   resumeAppliedRef.current = true;
@@ -47,10 +50,10 @@ export function attachDirectStream(
   retry: (status?: number) => void,
   applyResumeAndPlay: () => void
 ): () => void {
-  const { video, playbackInfo, setForceHls } = ctx;
+  const { video, playbackInfo, onForceHls } = ctx;
   const handleDirectError = () => {
     if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
-    else setForceHls(true);
+    else onForceHls();
   };
   video.src = playbackInfo.directUrl;
   video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
@@ -67,10 +70,22 @@ function bindHlsInstance(
   ctx: StreamAttachContext,
   retry: (status?: number) => void,
   playFile: (url: string) => void
-): Hls {
-  const { video, playbackInfo, hlsUrl, resumePosition, disableHevcHls } = ctx;
+): () => void {
+  const { video, playbackInfo, hlsUrl, resumePosition, hevcOk } = ctx;
   let mediaErrors = 0;
-  let activeHls: Hls | null = new Hls({
+  let activeHls: Hls | null = null;
+  // Someone can jump before the first part of the video is here
+  const applyPendingSeek = () => {
+    if (ctx.pendingSeekRef.current === null) return;
+    video.currentTime = ctx.pendingSeekRef.current;
+    ctx.pendingSeekRef.current = null;
+  };
+  const destroyHls = () => {
+    video.removeEventListener('loadedmetadata', applyPendingSeek);
+    activeHls?.destroy();
+    activeHls = null;
+  };
+  activeHls = new Hls({
     enableWorker: true,
     startPosition: resumePosition > MIN_RESUME_SEC ? resumePosition : -1,
     maxBufferLength: 30,
@@ -78,34 +93,31 @@ function bindHlsInstance(
   });
   activeHls.loadSource(hlsUrl);
   activeHls.attachMedia(video);
+  video.addEventListener('loadedmetadata', applyPendingSeek);
   activeHls.on(Hls.Events.MANIFEST_PARSED, () => {
     ctx.setBuffering(false);
-    if (ctx.pendingSeekRef.current !== null) {
-      video.currentTime = ctx.pendingSeekRef.current;
-      ctx.pendingSeekRef.current = null;
-    }
+    applyPendingSeek();
     if (ctx.isPlayingRef.current) startPlaying(video, ctx.onPlayingStateChangeRef.current);
   });
   activeHls.on(Hls.Events.ERROR, (_evt, data) => {
     if (!data.fatal) return;
-    if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR && !disableHevcHls) {
-      activeHls?.destroy();
-      activeHls = null;
-      ctx.setDisableHevcHls(true);
+    if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR && hevcOk) {
+      destroyHls();
+      ctx.onDisableHevcHls();
       return;
     }
     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      destroyHls();
       retry(data.response?.code || undefined);
     } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaErrors < STREAM_RETRIES) {
       mediaErrors += 1;
       activeHls?.recoverMediaError();
     } else {
-      activeHls?.destroy();
-      activeHls = null;
+      destroyHls();
       playFile(playbackInfo.directUrl);
     }
   });
-  return activeHls;
+  return destroyHls;
 }
 
 export function attachHlsOrFileStream(
@@ -115,7 +127,7 @@ export function attachHlsOrFileStream(
   applyResumeAndPlay: () => void
 ): () => void {
   const { video, playbackInfo, hlsUrl } = ctx;
-  let hls: Hls | null = null;
+  let destroyHls = () => {};
   const handleFileError = () => {
     if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
     else fail(500);
@@ -127,7 +139,7 @@ export function attachHlsOrFileStream(
   };
 
   if (Hls.isSupported()) {
-    hls = bindHlsInstance(ctx, retry, playFile);
+    destroyHls = bindHlsInstance(ctx, retry, playFile);
   } else {
     const canAppleHls = Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
     playFile(canAppleHls ? hlsUrl : playbackInfo.directUrl);
@@ -136,7 +148,7 @@ export function attachHlsOrFileStream(
   return () => {
     video.removeEventListener('loadedmetadata', applyResumeAndPlay);
     video.removeEventListener('error', handleFileError);
-    if (hls) hls.destroy();
+    destroyHls();
     video.removeAttribute('src');
     video.load();
   };

@@ -1,5 +1,44 @@
-import { describe, expect, it } from 'vitest';
-import { shouldApplyMpvSeek } from '../useMpvScreen';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { playbackApi } from '../../api/playbackApi';
+import { mpvScreen } from '../../utils/tauriDesktop';
+import type { MpvScreenOptions } from '../useMpvScreen';
+import { shouldApplyMpvSeek, useMpvScreen } from '../useMpvScreen';
+
+function createOptions(itemId: string | null): MpvScreenOptions {
+  return {
+    itemId, title: 'Sample Show', startSec: 0, durationSec: 1440, tracks: null, inRoom: false,
+    isPlaying: true, roomSpeed: null, seekRequest: null, messages: [], positionRef: { current: null },
+    onTime: vi.fn(), onViewerPause: vi.fn(() => null), onViewerSeek: vi.fn(), onLoading: vi.fn(),
+    onEnded: vi.fn(), onClosed: vi.fn(), onFailed: vi.fn(), onLost: vi.fn(),
+    saveProgress: vi.fn(() => Promise.resolve()),
+  };
+}
+
+describe('useMpvScreen', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('closes a window that opens after its video was left, unless the next one takes it over', async () => {
+    vi.spyOn(playbackApi, 'getNativeSource').mockResolvedValue({ streamPath: '/stream' });
+    let finishOpening = () => {};
+    vi.spyOn(mpvScreen, 'open').mockImplementation(
+      () => new Promise<void>((resolve) => { finishOpening = resolve; })
+    );
+    const close = vi.spyOn(mpvScreen, 'close').mockResolvedValue(undefined);
+
+    const view = renderHook((props: MpvScreenOptions) => useMpvScreen(props), { initialProps: createOptions('ep-1') });
+    await act(async () => {});
+    const openFirst = finishOpening;
+    view.rerender(createOptions('ep-2'));
+    await act(async () => openFirst());
+    expect(close).not.toHaveBeenCalled();
+
+    const openSecond = finishOpening;
+    view.rerender(createOptions(null));
+    await act(async () => openSecond());
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('shouldApplyMpvSeek', () => {
   it('waits until MPV is ready and ignores missing or already-applied nonces', () => {

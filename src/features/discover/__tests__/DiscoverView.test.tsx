@@ -1,47 +1,12 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PosterCard } from '../../../components/ui/PosterCard';
-import { MediaItem } from '../../../types';
+import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createItem } from '../../../utils/__tests__/fixtures';
 
-const hookState = vi.hoisted(() => ({
-  slots: [] as unknown[],
-  index: 0,
-  reset() {
-    this.slots = [];
-    this.index = 0;
-  },
-}));
+const browseDiscoverMock = vi.fn();
 
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react');
-  return {
-    ...actual,
-    useState: (init: unknown) => {
-      const idx = hookState.index++;
-      if (!(idx in hookState.slots)) {
-        hookState.slots[idx] = typeof init === 'function' ? (init as () => unknown)() : init;
-      }
-      const setState = (next: unknown) => {
-        hookState.slots[idx] =
-          typeof next === 'function'
-            ? (next as (prev: unknown) => unknown)(hookState.slots[idx])
-            : next;
-      };
-      return [hookState.slots[idx], setState];
-    },
-    useRef: (init: unknown) => {
-      const idx = hookState.index++;
-      if (!(idx in hookState.slots)) {
-        hookState.slots[idx] = { current: init };
-      }
-      return hookState.slots[idx];
-    },
-    useMemo: (factory: () => unknown) => factory(),
-    useEffect: () => {},
-  };
-});
+vi.mock('../../../hooks/useDiscoverSearch', () => ({
+  browseDiscover: (...args: unknown[]) => browseDiscoverMock(...args),
+}));
 
 vi.mock('../../../hooks/useFeatures', async () => {
   const { FULL_HOST, readFeatures } = await import('../../../utils/features');
@@ -49,23 +14,6 @@ vi.mock('../../../hooks/useFeatures', async () => {
 });
 
 import { DiscoverView } from '../DiscoverView';
-
-function collectElements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {
-  if (Array.isArray(node)) {
-    for (const child of node) collectElements(child, out);
-    return out;
-  }
-  if (!isValidElement(node)) return out;
-  out.push(node);
-  const props = node.props as { children?: ReactNode; trailing?: ReactNode };
-  if (props.trailing) collectElements(props.trailing, out);
-  if (props.children) collectElements(props.children, out);
-  return out;
-}
-
-afterEach(() => {
-  hookState.reset();
-});
 
 const baseQuery = {
   tab: 'anime' as const,
@@ -83,27 +31,32 @@ const baseQuery = {
 const noop = () => {};
 
 describe('DiscoverView', () => {
-  it('adds aria-label and password-manager ignore attributes to the search input', () => {
-    const html = renderToStaticMarkup(
-      createElement(DiscoverView, {
-        query: baseQuery,
-        onQueryChange: noop,
-        isAdmin: true,
-        items: [],
-        downloads: [],
-        aniListConnected: false,
-        onOpenItem: noop,
-        onWatchItem: noop,
-        onDownload: noop,
-        onToggleInCatalog: noop,
-      })
-    );
-    expect(html).toContain('aria-label="Search discover"');
-    expect(html).toContain('data-lpignore="true"');
-    expect(html).toContain('data-1p-ignore="true"');
+  beforeEach(() => {
+    browseDiscoverMock.mockReset();
+    browseDiscoverMock.mockResolvedValue({ items: [], totalPages: 1, genres: [] });
   });
 
-  it('keys library overlay by mediaType:tmdbId so anime-movie and anime-series do not collide', () => {
+  it('adds aria-label and password-manager ignore attributes to the search input', async () => {
+    render(
+      <DiscoverView
+        query={baseQuery}
+        onQueryChange={noop}
+        isAdmin
+        items={[]}
+        downloads={[]}
+        aniListConnected={false}
+        onOpenItem={noop}
+        onWatchItem={noop}
+        onDownload={noop}
+        onToggleInCatalog={noop}
+      />
+    );
+    const input = await screen.findByRole('textbox', { name: 'Search discover' });
+    expect(input).toHaveAttribute('data-lpignore', 'true');
+    expect(input).toHaveAttribute('data-1p-ignore', 'true');
+  });
+
+  it('keys library overlay by mediaType:tmdbId so anime-movie and anime-series do not collide', async () => {
     const animeMovieInLibrary = createItem({
       id: 'lib-movie-555',
       tmdbId: 555,
@@ -131,35 +84,33 @@ describe('DiscoverView', () => {
       libraryStatus: 'discover',
       inWatchlist: false,
     });
+    browseDiscoverMock.mockResolvedValue({
+      items: [remoteMovie, remoteSeries],
+      totalPages: 1,
+      genres: [],
+    });
 
-    const props = {
-      query: baseQuery,
-      onQueryChange: noop,
-      isAdmin: true,
-      items: [animeMovieInLibrary],
-      downloads: [],
-      aniListConnected: false,
-      onOpenItem: noop,
-      onWatchItem: noop,
-      onDownload: noop,
-      onToggleInCatalog: noop,
-    };
+    const onOpenItem = vi.fn();
+    render(
+      <DiscoverView
+        query={baseQuery}
+        onQueryChange={noop}
+        isAdmin
+        items={[animeMovieInLibrary]}
+        downloads={[]}
+        aniListConnected={false}
+        onOpenItem={onOpenItem}
+        onWatchItem={noop}
+        onDownload={noop}
+        onToggleInCatalog={noop}
+      />
+    );
 
-    // Initial render populates state slots:
-    // 0: remoteItems, 1: availableGenres, 2: totalPages, 3: loading, 4: loadFailed, 5: retryNonce, 6: inputValue
-    hookState.index = 0;
-    DiscoverView(props);
-    hookState.slots[0] = [remoteMovie, remoteSeries];
-    hookState.slots[3] = false;
-
-    hookState.index = 0;
-    const tree = DiscoverView(props);
-    const cards = collectElements(tree).filter((el) => el.type === PosterCard);
-    expect(cards).toHaveLength(2);
-
-    const renderedItems = cards.map((card) => (card.props as { item: MediaItem }).item);
-    expect(renderedItems[0]).toBe(animeMovieInLibrary);
-    expect(renderedItems[1]).toBe(remoteSeries);
-    expect(renderedItems[1].libraryStatus).toBe('discover');
+    await waitFor(() => {
+      expect(screen.getByText('Shared ID Film (Library)')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Shared ID Film (Discover)')).not.toBeInTheDocument();
+    expect(screen.getByText('Shared ID Series (Discover)')).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'Installed' })).toHaveLength(1);
   });
 });

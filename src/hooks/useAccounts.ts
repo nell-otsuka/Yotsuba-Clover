@@ -221,9 +221,10 @@ export function useAccounts(notify: NotifyFn) {
   useAccountThemeEffect(Boolean(currentUser), currentUser?.accent);
 
   const refreshAdminUsers = useCallback(async () => {
+    const session = refs.sessionSeqRef.current;
     try {
       const { users } = await authApi.listUsers();
-      setAccounts(users);
+      if (session === refs.sessionSeqRef.current) setAccounts(users);
     } catch {
       // Non-admin or server offline
     }
@@ -249,7 +250,14 @@ export function useAccounts(notify: NotifyFn) {
   useCrossTabSessionSync(refs, channelRef, forgetSession, setCurrentUser, notify);
 
   const profileActions = createAccountProfileActions({ refs, setCurrentUser, setAccounts, notify });
-  const adminActions = createAccountAdminActions(accounts, setAccounts, notify);
+  // What an admin started is not told to whoever signs in next
+  const session = refs.sessionSeqRef.current;
+  const isSameSession = () => session === refs.sessionSeqRef.current;
+  const adminActions = createAccountAdminActions(
+    accounts,
+    (next) => isSameSession() && setAccounts(next),
+    (...notice) => isSameSession() && notify(...notice)
+  );
 
   return {
     accounts,

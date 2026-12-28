@@ -27,21 +27,22 @@ interface RouteGuardArgs {
 function useRouteGuards({ data, router, needsSetup, canonicalizedRef, notify }: RouteGuardArgs) {
   const { currentUser, canViewAdmin } = data.accounts;
   const { features } = data;
-  const { route, isInitialCanonical, isInitialUnknown, replaceRoute } = router;
+  const { route, consumeFirstAddress, replaceRoute } = router;
 
   useEffect(() => {
     if (!currentUser || needsSetup || canonicalizedRef.current) return;
     canonicalizedRef.current = true;
+    const { isCanonical, isUnknown } = consumeFirstAddress();
     const isStartPage = route.kind === 'collection' && !route.id;
     const canAccess = canAccessRoute(route, canViewAdmin, features);
-    if (isInitialUnknown || (!isStartPage && !canAccess)) {
+    if (isUnknown || (!isStartPage && !canAccess)) {
       notify('This Page Is Not Available', 'Here is the start page instead', 'warning');
     }
     if (!canAccess) replaceRoute(homeRoute(features), { scrollTop: true });
-    else if (!isInitialCanonical) replaceRoute(route);
+    else if (!isCanonical) replaceRoute(route);
   }, [
     currentUser, needsSetup, canViewAdmin, features, route,
-    isInitialCanonical, isInitialUnknown, replaceRoute, notify, canonicalizedRef,
+    consumeFirstAddress, replaceRoute, notify, canonicalizedRef,
   ]);
 
   useEffect(() => {

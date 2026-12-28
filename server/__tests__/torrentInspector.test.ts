@@ -127,7 +127,7 @@ describe('TorrentInspector', () => {
       addForInspection: vi.fn(async () => undefined),
     } as unknown as QbitClient;
     const prowlarr = {
-      fetchTorrent: vi.fn(async () => ({ file: new Blob([bytes]) })),
+      fetchTorrent: vi.fn(async () => ({ file: new Blob([Buffer.from(bytes)]) })),
     } as unknown as ProwlarrClient;
     const inspector = new TorrentInspector(prowlarr, qbit, 'yotsuba-mine');
 

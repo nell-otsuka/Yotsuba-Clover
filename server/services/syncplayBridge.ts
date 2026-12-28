@@ -60,6 +60,7 @@ class SyncplayConnection {
   private handshakeDone = false;
   private tlsUpgraded = false;
   private currentHost = '';
+  private currentPort = 0;
   private isAlive = true;
   private pageKey = '';
   private readonly pingTimer: NodeJS.Timeout;
@@ -72,8 +73,8 @@ class SyncplayConnection {
     private readonly pages: Map<string, SyncplayConnection>,
     private readonly getChatColor?: (userId: string) => string | undefined,
     private readonly getAvatarUrl?: (userId: string) => string | undefined,
-    private readonly configuredServer?: string,
-    private readonly acceptsAnyCertificate = false
+    private readonly getConfiguredServer: () => string = () => '',
+    private readonly acceptsAnyCertificate: () => boolean = () => false
   ) {
     this.pingTimer = setInterval(() => this.session?.pingBrowser(), BROWSER_PING_MS);
     this.pingTimer.unref?.();
@@ -176,6 +177,14 @@ class SyncplayConnection {
     }
   }
 
+  /** Only the server the host chose may go without a valid certificate, never one a viewer typed in. */
+  private checksCertificate(): boolean {
+    const isOwnServer = isConfiguredSyncplayServer(
+      this.currentHost, this.currentPort, this.getConfiguredServer()
+    );
+    return !(isOwnServer && this.acceptsAnyCertificate());
+  }
+
   private handleTls(reply: { startTLS?: string }) {
     const sayHello = () => {
       if (this.session) this.sendSyncplay(this.session.hello());
@@ -194,8 +203,10 @@ class SyncplayConnection {
     rawSock.removeAllListeners('error');
     rawSock.removeAllListeners('close');
     this.tlsUpgraded = true;
+    // Nothing that came before counts as said in private
+    this.buffer = '';
     const tlsSock = tls.connect(
-      { socket: rawSock, rejectUnauthorized: !this.acceptsAnyCertificate, ...(net.isIP(this.currentHost) === 0 ? { servername: this.currentHost } : {}) },
+      { socket: rawSock, host: this.currentHost, rejectUnauthorized: this.checksCertificate(), ...(net.isIP(this.currentHost) === 0 ? { servername: this.currentHost } : {}) },
       sayHello
     );
     this.tcp = tlsSock;
@@ -220,12 +231,14 @@ class SyncplayConnection {
       return;
     }
     const { host, port } = parsed;
-    if (!isAllowedSyncplayHost(host, this.configuredServer, port)) {
+    const configuredServer = this.getConfiguredServer();
+    if (!isAllowedSyncplayHost(host, configuredServer, port)) {
       this.sendWs({ type: 'error', message: 'This address is private. An admin can set it as the server in Settings.' });
       return;
     }
     const room = cmd.room?.trim() || 'Watch Party';
     this.currentHost = host;
+    this.currentPort = port;
     this.handshakeDone = false;
     this.tlsUpgraded = false;
     this.session = this.createSession(cmd, host, port, room);
@@ -237,7 +250,7 @@ class SyncplayConnection {
       }
     }, CONNECT_TIMEOUT_MS);
     const sock = net.createConnection(
-      { host, port, lookup: createSyncplayLookup(isConfiguredSyncplayServer(host, port, this.configuredServer)) },
+      { host, port, lookup: createSyncplayLookup(isConfiguredSyncplayServer(host, port, configuredServer)) },
       () => this.sendSyncplay({ TLS: { startTLS: 'send' } })
     );
     this.tcp = sock;
@@ -286,6 +299,7 @@ class SyncplayConnection {
     this.handshakeDone = false;
     this.tlsUpgraded = false;
     this.currentHost = '';
+    this.currentPort = 0;
     if (this.tcp) {
       this.tcp.removeAllListeners();
       this.tcp.on('error', () => undefined);
@@ -321,11 +335,11 @@ export function attachSyncplayBridge(
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
   const getChatColor = (userId: string) => profiles?.getPrefs(userId).chatColor;
   const getAvatarUrl = (userId: string) => profiles?.getAvatarUrl(userId);
+  const getConfiguredServer = () => readLive(options?.configuredServer ?? '');
 
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
-    const configuredServer = readLive(options?.configuredServer ?? '');
-    if (!configuredServer || !(req.url || '').startsWith('/api/ws/syncplay')) {
+    if (!getConfiguredServer() || !(req.url || '').startsWith('/api/ws/syncplay')) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return;
     }
@@ -347,8 +361,8 @@ export function attachSyncplayBridge(
         pages,
         getChatColor,
         getAvatarUrl,
-        configuredServer,
-        options?.acceptsAnyCertificate?.()
+        getConfiguredServer,
+        options?.acceptsAnyCertificate
       );
       ws.on('message', (data) => connection.handleBrowserMessage(data.toString('utf8')));
       ws.on('close', () => {

@@ -108,12 +108,8 @@ function useStreamTrackSelectors(
     saveVideoQuality(id);
   }, []);
 
-  const clearPickedTracks = useCallback(() => {
-    pickedTracksRef.current = {};
-  }, []);
-
   return {
-    pickedTracksRef, clearPickedTracks, subOptions, audioOptions,
+    pickedTracksRef, subOptions, audioOptions,
     selectedSubtitleObj, quality, activeSubId, activeAudioId,
     selectSub, selectAudio, selectQuality,
   };
@@ -227,11 +223,6 @@ export function useWatchStream(options: UseWatchStreamOptions) {
     setSelectedSubIdx
   );
   pickedRef.current = tracks.pickedTracksRef.current;
-  const clearPickedTracks = useCallback(() => {
-    tracks.clearPickedTracks();
-    pickedRef.current = tracks.pickedTracksRef.current;
-  }, [tracks.clearPickedTracks, tracks.pickedTracksRef]);
-
   const chosenInfo = loader.loaded?.id === options.playableJellyfinId ? loader.loaded.info : null;
   const durationSec = loader.liveDurationSec ?? (options.episodeDurationMin || options.item.runtimeMin || 0) * 60;
   const matchesResume =
@@ -261,6 +252,5 @@ export function useWatchStream(options: UseWatchStreamOptions) {
     durationSec,
     startSec,
     ...tracks,
-    clearPickedTracks,
   };
 }

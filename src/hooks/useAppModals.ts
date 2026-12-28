@@ -24,6 +24,20 @@ export function useAppModals() {
     setSubtitlesVersion((v) => v + 1);
   }, []);
 
+  /** Nothing that was open stays for whoever signs in next. */
+  const closeAll = useCallback(() => {
+    setOpenedExternalItem(null);
+    setMobileNavOpen(false);
+    setReleaseRequest(null);
+    setCollectionsItem(null);
+    setArtworkItem(null);
+    setSubtitlesRequest(null);
+    setServiceToOpen(null);
+    setConfirmRequest(null);
+    setRewatchRequest(null);
+    setSearchOpen(false);
+  }, []);
+
   const closeTopModal = useCallback((): boolean => {
     if (confirmRequest) setConfirmRequest(null);
     else if (searchOpen) setSearchOpen(false);
@@ -58,6 +72,7 @@ export function useAppModals() {
     searchOpen,
     setSearchOpen,
     closeTopModal,
+    closeAll,
   };
 }
 

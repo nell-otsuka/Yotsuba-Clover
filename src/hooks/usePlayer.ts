@@ -24,6 +24,8 @@ interface UsePlayerOptions {
   episodeKey?: string;
   /** The watch party's speed while in one; it locks the speed controls. */
   syncRate?: number | null;
+  /** Why Play is locked in a watch party, or null. */
+  playLock?: string | null;
   playerRef: RefObject<HTMLDivElement | null>;
   onKeyboardSeek?: (sec: number) => void;
   onKeyboardTogglePlay?: () => void;
@@ -63,7 +65,7 @@ interface PlaybackResetOptions {
   userId: string;
   resolvedEpisodeKey: string;
   initialTimeSec: number;
-  autoPlay: boolean;
+  startsPlaying: boolean;
   setCurrentTime: (sec: number) => void;
   setIsPlaying: (playing: boolean) => void;
 }
@@ -73,14 +75,14 @@ function usePlayerPlaybackReset({
   userId,
   resolvedEpisodeKey,
   initialTimeSec,
-  autoPlay,
+  startsPlaying,
   setCurrentTime,
   setIsPlaying,
 }: PlaybackResetOptions) {
   const initialTimeSecRef = useRef(initialTimeSec);
   initialTimeSecRef.current = initialTimeSec;
-  const autoPlayRef = useRef(autoPlay);
-  autoPlayRef.current = autoPlay;
+  const startsPlayingRef = useRef(startsPlaying);
+  startsPlayingRef.current = startsPlaying;
   const prevResetRef = useRef({ itemId, userId, episodeKey: resolvedEpisodeKey });
 
   // Reset only when switching titles, users, or episodes (not when async playbackInfo resolves)
@@ -91,12 +93,12 @@ function usePlayerPlaybackReset({
     prevResetRef.current = { itemId, userId, episodeKey: resolvedEpisodeKey };
     if (!itemOrUserChanged && !episodeChanged) return;
     setCurrentTime(initialTimeSecRef.current);
-    if (itemOrUserChanged) setIsPlaying(autoPlayRef.current);
+    if (itemOrUserChanged) setIsPlaying(startsPlayingRef.current);
   }, [itemId, userId, resolvedEpisodeKey, setCurrentTime, setIsPlaying]);
 }
 
-function usePlayerMediaState(initialAutoPlay: boolean, initialTimeSec: number, speedLocked: boolean) {
-  const [isPlaying, setIsPlaying] = useState(initialAutoPlay);
+function usePlayerMediaState(startsPlaying: boolean, initialTimeSec: number, speedLocked: boolean) {
+  const [isPlaying, setIsPlaying] = useState(startsPlaying);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [initialVol] = useState(() => loadPlayerVolume());
   const [volume, setVolume] = useState(initialVol.volume);
@@ -105,6 +107,8 @@ function usePlayerMediaState(initialAutoPlay: boolean, initialTimeSec: number, s
   const [isBoosted, setIsBoosted] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
 
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const speedLockedRef = useRef(speedLocked);
   speedLockedRef.current = speedLocked;
 
@@ -140,13 +144,14 @@ function usePlayerMediaState(initialAutoPlay: boolean, initialTimeSec: number, s
     isPlaying, setIsPlaying, currentTime, setCurrentTime,
     volume, setVolume, setVolumeSafe, muted, setMuted,
     speedIdx, setSpeedIdxSafe, isBoosted, setIsBoosted, setBoosted,
-    theaterMode, setTheaterMode, speedLockedRef,
+    theaterMode, setTheaterMode, volumeRef, speedLockedRef,
   };
 }
 
 export function usePlayer(options: UsePlayerOptions) {
-  const { item, currentUser, durationSec, initialTimeSec, episodeKey, syncRate = null, playerRef } = options;
-  const media = usePlayerMediaState(currentUser.autoPlay, initialTimeSec, syncRate !== null);
+  const { item, currentUser, durationSec, initialTimeSec, episodeKey, syncRate = null, playLock = null, playerRef } = options;
+  const startsPlaying = currentUser.autoPlay && !playLock;
+  const media = usePlayerMediaState(startsPlaying, initialTimeSec, syncRate !== null);
   const currentTimeRef = useRef(media.currentTime);
   currentTimeRef.current = media.currentTime;
   const isPlayingRef = useRef(media.isPlaying);
@@ -166,7 +171,7 @@ export function usePlayer(options: UsePlayerOptions) {
     userId: currentUser.id,
     resolvedEpisodeKey: episodeKey ?? item.id,
     initialTimeSec,
-    autoPlay: currentUser.autoPlay,
+    startsPlaying,
     setCurrentTime: media.setCurrentTime,
     setIsPlaying: media.setIsPlaying,
   });
@@ -179,6 +184,7 @@ export function usePlayer(options: UsePlayerOptions) {
     keyboardSeekRef,
     durationRef,
     currentTimeRef,
+    volumeRef: media.volumeRef,
     beforeEscapeRef,
     setIsPlaying: media.setIsPlaying,
     setIsBoosted: media.setIsBoosted,

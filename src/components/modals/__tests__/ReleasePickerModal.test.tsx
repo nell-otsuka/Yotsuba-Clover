@@ -1,14 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { libraryApi } from '../../../api/libraryApi';
 import { createItem } from '../../../utils/__tests__/fixtures';
+import { ArtworkPickerModal } from '../ArtworkPickerModal';
 import { ReleasePickerModal } from '../ReleasePickerModal';
 
 const noop = () => {};
 
 describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
-  it('excludes Season 0 from downloadable seasons and uses unified close button styling', () => {
+  it('excludes Season 0 from downloadable seasons and has a close button', () => {
     const item = createItem({
       format: 'tv',
       libraryStatus: 'ready',
@@ -49,7 +49,7 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
       ],
     });
 
-    const html = renderToStaticMarkup(
+    render(
       <ReleasePickerModal
         request={{ item }}
         downloads={[]}
@@ -59,19 +59,33 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
       />
     );
 
-    expect(html).toContain('aria-label="Season"');
-    expect(html).toContain('Season 2');
-    expect(html).not.toContain('Season 0');
-    expect(html).toMatch(/<button[^>]*type="button"[^>]*aria-label="Close"[^>]*h-9 w-9[^>]*rounded-xl/);
+    // Phones and wider screens each have the menu
+    const [season] = screen.getAllByRole('button', { name: 'Season' });
+    expect(season).toHaveTextContent('Season 2');
+    fireEvent.click(season);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).not.toContain('Season 0');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('type', 'button');
   });
 
-  it('keeps scrollbar gutter stability and role="alert" on ArtworkPickerModal errors', () => {
-    const src = readFileSync(
-      resolve(process.cwd(), 'src/components/modals/ArtworkPickerModal.tsx'),
-      'utf8'
+  it('keeps scrollbar gutter stability and role="alert" on ArtworkPickerModal errors', async () => {
+    const spy = vi
+      .spyOn(libraryApi, 'getTmdbRemoteImages')
+      .mockRejectedValueOnce(new Error('Artwork service unavailable'));
+    const item = createItem({
+      format: 'tv',
+      tmdbId: 4242,
+      jellyfinId: undefined,
+      libraryStatus: 'saved',
+    });
+
+    render(
+      <ArtworkPickerModal item={item} onClose={noop} onApplied={noop} onFailed={noop} />
     );
-    expect(src).toContain('overflow-y-auto [scrollbar-gutter:stable]');
-    expect(src).toContain('role="alert"');
-    expect(src).toContain('type="button"');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Artwork service unavailable');
+    expect(document.body.querySelector('.overflow-y-auto.\\[scrollbar-gutter\\:stable\\]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('type', 'button');
+    spy.mockRestore();
   });
 });

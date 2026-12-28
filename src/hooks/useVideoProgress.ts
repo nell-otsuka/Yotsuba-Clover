@@ -1,12 +1,12 @@
 import type { MutableRefObject, RefObject, SyntheticEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PlaybackInfo, ProgressReport } from '../api/playbackApi';
+import type { PlaybackInfo } from '../api/playbackApi';
 import { shouldFlushProgress } from '../utils/playbackHelpers';
-import { reportPlaybackProgress } from './usePlaybackApi';
 import { startPlaying } from './useVideoElementSync';
+import type { SaveProgress } from './useWatchProgressSync';
 
 interface ProgressRefs {
-  saveProgressRef: MutableRefObject<(report: ProgressReport) => Promise<void>>;
+  saveProgressRef: MutableRefObject<SaveProgress>;
   isPlayingRef: MutableRefObject<boolean>;
   lastTimeRef: MutableRefObject<number>;
   playbackStartedRef: MutableRefObject<boolean>;
@@ -31,7 +31,7 @@ function canFlushNow(refs: ProgressRefs, positionSec = refs.lastTimeRef.current)
 }
 
 function useProgressRefs(
-  saveProgress: (report: ProgressReport) => Promise<void>,
+  saveProgress: SaveProgress,
   isPlaying: boolean,
   seekRequest: { sec: number; nonce: number; save?: boolean } | null
 ): ProgressRefs {
@@ -89,8 +89,9 @@ function useProgressSyncEffects(
     refs.explicitSeekRef.current = true;
     refs.stoppedReportedRef.current = false;
     refs.lastTimeRef.current = seekRequest.sec;
-    if (video.readyState >= 1) video.currentTime = seekRequest.sec;
-    else refs.pendingSeekRef.current = seekRequest.sec;
+    const isLoaded = video.readyState >= 1;
+    if (isLoaded) video.currentTime = seekRequest.sec;
+    refs.pendingSeekRef.current = isLoaded ? null : seekRequest.sec;
     if (seekRequest.save !== false && (seekRequest.sec > 1 || refs.playbackStartedRef.current)) {
       noteReported(seekRequest.sec);
       void refs.saveProgressRef
@@ -108,7 +109,7 @@ function useProgressSyncEffects(
   useEffect(() => {
     if (!progressItemId) return;
     const mediaSourceId = progressMediaSourceId || progressItemId;
-    const send = (stopped: boolean, keepalive = false) => {
+    const send = (stopped: boolean, leavingPage = false) => {
       const report = {
         itemId: progressItemId,
         mediaSourceId,
@@ -117,10 +118,7 @@ function useProgressSyncEffects(
         stopped,
       };
       noteReported(report.positionSec);
-      const promise = keepalive
-        ? reportPlaybackProgress(report, { keepalive: true })
-        : refs.saveProgressRef.current(report);
-      void promise.catch(() => {});
+      void refs.saveProgressRef.current(report, leavingPage).catch(() => {});
     };
     const handlePageHide = () => {
       if (!canFlushNow(refs)) return;
@@ -144,6 +142,7 @@ function useProgressSyncEffects(
 
 interface HandlerParams {
   playbackInfo: PlaybackInfo | null;
+  playLock: string | null;
   refs: ProgressRefs;
   setBuffering: (val: boolean) => void;
   noteReported: (sec: number) => void;
@@ -173,7 +172,12 @@ function createVideoHandlers(p: HandlerParams) {
       setBuffering(false);
       onLoadingChange?.(false);
     },
-    onPlaying: () => {
+    onPlaying: (e: SyntheticEvent<HTMLVideoElement>) => {
+      // Media keys and Picture-in-Picture start the video without asking the room
+      if (p.playLock && !refs.isPlayingRef.current) {
+        e.currentTarget.pause();
+        return;
+      }
       refs.playbackStartedRef.current = true;
       refs.stoppedReportedRef.current = false;
       refs.failuresRef.current = 0;
@@ -182,6 +186,8 @@ function createVideoHandlers(p: HandlerParams) {
       onPlayingStateChange(true);
     },
     onPause: (e: SyntheticEvent<HTMLVideoElement>) => {
+      // Taking the source away also pauses, which is not the viewer
+      if (e.currentTarget.readyState < 1) return;
       onPlayingStateChange(false);
       if (!playbackInfo || e.currentTarget.ended || !canFlushNow(refs, e.currentTarget.currentTime)) return;
       refs.lastTimeRef.current = e.currentTarget.currentTime;
@@ -233,8 +239,9 @@ export interface UseVideoProgressOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
   playbackInfo: PlaybackInfo | null;
   isPlaying: boolean;
+  playLock: string | null;
   seekRequest: { sec: number; nonce: number; save?: boolean } | null;
-  saveProgress: (report: ProgressReport) => Promise<void>;
+  saveProgress: SaveProgress;
   onPlayingStateChange: (playing: boolean) => void;
   onLoadingChange?: (loading: boolean) => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
@@ -260,7 +267,7 @@ export function useVideoProgress(options: UseVideoProgressOptions) {
   );
 
   const handlers = createVideoHandlers({
-    playbackInfo: options.playbackInfo, refs, setBuffering, noteReported,
+    playbackInfo: options.playbackInfo, playLock: options.playLock, refs, setBuffering, noteReported,
     onPlayingStateChange: options.onPlayingStateChange, onLoadingChange: options.onLoadingChange,
     onTimeUpdate: options.onTimeUpdate, onDurationChange: options.onDurationChange,
     onBufferedChange: options.onBufferedChange, onEnded: options.onEnded,

@@ -78,8 +78,34 @@ function isUnspecifiedOrLoopbackV6(words: number[]): boolean {
   return words.slice(0, 7).every((w) => w === 0) && (words[7] === 0 || words[7] === 1);
 }
 
-function hasZeroPrefix5(words: number[]): boolean {
-  return words.slice(0, 5).every((w) => w === 0);
+/** The first words of ranges that lead to an IPv4 address, which is then in the words at `at`. */
+const EMBEDDED_IPV4_PREFIXES: readonly { prefix: readonly number[]; at: number }[] = [
+  { prefix: [0, 0, 0, 0, 0, 0], at: 6 }, // ::/96, IPv4-compatible
+  { prefix: [0, 0, 0, 0, 0, 0xffff], at: 6 }, // ::ffff:0:0/96, IPv4-mapped
+  { prefix: [0, 0, 0, 0, 0xffff, 0], at: 6 }, // ::ffff:0:0:0/96, translated
+  { prefix: [0x0064, 0xff9b, 0, 0, 0, 0], at: 6 }, // 64:ff9b::/96, NAT64
+  { prefix: [0x2002], at: 1 }, // 2002::/16, 6to4
+];
+
+/** Ranges that are never a server: they hide where they lead, or lead nowhere. */
+const UNREACHABLE_V6_PREFIXES: readonly (readonly number[])[] = [
+  [0x0064, 0xff9b, 0x0001], // 64:ff9b:1::/48, NAT64 of a local network
+  [0x2001, 0], // 2001::/32, Teredo
+  [0x0100, 0, 0, 0], // 100::/64, discard only
+];
+
+/** Where a cloud hands out its keys, inside a range that is fine otherwise. */
+const METADATA_V6: readonly number[] = [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254];
+
+function startsWithWords(words: number[], prefix: readonly number[]): boolean {
+  return prefix.every((word, i) => words[i] === word);
+}
+
+function isUnreachableV6(words: number[]): boolean {
+  return (
+    isUnspecifiedOrLoopbackV6(words) ||
+    UNREACHABLE_V6_PREFIXES.some((prefix) => startsWithWords(words, prefix))
+  );
 }
 
 function embeddedIpv4Blocked(
@@ -90,8 +116,10 @@ function embeddedIpv4Blocked(
   return check((wordA >> 8) & 0xff, wordA & 0xff, (wordB >> 8) & 0xff);
 }
 
-function isNat64Prefix(words: number[]): boolean {
-  return words[0] === 0x0064 && words[1] === 0xff9b && words[2] === 0 && words[3] === 0 && words[4] === 0 && words[5] === 0;
+/** Whether the IPv4 address inside is blocked, or null when there is none. */
+function checkEmbeddedIpv4(words: number[], check: Ipv4Rule): boolean | null {
+  const found = EMBEDDED_IPV4_PREFIXES.find(({ prefix }) => startsWithWords(words, prefix));
+  return found ? embeddedIpv4Blocked(words[found.at], words[found.at + 1], check) : null;
 }
 
 function isBlockedSpecialV6Prefix(first: number): boolean {
@@ -101,45 +129,51 @@ function isBlockedSpecialV6Prefix(first: number): boolean {
 function isBlockedPublicIpv6(ip: string): boolean {
   const words = expandIpv6Words(ip);
   if (!words) return true;
-  if (isUnspecifiedOrLoopbackV6(words)) return true;
-  if (hasZeroPrefix5(words) && words[5] === 0xffff) return true;
-  if (hasZeroPrefix5(words) && words[5] === 0) return embeddedIpv4Blocked(words[6], words[7], isBlockedPublicIpv4);
-  if (isNat64Prefix(words)) return embeddedIpv4Blocked(words[6], words[7], isBlockedPublicIpv4);
-  if (words[0] === 0x2002) return embeddedIpv4Blocked(words[1], words[2], isBlockedPublicIpv4);
-  return isBlockedSpecialV6Prefix(words[0]);
+  if (isUnreachableV6(words)) return true;
+  // No public server says its IPv4 address this way
+  if (startsWithWords(words, [0, 0, 0, 0, 0, 0xffff]) || startsWithWords(words, [0, 0, 0, 0, 0xffff, 0])) return true;
+  return checkEmbeddedIpv4(words, isBlockedPublicIpv4) ?? isBlockedSpecialV6Prefix(words[0]);
 }
 
 function isBlockedLoopbackIpv6(ip: string): boolean {
   const words = expandIpv6Words(ip);
   if (!words) return true;
-  if (isUnspecifiedOrLoopbackV6(words)) return true;
-  if (hasZeroPrefix5(words) && (words[5] === 0xffff || words[5] === 0)) {
-    return embeddedIpv4Blocked(words[6], words[7], isBlockedLoopbackIpv4);
-  }
-  return (words[0] & 0xffc0) === 0xfe80 || (words[0] & 0xff00) === 0xff00;
+  if (isUnreachableV6(words)) return true;
+  return (
+    checkEmbeddedIpv4(words, isBlockedLoopbackIpv4) ??
+    (startsWithWords(words, METADATA_V6) || (words[0] & 0xffc0) === 0xfe80 || (words[0] & 0xff00) === 0xff00)
+  );
 }
+
+function isLinkLocalV6(ip: string): boolean {
+  const words = expandIpv6Words(ip);
+  return words !== null && (words[0] & 0xffc0) === 0xfe80;
+}
+
+const withoutZone = (ip: string): string => ip.trim().split('%')[0];
 
 /** Returns true if an IP targets private, loopback, link-local, CGNAT, metadata, unspecified, multicast, or mapped IPv6 ranges. */
 export function isBlockedPublicIp(ip: string): boolean {
-  const withoutZone = ip.trim().split('%')[0];
-  const family = isIP(withoutZone);
+  const address = withoutZone(ip);
+  const family = isIP(address);
   if (family === 4) {
-    const octets = withoutZone.split('.').map(Number);
+    const octets = address.split('.').map(Number);
     return isBlockedPublicIpv4(octets[0], octets[1], octets[2]);
   }
-  if (family === 6) return isBlockedPublicIpv6(withoutZone);
+  if (family === 6) return isBlockedPublicIpv6(address);
   return true;
 }
 
-/** Returns true if an IP targets loopback, unspecified, link-local, metadata, or multicast ranges. */
+/** Returns true if an IP targets loopback, unspecified, link-local, metadata, or multicast ranges, or is no IP at all. */
 export function isBlockedLoopbackOrMetadataIp(ip: string): boolean {
-  const family = isIP(ip);
+  const address = withoutZone(ip);
+  const family = isIP(address);
   if (family === 4) {
-    const octets = ip.split('.').map(Number);
+    const octets = address.split('.').map(Number);
     return isBlockedLoopbackIpv4(octets[0], octets[1], octets[2]);
   }
-  if (family === 6) return isBlockedLoopbackIpv6(ip);
-  return false;
+  if (family === 6) return isBlockedLoopbackIpv6(address);
+  return true;
 }
 
 export interface SafeDnsLookupOptions {
@@ -154,7 +188,6 @@ export interface SafeDnsLookupOptions {
 
 /** Connect-time DNS lookup that rejects or filters blocked addresses after resolution. */
 export function createSafeDnsLookup(config: SafeDnsLookupOptions): net.LookupFunction {
-  const resolve = config.resolve ?? dns.lookup;
   const makeError = config.blockedError ?? ((message: string) => new Error(message));
   const blockedMessage = config.blockedMessage ?? 'Blocked address';
 
@@ -171,7 +204,7 @@ export function createSafeDnsLookup(config: SafeDnsLookupOptions): net.LookupFun
       all: true,
       verbatim: true,
     };
-    resolve(host, lookupOpts, (err, addresses) => {
+    (config.resolve ?? dns.lookup)(host, lookupOpts, (err, addresses) => {
       if (err) {
         callback(err, '', 4);
         return;
@@ -181,8 +214,10 @@ export function createSafeDnsLookup(config: SafeDnsLookupOptions): net.LookupFun
         callback(new Error(config.emptyErrorMessage ?? 'Could not resolve host'), '', 4);
         return;
       }
+      // Computers in a local network also give an address that only works on the same cable
+      const usable = list.filter((entry) => !isLinkLocalV6(entry.address));
       const resolved = config.rejectAny
-        ? (list.some((entry) => config.isBlocked(entry.address)) ? [] : list)
+        ? (usable.some((entry) => config.isBlocked(entry.address)) ? [] : usable)
         : list.filter((entry) => !config.isBlocked(entry.address));
       if (resolved.length === 0) {
         callback(makeError(blockedMessage), '', 4);

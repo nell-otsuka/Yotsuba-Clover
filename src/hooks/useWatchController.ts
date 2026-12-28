@@ -16,7 +16,7 @@ import { useWatchControls } from './useWatchControls';
 import { useWatchEpisodeState } from './useWatchEpisodeState';
 import { useWatchSkipAndProgress } from './useWatchSkipAndProgress';
 import { useWatchStream } from './useWatchStream';
-import { useWatchSyncplay } from './useWatchSyncplay';
+import { useWatchPartyState, useWatchSyncplay } from './useWatchSyncplay';
 
 export interface WatchControllerInput {
   item: MediaItem;
@@ -36,23 +36,20 @@ export interface WatchControllerInput {
 }
 
 function useBridgeRefs() {
-  const inPartyRef = useRef(false);
-  const setRailTabRef = useRef<(tab: 'episodes' | 'syncplay') => void>(() => {});
-  const clearPickedTracksRef = useRef<() => void>(() => {});
+  const flushProgressRef = useRef<() => void>(() => {});
   const resetForStreamRef = useRef<(id: string | null, itemChanged: boolean) => void>(() => {});
   const togglePlayRef = useRef<() => void>(() => {});
   const seekRef = useRef<(sec: number) => void>(() => {});
   const selectEpisodeRef = useRef<(ep: number, season?: number) => void>(() => {});
   const followPickRef = useRef<(pick: RoomPick) => void>(() => {});
-  const syncRateRef = useRef<number | null>(null);
   const scrubbingRef = useRef(false);
   const isPlayingRef = useRef(false);
   const setCurrentTimeRef = useRef<(sec: number) => void>(() => {});
   const setIsPlayingRef = useRef<(playing: boolean) => void>(() => {});
   const markSyncSeekRef = useRef<(sec: number) => void>(() => {});
   return {
-    inPartyRef, setRailTabRef, clearPickedTracksRef, resetForStreamRef,
-    togglePlayRef, seekRef, selectEpisodeRef, followPickRef, syncRateRef,
+    flushProgressRef, resetForStreamRef,
+    togglePlayRef, seekRef, selectEpisodeRef, followPickRef,
     scrubbingRef, isPlayingRef, setCurrentTimeRef, setIsPlayingRef, markSyncSeekRef,
   };
 }
@@ -61,6 +58,7 @@ function useWatchPlaybackChain(
   input: WatchControllerInput,
   controls: ReturnType<typeof useWatchControls>,
   refs: ReturnType<typeof useBridgeRefs>,
+  party: ReturnType<typeof useWatchPartyState>,
   subtitleCodes: string[]
 ) {
   const { item, currentUser, sync, onUpdateProfile } = input;
@@ -69,11 +67,7 @@ function useWatchPlaybackChain(
     initialSeason: input.season,
     initialEpisode: input.episode,
     skipRecaps: currentUser.skipRecaps,
-    onItemChanged: (hasEps) => {
-      controls.resetMpvForItem();
-      refs.clearPickedTracksRef.current();
-      if (!refs.inPartyRef.current) refs.setRailTabRef.current(hasEps ? 'episodes' : 'syncplay');
-    },
+    onEpisodeLeft: () => refs.flushProgressRef.current(),
   });
   const stream = useWatchStream({
     item, currentUser, subtitleCodes,
@@ -87,12 +81,12 @@ function useWatchPlaybackChain(
     episodeDurationMin: epState.currentEpisode?.durationMin,
     onStreamReset: (id, itemChanged) => refs.resetForStreamRef.current(id, itemChanged),
   });
-  refs.clearPickedTracksRef.current = stream.clearPickedTracks;
 
   const player = usePlayer({
     item, currentUser, durationSec: stream.durationSec, initialTimeSec: stream.startSec,
     episodeKey: epState.hasEpisodes ? `${item.id}:${epState.playingSeason}:${epState.epNum}` : item.id,
-    syncRate: currentUser.syncplayEnabled && sync.connected ? refs.syncRateRef.current : null,
+    syncRate: party.inWatchParty ? party.syncRate : null,
+    playLock: party.playLock,
     playerRef: controls.playerRef,
     onKeyboardSeek: (sec) => refs.seekRef.current(sec),
     onKeyboardTogglePlay: () => refs.togglePlayRef.current(),
@@ -136,7 +130,8 @@ export function useWatchController(input: WatchControllerInput) {
   const controls = useWatchControls(input.startInMpv);
   const screenshot = useScreenshot(controls.playerRef, controls.touch);
   const refs = useBridgeRefs();
-  const chain = useWatchPlaybackChain(input, controls, refs, subtitleLanguage.codes);
+  const party = useWatchPartyState(currentUser, sync);
+  const chain = useWatchPlaybackChain(input, controls, refs, party, subtitleLanguage.codes);
   const { epState, stream, player, hasRightRail, effectiveTheaterMode } = chain;
 
   const playerTime = player.currentTime;
@@ -152,16 +147,13 @@ export function useWatchController(input: WatchControllerInput) {
   refs.setIsPlayingRef.current = player.setIsPlaying;
 
   const syncState = useWatchSyncplay({
-    item, currentUser, sync, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
+    item, currentUser, sync, party, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
     hasEpisodes: epState.hasEpisodes, durationSec: stream.durationSec, isPlaying: player.isPlaying,
     isFullscreen: player.isFullscreen, effectiveTheaterMode, oneColumn: controls.oneColumn, inMpv: controls.inMpv,
     currentPositionRef, scrubbingRef: refs.scrubbingRef, isPlayingRef: refs.isPlayingRef,
     setCurrentTimeRef: refs.setCurrentTimeRef, setIsPlayingRef: refs.setIsPlayingRef,
     onSyncCommandSeek: (sec) => refs.markSyncSeekRef.current(sec), followPickRef: refs.followPickRef,
   });
-  refs.inPartyRef.current = syncState.inPartyRef.current;
-  refs.setRailTabRef.current = syncState.setRailTab;
-  refs.syncRateRef.current = syncState.inWatchParty ? syncState.syncRate : null;
   useEscapeKey(syncState.fsChatOpen, () => syncState.setFsChatOpen(false));
 
   const skipProgress = useWatchSkipAndProgress({
@@ -177,6 +169,7 @@ export function useWatchController(input: WatchControllerInput) {
     onSelectEpisode: (ep, s) => refs.selectEpisodeRef.current(ep, s),
     onWatchProgress: input.onWatchProgress, onSaveProgress: input.onSaveProgress, onNotify: input.onNotify,
   });
+  refs.flushProgressRef.current = skipProgress.flushDirtyProgress;
   refs.resetForStreamRef.current = skipProgress.resetForStream;
   refs.markSyncSeekRef.current = skipProgress.markSyncCommandSeek;
 

@@ -10,10 +10,30 @@ import type { RoomPick, SyncplayController } from './useSyncplay';
 
 export type WatchRailTab = 'episodes' | 'syncplay';
 
+/** What the room decides about the player, so it is known before the player exists. */
+export function useWatchPartyState(currentUser: UserAccount, sync: SyncplayController) {
+  /** The watch party slows us down when we are ahead of the room. */
+  const [syncRate, setSyncRate] = useState(1);
+  const effectiveUsername = sync.assignedUsername || currentUser.displayName;
+
+  useEffect(() => {
+    if (!sync.connected) setSyncRate(1);
+  }, [sync.connected]);
+
+  return {
+    inWatchParty: currentUser.syncplayEnabled && sync.connected,
+    effectiveUsername,
+    playLock: playLockReason(sync.connected, effectiveUsername, sync.isReady, sync.peers),
+    syncRate,
+    setSyncRate,
+  };
+}
+
 interface UseWatchSyncplayOptions {
   item: MediaItem;
   currentUser: UserAccount;
   sync: SyncplayController;
+  party: ReturnType<typeof useWatchPartyState>;
   currentEpisode: EpisodeItem | undefined;
   playingSeason: number;
   hasEpisodes: boolean;
@@ -34,8 +54,7 @@ interface UseWatchSyncplayOptions {
 
 function useWatchSyncBinding(
   options: UseWatchSyncplayOptions,
-  syncFileName: string,
-  setSyncRate: (rate: number) => void
+  syncFileName: string
 ) {
   const {
     sync, durationSec, item, currentEpisode, playingSeason,
@@ -45,6 +64,7 @@ function useWatchSyncBinding(
   const onSyncCommandSeekRef = useRef(options.onSyncCommandSeek);
   onSyncCommandSeekRef.current = options.onSyncCommandSeek;
   const { bindPlayer } = sync;
+  const { setSyncRate } = options.party;
 
   useEffect(() => {
     bindPlayer({
@@ -145,18 +165,11 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
   );
   const [roomCollapsed, setRoomCollapsed] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(false);
-  /** The watch party slows us down when we are ahead of the room. */
-  const [syncRate, setSyncRate] = useState(1);
-  const inPartyRef = useRef(false);
-  inPartyRef.current = sync.connected || sync.connecting;
-
-  const inWatchParty = currentUser.syncplayEnabled && sync.connected;
-  const effectiveUsername = sync.assignedUsername || currentUser.displayName;
   const syncFileName = currentEpisode
     ? `${item.title} ${formatEpisodeLabel(item, currentEpisode)}`
     : item.title;
 
-  useWatchSyncBinding(options, syncFileName, setSyncRate);
+  useWatchSyncBinding(options, syncFileName);
 
   useEffect(() => {
     if (sync.connected || sync.connecting) {
@@ -168,17 +181,14 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
   }, [sync.connected, sync.connecting, hasEpisodes]);
 
   useEffect(() => {
-    if (!sync.connected) {
-      setFsChatOpen(false);
-      setSyncRate(1);
-    }
+    if (!sync.connected) setFsChatOpen(false);
   }, [sync.connected]);
 
   useEffect(() => {
     if (!isFullscreen) setFsChatOpen(false);
   }, [isFullscreen]);
 
-  const chat = useWatchSyncChat(currentUser, sync, effectiveUsername, {
+  const chat = useWatchSyncChat(currentUser, sync, options.party.effectiveUsername, {
     isFullscreen,
     effectiveTheaterMode: options.effectiveTheaterMode,
     oneColumn: options.oneColumn,
@@ -188,14 +198,11 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
     roomCollapsed,
     railTab,
   });
-  const playLock = playLockReason(sync.connected, effectiveUsername, sync.isReady, sync.peers);
 
   return {
     hasSyncplayRail,
-    inPartyRef,
-    inWatchParty,
-    effectiveUsername,
-    syncRate,
+    inWatchParty: options.party.inWatchParty,
+    syncRate: options.party.syncRate,
     syncFileName,
     railTab,
     setRailTab,
@@ -203,7 +210,7 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
     setRoomCollapsed,
     fsChatOpen,
     setFsChatOpen,
-    playLock,
+    playLock: options.party.playLock,
     ...chat,
   };
 }

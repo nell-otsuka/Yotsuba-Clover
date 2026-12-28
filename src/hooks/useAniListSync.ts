@@ -66,7 +66,7 @@ export function useAniListSync(options: AniListSyncOptions) {
   const currentSyncKey = buildAniListSyncKey(key, episode, matchMediaId);
   const refs = useAniListSyncRefs(options, match);
   const { handleDisconnect, reload } = useAniListMatchLoader({
-    refs, fromCopy, setMatchEntry, setLoading, setError, setDisconnected, setSyncedKey,
+    refs, fromCopy, setMatchEntry, setLoading, setError, setDisconnected, setSyncedKey, setBusy,
   });
 
   const canSync = enabled && !disconnected && Boolean(match && matchMediaId && ANILIST_SYNC_STATES.has(match.state));
@@ -74,11 +74,11 @@ export function useAniListSync(options: AniListSyncOptions) {
 
   const { syncNow } = useAniListAutoSync({
     enabled, key, episode, autoSync, canSync, thresholdReached, busy, currentSyncKey, syncedKey,
-    refs, setDisconnected, setSyncedKey, setMatchEntry, setError, setBusy, handleDisconnect, onNotify, reload,
+    refs, setDisconnected, setSyncedKey, setMatchEntry, setLoading, setError, setBusy, handleDisconnect, onNotify, reload,
   });
 
   const { choose, forget } = useAniListMatchMutations({
-    refs, matchEntryRef, setMatchEntry, setSyncedKey, setBusy, handleDisconnect, onNotify, reload,
+    refs, matchEntryRef, setMatchEntry, setSyncedKey, setLoading, setBusy, handleDisconnect, onNotify, reload,
   });
 
   /** Shows an entry that was changed somewhere else on the page. */

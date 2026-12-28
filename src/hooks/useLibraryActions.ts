@@ -56,6 +56,8 @@ type ItemMutatedFn = (
 
 interface LibraryActionsOptions {
   isAdmin: boolean;
+  /** Goes up with every other account, whose library an older answer must not touch. */
+  sessionSeqRef: MutableRefObject<number>;
   inFlightCatalogRef: MutableRefObject<Set<string>>;
   onItemMutatedRef: MutableRefObject<ItemMutatedFn | undefined>;
   onRefreshSystemRef: MutableRefObject<(() => void) | undefined>;
@@ -67,13 +69,21 @@ interface LibraryActionsOptions {
   notify: NotifyFn;
 }
 
+interface CatalogToggleOptions
+  extends Pick<
+    LibraryActionsOptions,
+    'inFlightCatalogRef' | 'onItemMutatedRef' | 'setItems' | 'loadItemDetail' | 'notify'
+  > {
+  isSameSession: () => boolean;
+}
+
 async function addItemToCatalog(
   item: MediaItem,
   mediaType: 'movie' | 'tv',
-  setItems: Dispatch<SetStateAction<MediaItem[]>>,
-  onItemMutatedRef: MutableRefObject<ItemMutatedFn | undefined>
+  { setItems, onItemMutatedRef, isSameSession }: CatalogToggleOptions
 ) {
   const { item: saved } = await libraryApi.addToCatalog(item);
+  if (!isSameSession()) return;
   const mergedSaved: MediaItem = {
     ...item,
     ...saved,
@@ -96,24 +106,17 @@ async function addItemToCatalog(
 async function removeItemFromCatalog(
   item: MediaItem,
   mediaType: 'movie' | 'tv',
-  setItems: Dispatch<SetStateAction<MediaItem[]>>,
-  onItemMutatedRef: MutableRefObject<ItemMutatedFn | undefined>,
-  loadItemDetail: (item: MediaItem) => Promise<Partial<MediaItem> | null>
+  { setItems, onItemMutatedRef, loadItemDetail, isSameSession }: CatalogToggleOptions
 ) {
   await libraryApi.removeFromCatalog(item.id);
+  if (!isSameSession()) return;
   setItems((prev) => prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved')));
   const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);
   onItemMutatedRef.current?.({ id: item.id, tmdbId: item.tmdbId, mediaType }, patch);
   if (clearedArtwork) void loadItemDetail({ ...item, ...patch });
 }
 
-async function performCatalogToggle(
-  item: MediaItem,
-  opts: Pick<
-    LibraryActionsOptions,
-    'inFlightCatalogRef' | 'onItemMutatedRef' | 'setItems' | 'loadItemDetail' | 'notify'
-  >
-) {
+async function performCatalogToggle(item: MediaItem, opts: CatalogToggleOptions) {
   if (opts.inFlightCatalogRef.current.has(item.id)) return;
   opts.inFlightCatalogRef.current.add(item.id);
   const nextInCatalog = !item.inWatchlist;
@@ -125,18 +128,11 @@ async function performCatalogToggle(
   };
   showInCatalog(nextInCatalog);
   try {
-    if (nextInCatalog) await addItemToCatalog(item, mediaType, opts.setItems, opts.onItemMutatedRef);
-    else {
-      await removeItemFromCatalog(
-        item,
-        mediaType,
-        opts.setItems,
-        opts.onItemMutatedRef,
-        opts.loadItemDetail
-      );
-    }
+    await (nextInCatalog ? addItemToCatalog : removeItemFromCatalog)(item, mediaType, opts);
+    if (!opts.isSameSession()) return;
     opts.notify(nextInCatalog ? 'Added to Library' : 'Removed from Library', item.title, 'success');
   } catch (err) {
+    if (!opts.isSameSession()) return;
     showInCatalog(!nextInCatalog);
     opts.notify(
       nextInCatalog ? 'Could Not Add to Library' : 'Could Not Remove from Library',
@@ -149,7 +145,12 @@ async function performCatalogToggle(
 }
 
 export function useLibraryActions(opts: LibraryActionsOptions) {
-  const { isAdmin, onRefreshSystemRef, patchItem, refreshLibrary, scheduleTimer, notify } = opts;
+  const { isAdmin, sessionSeqRef, onRefreshSystemRef, patchItem, refreshLibrary, scheduleTimer, notify } = opts;
+
+  const watchSession = () => {
+    const session = sessionSeqRef.current;
+    return () => session === sessionSeqRef.current;
+  };
 
   const rollbackDelete = (item: MediaItem, title: string, err: unknown) => {
     patchItem(item, item);
@@ -167,23 +168,27 @@ export function useLibraryActions(opts: LibraryActionsOptions) {
       watched: episodes && areAllSeen(episodes),
       ...((item.resumeSeason ?? 1) === seasonNum ? NO_RESUME_POINT : {}),
     });
+    const isSameSession = watchSession();
     void downloadsApi
       .deleteFiles(item, seasonNum)
       .then(() => {
+        if (!isSameSession()) return;
         notify(`${nameSeason(item, seasonNum)} Deleted`, item.title, 'success');
         onRefreshSystemRef.current?.();
         scheduleTimer(() => void refreshLibrary(), 2500);
       })
-      .catch((err) => rollbackDelete(item, 'Could Not Delete Season', err));
+      .catch((err) => isSameSession() && rollbackDelete(item, 'Could Not Delete Season', err));
   };
 
   const deleteTitle = (item: MediaItem) => {
     if (!isAdmin) return;
     // Deleting takes a while, so the page answers right away and goes back if it fails
     patchItem(item, buildDeletedTitlePatch(item, {}));
+    const isSameSession = watchSession();
     void downloadsApi
       .deleteFiles(item)
       .then((response) => {
+        if (!isSameSession()) return;
         patchItem(item, buildDeletedTitlePatch(item, response));
         notify('Files Deleted', `${item.title} stays in your library`, 'success');
         onRefreshSystemRef.current?.();
@@ -194,10 +199,11 @@ export function useLibraryActions(opts: LibraryActionsOptions) {
           }, delay);
         }
       })
-      .catch((err) => rollbackDelete(item, 'Could Not Delete Files', err));
+      .catch((err) => isSameSession() && rollbackDelete(item, 'Could Not Delete Files', err));
   };
 
-  const toggleInCatalog = (item: MediaItem) => performCatalogToggle(item, opts);
+  const toggleInCatalog = (item: MediaItem) => 
+    performCatalogToggle(item, { ...opts, isSameSession: watchSession() });
 
   return { deleteSeason, deleteTitle, toggleInCatalog };
 }

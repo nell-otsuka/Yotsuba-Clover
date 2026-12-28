@@ -109,6 +109,7 @@ async function performChangeRewatch(
     opts.patchItem(current, patch);
     return { ...current, ...patch };
   } catch (err) {
+    if (opts.sessionSeqRef.current !== sessionSeq) return null;
     opts.notify(
       seasons ? 'Could Not Start Rewatch' : 'Could Not Stop Rewatch',
       err instanceof Error ? err.message : NO_ANSWER,
@@ -144,15 +145,17 @@ export function useLibraryWatchOps(opts: LibraryWatchOpsOptions) {
 
   const leaveContinueWatching = useCallback(
     async (item: MediaItem): Promise<void> => {
+      const sessionSeq = sessionSeqRef.current;
       patchItem(item, { shelved: true });
       try {
         await libraryApi.leaveContinueWatching(item.jellyfinId!);
       } catch (err) {
+        if (sessionSeqRef.current !== sessionSeq) return;
         patchItem(item, { shelved: undefined });
         notify('Could Not Remove from Continue Watching', err instanceof Error ? err.message : NO_ANSWER, 'warning');
       }
     },
-    [patchItem, notify]
+    [sessionSeqRef, patchItem, notify]
   );
 
   const changeRewatch = useCallback(

@@ -4,6 +4,7 @@ import { SESSION_COOKIE } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinError } from '../services/jellyfinClient.js';
 import type { JellyfinClient } from '../services/jellyfinClient.js';
+import { parseDataUrlImage } from '../services/remoteArtwork.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import type { RewatchStore } from '../store/rewatchStore.js';
@@ -31,7 +32,7 @@ const DEFAULT_PLAYERS = ['web', 'mpv'] as const;
 const PREFERRED_SUBS = ['on', 'off'] as const;
 const SUBTITLE_SIZES: readonly SubtitleSize[] = ['small', 'normal', 'large', 'xlarge'];
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
-const AVATAR_DATA_URL_RE = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/;
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const MAX_DISPLAY_NAME_LEN = 64;
 const MAX_SYNCPLAY_SERVER_LEN = 255;
 const MAX_ROOM_NAME_LEN = 128;
@@ -207,16 +208,18 @@ function registerAvatarAndProfileRoutes(router: Router, deps: UserRoutesDeps): v
   });
 
   router.post('/me/avatar', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const match = (req.body as { dataUrl?: string }).dataUrl?.match(AVATAR_DATA_URL_RE);
-    if (!match) {
-      res.status(400).json({ error: 'Choose a PNG, JPEG or WebP picture' });
+    const picture = parseDataUrlImage((req.body as { dataUrl?: unknown }).dataUrl, MAX_AVATAR_BYTES);
+    if (!picture) {
+      res.status(400).json({ error: 'Choose a PNG, JPEG or WebP picture under 5 MB' });
       return;
     }
-    const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
     const session = req.session!;
     await mutateOwnAvatar(
       res, session,
-      () => jellyfin.uploadAvatar(session.userId, session.jellyfinToken, match[2], contentType),
+      () =>
+        jellyfin.uploadAvatar(
+          session.userId, session.jellyfinToken, picture.buffer.toString('base64'), picture.contentType
+        ),
       'Avatar upload failed'
     );
   });

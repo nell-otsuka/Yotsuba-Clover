@@ -15,6 +15,9 @@ const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_REDIRECTS = 3;
 const REMOTE_IMAGE_TIMEOUT_MS = 15_000;
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
+const JPEG_SIGNATURE = Buffer.from('ffd8ff', 'hex');
+const NOT_AN_IMAGE = 'Remote artwork is not a PNG, JPEG, or WebP image';
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export class UnsafeRemoteUrlError extends Error {}
@@ -60,6 +63,9 @@ function validateRemoteImageUrl(rawUrl: string): URL {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new UnsafeRemoteUrlError('Remote artwork URL must use HTTP or HTTPS');
+  }
+  if (parsed.username || parsed.password) {
+    throw new UnsafeRemoteUrlError('Remote artwork URL must not hold a password');
   }
   const host = normalizeHostLiteral(parsed.hostname);
   const hostError = rejectBlockedHost(host);
@@ -121,9 +127,17 @@ function assertDeclaredLength(res: http.IncomingMessage): void {
   }
 }
 
+/** What the first bytes say a picture is, whatever its name or header claims. */
+function detectImageType(buffer: Buffer): string | null {
+  if (buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return 'image/png';
+  if (buffer.subarray(0, 3).equals(JPEG_SIGNATURE)) return 'image/jpeg';
+  const isWebp =
+    buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP';
+  return isWebp ? 'image/webp' : null;
+}
+
 function collectImageBody(
-  res: http.IncomingMessage,
-  contentType: string
+  res: http.IncomingMessage
 ): Promise<ImageBufferResult> {
   return new Promise<ImageBufferResult>((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -161,7 +175,10 @@ function collectImageBody(
         reject(new Error('Remote artwork file is empty'));
         return;
       }
-      resolve({ buffer: Buffer.concat(chunks, total), contentType });
+      const buffer = Buffer.concat(chunks, total);
+      const contentType = detectImageType(buffer);
+      if (contentType) resolve({ buffer, contentType });
+      else reject(new Error(NOT_AN_IMAGE));
     });
   });
 }
@@ -173,13 +190,12 @@ function readImageResponse(res: http.IncomingMessage): Promise<ImageBufferResult
     throw new Error(`Could not download image (${status})`);
   }
   const rawType = res.headers['content-type'];
-  const contentType = normalizeArtworkContentType(typeof rawType === 'string' ? rawType : '');
-  if (!contentType) {
+  if (!normalizeArtworkContentType(typeof rawType === 'string' ? rawType : '')) {
     res.destroy();
-    throw new Error('Remote artwork is not a PNG, JPEG, or WebP image');
+    throw new Error(NOT_AN_IMAGE);
   }
   assertDeclaredLength(res);
-  return collectImageBody(res, contentType);
+  return collectImageBody(res);
 }
 
 /** Downloads a remote artwork image with SSRF, DNS-rebinding, redirect, and size checks. */
@@ -204,13 +220,16 @@ export async function fetchImageBuffer(url: string): Promise<ImageBufferResult> 
   throw new UnsafeRemoteUrlError('Too many redirects while downloading remote artwork');
 }
 
-/** Parses and validates a base64 PNG/JPEG/WebP data URL under the upload limit. */
-export function parseDataUrlImage(dataUrl: string): ImageBufferResult | null {
-  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
+/** Reads a base64 PNG, JPEG or WebP data URL of at most `maxBytes`, or null when it is none. */
+export function parseDataUrlImage(
+  dataUrl: unknown,
+  maxBytes = MAX_UPLOAD_IMAGE_BYTES
+): ImageBufferResult | null {
+  if (typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:image\/(?:png|jpeg|jpg|webp);base64,(.+)$/);
   if (!match) return null;
-  const contentType = normalizeArtworkContentType(match[1]);
-  if (!contentType) return null;
-  const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_IMAGE_BYTES) return null;
-  return { buffer, contentType };
+  const buffer = Buffer.from(match[1], 'base64');
+  if (buffer.length > maxBytes) return null;
+  const contentType = detectImageType(buffer);
+  return contentType ? { buffer, contentType } : null;
 }

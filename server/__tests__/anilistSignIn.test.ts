@@ -71,6 +71,7 @@ describe('Signing in on AniList', () => {
         profiles,
         history: { forgetList: () => {} } as unknown as AniListHistory,
         rewatches: { forgetEntries: () => {} } as unknown as Rewatches,
+        finder: { find: async () => [] } as unknown as Parameters<typeof createAniListRoutes>[0]['finder'],
         sessions: { get: (id) => sessions.get(id ?? '') ?? null },
         signIn: new AniListSignIn({
           getClient: () => ({ anilistClientId: '7', anilistClientSecret: 'shh' }),

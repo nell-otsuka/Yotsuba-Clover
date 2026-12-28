@@ -46,13 +46,16 @@ interface DiscoverFlags {
   isSortChanged: boolean;
 }
 
-interface RemoteFetchSetters {
-  setRemoteItems: (items: MediaItem[]) => void;
-  setTotalPages: (pages: number) => void;
-  setAvailableGenres: (genres: string[]) => void;
-  setLoading: (loading: boolean) => void;
-  setLoadFailed: (failed: boolean) => void;
+/** An answer together with what was asked, so nothing is decided from the answer to something else. */
+interface RemoteResult {
+  queryKey: string;
+  items: MediaItem[];
+  totalPages: number;
+  genres: string[];
+  failed: boolean;
 }
+
+const NO_RESULT: RemoteResult = { queryKey: '', items: [], totalPages: 1, genres: [], failed: false };
 
 function deriveDiscoverFlags(query: DiscoverQuery, aniListConnected: boolean): DiscoverFlags {
   const { tab, genre, season, release, sort, dir, q, library } = query;
@@ -129,35 +132,42 @@ function useSearchSync(
   }, [inputValue, searchQuery, lastPushedQueryRef, queryRef, onQueryChangeRef, searchDebounceRef]);
 }
 
-function useRemoteDiscoverFetch(query: DiscoverQuery, flags: DiscoverFlags, retryNonce: number, setters: RemoteFetchSetters) {
+function useRemoteDiscover(query: DiscoverQuery, flags: DiscoverFlags) {
+  const [result, setResult] = useState(NO_RESULT);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const params = buildBrowseParams(query, flags);
+  const queryKey = JSON.stringify([retryNonce, params]);
+  const { isInLibraryMode } = flags;
   useEffect(() => {
-    if (flags.isInLibraryMode) {
-      setters.setLoading(false);
-      setters.setLoadFailed(false);
+    if (isInLibraryMode) {
+      // An error is not shown again while the same question is asked once more
+      setResult((prev) => (prev.failed ? { ...prev, queryKey: '' } : prev));
       return;
     }
     let cancelled = false;
-    setters.setLoading(true);
-    setters.setLoadFailed(false);
-    browseDiscover(buildBrowseParams(query, flags))
+    browseDiscover(params)
       .then((res) => {
         if (cancelled) return;
-        setters.setRemoteItems(res.items);
-        setters.setTotalPages(Math.max(1, res.totalPages));
-        setters.setAvailableGenres(res.genres.length > 0 ? ['All', ...res.genres] : []);
+        const genres = res.genres.length > 0 ? ['All', ...res.genres] : [];
+        setResult({ queryKey, items: res.items, totalPages: Math.max(1, res.totalPages), genres, failed: false });
       })
       .catch(() => {
         if (cancelled) return;
-        setters.setRemoteItems([]);
-        setters.setTotalPages(1);
-        setters.setLoadFailed(true);
-      })
-      .finally(() => { if (!cancelled) setters.setLoading(false); });
+        setResult(({ genres }) => ({ ...NO_RESULT, queryKey, genres, failed: true }));
+      });
     return () => { cancelled = true; };
-  }, [
-    query.tab, query.q, query.genre, query.season, query.release, query.library, query.dir, query.page,
-    flags.list, flags.sortMode, flags.isInLibraryMode, flags.hasFilters, flags.isByMatch, retryNonce,
-  ]);
+  }, [queryKey, isInLibraryMode]);
+
+  const isAnswered = result.queryKey === queryKey;
+  return {
+    items: result.items,
+    genres: result.genres,
+    // Until the answer is there, the page of the address counts
+    totalPages: isAnswered ? result.totalPages : Math.max(result.totalPages, query.page),
+    loading: !isInLibraryMode && !isAnswered,
+    loadFailed: !isInLibraryMode && isAnswered && result.failed,
+    onRetry: () => setRetryNonce((n) => n + 1),
+  };
 }
 
 function useInLibraryDiscoverData(items: MediaItem[], downloads: Download[], query: DiscoverQuery, flags: DiscoverFlags) {
@@ -214,13 +224,6 @@ function createDiscoverHandlers(
 }
 
 export function useDiscoverState({ query, onQueryChange, items, downloads, aniListConnected }: UseDiscoverStateParams) {
-  // Preserve useState slot order 0..6 for direct hook-slot unit tests
-  const [remoteItems, setRemoteItems] = useState<MediaItem[]>([]);
-  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [retryNonce, setRetryNonce] = useState(0);
   const [inputValue, setInputValue] = useState(query.q);
   const gridTopRef = useRef<HTMLDivElement>(null);
   const lastPushedQueryRef = useRef(query.q);
@@ -232,7 +235,7 @@ export function useDiscoverState({ query, onQueryChange, items, downloads, aniLi
 
   const flags = deriveDiscoverFlags(query, aniListConnected);
   useSearchSync(query.q, inputValue, setInputValue, { lastPushedQueryRef, queryRef, onQueryChangeRef, searchDebounceRef });
-  useRemoteDiscoverFetch(query, flags, retryNonce, { setRemoteItems, setTotalPages, setAvailableGenres, setLoading, setLoadFailed });
+  const { items: remoteItems, genres: remoteGenres, totalPages, loading, loadFailed, onRetry } = useRemoteDiscover(query, flags);
 
   // Overlay live library status (Installed / Not Installed / Downloading) onto Discover results
   const merged = useMemo(() => attachDownloads(withLibraryTitles(remoteItems, items), downloads), [remoteItems, items, downloads]);
@@ -270,10 +273,10 @@ export function useDiscoverState({ query, onQueryChange, items, downloads, aniLi
     allAlreadyInLibrary: query.library === 'not-in-library' && merged.length > 0,
     effectiveTotalPages: flags.isInLibraryMode ? inLibrary.paged.totalPages : totalPages,
     effectivePage: flags.isInLibraryMode ? inLibrary.paged.page : Math.min(Math.max(1, query.page), totalPages),
-    effectiveGenres: flags.isInLibraryMode ? inLibrary.genres : availableGenres,
+    effectiveGenres: flags.isInLibraryMode ? inLibrary.genres : remoteGenres,
     inputValue,
     setInputValue,
-    onRetry: () => setRetryNonce((n) => n + 1),
+    onRetry,
     handlers: createDiscoverHandlers(query, onQueryChange, flags, clearLocalSearch, gridTopRef),
   };
 }

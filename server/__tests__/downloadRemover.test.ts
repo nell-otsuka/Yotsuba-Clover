@@ -323,6 +323,7 @@ describe('DownloadRemover', () => {
       ...Array.from({ length: 1000 }, (_, i) => ({
         id: 100 + i,
         seriesId: 999,
+        movieId: 999,
         seasonNumber: 1,
         downloadId: `OTHER-${i}`,
       })),

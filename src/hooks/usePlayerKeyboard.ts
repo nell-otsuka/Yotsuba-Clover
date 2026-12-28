@@ -30,6 +30,7 @@ export interface PlayerKeyboardDeps {
   keyboardSeekRef: MutableRefObject<((sec: number) => void) | undefined>;
   durationRef: MutableRefObject<number>;
   currentTimeRef: MutableRefObject<number>;
+  volumeRef: MutableRefObject<number>;
   beforeEscapeRef: MutableRefObject<(() => boolean) | undefined>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
   setIsBoosted: Dispatch<SetStateAction<boolean>>;
@@ -110,16 +111,12 @@ function seekBy(deltaSec: number, deps: PlayerKeyboardDeps) {
 }
 
 function adjustVolume(delta: number, deps: PlayerKeyboardDeps) {
-  if (delta > 0) {
-    deps.setVolume((v) => Math.min(100, v + delta));
-    deps.setMuted(false);
-    return;
-  }
-  deps.setVolume((v) => {
-    const next = Math.max(0, v + delta);
-    if (next === 0) deps.setMuted(true);
-    return next;
-  });
+  const next = Math.max(0, Math.min(100, deps.volumeRef.current + delta));
+  // A held key fires again before the next render
+  deps.volumeRef.current = next;
+  deps.setVolume(next);
+  if (delta > 0) deps.setMuted(false);
+  else if (next === 0) deps.setMuted(true);
 }
 
 function handlePlaybackShortcutKey(

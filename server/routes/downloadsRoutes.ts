@@ -205,7 +205,7 @@ function registerQueryRoutes(router: Router, deps: DownloadsRoutesDeps): void {
   router.get('/recent', requireAdminOrMod, answer(async () => ({ items: await overview.readRecent() })));
 
   /** Sends the results so far, one line of JSON for each update. */
-  router.get('/releases', requireAdminOrMod, async (req, res) => {
+  router.get('/releases', requireAdmin, async (req, res) => {
     let parsed: { target: DownloadTarget; season: SeasonChoice; specials?: number[] };
     try {
       const { target, season } = requireTitleAndSeason(req.query);

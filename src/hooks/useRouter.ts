@@ -130,9 +130,10 @@ export function useRouter() {
   const [route, setRoute] = useState<AppRoute>(
     () => parseRoute(window.location.pathname, window.location.search).route
   );
-  const [{ canonical: isInitialCanonical, isUnknown: isInitialUnknown = false }] = useState(() =>
+  const [firstAddress] = useState(() =>
     parseRoute(window.location.pathname, window.location.search)
   );
+  const isFirstAddressRef = useRef(true);
   // Restore scroll only on back/forward navigation, never on a page refresh
   const pendingScrollYRef = useRef<number | null>(
     isBackForwardLoad() ? readHistoryState().scrollY || null : null
@@ -180,10 +181,19 @@ export function useRouter() {
     return y;
   }, []);
 
+  /** What was wrong with the address the app was opened with, told only once. */
+  const consumeFirstAddress = useCallback(() => {
+    const isFirst = isFirstAddressRef.current;
+    isFirstAddressRef.current = false;
+    return {
+      isCanonical: !isFirst || firstAddress.canonical,
+      isUnknown: isFirst && (firstAddress.isUnknown ?? false),
+    };
+  }, [firstAddress]);
+
   return {
     route,
-    isInitialCanonical,
-    isInitialUnknown,
+    consumeFirstAddress,
     pushRoute,
     replaceRoute,
     goBackOr,

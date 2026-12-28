@@ -20,6 +20,7 @@ import {
   fetchSubtitleStream,
   fetchTrickplayTile,
   hasUnsafeRawPath,
+  isPlaylist,
   isSafeHlsSubPath,
   openDirectStream,
   openHlsUpstream,
@@ -257,7 +258,7 @@ function registerHlsProxyRoute(
       res.status(upstream.status);
       const ct = upstream.headers.get('content-type');
       if (ct) res.setHeader('Content-Type', ct);
-      if (subPath.endsWith('.m3u8')) res.send(stripPlaylistToken(await upstream.text()));
+      if (isPlaylist(subPath, ct)) res.send(stripPlaylistToken(await upstream.text()));
       else if (upstream.body) await pipeWebBody(upstream.body, res);
       else res.end();
     } catch {

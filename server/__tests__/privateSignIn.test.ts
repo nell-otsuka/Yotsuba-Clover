@@ -66,6 +66,13 @@ describe('sign-in page', () => {
         jellyfin: { getPublicUsers } as unknown as JellyfinClient,
         sessions: {} as SessionStore,
         profiles: {} as UserProfileStore,
+        readHost: async () => ({
+          services: [],
+          categories: [],
+          collections: [],
+          subtitleLanguage: { code: 'en', name: 'English', codes: [] },
+          setupDone: true,
+        }),
       })
     );
     const server = http.createServer(app).listen(0, '127.0.0.1');

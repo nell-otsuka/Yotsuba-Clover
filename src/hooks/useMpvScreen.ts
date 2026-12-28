@@ -155,7 +155,8 @@ export function useMpvScreen(options: MpvScreenOptions) {
       .then((opened) => {
         if (!opened) return;
         if (cancelled) {
-          if (!mountedRef.current) void mpvScreen.close().catch(() => {});
+          // Nothing follows it that would take its window over
+          if (!mountedRef.current || latest.current.itemId === null) void mpvScreen.close().catch(() => {});
           return;
         }
         shown.current = { itemId, mediaSourceId: latest.current.mediaSourceId };

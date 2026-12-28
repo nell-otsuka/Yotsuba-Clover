@@ -50,8 +50,6 @@ function useMpvToggleState(startInMpv: boolean) {
   const [inMpv, setInMpv] = useState(startInMpv);
   const userChoseWebRef = useRef(false);
   const prevStartInMpvRef = useRef(startInMpv);
-  const startInMpvRef = useRef(startInMpv);
-  startInMpvRef.current = startInMpv;
 
   useEffect(() => {
     const wasStartInMpv = prevStartInMpvRef.current;
@@ -59,17 +57,12 @@ function useMpvToggleState(startInMpv: boolean) {
     if (!wasStartInMpv && startInMpv && !userChoseWebRef.current) setInMpv(true);
   }, [startInMpv]);
 
-  const resetMpvForItem = useCallback(() => {
-    userChoseWebRef.current = false;
-    setInMpv(startInMpvRef.current);
-  }, []);
-
   const openMpv = useCallback(() => {
     userChoseWebRef.current = false;
     setInMpv(true);
   }, []);
 
-  return { inMpv, setInMpv, userChoseWebRef, resetMpvForItem, openMpv };
+  return { inMpv, setInMpv, userChoseWebRef, openMpv };
 }
 
 export function useWatchControls(startInMpv: boolean) {

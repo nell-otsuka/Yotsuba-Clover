@@ -65,7 +65,7 @@ const entries = [
 const special = (number: number) => describeSpecial(info, number, entries)!;
 const read = (title: string, number: number) => {
   const release = readRelease(
-    { title, indexer: 'x', size: 1024 ** 3, guid: title, categories: [] },
+    { title, indexer: 'x', size: 1024 ** 3, guid: title, categories: [], seeders: 0 },
     {},
     info,
     [special(number)]
@@ -148,7 +148,7 @@ describe('specials', () => {
 
     it('reads which specials a release holds, and prefers those it surely has', () => {
       const held = (title: string) => {
-        const result = { title, indexer: 'x', size: 1, guid: title, categories: [] };
+        const result = { title, indexer: 'x', size: 1, guid: title, categories: [], seeders: 0 };
         const release = readRelease(result, {}, info, [1, 2, 3].map(special));
         return release && [release.episodes, release.confirmed];
       };

@@ -94,10 +94,13 @@ export function isAllowedSyncplayHost(
   return true;
 }
 
+const BLOCKED_MESSAGE = 'Blocked Syncplay server address';
+
 const filteredLookup = createSafeDnsLookup({
   isBlocked: isBlockedSyncplayIp,
-  rejectAny: false,
-  blockedMessage: 'Blocked Syncplay server address',
+  rejectAny: true,
+  rejectHost: (host) => (isBlockedLocalHost(host) ? new Error(BLOCKED_MESSAGE) : null),
+  blockedMessage: BLOCKED_MESSAGE,
 });
 
 export function createSyncplayLookup(isConfigured: boolean): net.LookupFunction {

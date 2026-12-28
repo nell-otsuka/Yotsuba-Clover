@@ -37,9 +37,10 @@ describe('cast fields stay identical for TMDB and Jellyfin', () => {
     const keys = { getKeys: () => ({ seerr: 'sk' }) } as unknown as ServiceKeyLoader;
     const seerr = new SeerrClient('http://seerr:5055', keys);
     const tmdbDetail = await seerr.getMediaDetail('movie', 42);
+    expect(tmdbDetail).not.toBeNull();
     vi.restoreAllMocks();
 
-    expect(tmdbDetail.cast).toEqual<CastMemberDto[]>([
+    expect(tmdbDetail!.cast).toEqual<CastMemberDto[]>([
       {
         name: 'Rumi Hiiragi',
         character: 'Chihiro',
@@ -100,7 +101,7 @@ describe('cast fields stay identical for TMDB and Jellyfin', () => {
         },
         { name: 'Miyu Irino', character: '', profile: null },
       ]);
-      expect(Object.keys(tmdbDetail.cast[0]).sort()).toEqual(Object.keys(jfCast[0]).sort());
+      expect(Object.keys(tmdbDetail!.cast[0]).sort()).toEqual(Object.keys(jfCast[0]).sort());
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

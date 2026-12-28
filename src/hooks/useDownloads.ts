@@ -249,7 +249,7 @@ function useDownloadsFeed(
 }
 
 export function useDownloads({ notify, canView, items, onFinished }: UseDownloadsOptions) {
-  const isPatient = usePatience();
+  const isPatient = usePatience(canView ? 'active' : 'off');
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const onFinishedRef = useRef(onFinished);
