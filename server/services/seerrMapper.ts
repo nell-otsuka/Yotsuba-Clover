@@ -93,10 +93,10 @@ export function resolveReleaseStatus(
   mediaType: 'movie' | 'tv',
   todayIso = new Date().toISOString().slice(0, 10)
 ): string {
-  const s = (rawStatus || '').trim();
+  const s = typeof rawStatus === 'string' ? rawStatus.trim() : '';
   if (/cancell?ed/i.test(s)) return 'Canceled';
 
-  const date = (releaseDate || '').trim().slice(0, 10);
+  const date = typeof releaseDate === 'string' ? releaseDate.trim().slice(0, 10) : '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date > todayIso) {
     return 'Upcoming';
   }

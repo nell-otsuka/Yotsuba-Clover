@@ -110,7 +110,10 @@ function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
 }
 
 function readKept(value: unknown): KeptTitle | undefined {
-  return readCatalogInput(value as Partial<KeptTitle> | undefined) ?? undefined;
+  if (value == null) return undefined;
+  const kept = readCatalogInput(value as Partial<KeptTitle>);
+  if (!kept) throw new BadRequestError('Invalid catalog item');
+  return kept;
 }
 
 function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefined {
@@ -231,6 +234,7 @@ function registerJobRoutes(router: Router, deps: DownloadsRoutesDeps): void {
     answer(async ({ body }) => {
       const { target, season } = requireTitleAndSeason(body);
       const picks = readPicks(season, body.picks);
+      const kept = readKept(body.keepInCatalog);
       const episodes = manager.episodesOf(picks, season);
       // Downloads of other episodes of the same season keep going
       const { downloads } = await overview.read();
@@ -252,7 +256,7 @@ function registerJobRoutes(router: Router, deps: DownloadsRoutesDeps): void {
         replacing: Boolean(body.replacing),
         replace: Boolean(body.replace),
         endsOthers: others.map(toRunning),
-        kept: readKept(body.keepInCatalog),
+        kept,
       });
     })
   );

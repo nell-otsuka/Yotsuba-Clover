@@ -27,6 +27,11 @@ interface AniListMatchDialogProps {
 /** The user's AniList entry of a season, and which one it is, outside of the player. */
 export function AniListMatchDialog({ query, ...props }: AniListMatchDialogProps) {
   const { shown, mounted, closing } = useLatchedPresence(query, 180);
+  const queryKey = query?.key ?? null;
+  const [opened, setOpened] = useState({ key: queryKey, count: 0 });
+  if (queryKey !== opened.key) {
+    setOpened({ key: queryKey, count: opened.count + (queryKey !== null ? 1 : 0) });
+  }
   if (!shown || !mounted) return null;
 
   return (
@@ -38,7 +43,7 @@ export function AniListMatchDialog({ query, ...props }: AniListMatchDialogProps)
       ariaLabel="AniList"
       panelClassName="flex max-h-[85dvh] w-full flex-col sm:max-w-sm"
     >
-      <DialogBody query={shown} {...props} />
+      <DialogBody key={`${opened.count}:${shown.key}`} query={shown} {...props} />
     </ModalShell>
   );
 }

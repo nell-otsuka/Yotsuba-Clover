@@ -385,6 +385,17 @@ describe('resolveReleaseStatus', () => {
     expect(resolveReleaseStatus(undefined, '2025-05-01', 'movie', '2026-12-15')).toBe('Released');
     expect(resolveReleaseStatus(undefined, '2025-05-01', 'tv', '2026-12-15')).toBe('');
   });
+
+  it('handles non-string rawStatus and releaseDate without throwing', () => {
+    const asText = (value: unknown) => value as string;
+    expect(resolveReleaseStatus(asText(123), asText(20271215), 'movie', '2026-12-15')).toBe(
+      'Released'
+    );
+    expect(resolveReleaseStatus(asText({ bad: true }), asText(['2027']), 'tv', '2026-12-15')).toBe(
+      ''
+    );
+    expect(resolveReleaseStatus(asText(null), '2027-12-15', 'tv', '2026-12-15')).toBe('Upcoming');
+  });
 });
 
 describe('Seerr canonical genre map and detail cache', () => {

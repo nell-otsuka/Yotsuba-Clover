@@ -380,4 +380,56 @@ describe('downloadsRoutes', () => {
     expect(artwork.readFile('movie', 77, 'Primary')).toBeNull();
     expect(catalog.list().some((e) => e.tmdbId === 77)).toBe(false);
   });
+
+  it('returns 400 for malformed keepInCatalog and sanitizes non-string optional fields', async () => {
+    const badKeep = { id: 'tmdb-1', title: 'Show', category: 'invalid', format: 'tv' };
+    expect(
+      (
+        await post('/api/downloads', {
+          tmdbId: 5,
+          format: 'tv',
+          season: 1,
+          picks: [{ releaseId: 'r1' }],
+          keepInCatalog: badKeep,
+        })
+      ).status
+    ).toBe(400);
+    expect(manager.start).not.toHaveBeenCalled();
+
+    expect(
+      (
+        await post('/api/downloads/free', {
+          tmdbId: 5,
+          format: 'tv',
+          title: 'Show',
+          keepInCatalog: { id: '   ', title: 'Show', category: 'tv', format: 'tv' },
+        })
+      ).status
+    ).toBe(400);
+    expect(remover.deleteTitle).not.toHaveBeenCalled();
+
+    const sanitizedRes = await post('/api/downloads/free', {
+      tmdbId: 91,
+      format: 'movie',
+      title: 'Sanitized Film',
+      keepInCatalog: {
+        id: 'tmdb-movie-91',
+        tmdbId: 91,
+        category: 'movies',
+        format: 'movie',
+        title: 'Sanitized Film',
+        releaseDate: 20240501,
+        releaseStatus: { raw: 'Released' },
+        genres: ['Action', 42, null],
+        studios: ['Studio X', false],
+      },
+    });
+    expect(sanitizedRes.status).toBe(200);
+    expect(catalog.list().find((e) => e.tmdbId === 91)).toMatchObject({
+      releaseDate: '',
+      releaseStatus: 'Released',
+      genres: ['Action'],
+      studios: ['Studio X'],
+    });
+  });
 });
