@@ -2,24 +2,27 @@ import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog'
 import { MoreLikeThis } from '../../components/media/MoreLikeThis';
 import type { ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { ConfirmDialog } from '../../components/modals/ConfirmDialog';
-import type { MediaItem, Trailer } from '../../types';
+import type { NotifyFn } from '../../hooks/useToasts';
+import type { MediaItem } from '../../types';
 import { CastStrip } from './CastStrip';
-import type {
-  DetailViewActions,
-  DetailViewCapabilities,
-  DetailViewNavigation,
-} from './DetailView';
 import type { useDetailAniList } from './useDetailAniList';
 
 interface DetailFooterProps {
   item: MediaItem;
   allItems: MediaItem[];
-  trailers: Trailer[] | undefined;
-  isLoading: boolean;
-  aniListState: ReturnType<typeof useDetailAniList>;
-  capabilities: DetailViewCapabilities;
-  navigation: DetailViewNavigation;
-  actions: DetailViewActions;
+  /** Everything above has loaded, so nothing here is pushed down later. */
+  isReady: boolean;
+  aniListState: Pick<
+    ReturnType<typeof useDetailAniList>,
+    'aniList' | 'aniListOpen' | 'setAniListOpen' | 'hasAniList' | 'buildQuery'
+  >;
+  onAniListChanged: () => void;
+  onOpenItem: (item: MediaItem) => void;
+  onWatchItem: (item: MediaItem) => void;
+  /** Only for people who can change the library, like `onToggleInCatalog`. */
+  onDownload?: (item: MediaItem) => void;
+  onToggleInCatalog?: (item: MediaItem) => void;
+  onNotify: NotifyFn;
   stopRequest: ConfirmRequest | null;
   onCloseStop: () => void;
 }
@@ -27,12 +30,14 @@ interface DetailFooterProps {
 export function DetailFooter({
   item,
   allItems,
-  trailers,
-  isLoading,
+  isReady,
   aniListState,
-  capabilities,
-  navigation,
-  actions,
+  onAniListChanged,
+  onOpenItem,
+  onWatchItem,
+  onDownload,
+  onToggleInCatalog,
+  onNotify,
   stopRequest,
   onCloseStop,
 }: DetailFooterProps) {
@@ -51,25 +56,25 @@ export function DetailFooter({
           isWhole: Boolean(item.joined),
           isUnsure: matchState === 'unsure' || matchState === 'none',
           onEntryShown: aniListState.aniList.showEntry,
-          onEntrySaved: actions.onAniListChanged,
+          onEntrySaved: onAniListChanged,
         }}
         onClose={() => aniListState.setAniListOpen(null)}
         onMatched={() => {
           aniListState.aniList.reload();
-          actions.onAniListChanged();
+          onAniListChanged();
         }}
-        onNotify={actions.onNotify}
+        onNotify={onNotify}
       />
       <ConfirmDialog request={stopRequest} onClose={onCloseStop} />
-      <div className={isLoading || !trailers ? 'hidden' : 'contents'}>
+      <div className={isReady ? 'contents' : 'hidden'}>
         <CastStrip cast={item.cast} />
         <MoreLikeThis
           item={item}
           allItems={allItems}
-          onOpenItem={navigation.onOpenItem}
-          onWatchItem={navigation.onWatchItem}
-          onDownload={capabilities.isAdmin ? actions.onOpenReleases : undefined}
-          onToggleInCatalog={capabilities.isAdmin ? actions.onToggleInCatalog : undefined}
+          onOpenItem={onOpenItem}
+          onWatchItem={onWatchItem}
+          onDownload={onDownload}
+          onToggleInCatalog={onToggleInCatalog}
         />
       </div>
     </>

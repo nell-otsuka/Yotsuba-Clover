@@ -269,12 +269,14 @@ export function DetailView({
       <DetailFooter
         item={item}
         allItems={allItems}
-        trailers={trailers}
-        isLoading={isLoading}
+        isReady={!isLoading && Boolean(trailers)}
         aniListState={aniListState}
-        capabilities={capabilities}
-        navigation={navigation}
-        actions={actions}
+        onAniListChanged={actions.onAniListChanged}
+        onOpenItem={navigation.onOpenItem}
+        onWatchItem={navigation.onWatchItem}
+        onDownload={capabilities.isAdmin ? actions.onOpenReleases : undefined}
+        onToggleInCatalog={capabilities.isAdmin ? actions.onToggleInCatalog : undefined}
+        onNotify={actions.onNotify}
         stopRequest={stopRequest}
         onCloseStop={() => setStopRequest(null)}
       />
