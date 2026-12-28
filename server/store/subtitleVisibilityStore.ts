@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { ISO_LANG_CANONICAL, normalizeSubtitleLanguage } from '../utils/languages.js';
+import { fileNameOf } from '../utils/fileName.js';
 import { readJsonFile, writeJsonFile } from './jsonFile.js';
 
 /** Persists per-item hidden subtitle track keys so admins can hide noisy embedded or external tracks. */
@@ -77,9 +78,9 @@ export class SubtitleVisibilityStore {
   }
 }
 
-/** The key of a subtitle file: its name, so it stays the same wherever the folder is mounted. */
+/** The key of a subtitle file, whichever computer names its path. */
 export function externalTrackKey(filePath: string): string {
-  return `ext:${path.posix.basename(filePath.replace(/\\/g, '/')).toLowerCase()}`;
+  return `ext:${fileNameOf(filePath).toLowerCase()}`;
 }
 
 /** Stable track identifier: embedded tracks key by MKV stream index; external tracks key by filename. */

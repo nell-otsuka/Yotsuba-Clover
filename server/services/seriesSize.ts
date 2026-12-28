@@ -1,12 +1,10 @@
+import { toGB } from '../utils/bytes.js';
 import type { JellyfinItemDto } from './jellyfinClient.js';
 
-/** Bytes of all episodes: the first file of each, as the title page counts it. */
-export function sumBytes(episodes: JellyfinItemDto[]): number {
-  return episodes.reduce((sum, episode) => sum + (episode.MediaSources?.[0]?.Size || 0), 0);
-}
-
-export function toGB(bytes: number): number | undefined {
-  return bytes > 0 ? Number((bytes / 1024 ** 3).toFixed(1)) : undefined;
+/** The size of episodes or a movie: the first file of each, as the title page counts it. */
+export function sumGB(items: JellyfinItemDto[]): number | undefined {
+  const bytes = items.reduce((sum, item) => sum + (item.MediaSources?.[0]?.Size || 0), 0);
+  return bytes > 0 ? toGB(bytes, 1) : undefined;
 }
 
 export function groupBySeries(episodes: JellyfinItemDto[]): Map<string, JellyfinItemDto[]> {

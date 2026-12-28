@@ -1,3 +1,4 @@
+import { toGB } from '../../utils/bytes.js';
 import type { ArrEpisode, ParsedRelease, TitleInfo } from './arrTitles.js';
 import type { IndexerResult } from './prowlarrClient.js';
 import {
@@ -71,7 +72,7 @@ export function readRelease(
     id: (result.infoHash ?? result.guid).toLowerCase(),
     title: result.title,
     indexer: result.indexer,
-    sizeGB: Number((result.size / 1024 ** 3).toFixed(2)),
+    sizeGB: toGB(result.size),
     seeders: result.seeders ?? 0,
     uploadedAt: readDate(result.publishDate),
     resolution: readResolution(result.title),

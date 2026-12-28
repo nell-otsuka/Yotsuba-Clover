@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JellyfinItemDto } from '../services/jellyfinClient.js';
-import { groupBySeries, sumBytes, toGB } from '../services/seriesSize.js';
+import { groupBySeries, sumGB } from '../services/seriesSize.js';
 
 const GB = 1024 ** 3;
 const episode = (seriesId: string | undefined, sizes: number[]): JellyfinItemDto => ({
@@ -23,12 +23,12 @@ describe('series size', () => {
       episode('other', []),
       episode(undefined, [4 * GB]),
     ]);
-    expect(toGB(sumBytes(groups.get('madoka')!))).toBe(3.5);
-    expect(toGB(sumBytes(groups.get('other')!))).toBe(0.5);
+    expect(sumGB(groups.get('madoka')!)).toBe(3.5);
+    expect(sumGB(groups.get('other')!)).toBe(0.5);
     expect(groups.size).toBe(2);
   });
 
   it('gives no size for nothing on disk', () => {
-    expect(toGB(0)).toBeUndefined();
+    expect(sumGB([])).toBeUndefined();
   });
 });

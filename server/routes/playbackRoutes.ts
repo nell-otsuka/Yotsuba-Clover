@@ -11,7 +11,6 @@ import {
   labelAudioTracks,
   pickFirstPlayableEpisode,
   subtitleTrackRank,
-  TICKS_PER_SEC,
 } from '../services/playbackInfo.js';
 import {
   type ActiveTranscodeTracker,
@@ -38,6 +37,7 @@ import type { SessionStore } from '../store/sessionStore.js';
 import type { SubtitleFitStore } from '../store/subtitleFitStore.js';
 import type { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 import { DEFAULT_LANGUAGE } from '../utils/languages.js';
+import { TICKS_PER_SEC } from '../utils/ticks.js';
 
 export {
   hasUnsafeRawPath,

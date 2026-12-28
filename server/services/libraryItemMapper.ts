@@ -3,6 +3,7 @@ import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode } from './missingEpisodes.js';
 import { buildLibraryImageUrl } from './remoteArtwork.js';
 import { resolveReleaseStatus } from './seerrClient.js';
+import { sumGB } from './seriesSize.js';
 import { type RewatchView, titleWatchState } from './watchState.js';
 import type { ArtworkMediaType, ArtworkStore } from '../store/artworkStore.js';
 import {
@@ -12,9 +13,9 @@ import {
 } from '../store/catalogStore.js';
 import type { TitleFacts } from '../store/titleFactsStore.js';
 import type { CastMemberDto, CategoryTab } from '../types.js';
+import { TICKS_PER_MINUTE } from '../utils/ticks.js';
 
 const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
-export const TICKS_PER_MINUTE = 600_000_000;
 
 /**
  * Strips Radarr/Sonarr folder provider tags (e.g. "Title (2024) [tmdbid-12345]")
@@ -82,11 +83,6 @@ function resolveItemPosterAndBackdrop(item: JellyfinItemDto): { poster: string; 
   return { poster, backdrop };
 }
 
-function resolveMovieSizeGB(item: JellyfinItemDto): number | undefined {
-  const size = item.MediaSources?.[0]?.Size;
-  return size ? Number((size / 1024 ** 3).toFixed(1)) : undefined;
-}
-
 export function mapJellyfinItem(
   item: JellyfinItemDto,
   isAnime: boolean,
@@ -128,7 +124,7 @@ export function mapJellyfinItem(
     studios: studios.length > 0 ? studios : undefined,
     libraryStatus: 'ready' as const,
     inWatchlist: true,
-    sizeGB: resolveMovieSizeGB(item),
+    sizeGB: sumGB([item]),
     ...watchState,
     cast: mapItemCast(item),
   };

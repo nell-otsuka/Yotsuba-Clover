@@ -18,8 +18,7 @@ import {
   type SubtitleVisibilityStore,
 } from '../store/subtitleVisibilityStore.js';
 import { getLanguage, isLanguage } from '../utils/languages.js';
-
-export const TICKS_PER_SEC = 10_000_000;
+import { TICKS_PER_SEC } from '../utils/ticks.js';
 
 /** Subtitles that are pictures, which only the server can put on the video. */
 const PICTURE_SUB_CODECS = new Set([

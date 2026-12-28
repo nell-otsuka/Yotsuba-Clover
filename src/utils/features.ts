@@ -74,7 +74,8 @@ export function readFeatures(host: HostInfo): Features {
   return {
     ...host,
     discover: has('seerr'),
-    schedule: has('sonarr') || has('radarr'),
+    // Seerr knows the dates of library titles, also without Sonarr and Radarr
+    schedule: has('sonarr') || has('radarr') || has('seerr'),
     downloads: has('sonarr') || has('radarr') || has('qbit'),
     indexers: has('prowlarr'),
     torrents: has('qbit'),

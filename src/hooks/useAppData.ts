@@ -183,11 +183,7 @@ interface UseAppDataArgs {
 /** Composes account, feature flags, Syncplay, system, settings, library, and download state. */
 export function useAppData(args: UseAppDataArgs) {
   const accounts = useAccounts(args.notify);
-  const features = useMemo(() => {
-    const found = readFeatures(accounts.host);
-    // Seerr knows the dates of library titles, also without Sonarr and Radarr
-    return { ...found, schedule: found.schedule || found.discover };
-  }, [accounts.host]);
+  const features = useMemo(() => readFeatures(accounts.host), [accounts.host]);
   const syncState = useAppSyncState(accounts.currentUser, args.notify, accounts.updateMyProfile);
   const media = useLibraryAndDownloads({
     accounts,

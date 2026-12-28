@@ -1,4 +1,5 @@
 import type { ServerSettingsStore } from '../store/serverSettingsStore.js';
+import { sleep } from '../utils/sleep.js';
 import type { Collection } from './collections.js';
 import { JellyfinClient, JellyfinError } from './jellyfinClient.js';
 import { LibraryUse, MediaLibrary, readLibraries } from './mediaLibraries.js';
@@ -247,7 +248,7 @@ export class LibraryManager {
         this.jellyfin.setLibraryGone(id, false);
         return id;
       }
-      await new Promise((resolve) => setTimeout(resolve, this.waitMs));
+      await sleep(this.waitMs);
     }
     throw new Error('Jellyfin is still working on it. Look again in a minute');
   }

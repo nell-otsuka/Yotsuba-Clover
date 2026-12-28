@@ -1,3 +1,4 @@
+import { GB } from '../../utils/bytes.js';
 import { mapLimit } from '../../utils/mapLimit.js';
 import type { QbitFileDto } from '../qbitClient.js';
 import type { ArrEpisode, ArrTitles, ParsedRelease, TitleInfo } from './arrTitles.js';
@@ -300,7 +301,7 @@ function matchMovie(
         : features.length === 1
           ? 'a different movie'
           : videos.length > 0
-            ? `only a short video of ${formatGB(videos[0].size / 1024 ** 3)}`
+            ? `only a short video of ${formatGB(videos[0].size / GB)}`
             : 'no video',
   };
 }

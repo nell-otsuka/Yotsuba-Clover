@@ -1,3 +1,4 @@
+import { sleep } from '../utils/sleep.js';
 import { JellyfinClient, JellyfinError, JellyfinItemDto } from './jellyfinClient.js';
 import { LibraryUse, MediaLibrary, readLibraries } from './mediaLibraries.js';
 import { groupBySeries } from './seriesSize.js';
@@ -44,7 +45,7 @@ export async function loadLibraries(
     libraries.map((library) =>
       load(library).catch(async (err) => {
         if (!(err instanceof JellyfinError) || err.status < 500) throw err;
-        await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        await sleep(RETRY_MS);
         return load(library);
       })
     )
