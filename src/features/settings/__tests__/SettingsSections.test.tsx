@@ -194,7 +194,7 @@ describe('SyncplaySection', () => {
     ({ input } = render());
     input.props.onBlur();
     expect(onUpdateUser).toHaveBeenCalledTimes(1);
-    expect(onUpdateUser).toHaveBeenCalledWith('u-1', { syncplayServer: 'new.example:8999' });
+    expect(onUpdateUser).toHaveBeenCalledWith({ syncplayServer: 'new.example:8999' });
 
     // Dragging slider only updates local draft; commit sends a single update
     onUpdateUser.mockClear();
@@ -207,7 +207,7 @@ describe('SyncplaySection', () => {
 
     slider.props.onCommitPct(82);
     expect(onUpdateUser).toHaveBeenCalledTimes(1);
-    expect(onUpdateUser).toHaveBeenCalledWith('u-1', { chatSoundVolume: 82 });
+    expect(onUpdateUser).toHaveBeenCalledWith({ chatSoundVolume: 82 });
   });
 });
 

@@ -1,33 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../ui/overlayClasses';
-import type { AniListEntry, AniListMatchQuery, AniListMedia } from '../../api/anilistApi';
-import { saveAniListEntry } from '../../hooks/useAniListAccount';
+import type { AniListMatchQuery } from '../../api/anilistApi';
+import { useAniListEntry } from '../../hooks/useAniListEntry';
+import type { EntryEditing } from '../../hooks/useAniListEntry';
 import { useAniListSync } from '../../hooks/useAniListSync';
 import { useLatchedPresence } from '../../hooks/usePresence';
 import type { NotifyFn } from '../../hooks/useToasts';
 import { formatSeason } from '../../utils/format';
-import { createEntrySaver } from '../../utils/entrySaver';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
-import type { ConfirmRequest } from '../modals/ConfirmDialog';
 import { ModalShell } from '../modals/ModalShell';
 import { AniListEntryEditor } from './AniListEntryEditor';
 import { AniListMatch } from './AniListMatch';
-
-/** For a page about the title, where the entry can be changed too. */
-interface EntryEditing {
-  /** The page knows already that nothing can be changed before the user picks an entry. */
-  isUnsure: boolean;
-  /** The title this entry belongs to. */
-  itemId: string;
-  /** It is the entry of the whole title, so no season is named. */
-  isWhole: boolean;
-  /** Right after an entry was changed, and again when AniList did not take it. */
-  onEntryShown: (media: AniListMedia, entry: AniListEntry | null) => void;
-  /** When a changed entry is saved and the dialog is done with it. */
-  onEntrySaved: () => void;
-}
 
 interface AniListMatchDialogProps {
   /** Null while it is closed. */
@@ -76,7 +61,7 @@ function DialogBody({
   });
   const { match } = sync;
   const season = query.isMovie || editing?.isWhole ? undefined : formatSeason(query.season);
-  const { change, remove, request, closeRequest } = useEntry(sync, query, editing, onNotify);
+  const { change, remove, request, closeRequest } = useAniListEntry(sync, query, editing, onNotify);
   const canEdit = editing && sync.canSync && match?.media && match.scoreFormat;
 
   return (
@@ -119,63 +104,4 @@ function DialogBody({
       <ConfirmDialog request={request} onClose={closeRequest} />
     </>
   );
-}
-
-/** Changes the entry that is shown. What is still to be saved goes on after closing. */
-function useEntry(
-  { match, showEntry, reload }: ReturnType<typeof useAniListSync>,
-  query: AniListMatchQuery,
-  editing: EntryEditing | undefined,
-  onNotify: NotifyFn
-) {
-  const latestRef = useRef({ editing, onNotify });
-  latestRef.current = { editing, onNotify };
-  const [request, setRequest] = useState<ConfirmRequest | null>(null);
-  const saverRef = useRef<ReturnType<typeof createEntrySaver> | null>(null);
-  const media = match?.media;
-  const mediaId = media?.id;
-
-  useEffect(
-    () => () => {
-      saverRef.current?.close();
-      saverRef.current = null;
-    },
-    [mediaId]
-  );
-
-  const change = (entry: AniListEntry | null) => {
-    if (!media || !mediaId || !editing) return;
-    saverRef.current ??= createEntrySaver({
-      saved: match.entry ?? null,
-      save: (next) => saveAniListEntry(query, mediaId, next, editing.itemId),
-      onShown: (next) => {
-        showEntry(media, next);
-        latestRef.current.editing?.onEntryShown(media, next);
-      },
-      onFailed: (err) => {
-        latestRef.current.onNotify(
-          'Could Not Update AniList',
-          err instanceof Error ? err.message : 'AniList does not answer',
-          'warning'
-        );
-        // Some of it may have been saved
-        reload();
-      },
-      onDone: () => latestRef.current.editing?.onEntrySaved(),
-    });
-    saverRef.current.change(entry);
-  };
-
-  return {
-    change,
-    remove: () =>
-      setRequest({
-        title: 'Remove From Your List?',
-        message: 'Its status, progress, rewatches and score are deleted on AniList.',
-        confirmLabel: 'Remove',
-        onConfirm: () => change(null),
-      }),
-    request,
-    closeRequest: () => setRequest(null),
-  };
 }

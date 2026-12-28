@@ -16,7 +16,7 @@ import { renderEditableSettingField, useEditableSettingDraft } from './editableS
 
 interface SyncplaySectionProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
 }
 
 type OverlayModeKey = 'fullscreen' | 'cinema' | 'normal';
@@ -121,7 +121,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
     currentUser.syncplayServer,
     (trimmed) => {
       if (trimmed !== currentUser.syncplayServer) {
-        onUpdateUser(currentUser.id, { syncplayServer: trimmed });
+        onUpdateUser({ syncplayServer: trimmed });
       }
       return trimmed;
     }
@@ -138,7 +138,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
   const chatColor = normalizeChatColor(currentUser.chatColor);
 
   const updatePopupModes = (patch: Partial<ChatPopupModes>) => {
-    onUpdateUser(currentUser.id, {
+    onUpdateUser({
       chatPopupModes: { ...popupModes, ...patch },
     });
   };
@@ -146,7 +146,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
   const updateChatSoundVolume = (next: number) => {
     const clamped = clampChatSoundVolume(next);
     setVolumeDraft(clamped);
-    onUpdateUser(currentUser.id, { chatSoundVolume: clamped });
+    onUpdateUser({ chatSoundVolume: clamped });
   };
 
   return (
@@ -155,7 +155,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
         <SettingRow title="Enable Syncplay" help="Watch the same video together">
           <ToggleSwitch
             checked={currentUser.syncplayEnabled}
-            onChange={(next) => onUpdateUser(currentUser.id, { syncplayEnabled: next })}
+            onChange={(next) => onUpdateUser({ syncplayEnabled: next })}
             ariaLabel="Enable Syncplay"
           />
         </SettingRow>
@@ -188,7 +188,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             </div>
             <ChatColorSwatches
               value={currentUser.chatColor}
-              onChange={(nextColor) => onUpdateUser(currentUser.id, { chatColor: nextColor })}
+              onChange={(nextColor) => onUpdateUser({ chatColor: nextColor })}
             />
           </div>
 
@@ -199,7 +199,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
             >
               <ToggleSwitch
                 checked={currentUser.syncplayAutoReady}
-                onChange={(next) => onUpdateUser(currentUser.id, { syncplayAutoReady: next })}
+                onChange={(next) => onUpdateUser({ syncplayAutoReady: next })}
                 ariaLabel="Ready When Joining"
               />
             </SettingRow>
@@ -208,7 +208,7 @@ export function SyncplaySection({ currentUser, onUpdateUser }: SyncplaySectionPr
           {renderChatSoundSection({
             chatSound,
             volumeDraft,
-            onToggle: (next) => onUpdateUser(currentUser.id, { chatSound: next }),
+            onToggle: (next) => onUpdateUser({ chatSound: next }),
             onDraftVolume: setVolumeDraft,
             onCommitVolume: updateChatSoundVolume,
           })}

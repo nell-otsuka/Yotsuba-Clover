@@ -1,56 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import type { WaitingAniListAccount } from '../../api/anilistApi';
 import { BrandIcon } from '../../components/ui/BrandIcon';
-import { confirmWaitingAniList, getWaitingAniList } from '../../hooks/useAniListAccount';
-
-const PROBLEMS: Record<string, string> = {
-  expired: 'This took too long, or it was used already. Start again in Yotsuba.',
-  cancelled: 'You did not approve it on AniList. You can close this page.',
-  failed: 'AniList did not finish the sign-in. Try again in Yotsuba.',
-};
-
-type Step =
-  | { kind: 'loading' }
-  | { kind: 'ask'; account: WaitingAniListAccount }
-  | { kind: 'done' }
-  | { kind: 'problem'; text: string };
-
-function readStep(): Step {
-  const problem = new URLSearchParams(window.location.search).get('problem');
-  if (!problem) return { kind: 'loading' };
-  return { kind: 'problem', text: PROBLEMS[problem] ?? PROBLEMS.failed };
-}
-
-const toProblem = (err: unknown): Step => ({
-  kind: 'problem',
-  text: err instanceof Error ? err.message : PROBLEMS.failed,
-});
+import { useWaitingAniList } from '../../hooks/useWaitingAniList';
 
 /** Ends a sign-in on AniList in a browser that is not signed in to Yotsuba, like from the desktop app. */
 export function ConnectAniListScreen() {
-  const [step, setStep] = useState<Step>(readStep);
-  const [busy, setBusy] = useState(false);
-  const isLoading = step.kind === 'loading';
-
-  useEffect(() => {
-    if (!isLoading) return;
-    let active = true;
-    void getWaitingAniList()
-      .then((account): Step => ({ kind: 'ask', account }), toProblem)
-      .then((next) => {
-        if (active) setStep(next);
-      });
-    return () => {
-      active = false;
-    };
-  }, [isLoading]);
-
-  const confirm = async () => {
-    setBusy(true);
-    setStep(await confirmWaitingAniList().then((): Step => ({ kind: 'done' }), toProblem));
-    setBusy(false);
-  };
+  const { step, busy, confirm } = useWaitingAniList();
 
   const title = {
     loading: 'Connect AniList',

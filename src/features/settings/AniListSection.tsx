@@ -1,13 +1,8 @@
 import { useState } from 'react';
-import {
-  disconnectAniList,
-  getAniListHistory,
-  setAniListHistory,
-} from '../../hooks/useAniListAccount';
-import { ApiError } from '../../utils/apiError';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
+import { useAniListDisconnect } from '../../hooks/useAniListHistory';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { UserAccount } from '../../types';
 import { AniListConnect } from './AniListConnect';
@@ -16,7 +11,7 @@ import { removeMarksRequest } from './removeMarks';
 
 interface AniListSectionProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
   onLibraryChanged: () => void;
   onNotify: NotifyFn;
 }
@@ -27,55 +22,14 @@ export function AniListSection({
   onLibraryChanged,
   onNotify,
 }: AniListSectionProps) {
-  const [busy, setBusy] = useState(false);
-
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
-  const removeMarks = async () => {
-    try {
-      await setAniListHistory(false, true);
-      onLibraryChanged();
-    } catch (err) {
-      onNotify(
-        'Could Not Remove Marks',
-        err instanceof Error ? err.message : 'Yotsuba does not answer',
-        'warning'
-      );
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setBusy(true);
-    try {
-      // Cannot be asked anymore once it is disconnected
-      const marked = await getAniListHistory().then(
-        (history) => history.marked,
-        () => 0
-      );
-      await disconnectAniList();
-      onUpdateUser(currentUser.id, {
-        anilistConnected: false,
-        anilistUsername: undefined,
-        anilistHistory: false,
-      });
-      if (marked > 0) setQuestion(removeMarksRequest(marked, () => void removeMarks()));
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        onUpdateUser(currentUser.id, {
-          anilistConnected: false,
-          anilistUsername: undefined,
-        });
-        return;
-      }
-      onNotify(
-        'Could Not Disconnect AniList',
-        err instanceof Error ? err.message : 'Yotsuba does not answer',
-        'warning'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, disconnect, removeMarks } = useAniListDisconnect({
+    onUpdateUser,
+    onLibraryChanged,
+    onNotify,
+    onMarksLeft: (marked) => setQuestion(removeMarksRequest(marked, () => void removeMarks())),
+  });
 
   return (
     <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
@@ -100,7 +54,7 @@ export function AniListSection({
             </div>
             <button
               disabled={busy}
-              onClick={() => void handleDisconnect()}
+              onClick={() => void disconnect()}
               className="h-8 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-red-400/35 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
             >
               Disconnect
@@ -114,7 +68,7 @@ export function AniListSection({
             >
               <ToggleSwitch
                 checked={currentUser.anilistAutoSync}
-                onChange={(next) => onUpdateUser(currentUser.id, { anilistAutoSync: next })}
+                onChange={(next) => onUpdateUser({ anilistAutoSync: next })}
                 ariaLabel="Update Progress Automatically"
               />
             </SettingRow>

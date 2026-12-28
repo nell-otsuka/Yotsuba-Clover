@@ -5,7 +5,7 @@ import type { UserAccount } from '../../types';
 
 interface AniListConnectProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
 }
 
@@ -25,7 +25,7 @@ export function AniListConnect({ currentUser, onUpdateUser, onNotify }: AniListC
     signIn,
     pasteToken,
     openTokenPage,
-  } = useAniListConnectState({ currentUser, onUpdateUser, onNotify });
+  } = useAniListConnectState({ onUpdateUser, onNotify });
 
   if (!config) {
     return (

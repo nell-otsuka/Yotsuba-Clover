@@ -6,7 +6,7 @@ import { SUBTITLE_SIZES } from '../../utils/subtitles';
 
 interface PlaybackSectionProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
 }
 
 type BooleanPlaybackKey =
@@ -44,7 +44,7 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
           <ToggleSwitch
             checked={currentUser.preferredSubs !== 'off'}
             onChange={(next) =>
-              onUpdateUser(currentUser.id, { preferredSubs: next ? 'on' : 'off' })
+              onUpdateUser({ preferredSubs: next ? 'on' : 'off' })
             }
             ariaLabel="Subtitles by Default"
           />
@@ -54,14 +54,14 @@ export function PlaybackSection({ currentUser, onUpdateUser }: PlaybackSectionPr
             ariaLabel="Subtitle Size"
             value={currentUser.subtitleSize}
             options={SUBTITLE_SIZES.map((s) => ({ value: s.id, label: s.label }))}
-            onChange={(subtitleSize) => onUpdateUser(currentUser.id, { subtitleSize })}
+            onChange={(subtitleSize) => onUpdateUser({ subtitleSize })}
           />
         </SettingRow>
         {PLAYBACK_TOGGLES.map(({ key, title, help }) => (
           <SettingRow key={key} title={title} help={help}>
             <ToggleSwitch
               checked={currentUser[key]}
-              onChange={(next) => onUpdateUser(currentUser.id, { [key]: next })}
+              onChange={(next) => onUpdateUser({ [key]: next })}
               ariaLabel={title}
             />
           </SettingRow>

@@ -5,8 +5,8 @@ import { EditorSheetModal } from '../../components/modals/EditorSheetModal';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { COLLECTION_ICONS, CollectionIcon } from '../../components/ui/CollectionIcon';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
+import { useBoxSetCopy } from '../../hooks/useCollectionSources';
 import { useFeatures } from '../../hooks/useFeatures';
-import { getBoxSetTitles } from '../../hooks/useHostAdmin';
 import type { MediaItem, UserAccount } from '../../types';
 import type { Collection } from '../../utils/collections';
 import { Chips, INPUT_CLASS, LIST_CLASS, RuleRow } from './CollectionRuleInputs';
@@ -133,24 +133,17 @@ function EditorBody({
     onEdited(JSON.stringify(draft) !== JSON.stringify(collection));
   }, [draft, collection, onEdited]);
   const [openRow, setOpenRow] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState('');
   const boxSets = sources?.boxSets ?? [];
 
-  const copyBoxSet = async (id: string) => {
-    setCopyError('');
-    try {
-      const { titles: added } = await getBoxSetTitles(id);
-      const name = boxSets.find((set) => set.id === id)?.name ?? '';
-      setDraft((shown) => ({
-        ...shown,
-        name: shown.name || name.slice(0, 40),
-        added: [...new Set([...shown.added, ...added])],
-      }));
-      setOpenRow(null);
-    } catch (err) {
-      setCopyError(err instanceof Error ? err.message : 'Could not copy it');
-    }
-  };
+  const { copyError, copy } = useBoxSetCopy((id, added) => {
+    const name = boxSets.find((set) => set.id === id)?.name ?? '';
+    setDraft((shown) => ({
+      ...shown,
+      name: shown.name || name.slice(0, 40),
+      added: [...new Set([...shown.added, ...added])],
+    }));
+    setOpenRow(null);
+  });
 
   const change = (patch: Partial<Collection>) => setDraft((shown) => ({ ...shown, ...patch }));
   const toggleRow = (id: string) => setOpenRow((open) => (open === id ? null : id));
@@ -207,7 +200,7 @@ function EditorBody({
             isOpen={openRow === 'copy'}
             copyError={copyError}
             onToggle={() => toggleRow('copy')}
-            onCopy={(id) => void copyBoxSet(id)}
+            onCopy={(id) => void copy(id)}
           />
         )}
 

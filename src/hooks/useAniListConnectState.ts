@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { anilistApi } from '../api/anilistApi';
 import type { AniListConfigResponse } from '../api/anilistApi';
-import {
-  connectAniList,
-  getAniListConfig,
-  startAniListSignIn,
-} from './useAniListAccount';
 import type { NotifyFn } from './useToasts';
 import type { UserAccount } from '../types';
 import { isTauriRuntime } from '../utils/tauriDesktop';
@@ -13,8 +9,7 @@ import { isTauriRuntime } from '../utils/tauriDesktop';
 const CHECK_MS = 3000;
 
 interface UseAniListConnectStateArgs {
-  currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
   onNotify: NotifyFn;
 }
 
@@ -27,7 +22,7 @@ function useAniListInitialConfig() {
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
-        const loaded = await getAniListConfig();
+        const loaded = await anilistApi.getConfig();
         if (active) setConfig(loaded);
       } catch {
         if (!active) return;
@@ -54,7 +49,7 @@ function useAniListWaitPolling(isWaiting: boolean, onFound: (username: string) =
     let active = true;
     const check = async () => {
       if (document.hidden) return;
-      const found = await getAniListConfig().catch(() => null);
+      const found = await anilistApi.getConfig().catch(() => null);
       if (active && found?.username) {
         active = false;
         onFoundRef.current(found.username);
@@ -71,7 +66,6 @@ function useAniListWaitPolling(isWaiting: boolean, onFound: (username: string) =
 }
 
 export function useAniListConnectState({
-  currentUser,
   onUpdateUser,
   onNotify,
 }: UseAniListConnectStateArgs) {
@@ -83,7 +77,7 @@ export function useAniListConnectState({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const showConnected = (username: string) => {
-    onUpdateUser(currentUser.id, { anilistConnected: true, anilistUsername: username });
+    onUpdateUser({ anilistConnected: true, anilistUsername: username });
     onNotify('AniList Connected', `@${username}`, 'success');
   };
 
@@ -109,7 +103,7 @@ export function useAniListConnectState({
 
   const signIn = () =>
     connect(async () => {
-      const { url, appAddress } = await startAniListSignIn();
+      const { url, appAddress } = await anilistApi.startSignIn();
       setIsWaiting(true);
       // The desktop app opens AniList in the browser. At another address of the same server, this
       // page has to stay open too, because AniList comes back to the main address.
@@ -124,7 +118,7 @@ export function useAniListConnectState({
     const token = tokenInput.trim();
     if (!token) return;
     void connect(async () => {
-      const { username } = await connectAniList(token);
+      const { username } = await anilistApi.connect(token);
       showConnected(username);
     });
   };
