@@ -76,7 +76,7 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
             <button
               type="button"
               onClick={() => void install()}
-              className="bg-accent text-accent-fg h-10 rounded-xl px-4 text-xs font-semibold transition-opacity hover:opacity-90"
+              className="bg-accent text-accent-fg h-10 rounded-xl px-4 text-xs font-semibold"
             >
               Update
             </button>

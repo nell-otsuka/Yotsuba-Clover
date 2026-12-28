@@ -26,6 +26,7 @@ export function WatchPartiesTrigger({
   const label = sync.connected ? `Syncplay: ${sync.roomName}` : 'Syncplay';
   return (
     <button
+      type="button"
       onClick={onClick}
       title={label}
       aria-label={label}

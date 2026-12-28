@@ -203,8 +203,15 @@ function RailHeader({
 }) {
   if (hasEpisodes && hasSyncplay) {
     return (
-      <div className="m-2 flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+      <div
+        role="tablist"
+        aria-label="Side panel"
+        className="m-2 flex items-center rounded-xl border border-white/[0.08] bg-white/[0.025] p-1"
+      >
         <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'episodes'}
           onClick={() => onSelectTab('episodes')}
           className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
             tab === 'episodes' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
@@ -213,6 +220,9 @@ function RailHeader({
           Episodes
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'syncplay'}
           onClick={() => onSelectTab('syncplay')}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
             tab === 'syncplay' ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'

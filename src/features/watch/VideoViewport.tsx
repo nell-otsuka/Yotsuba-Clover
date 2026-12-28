@@ -228,6 +228,7 @@ function CenterPlayOverlay({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       aria-label={playLock || 'Play'}
@@ -268,6 +269,7 @@ function EmptyVideoBackdrop({
         )
       ) : (
         <button
+          type="button"
           onClick={onClick}
           onDoubleClick={onDoubleClick}
           aria-label={playback.isPlaying ? 'Pause' : playback.playLock || 'Play'}

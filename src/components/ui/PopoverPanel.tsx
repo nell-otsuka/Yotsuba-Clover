@@ -1,11 +1,11 @@
-import { ReactNode, RefObject, useLayoutEffect, useRef } from 'react';
+import { ReactNode, RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { usePresence } from '../../hooks/usePresence';
 
 const GAP = 6;
 const EDGE = 8;
 
 /** Below the element, or above it when there is more room. */
-function placeNextTo(panel: HTMLElement, anchor: HTMLElement, width?: number) {
+function placeNextTo(panel: HTMLElement, anchor: HTMLElement, width?: number): boolean {
   const box = anchor.getBoundingClientRect();
   const below = window.innerHeight - box.bottom - GAP - EDGE;
   const above = box.top - GAP - EDGE;
@@ -21,6 +21,7 @@ function placeNextTo(panel: HTMLElement, anchor: HTMLElement, width?: number) {
     maxHeight: `${opensUp ? above : below}px`,
     transformOrigin: opensUp ? 'bottom' : 'top',
   });
+  return opensUp;
 }
 
 interface PopoverPanelProps {
@@ -44,12 +45,16 @@ export function PopoverPanel({
 }: PopoverPanelProps) {
   const { mounted, closing } = usePresence(open, 120);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [flippedUp, setFlippedUp] = useState(false);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const anchor = floatFrom?.current;
-    if (!mounted || !panel || !anchor || !('showPopover' in panel)) return;
-    const place = () => placeNextTo(panel, anchor, floatWidth);
+    if (!mounted || !panel || !anchor || !('showPopover' in panel)) {
+      setFlippedUp(false);
+      return;
+    }
+    const place = () => setFlippedUp(placeNextTo(panel, anchor, floatWidth));
     panel.popover = 'manual';
     panel.showPopover();
     place();
@@ -63,8 +68,9 @@ export function PopoverPanel({
 
   if (!mounted) return null;
 
+  const effectiveDirection = direction === 'up' || flippedUp ? 'up' : 'down';
   const animClass =
-    direction === 'up'
+    effectiveDirection === 'up'
       ? closing
         ? 'popover-up-exit'
         : 'popover-up-enter'

@@ -178,6 +178,7 @@ export function DetailView({
     <div className="flex flex-col gap-8 pb-16 max-md:gap-5">
       <div>
         <button
+          type="button"
           onClick={navigation.onBack}
           className="glass-pill inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-zinc-200 transition-colors"
         >

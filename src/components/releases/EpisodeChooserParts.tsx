@@ -3,9 +3,12 @@ import type { JoinedSeasons, ReleaseContents } from '../../types';
 import { describeEpisodes, formatGB } from '../../utils/downloads';
 import type { ReleaseChoice, ReleasePick } from '../../utils/releaseChoices';
 import { describeQuality } from '../../utils/releases';
-import { CLOSE_BUTTON_CLASS, SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
+import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MetaLine } from '../ui/MetaLine';
 import { SelectMenu } from '../ui/SelectMenu';
+
+const TOOLBAR_BUTTON_CLASS =
+  'glass-pill inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-medium text-zinc-200 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10';
 
 export interface ChooserRow {
   key: string;
@@ -70,12 +73,12 @@ export function EpisodeChooserToolbar({
   onStartFrom: (key: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2 border-b border-white/[0.08] px-4 py-3 sm:flex sm:px-5">
+    <div className="grid grid-cols-3 items-center gap-2 border-b border-white/[0.08] px-4 py-3 sm:flex sm:px-5">
       <button
         type="button"
         onClick={onSelectAll}
         disabled={chosenCount === openRows.length}
-        className={`${SMALL_BUTTON_CLASS} max-sm:h-10!`}
+        className={TOOLBAR_BUTTON_CLASS}
       >
         Select All
       </button>
@@ -83,7 +86,7 @@ export function EpisodeChooserToolbar({
         type="button"
         onClick={onSelectNone}
         disabled={chosenCount === 0}
-        className={`${SMALL_BUTTON_CLASS} max-sm:h-10!`}
+        className={TOOLBAR_BUTTON_CLASS}
       >
         Select None
       </button>
@@ -91,6 +94,7 @@ export function EpisodeChooserToolbar({
         <SelectMenu
           ariaLabel="Start From"
           fullWidth
+          floating
           value={isFrom ? openRows[fromIndex].key : ''}
           valueLabel="Start From"
           options={openRows.map((row) => ({

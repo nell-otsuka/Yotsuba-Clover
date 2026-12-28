@@ -122,7 +122,7 @@ export function SetupScreen({
             type="button"
             disabled={isLast && saving}
             onClick={() => (isLast ? void onUpdate({ setupDone: true }) : go(step + 1))}
-            className="bg-accent text-accent-fg inline-flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="bg-accent text-accent-fg inline-flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-opacity disabled:opacity-60"
           >
             {isLast ? 'Start' : 'Continue'}
             <ArrowRight className="h-4 w-4" />

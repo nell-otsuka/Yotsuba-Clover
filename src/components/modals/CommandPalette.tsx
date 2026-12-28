@@ -153,7 +153,7 @@ export function CommandPalette({
           placeholder={canDiscover ? 'Search Library and Discover...' : 'Search Library...'}
           className="min-w-0 flex-1 text-ellipsis bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none"
         />
-        <button onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
+        <button type="button" onClick={onClose} aria-label="Close" className={`${CLOSE_BUTTON_CLASS} pointer-coarse:h-11 pointer-coarse:w-11`}>
           <X className="h-4 w-4" />
         </button>
       </div>

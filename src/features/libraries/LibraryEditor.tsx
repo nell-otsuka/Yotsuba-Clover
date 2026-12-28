@@ -122,7 +122,7 @@ function LibraryFoldersSection({
                 onClick={() => onRemoveFolder(path)}
                 aria-label={`Remove ${path}`}
                 title="Remove"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-200"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-300"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

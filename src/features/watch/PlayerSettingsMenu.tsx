@@ -83,14 +83,16 @@ export function PlaybackSettingsMenu({
 
 function SpeedRow({ speedIdx, onSelect }: { speedIdx: number; onSelect: (idx: number) => void }) {
   return (
-    <div className="flex items-center justify-between px-2.5 py-1 pointer-coarse:px-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 pointer-coarse:flex-col pointer-coarse:items-stretch pointer-coarse:px-3 pointer-coarse:py-2">
       <span className="text-xs text-zinc-200 pointer-coarse:text-sm">Speed</span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1 pointer-coarse:grid pointer-coarse:grid-cols-3">
         {PLAYBACK_SPEEDS.map((s, idx) => (
           <button
             key={s}
+            type="button"
+            aria-pressed={speedIdx === idx}
             onClick={() => onSelect(idx)}
-            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold pointer-coarse:min-w-11 pointer-coarse:rounded-lg pointer-coarse:py-2.5 pointer-coarse:text-xs transition-colors ${
+            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold pointer-coarse:rounded-lg pointer-coarse:py-2.5 pointer-coarse:text-xs transition-colors ${
               speedIdx === idx
                 ? 'bg-accent text-accent-fg'
                 : 'text-zinc-400 hover:bg-white/10 hover:text-white'
@@ -121,6 +123,8 @@ function QualityList({
       {qualities.map((q) => (
         <button
           key={q.id}
+          type="button"
+          aria-pressed={quality === q.id}
           onClick={() => onSelect(q.id)}
           className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors ${
             quality === q.id

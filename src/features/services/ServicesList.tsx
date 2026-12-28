@@ -145,7 +145,13 @@ export function ServicesList({
     scrollToService(openFirst);
   }, [isLoaded, openFirst]);
 
-  if (loadError) return <p className="text-xs text-red-300">{loadError}</p>;
+  if (loadError) {
+    return (
+      <p role="alert" className="text-xs text-red-300">
+        {loadError}
+      </p>
+    );
+  }
   if (!services) {
     return <Loader2 className="mx-auto h-5 w-5 animate-spin text-zinc-500" aria-label="Loading" />;
   }

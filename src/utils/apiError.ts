@@ -16,6 +16,6 @@ export const NO_ANSWER = 'Yotsuba does not answer';
 export const SESSION_ENDED_EVENT = 'yotsuba:session-ended';
 
 /** What went wrong, in words the user can read. */
-export function errorText(err: unknown, fallback = 'Something went wrong'): string {
+export function errorText(err: unknown, fallback = NO_ANSWER): string {
   return err instanceof Error ? err.message : fallback;
 }

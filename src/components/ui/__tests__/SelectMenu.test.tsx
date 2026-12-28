@@ -125,4 +125,26 @@ describe('SelectMenu keyboard navigation and focus restoration', () => {
     await user.click(screen.getByRole('button', { name: 'Short list' }));
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
+
+  it('supports floating inside overflow-hidden containers without breaking navigation', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <div style={{ overflow: 'hidden' }}>
+        <SelectMenu
+          ariaLabel="Start From"
+          value="a"
+          options={options}
+          onChange={onChange}
+          floating
+        />
+      </div>
+    );
+    const trigger = screen.getByRole('button', { name: 'Start From' });
+    await user.click(trigger);
+    expect(screen.getByRole('listbox', { name: 'Start From' })).toBeInTheDocument();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(trigger).toHaveFocus();
+  });
 });

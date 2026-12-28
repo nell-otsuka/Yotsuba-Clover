@@ -21,6 +21,8 @@ interface SelectMenuProps<T extends string> {
   isField?: boolean;
   /** As high as the text fields of a form. */
   isTall?: boolean;
+  /** Floats the dropdown in the top layer so overflow-hidden containers never clip it. */
+  floating?: boolean;
   /** Shows a live search input when more than 10 options are present. */
   searchable?: boolean;
 }
@@ -35,6 +37,7 @@ export function SelectMenu<T extends string>({
   fullWidth = false,
   isField = false,
   isTall = false,
+  floating = false,
   searchable = false,
 }: SelectMenuProps<T>) {
   const menu = useSelectMenu({ value, options, searchable, onChange });
@@ -77,7 +80,7 @@ export function SelectMenu<T extends string>({
 
       <PopoverPanel
         open={menu.open}
-        floatFrom={isField ? menu.rootRef : undefined}
+        floatFrom={isField || floating || menu.isClipped ? menu.triggerRef : undefined}
         className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-surface-elevated p-1.5 shadow-2xl ${
           align === 'right' ? 'origin-top-right' : 'origin-top-left'
         }`}

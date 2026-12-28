@@ -49,6 +49,7 @@ export function SubtitleMenu({
     <div>
       <MenuTriggerButton
         label={subtitleLabel}
+        active={openMenu === 'sub'}
         onClick={() => {
           setSettingsOpen(false);
           onToggleMenu(openMenu === 'sub' ? null : 'sub');
@@ -123,6 +124,7 @@ export function AudioMenu({
     <div>
       <MenuTriggerButton
         label={label}
+        active={openMenu === 'audio'}
         onClick={() => onToggleMenu(openMenu === 'audio' ? null : 'audio')}
       >
         <AudioLines className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6" />
@@ -200,6 +202,7 @@ function SubtitleList({
         <div className="shrink-0">
           <div className="my-1.5 h-px bg-white/[0.08]" />
           <button
+            type="button"
             onClick={onManage}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-300 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm transition-colors hover:bg-white/10 hover:text-white"
           >

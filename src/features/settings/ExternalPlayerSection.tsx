@@ -35,7 +35,9 @@ export function ExternalPlayerSection({
             ] as const
           ).map((opt) => (
             <button
+              type="button"
               key={opt.id}
+              aria-pressed={currentUser.defaultPlayer === opt.id}
               onClick={() => onUpdateUser({ defaultPlayer: opt.id })}
               className={`rounded-xl border py-2 text-xs font-semibold transition-colors ${
                 currentUser.defaultPlayer === opt.id
@@ -57,6 +59,7 @@ export function ExternalPlayerSection({
           </div>
         </div>
         <button
+          type="button"
           onClick={onChooseExternalPlayer}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
         >

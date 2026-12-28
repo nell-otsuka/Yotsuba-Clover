@@ -46,6 +46,7 @@ function AvatarControls({
           className="hidden"
         />
         <button
+          type="button"
           disabled={uploading}
           onClick={() => fileInputRef.current?.click()}
           className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
@@ -59,6 +60,7 @@ function AvatarControls({
         </button>
         {avatarUrl && (
           <button
+            type="button"
             onClick={onRemove}
             title="Remove Picture"
             aria-label="Remove Picture"
@@ -92,6 +94,7 @@ function AccentColorPicker({ accent, onSelect }: AccentColorPickerProps) {
           return (
             <button
               key={preset.id}
+              type="button"
               aria-label={preset.name}
               aria-pressed={selected}
               title={preset.name}

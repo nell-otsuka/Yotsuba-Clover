@@ -237,11 +237,11 @@ function TouchTopBar({
 }) {
   return (
     <div
-      className={`absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-1.5 pt-1 transition-opacity duration-200 landscape:px-4 landscape:pt-2 ${shown} !pointer-events-none`}
+      className={`absolute inset-x-0 top-0 flex items-start justify-between gap-1 px-1.5 pt-1 transition-opacity duration-200 sm:gap-3 landscape:px-4 landscape:pt-2 ${shown} !pointer-events-none`}
       onPointerDown={onActivity}
     >
       {isFullscreen ? (
-        <div className="min-w-0 pl-2 pt-2">
+        <div className="min-w-0 flex-1 pl-2 pt-2">
           <p className="truncate font-display text-base font-semibold text-white">{title}</p>
           {subtitle && <p className="truncate text-xs text-zinc-300">{subtitle}</p>}
         </div>
@@ -257,7 +257,9 @@ function TouchTopBar({
           <ArrowLeft className="h-6 w-6" />
         </button>
       )}
-      <div className={`flex shrink-0 items-center ${visible ? 'pointer-events-auto' : ''}`}>
+      <div
+        className={`flex min-w-0 flex-wrap items-center justify-end ${visible ? 'pointer-events-auto' : ''}`}
+      >
         {trailing}
       </div>
     </div>

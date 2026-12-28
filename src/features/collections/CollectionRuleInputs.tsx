@@ -91,6 +91,7 @@ export function Chips({ options, chosen, onChange }: ChipsProps) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           data-lpignore="true"
+          data-1p-ignore="true"
           className={INPUT_CLASS}
         />
       )}

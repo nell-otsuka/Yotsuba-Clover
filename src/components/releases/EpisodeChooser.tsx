@@ -138,57 +138,59 @@ export function EpisodeChooser({
         onBack={onBack}
       />
 
-      {rows.length > 0 && (
-        <EpisodeChooserToolbar
-          openRows={open}
-          chosenCount={chosen.length}
-          isFrom={isFrom}
-          fromIndex={from}
-          what={what}
-          showNumbers={showNumbers}
-          onSelectAll={() => tick(open)}
-          onSelectNone={() => tick([])}
-          onStartFrom={(key) => tick(open.slice(open.findIndex((row) => row.key === key)))}
-        />
-      )}
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-2 py-2 sm:px-3">
-        {error ? (
-          <p
-            role="alert"
-            className="mx-2 my-1 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-          >
-            {error}
-          </p>
-        ) : isOpening ? (
-          <EpisodeChooserSkeleton />
-        ) : rows.length === 0 ? (
-          <p className="py-10 text-center text-sm text-zinc-300">
-            {season === 0
-              ? 'It is not clear which files are specials'
-              : `Nothing of Season ${season} is in this release`}
-          </p>
-        ) : (
-          <ul aria-label={season === 0 ? 'Specials' : 'Episodes'}>
-            {rows.map((row) => (
-              <EpisodeChooserRow
-                key={row.key}
-                sizeGB={row.sizeGB}
-                numberLabel={showNumbers(row.numbers)}
-                title={row.numbers
-                  .flatMap((n) => episodeOf(n) ?? [])
-                  .map((e) => episodeTitle(item, e))
-                  .join(', ')}
-                what={what}
-                coming={isComing(row)}
-                installed={isInstalled(row)}
-                checked={isTicked(row)}
-                onToggle={() => toggle(row)}
-              />
-            ))}
-          </ul>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+        {rows.length > 0 && (
+          <EpisodeChooserToolbar
+            openRows={open}
+            chosenCount={chosen.length}
+            isFrom={isFrom}
+            fromIndex={from}
+            what={what}
+            showNumbers={showNumbers}
+            onSelectAll={() => tick(open)}
+            onSelectNone={() => tick([])}
+            onStartFrom={(key) => tick(open.slice(open.findIndex((row) => row.key === key)))}
+          />
         )}
-        {contents && <UnknownFilesSection unknown={contents.unknown} what={what} />}
+
+        <div className="px-2 py-2 sm:px-3">
+          {error ? (
+            <p
+              role="alert"
+              className="mx-2 my-1 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+            >
+              {error}
+            </p>
+          ) : isOpening ? (
+            <EpisodeChooserSkeleton />
+          ) : rows.length === 0 ? (
+            <p className="py-10 text-center text-sm text-zinc-300">
+              {season === 0
+                ? 'It is not clear which files are specials'
+                : `Nothing of Season ${season} is in this release`}
+            </p>
+          ) : (
+            <ul aria-label={season === 0 ? 'Specials' : 'Episodes'}>
+              {rows.map((row) => (
+                <EpisodeChooserRow
+                  key={row.key}
+                  sizeGB={row.sizeGB}
+                  numberLabel={showNumbers(row.numbers)}
+                  title={row.numbers
+                    .flatMap((n) => episodeOf(n) ?? [])
+                    .map((e) => episodeTitle(item, e))
+                    .join(', ')}
+                  what={what}
+                  coming={isComing(row)}
+                  installed={isInstalled(row)}
+                  checked={isTicked(row)}
+                  onToggle={() => toggle(row)}
+                />
+              ))}
+            </ul>
+          )}
+          {contents && <UnknownFilesSection unknown={contents.unknown} what={what} />}
+        </div>
       </div>
 
       <EpisodeChooserFooter

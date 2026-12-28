@@ -39,6 +39,16 @@ function filterSelectOptions<T extends string>(
   return needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
 }
 
+function hasClippingAncestor(el: HTMLElement | null): boolean {
+  let node = el?.parentElement ?? null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const { overflow, overflowX, overflowY } = window.getComputedStyle(node);
+    if (/(hidden|clip|auto|scroll)/.test(`${overflow} ${overflowX} ${overflowY}`)) return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
 function computeOpenIndex<T extends string>(
   options: SelectMenuOption<T>[],
   value: T,
@@ -105,6 +115,7 @@ export function useSelectMenu<T extends string>({
   onChange,
 }: UseSelectMenuArgs<T>) {
   const [open, setOpen] = useState(false);
+  const [isClipped, setIsClipped] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((o) => o.value === value))
   );
@@ -127,6 +138,7 @@ export function useSelectMenu<T extends string>({
   };
   const openMenu = (initialIndex?: number) => {
     setSearch('');
+    setIsClipped(hasClippingAncestor(rootRef.current));
     setActiveIndex(computeOpenIndex(options, value, initialIndex));
     setOpen(true);
   };
@@ -153,7 +165,7 @@ export function useSelectMenu<T extends string>({
   };
 
   return {
-    open, setActiveIndex, safeActiveIndex, search, showSearch, visibleOptions,
+    open, isClipped, setActiveIndex, safeActiveIndex, search, showSearch, visibleOptions,
     active: options.find((o) => o.value === value),
     rootRef, triggerRef, optionRefs, searchInputRef, listboxId, closeMenu, openMenu,
     handleTriggerKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => handleTriggerKey(e, options.length, openMenu),

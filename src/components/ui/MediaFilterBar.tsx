@@ -110,13 +110,15 @@ function countActiveFilters(
 
 function FilterTabs<T extends string>({ tabs, activeTab, onSelectTab }: MediaFilterTabsProps<T>) {
   return (
-    <TabStrip>
+    <TabStrip label="Filter tabs">
       {tabs.map((tab) => {
         const active = activeTab === tab.id;
         return (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={active}
             onClick={() => onSelectTab(tab.id)}
             className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 ${
               active ? 'bg-accent text-accent-fg' : 'text-zinc-400 hover:text-zinc-100'
@@ -126,7 +128,7 @@ function FilterTabs<T extends string>({ tabs, activeTab, onSelectTab }: MediaFil
             {tab.count !== undefined && (
               <span
                 className={`text-[10px] tabular-nums ${
-                  active ? 'text-black/60' : 'text-zinc-600'
+                  active ? 'opacity-75' : 'text-zinc-400'
                 }`}
               >
                 {tab.count}

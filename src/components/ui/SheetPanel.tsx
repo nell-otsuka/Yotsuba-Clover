@@ -40,7 +40,7 @@ export function SheetPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open, 180);
   const portalHost = usePortalHost(mounted);
-  useScrollLock(open);
+  useScrollLock(mounted);
   useEscapeKey(open, onClose);
   useBackToClose(open, onClose);
   useDialogFocus(panelRef, open);

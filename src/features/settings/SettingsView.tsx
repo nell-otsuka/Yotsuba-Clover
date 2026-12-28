@@ -119,6 +119,7 @@ export function SettingsView({
 
   return (
     <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <h1 className="sr-only">Settings</h1>
       <aside className="flex min-w-0 flex-col gap-4">
         <NavGroup
           title="Personal"
@@ -181,6 +182,7 @@ function NavGroup({ title, items, activeSection, onSelect }: NavGroupProps) {
         {shown.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
+            type="button"
             aria-current={activeSection === id ? 'page' : undefined}
             onClick={() => onSelect(id)}
             className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-left text-xs font-semibold transition-colors md:h-10 md:shrink md:gap-3 ${

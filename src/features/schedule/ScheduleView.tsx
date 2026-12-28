@@ -71,26 +71,26 @@ function ScheduleEventCard({
         className="h-18 w-12 shrink-0 rounded-lg border border-white/10"
       />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:gap-x-2">
           {showCategory && (
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+            <span className="whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
               {CATEGORY_LABELS[event.category]}
             </span>
           )}
-          <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-zinc-200">
             <Clock className="h-3 w-3 text-zinc-400" />
             {formatCountdown(event)}
           </span>
-          {time && <span className="text-zinc-500">{time}</span>}
+          {time && <span className="whitespace-nowrap text-zinc-500">{time}</span>}
         </div>
         <h3
-          className={`mt-1 font-display text-sm font-bold text-white${
+          className={`mt-1 break-words font-display text-sm font-bold text-white${
             canOpen ? ' group-hover:underline' : ''
           }`}
         >
           {event.title}
         </h3>
-        <p className="text-xs text-zinc-500">
+        <p className="break-words text-xs text-zinc-500">
           {code && <span className="mr-2 text-zinc-300">{code}</span>}
           {name}
         </p>
@@ -104,12 +104,12 @@ function ScheduleEventCard({
         <button
           type="button"
           onClick={() => (media ? onOpenItem(media) : onOpenUnknown?.(event.mediaId))}
-          className="group flex min-w-0 w-full items-center gap-4 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="group flex min-w-0 w-full items-center gap-3 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:gap-4"
         >
           {content}
         </button>
       ) : (
-        <div className="flex items-center gap-4">{content}</div>
+        <div className="flex min-w-0 w-full items-center gap-3 sm:gap-4">{content}</div>
       )}
     </div>
   );
@@ -237,6 +237,7 @@ export function ScheduleView({
 
   return (
     <div className="flex flex-col gap-5 pb-14">
+      <h1 className="sr-only">Schedule</h1>
       {collectionOptions.length > 2 && (
         <div className="sm:w-fit">
           <SelectMenu

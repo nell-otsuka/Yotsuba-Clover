@@ -46,6 +46,15 @@ interface JellyfinAddressFormProps {
   onSubmit: (e: FormEvent) => void;
 }
 
+function FormError({ error }: { error: string }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="text-xs text-red-300">
+      {error}
+    </p>
+  );
+}
+
 function JellyfinAddressForm({
   address,
   error,
@@ -66,7 +75,7 @@ function JellyfinAddressForm({
         placeholder="http://my-server:8096"
         className={INPUT_CLASS}
       />
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      <FormError error={error} />
       <SubmitButton
         label="Continue"
         submitting={submitting}
@@ -99,6 +108,7 @@ function CredentialsForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <input
         type="text"
+        aria-label="Username"
         autoComplete="username"
         value={username}
         onChange={(e) => onChangeUsername(e.target.value)}
@@ -107,13 +117,14 @@ function CredentialsForm({
       />
       <input
         type="password"
+        aria-label="Password"
         autoComplete="current-password"
         value={password}
         onChange={(e) => onChangePassword(e.target.value)}
         placeholder="Password"
         className={INPUT_CLASS}
       />
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      <FormError error={error} />
       <SubmitButton label="Sign In" submitting={submitting} disabled={submitting} />
     </form>
   );
@@ -133,7 +144,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-obsidian px-4 text-zinc-100">
-      <div className="glass-panel flex w-full max-w-md flex-col gap-6 rounded-3xl p-7 shadow-2xl">
+      <main className="glass-panel flex w-full max-w-md flex-col gap-6 rounded-3xl p-7 shadow-2xl">
         <div className="flex flex-col items-center text-center">
           <BrandIcon className="h-10 w-10 text-brand" />
           <h1 className="mt-3 font-display text-xl font-bold text-white">
@@ -178,7 +189,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             Change Server Address
           </button>
         )}
-      </div>
+      </main>
     </div>
   );
 }
