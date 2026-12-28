@@ -1,87 +1,61 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import type { DownloadEpisode } from '../../../types';
+import { createDownload } from '../../../utils/__tests__/fixtures';
 import { DownloadCard } from '../DownloadCard';
 import { EpisodeProgressList } from '../EpisodeProgressList';
-import { createDownload } from '../../../utils/__tests__/fixtures';
+
+const listEpisodes = (...progress: number[]): DownloadEpisode[] =>
+  progress.map((progressPct, index) => ({ number: index + 1, progressPct }));
+
+function renderCard(...progress: number[]) {
+  render(<DownloadCard download={createDownload({ progressPct: 50, episodes: listEpisodes(...progress) })} />);
+  return userEvent.setup();
+}
 
 describe('EpisodeProgressList', () => {
-  it('omits output when there are zero or one episodes', () => {
-    expect(renderToStaticMarkup(<EpisodeProgressList episodes={[]} />)).toBe('');
-    expect(
-      renderToStaticMarkup(<EpisodeProgressList episodes={[{ number: 1, progressPct: 45 }]} />)
-    ).toBe('');
-  });
-
-  it('renders the episode grid with the provided id for multiple episodes', () => {
-    const html = renderToStaticMarkup(
-      <EpisodeProgressList
-        id="ep-grid"
-        episodes={[
-          { number: 1, progressPct: 100 },
-          { number: 2, progressPct: 40 },
-        ]}
-      />
-    );
-    expect(html).toContain('id="ep-grid"');
-    expect(html).toContain('Ep 1');
-    expect(html).toContain('100%');
-    expect(html).toContain('Ep 2');
-    expect(html).toContain('40%');
+  it('shows nothing for no episode or a single one', () => {
+    const { container, rerender } = render(<EpisodeProgressList episodes={[]} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<EpisodeProgressList episodes={listEpisodes(45)} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
 describe('DownloadCard episode details', () => {
-  it('omits the episode toggle and sub-list for single-episode downloads', () => {
-    const html = renderToStaticMarkup(
-      <DownloadCard
-        download={createDownload({
-          progressPct: 65,
-          episodes: [{ number: 1, progressPct: 65 }],
-        })}
-      />
-    );
-    expect(html).not.toContain('Show Details');
-    expect(html).not.toContain('Hide details');
-    expect(html).not.toContain('aria-expanded');
-    expect(html).not.toContain('Ep 1');
+  it('has no details for a single episode', () => {
+    renderCard(65);
+    expect(screen.queryByRole('button', { name: /Details/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ep 1')).not.toBeInTheDocument();
   });
 
-  it('collapses multi-episode progress by default with summary and aria attributes', () => {
-    const html = renderToStaticMarkup(
-      <DownloadCard
-        download={createDownload({
-          progressPct: 50,
-          episodes: [
-            { number: 1, progressPct: 100 },
-            { number: 2, progressPct: 60 },
-            { number: 3, progressPct: 20 },
-            { number: 4, progressPct: 20 },
-          ],
-        })}
-      />
-    );
-    expect(html).toContain('1 of 4 episodes complete');
-    expect(html).toContain('Show Details');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toMatch(/aria-controls="[^"]+"/);
-    expect(html).not.toContain('Hide details');
-    expect(html).not.toContain('Ep 1');
+  it('opens and closes the progress of every episode', async () => {
+    const user = renderCard(100, 60, 20, 20);
+    expect(screen.getByText('1 of 4 episodes complete')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: 'Show Details' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAccessibleName('Hide Details');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('list');
+    expect(toggle).toHaveAttribute('aria-controls', list.id);
+    expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'Ep 1100%',
+      'Ep 260%',
+      'Ep 320%',
+      'Ep 420%',
+    ]);
+
+    await user.click(toggle);
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
-  it('shows only the episode count when zero episodes are complete', () => {
-    const html = renderToStaticMarkup(
-      <DownloadCard
-        download={createDownload({
-          progressPct: 25,
-          episodes: [
-            { number: 1, progressPct: 30 },
-            { number: 2, progressPct: 20 },
-          ],
-        })}
-      />
-    );
-    expect(html).toContain('2 episodes');
-    expect(html).not.toContain('complete');
-    expect(html).toContain('Show Details');
+  it('shows only the episode count when none is complete', () => {
+    renderCard(30, 20);
+    expect(screen.getByText('2 episodes')).toBeInTheDocument();
+    expect(screen.queryByText(/complete/)).not.toBeInTheDocument();
   });
 });

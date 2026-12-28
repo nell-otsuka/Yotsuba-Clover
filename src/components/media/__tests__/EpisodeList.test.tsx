@@ -1,13 +1,13 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { EpisodeList } from '../EpisodeList';
 import { getEpisodeDisplayState, localTodayIso } from '../episodeDisplayState';
 import { WatchEpisodeSidebar } from '../../../features/watch/WatchEpisodeSidebar';
 import { EpisodeItem } from '../../../types';
 import { SeasonGroup } from '../../../utils/seasons';
 import { createDownload, createItem } from '../../../utils/__tests__/fixtures';
-
-const noop = () => {};
 
 function createEpisode(patch: Partial<EpisodeItem> = {}): EpisodeItem {
   return {
@@ -123,7 +123,7 @@ describe('getEpisodeDisplayState', () => {
   });
 });
 
-describe('EpisodeList rendering', () => {
+describe('EpisodeList', () => {
   const sampleEpisodes: EpisodeItem[] = [
     createEpisode({ number: 1, title: 'Pilot', watched: true, progressPct: 0 }),
     createEpisode({ number: 2, title: 'Seen Ep', watched: true, progressPct: 45 }),
@@ -134,204 +134,160 @@ describe('EpisodeList rendering', () => {
       title: 'Upcoming Ep',
       downloaded: false,
       airDate: '2026-12-30T15:00:00Z',
-      durationMin: 24,
     }),
   ];
 
-  it('renders cards with the time left, progress bar, watched tick, air date, and accessible buttons', () => {
-    const html = renderToStaticMarkup(
+  function renderList(props: Partial<ComponentProps<typeof EpisodeList>> = {}) {
+    const onSelectEpisode = vi.fn();
+    const onSelectSeason = vi.fn();
+    render(
       <EpisodeList
-        item={createItem({
-          resumeSeason: 1,
-          resumeEpisode: 2,
-          downloads: [
-            createDownload({
-              season: 1,
-              step: 'downloading',
-              progressPct: 55,
-              episodes: [{ number: 5, progressPct: 55 }],
-            }),
-          ],
-        })}
-        seasonGroups={[createGroup(sampleEpisodes, 1)]}
+        item={createItem()}
+        seasonGroups={[createGroup(sampleEpisodes)]}
         activeSeason={1}
         layout="cards"
         todayIso="2026-12-23"
-        onSelectSeason={noop}
-        onSelectEpisode={noop}
+        onSelectSeason={onSelectSeason}
+        onSelectEpisode={onSelectEpisode}
+        {...props}
       />
     );
+    return { user: userEvent.setup(), onSelectEpisode, onSelectSeason };
+  }
 
-    expect(html).not.toContain('role="button"');
-    expect(html).toContain('<button type="button"');
-    expect(html).toContain('Episodes');
-    expect(html).toContain('4 / 5');
-    expect(html).toContain('Pilot');
-    expect(html.match(/aria-label="Watched"/g)).toHaveLength(2);
-    expect(html).toContain('Seen Ep');
-    expect(html).not.toContain('13m left');
-    expect(html).toContain('19m left');
-    expect(html).not.toContain('style="width:45%"');
-    expect(html).toContain('style="width:20%"');
-    expect(html).toContain('Downloading 55%');
-    expect(html).toContain('data-lpignore="true"');
-    expect(html).toContain('data-1p-ignore="true"');
-    // No literal 0 leaked between tags
-    expect(html).not.toMatch(/>0</);
+  const episode = (title: string) => screen.getByRole('button', { name: new RegExp(title) });
+
+  it('says on each card what was watched, how much is left and what is downloading', async () => {
+    const { user, onSelectEpisode } = renderList({
+      item: createItem({
+        resumeSeason: 1,
+        resumeEpisode: 2,
+        downloads: [
+          createDownload({ progressPct: 55, episodes: [{ number: 5, progressPct: 55 }] }),
+        ],
+      }),
+    });
+    expect(screen.getByRole('heading', { name: /Episodes/ })).toHaveTextContent('4 / 5 Installed');
+    for (const title of ['Pilot', 'Seen Ep']) {
+      expect(within(episode(title)).getByLabelText('Watched')).toBeInTheDocument();
+      expect(episode(title)).not.toHaveTextContent('left');
+    }
+    expect(within(episode('Active Ep')).queryByLabelText('Watched')).not.toBeInTheDocument();
+    expect(episode('Active Ep')).toHaveTextContent('19m left');
+    // Its length is unknown, which is not a length of 0
+    expect(within(episode('Fresh Ep')).queryByText(/^0/)).not.toBeInTheDocument();
+    expect(episode('Upcoming Ep')).toHaveTextContent('Downloading 55%');
+    expect(episode('Upcoming Ep')).toBeDisabled();
+
+    await user.click(episode('Active Ep'));
+    expect(onSelectEpisode).toHaveBeenCalledExactlyOnceWith(sampleEpisodes[2], 1);
   });
 
-  it('renders rows with the live progress of the playing episode and the air date', () => {
-    const html = renderToStaticMarkup(
-      <EpisodeList
-        item={createItem({ resumeSeason: 1, resumeEpisode: 2 })}
-        seasonGroups={[createGroup(sampleEpisodes, 1)]}
-        activeSeason={1}
-        layout="rows"
-        playingSeason={1}
-        playingEpisode={3}
-        playingPct={64}
-        todayIso="2026-12-23"
-        onSelectSeason={noop}
-        onSelectEpisode={noop}
-      />
-    );
-
-    expect(html).not.toContain('role="button"');
-    expect(html).toContain('aria-current="true"');
-    expect(html).toContain('Now Playing');
-    expect(html).not.toContain('style="width:45%"');
-    expect(html).toContain('style="width:64%"');
-    expect(html).toContain('Airs Dec 30, 2026');
-    expect(html).toContain('data-lpignore="true"');
-    expect(html).toContain('data-1p-ignore="true"');
-    expect(html).not.toMatch(/>0</);
+  it('marks the playing episode in rows, and says when the next one airs', () => {
+    renderList({ layout: 'rows', playingSeason: 1, playingEpisode: 3, playingPct: 64 });
+    expect(screen.getByRole('button', { current: true })).toBe(episode('Active Ep'));
+    expect(episode('Active Ep')).toHaveTextContent('Now Playing');
+    expect(screen.getAllByText('Now Playing')).toHaveLength(1);
+    expect(episode('Upcoming Ep')).toHaveTextContent('Airs Dec 30, 2026');
   });
 
-  it('preserves Season 0 codes and tab labels in multi-season lists', () => {
-    const specials = createGroup(
-      [createEpisode({ season: 0, number: 1, title: 'OVA Special' })],
-      0
-    );
-    const season1 = createGroup(
-      [createEpisode({ season: 1, number: 1, title: 'First Episode' })],
-      1
-    );
-
-    const detailHtml = renderToStaticMarkup(
-      <EpisodeList
-        item={createItem()}
-        seasonGroups={[specials, season1]}
-        activeSeason={0}
-        layout="cards"
-        onSelectSeason={noop}
-        onSelectEpisode={noop}
-      />
-    );
-
-    expect(detailHtml).toContain('Specials');
-    expect(detailHtml).toContain('Special 1');
-    expect(detailHtml).toContain('OVA Special');
-
-    const watchHtml = renderToStaticMarkup(
-      <EpisodeList
-        item={createItem()}
-        seasonGroups={[specials, season1]}
-        activeSeason={0}
-        layout="rows"
-        playingSeason={0}
-        playingEpisode={1}
-        onSelectSeason={noop}
-        onSelectEpisode={noop}
-      />
-    );
-
-    expect(watchHtml).toContain('Specials');
-    expect(watchHtml).toContain('Special 1');
-    expect(watchHtml).toContain('aria-current="true"');
-    expect(watchHtml).toContain('Playing');
+  it('has a bar only on a started episode, which follows the video while it plays', () => {
+    const bars = () =>
+      [...document.querySelectorAll<HTMLElement>('[style*="width"]')].map((bar) => [
+        bar.closest('button'),
+        bar.style.width,
+      ]);
+    renderList();
+    expect(bars()).toEqual([[episode('Active Ep'), '20%']]);
+    cleanup();
+    renderList({ layout: 'rows', playingSeason: 1, playingEpisode: 3, playingPct: 64 });
+    expect(bars()).toEqual([[episode('Active Ep'), '64%']]);
   });
 
-  it('renders amber Recap badge and fractional Episode 5.5 / Ep 5.5 labels in cards and rows', () => {
-    const withRecap = createGroup(
-      [
-        createEpisode({ number: 5, title: 'Fifth Episode' }),
-        createEpisode({
-          season: 0,
-          number: 1,
-          specialKind: 'recap',
-          displaySeason: 1,
-          afterEpisode: 5,
-          title: 'Mid-season Recap',
-        }),
-        createEpisode({ number: 6, title: 'Sixth Episode' }),
+  it.each(['cards', 'rows'] as const)('finds an episode by its name in %s', async (layout) => {
+    const { user } = renderList({ layout });
+    const filter = screen.getByRole('textbox', { name: 'Filter episodes' });
+    expect(filter).toHaveAttribute('data-lpignore', 'true');
+    expect(filter).toHaveAttribute('data-1p-ignore', 'true');
+    await user.type(filter, 'fresh');
+    expect(episode('Fresh Ep')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pilot/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(episode('Pilot')).toBeInTheDocument();
+  });
+
+  it.each(['cards', 'rows'] as const)('keeps specials apart from season 1 in %s', async (layout) => {
+    const special = createEpisode({ season: 0, number: 1, title: 'OVA Special' });
+    const { user, onSelectEpisode, onSelectSeason } = renderList({
+      layout,
+      seasonGroups: [createGroup([special], 0), createGroup([createEpisode({ title: 'First' })], 1)],
+      activeSeason: 0,
+      playingSeason: 0,
+      playingEpisode: 1,
+    });
+    expect(episode('OVA Special')).toHaveTextContent('Special 1');
+    expect(episode('OVA Special')).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('button', { name: /First/ })).not.toBeInTheDocument();
+    await user.click(episode('OVA Special'));
+    expect(onSelectEpisode).toHaveBeenCalledExactlyOnceWith(special, 0);
+
+    const seasons = screen.getByRole('button', { name: 'Season' });
+    expect(seasons).toHaveTextContent('Specials');
+    await user.click(seasons);
+    await user.click(screen.getByRole('option', { name: /Season 1/ }));
+    expect(onSelectSeason).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it.each([
+    ['cards', 'Episode 5.5'],
+    ['rows', 'Ep 5.5'],
+  ] as const)('puts a recap between its neighbours in %s', (layout, label) => {
+    renderList({
+      layout,
+      seasonGroups: [
+        createGroup([
+          createEpisode({ number: 5, title: 'Fifth' }),
+          createEpisode({
+            season: 0,
+            number: 1,
+            specialKind: 'recap',
+            displaySeason: 1,
+            afterEpisode: 5,
+            title: 'Looking Back',
+          }),
+          createEpisode({ number: 6, title: 'Sixth' }),
+        ]),
       ],
-      1
-    );
-
-    const cardsHtml = renderToStaticMarkup(
-      <EpisodeList
-        item={createItem()}
-        seasonGroups={[withRecap]}
-        activeSeason={1}
-        layout="cards"
-        onSelectEpisode={noop}
-      />
-    );
-    expect(cardsHtml).toContain('Episode 5.5');
-    expect(cardsHtml).toContain('text-amber-300');
-    expect(cardsHtml.match(/>Recap</g)).toHaveLength(1);
-
-    const rowsHtml = renderToStaticMarkup(
-      <EpisodeList
-        item={createItem()}
-        seasonGroups={[withRecap]}
-        activeSeason={1}
-        layout="rows"
-        onSelectEpisode={noop}
-      />
-    );
-    expect(rowsHtml).toContain('Ep 5.5');
-    expect(rowsHtml).toContain('text-amber-300');
-    expect(rowsHtml.match(/>Recap</g)).toHaveLength(1);
+    });
+    expect(episode('Looking Back')).toHaveTextContent(label);
+    expect(within(episode('Looking Back')).getByText('Recap')).toBeInTheDocument();
+    expect(screen.getAllByText('Recap')).toHaveLength(1);
   });
 });
 
-describe('Episode list wrappers', () => {
-  it('keeps undownloaded episodes clickable for admins and disabled for non-admins in WatchEpisodeSidebar', () => {
-    const groups = [
-      createGroup([createEpisode({ number: 1, downloaded: false, title: 'Missing Ep' })], 1),
-    ];
-
-    const adminHtml = renderToStaticMarkup(
+describe('WatchEpisodeSidebar', () => {
+  it('lets only an admin pick a release for an episode that is missing', async () => {
+    const user = userEvent.setup();
+    const onOpenReleases = vi.fn();
+    const item = createItem();
+    const sidebar = (isAdmin: boolean) => (
       <WatchEpisodeSidebar
-        item={createItem()}
-        seasonGroups={groups}
+        item={item}
+        seasonGroups={[createGroup([createEpisode({ downloaded: false, title: 'Missing Ep' })])]}
         browsingSeason={1}
         playingSeason={1}
         playingEpisode={2}
-        isAdmin={true}
-        onSelectBrowsingSeason={noop}
-        onSelectEpisode={noop}
-        onOpenReleases={noop}
+        isAdmin={isAdmin}
+        onSelectBrowsingSeason={vi.fn()}
+        onSelectEpisode={vi.fn()}
+        onOpenReleases={onOpenReleases}
       />
     );
-    const viewerHtml = renderToStaticMarkup(
-      <WatchEpisodeSidebar
-        item={createItem()}
-        seasonGroups={groups}
-        browsingSeason={1}
-        playingSeason={1}
-        playingEpisode={2}
-        isAdmin={false}
-        onSelectBrowsingSeason={noop}
-        onSelectEpisode={noop}
-        onOpenReleases={noop}
-      />
-    );
-
-    expect(adminHtml).toContain('Missing Ep');
-    expect(adminHtml).not.toContain('disabled=""');
-    expect(viewerHtml).toContain('Missing Ep');
-    expect(viewerHtml).toContain('disabled=""');
+    const { rerender } = render(sidebar(false));
+    const missing = screen.getByRole('button', { name: /Missing Ep/ });
+    expect(missing).toBeDisabled();
+    rerender(sidebar(true));
+    await user.click(missing);
+    expect(onOpenReleases).toHaveBeenCalledExactlyOnceWith(item, 1, 1);
   });
 });

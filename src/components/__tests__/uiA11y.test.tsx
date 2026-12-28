@@ -1,108 +1,62 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { SyncplayController } from '../../hooks/useSyncplay';
-import { UserAccount } from '../../types';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { createSync, createUser } from '../../hooks/__tests__/watchFixtures';
 import { Sidebar } from '../layout/Sidebar';
 import { TopBar } from '../layout/TopBar';
 
-const noop = () => {};
+const admin = createUser({ role: 'admin', syncplayEnabled: false });
 
-const baseUser: UserAccount = {
-  id: 'u1',
-  username: 'admin',
-  displayName: 'Admin',
-  role: 'admin',
-  avatarUrl: '',
-  accent: 'white',
-  detailBackdrop: true,
-  defaultPlayer: 'web',
-  preferredSubs: 'on',
-  subtitleSize: 'normal',
-  subtitleHonorifics: false,
-  subtitleSoundDescriptions: false,
-  autoPlay: false,
-  autoSkipSegments: false,
-  skipRecaps: false,
-  autoNext: false,
-  seekThumbnails: false,
-  syncplayEnabled: false,
-  syncplayServer: '',
-  syncplayAutoReady: false,
-  chatPopupModes: { fullscreen: false, cinema: false, normal: false, maxMessages: 3 },
-  chatSound: false,
-  chatSoundVolume: 0.5,
-  lastSyncplayRoom: '',
-  anilistConnected: false,
-  anilistAutoSync: false,
-  anilistHistory: false,
-};
-
-const fakeSync = {
-  connected: false,
-  connecting: false,
-  roomName: '',
-  serverAddress: '',
-  assignedUsername: '',
-  isReady: false,
-  peers: [],
-  messages: [],
-  currentFileName: null,
-  lastSeenMessageId: 0,
-  hasUnreadMessages: false,
-  connectionError: null,
-  canReconnect: false,
-  toggleReady: noop,
-  leave: noop,
-  reconnect: noop,
-  sendMessage: noop,
-  markMessagesSeen: noop,
-} as unknown as SyncplayController;
-
-describe('Layout accessibility and layering', () => {
-  it('Sidebar provides a Main navigation landmark, aria-current, and keyboard focus expansion', () => {
-    const html = renderToStaticMarkup(
+describe('Sidebar', () => {
+  it('names the open page and goes to another one', async () => {
+    const onSelect = vi.fn();
+    render(
       <Sidebar
         activeTab="movies"
-        onSelect={noop}
+        onSelect={onSelect}
         hasNewSeasons={false}
         activeDownloadsCount={0}
         stuckDownloadsCount={0}
         health="healthy"
-        currentUser={baseUser}
+        currentUser={admin}
       />
     );
-    expect(html).toContain('<nav aria-label="Main navigation"');
-    expect(html.match(/aria-current="page"/g)?.length).toBe(1);
-    expect(html).toContain('has-[:focus-visible]:w-52');
-    expect(html).not.toContain('focus-within:w-52');
-    expect(html).toContain('group-has-[:focus-visible]:opacity-100');
-    expect(html).not.toContain('group-focus-within:opacity-100');
-    expect(html).toContain('transition-[width]');
-    expect(html).not.toContain('transition-all');
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(nav.getAllByRole('button', { current: 'page' })).toEqual([
+      nav.getByRole('button', { name: 'Movies' }),
+    ]);
+    await userEvent.click(nav.getByRole('button', { name: 'Schedule' }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('schedule');
   });
+});
 
-  it('TopBar labels the Shuffle button and sits above the Sidebar z-index', () => {
-    const html = renderToStaticMarkup(
+describe('TopBar', () => {
+  it('opens a random title and the search', async () => {
+    const onShuffle = vi.fn();
+    const onOpenSearch = vi.fn();
+    render(
       <TopBar
         activeTab="anime"
-        currentUser={baseUser}
-        onOpenSearch={noop}
-        onShuffle={noop}
-        onOpenProfileSettings={noop}
-        onSignOut={noop}
+        currentUser={admin}
+        onOpenSearch={onOpenSearch}
+        onShuffle={onShuffle}
+        onOpenProfileSettings={vi.fn()}
+        onSignOut={vi.fn()}
         watchParty={{
           parties: [],
           arePartiesLoaded: true,
-          sync: fakeSync,
-          onJoinParty: noop,
-          onOpenParty: noop,
-          onJoinExternalRoom: noop,
-          onSaveRooms: noop,
+          sync: createSync(),
+          onJoinParty: vi.fn(),
+          onOpenParty: vi.fn(),
+          onJoinExternalRoom: vi.fn(),
+          onSaveRooms: vi.fn(),
         }}
       />
     );
-    expect(html).toContain('aria-label="Open a Random Title"');
-    expect(html).toContain('z-[45]');
-    expect(html).not.toContain('z-[38]');
+    await userEvent.click(screen.getByRole('button', { name: 'Open a Random Title' }));
+    expect(onShuffle).toHaveBeenCalledTimes(1);
+    expect(onOpenSearch).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
   });
 });

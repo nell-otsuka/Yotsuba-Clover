@@ -1,6 +1,9 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { ScheduleEvent } from '../../../types';
+import type { ComponentProps } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { ScheduleEvent } from '../../../types';
+import { createItem } from '../../../utils/__tests__/fixtures';
 import { ScheduleView } from '../ScheduleView';
 
 const makeEvent = (id: string, title: string, airDate: string): ScheduleEvent => ({
@@ -12,37 +15,50 @@ const makeEvent = (id: string, title: string, airDate: string): ScheduleEvent =>
   category: 'anime',
   airDate,
   poster: '',
-  monitored: true,
+  monitored: false,
 });
 
+function renderSchedule(props: Partial<ComponentProps<typeof ScheduleView>>) {
+  const onOpenItem = vi.fn();
+  render(
+    <ScheduleView
+      onSelectCollection={vi.fn()} events={[]} allItems={[]} state="ready" onRetry={vi.fn()} onOpenItem={onOpenItem}
+      {...props}
+    />
+  );
+  return { onOpenItem };
+}
+
 describe('ScheduleView', () => {
-  it('sorts events chronologically by airDate and places invalid dates last', () => {
-    const events: ScheduleEvent[] = [
-      makeEvent('late', 'Later Release', '2026-12-30T10:00:00Z'),
-      makeEvent('invalid', 'Unknown Date', 'not-a-date'),
-      makeEvent('early', 'Earliest Release', '2026-12-24T08:00:00Z'),
-      makeEvent('mid', 'Middle Release', '2026-12-26T15:00:00Z'),
-    ];
+  it('sorts by date and puts what has no date last', () => {
+    renderSchedule({
+      events: [
+        makeEvent('late', 'Later Release', '2026-12-30T10:00:00Z'),
+        makeEvent('invalid', 'Unknown Date', 'not-a-date'),
+        makeEvent('early', 'Earliest Release', '2026-12-24T08:00:00Z'),
+        makeEvent('mid', 'Middle Release', '2026-12-26T15:00:00Z'),
+      ],
+    });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Earliest Release',
+      'Middle Release',
+      'Later Release',
+      'Unknown Date',
+    ]);
+  });
 
-    const html = renderToStaticMarkup(
-      <ScheduleView
-        onSelectCollection={() => {}}
-        events={events}
-        allItems={[]}
-        state="ready"
-        onRetry={() => {}}
-        onOpenItem={() => {}}
-      />
-    );
-
-    const earlyIdx = html.indexOf('Earliest Release');
-    const midIdx = html.indexOf('Middle Release');
-    const lateIdx = html.indexOf('Later Release');
-    const invalidIdx = html.indexOf('Unknown Date');
-
-    expect(earlyIdx).toBeGreaterThan(-1);
-    expect(earlyIdx).toBeLessThan(midIdx);
-    expect(midIdx).toBeLessThan(lateIdx);
-    expect(lateIdx).toBeLessThan(invalidIdx);
+  it('opens a title of the library, and offers nothing for one that is not in it', async () => {
+    const known = createItem({ id: 'm-known', title: 'Known Show' });
+    const { onOpenItem } = renderSchedule({
+      events: [
+        makeEvent('known', 'Known Show', '2026-12-24'),
+        makeEvent('other', 'Other Show', '2026-12-25'),
+      ],
+      allItems: [known],
+    });
+    expect(screen.getByText('Other Show').closest('button')).toBeNull();
+    expect(screen.queryByText(/Track/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Known Show/ }));
+    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(known);
   });
 });

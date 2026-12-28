@@ -1,33 +1,37 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { createItem } from '../../../utils/__tests__/fixtures';
 import { HeroCarousel } from '../HeroCarousel';
 
-const noop = () => {};
-
-const renderHero = (patch: Parameters<typeof createItem>[0]) =>
-  renderToStaticMarkup(
+function renderHero(patch: Parameters<typeof createItem>[0]) {
+  const item = createItem(patch);
+  const onWatch = vi.fn();
+  const onOpen = vi.fn();
+  render(
     <HeroCarousel
-      slides={[createItem(patch)]}
-      activeIndex={0}
-      bannerRotationSec={8}
-      onSelect={noop}
-      onWatch={noop}
-      onOpen={noop}
+      slides={[item]} activeIndex={0} bannerRotationSec={8} onSelect={vi.fn()} onWatch={onWatch} onOpen={onOpen}
     />
   );
+  return { item, onWatch, onOpen, user: userEvent.setup() };
+}
 
 describe('HeroCarousel', () => {
-  it('offers to watch only what can be played, and never to download', () => {
-    expect(renderHero({ resumeEpisode: 4 })).toContain('Watch Episode 4');
-    for (const patch of [
-      { watched: true },
-      { nextMissing: { season: 1, episode: 7 } },
-      { libraryStatus: 'saved' as const },
-    ]) {
-      const html = renderHero(patch);
-      expect(html).toContain('Details');
-      expect(html).not.toMatch(/Watch|Rewatch|Pick Release|Not Installed/);
-    }
+  it('watches what can be played', async () => {
+    const { item, onWatch, user } = renderHero({ resumeEpisode: 4 });
+    await user.click(screen.getByRole('button', { name: 'Watch Episode 4' }));
+    expect(onWatch).toHaveBeenCalledExactlyOnceWith(item);
+  });
+
+  it.each([
+    ['was watched', { watched: true }],
+    ['waits for its next episode', { nextMissing: { season: 1, episode: 7 } }],
+    ['is not installed', { libraryStatus: 'saved' as const }],
+  ])('only opens a title that %s', async (_name, patch) => {
+    const { item, onOpen, user } = renderHero(patch);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Details']);
+    expect(screen.queryByText('Not Installed')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(item);
   });
 });

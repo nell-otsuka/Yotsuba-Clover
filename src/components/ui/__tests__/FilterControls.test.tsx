@@ -1,115 +1,102 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { SegmentedFilter } from '../FilterButton';
 import { MediaFilterBar } from '../MediaFilterBar';
 import { SeasonFilter } from '../SeasonFilter';
 
-const noop = () => {};
-
-describe('Filter controls', () => {
-  it('SegmentedFilter always uses accent styling for the selected option', () => {
-    const options = [
-      { value: 'all', label: 'Any' },
-      { value: 'upcoming', label: 'Upcoming' },
-      { value: 'releasing', label: 'Releasing' },
-      { value: 'finished', label: 'Finished' },
-    ];
-
-    const defaultHtml = renderToStaticMarkup(
+describe('SegmentedFilter', () => {
+  it('shows the one chosen option, the normal one too, and picks another', async () => {
+    const onChange = vi.fn();
+    const filter = (value: string) => (
       <SegmentedFilter
         label="Status"
-        options={options}
-        value="all"
-        onChange={noop}
+        options={[
+          { value: 'all', label: 'Any' },
+          { value: 'upcoming', label: 'Upcoming' },
+          { value: 'releasing', label: 'Releasing' },
+        ]}
+        value={value}
+        onChange={onChange}
       />
     );
-    expect(defaultHtml).toContain('aria-pressed="true"');
-    expect(defaultHtml).toContain('bg-accent');
-    expect(defaultHtml).not.toContain('bg-white/[0.12]');
-
-    const activeHtml = renderToStaticMarkup(
-      <SegmentedFilter
-        label="Status"
-        options={options}
-        value="releasing"
-        onChange={noop}
-      />
-    );
-    expect(activeHtml).toContain('bg-accent');
-    expect(activeHtml).not.toContain('bg-white/[0.12]');
+    const { rerender } = render(filter('all'));
+    const group = within(screen.getByRole('group', { name: 'Status' }));
+    const chosen = () => group.getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+    expect(chosen()).toEqual(['Any']);
+    await userEvent.click(group.getByRole('button', { name: 'Releasing' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('releasing');
+    rerender(filter('releasing'));
+    expect(chosen()).toEqual(['Releasing']);
   });
+});
 
-  it('SeasonFilter renders paired year and season dropdowns with calm default labels', () => {
-    const html = renderToStaticMarkup(
-      <SeasonFilter value="all" onChange={noop} firstYear={2020} />
-    );
-    expect(html).toContain('Release Season');
-    expect(html).toContain('aria-label="Release Year"');
-    expect(html).toContain('aria-label="Release Season"');
-    expect(html).toContain('Any Year');
-    expect(html).toContain('Any Season');
-    expect(html).not.toContain('Previous Year');
-    expect(html).not.toContain('Ten Years Back');
+describe('SeasonFilter', () => {
+  it('picks a year and a season, each in its own menu', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(<SeasonFilter value="all" onChange={onChange} firstYear={2020} />);
+    const year = screen.getByRole('button', { name: 'Release Year' });
+    const season = screen.getByRole('button', { name: 'Release Season' });
+    expect(year).toHaveTextContent('Any Year');
+    expect(season).toHaveTextContent('Any Season');
+
+    await user.click(year);
+    await user.click(screen.getByRole('option', { name: '2021' }));
+    expect(onChange).toHaveBeenLastCalledWith('2021');
+    rerender(<SeasonFilter value="2021" onChange={onChange} firstYear={2020} />);
+    await user.click(season);
+    await user.click(screen.getByRole('option', { name: 'Spring' }));
+    expect(onChange).toHaveBeenLastCalledWith('2021-spring');
   });
+});
 
-  it('MediaFilterBar renders an inline Library dropdown when showFilters is false', () => {
-    const html = renderToStaticMarkup(
+describe('MediaFilterBar', () => {
+  function renderBar(props: Partial<ComponentProps<typeof MediaFilterBar<string, string>>>) {
+    const onChangeFilters = vi.fn();
+    render(
       <MediaFilterBar
-        tabControl={{
-          tabs: [
-            { id: 'all', label: 'Trending' },
-            { id: 'anime', label: 'Anime' },
-          ],
-          activeTab: 'all',
-          onSelectTab: noop,
-        }}
-        libraryControl={{ value: 'all', onSelect: noop }}
-        filterConfig={{ show: false }}
-        genres={[]}
-        filters={{ genre: 'All', season: 'all', release: 'all', list: 'all' }}
-        onChangeFilters={noop}
-        sortControl={{
-          options: [{ value: 'newest', label: 'Newest' }],
-          value: 'newest',
-          onSelect: noop,
-          dir: 'desc',
-          onSelectDir: noop,
-          isChanged: false,
-        }}
-        onReset={noop}
-      />
-    );
-    expect(html).toContain('aria-label="Library"');
-    expect(html).toContain('All Titles');
-    expect(html).not.toContain('aria-label="Filters"');
-  });
-
-  it('MediaFilterBar renders Filters button with h-8 controls when showFilters is true', () => {
-    const html = renderToStaticMarkup(
-      <MediaFilterBar
-        tabControl={{
-          tabs: [{ id: 'all', label: 'All' }],
-          activeTab: 'all',
-          onSelectTab: noop,
-        }}
-        filterConfig={{ show: true }}
+        tabControl={{ tabs: [{ id: 'all', label: 'All' }], activeTab: 'all', onSelectTab: vi.fn() }}
         genres={['All', 'Drama']}
         filters={{ genre: 'All', season: 'all', release: 'all', list: 'all' }}
-        onChangeFilters={noop}
+        onChangeFilters={onChangeFilters}
         sortControl={{
-          options: [
-            { value: 'added', label: 'Date Added', directions: ['Oldest First', 'Newest First'] },
-          ],
+          options: [{ value: 'added', label: 'Date Added' }],
           value: 'added',
-          onSelect: noop,
+          onSelect: vi.fn(),
           dir: 'desc',
-          onSelectDir: noop,
+          onSelectDir: vi.fn(),
           isChanged: false,
         }}
-        onReset={noop}
+        onReset={vi.fn()}
+        {...props}
       />
     );
-    expect(html).toContain('aria-label="Filters"');
-    expect(html).not.toContain('aria-label="Library"');
+    return { user: userEvent.setup(), onChangeFilters };
+  }
+
+  it('has only a Library menu where the other filters do not work', async () => {
+    const onSelect = vi.fn();
+    const { user } = renderBar({ filterConfig: { show: false }, libraryControl: { value: 'all', onSelect } });
+    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+    const library = screen.getByRole('button', { name: 'Library' });
+    expect(library).toHaveTextContent('All Titles');
+    await user.click(library);
+    await user.click(screen.getByRole('option', { name: 'In Library' }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('in-library');
+  });
+
+  it('keeps every filter behind one button and closes it on Escape', async () => {
+    const { user, onChangeFilters } = renderBar({ filterConfig: { show: true } });
+    expect(screen.queryByRole('button', { name: 'Library' })).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: 'Filters' });
+    await user.click(trigger);
+    const panel = screen.getByRole('dialog', { name: 'Filters' });
+    await user.click(within(panel).getByRole('button', { name: 'Upcoming' }));
+    expect(onChangeFilters).toHaveBeenCalledExactlyOnceWith({ release: 'upcoming' });
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
   });
 });

@@ -1,66 +1,44 @@
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const portalMock = vi.hoisted(() =>
-  vi.fn((children: ReactNode, container: Element) => ({
-    __portal: true,
-    children,
-    container,
-  }))
-);
-
-vi.mock('react-dom', () => ({
-  createPortal: portalMock,
-}));
-
-const fullscreenState = vi.hoisted(() => ({
-  container: null as Element | null,
-}));
-
-vi.mock('../../../hooks/useFullscreenContainer', () => ({
-  useFullscreenContainer: () => fullscreenState.container,
-}));
-
+import type { ToastNotice } from '../../../types';
 import { ToastStack } from '../ToastStack';
 
-afterEach(() => {
-  fullscreenState.container = null;
-  portalMock.mockClear();
-});
+const toasts: ToastNotice[] = [
+  { id: 1, title: 'Saved', tone: 'success' },
+  { id: 2, title: 'Info note', tone: 'neutral' },
+  { id: 3, title: 'Heads up', tone: 'warning' },
+];
+
+afterEach(() => Reflect.deleteProperty(document, 'fullscreenElement'));
 
 describe('ToastStack', () => {
-  it('renders an aria-live polite region even when empty', () => {
-    const html = renderToStaticMarkup(<ToastStack toasts={[]} onDismiss={() => {}} />);
-    expect(html).toContain('aria-live="polite"');
+  it('is there for screen readers before the first message', () => {
+    render(<ToastStack toasts={[]} onDismiss={vi.fn()} />);
+    expect(document.querySelector('[aria-live="polite"]')).toBeInTheDocument();
   });
 
-  it('uses role=status for neutral/success toasts and role=alert for warning toasts', () => {
-    const html = renderToStaticMarkup(
-      <ToastStack
-        toasts={[
-          { id: 1, title: 'Saved', tone: 'success' },
-          { id: 2, title: 'Info note', tone: 'neutral' },
-          { id: 3, title: 'Heads up', tone: 'warning' },
-        ]}
-        onDismiss={() => {}}
-      />
-    );
-    expect(html.match(/role="status"/g)?.length).toBe(2);
-    expect(html.match(/role="alert"/g)?.length).toBe(1);
+  it('interrupts a screen reader only for a warning', () => {
+    render(<ToastStack toasts={toasts} onDismiss={vi.fn()} />);
+    expect(screen.getAllByRole('status').map((t) => t.textContent)).toEqual(['Saved', 'Info note']);
+    expect(screen.getAllByRole('alert').map((t) => t.textContent)).toEqual(['Heads up']);
   });
 
-  it('portals into the fullscreen container when available', () => {
-    const fsEl = { tagName: 'DIV' } as unknown as Element;
-    fullscreenState.container = fsEl;
-    const result = ToastStack({
-      toasts: [{ id: 1, title: 'Notice', tone: 'neutral' }],
-      onDismiss: () => {},
-    }) as unknown as { __portal?: boolean; container?: Element };
+  it('dismisses the message whose button is pressed', async () => {
+    const onDismiss = vi.fn();
+    render(<ToastStack toasts={toasts} onDismiss={onDismiss} />);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Dismiss notification' })[1]);
+    expect(onDismiss).toHaveBeenCalledExactlyOnceWith(2);
+  });
 
-    expect(result.__portal).toBe(true);
-    expect(result.container).toBe(fsEl);
-    expect(portalMock).toHaveBeenCalledTimes(1);
-    expect(portalMock).toHaveBeenCalledWith(expect.anything(), fsEl);
+  it('is visible over a fullscreen player', () => {
+    const player = document.body.appendChild(document.createElement('div'));
+    const { unmount } = render(<ToastStack toasts={toasts} onDismiss={vi.fn()} />);
+    expect(player).not.toContainElement(screen.getByRole('alert'));
+    Object.defineProperty(document, 'fullscreenElement', { value: player, configurable: true });
+    act(() => void document.dispatchEvent(new Event('fullscreenchange')));
+    expect(player).toContainElement(screen.getByRole('alert'));
+    unmount();
+    player.remove();
   });
 });
