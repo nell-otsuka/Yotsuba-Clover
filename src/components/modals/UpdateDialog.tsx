@@ -24,7 +24,7 @@ export function UpdateDialog({ update, watching }: UpdateDialogProps) {
         if (!installing) later();
       }}
       variant="center"
-      ariaLabelledBy="update-title"
+      ariaIds={{ labelledBy: 'update-title' }}
       zIndexClass={Z_CLASS.dialog}
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
     >

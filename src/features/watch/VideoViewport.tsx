@@ -1,51 +1,23 @@
-import { ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Hls from 'hls.js';
-import { AlertCircle, Download, Loader2, Lock, Play, RefreshCw } from 'lucide-react';
+import type { RefObject } from 'react';
+import { useCallback, useRef } from 'react';
 import type { PlaybackInfo, PlaybackSubtitleTrack, ProgressReport } from '../../api/playbackApi';
-import { fetchPlaybackInfo, reportPlaybackProgress } from '../../hooks/usePlaybackApi';
-import {
-  browserSupportsHevc,
-  buildHlsUrlWithAudio,
-  canDirectPlayInBrowser,
-  describeFailure,
-  shouldFlushProgress,
-} from '../../utils/playbackHelpers';
-import { MIN_RESUME_SEC } from '../../utils/skipSegments';
-import { cleanCueText, hideSoundDescriptions, subtitleFontPx } from '../../utils/subtitles';
-import { ORIGINAL_QUALITY } from '../../utils/videoQuality';
-import { usePictureBox } from '../../hooks/usePictureBox';
 import { MediaImage } from '../../components/ui/MediaImage';
-import {
-  MEDIA_FROST_BADGE_CLASS,
-  MEDIA_FROST_CONTROL_CLASS,
-} from '../../components/ui/overlayClasses';
+import { usePictureBox } from '../../hooks/usePictureBox';
+import { useVideoElementSync } from '../../hooks/useVideoElementSync';
+import { useVideoProgress } from '../../hooks/useVideoProgress';
+import { useVideoStream } from '../../hooks/useVideoStream';
+import { useVideoSubtitles } from '../../hooks/useVideoSubtitles';
 import type { SubtitleSize } from '../../types';
+import {
+  BigPlayIcon,
+  LoadingSpinner,
+  MIN_SHARED_HEIGHT_PX,
+  NotInstalled,
+  PlayError,
+  SubtitleOverlay,
+} from './VideoOverlayStates';
 
-/** Subtitles stay above the player controls while they are shown. */
-const CONTROLS_CLEARANCE_PX = 80;
-const TOUCH_CONTROLS_CLEARANCE_PX = 84;
-/** Below this the touch controls fill the picture, so subtitles make way for them. */
-const MIN_SHARED_HEIGHT_PX = 320;
-
-/** After the connection is lost, the video tries again this often before it asks the viewer. */
-const RETRIES = 3;
-const RETRY_MS = 3000;
-/** Subtitles can come late, since Jellyfin first has to take them out of the file. */
-const SUBTITLE_RETRIES = 5;
-const SUBTITLE_RETRY_MS = 5000;
-
-/** Plays, or shows Play again when the browser refuses. Changing the source also ends a play
- *  request, and one that cannot be played is replaced, but the new source goes on playing. */
-function startPlaying(video: HTMLVideoElement, onPlayingStateChange: (playing: boolean) => void) {
-  video.play().catch((err: unknown) => {
-    const isSourceOver =
-      err instanceof DOMException &&
-      (err.name === 'AbortError' || err.name === 'NotSupportedError');
-    if (!isSourceOver) onPlayingStateChange(false);
-  });
-}
-
-interface VideoViewportProps {
+export interface VideoSourceState {
   playbackInfo: PlaybackInfo | null;
   loadingStream: boolean;
   streamError?: string | null;
@@ -53,6 +25,12 @@ interface VideoViewportProps {
   /** There is no file to play, which is no error. */
   notInstalled?: { title: string; onPickRelease?: () => void } | null;
   fallbackImage: string;
+  selectedAudioIndex?: number;
+  /** Anything but Original is converted by the server. */
+  quality: string;
+}
+
+export interface VideoPlaybackState {
   isPlaying: boolean;
   controlsVisible: boolean;
   volume: number;
@@ -60,25 +38,23 @@ interface VideoViewportProps {
   playbackRate: number;
   theaterMode: boolean;
   isFullscreen: boolean;
-  selectedAudioIndex?: number;
   /** Phones and tablets, where the controls handle taps and hold the Play button. */
   touch: boolean;
-  /** Anything but Original is converted by the server. */
-  quality: string;
+  /** Why Play is locked in a watch party, or null. */
+  playLock: string | null;
+  seekRequest: { sec: number; nonce: number; save?: boolean } | null;
+}
+
+export interface VideoSubtitleState {
   selectedSubtitle: PlaybackSubtitleTrack | null;
   subtitleSize: SubtitleSize;
   keepHonorifics: boolean;
   keepSoundDescriptions: boolean;
-  seekRequest: { sec: number; nonce: number; save?: boolean } | null;
-  /** Gives the page the video element, to read its exact time. */
-  videoElementRef?: RefObject<HTMLVideoElement | null>;
-  /** Exposes the PiP toggle handler to PlayerControls. */
-  pipToggleRef?: RefObject<(() => void) | null>;
-  /** Notifies WatchView when PiP state changes. */
+}
+
+export interface VideoViewportCallbacks {
   onPipChange?: (inPip: boolean) => void;
   onTogglePlay: () => void;
-  /** Why Play is locked in a watch party, or null. */
-  playLock: string | null;
   onToggleFullscreen: () => void;
   onTimeUpdate: (sec: number, itemId?: string) => void;
   onDurationChange: (sec: number, itemId?: string) => void;
@@ -96,53 +72,25 @@ interface VideoViewportProps {
   saveProgress: (report: ProgressReport) => Promise<void>;
 }
 
-export function VideoViewport({
-  playbackInfo,
-  loadingStream,
-  streamError = null,
-  onRetryStream,
-  notInstalled = null,
-  fallbackImage,
-  isPlaying,
-  controlsVisible,
-  volume,
-  muted,
-  playbackRate,
-  theaterMode,
-  isFullscreen,
-  selectedAudioIndex,
-  touch,
-  quality,
-  selectedSubtitle,
-  subtitleSize,
-  keepHonorifics,
-  keepSoundDescriptions,
-  seekRequest,
-  onTogglePlay,
-  playLock,
-  onToggleFullscreen,
-  onTimeUpdate,
-  onDurationChange,
-  onBufferedChange,
-  onPlayingStateChange,
-  onLoadingChange,
-  onSpinnerChange,
-  onFailedChange,
-  onSubtitlesFailed,
-  onEnded,
-  saveProgress,
-  videoElementRef,
-  pipToggleRef,
-  onPipChange,
-}: VideoViewportProps) {
-  const saveProgressRef = useRef(saveProgress);
-  saveProgressRef.current = saveProgress;
-  const onPipChangeRef = useRef(onPipChange);
-  onPipChangeRef.current = onPipChange;
-  const onSubtitlesFailedRef = useRef(onSubtitlesFailed);
-  onSubtitlesFailedRef.current = onSubtitlesFailed;
+export interface VideoViewportRefs {
+  /** Gives the page the video element, to read its exact time. */
+  videoElementRef?: RefObject<HTMLVideoElement | null>;
+  /** Exposes the PiP toggle handler to PlayerControls. */
+  pipToggleRef?: RefObject<(() => void) | null>;
+}
+
+interface VideoViewportProps {
+  source: VideoSourceState;
+  playback: VideoPlaybackState;
+  subtitles: VideoSubtitleState;
+  callbacks: VideoViewportCallbacks;
+  refs?: VideoViewportRefs;
+}
+
+function useViewportState(props: VideoViewportProps) {
+  const { source, playback, subtitles, callbacks, refs } = props;
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [inPip, setInPip] = useState(false);
+  const videoElementRef = refs?.videoElementRef;
   const setVideoElement = useCallback(
     (video: HTMLVideoElement | null) => {
       videoRef.current = video;
@@ -150,742 +98,187 @@ export function VideoViewport({
     },
     [videoElementRef]
   );
-  const trackElRef = useRef<HTMLTrackElement | null>(null);
-  const clickTimerRef = useRef<number | null>(null);
-  const lastTimeRef = useRef(0);
-  const playbackStartedRef = useRef(false);
-  const explicitSeekRef = useRef(false);
-  const stoppedReportedRef = useRef(false);
-  const reportedRef = useRef<{ sec: number; at: number } | null>(null);
-  const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-  const resumeAppliedRef = useRef(false);
-  const appliedSeekNonceRef = useRef<number | null>(seekRequest?.nonce ?? null);
-  const pendingSeekRef = useRef<number | null>(null);
-  const initialSeekSecRef = useRef<number | null>(seekRequest?.sec ?? null);
-  const [buffering, setBuffering] = useState(false);
-  const [playError, setPlayError] = useState<string | null>(null);
-  useEffect(() => onFailedChange?.(playError !== null), [playError, onFailedChange]);
-  const [attempt, setAttempt] = useState(0);
-  const failuresRef = useRef(0);
-  const [subtitleAttempt, setSubtitleAttempt] = useState(0);
-  // A paused video on a phone can stay unloaded until Play is pressed, so Play must be there
-  const showSpinner =
-    loadingStream || (Boolean(playbackInfo) && !playError && buffering && (isPlaying || !touch));
-  useEffect(() => onSpinnerChange?.(showSpinner), [showSpinner, onSpinnerChange]);
-  const [forceHls, setForceHls] = useState(false);
-  const [disableHevcHls, setDisableHevcHls] = useState(false);
-  const [cueTexts, setCueTexts] = useState<string[]>([]);
+
+  const { playbackInfo, loadingStream, selectedAudioIndex, quality } = source;
+  const { isPlaying, volume, muted, playbackRate, touch, seekRequest } = playback;
+  const { selectedSubtitle, keepHonorifics, keepSoundDescriptions } = subtitles;
+  const {
+    onPipChange, onTogglePlay, onToggleFullscreen, onPlayingStateChange,
+    onLoadingChange, onSpinnerChange, onFailedChange, onSubtitlesFailed,
+    onTimeUpdate, onDurationChange, onBufferedChange, onEnded, saveProgress,
+  } = callbacks;
+
+  const progress = useVideoProgress({
+    videoRef, playbackInfo, isPlaying, seekRequest, saveProgress,
+    onPlayingStateChange, onLoadingChange, onTimeUpdate, onDurationChange, onBufferedChange, onEnded,
+  });
+  const stream = useVideoStream({
+    videoRef, playbackInfo, loadingStream, isPlaying, touch,
+    buffering: progress.buffering, setBuffering: progress.setBuffering,
+    selectedAudioIndex, quality, selectedSubtitle, refs: progress.refs,
+    onPlayingStateChange, onLoadingChange, onSpinnerChange, onFailedChange,
+  });
+  const subs = useVideoSubtitles({
+    selectedSubtitle, keepHonorifics, keepSoundDescriptions,
+    resetKey: `${playbackInfo?.itemId ?? ''}:${playbackInfo?.mediaSourceId ?? ''}`,
+    onSubtitlesFailed,
+  });
+  const sync = useVideoElementSync({
+    videoRef, hasVideo: Boolean(playbackInfo), isPlaying, volume, muted, playbackRate,
+    hlsUrl: stream.hlsUrl, shouldDirectPlay: stream.shouldDirectPlay,
+    pipToggleRef: refs?.pipToggleRef, onPipChange, onTogglePlay, onToggleFullscreen, onPlayingStateChange,
+  });
   const picture = usePictureBox(videoRef, Boolean(playbackInfo));
-  const isSdh = Boolean(selectedSubtitle?.isSdh);
-  const cueLines = useMemo(() => {
-    const lines: string[] = [];
-    for (const raw of cueTexts) {
-      const text = cleanCueText(raw, keepHonorifics);
-      const line = keepSoundDescriptions ? text : hideSoundDescriptions(text, isSdh);
-      if (line && !lines.includes(line)) lines.push(line);
-    }
-    return lines;
-  }, [cueTexts, keepHonorifics, keepSoundDescriptions, isSdh]);
 
-  const hevcOk = !disableHevcHls && browserSupportsHevc(playbackInfo?.videoBitDepth || 8);
+  return { setVideoElement, progress, stream, subs, sync, picture };
+}
 
-  const shouldDirectPlay =
-    Boolean(playbackInfo) &&
-    !forceHls &&
-    !selectedSubtitle?.isPicture &&
-    quality === ORIGINAL_QUALITY &&
-    canDirectPlayInBrowser(playbackInfo!, selectedAudioIndex, hevcOk);
+function computeOverlayFlags(
+  props: VideoViewportProps,
+  state: ReturnType<typeof useViewportState>
+) {
+  const { source, playback, subtitles } = props;
+  const { progress, stream, subs, sync, picture } = state;
+  const track = subtitles.selectedSubtitle;
+  const trackSrc = track?.vttUrl
+    ? track.vttUrl + (subs.subtitleAttempt ? `&try=${subs.subtitleAttempt}` : '')
+    : undefined;
+  const controlsCover = playback.touch && playback.controlsVisible && picture.viewportHeight < MIN_SHARED_HEIGHT_PX;
+  const showSubs = Boolean(track) && subs.cueLines.length > 0 && !sync.inPip && !controlsCover;
+  const showPlay = !playback.isPlaying && !stream.playError && !progress.buffering && !source.loadingStream && !playback.touch;
+  return { track, trackSrc, showSubs, showPlay };
+}
 
-  const hlsUrl = playbackInfo
-    ? buildHlsUrlWithAudio(
-        playbackInfo.hlsBaseUrl,
-        selectedAudioIndex,
-        hevcOk,
-        quality,
-        selectedSubtitle?.isPicture ? selectedSubtitle.index : undefined
-      )
-    : null;
+export function VideoViewport(props: VideoViewportProps) {
+  const { source, playback, subtitles } = props;
+  const state = useViewportState(props);
+  const { setVideoElement, stream, subs, sync, picture } = state;
 
-  // Reset per-item flags
-  useEffect(() => {
-    resumeAppliedRef.current = false;
-    lastTimeRef.current = 0;
-    playbackStartedRef.current = false;
-    explicitSeekRef.current = false;
-    stoppedReportedRef.current = false;
-    pendingSeekRef.current = null;
-    reportedRef.current = null;
-    failuresRef.current = 0;
-    setForceHls(false);
-    setDisableHevcHls(false);
-    setCueTexts([]);
-  }, [playbackInfo?.itemId, playbackInfo?.mediaSourceId]);
-
-  useEffect(() => {
-    return () => {
-      if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
-    };
-  }, []);
-
-  // Single-click = play/pause, Double-click = fullscreen (zero pause flash!)
-  const handleSurfaceClick = () => {
-    if (clickTimerRef.current !== null) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-      return;
-    }
-    clickTimerRef.current = window.setTimeout(() => {
-      clickTimerRef.current = null;
-      onTogglePlay();
-    }, 200);
-  };
-
-  const handleSurfaceDoubleClick = () => {
-    if (clickTimerRef.current !== null) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
-    onToggleFullscreen();
-  };
-
-  // Attach Direct Play first (instant ~200ms) or fast fMP4 HLS fallback
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !playbackInfo || !hlsUrl) return;
-
-    const initialSeek = initialSeekSecRef.current;
-    initialSeekSecRef.current = null;
-    const resumePosition = resumeAppliedRef.current
-      ? lastTimeRef.current
-      : (initialSeek ?? playbackInfo.resumeSec ?? 0);
-    if (!resumeAppliedRef.current && initialSeek === null) {
-      reportedRef.current = { sec: resumePosition, at: 0 };
-    }
-    resumeAppliedRef.current = true;
-    lastTimeRef.current = resumePosition;
-
-    let hls: Hls | null = null;
-    let retryTimer: number | undefined;
-    setBuffering(true);
-    setPlayError(null);
-
-    const fail = (status?: number) => {
-      setBuffering(false);
-      setPlayError(describeFailure(status));
-      onLoadingChange?.(true);
-    };
-    /** Starts over at the same place, at first by itself. */
-    const retry = (status?: number) => {
-      hls?.destroy();
-      hls = null;
-      // The app shows the sign-in when that is what is missing
-      if (status === 401) void fetchPlaybackInfo(playbackInfo.itemId).catch(() => {});
-      const isAnswer = status !== undefined && status >= 400 && status < 500;
-      if (isAnswer || failuresRef.current >= RETRIES) return fail(status);
-      failuresRef.current += 1;
-      setBuffering(true);
-      retryTimer = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
-    };
-
-    const applyResumeAndPlay = () => {
-      setBuffering(false);
-      const targetPos = pendingSeekRef.current ?? resumePosition;
-      pendingSeekRef.current = null;
-      if (targetPos > MIN_RESUME_SEC) {
-        if (!Number.isFinite(video.duration) || targetPos < video.duration - 5) {
-          video.currentTime = targetPos;
-        }
-      }
-      if (isPlayingRef.current) {
-        startPlaying(video, onPlayingStateChange);
-      }
-    };
-
-    if (shouldDirectPlay) {
-      const handleDirectError = () => {
-        if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
-        else setForceHls(true);
-      };
-      video.src = playbackInfo.directUrl;
-      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
-      video.addEventListener('error', handleDirectError, { once: true });
-
-      return () => {
-        window.clearTimeout(retryTimer);
-        video.removeEventListener('loadedmetadata', applyResumeAndPlay);
-        video.removeEventListener('error', handleDirectError);
-        video.removeAttribute('src');
-        video.load();
-      };
-    }
-
-    const handleFileError = () => {
-      if (video.error?.code === MediaError.MEDIA_ERR_NETWORK) retry();
-      else fail(500);
-    };
-    const playFile = (url: string) => {
-      video.src = url;
-      video.addEventListener('loadedmetadata', applyResumeAndPlay, { once: true });
-      video.addEventListener('error', handleFileError, { once: true });
-    };
-
-    if (Hls.isSupported()) {
-      let mediaErrors = 0;
-      hls = new Hls({
-        enableWorker: true,
-        startPosition: resumePosition > MIN_RESUME_SEC ? resumePosition : -1,
-        maxBufferLength: 30,
-        backBufferLength: 30,
-      });
-      hls.loadSource(hlsUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        setBuffering(false);
-        if (pendingSeekRef.current !== null) {
-          video.currentTime = pendingSeekRef.current;
-          pendingSeekRef.current = null;
-        }
-        if (isPlayingRef.current) {
-          startPlaying(video, onPlayingStateChange);
-        }
-      });
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        if (
-          data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR &&
-          !disableHevcHls
-        ) {
-          hls?.destroy();
-          hls = null;
-          setDisableHevcHls(true);
-          return;
-        }
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          retry(data.response?.code || undefined);
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaErrors < RETRIES) {
-          mediaErrors += 1;
-          hls?.recoverMediaError();
-        } else {
-          hls?.destroy();
-          hls = null;
-          playFile(playbackInfo.directUrl);
-        }
-      });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      playFile(hlsUrl);
-    } else {
-      playFile(playbackInfo.directUrl);
-    }
-
-    return () => {
-      window.clearTimeout(retryTimer);
-      video.removeEventListener('loadedmetadata', applyResumeAndPlay);
-      video.removeEventListener('error', handleFileError);
-      if (hls) hls.destroy();
-      video.removeAttribute('src');
-      video.load();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Reload stream only when source URL, item, or retry attempt changes; callbacks use refs.
-  }, [playbackInfo?.itemId, hlsUrl, shouldDirectPlay, attempt]);
-
-  const tryAgain = useCallback(() => {
-    failuresRef.current = 0;
-    setAttempt((n) => n + 1);
-  }, []);
-
-  useEffect(() => {
-    if (!playError) return;
-    window.addEventListener('online', tryAgain);
-    return () => window.removeEventListener('online', tryAgain);
-  }, [playError, tryAgain]);
-
-  // Unified custom subtitle cue listener; track stays 'showing' so browser PiP (Firefox, Safari)
-  // detects and renders subtitles while main-page video::cue is hidden via CSS.
-  useEffect(() => {
-    setCueTexts([]);
-    const trackEl = trackElRef.current;
-    if (!trackEl || !selectedSubtitle) return;
-
-    const track = trackEl.track;
-    track.mode = 'showing';
-
-    const onCueChange = () => {
-      const active = track.activeCues;
-      if (!active || active.length === 0) {
-        setCueTexts([]);
-        return;
-      }
-      const texts: string[] = [];
-      for (let i = 0; i < active.length; i++) {
-        texts.push((active[i] as VTTCue).text || '');
-      }
-      setCueTexts(texts);
-    };
-
-    track.addEventListener('cuechange', onCueChange);
-    trackEl.addEventListener('load', onCueChange);
-    let retryTimer: number | undefined;
-    const onError = () => {
-      if (subtitleAttempt >= SUBTITLE_RETRIES) {
-        onSubtitlesFailedRef.current?.();
-        return;
-      }
-      retryTimer = window.setTimeout(() => setSubtitleAttempt((n) => n + 1), SUBTITLE_RETRY_MS);
-    };
-    trackEl.addEventListener('error', onError);
-    onCueChange();
-    return () => {
-      window.clearTimeout(retryTimer);
-      trackEl.removeEventListener('error', onError);
-      track.removeEventListener('cuechange', onCueChange);
-      trackEl.removeEventListener('load', onCueChange);
-      setCueTexts([]);
-    };
-  }, [selectedSubtitle, subtitleAttempt]);
-  useEffect(() => setSubtitleAttempt(0), [selectedSubtitle?.vttUrl]);
-
-  const togglePip = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || !document.pictureInPictureEnabled) return;
-    try {
-      if (document.pictureInPictureElement === video) {
-        await document.exitPictureInPicture();
-      } else {
-        await video.requestPictureInPicture();
-      }
-    } catch {
-      // Ignore cancelled or blocked PiP requests
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!pipToggleRef) return;
-    pipToggleRef.current = () => {
-      void togglePip();
-    };
-    return () => {
-      pipToggleRef.current = null;
-    };
-  }, [pipToggleRef, togglePip]);
-
-  useEffect(() => {
-    onPipChangeRef.current?.(inPip);
-  }, [inPip]);
-
-  // Track standard browser Picture-in-Picture state across episode switches and track refreshes
-  const hasVideo = Boolean(playbackInfo);
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !hasVideo) {
-      setInPip(false);
-      return;
-    }
-    setInPip(document.pictureInPictureElement === video);
-    const onEnter = () => setInPip(true);
-    const onLeave = () => setInPip(false);
-    video.addEventListener('enterpictureinpicture', onEnter);
-    video.addEventListener('leavepictureinpicture', onLeave);
-    return () => {
-      video.removeEventListener('enterpictureinpicture', onEnter);
-      video.removeEventListener('leavepictureinpicture', onLeave);
-      setInPip(false);
-    };
-  }, [hasVideo]);
-
-  // Sync play/pause
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !hasVideo) return;
-    if (isPlaying && video.paused) {
-      startPlaying(video, onPlayingStateChange);
-    } else if (!isPlaying && !video.paused) {
-      video.pause();
-    }
-  }, [isPlaying, hasVideo, onPlayingStateChange]);
-
-  // Volume, mute and speed, also for a video element that was just created or got a new source.
-  // Loading a source resets the speed to defaultPlaybackRate, so that is set too.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.volume = Math.max(0, Math.min(1, volume / 100));
-    video.muted = muted;
-    video.defaultPlaybackRate = playbackRate;
-    video.playbackRate = playbackRate;
-  }, [volume, muted, playbackRate, hasVideo, hlsUrl, shouldDirectPlay]);
-
-  // Apply explicit user seeks and flush progress immediately so refresh resumes accurately
-  const progressItemId = playbackInfo?.itemId;
-  const progressMediaSourceId = playbackInfo?.mediaSourceId;
-  const noteReported = (sec: number) => {
-    reportedRef.current = { sec, at: Date.now() };
-  };
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !seekRequest || !progressItemId) return;
-    if (appliedSeekNonceRef.current === seekRequest.nonce) return;
-    appliedSeekNonceRef.current = seekRequest.nonce;
-    explicitSeekRef.current = true;
-    stoppedReportedRef.current = false;
-    lastTimeRef.current = seekRequest.sec;
-    if (video.readyState >= 1) {
-      video.currentTime = seekRequest.sec;
-    } else {
-      pendingSeekRef.current = seekRequest.sec;
-    }
-    if (seekRequest.save !== false && (seekRequest.sec > 1 || playbackStartedRef.current)) {
-      noteReported(seekRequest.sec);
-      void saveProgressRef
-        .current({
-          itemId: progressItemId,
-          mediaSourceId: progressMediaSourceId || progressItemId,
-          positionSec: seekRequest.sec,
-          isPaused: !isPlayingRef.current,
-          stopped: false,
-        })
-        .catch(() => {});
-    }
-  }, [seekRequest, progressItemId, progressMediaSourceId]);
-
-  // Periodic Jellyfin progress sync (every 8s + on pause, pagehide/refresh, unmount, or item switch)
-  useEffect(() => {
-    if (!progressItemId) return;
-    const mediaSourceId = progressMediaSourceId || progressItemId;
-    const report = (stopped = false) => {
-      noteReported(lastTimeRef.current);
-      void saveProgressRef
-        .current({
-          itemId: progressItemId,
-          mediaSourceId,
-          positionSec: lastTimeRef.current,
-          isPaused: !isPlayingRef.current,
-          stopped,
-        })
-        .catch(() => {});
-    };
-
-    const handlePageHide = () => {
-      if (
-        !shouldFlushProgress({
-          positionSec: lastTimeRef.current,
-          playbackStarted: playbackStartedRef.current,
-          explicitSeek: explicitSeekRef.current,
-          stoppedReported: stoppedReportedRef.current,
-          reported: reportedRef.current,
-        })
-      ) {
-        return;
-      }
-      stoppedReportedRef.current = true;
-      noteReported(lastTimeRef.current);
-      void reportPlaybackProgress(
-        {
-          itemId: progressItemId,
-          mediaSourceId,
-          positionSec: lastTimeRef.current,
-          isPaused: !isPlayingRef.current,
-          stopped: true,
-        },
-        { keepalive: true }
-      ).catch(() => {});
-    };
-
-    const interval = setInterval(() => {
-      if (isPlayingRef.current && lastTimeRef.current > 1) report(false);
-    }, 8000);
-
-    window.addEventListener('pagehide', handlePageHide);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('pagehide', handlePageHide);
-      if (
-        shouldFlushProgress({
-          positionSec: lastTimeRef.current,
-          playbackStarted: playbackStartedRef.current,
-          explicitSeek: explicitSeekRef.current,
-          stoppedReported: stoppedReportedRef.current,
-          reported: reportedRef.current,
-        })
-      ) {
-        stoppedReportedRef.current = true;
-        report(true);
-      }
-    };
-  }, [progressItemId, progressMediaSourceId]);
-
-  if (!playbackInfo) {
+  if (!source.playbackInfo) {
     return (
-      <>
-        <MediaImage
-          src={fallbackImage}
-          skeleton={false}
-          className="h-full w-full bg-black"
-          imgClassName={`h-full w-full transition-[opacity,filter] duration-500 ${
-            theaterMode || isFullscreen ? 'object-contain' : 'object-cover'
-          } ${isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]'}`}
-        />
-        {streamError && !loadingStream ? (
-          notInstalled ? (
-            <NotInstalled {...notInstalled} />
-          ) : (
-            <PlayError message={streamError} onRetry={onRetryStream} />
-          )
-        ) : (
-          <button
-            onClick={handleSurfaceClick}
-            onDoubleClick={handleSurfaceDoubleClick}
-            aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
-            title={!isPlaying && playLock ? playLock : undefined}
-            className="absolute inset-0 flex items-center justify-center"
-          >
-            {!loadingStream && !isPlaying && !touch && <BigPlayIcon playLock={playLock} />}
-          </button>
-        )}
-        {loadingStream && <LoadingSpinner touch={touch} />}
-      </>
+      <EmptyVideoBackdrop
+        source={source}
+        playback={playback}
+        onClick={sync.handleSurfaceClick}
+        onDoubleClick={sync.handleSurfaceDoubleClick}
+      />
     );
   }
 
-  const controlsCoverSubtitles =
-    touch && controlsVisible && picture.viewportHeight < MIN_SHARED_HEIGHT_PX;
+  const { track, trackSrc, showSubs, showPlay } = computeOverlayFlags(props, state);
 
   return (
     <>
       <video
         ref={setVideoElement}
         playsInline
-        data-pip={inPip ? 'true' : undefined}
+        data-pip={sync.inPip ? 'true' : undefined}
         crossOrigin="anonymous"
-        poster={fallbackImage}
-        onClick={handleSurfaceClick}
-        onDoubleClick={handleSurfaceDoubleClick}
-        onWaiting={() => {
-          setBuffering(true);
-          onLoadingChange?.(true);
-        }}
-        onCanPlay={(e) => {
-          setBuffering(false);
-          onLoadingChange?.(false);
-          if (isPlayingRef.current && e.currentTarget.paused) {
-            startPlaying(e.currentTarget, onPlayingStateChange);
-          }
-        }}
-        onSeeked={() => {
-          setBuffering(false);
-          onLoadingChange?.(false);
-        }}
-        onPlaying={() => {
-          playbackStartedRef.current = true;
-          stoppedReportedRef.current = false;
-          failuresRef.current = 0;
-          setBuffering(false);
-          onLoadingChange?.(false);
-          onPlayingStateChange(true);
-        }}
-        onPause={(e) => {
-          onPlayingStateChange(false);
-          if (
-            !e.currentTarget.ended &&
-            shouldFlushProgress({
-              positionSec: e.currentTarget.currentTime,
-              playbackStarted: playbackStartedRef.current,
-              explicitSeek: explicitSeekRef.current,
-              stoppedReported: stoppedReportedRef.current,
-              reported: reportedRef.current,
-            })
-          ) {
-            lastTimeRef.current = e.currentTarget.currentTime;
-            noteReported(lastTimeRef.current);
-            void saveProgressRef
-              .current({
-                itemId: playbackInfo.itemId,
-                mediaSourceId: playbackInfo.mediaSourceId,
-                positionSec: e.currentTarget.currentTime,
-                isPaused: true,
-                stopped: false,
-              })
-              .catch(() => {});
-          }
-        }}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) onDurationChange(d, playbackInfo.itemId);
-        }}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          // Changing the quality or the audio empties the video, which says 0
-          if (v.readyState < 1) return;
-          lastTimeRef.current = v.currentTime;
-          if (v.currentTime > 1) playbackStartedRef.current = true;
-          onTimeUpdate(v.currentTime, playbackInfo.itemId);
-          if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
-            const end = v.buffered.end(v.buffered.length - 1);
-            onBufferedChange(Math.min(100, (end / v.duration) * 100), playbackInfo.itemId);
-          }
-        }}
-        onEnded={(e) => {
-          const v = e.currentTarget;
-          const endPos =
-            Number.isFinite(v.duration) && v.duration > 0 ? v.duration : lastTimeRef.current;
-          lastTimeRef.current = endPos;
-          if (!stoppedReportedRef.current) {
-            stoppedReportedRef.current = true;
-            void saveProgressRef
-              .current({
-                itemId: playbackInfo.itemId,
-                mediaSourceId: playbackInfo.mediaSourceId,
-                positionSec: endPos,
-                isPaused: true,
-                stopped: true,
-              })
-              .catch(() => {});
-          }
-          onEnded(playbackInfo.itemId);
-        }}
+        poster={source.fallbackImage}
+        onClick={sync.handleSurfaceClick}
+        onDoubleClick={sync.handleSurfaceDoubleClick}
+        {...state.progress.handlers}
         className="h-full w-full bg-black object-contain"
       >
-        {selectedSubtitle?.vttUrl && (
+        {track && trackSrc && (
           <track
-            ref={trackElRef}
-            key={`${selectedSubtitle.vttUrl} ${subtitleAttempt}`}
+            ref={subs.trackElRef}
+            key={`${track.vttUrl} ${subs.subtitleAttempt}`}
             default
             kind="subtitles"
-            src={selectedSubtitle.vttUrl + (subtitleAttempt ? `&try=${subtitleAttempt}` : '')}
-            srcLang={selectedSubtitle.language}
-            label={selectedSubtitle.label}
+            src={trackSrc}
+            srcLang={track.language}
+            label={track.label}
           />
         )}
       </video>
 
-      {/* Subtitles: outlined white text, as wide as the picture and at the bottom of the player */}
-      {selectedSubtitle && cueLines.length > 0 && !inPip && !controlsCoverSubtitles && (
-        <div
-          className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-[0.1em] text-center transition-[bottom] duration-200"
-          style={{
-            width: picture.width * 0.9,
-            fontSize: subtitleFontPx(subtitleSize, picture.viewportHeight, touch),
-            bottom: Math.max(
-              picture.viewportHeight * 0.04,
-              !controlsVisible
-                ? 0
-                : touch
-                  ? TOUCH_CONTROLS_CLEARANCE_PX
-                  : Math.min(CONTROLS_CLEARANCE_PX, Math.max(52, picture.viewportHeight * 0.24))
-            ),
-          }}
-        >
-          {cueLines.map((line, idx) => (
-            <span
-              key={idx}
-              className="subtitle-cue-text text-balance whitespace-pre-line px-[0.3em] font-sans font-semibold leading-snug tracking-[0.01em] text-white"
-            >
-              {line}
-            </span>
-          ))}
-        </div>
+      {showSubs && (
+        <SubtitleOverlay
+          cueLines={subs.cueLines}
+          pictureWidth={picture.width}
+          viewportHeight={picture.viewportHeight}
+          subtitleSize={subtitles.subtitleSize}
+          controlsVisible={playback.controlsVisible}
+          touch={playback.touch}
+        />
       )}
-
-      {showSpinner && <LoadingSpinner touch={touch} />}
-
-      {playError && !loadingStream && <PlayError message={playError} onRetry={tryAgain} />}
-
-      {!isPlaying && !playError && !buffering && !loadingStream && !touch && (
-        <button
-          onClick={handleSurfaceClick}
-          onDoubleClick={handleSurfaceDoubleClick}
-          aria-label={playLock || 'Play'}
-          title={playLock || undefined}
-          className="absolute inset-0 flex items-center justify-center"
-        >
-          <BigPlayIcon playLock={playLock} />
-        </button>
+      {stream.showSpinner && <LoadingSpinner touch={playback.touch} />}
+      {stream.playError && !source.loadingStream && <PlayError message={stream.playError} onRetry={stream.tryAgain} />}
+      {showPlay && (
+        <CenterPlayOverlay
+          playLock={playback.playLock}
+          onClick={sync.handleSurfaceClick}
+          onDoubleClick={sync.handleSurfaceDoubleClick}
+        />
       )}
     </>
   );
 }
 
-function PlayError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+function CenterPlayOverlay({
+  playLock,
+  onClick,
+  onDoubleClick,
+}: {
+  playLock: string | null;
+  onClick: () => void;
+  onDoubleClick: () => void;
+}) {
   return (
-    <PlayerCard icon={<AlertCircle className="h-7 w-7 text-amber-400" />}>
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold text-white">Could Not Load the Video</p>
-        <p className="text-xs text-zinc-300">{message}</p>
-      </div>
-      {onRetry && (
-        <button type="button" onClick={onRetry} className={CARD_ACTION_CLASS}>
-          <RefreshCw className="h-3.5 w-3.5" />
-          Try Again
-        </button>
-      )}
-    </PlayerCard>
-  );
-}
-
-function NotInstalled({ title, onPickRelease }: { title: string; onPickRelease?: () => void }) {
-  return (
-    <PlayerCard icon={<Download className="h-7 w-7 text-zinc-400" />}>
-      <p className="text-sm font-semibold text-white">{title}</p>
-      {onPickRelease && (
-        <button type="button" onClick={onPickRelease} className={CARD_ACTION_CLASS}>
-          Pick Release
-        </button>
-      )}
-    </PlayerCard>
-  );
-}
-
-const CARD_ACTION_CLASS =
-  'mt-1 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-transparent hover:bg-accent hover:text-accent-fg';
-
-/** Takes the place of the Play button. */
-function PlayerCard({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <div
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute inset-0 flex items-center justify-center p-6 pointer-coarse:pointer-events-none pointer-coarse:z-30"
+    <button
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      aria-label={playLock || 'Play'}
+      title={playLock || undefined}
+      className="absolute inset-0 flex items-center justify-center"
     >
-      <div className={`pointer-events-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-white/15 ${MEDIA_FROST_BADGE_CLASS} px-6 py-5 pointer-coarse:gap-1.5 pointer-coarse:py-3 text-center shadow-2xl`}>
-        {icon}
-        {children}
-      </div>
-    </div>
+      <BigPlayIcon playLock={playLock} />
+    </button>
   );
 }
 
-/** The big button in the middle of a paused video, a lock while a watch party waits. */
-function BigPlayIcon({ playLock }: { playLock: string | null }) {
-  if (playLock) {
-    return (
-      <div className={`flex h-16 w-16 cursor-not-allowed items-center justify-center rounded-full border border-white/15 ${MEDIA_FROST_CONTROL_CLASS} text-zinc-300 shadow-2xl`}>
-        <Lock className="h-6 w-6" />
-      </div>
-    );
-  }
+function EmptyVideoBackdrop({
+  source,
+  playback,
+  onClick,
+  onDoubleClick,
+}: {
+  source: VideoSourceState;
+  playback: VideoPlaybackState;
+  onClick: () => void;
+  onDoubleClick: () => void;
+}) {
+  const fitClass = playback.theaterMode || playback.isFullscreen ? 'object-contain' : 'object-cover';
+  const dimClass = playback.isPlaying ? 'brightness-[0.84]' : 'brightness-[0.65]';
   return (
-    <div className={`flex h-16 w-16 items-center justify-center rounded-full border border-white/25 ${MEDIA_FROST_CONTROL_CLASS} text-white shadow-2xl transition-transform hover:scale-105`}>
-      <Play className="ml-1 h-7 w-7 fill-current" />
-    </div>
-  );
-}
-
-/** Above the player controls and their shade. */
-function LoadingSpinner({ touch }: { touch: boolean }) {
-  return (
-    <div
-      role="status"
-      aria-label="Loading"
-      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
-    >
-      {touch ? (
-        <Loader2 className="h-10 w-10 animate-spin text-white" strokeWidth={1.75} />
+    <>
+      <MediaImage
+        src={source.fallbackImage}
+        skeleton={false}
+        className="h-full w-full bg-black"
+        imgClassName={`h-full w-full transition-[opacity,filter] duration-500 ${fitClass} ${dimClass}`}
+      />
+      {source.streamError && !source.loadingStream ? (
+        source.notInstalled ? (
+          <NotInstalled {...source.notInstalled} />
+        ) : (
+          <PlayError message={source.streamError} onRetry={source.onRetryStream} />
+        )
       ) : (
-        <div className={`flex h-14 w-14 items-center justify-center rounded-full border border-white/20 ${MEDIA_FROST_CONTROL_CLASS} text-white`}>
-          <Loader2 className="h-6 w-6 animate-spin" />
-        </div>
+        <button
+          onClick={onClick}
+          onDoubleClick={onDoubleClick}
+          aria-label={playback.isPlaying ? 'Pause' : playback.playLock || 'Play'}
+          title={!playback.isPlaying && playback.playLock ? playback.playLock : undefined}
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          {!source.loadingStream && !playback.isPlaying && !playback.touch && (
+            <BigPlayIcon playLock={playback.playLock} />
+          )}
+        </button>
       )}
-    </div>
+      {source.loadingStream && <LoadingSpinner touch={playback.touch} />}
+    </>
   );
 }

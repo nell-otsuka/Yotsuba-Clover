@@ -265,32 +265,40 @@ describe('VideoViewport progress flush rules and transitions', () => {
   it('uses targeted opacity/filter transitions instead of transition-all', () => {
     const html = renderToStaticMarkup(
       <VideoViewport
-        playbackInfo={null}
-        loadingStream={false}
-        fallbackImage="/backdrop.jpg"
-        isPlaying={false}
-        controlsVisible={true}
-        touch={false}
-        quality="original"
-        volume={80}
-        muted={false}
-        playbackRate={1}
-        theaterMode={false}
-        isFullscreen={false}
-        selectedSubtitle={null}
-        subtitleSize="normal"
-        keepHonorifics={true}
-        keepSoundDescriptions={true}
-        seekRequest={null}
-        onTogglePlay={() => {}}
-        playLock={null}
-        onToggleFullscreen={() => {}}
-        onTimeUpdate={() => {}}
-        onDurationChange={() => {}}
-        onBufferedChange={() => {}}
-        onPlayingStateChange={() => {}}
-        onEnded={() => {}}
-        saveProgress={async () => {}}
+        source={{
+          playbackInfo: null,
+          loadingStream: false,
+          fallbackImage: '/backdrop.jpg',
+          quality: 'original',
+        }}
+        playback={{
+          isPlaying: false,
+          controlsVisible: true,
+          touch: false,
+          volume: 80,
+          muted: false,
+          playbackRate: 1,
+          theaterMode: false,
+          isFullscreen: false,
+          playLock: null,
+          seekRequest: null,
+        }}
+        subtitles={{
+          selectedSubtitle: null,
+          subtitleSize: 'normal',
+          keepHonorifics: true,
+          keepSoundDescriptions: true,
+        }}
+        callbacks={{
+          onTogglePlay: () => {},
+          onToggleFullscreen: () => {},
+          onTimeUpdate: () => {},
+          onDurationChange: () => {},
+          onBufferedChange: () => {},
+          onPlayingStateChange: () => {},
+          onEnded: () => {},
+          saveProgress: async () => {},
+        }}
       />
     );
 
@@ -304,53 +312,67 @@ describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
     const html = renderToStaticMarkup(
       <PlayerControls
         menusRef={createRef()}
-        visible={true}
-        isPlaying={false}
-        currentTime={120}
-        durationSec={1400}
-        volume={80}
-        muted={false}
-        subOptions={[
-          { id: 'off', label: 'Off' },
-          { id: '1', label: 'English' },
-        ]}
-        audioOptions={[
-          { id: '1', label: 'Japanese' },
-          { id: '2', label: 'English' },
-        ]}
-        subTrack="1"
-        audioTrack="1"
-        quality="original"
-        onSelectQuality={() => {}}
-        speedIdx={1}
-        autoSkipSegments={true}
-        skipRecaps={false}
-        autoNext={true}
-        theaterMode={false}
-        isFullscreen={false}
-        openMenu="settings"
-        onToggleMenu={() => {}}
-        onTogglePlay={() => {}}
-        playLock={null}
-        onSeekSec={() => {}}
-        onSkipDelta={() => {}}
-        onToggleMute={() => {}}
-        onChangeVolume={() => {}}
-        onSelectSub={() => {}}
-        subtitleSize="normal"
-        onSelectSubtitleSize={() => {}}
-        keepHonorifics={true}
-        keepSoundDescriptions={true}
-        onToggleHonorifics={() => {}}
-        onToggleSoundDescriptions={() => {}}
-        onSelectAudio={() => {}}
-        onSelectSpeedIdx={() => {}}
-        onToggleAutoSkipSegments={() => {}}
-        onToggleSkipRecaps={() => {}}
-        onToggleAutoNext={() => {}}
-        onToggleTheater={() => {}}
-        onToggleFullscreen={() => {}}
-        onScreenshot={() => {}}
+        timeline={{
+          currentTime: 120,
+          durationSec: 1400,
+          onSeekSec: () => {},
+        }}
+        playback={{
+          isPlaying: false,
+          playLock: null,
+          volume: 80,
+          muted: false,
+          onTogglePlay: () => {},
+          onSkipDelta: () => {},
+          onToggleMute: () => {},
+          onChangeVolume: () => {},
+        }}
+        menus={{
+          openMenu: 'settings',
+          onToggleMenu: () => {},
+          subtitles: {
+            options: [
+              { id: 'off', label: 'Off' },
+              { id: '1', label: 'English' },
+            ],
+            track: '1',
+            size: 'normal',
+            keepHonorifics: true,
+            keepSoundDescriptions: true,
+            onSelect: () => {},
+            onSelectSize: () => {},
+            onToggleHonorifics: () => {},
+            onToggleSoundDescriptions: () => {},
+          },
+          audio: {
+            options: [
+              { id: '1', label: 'Japanese' },
+              { id: '2', label: 'English' },
+            ],
+            track: '1',
+            onSelect: () => {},
+          },
+          settings: {
+            quality: 'original',
+            speedIdx: 1,
+            autoSkipSegments: true,
+            skipRecaps: false,
+            autoNext: true,
+            onSelectQuality: () => {},
+            onSelectSpeedIdx: () => {},
+            onToggleAutoSkipSegments: () => {},
+            onToggleSkipRecaps: () => {},
+            onToggleAutoNext: () => {},
+          },
+        }}
+        chrome={{
+          visible: true,
+          theaterMode: false,
+          isFullscreen: false,
+          onToggleTheater: () => {},
+          onToggleFullscreen: () => {},
+          onScreenshot: () => {},
+        }}
       />
     );
 

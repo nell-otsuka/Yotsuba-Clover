@@ -13,13 +13,7 @@ import { canViewAdminPages } from '../../utils/roles';
 import { AccountMenu } from './AccountMenu';
 import { WatchPartiesMenu } from './WatchPartiesMenu';
 
-interface TopBarProps {
-  activeTab: NavTab;
-  currentUser: UserAccount;
-  onOpenSearch: () => void;
-  onShuffle: () => void;
-  onOpenProfileSettings: () => void;
-  onSignOut: () => void;
+export interface TopBarWatchPartyProps {
   parties: WatchParty[];
   arePartiesLoaded: boolean;
   sync: SyncplayController;
@@ -29,6 +23,16 @@ interface TopBarProps {
   onSaveLastRoom?: (roomName: string) => void;
   onSaveRooms: (rooms: SavedRoom[]) => void;
   onChangeChatColor?: (chatColor: string) => void;
+}
+
+export interface TopBarProps {
+  activeTab: NavTab;
+  currentUser: UserAccount;
+  onOpenSearch: () => void;
+  onShuffle: () => void;
+  onOpenProfileSettings: () => void;
+  onSignOut: () => void;
+  watchParty: TopBarWatchPartyProps;
   mobileNavOpen?: boolean;
   onOpenMobileNav?: () => void;
 }
@@ -48,15 +52,7 @@ export function TopBar({
   onShuffle,
   onOpenProfileSettings,
   onSignOut,
-  parties,
-  arePartiesLoaded,
-  sync,
-  onJoinParty,
-  onOpenParty,
-  onJoinExternalRoom,
-  onSaveLastRoom,
-  onSaveRooms,
-  onChangeChatColor,
+  watchParty,
   mobileNavOpen = false,
   onOpenMobileNav,
 }: TopBarProps) {
@@ -111,16 +107,16 @@ export function TopBar({
         </button>
         {currentUser.syncplayEnabled && (
           <WatchPartiesMenu
-            parties={parties}
-            arePartiesLoaded={arePartiesLoaded}
+            parties={watchParty.parties}
+            arePartiesLoaded={watchParty.arePartiesLoaded}
             currentUser={currentUser}
-            sync={sync}
-            onJoin={onJoinParty}
-            onOpen={onOpenParty}
-            onJoinExternal={onJoinExternalRoom}
-            onSaveLastRoom={onSaveLastRoom}
-            onSaveRooms={onSaveRooms}
-            onChangeChatColor={onChangeChatColor}
+            sync={watchParty.sync}
+            onJoin={watchParty.onJoinParty}
+            onOpen={watchParty.onOpenParty}
+            onJoinExternal={watchParty.onJoinExternalRoom}
+            onSaveLastRoom={watchParty.onSaveLastRoom}
+            onSaveRooms={watchParty.onSaveRooms}
+            onChangeChatColor={watchParty.onChangeChatColor}
           />
         )}
       </div>

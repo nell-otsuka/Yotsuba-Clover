@@ -9,16 +9,20 @@ function renderBar(itemPatch: Parameters<typeof createItem>[0], isAdmin = true) 
   return renderToStaticMarkup(
     <DetailActionBar
       item={createItem(itemPatch)}
-      hasPlayableMedia={true}
-      isAdmin={isAdmin}
-      hasExternalPlayers={false}
-      onStopRewatch={() => {}}
-      onWatch={noop}
-      onPlayMpv={noop}
-      onOpenReleases={noop}
-      onDeleteTitle={noop}
-      onFetchSubtitles={noop}
-      onToggleInCatalog={noop}
+      state={{
+        hasPlayableMedia: true,
+        isAdmin,
+        hasExternalPlayers: false,
+      }}
+      handlers={{
+        onStopRewatch: () => {},
+        onWatch: noop,
+        onPlayMpv: noop,
+        onOpenReleases: noop,
+        onDeleteTitle: noop,
+        onFetchSubtitles: noop,
+        onToggleInCatalog: noop,
+      }}
     />
   );
 }
@@ -72,17 +76,21 @@ describe('DetailActionBar Pick Release label', () => {
     const savedHtml = renderToStaticMarkup(
       <DetailActionBar
         item={createItem({ libraryStatus: 'saved', inWatchlist: true, tmdbId: 42 })}
-        hasPlayableMedia={false}
-        isAdmin={true}
-        hasExternalPlayers={false}
-        onStopRewatch={() => {}}
-        onWatch={noop}
-        onPlayMpv={noop}
-        onOpenReleases={noop}
-        onOpenArtwork={noop}
-        onDeleteTitle={noop}
-        onFetchSubtitles={noop}
-        onToggleInCatalog={noop}
+        state={{
+          hasPlayableMedia: false,
+          isAdmin: true,
+          hasExternalPlayers: false,
+        }}
+        handlers={{
+          onStopRewatch: () => {},
+          onWatch: noop,
+          onPlayMpv: noop,
+          onOpenReleases: noop,
+          onOpenArtwork: noop,
+          onDeleteTitle: noop,
+          onFetchSubtitles: noop,
+          onToggleInCatalog: noop,
+        }}
       />
     );
     expect(savedHtml).toContain('aria-label="More actions"');

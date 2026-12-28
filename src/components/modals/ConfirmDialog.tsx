@@ -33,8 +33,7 @@ export function ConfirmDialog({ request, onClose }: ConfirmDialogProps) {
       onClose={onClose}
       variant="center"
       role="alertdialog"
-      ariaLabelledBy="confirm-title"
-      ariaDescribedBy="confirm-message"
+      ariaIds={{ labelledBy: 'confirm-title', describedBy: 'confirm-message' }}
       zIndexClass={Z_CLASS.dialog}
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
       initialFocusRef={cancelRef}

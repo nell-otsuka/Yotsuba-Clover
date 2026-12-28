@@ -1,0 +1,123 @@
+import {
+  ExternalLink,
+  Image as ImageIcon,
+  LibraryBig,
+  RotateCcw,
+  Square,
+  Subtitles,
+  Trash2,
+} from 'lucide-react';
+import { MARK_NOT_WATCHED, MARK_WATCHED } from '../../components/media/markActions';
+import type { MenuAction } from '../../components/ui/ActionMenu';
+import type { MediaItem } from '../../types';
+import { formatGB, nameSeason } from '../../utils/downloads';
+import { sumSize } from '../../utils/seasons';
+import { findWaiting, isSeen } from '../../utils/watchAction';
+import type { DetailActionBarHandlers, DetailActionBarState } from './DetailActionBar';
+
+const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '');
+
+function buildPlaybackReadyActions(
+  item: MediaItem,
+  hasExternalPlayers: boolean,
+  handlers: DetailActionBarHandlers
+): MenuAction[] {
+  const actions: MenuAction[] = [];
+  if (hasExternalPlayers) {
+    actions.push({
+      label: 'Open in MPV',
+      icon: ExternalLink,
+      onSelect: () => handlers.onPlayMpv(item),
+    });
+  }
+  if (item.rewatch) {
+    actions.push({ label: 'Stop Rewatch', icon: Square, onSelect: handlers.onStopRewatch });
+  } else if (handlers.onRewatch && (findWaiting(item) || !isSeen(item))) {
+    actions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: handlers.onRewatch });
+  }
+  if (handlers.onMarkWatched) actions.push({ ...MARK_WATCHED, onSelect: handlers.onMarkWatched });
+  if (handlers.onMarkNotWatched) {
+    actions.push({ ...MARK_NOT_WATCHED, onSelect: handlers.onMarkNotWatched });
+  }
+  return actions;
+}
+
+function buildAdminReadyActions(
+  item: MediaItem,
+  state: DetailActionBarState,
+  handlers: DetailActionBarHandlers,
+  canDelete: boolean
+): MenuAction[] {
+  const actions: MenuAction[] = [];
+  if (!state.isSeason && handlers.onOpenArtwork && item.jellyfinId) {
+    actions.push({
+      label: 'Change Artwork',
+      icon: ImageIcon,
+      onSelect: () => handlers.onOpenArtwork?.(item),
+    });
+  }
+  if (!state.isSeason && handlers.onEditCollections) {
+    actions.push({
+      label: 'Edit Collections',
+      icon: LibraryBig,
+      onSelect: () => handlers.onEditCollections?.(item),
+    });
+  }
+  actions.push({
+    label: 'Manage Subtitles',
+    icon: Subtitles,
+    onSelect: () => handlers.onFetchSubtitles(item),
+  });
+  if (canDelete) {
+    for (const { seasonNum, episodes } of state.deletableSeasons ?? []) {
+      actions.push({
+        label: `Delete ${nameSeason(item, seasonNum)}${describeSize(sumSize(episodes))}`,
+        icon: Trash2,
+        isDangerous: true,
+        onSelect: () => handlers.onDeleteSeason?.(seasonNum),
+      });
+    }
+    if (!state.isSeason) {
+      actions.push({
+        label: `Delete Files${describeSize(item.sizeGB)}`,
+        icon: Trash2,
+        isDangerous: true,
+        onSelect: () => handlers.onDeleteTitle(item),
+      });
+    }
+  }
+  return actions;
+}
+
+export function buildReadyMenuActions(
+  item: MediaItem,
+  state: DetailActionBarState,
+  handlers: DetailActionBarHandlers,
+  canDelete: boolean
+): MenuAction[] {
+  const playback = buildPlaybackReadyActions(item, state.hasExternalPlayers, handlers);
+  if (!state.isAdmin) return playback;
+  return [...playback, ...buildAdminReadyActions(item, state, handlers, canDelete)];
+}
+
+export function buildSavedMenuActions(
+  item: MediaItem,
+  handlers: DetailActionBarHandlers
+): MenuAction[] {
+  const actions: MenuAction[] = [];
+  if (handlers.onOpenArtwork && item.inWatchlist && item.tmdbId > 0) {
+    actions.push({
+      label: 'Change Artwork',
+      icon: ImageIcon,
+      onSelect: () => handlers.onOpenArtwork?.(item),
+    });
+  }
+  if (handlers.onEditCollections && item.inWatchlist) {
+    actions.push({
+      label: 'Edit Collections',
+      icon: LibraryBig,
+      onSelect: () => handlers.onEditCollections?.(item),
+    });
+  }
+  return actions;
+}

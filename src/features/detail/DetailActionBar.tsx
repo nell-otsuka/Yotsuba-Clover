@@ -1,29 +1,16 @@
-import {
-  Bookmark,
-  Download,
-  ExternalLink,
-  Trash2,
-  Image as ImageIcon,
-  LibraryBig,
-  Loader2,
-  RotateCcw,
-  Square,
-  Subtitles,
-} from 'lucide-react';
-import { MARK_NOT_WATCHED, MARK_WATCHED } from '../../components/media/markActions';
-import { ActionMenu, MenuAction } from '../../components/ui/ActionMenu';
+import { Bookmark, Download, Loader2 } from 'lucide-react';
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { WatchButton } from '../../components/ui/WatchButton';
 import { useFeatures } from '../../hooks/useFeatures';
 import type { MediaItem } from '../../types';
-import { formatGB, isRunning, nameSeason, summarizeDownloads } from '../../utils/downloads';
+import { isRunning, summarizeDownloads } from '../../utils/downloads';
 import { isMovieFormat } from '../../utils/format';
 import { isUnreleasedTitle } from '../../utils/mediaFilters';
-import { SeasonGroup, sumSize } from '../../utils/seasons';
-import { findWaiting, isSeen } from '../../utils/watchAction';
+import type { SeasonGroup } from '../../utils/seasons';
+import { buildReadyMenuActions, buildSavedMenuActions } from './detailActionMenu';
 
-interface DetailActionBarProps {
-  item: MediaItem;
+export interface DetailActionBarState {
   /** The menu waits until every action is known. */
   isLoading?: boolean;
   /** For one season, without what belongs to the whole title. */
@@ -31,6 +18,11 @@ interface DetailActionBarProps {
   hasPlayableMedia: boolean;
   isAdmin: boolean;
   hasExternalPlayers: boolean;
+  /** Seasons that can be deleted on their own. */
+  deletableSeasons?: SeasonGroup[];
+}
+
+export interface DetailActionBarHandlers {
   /** Missing when nothing was seen yet. */
   onRewatch?: () => void;
   onStopRewatch: () => void;
@@ -45,164 +37,119 @@ interface DetailActionBarProps {
   /** What can be marked by hand, missing when there is nothing left to mark that way. */
   onMarkWatched?: () => void;
   onMarkNotWatched?: () => void;
-  /** Seasons that can be deleted on their own. */
-  deletableSeasons?: SeasonGroup[];
   onDeleteSeason?: (season: number) => void;
 }
 
-const describeSize = (sizeGB?: number) => (sizeGB ? ` (${formatGB(sizeGB)})` : '');
+export interface DetailActionBarProps {
+  item: MediaItem;
+  state: DetailActionBarState;
+  handlers: DetailActionBarHandlers;
+}
 
-export function DetailActionBar({
+function getReadyStatusText(isReplacing: boolean, isFinalizing: boolean, isEmpty: boolean): string {
+  if (isReplacing) return 'Replacing release...';
+  if (isFinalizing) return 'Adding to the library...';
+  if (isEmpty) return 'Not Installed';
+  return 'Loading episodes...';
+}
+
+function MissingSeasonActions({
   item,
-  isLoading,
-  isSeason,
-  hasPlayableMedia,
-  isAdmin,
-  hasExternalPlayers,
-  onRewatch,
-  onStopRewatch,
-  onWatch,
-  onPlayMpv,
+  canDownload,
   onOpenReleases,
-  onOpenArtwork,
-  onEditCollections,
-  onDeleteTitle,
-  onFetchSubtitles,
-  onToggleInCatalog,
-  onMarkWatched,
-  onMarkNotWatched,
-  deletableSeasons = [],
-  onDeleteSeason,
-}: DetailActionBarProps) {
-  const features = useFeatures();
-  const canDownload = isAdmin && features.canDownload(item.format);
+}: {
+  item: MediaItem;
+  canDownload: boolean;
+  onOpenReleases: (item: MediaItem) => void;
+}) {
+  const isUpcoming = item.releaseStatus === 'Upcoming';
+  // A running download shows its own card below
+  if (item.downloads?.some(isRunning)) return null;
+  return (
+    <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
+      {canDownload && !isUpcoming ? (
+        <button
+          onClick={() => onOpenReleases(item)}
+          className={`${PRIMARY_BUTTON_CLASS} max-sm:flex-1`}
+        >
+          <Download className="h-4 w-4" />
+          Pick Release
+        </button>
+      ) : (
+        <p className="text-sm font-medium text-zinc-400">
+          {isUpcoming ? 'Not Released' : 'Not Installed'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ReadyActions({
+  item,
+  state,
+  handlers,
+  canDownload,
+  canDelete,
+}: {
+  item: MediaItem;
+  state: DetailActionBarState;
+  handlers: DetailActionBarHandlers;
+  canDownload: boolean;
+  canDelete: boolean;
+}) {
   const isFinalizing = Boolean(item.downloads?.some((d) => d.step === 'importing'));
   const isReplacing = Boolean(item.downloads?.some((d) => d.replacing && isRunning(d)));
+  // The episodes are here, and none of them is installed anymore
+  const isEmpty = Boolean(item.episodes?.length) && !isReplacing && !isFinalizing;
+  const readyActions = buildReadyMenuActions(item, state, handlers, canDelete);
 
-  if (isSeason && !hasPlayableMedia) {
-    const isUpcoming = item.releaseStatus === 'Upcoming';
-    // A running download shows its own card below
-    if (item.downloads?.some(isRunning)) return null;
-    return (
-      <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
-        {canDownload && !isUpcoming ? (
-          <button
-            onClick={() => onOpenReleases(item)}
-            className={`${PRIMARY_BUTTON_CLASS} max-sm:flex-1`}
-          >
-            <Download className="h-4 w-4" />
-            Pick Release
-          </button>
-        ) : (
-          <p className="text-sm font-medium text-zinc-400">
-            {isUpcoming ? 'Not Released' : 'Not Installed'}
-          </p>
-        )}
-      </div>
-    );
-  }
+  return (
+    <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
+      {state.hasPlayableMedia ? (
+        <WatchButton item={item} onWatch={handlers.onWatch} />
+      ) : (
+        <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center text-sm font-medium text-zinc-200">
+          {!isEmpty && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
+          {getReadyStatusText(isReplacing, isFinalizing, isEmpty)}
+        </div>
+      )}
 
-  if (item.libraryStatus === 'ready') {
-    const isWaiting = Boolean(findWaiting(item));
-    // The episodes are here, and none of them is installed anymore
-    const isEmpty = Boolean(item.episodes?.length) && !isReplacing && !isFinalizing;
-    const readyActions: MenuAction[] = [];
-    if (hasExternalPlayers) {
-      readyActions.push({
-        label: 'Open in MPV',
-        icon: ExternalLink,
-        onSelect: () => onPlayMpv(item),
-      });
-    }
-    if (item.rewatch) {
-      readyActions.push({ label: 'Stop Rewatch', icon: Square, onSelect: onStopRewatch });
-    } else if (onRewatch && (isWaiting || !isSeen(item))) {
-      readyActions.push({ label: 'Rewatch', icon: RotateCcw, onSelect: onRewatch });
-    }
-    if (onMarkWatched) readyActions.push({ ...MARK_WATCHED, onSelect: onMarkWatched });
-    if (onMarkNotWatched) readyActions.push({ ...MARK_NOT_WATCHED, onSelect: onMarkNotWatched });
-    if (isAdmin) {
-      if (!isSeason && onOpenArtwork && item.jellyfinId) {
-        readyActions.push({
-          label: 'Change Artwork',
-          icon: ImageIcon,
-          onSelect: () => onOpenArtwork(item),
-        });
-      }
-      if (!isSeason && onEditCollections) {
-        readyActions.push({
-          label: 'Edit Collections',
-          icon: LibraryBig,
-          onSelect: () => onEditCollections(item),
-        });
-      }
-      readyActions.push({
-        label: 'Manage Subtitles',
-        icon: Subtitles,
-        onSelect: () => onFetchSubtitles(item),
-      });
-      if (features.canDelete(item.format)) {
-        for (const { seasonNum, episodes } of deletableSeasons) {
-          readyActions.push({
-            label: `Delete ${nameSeason(item, seasonNum)}${describeSize(sumSize(episodes))}`,
-            icon: Trash2,
-            isDangerous: true,
-            onSelect: () => onDeleteSeason?.(seasonNum),
-          });
-        }
-      }
-      if (!isSeason && features.canDelete(item.format)) {
-        readyActions.push({
-          label: `Delete Files${describeSize(item.sizeGB)}`,
-          icon: Trash2,
-          isDangerous: true,
-          onSelect: () => onDeleteTitle(item),
-        });
-      }
-    }
+      {canDownload && (
+        <button
+          onClick={() => handlers.onOpenReleases(item)}
+          aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
+          className={`${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`}
+        >
+          {isReplacing ? (
+            <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+          ) : (
+            <Download className="h-4 w-4 text-zinc-400" />
+          )}
+          <span className="max-sm:hidden">{isReplacing ? 'Replacing...' : 'Pick Release'}</span>
+        </button>
+      )}
 
-    return (
-      <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
-        {hasPlayableMedia ? (
-          <WatchButton item={item} onWatch={onWatch} />
-        ) : (
-          <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center text-sm font-medium text-zinc-200">
-            {!isEmpty && <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />}
-            {isReplacing
-              ? 'Replacing release...'
-              : isFinalizing
-                ? 'Adding to the library...'
-                : isEmpty
-                  ? 'Not Installed'
-                  : 'Loading episodes...'}
-          </div>
-        )}
+      <ActionMenu
+        ariaLabel="More actions"
+        actions={readyActions}
+        size="md"
+        isLoading={state.isLoading}
+      />
+    </div>
+  );
+}
 
-        {canDownload && (
-          <button
-            onClick={() => onOpenReleases(item)}
-            aria-label={isReplacing ? 'Replacing release' : 'Pick Release'}
-            className={`${SECONDARY_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`}
-          >
-            {isReplacing ? (
-              <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-            ) : (
-              <Download className="h-4 w-4 text-zinc-400" />
-            )}
-            <span className="max-sm:hidden">{isReplacing ? 'Replacing...' : 'Pick Release'}</span>
-          </button>
-        )}
-
-        <ActionMenu
-          ariaLabel="More actions"
-          actions={readyActions}
-          size="md"
-          isLoading={isLoading}
-        />
-      </div>
-    );
-  }
-
+function UninstalledActions({
+  item,
+  isAdmin,
+  canDownload,
+  handlers,
+}: {
+  item: MediaItem;
+  isAdmin: boolean;
+  canDownload: boolean;
+  handlers: DetailActionBarHandlers;
+}) {
   const download = summarizeDownloads(item.downloads);
   if (!isAdmin) {
     // A download shows its own card below
@@ -213,24 +160,14 @@ export function DetailActionBar({
   if (isMovieFormat(item.format) && download && !download.needsAttention) return null;
 
   const canPick = canDownload && !isUnreleasedTitle(item);
-  const savedActions: MenuAction[] =
-    onOpenArtwork && item.inWatchlist && item.tmdbId > 0
-      ? [{ label: 'Change Artwork', icon: ImageIcon, onSelect: () => onOpenArtwork(item) }]
-      : [];
-
-  if (onEditCollections && item.inWatchlist) {
-    savedActions.push({
-      label: 'Edit Collections',
-      icon: LibraryBig,
-      onSelect: () => onEditCollections(item),
-    });
-  }
+  const savedActions = buildSavedMenuActions(item, handlers);
+  const catalogLabel = item.inWatchlist ? 'Remove from Library' : 'Add to Library';
 
   return (
     <div className="relative z-20 col-span-2 flex flex-wrap items-center gap-2.5">
       {canPick && (
         <button
-          onClick={() => onOpenReleases(item)}
+          onClick={() => handlers.onOpenReleases(item)}
           className={`${PRIMARY_BUTTON_CLASS} max-sm:min-w-0 max-sm:flex-1`}
         >
           <Download className="h-4 w-4" />
@@ -238,9 +175,9 @@ export function DetailActionBar({
         </button>
       )}
       <button
-        onClick={() => onToggleInCatalog(item)}
-        aria-label={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
-        title={item.inWatchlist ? 'Remove from Library' : 'Add to Library'}
+        onClick={() => handlers.onToggleInCatalog(item)}
+        aria-label={catalogLabel}
+        title={catalogLabel}
         className={`${canPick || item.inWatchlist ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} ${
           canPick ? 'max-sm:w-11 max-sm:px-0' : 'max-sm:min-w-0 max-sm:flex-1'
         }`}
@@ -252,5 +189,42 @@ export function DetailActionBar({
       </button>
       <ActionMenu ariaLabel="More actions" actions={savedActions} size="md" />
     </div>
+  );
+}
+
+export function DetailActionBar({ item, state, handlers }: DetailActionBarProps) {
+  const features = useFeatures();
+  const canDownload = state.isAdmin && features.canDownload(item.format);
+  const canDelete = features.canDelete(item.format);
+
+  if (state.isSeason && !state.hasPlayableMedia) {
+    return (
+      <MissingSeasonActions
+        item={item}
+        canDownload={canDownload}
+        onOpenReleases={handlers.onOpenReleases}
+      />
+    );
+  }
+
+  if (item.libraryStatus === 'ready') {
+    return (
+      <ReadyActions
+        item={item}
+        state={state}
+        handlers={handlers}
+        canDownload={canDownload}
+        canDelete={canDelete}
+      />
+    );
+  }
+
+  return (
+    <UninstalledActions
+      item={item}
+      isAdmin={state.isAdmin}
+      canDownload={canDownload}
+      handlers={handlers}
+    />
   );
 }
