@@ -31,7 +31,13 @@ export const authApi = {
       method: 'POST',
     }),
 
-  updateMyProfile: (patch: Partial<UserAccount>) =>
+  /** The AniList account is only changed by connecting and disconnecting it. */
+  updateMyProfile: ({
+    anilistConnected: _,
+    anilistUsername: __,
+    anilistHistory: ___,
+    ...patch
+  }: Partial<UserAccount>) =>
     apiFetch<{ user: UserAccount }>('/api/users/me/profile', {
       method: 'PATCH',
       body: JSON.stringify(patch),

@@ -1,7 +1,9 @@
 export class ApiError extends Error {
   constructor(
     message: string,
-    public readonly status: number
+    public readonly status: number,
+    /** AniList does not accept the account anymore, so it has to be connected again. */
+    public readonly tokenExpired = false
   ) {
     super(message);
   }

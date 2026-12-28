@@ -109,7 +109,7 @@ function useWatchAniListBridge(
     watchedPct,
     onNotify,
     onDisconnected: () => {
-      onUpdateProfile({ anilistConnected: false, anilistUsername: undefined });
+      onUpdateProfile({ anilistConnected: false, anilistUsername: undefined, anilistHistory: false });
       onNotify('AniList Disconnected', 'Connect it again in Settings', 'warning');
     },
   });

@@ -62,11 +62,7 @@ function createRouteHelpers(deps: AniListRoutesDeps): RouteHelpers {
     },
     handleError(req, res, err, fallback) {
       if (err instanceof AniListApiError && err.status === 401) {
-        deps.profiles.updatePrefs(req.session!.userId, {
-          anilistConnected: false,
-          anilistUsername: undefined,
-          anilistToken: undefined,
-        });
+        disconnectAniList(deps, req.session!.userId);
         res.status(401).json({
           error: 'AniList signed you out. Connect it again in Settings.',
           tokenExpired: true,
