@@ -4,7 +4,7 @@ import { Z_CLASS } from '../../components/ui/overlayClasses';
 import { CARD_BUTTON_CLASS, CardCover, PlayIcon } from '../../components/ui/CardCover';
 import { CardRowSkeleton } from '../../components/ui/CardRowSkeleton';
 import { ScrollRow } from '../../components/ui/ScrollRow';
-import { usePresence } from '../../hooks/usePresence';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import type { Trailer } from '../../types';
 import { formatSeason } from '../../utils/format';
 
@@ -18,9 +18,8 @@ interface TrailerRowProps {
 }
 
 export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
-  const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<Trailer | null>(null);
-  const { mounted, closing } = usePresence(open, 140);
+  const { shown, mounted, closing } = useLatchedPresence(playing, 140);
 
   if (!trailers)
     return <CardRowSkeleton title="Trailers" kind="video" lines={hasSeasons ? 2 : 1} />;
@@ -40,10 +39,7 @@ export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
             key={trailer.key}
             type="button"
             aria-label={trailer.name}
-            onClick={() => {
-              setPlaying(trailer);
-              setOpen(true);
-            }}
+            onClick={() => setPlaying(trailer)}
             className={`group ${CARD_CLASS} rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-white/40`}
           >
             <CardCover
@@ -73,17 +69,17 @@ export function TrailerRow({ trailers, hasSeasons }: TrailerRowProps) {
       <ModalShell
         mounted={mounted}
         closing={closing}
-        onClose={() => setOpen(false)}
+        onClose={() => setPlaying(null)}
         variant="center"
-        ariaLabel={playing?.name}
+        ariaLabel={shown?.name}
         zIndexClass={Z_CLASS.dialog}
         backdropClassName="items-center justify-center p-3 sm:p-6"
         panelClassName="aspect-video w-full max-w-[min(80rem,calc((100dvh-3rem)*16/9))] overflow-hidden rounded-xl bg-black shadow-2xl"
       >
-        {playing && (
+        {shown && (
           <iframe
-            title={playing.name}
-            src={`https://www.youtube-nocookie.com/embed/${playing.key}?autoplay=1&playsinline=1&rel=0`}
+            title={shown.name}
+            src={`https://www.youtube-nocookie.com/embed/${shown.key}?autoplay=1&playsinline=1&rel=0`}
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             // Without it, YouTube refuses to play

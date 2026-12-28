@@ -1094,49 +1094,117 @@ describe('DownloadManager', () => {
     expect(followUpcoming).not.toHaveBeenCalled();
   });
 
-  it('releases the torrent in take() when aborted before addPart pushes the part', async () => {
-    const controller = new AbortController();
-    torrents.set('good', { progress: 0, dlspeed: 0, state: 'metaDL', wanted: new Set([0]) });
-    const rec = {
-      id: 'r-abort',
-      target,
-      season: 1,
-      step: 'checking' as const,
-      startedAt: Date.now(),
-      changedAt: Date.now(),
-      picks: [{ releaseId: 'good', episodes: null }],
-      episodes: null,
-      parts: [],
-    };
-    const part = {
-      hash: 'good',
-      release: createRelease({ id: 'good' }),
-      files: [{ index: 0, path: season1[0], sizeBytes: 300 * MB, episodes: [1], episodeIds: [1001] }],
-      imported: false,
-      libraryFileIds: [],
-    };
-    const internal = manager as unknown as {
-      inspect: () => Promise<{ parts: (typeof part)[] }>;
-      take: (
-        r: typeof rec,
-        pick: (typeof rec.picks)[number],
-        found: { release: typeof part.release },
-        i: typeof info,
-        s: AbortSignal
-      ) => Promise<unknown>;
-    };
-    internal.inspect = async () => {
-      controller.abort(new DOMException('cancelled', 'AbortError'));
-      return { parts: [part] };
-    };
+  /** Holds the check of a release until the returned function is called. */
+  const holdInspection = () => {
+    let go = () => {};
+    const entered = new Promise<void>((resolve) => {
+      inspect.mockImplementationOnce(async () => {
+        resolve();
+        await new Promise<void>((done) => (go = done));
+      });
+    });
+    return { entered, go: () => go() };
+  };
 
-    const { signal } = controller;
-    await expect(
-      internal.take(rec, rec.picks[0], { release: part.release }, info, signal)
-    ).rejects.toThrow();
-    expect(rec.parts).toEqual([]);
+  it('releases the torrent when cancelled while its files are being read', async () => {
+    const held = holdInspection();
+    await manager.start(target, 1, pick('good'));
+    await held.entered;
+    const cancelling = manager.cancel(record().id);
+    held.go();
+    await cancelling;
+    await vi.waitFor(() => expect(torrents.size).toBe(0));
+    expect(manager.list()).toEqual([]);
     expect(startImpl).not.toHaveBeenCalled();
+  });
+
+  /** A download that failed, ready to be tried again. */
+  const failOnce = async () => {
+    inspect.mockRejectedValueOnce(new Error('No answer'));
+    await manager.start(target, 1, pick('good'));
+    await reach('failed');
+  };
+
+  it('leaves nothing running after two retries at once and a cancel', async () => {
+    await failOnce();
+    const held = holdInspection();
+    const { id } = record();
+    await Promise.all([manager.retry(id), manager.retry(id)]);
+    await held.entered;
+    const cancelling = manager.cancel(id);
+    held.go();
+    await cancelling;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(manager.list()).toEqual([]);
     expect(torrents.size).toBe(0);
+    expect(startImpl).not.toHaveBeenCalled();
+  });
+
+  it('starts the torrent once after two retries at once', async () => {
+    await failOnce();
+    const { id } = record();
+    await Promise.all([manager.retry(id), manager.retry(id)]);
+    await reach('waiting');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(record().parts).toHaveLength(1);
+    expect(startImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what another retry found while it waited for qBittorrent', async () => {
+    await failOnce();
+    const { qbit } = (manager as unknown as { deps: ManagerDeps }).deps;
+    let answerLate = () => {};
+    vi.spyOn(qbit, 'getTorrents')
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(new Promise((resolve) => (answerLate = () => resolve([]))));
+    const { id } = record();
+    const retries = [manager.retry(id), manager.retry(id)];
+    await reach('waiting');
+    inspect.mockClear();
+    answerLate();
+    await Promise.all(retries);
+    await reach('waiting');
+    expect(inspect).not.toHaveBeenCalled();
+    expect(record().parts).toHaveLength(1);
+  });
+
+  it('does not start again when it is cancelled during a retry', async () => {
+    await failOnce();
+    const { id } = record();
+    const retrying = manager.retry(id);
+    const cancelling = manager.cancel(id);
+    await expect(retrying).rejects.toThrow('no longer exists');
+    await cancelling;
+    expect(manager.list()).toEqual([]);
+    expect(torrents.size).toBe(0);
+  });
+
+  it('leaves a download to the cancel that is already running', async () => {
+    await manager.start(target, 1, pick('good'));
+    await reach('waiting');
+    let finishCancel = () => {};
+    removerCancel.mockReturnValueOnce(new Promise<void>((resolve) => (finishCancel = resolve)));
+    const { id } = record();
+    const cancelling = manager.cancel(id);
+    await vi.waitFor(() => expect(removerCancel).toHaveBeenCalled());
+    await manager.forget(target, 1);
+    expect(manager.isCancelling(id)).toBe(true);
+    expect(manager.list()).toHaveLength(1);
+    finishCancel();
+    await cancelling;
+    expect(manager.list()).toEqual([]);
+  });
+
+  it('stops looking at qBittorrent once the server stops', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.resume();
+      expect(vi.getTimerCount()).toBe(1);
+      manager.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not call followUpcoming when cancelled after addPart starts the torrent', async () => {

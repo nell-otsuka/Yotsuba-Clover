@@ -4,12 +4,12 @@ import type { CollectionChoices, MediaLibrary } from '../../api/settingsApi';
 import type { CategoryTab, MediaItem, UserAccount } from '../../types';
 import type { Collection, CollectionKind } from '../../utils/collections';
 import { KIND_LABELS, withGenresOf } from '../../utils/collections';
+import { nameLanguage } from '../../utils/subtitles';
 import {
   Chips,
   LIST_CLASS,
   listFolders,
   listOptions,
-  nameLanguage,
   RuleRow,
   SingleChips,
   YearField,

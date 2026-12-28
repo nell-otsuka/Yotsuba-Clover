@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 import {
   Lock,
@@ -17,88 +17,53 @@ import {
 } from 'lucide-react';
 import { MetaLine } from '../../components/ui/MetaLine';
 import { SliderBar } from '../../components/ui/SliderBar';
+import { episodeTitle, formatEpisodeLabel } from '../../utils/format';
+import { getEpisodePager, useWatchPlayer } from './WatchPlayerContext';
 
-export interface PlayerPlaybackControlsState {
-  isPlaying: boolean;
-  /** Why Play is locked in a watch party, or null. */
-  playLock: string | null;
-  volume: number;
-  muted: boolean;
-  onTogglePlay: () => void;
-  onSkipDelta: (delta: number) => void;
-  onToggleMute: () => void;
-  onChangeVolume: (vol: number) => void;
-}
-
-export interface PlayerChromeState {
-  visible: boolean;
-  inMpv?: boolean;
-  theaterMode: boolean;
-  canToggleTheater?: boolean;
-  canPip?: boolean;
-  inPip?: boolean;
-  isFullscreen: boolean;
-  showFullscreenChat?: boolean;
-  fullscreenChatOpen?: boolean;
-  hasUnreadChat?: boolean;
-  onTogglePip?: () => void;
-  onToggleFullscreenChat?: () => void;
-  onToggleTheater: () => void;
-  onToggleFullscreen: () => void;
-  onScreenshot: () => void;
-  onControlsHoverChange?: (hovered: boolean) => void;
-}
-
-export function DesktopFullscreenHeader({
-  visible,
-  nowPlaying,
-}: {
-  visible: boolean;
-  nowPlaying: { title: string; details: ReactNode };
-}) {
+/** What is playing, for fullscreen, where the page around the player cannot be seen. */
+export function DesktopFullscreenHeader() {
+  const { item, epState, controlsVisible } = useWatchPlayer();
+  const { currentEpisode } = epState;
   return (
     <div
       className={`absolute inset-x-0 top-0 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-6 pb-14 pt-5 transition-opacity duration-200 ${
-        visible ? 'opacity-100' : 'opacity-0'
+        controlsVisible ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <p className="truncate font-display text-lg font-bold text-white">{nowPlaying.title}</p>
-      <MetaLine className="mt-0.5 text-sm text-zinc-300">{nowPlaying.details}</MetaLine>
+      <p className="truncate font-display text-lg font-bold text-white">{item.title}</p>
+      <MetaLine className="mt-0.5 text-sm text-zinc-300">
+        {currentEpisode && [formatEpisodeLabel(item, currentEpisode), episodeTitle(item, currentEpisode)]}
+      </MetaLine>
     </div>
   );
 }
 
 interface PlayerControlBarProps {
-  menusRef: RefObject<HTMLDivElement | null>;
-  playback: PlayerPlaybackControlsState;
-  chrome: PlayerChromeState;
-  pager?: { onPrevious?: () => void; onNext?: () => void } | null;
-  slots: {
-    time: ReactNode;
-    aniList?: ReactNode;
-    screenshotButton: ReactNode;
-    menus: ReactNode;
-    chatButton: ReactNode;
-    pipButton: ReactNode;
-  };
+  /** Next to the buttons that move the video. */
+  time: ReactNode;
+  /** The buttons on the right, before theater mode and fullscreen. */
+  children: ReactNode;
 }
 
-export function PlayerControlBar({ menusRef, playback, chrome, pager, slots }: PlayerControlBarProps) {
-  const inMpv = chrome.inMpv ?? false;
-  const canToggleTheater = chrome.canToggleTheater ?? true;
+export function PlayerControlBar({ time, children }: PlayerControlBarProps) {
+  const watch = useWatchPlayer();
+  const { controls, player, skipProgress, effectiveTheaterMode: inTheater } = watch;
+  const { isFullscreen } = player;
+  // Out of fullscreen, the bar above the player has them
+  const pager = isFullscreen ? getEpisodePager(watch) : null;
 
   return (
     <div className="z-30 flex items-center justify-between gap-1 sm:gap-2">
       <div className="flex min-w-0 items-center gap-0.5 sm:gap-2.5">
         <PlayToggleButton
-          isPlaying={playback.isPlaying}
-          playLock={playback.playLock}
-          onTogglePlay={playback.onTogglePlay}
+          isPlaying={player.isPlaying}
+          playLock={watch.party.playLock}
+          onTogglePlay={watch.handleTogglePlay}
         />
         {pager && <DesktopPagerButtons pager={pager} />}
         <button
           type="button"
-          onClick={() => playback.onSkipDelta(-10)}
+          onClick={() => skipProgress.seekBy(-10)}
           title="Back 10s (←)"
           aria-label="Back 10 seconds"
           className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
@@ -107,47 +72,43 @@ export function PlayerControlBar({ menusRef, playback, chrome, pager, slots }: P
         </button>
         <button
           type="button"
-          onClick={() => playback.onSkipDelta(10)}
+          onClick={() => skipProgress.seekBy(10)}
           title="Forward 10s (→)"
           aria-label="Forward 10 seconds"
           className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white sm:flex"
         >
           <RotateCw className="h-4 w-4" />
         </button>
-        {!inMpv && <VolumeControl playback={playback} />}
-        {slots.time}
+        {!controls.inMpv && <VolumeControl />}
+        {time}
       </div>
 
-      <div ref={menusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-        {slots.aniList}
-        {slots.screenshotButton}
-        {slots.menus}
-        {slots.chatButton}
-        {slots.pipButton}
-        {canToggleTheater && !chrome.isFullscreen && (
+      <div ref={controls.playerMenusRef} className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+        {children}
+        {watch.hasRightRail && !isFullscreen && (
           <button
             type="button"
-            onClick={chrome.onToggleTheater}
-            title={chrome.theaterMode ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
-            aria-label={chrome.theaterMode ? 'Leave Theater Mode' : 'Theater Mode'}
+            onClick={() => player.setTheaterMode((v) => !v)}
+            title={inTheater ? 'Leave Theater Mode (T)' : 'Theater Mode (T)'}
+            aria-label={inTheater ? 'Leave Theater Mode' : 'Theater Mode'}
             className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white lg:flex"
           >
-            {chrome.theaterMode ? (
+            {inTheater ? (
               <PanelRightOpen className="h-4 w-4" />
             ) : (
               <PanelRightClose className="h-4 w-4" />
             )}
           </button>
         )}
-        {!inMpv && (
+        {!controls.inMpv && (
           <button
             type="button"
-            onClick={chrome.onToggleFullscreen}
-            title={chrome.isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
-            aria-label={chrome.isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            onClick={player.toggleFullscreen}
+            title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/15 hover:text-white"
           >
-            {chrome.isFullscreen ? (
+            {isFullscreen ? (
               <Minimize className="h-4 w-4" />
             ) : (
               <Maximize className="h-4 w-4" />
@@ -221,10 +182,12 @@ function DesktopPagerButtons({
   );
 }
 
-function VolumeControl({ playback }: { playback: PlayerPlaybackControlsState }) {
+function VolumeControl() {
+  const { volume, muted, setMuted, setVolumeSafe } = useWatchPlayer().player;
   const volumeWrapRef = useRef<HTMLDivElement>(null);
-  const volumeStateRef = useRef(playback);
-  volumeStateRef.current = playback;
+  const shownVolume = muted ? 0 : volume;
+  const shownVolumeRef = useRef(shownVolume);
+  shownVolumeRef.current = shownVolume;
 
   // React attaches synthetic onWheel passively, so preventDefault() is ignored;
   // bind a native non-passive listener to stop the page from scrolling.
@@ -234,14 +197,13 @@ function VolumeControl({ playback }: { playback: PlayerPlaybackControlsState }) 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      const { volume, muted, onChangeVolume } = volumeStateRef.current;
-      onChangeVolume((muted ? 0 : volume) + (e.deltaY < 0 ? 5 : -5));
+      setVolumeSafe(shownVolumeRef.current + (e.deltaY < 0 ? 5 : -5));
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
+  }, [setVolumeSafe]);
 
-  const silent = playback.muted || playback.volume === 0;
+  const silent = shownVolume === 0;
   return (
     <div
       ref={volumeWrapRef}
@@ -249,7 +211,7 @@ function VolumeControl({ playback }: { playback: PlayerPlaybackControlsState }) 
     >
       <button
         type="button"
-        onClick={playback.onToggleMute}
+        onClick={() => setMuted((m) => !m)}
         title={silent ? 'Unmute (M)' : 'Mute (M)'}
         aria-label={silent ? 'Unmute' : 'Mute'}
         className="text-zinc-200 transition-colors hover:text-white"
@@ -260,8 +222,8 @@ function VolumeControl({ playback }: { playback: PlayerPlaybackControlsState }) 
         ariaLabel="Volume"
         size="sm"
         className="w-22 max-sm:hidden"
-        valuePct={playback.muted ? 0 : playback.volume}
-        onChangePct={(pct) => playback.onChangeVolume(pct)}
+        valuePct={shownVolume}
+        onChangePct={setVolumeSafe}
       />
     </div>
   );

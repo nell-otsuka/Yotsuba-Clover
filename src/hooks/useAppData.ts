@@ -4,7 +4,7 @@ import type { MediaItem, UserAccount } from '../types';
 import { addDownloadingTitles, attachDownloads, isSameTitle } from '../utils/downloads';
 import type { Features } from '../utils/features';
 import { readFeatures } from '../utils/features';
-import { isMovieFormat } from '../utils/format';
+import { mediaTypeOf } from '../utils/format';
 import type { AppRoute } from '../utils/routes';
 import { useAccounts } from './useAccounts';
 import { useAppSyncplayPopout } from './useAppSyncplayPopout';
@@ -93,7 +93,7 @@ function patchExternalIfSame(
   const sameTmdb =
     target.tmdbId > 0 &&
     prev.tmdbId === target.tmdbId &&
-    (isMovieFormat(prev.format) ? 'movie' : 'tv') === target.mediaType;
+    mediaTypeOf(prev.format) === target.mediaType;
   return sameId || sameTmdb ? { ...prev, ...patch } : prev;
 }
 
@@ -183,11 +183,7 @@ interface UseAppDataArgs {
 /** Composes account, feature flags, Syncplay, system, settings, library, and download state. */
 export function useAppData(args: UseAppDataArgs) {
   const accounts = useAccounts(args.notify);
-  const features = useMemo(() => {
-    const found = readFeatures(accounts.host);
-    // Seerr knows the dates of library titles, also without Sonarr and Radarr
-    return { ...found, schedule: found.schedule || found.discover };
-  }, [accounts.host]);
+  const features = useMemo(() => readFeatures(accounts.host), [accounts.host]);
   const syncState = useAppSyncState(accounts.currentUser, args.notify, accounts.updateMyProfile);
   const media = useLibraryAndDownloads({
     accounts,

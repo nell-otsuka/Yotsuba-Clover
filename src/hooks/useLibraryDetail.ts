@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import type { ItemDetailResponse, TmdbDetailResponse } from '../api/libraryApi';
 import { libraryApi } from '../api/libraryApi';
 import type { EpisodeItem, MediaItem } from '../types';
+import { mediaTypeOf } from '../utils/format';
 import { keepEpisodeProgress, pickWatchFields } from '../utils/watchProgress';
 import type { WatchSaveGuard } from '../utils/watchSaveGuard';
 import { isNoAnswer, LIBRARY_RETRY_MS } from './useLibraryLoader';
@@ -58,49 +59,30 @@ function buildDetailWatchPatch(
   };
 }
 
-function buildDetailStructurePatch(
-  item: MediaItem,
-  tmdbDetail: TmdbDetailResponse
-): Partial<MediaItem> {
-  const runtimeMin = item.jellyfinId
-    ? item.runtimeMin || tmdbDetail.runtimeMin || 0
-    : (tmdbDetail.runtimeMin ?? (item.runtimeMin || 0));
-  return {
-    seasons: tmdbDetail.seasons ?? item.seasons,
-    seasonsCount: tmdbDetail.seasonsCount ?? item.seasonsCount,
-    joined: tmdbDetail.seasonsCount === undefined ? item.joined : tmdbDetail.joined,
-    episodesCount: tmdbDetail.episodesCount ?? item.episodesCount,
-    runtimeMin,
-    rating: tmdbDetail.rating,
-    ratingVotes: tmdbDetail.ratingVotes,
-  };
-}
+/** The first text that is not empty. */
+const firstText = (...texts: (string | undefined)[]) => texts.find(Boolean) ?? '';
 
-function buildDetailTextPatch(
-  item: MediaItem,
-  tmdbDetail: TmdbDetailResponse
-): Partial<MediaItem> {
+function buildTmdbPatch(item: MediaItem, tmdb: TmdbDetailResponse): Partial<MediaItem> {
+  const knownRuntime = item.runtimeMin || 0;
   return {
-    releaseDate: tmdbDetail.releaseDate || item.releaseDate || '',
-    releaseStatus: tmdbDetail.releaseStatus || item.releaseStatus,
-    studio: item.studio || tmdbDetail.studio,
-    studios: tmdbDetail.studios?.length ? tmdbDetail.studios : item.studios,
-    ...(tmdbDetail.genres.length
-      ? { genres: tmdbDetail.genres, tmdbGenres: tmdbDetail.tmdbGenres }
-      : {}),
-  };
-}
-
-function buildDetailDisplayPatch(
-  item: MediaItem,
-  tmdbDetail: TmdbDetailResponse
-): Partial<MediaItem> {
-  return {
-    cast: item.cast.length > 0 ? item.cast : tmdbDetail.cast || [],
-    year: item.year || tmdbDetail.year || '',
-    overview: item.overview || tmdbDetail.overview || '',
-    poster: item.poster || tmdbDetail.poster || '',
-    backdrop: item.backdrop || tmdbDetail.backdrop || '',
+    seasons: tmdb.seasons ?? item.seasons,
+    seasonsCount: tmdb.seasonsCount ?? item.seasonsCount,
+    joined: tmdb.seasonsCount === undefined ? item.joined : tmdb.joined,
+    episodesCount: tmdb.episodesCount ?? item.episodesCount,
+    // The length of the installed file is the right one
+    runtimeMin: (item.jellyfinId && knownRuntime) || (tmdb.runtimeMin ?? knownRuntime),
+    rating: tmdb.rating,
+    ratingVotes: tmdb.ratingVotes,
+    releaseDate: firstText(tmdb.releaseDate, item.releaseDate),
+    releaseStatus: tmdb.releaseStatus || item.releaseStatus,
+    studio: firstText(item.studio, tmdb.studio),
+    studios: tmdb.studios?.length ? tmdb.studios : item.studios,
+    ...(tmdb.genres.length > 0 && { genres: tmdb.genres, tmdbGenres: tmdb.tmdbGenres }),
+    cast: item.cast.length > 0 ? item.cast : (tmdb.cast ?? []),
+    year: firstText(item.year, tmdb.year),
+    overview: firstText(item.overview, tmdb.overview),
+    poster: firstText(item.poster, tmdb.poster),
+    backdrop: firstText(item.backdrop, tmdb.backdrop),
   };
 }
 
@@ -120,9 +102,7 @@ function buildCombinedDetailPatch(
     episodes,
     sizeGB: jfDetail?.sizeGB ?? item.sizeGB,
     ...buildDetailWatchPatch(current, jfDetail, keepsLocal),
-    ...(tmdbDetail ? buildDetailStructurePatch(item, tmdbDetail) : {}),
-    ...(tmdbDetail ? buildDetailTextPatch(item, tmdbDetail) : {}),
-    ...(tmdbDetail ? buildDetailDisplayPatch(item, tmdbDetail) : {}),
+    ...(tmdbDetail ? buildTmdbPatch(item, tmdbDetail) : {}),
   };
 }
 
@@ -136,8 +116,6 @@ interface ItemDetailOptions {
 }
 
 async function fetchItemDetails(item: MediaItem) {
-  const mediaType: 'movie' | 'tv' =
-    item.format === 'anime-series' || item.format === 'tv' ? 'tv' : 'movie';
   let noAnswer = false;
   const [jfDetail, tmdbDetail] = await Promise.all([
     item.jellyfinId
@@ -146,7 +124,7 @@ async function fetchItemDetails(item: MediaItem) {
           return null;
         })
       : null,
-    item.tmdbId > 0 ? libraryApi.getTmdbDetail(mediaType, item.tmdbId).catch(() => null) : null,
+    item.tmdbId > 0 ? libraryApi.getTmdbDetail(mediaTypeOf(item.format), item.tmdbId).catch(() => null) : null,
   ]);
   return { jfDetail, tmdbDetail, noAnswer };
 }

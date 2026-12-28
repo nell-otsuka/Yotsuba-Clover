@@ -69,11 +69,20 @@ export function writeFileAtomic(
   }
 }
 
-/** Deletes temporary files that a crash left behind. Only for the start, when nothing is written. */
+/** Folders inside the data folder that this app writes to. */
+const OWN_FOLDERS = ['anilist', 'artwork', 'rewatches'];
+
+/**
+ * Deletes temporary files that a crash left behind. Only for the start, when nothing is written.
+ * Other folders are left alone, because a host may keep something else beside the data.
+ */
 export function removeLeftovers(dataDir: string): void {
-  if (!fs.existsSync(dataDir)) return;
-  for (const name of fs.readdirSync(dataDir)) {
-    if (/\.\d+\.[0-9a-f]{8}\.tmp$/.test(name)) fs.rmSync(path.join(dataDir, name), { force: true });
+  for (const dir of [dataDir, ...OWN_FOLDERS.map((name) => path.join(dataDir, name))]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.\d+\.[0-9a-f]{8}\.tmp$/.test(entry.name)) continue;
+      fs.rmSync(path.join(dir, entry.name), { force: true });
+    }
   }
 }
 
@@ -111,15 +120,10 @@ export class UserJsonStore<T> {
     return value;
   }
 
-  write(userId: string, next: T, options?: { writeFirst?: boolean }): void {
-    const key = normalizeUserId(userId);
-    if (options?.writeFirst) {
-      writeJsonFile(this.fileOf(userId), next);
-      this.cache.set(key, next);
-      return;
-    }
-    this.cache.set(key, next);
+  /** The file comes first, so that nobody sees something that was never saved. */
+  write(userId: string, next: T): void {
     writeJsonFile(this.fileOf(userId), next);
+    this.cache.set(normalizeUserId(userId), next);
   }
 
   delete(userId: string): void {

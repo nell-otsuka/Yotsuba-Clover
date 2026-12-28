@@ -1,52 +1,38 @@
-import type { MutableRefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PlaybackInfo, ProgressReport } from '../api/playbackApi';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ProgressReport } from '../api/playbackApi';
 import type { EpisodeItem, MediaItem, WatchThresholds } from '../types';
 import { formatSeason, shownNumber, shownSeason } from '../utils/format';
-import type { SkipEpisodeState, SkipKind, SkipRanges } from '../utils/skipSegments';
+import type { SkipKind, SkipRanges } from '../utils/skipSegments';
 import {
-  createSkipEpisodeState,
   evaluateAutoSkip,
-  markManualSeek,
   markUnskipped,
   MIN_RESUME_SEC,
   segmentAt,
   skipTargetSec,
 } from '../utils/skipSegments';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
+import type { usePlayer } from './usePlayer';
 import type { NotifyFn } from './useToasts';
+import type { useWatchEpisodeState } from './useWatchEpisodeState';
 import { useWatchProgressSync } from './useWatchProgressSync';
+import type { WatchSession } from './useWatchSession';
 import { useResolvedSkipAction } from './useWatchSkipAction';
+import type { useWatchStream } from './useWatchStream';
 
 /** How long after a skip it can still be taken back. */
 const UNSKIP_SEC = 30;
 
 export interface UseWatchSkipAndProgressOptions {
   item: MediaItem;
-  currentEpisode: EpisodeItem | undefined;
-  playingSeason: number;
-  currentEffectiveSeason: number;
-  playableJellyfinId: string | null;
-  chosenInfo: PlaybackInfo | null;
-  loadingStream: boolean;
-  durationSec: number;
+  session: WatchSession;
+  epState: ReturnType<typeof useWatchEpisodeState>;
+  stream: Pick<ReturnType<typeof useWatchStream>, 'chosenInfo' | 'loadingStream' | 'durationSec'>;
+  player: Omit<ReturnType<typeof usePlayer>, 'currentTime'>;
+  currentTime: number;
   watchThresholds: WatchThresholds;
   inWatchParty: boolean;
   touch: boolean;
-  isPlaying: boolean;
-  currentTime: number;
-  playbackRate: number;
-  autoSkipSegments: boolean;
-  skipRecaps: boolean;
-  autoNext: boolean;
-  nextEpObj: EpisodeItem | null;
-  missingEp: EpisodeItem | null;
-  continueEp: EpisodeItem | null;
-  endsRewatch: boolean;
-  setCurrentTime: (sec: number) => void;
-  setIsPlaying: (playing: boolean) => void;
-  scrubbingRef: MutableRefObject<boolean>;
-  currentPositionRef: MutableRefObject<() => number>;
+  currentPosition: () => number;
   sendSyncAction: (pos: number, paused: boolean, force: boolean) => void;
   onSelectEpisode: (ep: number, season: number) => void;
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
@@ -54,16 +40,12 @@ export interface UseWatchSkipAndProgressOptions {
   onNotify: NotifyFn;
 }
 
-function useSeekHandlers(
-  o: UseWatchSkipAndProgressOptions,
-  progressDirtyRef: MutableRefObject<boolean>,
-  skipStateRef: MutableRefObject<SkipEpisodeState>,
-  resumeClearedRef: MutableRefObject<boolean>,
-  skipRangesRef: MutableRefObject<SkipRanges>,
-  triggerSeek: (sec: number, save?: boolean) => void
-) {
+function useSeekHandlers(o: UseWatchSkipAndProgressOptions) {
   const [isScrubbing, setIsScrubbing] = useState(false);
-  const { scrubbingRef, setCurrentTime, touch, sendSyncAction, isPlaying } = o;
+  const { touch, sendSyncAction } = o;
+  const { scrubbingRef, progressDirtyRef, triggerSeek, noteChosenPosition } = o.session;
+  const { setCurrentTime, currentTimeRef, isPlaying } = o.player;
+  const { durationSec } = o.stream;
 
   const handleScrub = useCallback(
     (sec: number) => {
@@ -71,14 +53,13 @@ function useSeekHandlers(
         scrubbingRef.current = true;
         setIsScrubbing(true);
       }
-      resumeClearedRef.current = true;
-      markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
+      noteChosenPosition(sec);
       progressDirtyRef.current = true;
       setCurrentTime(sec);
       // Fingers aim by the preview picture. Seeking on every move would restart a conversion each time.
       if (!touch) triggerSeek(sec, false);
     },
-    [scrubbingRef, resumeClearedRef, skipStateRef, skipRangesRef, progressDirtyRef, setCurrentTime, triggerSeek, touch]
+    [scrubbingRef, noteChosenPosition, progressDirtyRef, setCurrentTime, triggerSeek, touch]
   );
 
   const handleSeek = useCallback(
@@ -87,50 +68,52 @@ function useSeekHandlers(
         scrubbingRef.current = false;
         setIsScrubbing(false);
       }
-      if (!isAutoSkip) {
-        resumeClearedRef.current = true;
-        markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
-      }
-      progressDirtyRef.current = true;
+      if (!isAutoSkip) noteChosenPosition(sec);
       setCurrentTime(sec);
       triggerSeek(sec, true);
       sendSyncAction(sec, !isPlaying, true);
     },
-    [scrubbingRef, resumeClearedRef, skipStateRef, skipRangesRef, progressDirtyRef, setCurrentTime, triggerSeek, sendSyncAction, isPlaying]
+    [scrubbingRef, noteChosenPosition, setCurrentTime, triggerSeek, sendSyncAction, isPlaying]
   );
 
-  return { isScrubbing, handleScrub, handleSeek };
+  /** Jumps forward or back from where the video is. */
+  const seekBy = useCallback(
+    (deltaSec: number) => {
+      const sec = Math.max(0, currentTimeRef.current + deltaSec);
+      handleSeek(durationSec > 0 ? Math.min(durationSec, sec) : sec);
+    },
+    [currentTimeRef, handleSeek, durationSec]
+  );
+
+  return { isScrubbing, handleScrub, handleSeek, seekBy };
 }
 
 function useAutoSkipLogic(
   o: UseWatchSkipAndProgressOptions,
-  sync: ReturnType<typeof useWatchProgressSync>,
-  skipRefs: {
-    skipStateRef: MutableRefObject<SkipEpisodeState>;
-    resumeClearedRef: MutableRefObject<boolean>;
-    skipRanges: SkipRanges;
-  },
+  skipRanges: SkipRanges,
+  saveFinished: (itemId: string) => void,
   handleSeek: (sec: number, isAutoSkip?: boolean) => void
 ) {
   const [advanceTo, setAdvanceTo] = useState<EpisodeItem | null>(null);
-  const [lastSkip, setLastSkip] = useState<{ kind: SkipKind; fromSec: number; toSec: number } | null>(null);
-  const autoNextEp = o.autoNext && !o.endsRewatch ? o.nextEpObj : null;
+  const { currentTime, inWatchParty, currentPosition, onSelectEpisode } = o;
+  const { chosenInfo, loadingStream, durationSec } = o.stream;
+  const { playableJellyfinId, nextEpObj, endsRewatch } = o.epState;
+  const { autoSkipSegments, skipRecaps, autoNext, isPlaying, playbackRate, setCurrentTime } = o.player;
+  const { lastSkip, setLastSkip, skipStateRef, resumeClearedRef, progressDirtyRef } = o.session;
+  const autoNextEp = autoNext && !endsRewatch ? nextEpObj : null;
   const outroEndsVideo =
-    o.durationSec > 0 && o.chosenInfo?.outro?.endSec !== undefined && o.chosenInfo.outro.endSec >= o.durationSec - 6;
-
-  const { skipStateRef, resumeClearedRef, skipRanges } = skipRefs;
-  const { playableJellyfinId, durationSec, nextEpObj, setCurrentTime, currentPositionRef, onSelectEpisode } = o;
+    durationSec > 0 && chosenInfo?.outro?.endSec !== undefined && chosenInfo.outro.endSec >= durationSec - 6;
 
   const skipSegment = useCallback(
     (kind: SkipKind, automatic = false) => {
       const range = skipRanges[kind];
       if (!range) return;
-      const from = currentPositionRef.current();
+      const from = currentPosition();
       skipStateRef.current.suppressed.add(kind);
       const next = automatic ? autoNextEp : nextEpObj;
       if (kind === 'outro' && outroEndsVideo && next) {
-        if (playableJellyfinId) sync.saveFinished(playableJellyfinId);
-        sync.progressDirtyRef.current = true;
+        if (playableJellyfinId) saveFinished(playableJellyfinId);
+        progressDirtyRef.current = true;
         setCurrentTime(durationSec);
         setAdvanceTo(next);
       } else {
@@ -138,7 +121,7 @@ function useAutoSkipLogic(
         setLastSkip({ kind, fromSec: automatic ? range.startSec : from, toSec: range.endSec });
       }
     },
-    [skipRanges, currentPositionRef, skipStateRef, autoNextEp, nextEpObj, outroEndsVideo, playableJellyfinId, sync.saveFinished, sync.progressDirtyRef, setCurrentTime, handleSeek, durationSec]
+    [skipRanges, currentPosition, skipStateRef, autoNextEp, nextEpObj, outroEndsVideo, playableJellyfinId, saveFinished, progressDirtyRef, setCurrentTime, handleSeek, setLastSkip, durationSec]
   );
 
   useEffect(() => {
@@ -148,73 +131,43 @@ function useAutoSkipLogic(
   }, [advanceTo, onSelectEpisode]);
 
   useEffect(() => {
-    if (o.chosenInfo && o.currentTime >= 1) resumeClearedRef.current = true;
+    if (chosenInfo && currentTime >= 1) resumeClearedRef.current = true;
     const waitingForResume =
-      !resumeClearedRef.current && (o.chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && o.currentTime < 1;
+      !resumeClearedRef.current && (chosenInfo?.resumeSec ?? 0) > MIN_RESUME_SEC && currentTime < 1;
     const kind = evaluateAutoSkip(skipStateRef.current, {
-      enabled: o.autoSkipSegments, skipRecaps: o.skipRecaps, isPlaying: o.isPlaying,
-      inWatchParty: o.inWatchParty, loading: o.loadingStream || !o.chosenInfo, waitingForResume,
-      ranges: skipRanges, currentTime: o.currentTime, durationSec: o.durationSec,
-      playbackRate: o.playbackRate, nowMs: Date.now(),
+      enabled: autoSkipSegments, skipRecaps, isPlaying, inWatchParty,
+      loading: loadingStream || !chosenInfo, waitingForResume,
+      ranges: skipRanges, currentTime, durationSec, playbackRate, nowMs: Date.now(),
     });
     if (kind) skipSegment(kind, true);
-  }, [o.autoSkipSegments, o.skipRecaps, o.isPlaying, o.playbackRate, o.inWatchParty, o.loadingStream, o.chosenInfo, skipRanges, o.currentTime, o.durationSec, skipSegment, resumeClearedRef, skipStateRef]);
+  }, [autoSkipSegments, skipRecaps, isPlaying, playbackRate, inWatchParty, loadingStream, chosenInfo, skipRanges, currentTime, durationSec, skipSegment, resumeClearedRef, skipStateRef]);
 
   const unskip = useCallback(() => {
     if (!lastSkip) return;
     markUnskipped(skipStateRef.current, lastSkip.kind, lastSkip.fromSec, Date.now());
     setLastSkip(null);
     handleSeek(lastSkip.fromSec);
-  }, [lastSkip, skipStateRef, handleSeek]);
+  }, [lastSkip, setLastSkip, skipStateRef, handleSeek]);
 
-  return { autoNextEp, outroEndsVideo, lastSkip, setLastSkip, skipSegment, unskip };
+  return { autoNextEp, outroEndsVideo, skipSegment, unskip };
 }
 
-export function useWatchSkipAndProgress(options: UseWatchSkipAndProgressOptions) {
+/** What happens at the end of the video: the next episode starts, or the player says why not. */
+function useEndedHandler(
+  o: UseWatchSkipAndProgressOptions,
+  autoNextEp: EpisodeItem | null,
+  reportEndedProgress: () => void
+) {
   const [endedId, setEndedId] = useState<string | null>(null);
-  const skipStateRef = useRef<SkipEpisodeState>(createSkipEpisodeState(null));
-  const resumeClearedRef = useRef(false);
-  const skipRangesRef = useRef<SkipRanges>({});
-  const sync = useWatchProgressSync({
-    item: options.item, currentEpisode: options.currentEpisode, playingSeason: options.playingSeason,
-    chosenInfo: options.chosenInfo, durationSec: options.durationSec, currentTime: options.currentTime,
-    watchThresholds: options.watchThresholds, onWatchProgress: options.onWatchProgress, onSaveProgress: options.onSaveProgress,
-  });
-  const skipRanges = useMemo(
-    () => ({ recap: options.chosenInfo?.recap, intro: options.chosenInfo?.intro, outro: options.chosenInfo?.outro }),
-    [options.chosenInfo]
-  );
-  skipRangesRef.current = skipRanges;
-  const seek = useSeekHandlers(options, sync.progressDirtyRef, skipStateRef, resumeClearedRef, skipRangesRef, sync.triggerSeek);
-  const auto = useAutoSkipLogic(options, sync, { skipStateRef, resumeClearedRef, skipRanges }, seek.handleSeek);
-  const activeSegment = options.chosenInfo ? segmentAt(skipRanges, options.currentTime) : null;
-  const hasEnded = endedId !== null && endedId === options.playableJellyfinId && !options.isPlaying && options.currentTime >= options.durationSec - 5;
-  const canUnskip = auto.lastSkip !== null && !activeSegment && options.currentTime >= auto.lastSkip.toSec - 2 && options.currentTime < auto.lastSkip.toSec + UNSKIP_SEC;
-  const skipAction = useResolvedSkipAction({
-    item: options.item, hasEnded, nextEpObj: options.nextEpObj, continueEp: options.continueEp,
-    endsRewatch: options.endsRewatch, activeSegment, skipRanges, outroEndsVideo: auto.outroEndsVideo,
-    canUnskip, lastSkip: auto.lastSkip, onSelectEpisode: options.onSelectEpisode,
-    onSkipSegment: auto.skipSegment, onUnskip: auto.unskip,
-  });
-
-  const { reportEndedProgress, triggerSeek, setSeekRequest, progressDirtyRef, reopen } = sync;
-  const { setLastSkip, autoNextEp } = auto;
-  const { item, autoNext, missingEp, currentEffectiveSeason, onSelectEpisode, setIsPlaying, playableJellyfinId, onNotify } = options;
-
-  const resetForStream = useCallback((nextItemId: string | null, itemChanged: boolean) => {
-    if (itemChanged) progressDirtyRef.current = false;
-    reopen(nextItemId);
-    skipStateRef.current = createSkipEpisodeState(nextItemId ?? null);
-    resumeClearedRef.current = false;
-    setLastSkip(null);
-    setSeekRequest(null);
-  }, [progressDirtyRef, reopen, setSeekRequest, setLastSkip]);
+  const { item, onSelectEpisode, onNotify } = o;
+  const { autoNext, setIsPlaying } = o.player;
+  const { missingEp, currentEffectiveSeason, playableJellyfinId } = o.epState;
 
   const handleEnded = useCallback(() => {
     reportEndedProgress();
     if (autoNextEp) return onSelectEpisode(autoNextEp.number, autoNextEp.season ?? 1);
     setIsPlaying(false);
-    setEndedId(playableJellyfinId ?? null);
+    setEndedId(playableJellyfinId);
     if (autoNext && missingEp) {
       const season = missingEp.displaySeason ?? missingEp.season ?? 1;
       const what = shownSeason(item, season) === shownSeason(item, currentEffectiveSeason)
@@ -224,16 +177,40 @@ export function useWatchSkipAndProgress(options: UseWatchSkipAndProgressOptions)
     }
   }, [reportEndedProgress, autoNextEp, onSelectEpisode, setIsPlaying, playableJellyfinId, autoNext, missingEp, item, currentEffectiveSeason, onNotify]);
 
-  const markSyncCommandSeek = useCallback((sec: number) => {
-    resumeClearedRef.current = true;
-    markManualSeek(skipStateRef.current, skipRangesRef.current, sec);
-    triggerSeek(sec);
-  }, [triggerSeek]);
+  const hasEnded =
+    endedId !== null && endedId === playableJellyfinId && !o.player.isPlaying && o.currentTime >= o.stream.durationSec - 5;
+  return { hasEnded, handleEnded };
+}
+
+export function useWatchSkipAndProgress(options: UseWatchSkipAndProgressOptions) {
+  const { item, session, epState, currentTime } = options;
+  const { chosenInfo, durationSec } = options.stream;
+  const { lastSkip } = session;
+  const sync = useWatchProgressSync({
+    item, session, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
+    chosenInfo, durationSec, currentTime, watchThresholds: options.watchThresholds,
+    onWatchProgress: options.onWatchProgress, onSaveProgress: options.onSaveProgress,
+  });
+  const skipRanges = useMemo(
+    () => ({ recap: chosenInfo?.recap, intro: chosenInfo?.intro, outro: chosenInfo?.outro }),
+    [chosenInfo]
+  );
+  session.skipRangesRef.current = skipRanges;
+  const seek = useSeekHandlers(options);
+  const auto = useAutoSkipLogic(options, skipRanges, sync.saveFinished, seek.handleSeek);
+  const { hasEnded, handleEnded } = useEndedHandler(options, auto.autoNextEp, sync.reportEndedProgress);
+  const activeSegment = chosenInfo ? segmentAt(skipRanges, currentTime) : null;
+  const canUnskip =
+    lastSkip !== null && !activeSegment && currentTime >= lastSkip.toSec - 2 && currentTime < lastSkip.toSec + UNSKIP_SEC;
+  const skipAction = useResolvedSkipAction({
+    item, hasEnded, nextEpObj: epState.nextEpObj, continueEp: epState.continueEp,
+    endsRewatch: epState.endsRewatch, activeSegment, skipRanges, outroEndsVideo: auto.outroEndsVideo,
+    canUnskip, lastSkip, onSelectEpisode: options.onSelectEpisode,
+    onSkipSegment: auto.skipSegment, onUnskip: auto.unskip,
+  });
 
   return {
-    seekRequest: sync.seekRequest, isScrubbing: seek.isScrubbing, scrubbingRef: options.scrubbingRef,
-    progressDirtyRef, watchedPct: sync.watchedPct, skipAction, triggerSeek, resetForStream,
-    flushDirtyProgress: sync.flushDirtyProgress, handleScrub: seek.handleScrub,
-    handleSeek: seek.handleSeek, handleEnded, saveProgress: sync.saveProgress, markSyncCommandSeek,
+    ...seek, skipAction, handleEnded, watchedPct: sync.watchedPct, saveProgress: sync.saveProgress,
+    seekRequest: session.seekRequest, scrubbingRef: session.scrubbingRef, progressDirtyRef: session.progressDirtyRef,
   };
 }

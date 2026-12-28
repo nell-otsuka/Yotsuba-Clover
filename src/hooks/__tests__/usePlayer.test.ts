@@ -2,17 +2,21 @@ import { StrictMode } from 'react';
 import { act, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createItem } from '../../utils/__tests__/fixtures';
-import { shouldIgnorePlayerShortcut, usePlayer } from '../usePlayer';
+import { usePlayer } from '../usePlayer';
+import { shouldIgnorePlayerShortcut, usePlayerKeyboard } from '../usePlayerKeyboard';
 import { hasEscapeHandlers, registerEscapeHandler } from '../useEscapeKey';
 import { createUser } from './watchFixtures';
 
 function renderPlayer(playLock: string | null = null) {
   return renderHook(
-    (props: { itemId: string; playLock: string | null }) =>
-      usePlayer({
-        item: createItem({ id: props.itemId }), currentUser: createUser(), durationSec: 1440,
+    (props: { itemId: string; playLock: string | null }) => {
+      const player = usePlayer({
+        item: createItem({ id: props.itemId }), currentUser: createUser(),
         initialTimeSec: 0, playLock: props.playLock, playerRef: { current: null },
-      }),
+      });
+      usePlayerKeyboard({ player, speedLocked: false, onSeekBy: vi.fn(), onTogglePlay: vi.fn() });
+      return player;
+    },
     { initialProps: { itemId: 'one', playLock }, wrapper: StrictMode }
   );
 }

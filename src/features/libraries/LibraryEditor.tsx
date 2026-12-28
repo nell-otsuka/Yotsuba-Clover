@@ -9,7 +9,7 @@ import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFeatures } from '../../hooks/useFeatures';
-import { findDownloadFolder } from './downloadFolder';
+import { findDownloadFolder } from '../../utils/downloadFolder';
 import { FolderPicker } from './FolderPicker';
 
 /** A new one has no id yet. */

@@ -4,7 +4,7 @@ import { downloadsApi } from '../api/downloadsApi';
 import { libraryApi } from '../api/libraryApi';
 import type { MediaItem } from '../types';
 import { nameSeason } from '../utils/downloads';
-import { isMovieFormat } from '../utils/format';
+import { mediaTypeOf } from '../utils/format';
 import { areAllSeen, NO_RESUME_POINT } from '../utils/watchProgress';
 import type { NotifyFn } from './useToasts';
 
@@ -108,7 +108,7 @@ async function removeItemFromCatalog(
   mediaType: 'movie' | 'tv',
   { setItems, onItemMutatedRef, loadItemDetail, isSameSession }: CatalogToggleOptions
 ) {
-  await libraryApi.removeFromCatalog(item.id);
+  await libraryApi.removeFromCatalog(item.id, mediaType);
   if (!isSameSession()) return;
   setItems((prev) => prev.filter((m) => !(m.id === item.id && m.libraryStatus === 'saved')));
   const { patch, clearedArtwork } = buildRemovedCatalogPatch(item);
@@ -120,7 +120,7 @@ async function performCatalogToggle(item: MediaItem, opts: CatalogToggleOptions)
   if (opts.inFlightCatalogRef.current.has(item.id)) return;
   opts.inFlightCatalogRef.current.add(item.id);
   const nextInCatalog = !item.inWatchlist;
-  const mediaType: 'movie' | 'tv' = isMovieFormat(item.format) ? 'movie' : 'tv';
+  const mediaType = mediaTypeOf(item.format);
   // The button answers right away, and goes back if the server says no
   const showInCatalog = (inWatchlist: boolean) => {
     opts.setItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, inWatchlist } : m)));
@@ -144,7 +144,7 @@ async function performCatalogToggle(item: MediaItem, opts: CatalogToggleOptions)
   }
 }
 
-export function useLibraryActions(opts: LibraryActionsOptions) {
+export function buildLibraryActions(opts: LibraryActionsOptions) {
   const { isAdmin, sessionSeqRef, onRefreshSystemRef, patchItem, refreshLibrary, scheduleTimer, notify } = opts;
 
   const watchSession = () => {

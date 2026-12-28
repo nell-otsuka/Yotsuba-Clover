@@ -1,3 +1,4 @@
+import { render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { listEpisodeMarks } from '../../components/media/markActions';
@@ -142,7 +143,7 @@ describe('A run that is divided into seasons elsewhere', () => {
       episodes: episodes.map((e) => ({ ...e, downloaded: false })),
       downloads: [download],
     };
-    const list = renderToStaticMarkup(
+    render(
       <EpisodeList
         item={item}
         seasonGroups={groupForDisplay(item)}
@@ -151,8 +152,9 @@ describe('A run that is divided into seasons elsewhere', () => {
         onSelectEpisode={noop}
       />
     );
-    expect(list.split('Downloading 40%')).toHaveLength(2);
-    expect(/Ep (\d+)(?!.*Ep \d+.*Downloading 40%).*Downloading 40%/.exec(list)?.[1]).toBe('16');
+    expect(screen.getAllByRole('button', { name: /Downloading 40%/ })).toEqual([
+      screen.getByRole('button', { name: /Ep 16/ }),
+    ]);
     expect(nameDownload({ ...download, joined })).toBe('Sample Show Episode 16');
     expect(nameDownload({ ...download, joined, episodes: [] })).toBe('Sample Show Episodes 14-24');
   });

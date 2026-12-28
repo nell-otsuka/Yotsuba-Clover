@@ -40,9 +40,6 @@ export function SettingsSectionContent({
   profileActions,
   userAdminActions,
 }: SettingsSectionContentProps) {
-  const updateUser = (_id: string, patch: Partial<UserAccount>) =>
-    profileActions.onUpdateProfile(patch);
-
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       {activeSection === 'profile' && (
@@ -55,15 +52,15 @@ export function SettingsSectionContent({
         />
       )}
       {activeSection === 'playback' && (
-        <PlaybackSection currentUser={currentUser} onUpdateUser={updateUser} />
+        <PlaybackSection currentUser={currentUser} onUpdateUser={profileActions.onUpdateProfile} />
       )}
       {activeSection === 'syncplay' && (
-        <SyncplaySection currentUser={currentUser} onUpdateUser={updateUser} />
+        <SyncplaySection currentUser={currentUser} onUpdateUser={profileActions.onUpdateProfile} />
       )}
       {activeSection === 'anilist' && (
         <AniListSection
           currentUser={currentUser}
-          onUpdateUser={updateUser}
+          onUpdateUser={profileActions.onUpdateProfile}
           onLibraryChanged={app.onLibraryChanged}
           onNotify={app.onNotify}
         />
@@ -73,7 +70,7 @@ export function SettingsSectionContent({
           {app.externalPlayers && (
             <ExternalPlayerSection
               currentUser={currentUser}
-              onUpdateUser={updateUser}
+              onUpdateUser={profileActions.onUpdateProfile}
               externalPlayers={app.externalPlayers}
               onChooseExternalPlayer={app.onChooseExternalPlayer}
             />

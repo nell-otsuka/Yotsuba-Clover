@@ -1,18 +1,10 @@
 import { useState } from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
-import type { CollectionChoices, GeneralSettings, HostChoices } from '../../api/settingsApi';
+import type { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { useFeatures } from '../../hooks/useFeatures';
-import {
-  createLibrary,
-  getCollectionChoices,
-  getGeneralSettings,
-  removeLibrary,
-  updateLibrary,
-} from '../../hooks/useHostAdmin';
-import { createCollectionId, EMPTY_COLLECTION } from '../../utils/collections';
-import { findDownloadFolder } from './downloadFolder';
+import { useLibraryChanges } from '../../hooks/useLibraryChanges';
 import { LibraryDraft, LibraryEditor } from './LibraryEditor';
 
 interface LibrariesListProps {
@@ -34,64 +26,23 @@ const NEW_LIBRARY: LibraryDraft = {
 export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListProps) {
   const { collections: usual } = useFeatures();
   const [draft, setDraft] = useState<LibraryDraft | null>(null);
-  const [sources, setSources] = useState<CollectionChoices | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const changes = useLibraryChanges({ usual, onUpdate, onChanged });
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
   const open = (next: LibraryDraft) => {
-    setError('');
+    changes.prepare();
     setDraft(next);
-    // Folders of the download apps can have changed since the last time
-    void getCollectionChoices()
-      .then(setSources)
-      .catch(() => {
-        // Optional folder choices stay unavailable until next open
-      });
   };
-
-  const run = async (work: () => Promise<unknown>) => {
-    setSaving(true);
-    setError('');
-    try {
-      await work();
-      await onChanged();
-      setDraft(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Not saved');
-    } finally {
-      setSaving(false);
-    }
+  const closeIf = async (done: Promise<boolean>) => {
+    if (await done) setDraft(null);
   };
-
-  const save = ({ id, inSidebar, ...library }: LibraryDraft) =>
-    void run(async () => {
-      if (id) return updateLibrary(id, library);
-      const created = await createLibrary(library);
-      if (!inSidebar) return;
-      // Another device can have changed them since this page was opened
-      const collections = (await getGeneralSettings()).collections ?? usual;
-      const pageId = createCollectionId(
-        library.name,
-        collections.map((c) => c.id)
-      );
-      const page = {
-        ...EMPTY_COLLECTION,
-        id: pageId,
-        name: library.name.slice(0, 40),
-        libraries: [created.id],
-        movieFolder: findDownloadFolder(sources?.movieFolders, library.folders),
-        seriesFolder: findDownloadFolder(sources?.seriesFolders, library.folders),
-      };
-      await onUpdate({ collections: [...collections, page] });
-    });
 
   const askRemove = ({ id, name }: LibraryDraft) =>
     setQuestion({
       title: `Remove ${name}?`,
       message: 'Its titles leave Yotsuba and Jellyfin. The files stay.',
       confirmLabel: 'Remove',
-      onConfirm: () => void run(() => removeLibrary(id)),
+      onConfirm: () => void closeIf(changes.remove(id)),
     });
 
   return (
@@ -137,10 +88,10 @@ export function LibrariesList({ choices, onUpdate, onChanged }: LibrariesListPro
       <LibraryEditor
         library={draft}
         libraries={choices.libraries}
-        sources={sources}
-        saving={saving}
-        error={error}
-        onSave={save}
+        sources={changes.sources}
+        saving={changes.saving}
+        error={changes.error}
+        onSave={({ inSidebar, ...library }) => void closeIf(changes.save(library, inSidebar))}
         onRemove={askRemove}
         onClose={() => setDraft(null)}
       />

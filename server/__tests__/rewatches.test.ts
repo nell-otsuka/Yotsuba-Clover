@@ -370,6 +370,56 @@ describe('watching again', () => {
     expect(online.list.get(1)).toMatchObject({ status: 'REPEATING', progress: 1 });
   });
 
+  it('has brought back every lost mark once the last episode is saved', async () => {
+    await rewatches.start(user, 'show', [1]);
+    // Another app took a mark away
+    jellyfin.data.set('s1e2', { Played: false });
+    const { setPlayed } = jellyfin;
+    const save = setPlayed.getMockImplementation()!;
+    setPlayed.mockImplementation(async (...args) => {
+      await settle();
+      await save(...args);
+    });
+    await rewatches.recordPlay(user, 's1e3', LENGTH, THRESHOLDS);
+    expect(jellyfin.data.get('s1e2')).toEqual({ Played: true, LastPlayedDate: '2022-01-01T00:00:00Z' });
+
+    await rewatches.start(user, 'show', [2]);
+    jellyfin.data.set('s2e1', { Played: false });
+    const marks = new WatchMarks({
+      jellyfin: jellyfin as unknown as JellyfinClient,
+      profiles,
+      anilist: new AniListClient(),
+      history,
+      rewatches,
+    });
+    await marks.mark(user, 'show', { watched: true, episodes: [{ season: 2, number: 3 }] });
+    expect(jellyfin.data.get('s2e1')?.Played).toBe(true);
+  });
+
+  it('compares a movie with what Jellyfin has at the end, not when it was started', async () => {
+    await rewatches.start(user, 'movie');
+    await play('movie', 50);
+    jellyfin.data.set('movie', { Played: false });
+    await play('movie');
+    expect(jellyfin.data.get('movie')?.Played).toBe(true);
+  });
+
+  it('reads what is played for each user, and again after starting over', async () => {
+    const other = { userId: 'u2', jellyfinToken: 't2' };
+    const getItem = vi.spyOn(jellyfin, 'getItem');
+    const readsOf = (userId: string) =>
+      getItem.mock.calls.filter(([id, , item]) => id === userId && item === 's1e1').length;
+    await rewatches.start(user, 'show', [1]);
+    await rewatches.start(other, 'show', [1]);
+    for (const who of [user, user, other]) {
+      await rewatches.recordPlay(who, 's1e1', LENGTH / 2, THRESHOLDS);
+    }
+    expect([readsOf('u1'), readsOf('u2')]).toEqual([1, 1]);
+    await rewatches.start(user, 'show', [1]);
+    for (const who of [user, other]) await rewatches.recordPlay(who, 's1e1', LENGTH / 2, THRESHOLDS);
+    expect([readsOf('u1'), readsOf('u2')]).toEqual([2, 1]);
+  });
+
   it('watches a movie again', async () => {
     connect();
     await rewatches.start(user, 'movie');

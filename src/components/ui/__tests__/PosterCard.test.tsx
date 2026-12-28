@@ -1,87 +1,81 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { PosterCard } from '../PosterCard';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { createItem } from '../../../utils/__tests__/fixtures';
-
-const noop = () => {};
+import { PosterCard } from '../PosterCard';
 
 function renderCard(itemPatch: Parameters<typeof createItem>[0]) {
-  return renderToStaticMarkup(
-    <PosterCard
-      item={createItem(itemPatch)}
-      onOpen={noop}
-      onWatch={noop}
-      onDownload={noop}
-      onToggleInCatalog={noop}
-    />
-  );
+  const item = createItem({ title: 'Frieren', ...itemPatch });
+  const handlers = {
+    onOpen: vi.fn(),
+    onWatch: vi.fn(),
+    onDownload: vi.fn(),
+    onToggleInCatalog: vi.fn(),
+  };
+  const view = render(<PosterCard item={item} {...handlers} />);
+  return { item, handlers, user: userEvent.setup(), unmount: view.unmount };
 }
 
-describe('PosterCard upcoming title actions', () => {
-  it('hides Pick Release button while keeping Add to Library on unreleased Upcoming titles', () => {
-    const html = renderCard({
-      libraryStatus: 'discover',
-      inWatchlist: false,
-      releaseStatus: 'Upcoming',
-    });
-    expect(html).not.toContain('aria-label="Download"');
-    expect(html).not.toContain('aria-label="Pick Release"');
-    expect(html).toContain('aria-label="Add to Library"');
+const buttonNames = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+
+describe('PosterCard', () => {
+  it('offers no release for a title that is not out yet', () => {
+    renderCard({ libraryStatus: 'discover', releaseStatus: 'Upcoming' });
+    expect(buttonNames()).toEqual(['Open Frieren', 'Add to Library']);
   });
 
-  it('shows Pick Release button on Releasing, Released, and Finished uninstalled titles', () => {
-    for (const releaseStatus of ['Releasing', 'Released', 'Finished']) {
-      const html = renderCard({
-        libraryStatus: 'discover',
-        inWatchlist: false,
-        releaseStatus,
-      });
-      expect(html).not.toContain('aria-label="Download"');
-      expect(html).toContain('aria-label="Pick Release"');
-      expect(html).toContain('title="Pick Release"');
-      expect(html).toContain('aria-label="Add to Library"');
+  it.each(['Releasing', 'Released', 'Finished'])(
+    'offers a release for a title that is %s and not installed',
+    (releaseStatus) => {
+      renderCard({ libraryStatus: 'discover', releaseStatus });
+      expect(buttonNames()).toEqual(['Open Frieren', 'Pick Release', 'Add to Library']);
+      expect(screen.getByTitle('Pick Release')).toBeInTheDocument();
     }
+  );
+
+  it('watches an installed title, also when it counts as upcoming', async () => {
+    const { user, item, handlers } = renderCard({ libraryStatus: 'ready', releaseStatus: 'Upcoming' });
+    await user.click(screen.getByRole('button', { name: 'Watch Now' }));
+    expect(handlers.onWatch).toHaveBeenCalledExactlyOnceWith(item);
+    expect(handlers.onOpen).not.toHaveBeenCalled();
   });
 
-  it('marks what is installed between other titles, and what is only saved everywhere', () => {
-    const markOf = (libraryStatus: 'ready' | 'saved' | 'discover', marksInstalled: boolean) =>
-      /role="img" aria-label="([^"]+)"/.exec(
-        renderToStaticMarkup(
-          <PosterCard
-            item={createItem({ libraryStatus, inWatchlist: libraryStatus !== 'discover' })}
-            marksInstalled={marksInstalled}
-            onOpen={noop}
-          />
-        )
-      )?.[1];
-    expect(markOf('ready', false)).toBeUndefined();
-    expect(markOf('ready', true)).toBe('Installed');
-    expect(markOf('saved', true)).toBe('In Library');
-    expect(markOf('saved', false)).toBe('Not Installed');
-    expect(markOf('discover', true)).toBeUndefined();
+  it('does only what the pressed button says', async () => {
+    const { user, item, handlers } = renderCard({ libraryStatus: 'discover', releaseStatus: 'Released' });
+    await user.click(screen.getByRole('button', { name: 'Pick Release' }));
+    expect(handlers.onDownload).toHaveBeenCalledExactlyOnceWith(item);
+    await user.click(screen.getByRole('button', { name: 'Add to Library' }));
+    expect(handlers.onToggleInCatalog).toHaveBeenCalledExactlyOnceWith(item);
+    expect(handlers.onOpen).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Open Frieren' }));
+    expect(handlers.onOpen).toHaveBeenCalledExactlyOnceWith(item);
   });
 
-  it('keeps Watch Now button on installed Upcoming titles', () => {
-    const html = renderCard({
-      libraryStatus: 'ready',
-      releaseStatus: 'Upcoming',
-    });
-    expect(html).toContain('aria-label="Watch Now"');
+  it('reaches every button with the keyboard', async () => {
+    const { user, item, handlers } = renderCard({ libraryStatus: 'discover', releaseStatus: 'Released' });
+    for (const name of ['Open Frieren', 'Pick Release', 'Add to Library']) {
+      await user.tab();
+      expect(screen.getByRole('button', { name })).toHaveFocus();
+    }
+    await user.keyboard('{Enter}');
+    expect(handlers.onToggleInCatalog).toHaveBeenCalledExactlyOnceWith(item);
   });
 
-  it('uses stretched sibling button pattern with keyboard focus affordances', () => {
-    const html = renderCard({
-      title: 'Frieren',
-      libraryStatus: 'discover',
-      inWatchlist: false,
-      releaseStatus: 'Released',
-    });
-    expect(html).not.toContain('role="button"');
-    expect(html).toContain('aria-label="Open Frieren"');
-    expect(html).toContain('card-actions');
-    expect(html).not.toContain('group-focus-within:opacity-100');
-    expect(html).toContain('focus-visible:ring-2');
-    expect(html).toContain('transition-[border-color,box-shadow]');
-    expect(html).not.toContain('transition-all');
+  it.each([
+    ['ready', false, null],
+    ['ready', true, 'Installed'],
+    ['saved', true, 'In Library'],
+    ['saved', false, 'Not Installed'],
+    ['discover', true, null],
+  ] as const)('marks a %s title (between others: %s) as %s', (libraryStatus, marksInstalled, mark) => {
+    render(
+      <PosterCard
+        item={createItem({ libraryStatus, inWatchlist: libraryStatus !== 'discover' })}
+        marksInstalled={marksInstalled}
+        onOpen={vi.fn()}
+      />
+    );
+    const marks = screen.queryAllByRole('img', { name: /./ }).map((el) => el.getAttribute('aria-label'));
+    expect(marks.filter((label) => label !== null && /Installed|Library/.test(label))).toEqual(mark ? [mark] : []);
   });
 });

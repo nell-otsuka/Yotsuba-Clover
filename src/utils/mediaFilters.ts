@@ -1,7 +1,7 @@
 import type { DiscoverSortMode, DiscoverStatusFilter, SortDirection } from '../api/arrApi';
 import type { CategoryTab, MediaItem, ScheduleEvent } from '../types';
 
-import { isMovieFormat, localTodayIso } from './format';
+import { localTodayIso, mediaTypeOf } from './format';
 import { matchesFilters, NO_FILTERS, parseReleaseDateInfo } from './mediaFilterMatch';
 import type { MediaFilters } from './mediaFilterMatch';
 import { canWatch } from './watchAction';
@@ -31,7 +31,7 @@ export function isInLibrary(item: MediaItem): boolean {
 /** Discover results, each replaced by the library's own entry when there is one. */
 export function withLibraryTitles(found: MediaItem[], library: MediaItem[]): MediaItem[] {
   const keyOf = (item: MediaItem) =>
-    `${isMovieFormat(item.format) ? 'movie' : 'tv'}:${item.tmdbId}`;
+    `${mediaTypeOf(item.format)}:${item.tmdbId}`;
   const libraryByKey = new Map(
     library.filter((item) => item.tmdbId > 0).map((item) => [keyOf(item), item])
   );

@@ -1,53 +1,38 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { AniListSection } from '../AniListSection';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { anilistApi } from '../../../api/anilistApi';
+import { createUser } from '../../../hooks/__tests__/watchFixtures';
 import { hasReachedThreshold } from '../../../hooks/useAniListSync';
-import { DEFAULT_WATCH_THRESHOLDS, UserAccount } from '../../../types';
+import { DEFAULT_WATCH_THRESHOLDS } from '../../../types';
+import { AniListSection } from '../AniListSection';
 
-const connectedUser: UserAccount = {
+const connectedUser = createUser({
   id: 'u-1',
-  username: 'mika',
-  displayName: 'Mika',
-  role: 'member',
-  accent: 'white',
-  detailBackdrop: true,
-  defaultPlayer: 'web',
-  preferredSubs: 'on',
-  subtitleSize: 'normal',
-  subtitleHonorifics: true,
-  subtitleSoundDescriptions: true,
-  autoPlay: true,
-  autoSkipSegments: true,
-  skipRecaps: false,
-  autoNext: true,
-  seekThumbnails: true,
-  syncplayEnabled: true,
-  syncplayServer: '',
-  syncplayAutoReady: true,
-  chatPopupModes: { fullscreen: true, cinema: true, normal: false, maxMessages: 3 },
-  chatSound: true,
-  chatSoundVolume: 60,
   anilistConnected: true,
   anilistUsername: 'mika',
   anilistAutoSync: true,
-  anilistHistory: false,
-};
+});
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('AniListSection and threshold integration', () => {
-  it('omits the separate mark watched threshold dropdown when connected', () => {
-    const html = renderToStaticMarkup(
+  it('switches automatic updates, and has no threshold of its own', async () => {
+    vi.spyOn(anilistApi, 'getHistory').mockRejectedValue(new Error('No answer'));
+    const onUpdateUser = vi.fn();
+    render(
       <AniListSection
         currentUser={connectedUser}
-        onUpdateUser={() => {}}
-        onLibraryChanged={() => {}}
-        onNotify={() => {}}
+        onUpdateUser={onUpdateUser}
+        onLibraryChanged={vi.fn()}
+        onNotify={vi.fn()}
       />
     );
-
-    expect(html).toContain('Update Progress Automatically');
-    expect(html).not.toContain('Mark watched threshold');
-    expect(html).not.toContain('75% watched');
-    expect(html).not.toContain('85% watched');
+    expect(screen.queryByText(/threshold|% watched/i)).not.toBeInTheDocument();
+    const updates = screen.getByRole('switch', { name: 'Update Progress Automatically' });
+    expect(updates).toBeChecked();
+    await userEvent.click(updates);
+    expect(onUpdateUser).toHaveBeenCalledExactlyOnceWith({ anilistAutoSync: false });
   });
 
   it('uses Jellyfin default maxResumePct of 90 and honors custom server thresholds', () => {

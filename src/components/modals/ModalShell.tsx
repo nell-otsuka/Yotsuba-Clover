@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
+import { usePortalHost } from '../../hooks/useFullscreenContainer';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { OVERLAY_BACKDROP_CLASS } from '../ui/overlayClasses';
@@ -54,7 +54,7 @@ export function ModalShell({
 }: ModalShellProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const mouseDownOnBackdropRef = useRef(false);
-  const portalContainer = useFullscreenContainer();
+  const portalHost = usePortalHost(mounted);
   const isSheet = variant === 'sheet';
   useScrollLock(mounted);
   useEscapeKey(mounted && !closing, onClose);
@@ -83,10 +83,14 @@ export function ModalShell({
     ? `modal-sheet-panel ${SHEET_PANEL_BASE_CLASS} ${panelClassName}`
     : panelClassName;
 
-  const content = (
+  return createPortal(
     <div
       onMouseDown={(e) => {
         mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
+      onMouseUp={(e) => {
+        // The click of a press that ends inside the window still counts for what is around it
+        if (e.target !== e.currentTarget) mouseDownOnBackdropRef.current = false;
       }}
       onClick={(e) => {
         const shouldClose = mouseDownOnBackdropRef.current && e.target === e.currentTarget;
@@ -108,8 +112,7 @@ export function ModalShell({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    portalHost
   );
-
-  return portalContainer ? createPortal(content, portalContainer) : content;
 }

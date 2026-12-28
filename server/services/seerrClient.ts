@@ -37,6 +37,7 @@ export type {
 
 const MAX_DISCOVER_PAGES = MAX_UPSTREAM_PAGES;
 const MAX_DETAIL_CACHE = 200;
+const RELATED_MOVIES_TTL_MS = 24 * 60 * 60_000;
 
 function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
   const server = servers.find((s) => s.isDefault && !s.is4k) ?? servers.find((s) => !s.is4k);
@@ -45,16 +46,23 @@ function findDefault(servers: SeerrArrServer[]): SeerrArrServer {
 }
 
 export class SeerrClient {
-  private readonly detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
-  private readonly relatedMovies = new TitleAnswers<SpecialMovieHint[]>(24 * 60 * 60_000);
-  private readonly paginator: DiscoverPaginator<DiscoverMediaDto>;
+  private detailCache = new Map<string, { at: number; data: TmdbDetailDto }>();
+  private relatedMovies = new TitleAnswers<SpecialMovieHint[]>(RELATED_MOVIES_TTL_MS);
+  private paginator: DiscoverPaginator<DiscoverMediaDto>;
 
   constructor(
     private readonly address: Live<string>,
     private readonly keyLoader: ServiceKeyLoader,
-    pageSize = DISCOVER_PAGE_SIZE
+    private readonly pageSize = DISCOVER_PAGE_SIZE
   ) {
     this.paginator = new DiscoverPaginator<DiscoverMediaDto>(pageSize);
+  }
+
+  /** After a service was added, changed or removed. Answers still on their way are not kept. */
+  forget(): void {
+    this.detailCache = new Map();
+    this.relatedMovies = new TitleAnswers(RELATED_MOVIES_TTL_MS);
+    this.paginator = new DiscoverPaginator(this.pageSize);
   }
 
   private get baseUrl(): string {
@@ -231,10 +239,13 @@ export class SeerrClient {
     const cacheKey = `${mediaType}:${tmdbId}`;
     const cached = this.readCachedDetail(cacheKey);
     if (cached) return cached;
+    const { detailCache } = this;
     const headers = await this.resolveHeaders();
     const fetched = await fetchMediaDetail({ baseUrl: this.baseUrl, headers }, mediaType, tmdbId);
     if (!fetched) return null;
-    if (!fetched.hasSeasonFailure) this.storeCachedDetail(cacheKey, fetched.data);
+    if (!fetched.hasSeasonFailure && detailCache === this.detailCache) {
+      this.storeCachedDetail(cacheKey, fetched.data);
+    }
     return fetched.data;
   }
 
@@ -251,7 +262,7 @@ export class SeerrClient {
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Seerr could not reach TVDB (${res.status})`);
-    this.detailCache.clear();
+    this.detailCache = new Map();
   }
 
   private async getJson<T>(path: string): Promise<T> {

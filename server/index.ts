@@ -38,23 +38,36 @@ export function createApp(config: ServerConfig) {
   };
 }
 
-function registerShutdownHandlers(
+/** Docker ends a container by force 10 seconds after it asked. */
+const SHUTDOWN_MS = 5_000;
+/** Windows has no SIGTERM. It sends these for Ctrl+C, Ctrl+Break and a closed window. */
+const STOP_SIGNALS: NodeJS.Signals[] =
+  process.platform === 'win32' ? ['SIGINT', 'SIGBREAK', 'SIGHUP'] : ['SIGTERM', 'SIGINT'];
+
+/** Lets answers that are on their way finish. A video that is still open does not hold it up. */
+export function shutDown(
   server: http.Server,
-  cleanup: () => void
+  cleanup: () => void,
+  exit: () => void = () => process.exit(0),
+  waitMs = SHUTDOWN_MS
 ): void {
+  const timer = setTimeout(exit, waitMs);
+  server.close(() => {
+    clearTimeout(timer);
+    exit();
+  });
+  server.closeIdleConnections();
+  cleanup();
+}
+
+function registerShutdownHandlers(server: http.Server, cleanup: () => void): void {
   // Containers run this as the main process, which ignores stop signals unless they are handled
   let shuttingDown = false;
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  for (const signal of STOP_SIGNALS) {
     process.once(signal, () => {
       if (shuttingDown) return;
       shuttingDown = true;
-      cleanup();
-      const forceTimer = setTimeout(() => process.exit(1), 10_000);
-      forceTimer.unref();
-      server.close(() => {
-        clearTimeout(forceTimer);
-        process.exit(0);
-      });
+      shutDown(server, cleanup);
     });
   }
 }
@@ -74,7 +87,7 @@ function startServer(): void {
     subtitleGuard,
   } = createApp(config);
   const server = http.createServer(app);
-  attachSyncplayBridge(server, sessions, partyBoard, profiles, {
+  const closeSyncplay = attachSyncplayBridge(server, sessions, partyBoard, profiles, {
     configuredServer: () => config.syncplayServer,
     acceptsAnyCertificate: () => config.syncplayInsecureTls,
   });
@@ -90,6 +103,8 @@ function startServer(): void {
   registerShutdownHandlers(server, () => {
     importWatcher.stop();
     subtitleGuard.stop();
+    downloads.stop();
+    closeSyncplay();
   });
 }
 

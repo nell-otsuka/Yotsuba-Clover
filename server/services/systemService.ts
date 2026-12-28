@@ -1,3 +1,4 @@
+import { toGB } from '../utils/bytes.js';
 import type { DiskSpace } from '../utils/diskSpace.js';
 import type { JellyfinClient } from './jellyfinClient.js';
 import type { QbitClient } from './qbitClient.js';
@@ -47,7 +48,7 @@ interface MetricCacheEntry<T> {
 }
 
 export class SystemService {
-  private readonly metricCache = new Map<string, MetricCacheEntry<unknown>>();
+  private metricCache = new Map<string, MetricCacheEntry<unknown>>();
 
   constructor(
     private readonly opts: {
@@ -70,16 +71,22 @@ export class SystemService {
     private readonly vpn: VpnService
   ) {}
 
+  /** After a service was added, changed or removed. */
+  forget(): void {
+    this.metricCache = new Map();
+  }
+
   private async getCachedMetric<T>(
     key: string,
     fetcher: () => Promise<T | null>
   ): Promise<T | null> {
     const now = Date.now();
-    const cached = this.metricCache.get(key) as MetricCacheEntry<T> | undefined;
+    const { metricCache } = this;
+    const cached = metricCache.get(key) as MetricCacheEntry<T> | undefined;
     if (cached && now < cached.expiresAt) return cached.value;
     const value = await fetcher();
     if (value !== null) {
-      this.metricCache.set(key, { value, expiresAt: now + METRIC_CACHE_TTL_MS });
+      metricCache.set(key, { value, expiresAt: now + METRIC_CACHE_TTL_MS });
     }
     return value;
   }
@@ -122,8 +129,8 @@ export class SystemService {
     const space = this.opts.readSpace();
     if (!space) return { freeSpaceGB: 0, totalSpaceGB: 0 };
     return {
-      freeSpaceGB: Number((space.freeBytes / 1024 ** 3).toFixed(1)),
-      totalSpaceGB: Math.round(space.totalBytes / 1024 ** 3),
+      freeSpaceGB: toGB(space.freeBytes, 1),
+      totalSpaceGB: toGB(space.totalBytes, 0),
     };
   }
 

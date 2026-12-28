@@ -1,9 +1,7 @@
 import type { Rewatches } from './rewatches.js';
 import type { JellyfinClient, JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode, MissingEpisodes } from './missingEpisodes.js';
-
-const TICKS_PER_SECOND = 10_000_000;
-const TICKS_PER_MINUTE = 600_000_000;
+import { TICKS_PER_MINUTE, TICKS_PER_SEC } from '../utils/ticks.js';
 
 /** Where a movie or series resumes. Includes lastPlayedAt even after completion. */
 export interface WatchState {
@@ -44,7 +42,7 @@ export function isInProgress(item: JellyfinItemDto, thresholds?: WatchThresholds
   if (!thresholds) return true;
   const runtime = item.RunTimeTicks || 0;
   if (runtime <= 0) return true;
-  const durationSec = runtime / TICKS_PER_SECOND;
+  const durationSec = runtime / TICKS_PER_SEC;
   const pct = (pos / runtime) * 100;
   if (durationSec < thresholds.minResumeDurationSeconds) return false;
   if (pct < thresholds.minResumePct) return false;
@@ -186,6 +184,12 @@ function findNextUp(
   return undefined;
 }
 
+/** The day it is here, like the app counts it. Air dates are days without a time. */
+function localToday(now = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 /** The next episode of a season that was started, when it is out but not installed. */
 function findNextMissing(
   episodes: JellyfinItemDto[],
@@ -195,7 +199,7 @@ function findNextMissing(
   const next = findNextUp(all)?.next;
   if (!next || next.Id) return undefined;
   const { ParentIndexNumber: season, IndexNumber: episode, PremiereDate: airDate } = next;
-  const isOut = Boolean(airDate) && airDate! <= new Date().toISOString().slice(0, 10);
+  const isOut = Boolean(airDate) && airDate!.slice(0, 10) <= localToday();
   const isStarted = all.some((ep) => ep.UserData?.Played && ep.ParentIndexNumber === season);
   if (!isOut || !isStarted) return undefined;
   return { season: season!, episode: episode! };

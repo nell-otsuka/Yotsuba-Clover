@@ -97,23 +97,6 @@ export interface EpisodeNumber {
   episode: number;
 }
 
-export function findMatchingDownloadEvent(
-  events: BazarrHistoryEvent[],
-  subtitlePath: string,
-  isWanted: (language: BazarrHistoryEvent['language']) => boolean
-): BazarrHistoryEvent | undefined {
-  const candidates = events.filter(
-    (e) =>
-      e.action !== 0 &&
-      Boolean(e.provider) &&
-      Boolean(e.subs_id) &&
-      isWanted(e.language)
-  );
-  return (
-    candidates.find((e) => e.subtitles_path && e.subtitles_path === subtitlePath) ?? candidates[0]
-  );
-}
-
 export function buildBlacklistQuery(opts: {
   source: ArrSource;
   arrId: number;
@@ -167,7 +150,7 @@ export function mapProviderStatuses(
   const enabled = settings.general?.enabled_providers || [];
   const byName = new Map(
     providers
-      .filter((p): p is { name: string; status?: string; retry?: string } => Boolean(p.name))
+      .filter((p): p is { name: string; status?: string; retry?: string } => Boolean(p?.name))
       .map((p) => [p.name, p])
   );
   const names = enabled.length > 0 ? enabled : Array.from(byName.keys());

@@ -1,4 +1,5 @@
 import type { PartyEvent, PartyRoom } from './partyBoard.js';
+import type { SessionSettings } from './syncSession.js';
 import type { ParsedListMember, ParsedSetReady, ParsedSetUser } from './syncProtocol.js';
 
 export interface SyncplayPeer {
@@ -10,19 +11,13 @@ export interface SyncplayPeer {
   inApp?: boolean;
 }
 
-interface PeerEntry {
-  peer: SyncplayPeer;
+interface PeerEntry extends SyncplayPeer {
+  /** False until this person said whether they are ready. */
   readyKnown: boolean;
 }
 
 export interface RoomPeersCallbacks {
-  getUsername: () => string;
-  getRoom: () => string;
-  setReady: (isReady: boolean) => void;
-  getIsReady: () => boolean;
-  getPlaylistEmpty: () => boolean;
-  onRestartCandidate: (username: string) => void;
-  onClearRestartFor: (username: string) => void;
+  onPeerJoined: (user: ParsedSetUser) => void;
   onPeerLeft: (username: string) => void;
   onPickGrace: () => void;
   onReadyChanged: () => void;
@@ -36,7 +31,11 @@ export class SyncRoomPeers {
   private resumeExpectedFrom: string | null = null;
   private party: PartyRoom | null = null;
 
-  constructor(private readonly cb: RoomPeersCallbacks) {}
+  constructor(
+    /** The session's own settings, which the room can change. */
+    private readonly me: Pick<SessionSettings, 'username' | 'room' | 'isReady'>,
+    private readonly cb: RoomPeersCallbacks
+  ) {}
 
   setParty(party: PartyRoom | null) {
     this.party?.leave();
@@ -44,8 +43,7 @@ export class SyncRoomPeers {
   }
 
   clear() {
-    this.party?.leave();
-    this.party = null;
+    this.setParty(null);
     this.peers.clear();
     this.loadingPeers.clear();
   }
@@ -55,8 +53,7 @@ export class SyncRoomPeers {
   }
 
   hasCompany(): boolean {
-    const me = this.cb.getUsername();
-    return [...this.peers.keys()].some((name) => name !== me);
+    return this.names().some((name) => name !== this.me.username);
   }
 
   isLoadingPeer(username: string): boolean {
@@ -85,58 +82,44 @@ export class SyncRoomPeers {
     this.party?.pick(choice);
   }
 
+  private update(username: string, patch: Partial<PeerEntry>) {
+    const known = this.peers.get(username) ?? { username, isReady: false, readyKnown: false };
+    this.peers.set(username, { ...known, ...patch });
+  }
+
+  private remove(username: string) {
+    this.peers.delete(username);
+    this.loadingPeers.delete(username);
+    if (this.resumeExpectedFrom === username) this.resumeExpectedFrom = null;
+    this.cb.onPeerLeft(username);
+  }
+
   replaceFromList(members: ParsedListMember[]) {
     this.peers.clear();
     for (const { username, isReady, readyKnown, fileName } of members) {
-      this.peers.set(username, { peer: { username, isReady, fileName }, readyKnown });
-      if (readyKnown && username === this.cb.getUsername()) this.cb.setReady(isReady);
+      this.update(username, { isReady, readyKnown, fileName });
+      if (readyKnown && username === this.me.username) this.me.isReady = isReady;
     }
     this.emit();
   }
 
   applySetUsers(users: ParsedSetUser[]) {
-    const room = this.cb.getRoom();
     for (const user of users) {
-      const elsewhere = user.roomName !== undefined && user.roomName !== room;
+      const elsewhere = user.roomName !== undefined && user.roomName !== this.me.room;
       if (elsewhere && !this.peers.has(user.username)) continue;
       if (user.left || elsewhere) {
-        this.peers.delete(user.username);
-        this.cb.onClearRestartFor(user.username);
-        this.loadingPeers.delete(user.username);
-        if (this.resumeExpectedFrom === user.username) this.resumeExpectedFrom = null;
-        this.cb.onPeerLeft(user.username);
+        this.remove(user.username);
         continue;
       }
-      const existing = this.peers.get(user.username) || {
-        peer: { username: user.username, isReady: false },
-        readyKnown: false,
-      };
-      if (user.joined) {
-        this.cb.toBrowser({ type: 'system', text: `${user.username} joined` });
-        if (this.cb.getPlaylistEmpty() && user.sharedPlaylists) {
-          this.cb.onRestartCandidate(user.username);
-        }
-      }
-      this.peers.set(user.username, {
-        peer: { ...existing.peer, fileName: user.fileName ?? existing.peer.fileName },
-        readyKnown: existing.readyKnown,
-      });
+      if (user.joined) this.cb.onPeerJoined(user);
+      this.update(user.username, user.fileName === undefined ? {} : { fileName: user.fileName });
     }
     this.emit();
   }
 
-  applySetReady(ready: ParsedSetReady) {
-    const existing = this.peers.get(ready.username) || {
-      peer: { username: ready.username, isReady: false },
-      readyKnown: false,
-    };
-    this.peers.set(ready.username, {
-      peer: { ...existing.peer, isReady: ready.isReady },
-      readyKnown: true,
-    });
-    if (ready.username === this.cb.getUsername() && ready.isExplicit) {
-      this.cb.setReady(ready.isReady);
-    }
+  applySetReady({ username, isReady, isExplicit }: ParsedSetReady) {
+    this.update(username, { isReady, readyKnown: true });
+    if (username === this.me.username && isExplicit) this.me.isReady = isReady;
     this.emit();
     this.cb.onReadyChanged();
   }
@@ -159,22 +142,20 @@ export class SyncRoomPeers {
   }
 
   notReady(): string | null {
-    const me = this.cb.getUsername();
-    if (!this.cb.getIsReady()) return me;
-    for (const entry of this.peers.values()) {
-      if (entry.peer.username !== me && entry.readyKnown && !entry.peer.isReady) {
-        return entry.peer.username;
-      }
+    const me = this.me.username;
+    if (!this.me.isReady) return me;
+    for (const { username, readyKnown, isReady } of this.peers.values()) {
+      if (username !== me && readyKnown && !isReady) return username;
     }
     return null;
   }
 
   notReadyText(name: string): string {
-    return name === this.cb.getUsername() ? "You aren't ready" : `${name} isn't ready`;
+    return name === this.me.username ? "You aren't ready" : `${name} isn't ready`;
   }
 
-  emit() {
-    const peers = Array.from(this.peers.values(), ({ peer }) => {
+  private emit() {
+    const peers = Array.from(this.peers.values(), ({ readyKnown: _readyKnown, ...peer }) => {
       const identity = this.party?.identityFor(peer.username);
       return {
         ...peer,

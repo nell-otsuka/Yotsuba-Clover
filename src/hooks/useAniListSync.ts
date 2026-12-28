@@ -8,7 +8,7 @@ import {
   useAniListMatchMutations,
   useAniListSyncRefs,
 } from './useAniListMatchOps';
-import type { MatchEntryState } from './useAniListSyncHelpers';
+import type { MatchEntryState } from './aniListSyncHelpers';
 import {
   ANILIST_SYNC_STATES,
   buildAniListSyncKey,
@@ -16,7 +16,7 @@ import {
   describeAniListProblem,
   hasReachedThreshold,
   isAniListDisconnectedError,
-} from './useAniListSyncHelpers';
+} from './aniListSyncHelpers';
 import type { NotifyFn } from './useToasts';
 
 export {

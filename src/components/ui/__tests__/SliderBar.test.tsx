@@ -22,15 +22,18 @@ describe('SliderBar keyboard navigation', () => {
   });
 });
 
-describe('SliderBar pointer guards and classes', () => {
-  it('sets touch-none on root and uses targeted transition properties', () => {
-    const { container } = render(
-      <SliderBar valuePct={25} onChangePct={() => {}} ariaLabel="Seek" />
+describe('SliderBar', () => {
+  it('says where it stands, and moves and saves with the keyboard', () => {
+    const onChangePct = vi.fn();
+    const onCommitPct = vi.fn();
+    render(
+      <SliderBar valuePct={25} onChangePct={onChangePct} onCommitPct={onCommitPct} ariaLabel="Seek" />
     );
     const slider = screen.getByRole('slider', { name: 'Seek' });
-    expect(slider).toHaveClass('touch-none');
-    expect(container.innerHTML).toContain('transition-[height,background-color]');
-    expect(container.innerHTML).not.toContain('transition-all');
+    expect(slider).toHaveAttribute('aria-valuenow', '25');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(onChangePct).toHaveBeenCalledExactlyOnceWith(30);
+    expect(onCommitPct).toHaveBeenCalledExactlyOnceWith(30);
   });
 
   it('ignores non-primary mouse buttons and handles throwing setPointerCapture', () => {

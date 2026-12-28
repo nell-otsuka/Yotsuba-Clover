@@ -1,3 +1,4 @@
+import { sleep } from '../utils/sleep.js';
 import type { ArrSource } from './arrRequest.js';
 import type { QbitClient } from './qbitClient.js';
 
@@ -189,7 +190,7 @@ export async function waitForArrCommands(
       (c) => (c.status === 'queued' || c.status === 'started') && matches(c)
     );
     if (!running) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await sleep(500);
   }
 }
 

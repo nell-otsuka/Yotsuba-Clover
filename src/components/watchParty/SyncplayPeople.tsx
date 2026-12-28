@@ -3,6 +3,7 @@ import { useScrollEdges } from '../../hooks/useScrollEdges';
 import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import type { UserAccount } from '../../types';
 import { normalizeChatColor } from '../../utils/chatColor';
+import { resolveSyncUsername } from '../../utils/syncplayUnread';
 import { peerFileNote } from '../../utils/watchParty';
 import { UserAvatar } from '../ui/UserAvatar';
 
@@ -27,7 +28,7 @@ export function SyncplayPeople({
 }: SyncplayPeopleProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const { isDragging, update, fadeStyle } = useScrollEdges(rowRef, others);
-  const effectiveUsername = assignedUsername?.trim() || currentUser.displayName;
+  const effectiveUsername = resolveSyncUsername(assignedUsername, currentUser);
 
   return (
     <div

@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import { useReleasePickerState } from '../../hooks/useReleasePickerState';
 import type { ReleasePickerRequestData } from '../../hooks/useReleasePickerState';
 import type { Download, MediaItem, SeasonChoice } from '../../types';
@@ -7,8 +8,7 @@ import type { ReleasePick } from '../../utils/releaseChoices';
 import { formatInstalledSize } from '../../utils/releases';
 import { EpisodeChooser } from '../releases/EpisodeChooser';
 import { MetaLine } from '../ui/MetaLine';
-import { MediaPickerHeader } from './MediaPickerModalFrame';
-import { PickerRequestModal, useStickyModalRequest } from './PickerRequestModal';
+import { MediaPickerHeader, MediaPickerModal } from './MediaPickerModal';
 import {
   ReleasePickerResults,
   ReleasePickerSelectors,
@@ -29,19 +29,19 @@ interface ReleasePickerModalProps extends PickerProps {
 }
 
 export function ReleasePickerModal({ request, ...props }: ReleasePickerModalProps) {
-  const { shown, mounted, closing } = useStickyModalRequest(request);
+  const { shown, mounted, closing } = useLatchedPresence(request, 140);
   if (!shown) return null;
   const pickerKey = `${shown.item.id}:${shown.season ?? 'default'}:${shown.episode ?? ''}`;
 
   return (
-    <PickerRequestModal
+    <MediaPickerModal
       mounted={mounted}
       closing={closing}
       onClose={props.onClose}
-      ariaLabelledBy="release-picker-title"
+      titleId="release-picker-title"
     >
       <ReleasePicker key={pickerKey} {...props} request={shown} />
-    </PickerRequestModal>
+    </MediaPickerModal>
   );
 }
 

@@ -1,3 +1,5 @@
+import { TICKS_PER_SEC } from '../utils/ticks.js';
+
 export interface TimeSegment {
   startSec: number;
   endSec: number;
@@ -20,7 +22,6 @@ export interface SkipSegments {
   outro: TimeSegment | null;
 }
 
-const TICKS_PER_SEC = 10_000_000;
 /** An anime opening or ending runs about a minute and a half. */
 const TYPICAL_SONG_SEC = 90;
 

@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { SelectMenu } from '../../components/ui/SelectMenu';
-import { STORAGE_COLLECTION_COLORS as COLORS } from '../../components/ui/tokens';
 import { useFeatures } from '../../hooks/useFeatures';
 import { useKeptState } from '../../hooks/useKeptState';
 import type { MediaItem } from '../../types';
@@ -106,6 +105,17 @@ function StorageFiltersBar({
     </div>
   );
 }
+
+const COLORS = [
+  'bg-storage-1',
+  'bg-storage-2',
+  'bg-storage-3',
+  'bg-storage-4',
+  'bg-storage-5',
+  'bg-storage-6',
+  'bg-storage-7',
+  'bg-storage-8',
+];
 
 // The space of a title counts once, in the first collection it is in
 function groupItemsByCollection(items: MediaItem[], collections: Collection[]) {

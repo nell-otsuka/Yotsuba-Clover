@@ -1,7 +1,8 @@
-import path from 'node:path';
 import type { SubtitleFitStatus, SubtitleFitStore } from '../../store/subtitleFitStore.js';
-import { subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
+import { externalTrackKey, subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
+import { fileNameOf } from '../../utils/fileName.js';
 import { sleep } from '../../utils/sleep.js';
+import { TICKS_PER_SEC } from '../../utils/ticks.js';
 import type { BazarrClient, SubtitleFile } from '../bazarrClient.js';
 import type { JellyfinClient, JellyfinItemDto } from '../jellyfinClient.js';
 import type { ServiceKeyLoader } from '../serviceKeyLoader.js';
@@ -15,7 +16,6 @@ const SWEEP_MS = 15 * 60_000;
 const MAX_REPLACEMENTS = 3;
 const MAX_FAILURES = 3;
 const KEPT_AUDIO = 4;
-const TICKS_PER_SEC = 10_000_000;
 const FILE_CHANGE_WAIT_MS = 20_000;
 
 interface SubtitleGuardDeps {
@@ -28,13 +28,8 @@ interface SubtitleGuardDeps {
   isOn?: () => boolean;
 }
 
-export function subtitleFileKey(file: Pick<SubtitleFile, 'path'>): string {
-  return `ext:${path.posix.basename(file.path.replace(/\\/g, '/')).toLowerCase()}`;
-}
-
 function videoStem(filePath: string): string {
-  return path
-    .basename(filePath.replace(/\\/g, '/'))
+  return fileNameOf(filePath)
     .replace(/\.[^.]+$/, '')
     .toLowerCase();
 }
@@ -88,6 +83,12 @@ export class SubtitleGuard {
     this.timer = null;
   }
 
+  /** After a service was added, changed or removed, what could not be checked is tried again. */
+  forget(): void {
+    this.failures.clear();
+    this.audio.clear();
+  }
+
   /** Checks every subtitle file that is new or was replaced. */
   sweep(): Promise<void> {
     if (this.sweepQueued || this.deps.isOn?.() === false) return Promise.resolve();
@@ -117,8 +118,9 @@ export class SubtitleGuard {
     return run;
   }
 
-  private get key(): string {
-    return this.deps.keyLoader.getKeys().jellyfin;
+  private async findKey(): Promise<string> {
+    const { keyLoader } = this.deps;
+    return keyLoader.getKeys().jellyfin || (await keyLoader.ensureKeys()).jellyfin;
   }
 
   private hasGivenUp(file: SubtitleFile): boolean {
@@ -127,7 +129,7 @@ export class SubtitleGuard {
 
   private async loadVideos(): Promise<Map<string, JellyfinItemDto>> {
     const videos = new Map<string, JellyfinItemDto>();
-    for (const item of await this.deps.jellyfin.getAllVideos(this.key)) {
+    for (const item of await this.deps.jellyfin.getAllVideos(await this.findKey())) {
       const file = item.MediaSources?.[0]?.Path;
       if (file) videos.set(videoStem(file), item);
     }
@@ -141,16 +143,16 @@ export class SubtitleGuard {
     for (let replaced = 0; file; replaced++) {
       try {
         if ((await this.judge(itemId, file)) !== 'wrong') return;
-        console.log(`[subtitles] does not fit: ${path.posix.basename(file.path)}`);
+        console.log(`[subtitles] does not fit: ${fileNameOf(file.path)}`);
         // What cannot be replaced stays on the disk, but the player leaves it out
         if (replaced >= MAX_REPLACEMENTS || !(await bazarr.rejectSubtitle(file))) return;
       } catch (err) {
         const id = `${file.path}|${file.size}`;
         this.failures.set(id, (this.failures.get(id) ?? 0) + 1);
-        console.warn(`[subtitles] could not check ${path.posix.basename(file.path)}:`, err);
+        console.warn(`[subtitles] could not check ${fileNameOf(file.path)}:`, err);
         return;
       }
-      await jellyfin.refreshItem(this.key, itemId);
+      await jellyfin.refreshItem(await this.findKey(), itemId);
       file = await this.reload(file);
     }
   }
@@ -168,7 +170,7 @@ export class SubtitleGuard {
       if (result.status === 'fits') status = 'fixed';
       else if (result.status !== 'fixable') status = result.status;
     }
-    this.deps.fits.set(itemId, subtitleFileKey(file), {
+    this.deps.fits.set(itemId, externalTrackKey(file.path), {
       status,
       language: file.code2,
       path: current.path,
@@ -185,7 +187,9 @@ export class SubtitleGuard {
   private async compare(itemId: string, file: SubtitleFile): Promise<FitResult> {
     const { item, index } = await this.waitForTrack(itemId, file);
     const sourceId = item.MediaSources?.[0]?.Id || itemId;
-    const text = await this.deps.jellyfin.getSubtitleText(this.key, itemId, sourceId, index, 'vtt');
+    const text = await this.deps.jellyfin.getSubtitleText(
+      await this.findKey(), itemId, sourceId, index, 'vtt'
+    );
     return fitSubtitle(await this.speechOf(item, sourceId), parseCues(text));
   }
 
@@ -197,16 +201,16 @@ export class SubtitleGuard {
     const deadline = Date.now() + FILE_CHANGE_WAIT_MS;
     let refreshed = false;
     for (;;) {
-      const item = await this.deps.jellyfin.getVideo(this.key, itemId);
+      const item = await this.deps.jellyfin.getVideo(await this.findKey(), itemId);
       const stream = item?.MediaSources?.[0]?.MediaStreams?.find(
         (s) =>
-          s.Type === 'Subtitle' && s.IsExternal && subtitleTrackKey(s) === subtitleFileKey(file)
+          s.Type === 'Subtitle' && s.IsExternal && subtitleTrackKey(s) === externalTrackKey(file.path)
       );
       if (item && stream) return { item, index: stream.Index };
       if (Date.now() > deadline) throw new Error('Jellyfin does not list the subtitle');
       if (!refreshed) {
         refreshed = true;
-        await this.deps.jellyfin.refreshItem(this.key, itemId);
+        await this.deps.jellyfin.refreshItem(await this.findKey(), itemId);
       }
       await sleep(this.pollMs);
     }
@@ -225,7 +229,9 @@ export class SubtitleGuard {
 
   private async readSpeech(item: JellyfinItemDto, sourceId: string): Promise<Float32Array> {
     const levels = await readSpeechLevels(
-      await this.deps.jellyfin.openSpeechAudio(this.key, item.Id, sourceId, SPEECH_SAMPLE_RATE)
+      await this.deps.jellyfin.openSpeechAudio(
+        await this.findKey(), item.Id, sourceId, SPEECH_SAMPLE_RATE
+      )
     );
     // Half a film would make every subtitle look wrong
     const expected = ((item.RunTimeTicks ?? 0) / TICKS_PER_SEC) * SPEECH_HZ;

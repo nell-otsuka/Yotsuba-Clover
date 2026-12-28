@@ -1,318 +1,98 @@
-import type { FunctionComponent, ReactElement, ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { subtitlesApi } from '../../../api/subtitlesApi';
+import { createEpisode } from '../../../hooks/__tests__/watchFixtures';
 import { createItem } from '../../../utils/__tests__/fixtures';
-
-interface HookInstance {
-  slots: unknown[];
-  index: number;
-  effects: Array<{ fn: () => void | (() => void); deps?: unknown[]; slotIdx: number }>;
-  prevDeps: Array<unknown[] | undefined>;
-}
-
-function createHookInstance(): HookInstance {
-  return { slots: [], index: 0, effects: [], prevDeps: [] };
-}
-
-const runtime = vi.hoisted(() => ({
-  current: null as HookInstance | null,
-  instances: new Map<string, HookInstance>(),
-  getState: vi.fn(),
-  search: vi.fn(),
-  getSeriesState: vi.fn(),
-  reset() {
-    this.current = null;
-    this.instances.clear();
-    this.getState.mockReset();
-    this.search.mockReset();
-    this.getSeriesState.mockReset();
-  },
-}));
-
-vi.mock('../../../hooks/useFeatures', async () => {
-  const { FULL_HOST, readFeatures } = await import('../../../utils/features');
-  return { useFeatures: () => readFeatures(FULL_HOST) };
-});
-
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react');
-  const getInst = () => {
-    if (!runtime.current) throw new Error('Hook called outside render');
-    return runtime.current;
-  };
-  return {
-    ...actual,
-    useState: (init: unknown) => {
-      const inst = getInst();
-      const idx = inst.index++;
-      if (!(idx in inst.slots)) {
-        inst.slots[idx] = typeof init === 'function' ? (init as () => unknown)() : init;
-      }
-      const setState = (next: unknown) => {
-        inst.slots[idx] =
-          typeof next === 'function'
-            ? (next as (prev: unknown) => unknown)(inst.slots[idx])
-            : next;
-      };
-      return [inst.slots[idx], setState];
-    },
-    useRef: (init: unknown) => {
-      const inst = getInst();
-      const idx = inst.index++;
-      if (!(idx in inst.slots)) {
-        inst.slots[idx] = { current: init };
-      }
-      return inst.slots[idx];
-    },
-    useMemo: (fn: () => unknown) => {
-      getInst().index++;
-      return fn();
-    },
-    useCallback: <T,>(fn: T) => {
-      getInst().index++;
-      return fn;
-    },
-    useEffect: (fn: () => void | (() => void), deps?: unknown[]) => {
-      const inst = getInst();
-      const slotIdx = inst.index++;
-      inst.effects.push({ fn, deps, slotIdx });
-    },
-  };
-});
-
-vi.mock('../../../hooks/usePresence', () => ({
-  usePresence: (open: boolean) => ({ mounted: open, closing: false }),
-}));
-
-vi.mock('../../../api/subtitlesApi', () => ({
-  subtitlesApi: {
-    getState: runtime.getState,
-    search: runtime.search,
-    getSeriesState: runtime.getSeriesState,
-    download: vi.fn(),
-    remove: vi.fn(),
-    setVisibility: vi.fn(),
-    setVisibilityBatch: vi.fn(),
-  },
-}));
-
-vi.mock('../ModalShell', () => ({
-  ModalShell: ({ children }: { children: ReactNode }) => children,
-}));
-
 import { SubtitlesModal } from '../SubtitlesModal';
 
-function renderComponent(key: string, element: { type: unknown; props: unknown }) {
-  let inst = runtime.instances.get(key);
-  if (!inst) {
-    inst = createHookInstance();
-    runtime.instances.set(key, inst);
-  }
-  inst.index = 0;
-  inst.effects = [];
-  runtime.current = inst;
-  const Type = element.type as FunctionComponent<Record<string, unknown>>;
-  const tree = Type(element.props as Record<string, unknown>);
-  runtime.current = null;
-  return { tree, inst };
-}
-
-function flushEffects(inst: HookInstance) {
-  const queue = inst.effects.splice(0, inst.effects.length);
-  for (const entry of queue) {
-    const prev = inst.prevDeps[entry.slotIdx];
-    const changed =
-      !prev ||
-      !entry.deps ||
-      prev.length !== entry.deps.length ||
-      entry.deps.some((v, i) => !Object.is(v, prev[i]));
-    if (changed) {
-      inst.prevDeps[entry.slotIdx] = entry.deps;
-      entry.fn();
-    }
-  }
-}
-
-function findElements(
-  node: unknown,
-  predicate: (el: ReactElement<Record<string, unknown>>) => boolean
-): ReactElement<Record<string, unknown>>[] {
-  const out: ReactElement<Record<string, unknown>>[] = [];
-  const visit = (cur: unknown) => {
-    if (!cur || typeof cur !== 'object') return;
-    if (Array.isArray(cur)) {
-      for (const item of cur) visit(item);
-      return;
-    }
-    const el = cur as ReactElement<Record<string, unknown>>;
-    if (predicate(el)) out.push(el);
-    if (el.props && 'children' in el.props) visit(el.props.children);
-  };
-  visit(node);
-  return out;
-}
-
-function getElementRef(el: ReactElement<Record<string, unknown>>): unknown {
-  return el.props?.ref ?? (el as unknown as { ref?: unknown }).ref;
-}
-
-function makeSeriesItem() {
-  return createItem({
-    id: 'series-1',
-    tmdbId: 42,
-    jellyfinId: 'jf-series-1',
-    format: 'anime-series',
-    episodes: [
-      {
-        number: 1,
-        season: 0,
-        title: 'Special 1',
-        overview: '',
-        durationMin: 24,
-        airDate: '',
-        still: '',
-        downloaded: true,
-        watched: false,
-        jellyfinEpisodeId: 'ep-0-1',
-      },
-      {
-        number: 1,
-        season: 1,
-        title: 'Ep 1',
-        overview: '',
-        durationMin: 24,
-        airDate: '',
-        still: '',
-        downloaded: true,
-        watched: false,
-        jellyfinEpisodeId: 'ep-1-1',
-      },
-      {
-        number: 2,
-        season: 1,
-        title: 'Ep 2',
-        overview: '',
-        durationMin: 24,
-        airDate: '',
-        still: '',
-        downloaded: true,
-        watched: false,
-        jellyfinEpisodeId: 'ep-1-2',
-      },
-    ],
-  });
-}
-
-afterEach(() => {
-  runtime.reset();
+const series = createItem({
+  id: 'series-1',
+  tmdbId: 42,
+  jellyfinId: 'jf-series-1',
+  episodes: [
+    createEpisode(1, { season: 0, jellyfinEpisodeId: 'ep-0-1' }),
+    createEpisode(1, { jellyfinEpisodeId: 'ep-1-1' }),
+    createEpisode(2, { jellyfinEpisodeId: 'ep-1-2' }),
+  ],
 });
 
-describe('SubtitlesModal accessibility and layout', () => {
-  it('renders accent segmented tabs with aria-controls, roving tabIndex, stable scrollbar gutter, and arrow-key navigation', () => {
-    runtime.getState.mockResolvedValue({ providers: [], tracks: [] });
-    runtime.search.mockResolvedValue({ providers: [], results: [] });
-    runtime.getSeriesState.mockResolvedValue({ totalEpisodes: 3, tracks: [] });
+function renderModal(season: number) {
+  render(
+    <SubtitlesModal
+      request={{ item: series, season, episode: 1 }}
+      onClose={vi.fn()}
+      onAskConfirm={vi.fn()}
+      onFailed={vi.fn()}
+    />
+  );
+  return userEvent.setup();
+}
 
-    const item = makeSeriesItem();
-    const render = () => {
-      const modal = renderComponent('modal', {
-        type: SubtitlesModal,
-        props: { request: { item, season: 0, episode: 1 }, onClose: vi.fn() },
-      });
-      const shell = modal.tree as ReactElement<{ children: ReactElement }>;
-      return renderComponent('manager', shell.props.children);
-    };
+const tab = (name: string) => screen.getByRole('tab', { name });
 
-    let { tree } = render();
-    const tablist = findElements(tree, (el) => el.props?.role === 'tablist')[0];
-    expect(tablist).toBeDefined();
-    expect(String(tablist.props.className)).toContain('p-1');
+function expectActiveTab(name: string) {
+  expect(screen.getByRole('tab', { selected: true })).toBe(tab(name));
+  expect(tab(name)).toHaveFocus();
+  expect(screen.getByRole('tabpanel', { name })).toHaveAttribute(
+    'id',
+    tab(name).getAttribute('aria-controls')
+  );
+}
 
-    const panel = findElements(tree, (el) => el.props?.id === 'subtitles-scope-panel')[0];
-    expect(panel).toBeDefined();
-    expect(panel.props.role).toBe('tabpanel');
-    expect(panel.props['aria-labelledby']).toBe('subtitles-tab-episode');
-    expect(String(panel.props.className)).toContain('[scrollbar-gutter:stable]');
+beforeEach(() => {
+  vi.spyOn(subtitlesApi, 'getState').mockResolvedValue({ providers: [], tracks: [] });
+  vi.spyOn(subtitlesApi, 'search').mockResolvedValue({ providers: [], results: [] });
+  vi.spyOn(subtitlesApi, 'getSeriesState').mockResolvedValue({ totalEpisodes: 3, tracks: [] });
+});
 
-    const tabs = findElements(tree, (el) => el.props?.role === 'tab');
-    expect(tabs).toHaveLength(3);
-    expect(String(tabs[0].props.className)).toContain('bg-accent text-accent-fg');
-    expect(String(tabs[0].props.className)).toContain('font-semibold');
-    expect(tabs[0].props['aria-controls']).toBe('subtitles-scope-panel');
-    expect(tabs[0].props.tabIndex).toBe(0);
-    expect(tabs[1].props.tabIndex).toBe(-1);
-    expect(tabs[1].props.children).toBe('Specials');
+afterEach(() => vi.restoreAllMocks());
 
-    const focusSpies = [vi.fn(), vi.fn(), vi.fn()];
-    tabs.forEach((t, i) => {
-      const refCb = getElementRef(t) as ((el: unknown) => void) | undefined;
-      refCb?.({ focus: focusSpies[i] });
-    });
+describe('SubtitlesModal', () => {
+  it('switches between episode, season and all with the arrow keys, around the ends', async () => {
+    const user = renderModal(0);
+    expect(await screen.findByText('No subtitles installed')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'This Special',
+      'Specials',
+      'All Seasons',
+    ]);
 
-    const onKeyDown = tablist.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void;
-    const preventDefault = vi.fn();
-    onKeyDown({ key: 'ArrowRight', preventDefault });
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-    expect(focusSpies[1]).toHaveBeenCalledTimes(1);
+    // One press of Tab reaches the tabs, the next one leaves them
+    while (document.activeElement !== tab('This Special')) await user.tab();
+    expectActiveTab('This Special');
+    await user.tab();
+    expect(tab('Specials')).not.toHaveFocus();
+    await user.tab({ shift: true });
 
-    ({ tree } = render());
-    const afterRight = findElements(tree, (el) => el.props?.role === 'tab');
-    expect(afterRight[1].props['aria-selected']).toBe(true);
-    expect(String(afterRight[1].props.className)).toContain('bg-accent text-accent-fg');
-
-    const tablistAfterRight = findElements(tree, (el) => el.props?.role === 'tablist')[0];
-    const onKeyDownRight = tablistAfterRight.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void;
-    onKeyDownRight({ key: 'ArrowLeft', preventDefault });
-    ({ tree } = render());
-    const afterLeft = findElements(tree, (el) => el.props?.role === 'tab');
-    expect(afterLeft[0].props['aria-selected']).toBe(true);
-
-    const tablistAfterLeft = findElements(tree, (el) => el.props?.role === 'tablist')[0];
-    const onKeyDownLeft = tablistAfterLeft.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void;
-    onKeyDownLeft({ key: 'ArrowLeft', preventDefault });
-    expect(focusSpies[2]).toHaveBeenCalledTimes(1);
-
-    ({ tree } = render());
-    const afterWrap = findElements(tree, (el) => el.props?.role === 'tab');
-    expect(afterWrap[2].props['aria-selected']).toBe(true);
+    await user.keyboard('{ArrowRight}');
+    expectActiveTab('Specials');
+    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', 0);
+    await user.keyboard('{ArrowLeft}');
+    expectActiveTab('This Special');
+    await user.keyboard('{ArrowLeft}');
+    expectActiveTab('All Seasons');
+    expect(subtitlesApi.getSeriesState).toHaveBeenLastCalledWith('jf-series-1', undefined);
   });
 
-  it('marks error banners with role=alert and says what is wrong with a site', async () => {
-    runtime.getState.mockRejectedValueOnce(new Error('State load failed'));
-    runtime.search.mockRejectedValueOnce(new Error('Search failed'));
+  it('announces what could not be loaded', async () => {
+    vi.mocked(subtitlesApi.getState).mockRejectedValue(new Error('State load failed'));
+    vi.mocked(subtitlesApi.search).mockRejectedValue(new Error('Search failed'));
+    renderModal(1);
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.map((a) => a.textContent)).toEqual(['State load failed', 'Search failed']);
+  });
 
-    const item = makeSeriesItem();
-    const renderManager = () => {
-      const modal = renderComponent('modal', {
-        type: SubtitlesModal,
-        props: { request: { item, season: 1, episode: 1 }, onClose: vi.fn() },
-      });
-      const shell = modal.tree as ReactElement<{ children: ReactElement }>;
-      return renderComponent('manager', shell.props.children);
-    };
-
-    const first = renderManager();
-    flushEffects(first.inst);
-    await new Promise((r) => setTimeout(r, 0));
-
-    let { tree } = renderManager();
-    const alerts = findElements(tree, (el) => el.props?.role === 'alert');
-    expect(alerts.map((a) => a.props.children)).toEqual(['State load failed', 'Search failed']);
-
-    runtime.getState.mockResolvedValueOnce({
+  it('says what is wrong with a site', async () => {
+    vi.mocked(subtitlesApi.getState).mockResolvedValue({
       providers: [
         { name: 'opensubtitlescom', status: 'DownloadLimitExceeded', retry: 'in 2h', healthy: false },
       ],
       tracks: [],
     });
-    runtime.search.mockResolvedValueOnce({ providers: [], results: [] });
-
-    runtime.instances.clear();
-    const second = renderManager();
-    flushEffects(second.inst);
-    await new Promise((r) => setTimeout(r, 0));
-
-    ({ tree } = renderManager());
-    const texts = findElements(tree, (el) => el.type === 'span').map((el) => el.props.children);
-    expect(texts).toContain('opensubtitlescom, daily limit reached (in 2h)');
+    renderModal(1);
+    expect(
+      await screen.findByText('opensubtitlescom, daily limit reached (in 2h)')
+    ).toBeInTheDocument();
   });
 });

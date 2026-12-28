@@ -1,49 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PlaybackAudioTrack, PlaybackInfo, PlaybackSubtitleTrack } from '../api/playbackApi';
+import { pickPreferredAudioIndex, pickPreferredSubtitleIndex, playbackApi } from '../api/playbackApi';
 import type { MediaItem, UserAccount } from '../types';
 import { ApiError } from '../utils/apiError';
-import { describeFailure, resolveRefreshedSubtitleIndex, versionedSubtitleTrack } from '../utils/playbackHelpers';
+import {
+  describeFailure,
+  resolveRefreshedSubtitleIndex,
+  shouldAcceptMediaEvent,
+  versionedSubtitleTrack,
+} from '../utils/playbackHelpers';
 import { findSameTrack } from '../utils/trackChoice';
 import { loadVideoQuality, resolveVideoQuality, saveVideoQuality } from '../utils/videoQuality';
-import { fetchPlaybackInfo, pickPreferredAudioIndex, pickPreferredSubtitleIndex } from './usePlaybackApi';
 
-export interface WatchPickedTracks {
+/** What the viewer chose by hand. It also counts for the next episode. */
+interface PickedTracks {
   subtitle?: PlaybackSubtitleTrack | 'off';
   audio?: PlaybackAudioTrack;
 }
 
-interface ApplyLoadedInfoParams {
+interface LoadedStream {
+  id: string;
   info: PlaybackInfo;
-  playableJellyfinId: string;
-  isSubtitleRefresh: boolean;
-  preferredSubs: UserAccount['preferredSubs'];
-  subtitleCodes: string[];
-  originalLanguage: string | undefined;
-  prevLoaded: { id: string; info: PlaybackInfo } | null;
-  picked: WatchPickedTracks;
-  setLiveDurationSec: (fn: (prev: number | null) => number | null) => void;
-  setSelectedAudioIdx: (idx: number | undefined) => void;
-  setSelectedSubIdx: (fn: (prev: number | null) => number | null) => void;
-}
-
-function applyLoadedInfo(p: ApplyLoadedInfoParams) {
-  const usualSubtitle = pickPreferredSubtitleIndex(p.info.subtitleTracks, p.preferredSubs, p.subtitleCodes);
-  if (p.isSubtitleRefresh) {
-    const prevTracks = p.prevLoaded?.id === p.playableJellyfinId ? p.prevLoaded.info.subtitleTracks : [];
-    const prevHadVisible = prevTracks.some((t) => !t.hidden);
-    p.setLiveDurationSec((prev) => (prev === null && p.info.durationSec > 0 ? p.info.durationSec : prev));
-    p.setSelectedSubIdx((prevSub) => {
-      const prevKey = prevSub !== null ? prevTracks.find((t) => t.index === prevSub)?.trackKey : undefined;
-      return resolveRefreshedSubtitleIndex(prevSub, p.info.subtitleTracks, usualSubtitle, prevKey, prevHadVisible);
-    });
-    return;
-  }
-  if (p.info.durationSec > 0) p.setLiveDurationSec(() => p.info.durationSec);
-  const sameAudio = p.picked.audio && findSameTrack(p.info.audioTracks, p.picked.audio);
-  p.setSelectedAudioIdx(sameAudio?.index ?? pickPreferredAudioIndex(p.info.audioTracks, p.originalLanguage));
-  const sameSub = p.picked.subtitle && p.picked.subtitle !== 'off' && findSameTrack(p.info.subtitleTracks, p.picked.subtitle);
-  const nextSub = p.picked.subtitle === 'off' ? null : sameSub ? sameSub.index : usualSubtitle;
-  p.setSelectedSubIdx(() => nextSub);
+  audioIdx: number | undefined;
+  subIdx: number | null;
 }
 
 export interface UseWatchStreamOptions {
@@ -61,113 +40,63 @@ export interface UseWatchStreamOptions {
   onStreamReset: (playableJellyfinId: string | null, itemChanged: boolean) => void;
 }
 
-function useStreamTrackSelectors(
-  playbackInfo: PlaybackInfo | null,
-  subtitlesVersion: number,
-  selectedAudioIdx: number | undefined,
-  selectedSubIdx: number | null,
-  setSelectedAudioIdx: (idx: number | undefined) => void,
-  setSelectedSubIdx: (idx: number | null) => void
-) {
-  const [chosenQuality, setChosenQuality] = useState(loadVideoQuality);
-  const pickedTracksRef = useRef<WatchPickedTracks>({});
-  const subOptions = useMemo(() => {
-    const visible = playbackInfo?.subtitleTracks.filter((t) => !t.hidden) ?? [];
-    return visible.length === 0
-      ? []
-      : [{ id: 'off', label: 'Off' }, ...visible.map((t) => ({ id: String(t.index), label: t.label }))];
-  }, [playbackInfo]);
-  const audioOptions = useMemo(
-    () => (playbackInfo?.audioTracks ?? []).map((t) => ({ id: String(t.index), label: t.label })),
-    [playbackInfo]
-  );
-  const selectedSubtitleObj = useMemo(() => {
-    if (!playbackInfo || selectedSubIdx === null) return null;
-    const track = playbackInfo.subtitleTracks.find((t) => t.index === selectedSubIdx);
-    return track ? versionedSubtitleTrack(track, subtitlesVersion) : null;
-  }, [playbackInfo, selectedSubIdx, subtitlesVersion]);
-  const quality = resolveVideoQuality(chosenQuality, playbackInfo?.qualities ?? []);
-  const activeSubId = selectedSubIdx === null ? 'off' : String(selectedSubIdx);
-  const activeAudioId =
-    selectedAudioIdx !== undefined ? String(selectedAudioIdx) : String(playbackInfo?.audioTracks[0]?.index ?? '');
-
-  const selectSub = useCallback((id: string) => {
-    const index = id === 'off' ? null : Number(id);
-    setSelectedSubIdx(index);
-    pickedTracksRef.current.subtitle = index === null ? 'off' : playbackInfo?.subtitleTracks.find((t) => t.index === index);
-  }, [playbackInfo, setSelectedSubIdx]);
-
-  const selectAudio = useCallback((id: string) => {
-    const index = Number(id);
-    setSelectedAudioIdx(index);
-    pickedTracksRef.current.audio = playbackInfo?.audioTracks.find((t) => t.index === index);
-  }, [playbackInfo, setSelectedAudioIdx]);
-
-  const selectQuality = useCallback((id: string) => {
-    setChosenQuality(id);
-    saveVideoQuality(id);
-  }, []);
-
+/** A new video starts with the tracks picked before, or else the usual ones. */
+function startWithTracks(
+  id: string,
+  info: PlaybackInfo,
+  usualSubtitle: number | null,
+  picked: PickedTracks,
+  originalLanguage: string | undefined
+): LoadedStream {
+  const sameAudio = picked.audio && findSameTrack(info.audioTracks, picked.audio);
+  const sameSub =
+    picked.subtitle && picked.subtitle !== 'off' && findSameTrack(info.subtitleTracks, picked.subtitle);
   return {
-    pickedTracksRef, subOptions, audioOptions,
-    selectedSubtitleObj, quality, activeSubId, activeAudioId,
-    selectSub, selectAudio, selectQuality,
+    id,
+    info,
+    audioIdx: sameAudio?.index ?? pickPreferredAudioIndex(info.audioTracks, originalLanguage),
+    subIdx: picked.subtitle === 'off' ? null : sameSub ? sameSub.index : usualSubtitle,
   };
 }
 
-function useLoaderRefs(
-  options: UseWatchStreamOptions,
-  loaded: { id: string; info: PlaybackInfo } | null,
-  retryNonce: number
-) {
-  const { item, subtitleCodes, playableJellyfinId, subtitlesVersion, onStreamReset } = options;
-  const playableJellyfinIdRef = useRef<string | null>(playableJellyfinId);
-  const loadedRef = useRef(loaded);
-  const loadedIdRef = useRef<string | null>(loaded?.id ?? null);
-  const subtitleCodesRef = useRef(subtitleCodes);
-  const originalLanguageRef = useRef<string | undefined>(undefined);
-  const onStreamResetRef = useRef(onStreamReset);
-  const prevRef = useRef({ itemId: null as string | null, subtitlesVersion, retryNonce });
-  const refs = useMemo(
-    () => ({ playableJellyfinIdRef, loadedRef, loadedIdRef, subtitleCodesRef, originalLanguageRef, onStreamResetRef, prevRef }),
-    []
-  );
-  refs.playableJellyfinIdRef.current = playableJellyfinId;
-  refs.loadedRef.current = loaded;
-  refs.loadedIdRef.current = loaded?.id ?? null;
-  refs.subtitleCodesRef.current = subtitleCodes;
-  refs.originalLanguageRef.current = item.language || (item.category === 'anime' ? 'ja' : undefined);
-  refs.onStreamResetRef.current = onStreamReset;
-  return refs;
+/** The subtitles of the same video changed: what is on screen stays, also when its number moved. */
+function keepTracks(prev: LoadedStream, info: PlaybackInfo, usualSubtitle: number | null): LoadedStream {
+  const tracks = prev.info.subtitleTracks;
+  const key = tracks.find((t) => t.index === prev.subIdx)?.trackKey;
+  const hadVisible = tracks.some((t) => !t.hidden);
+  return {
+    ...prev,
+    info,
+    subIdx: resolveRefreshedSubtitleIndex(prev.subIdx, info.subtitleTracks, usualSubtitle, key, hadVisible),
+  };
 }
 
-function useStreamLoader(
-  options: UseWatchStreamOptions,
-  pickedTracksRef: { current: WatchPickedTracks },
-  setSelectedAudioIdx: (idx: number | undefined) => void,
-  setSelectedSubIdx: (fn: (prev: number | null) => number | null) => void
-) {
+function useStreamLoader(options: UseWatchStreamOptions) {
   const { currentUser, playableJellyfinId, waitingForEpisodes, notInstalledTitle, subtitlesVersion } = options;
-  const [loaded, setLoaded] = useState<{ id: string; info: PlaybackInfo } | null>(null);
+  const { preferredSubs } = currentUser;
+  const [loaded, setLoaded] = useState<LoadedStream | null>(null);
   const [loadingStream, setLoadingStream] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
-  const [streamRetryNonce, setStreamRetryNonce] = useState(0);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [liveDurationSec, setLiveDurationSec] = useState<number | null>(null);
   const [bufferedPct, setBufferedPct] = useState(0);
-  const refs = useLoaderRefs(options, loaded, streamRetryNonce);
+  const pickedTracksRef = useRef<PickedTracks>({});
+  const prevRef = useRef({ itemId: null as string | null, subtitlesVersion, retryNonce });
+  const latestRef = useRef({ options, loadedId: null as string | null });
+  latestRef.current = { options, loadedId: loaded?.id ?? null };
 
   useEffect(() => {
-    const prev = refs.prevRef.current;
+    const prev = prevRef.current;
     const isRefresh =
       Boolean(playableJellyfinId) &&
       prev.itemId === playableJellyfinId &&
-      prev.retryNonce === streamRetryNonce &&
+      prev.retryNonce === retryNonce &&
       prev.subtitlesVersion !== subtitlesVersion &&
-      refs.loadedIdRef.current === playableJellyfinId;
+      latestRef.current.loadedId === playableJellyfinId;
     const itemChanged = prev.itemId !== playableJellyfinId;
-    refs.prevRef.current = { itemId: playableJellyfinId, subtitlesVersion, retryNonce: streamRetryNonce };
+    prevRef.current = { itemId: playableJellyfinId, subtitlesVersion, retryNonce };
     if (!isRefresh) {
-      refs.onStreamResetRef.current(playableJellyfinId, itemChanged);
+      latestRef.current.options.onStreamReset(playableJellyfinId, itemChanged);
       setLiveDurationSec(null);
       setBufferedPct(0);
       setStreamError(null);
@@ -180,77 +109,113 @@ function useStreamLoader(
     }
     let cancelled = false;
     if (!isRefresh) setLoadingStream(true);
-    fetchPlaybackInfo(playableJellyfinId)
+    playbackApi
+      .getInfo(playableJellyfinId)
       .then((info) => {
         if (cancelled) return;
-        setLoaded({ id: playableJellyfinId, info });
+        const { item, subtitleCodes } = latestRef.current.options;
+        const usualSubtitle = pickPreferredSubtitleIndex(info.subtitleTracks, preferredSubs, subtitleCodes);
+        const originalLanguage = item.language || (item.category === 'anime' ? 'ja' : undefined);
+        const started = startWithTracks(
+          playableJellyfinId, info, usualSubtitle, pickedTracksRef.current, originalLanguage
+        );
+        setLoaded((current) => (isRefresh && current ? keepTracks(current, info, usualSubtitle) : started));
         setStreamError(null);
-        applyLoadedInfo({
-          info, playableJellyfinId, isSubtitleRefresh: isRefresh,
-          preferredSubs: currentUser.preferredSubs, subtitleCodes: refs.subtitleCodesRef.current,
-          originalLanguage: refs.originalLanguageRef.current, prevLoaded: refs.loadedRef.current,
-          picked: pickedTracksRef.current, setLiveDurationSec, setSelectedAudioIdx, setSelectedSubIdx,
-        });
+        if (info.durationSec > 0) setLiveDurationSec((sec) => (isRefresh && sec !== null ? sec : info.durationSec));
       })
       .catch((err: unknown) => {
-        if (!cancelled && !isRefresh) {
-          setLoaded(null);
-          setStreamError(describeFailure(err instanceof ApiError ? err.status : undefined));
-        }
+        if (cancelled || isRefresh) return;
+        setLoaded(null);
+        setStreamError(describeFailure(err instanceof ApiError ? err.status : undefined));
       })
       .finally(() => { if (!cancelled && !isRefresh) setLoadingStream(false); });
     return () => { cancelled = true; };
-  }, [playableJellyfinId, waitingForEpisodes, notInstalledTitle, currentUser.preferredSubs, subtitlesVersion, streamRetryNonce, pickedTracksRef, setSelectedAudioIdx, setSelectedSubIdx, refs]);
+  }, [playableJellyfinId, waitingForEpisodes, notInstalledTitle, preferredSubs, subtitlesVersion, retryNonce]);
 
-  const retryStream = useCallback(() => setStreamRetryNonce((n) => n + 1), []);
+  /** False for what the last video still says while the next one loads. */
+  const acceptsEvent = useCallback((eventItemId?: string) => {
+    const { options: { playableJellyfinId: wantedId }, loadedId } = latestRef.current;
+    return shouldAcceptMediaEvent(wantedId, loadedId, eventItemId);
+  }, []);
+  const retryStream = useCallback(() => setRetryNonce((n) => n + 1), []);
   return {
-    loaded, loadingStream, streamError, liveDurationSec, setLiveDurationSec,
-    bufferedPct, setBufferedPct, playableJellyfinIdRef: refs.playableJellyfinIdRef, loadedIdRef: refs.loadedIdRef, retryStream,
+    loaded, setLoaded, pickedTracksRef, loadingStream, streamError, liveDurationSec,
+    setLiveDurationSec, bufferedPct, setBufferedPct, acceptsEvent, retryStream,
   };
 }
 
-export function useWatchStream(options: UseWatchStreamOptions) {
-  const [selectedAudioIdx, setSelectedAudioIdx] = useState<number | undefined>(undefined);
-  const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
-  const pickedRef = useRef<WatchPickedTracks>({});
-  const loader = useStreamLoader(options, pickedRef, setSelectedAudioIdx, setSelectedSubIdx);
-  const tracks = useStreamTrackSelectors(
-    loader.loaded?.info ?? null,
-    options.subtitlesVersion,
-    selectedAudioIdx,
-    selectedSubIdx,
-    setSelectedAudioIdx,
-    setSelectedSubIdx
+function useTrackOptions(info: PlaybackInfo | null) {
+  const subOptions = useMemo(() => {
+    const visible = info?.subtitleTracks.filter((t) => !t.hidden) ?? [];
+    return visible.length === 0
+      ? []
+      : [{ id: 'off', label: 'Off' }, ...visible.map((t) => ({ id: String(t.index), label: t.label }))];
+  }, [info]);
+  const audioOptions = useMemo(
+    () => (info?.audioTracks ?? []).map((t) => ({ id: String(t.index), label: t.label })),
+    [info]
   );
-  pickedRef.current = tracks.pickedTracksRef.current;
-  const chosenInfo = loader.loaded?.id === options.playableJellyfinId ? loader.loaded.info : null;
-  const durationSec = loader.liveDurationSec ?? (options.episodeDurationMin || options.item.runtimeMin || 0) * 60;
+  return { subOptions, audioOptions };
+}
+
+function resolveStartSec(options: UseWatchStreamOptions, chosenInfo: PlaybackInfo | null, durationSec: number) {
+  if (chosenInfo) return chosenInfo.resumeSec;
+  const { item, hasEpisodes, epNum, playingSeason } = options;
   const matchesResume =
-    !options.hasEpisodes ||
-    (options.epNum === options.item.resumeEpisode && (options.item.resumeSeason ?? 1) === options.playingSeason);
-  const resumeSec = options.item.resumeMinutes ?? 0;
-  const startSec = chosenInfo
-    ? chosenInfo.resumeSec
-    : resumeSec && matchesResume
-      ? Math.max(0, durationSec > 0 ? Math.min(durationSec - 30, resumeSec * 60) : resumeSec * 60)
-      : 0;
+    !hasEpisodes || (epNum === item.resumeEpisode && (item.resumeSeason ?? 1) === playingSeason);
+  const resumeSec = (item.resumeMinutes ?? 0) * 60;
+  if (!resumeSec || !matchesResume) return 0;
+  return Math.max(0, durationSec > 0 ? Math.min(durationSec - 30, resumeSec) : resumeSec);
+}
+
+export function useWatchStream(options: UseWatchStreamOptions) {
+  const { subtitlesVersion, playableJellyfinId } = options;
+  const { loaded, setLoaded, pickedTracksRef, liveDurationSec, ...loader } = useStreamLoader(options);
+  const [chosenQuality, setChosenQuality] = useState(loadVideoQuality);
+  const playbackInfo = loaded?.info ?? null;
+  const selectedAudioIdx = loaded?.audioIdx;
+  const selectedSubIdx = loaded?.subIdx ?? null;
+
+  const selectedSubtitleObj = useMemo(() => {
+    const track = playbackInfo?.subtitleTracks.find((t) => t.index === selectedSubIdx);
+    return track ? versionedSubtitleTrack(track, subtitlesVersion) : null;
+  }, [playbackInfo, selectedSubIdx, subtitlesVersion]);
+
+  const selectSub = useCallback((id: string) => {
+    const subIdx = id === 'off' ? null : Number(id);
+    setLoaded((current) => current && { ...current, subIdx });
+    pickedTracksRef.current.subtitle =
+      subIdx === null ? 'off' : playbackInfo?.subtitleTracks.find((t) => t.index === subIdx);
+  }, [playbackInfo, setLoaded, pickedTracksRef]);
+  const selectAudio = useCallback((id: string) => {
+    const audioIdx = Number(id);
+    setLoaded((current) => current && { ...current, audioIdx });
+    pickedTracksRef.current.audio = playbackInfo?.audioTracks.find((t) => t.index === audioIdx);
+  }, [playbackInfo, setLoaded, pickedTracksRef]);
+  const selectQuality = useCallback((id: string) => {
+    setChosenQuality(id);
+    saveVideoQuality(id);
+  }, []);
+
+  const chosenInfo = loaded?.id === playableJellyfinId ? playbackInfo : null;
+  const durationSec = liveDurationSec ?? (options.episodeDurationMin || options.item.runtimeMin || 0) * 60;
 
   return {
-    playbackInfo: loader.loaded?.info ?? null,
+    ...loader,
+    ...useTrackOptions(playbackInfo),
+    playbackInfo,
     chosenInfo,
-    loadingStream: loader.loadingStream,
-    streamError: loader.streamError,
-    liveDurationSec: loader.liveDurationSec,
-    setLiveDurationSec: loader.setLiveDurationSec,
-    bufferedPct: loader.bufferedPct,
-    setBufferedPct: loader.setBufferedPct,
+    durationSec,
+    startSec: resolveStartSec(options, chosenInfo, durationSec),
+    pickedTracksRef,
     selectedAudioIdx,
     selectedSubIdx,
-    playableJellyfinIdRef: loader.playableJellyfinIdRef,
-    loadedIdRef: loader.loadedIdRef,
-    retryStream: loader.retryStream,
-    durationSec,
-    startSec,
-    ...tracks,
+    selectedSubtitleObj,
+    activeSubId: selectedSubIdx === null ? 'off' : String(selectedSubIdx),
+    activeAudioId: String(selectedAudioIdx ?? playbackInfo?.audioTracks[0]?.index ?? ''),
+    quality: resolveVideoQuality(chosenQuality, playbackInfo?.qualities ?? []),
+    selectSub,
+    selectAudio,
+    selectQuality,
   };
 }

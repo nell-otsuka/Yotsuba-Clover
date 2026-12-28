@@ -275,7 +275,9 @@ export class AnimeGenreStore {
 
   constructor(
     dataDir: string,
-    private readonly animeIds: Pick<AnimeIds, 'findEntries'>
+    private readonly animeIds: Pick<AnimeIds, 'findEntries'>,
+    /** Told which titles got other movies than before. */
+    private readonly onMoviesChanged: (keys: string[]) => void = () => {}
   ) {
     this.filePath = path.join(dataDir, 'anime-genres.json');
     this.known = new Map(Object.entries((readJsonFile(this.filePath) ?? {}) as object));
@@ -333,7 +335,9 @@ export class AnimeGenreStore {
     await expandMovieGraph(graph, new Set(entries.keys()));
 
     const at = new Date().toISOString();
+    const changed: string[] = [];
     for (const [key, ids] of idsOf) {
+      const before = JSON.stringify(this.getMovies(key));
       const own = ids.flatMap((id) => entries.get(id) ?? []);
       const movies = [...(graph.byKey.get(key) ?? [])]
         .map((id) => graph.nodes.get(id))
@@ -345,7 +349,9 @@ export class AnimeGenreStore {
         ...(key.startsWith('tv:') || movies.length > 0 ? { movies } : {}),
         at,
       });
+      if (JSON.stringify(this.getMovies(key)) !== before) changed.push(key);
     }
+    if (changed.length > 0) this.onMoviesChanged(changed);
     try {
       writeJsonFile(this.filePath, Object.fromEntries(this.known));
     } catch (err) {

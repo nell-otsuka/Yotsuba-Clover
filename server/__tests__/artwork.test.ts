@@ -85,6 +85,7 @@ describe('artwork library routes permissions', () => {
   let adminCookie: string;
   let memberCookie: string;
   const uploadItemImage = vi.fn().mockResolvedValue(undefined);
+  let jellyfin: JellyfinClient;
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-artwork-'));
@@ -104,7 +105,7 @@ describe('artwork library routes permissions', () => {
       jellyfinToken: 'tok-member',
     }).sessionId;
 
-    const jellyfin = {
+    jellyfin = {
       getRemoteImages: vi.fn().mockResolvedValue({
         Images: [
           {
@@ -115,6 +116,8 @@ describe('artwork library routes permissions', () => {
             Height: 3000,
             Language: 'en',
           },
+          { ProviderName: 'TheMovieDb', Url: 'https://image.tmdb.org/t/p/original/b.jpg' },
+          { ProviderName: 'TheMovieDb', Url: 'https://image.tmdb.org/t/p/original/c.jpg', Language: '' },
         ],
         Providers: ['TheMovieDb'],
       }),
@@ -150,6 +153,25 @@ describe('artwork library routes permissions', () => {
     uploadItemImage.mockClear();
   });
 
+  it('never passes on a file that can run scripts as a picture', async () => {
+    const read = () =>
+      fetch(`${base}/api/library/image/item-1/Primary`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${memberCookie}` },
+      });
+    const picture = await read();
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get('content-type')).toContain('image/jpeg');
+
+    for (const type of ['image/svg+xml', 'text/html; charset=utf-8']) {
+      vi.mocked(jellyfin.fetchItemImage).mockResolvedValueOnce(
+        new Response('<svg onload="alert(1)"/>', { headers: { 'content-type': type } })
+      );
+      const res = await read();
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('');
+    }
+  });
+
   it('blocks non-admin users from reading or changing artwork', async () => {
     const getRes = await fetch(`${base}/api/library/item-1/remote-images?type=Primary`, {
       headers: { Cookie: `${SESSION_COOKIE}=${memberCookie}` },
@@ -178,9 +200,10 @@ describe('artwork library routes permissions', () => {
       headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
     });
     expect(getRes.status).toBe(200);
-    const list = (await getRes.json()) as { images: { provider: string }[]; providers: string[] };
+    const list = (await getRes.json()) as { images: { language?: string }[]; providers: string[] };
     expect(list.providers).toEqual(['TheMovieDb']);
-    expect(list.images).toHaveLength(1);
+    // A picture without words is not the same as one nobody knows the language of
+    expect(list.images.map(({ language }) => language)).toEqual(['en', undefined, '']);
 
     const postRes = await fetch(`${base}/api/library/artwork`, {
       method: 'POST',
@@ -404,6 +427,33 @@ describe('persistent custom artwork for library titles', () => {
     expect(delRes.status).toBe(200);
     expect(artwork.get('tv', 211089)).toBeNull();
     expect(artwork.readFile('tv', 211089, 'Primary')).toBeNull();
+  });
+
+  it('removes the series and not the movie with the same number', async () => {
+    const film = {
+      id: 'tmdb-movie-7',
+      tmdbId: 7,
+      category: 'movies' as const,
+      format: 'movie' as const,
+      title: 'Night Train',
+      year: '2020',
+      rating: 7,
+      overview: '',
+      genres: [],
+      runtimeMin: 90,
+      releaseStatus: 'Released',
+      studio: 'Studio',
+      poster: '',
+      backdrop: '',
+    };
+    catalog.upsert(film);
+    catalog.upsert({ ...film, id: 'tmdb-tv-7', category: 'tv', format: 'tv', title: 'Paper Fox' });
+    await fetch(`${base}/api/library/catalog/7?mediaType=tv`, {
+      method: 'DELETE',
+      headers: { Cookie: `${SESSION_COOKIE}=${adminCookie}` },
+    });
+    const left = catalog.list().filter(({ tmdbId }) => tmdbId === 7);
+    expect(left.map(({ id }) => id)).toEqual(['tmdb-movie-7']);
   });
 
   it('persists syncedJellyfinId across reloads, clears it on overwrite, and only re-uploads on ID change', async () => {

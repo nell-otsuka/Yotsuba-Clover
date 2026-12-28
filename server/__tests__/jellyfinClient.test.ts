@@ -384,6 +384,21 @@ describe('JellyfinClient hardening', () => {
     await expect(client.getSeriesEpisodes('u1', 'tok', 's-1')).rejects.toBeInstanceOf(JellyfinError);
   });
 
+  it('ends the download when the sound is not read to the end', async () => {
+    const cancel = vi.fn();
+    const sound = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(new Uint8Array(4)),
+      cancel,
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(sound));
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    for await (const chunk of await client.openSpeechAudio('key', 'm1', 's1', 16_000)) {
+      expect(chunk).toHaveLength(4);
+      break;
+    }
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('resolveWatchThresholds ensures cold keys and falls back to user token', async () => {
     const custom = { minResumePct: 2, maxResumePct: 85, minResumeDurationSeconds: 60 };
     const getPlaybackThresholds = vi.fn(async () => custom);
@@ -410,5 +425,44 @@ describe('JellyfinClient hardening', () => {
     expect(await resolveWatchThresholds({ getPlaybackThresholds }, empty, '')).toEqual(
       DEFAULT_WATCH_THRESHOLDS
     );
+  });
+});
+
+describe('JellyfinClient.moveLibraryAccess', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('finds the old library however its id is written', async () => {
+    const saved: { EnabledFolders: string[] }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        saved.push(JSON.parse(String(init.body)));
+        return new Response(null, { status: 204 });
+      }
+      const user = {
+        Id: 'u1',
+        Name: 'Mika',
+        Policy: { EnableAllFolders: false, EnabledFolders: ['aabbccdd', 'other'] },
+      };
+      return Response.json(String(input).endsWith('/Users') ? [user] : user);
+    });
+    await new JellyfinClient('http://127.0.0.1:8096').moveLibraryAccess('key', 'AABB-CCDD', 'new');
+    expect(saved).toMatchObject([{ EnabledFolders: ['new', 'other'] }]);
+  });
+});
+
+describe('JellyfinClient.forget', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks the new server for its settings', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ MaxResumePct: 80, MinResumePct: 5 }));
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    await client.getPlaybackThresholds('key');
+    await client.getPlaybackThresholds('key');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    client.forget();
+    await client.getPlaybackThresholds('key');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });

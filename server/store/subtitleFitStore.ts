@@ -46,6 +46,27 @@ export class SubtitleFitStore {
     this.save();
   }
 
+  /** Forgets a subtitle file that was deleted or put back. */
+  remove(itemId: string, trackKey: string): void {
+    const tracks = this.saved.tracks[itemId];
+    if (!tracks?.[trackKey]) return;
+    delete tracks[trackKey];
+    if (Object.keys(tracks).length === 0) delete this.saved.tracks[itemId];
+    this.save();
+  }
+
+  /** Forgets everything about videos that were deleted or replaced. */
+  removeItems(itemIds: string[]): void {
+    const { tracks, rejected } = this.saved;
+    const known = itemIds.filter((id) => tracks[id] || rejected[id]);
+    if (known.length === 0) return;
+    for (const id of known) {
+      delete tracks[id];
+      delete rejected[id];
+    }
+    this.save();
+  }
+
   /** Forgets files that are gone, so a new file with the same name is checked again. */
   keepOnly(files: { path: string; size: number }[]): void {
     const present = new Set(files.map((f) => `${f.path}|${f.size}`));

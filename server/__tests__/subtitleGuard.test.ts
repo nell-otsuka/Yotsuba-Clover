@@ -113,6 +113,37 @@ describe('SubtitleGuard', () => {
     expect(fits.get('film', KEY)?.status).toBe('wrong');
   });
 
+  it('tries again after a service changed, although it had given up', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const readAudio = jellyfin.openSpeechAudio.getMockImplementation()!;
+    jellyfin.openSpeechAudio.mockRejectedValue(new Error('No audio'));
+    judge.mockReturnValue({ status: 'fits' });
+    const guard = createGuard();
+    for (let i = 0; i < 10; i++) await guard.sweep();
+    jellyfin.openSpeechAudio.mockImplementation(readAudio);
+    await guard.sweep();
+    expect(fits.get('film', KEY)).toBeUndefined();
+    guard.forget();
+    await guard.sweep();
+    expect(fits.get('film', KEY)?.status).toBe('fits');
+  });
+
+  it('waits for a key that is still being looked up', async () => {
+    judge.mockReturnValue({ status: 'fits' });
+    await new SubtitleGuard({
+      bazarr: bazarr as unknown as BazarrClient,
+      jellyfin: jellyfin as unknown as JellyfinClient,
+      keyLoader: {
+        getKeys: () => ({ jellyfin: '' }),
+        ensureKeys: async () => ({ jellyfin: 'late' }),
+      } as unknown as ServiceKeyLoader,
+      fits,
+      pollMs: 1,
+    }).sweep();
+    expect(jellyfin.getAllVideos).toHaveBeenCalledWith('late');
+    expect(jellyfin.openSpeechAudio.mock.calls[0]).toContain('late');
+  });
+
   it('never deletes anything when the audio cannot be read', async () => {
     jellyfin.openSpeechAudio.mockRejectedValueOnce(new Error('No audio'));
     await createGuard().sweep();

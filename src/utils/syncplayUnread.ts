@@ -1,5 +1,13 @@
 import type { SyncMessage } from '../types';
 
+/** The name in the room, which the server changes when it is already taken. */
+export function resolveSyncUsername(
+  assignedUsername: string | null | undefined,
+  currentUser: { displayName: string } | null | undefined
+): string {
+  return assignedUsername?.trim() || currentUser?.displayName.trim() || '';
+}
+
 function isIncoming(msg: SyncMessage, meLower: string): boolean {
   return !msg.system && msg.sender.trim().toLowerCase() !== meLower;
 }

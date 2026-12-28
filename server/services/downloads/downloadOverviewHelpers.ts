@@ -1,4 +1,5 @@
 import type { DownloadRecord, DownloadStep, SubtitleState } from '../../store/downloadStore.js';
+import { toGB } from '../../utils/bytes.js';
 import type { ArrSource } from '../arrRequest.js';
 import type { QbitTorrentDto } from '../qbitClient.js';
 import type { DownloadManager, LivePart } from './downloadManager.js';
@@ -7,7 +8,6 @@ import type { Release } from './releaseReader.js';
 
 const STUCK_MS = 30 * 60_000;
 const MB = 1024 ** 2;
-const GB = 1024 ** 3;
 /** qBittorrent answers with this number when it cannot tell. */
 const NO_ETA = 8_640_000;
 
@@ -327,8 +327,4 @@ export function secondsSince(time: number): number {
 
 export function toMB(bytes: number): number {
   return Number((bytes / MB).toFixed(4));
-}
-
-function toGB(bytes: number): number {
-  return Number((bytes / GB).toFixed(2));
 }

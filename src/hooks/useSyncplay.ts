@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ExternalRoomRequest, SyncMessage, UserAccount } from '../types';
-import { hasUnreadIncomingMessages } from '../utils/syncplayUnread';
+import { hasUnreadIncomingMessages, resolveSyncUsername } from '../utils/syncplayUnread';
 import type {
   PlayerSnapshot,
   RoomPick,
@@ -143,7 +143,7 @@ export function useSyncplay({ currentUser, notify }: UseSyncplayOptions) {
     disconnect,
   });
 
-  const effectiveUsername = state.assignedUsername || currentUser?.displayName || '';
+  const effectiveUsername = resolveSyncUsername(state.assignedUsername, currentUser);
   const hasUnreadMessages =
     state.connected && hasUnreadIncomingMessages(state.messages, effectiveUsername, state.lastSeenMessageId);
 

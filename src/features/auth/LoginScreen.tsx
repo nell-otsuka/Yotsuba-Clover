@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, Loader2, Server } from 'lucide-react';
 import { BrandIcon } from '../../components/ui/BrandIcon';
-import { getAuthSetup, saveJellyfinAddress } from '../../hooks/useServices';
+import { useLogin } from '../../hooks/useLogin';
 import type { UserAccount } from '../../types';
 import { isTauriRuntime, openServerPicker } from '../../utils/tauriDesktop';
 
@@ -122,64 +122,8 @@ function CredentialsForm({
 export function LoginScreen({ onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  /** Only on a new server that does not know where Jellyfin is. */
-  const [needsJellyfin, setNeedsJellyfin] = useState(false);
-  const [isNew, setIsNew] = useState(false);
-  const [address, setAddress] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getAuthSetup()
-      .then((setup) => {
-        if (!active) return;
-        setIsNew(setup.isNew);
-        setNeedsJellyfin(setup.needsJellyfin);
-        setAddress(setup.found);
-      })
-      .catch(() => {
-        // Keep the sign-in form usable if the setup probe fails
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const saveJellyfin = async (e: FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setError('');
-    try {
-      await saveJellyfinAddress(address);
-      setNeedsJellyfin(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Not saved');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const submitCredentials = async (user: string, pw: string) => {
-    setSubmitting(true);
-    setError('');
-    try {
-      await onLogin(user, pw);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Wrong username or password');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!username.trim()) {
-      setError('Enter your username');
-      return;
-    }
-    void submitCredentials(username.trim(), password);
-  };
+  const login = useLogin(onLogin);
+  const { submitting, error, needsJellyfin, isNew, address } = login;
 
   const subtitle = needsJellyfin
     ? 'Enter the address of your Jellyfin server'
@@ -203,8 +147,11 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             address={address}
             error={error}
             submitting={submitting}
-            onChangeAddress={setAddress}
-            onSubmit={(e) => void saveJellyfin(e)}
+            onChangeAddress={login.setAddress}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void login.saveJellyfin();
+            }}
           />
         ) : (
           <CredentialsForm
@@ -214,7 +161,10 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             submitting={submitting}
             onChangeUsername={setUsername}
             onChangePassword={setPassword}
-            onSubmit={handleSubmit}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void login.signIn(username, password);
+            }}
           />
         )}
 

@@ -124,12 +124,11 @@ function useSystemActions(
       failTitle: 'Could Not Reconnect the VPN',
       fallbackError: 'Check that Docker is running',
       onSuccess: (res) => {
-        setStatus((prev) => (prev ? { ...prev, vpnNode: res.vpnNode } : prev));
         void refreshSystem();
         notify('VPN Reconnected', res.vpnNode, 'success');
       },
     });
-  }, [notify, runAction, refreshSystem, setStatus]);
+  }, [notify, runAction, refreshSystem]);
 
   const scanJellyfin = useCallback(() => {
     runAction({
@@ -221,7 +220,6 @@ export function useSystemState(
     expectedServices,
     isAnswering,
     isLoaded: status !== null,
-    vpnNode: status?.vpnNode ?? null,
     isVpnDown: status?.isVpnDown ?? false,
     canSwitchVpn: status?.canSwitchVpn ?? false,
     freeSpaceGB: status?.freeSpaceGB ?? 0,

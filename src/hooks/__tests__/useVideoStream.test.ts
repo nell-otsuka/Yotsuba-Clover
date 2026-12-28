@@ -30,15 +30,17 @@ vi.mock('hls.js', () => {
   return { default: FakeHls };
 });
 
+import { playbackApi } from '../../api/playbackApi';
 import { useVideoStream } from '../useVideoStream';
 import type { UseVideoStreamOptions, VideoStreamRefs } from '../useVideoStream';
-import { STREAM_RETRY_MS } from '../useVideoStreamAttach';
+import { STREAM_RETRIES, STREAM_RETRY_MS } from '../videoStreamAttach';
 import { createPlaybackInfo } from './watchFixtures';
 
 interface FakeHlsInstance {
   config: { startPosition: number };
   destroy: ReturnType<typeof vi.fn>;
   loadSource: ReturnType<typeof vi.fn>;
+  recoverMediaError: ReturnType<typeof vi.fn>;
   emit: (event: string, data?: Record<string, unknown>) => void;
 }
 
@@ -169,5 +171,100 @@ describe('useVideoStream', () => {
     expect(instances).toHaveLength(0);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('gives up after a few lost connections, until the viewer or the network tries again', () => {
+    const onFailedChange = vi.fn();
+    const onLoadingChange = vi.fn();
+    const { view } = setup({ onFailedChange, onLoadingChange });
+    for (let i = 0; i <= STREAM_RETRIES; i += 1) {
+      expect(view.result.current.playError).toBeNull();
+      act(() => instances[i].emit('error', NETWORK_ERROR));
+      act(() => vi.advanceTimersByTime(STREAM_RETRY_MS));
+    }
+    expect(instances).toHaveLength(STREAM_RETRIES + 1);
+    expect(view.result.current.playError).not.toBeNull();
+    expect(onFailedChange).toHaveBeenLastCalledWith(true);
+    expect(onLoadingChange).toHaveBeenLastCalledWith(true);
+
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(instances).toHaveLength(STREAM_RETRIES + 2);
+    expect(view.result.current.playError).toBeNull();
+  });
+
+  it('does not repeat a request the server refused, and checks a lost sign-in', () => {
+    const getInfo = vi.spyOn(playbackApi, 'getInfo').mockResolvedValue(createPlaybackInfo());
+    const { view } = setup();
+    act(() => instances[0].emit('error', { ...NETWORK_ERROR, response: { code: 401 } }));
+    act(() => vi.advanceTimersByTime(STREAM_RETRY_MS));
+    expect(view.result.current.playError).not.toBeNull();
+    expect(instances).toHaveLength(1);
+    expect(getInfo).toHaveBeenCalledWith('ep-1');
+    getInfo.mockRestore();
+  });
+
+  it('repairs a broken picture a few times before it plays the file itself', () => {
+    const { video } = setup();
+    const mediaError = { fatal: true, type: 'media', details: 'bufferAppendError' };
+    for (let i = 0; i < STREAM_RETRIES; i += 1) act(() => instances[0].emit('error', mediaError));
+    expect(instances[0].recoverMediaError).toHaveBeenCalledTimes(STREAM_RETRIES);
+    expect(instances[0].destroy).not.toHaveBeenCalled();
+    act(() => instances[0].emit('error', mediaError));
+    expect(instances[0].destroy).toHaveBeenCalledTimes(1);
+    expect(video.getAttribute('src')).toBe(createPlaybackInfo().directUrl);
+  });
+
+  it('leaves errors alone that hls.js handles itself', () => {
+    const { refs } = setup();
+    act(() => instances[0].emit('error', { ...NETWORK_ERROR, fatal: false }));
+    expect(instances[0].destroy).not.toHaveBeenCalled();
+    expect(refs.failuresRef.current).toBe(0);
+  });
+
+  describe('with a file the browser can play', () => {
+    beforeEach(() => {
+      vi.stubGlobal('MediaError', { MEDIA_ERR_NETWORK: 2 });
+      vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('continues at the saved position and plays', () => {
+      const { video, refs } = setup({ quality: ORIGINAL_QUALITY });
+      refs.isPlayingRef.current = true;
+      act(() => void video.dispatchEvent(new Event('loadedmetadata')));
+      expect(video.currentTime).toBe(600);
+      expect(video.play).toHaveBeenCalled();
+    });
+
+    it('starts at a jump made meanwhile instead', () => {
+      const { video, refs } = setup({ quality: ORIGINAL_QUALITY });
+      refs.pendingSeekRef.current = 30;
+      act(() => void video.dispatchEvent(new Event('loadedmetadata')));
+      expect(video.currentTime).toBe(30);
+      expect(refs.pendingSeekRef.current).toBeNull();
+    });
+
+    it('loads the same file again after a lost connection, from where it was', () => {
+      const { video, refs, view } = setup({ quality: ORIGINAL_QUALITY });
+      refs.lastTimeRef.current = 900;
+      Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+      act(() => void video.dispatchEvent(new Event('error')));
+      act(() => vi.advanceTimersByTime(STREAM_RETRY_MS));
+      expect(view.result.current.shouldDirectPlay).toBe(true);
+      expect(instances).toHaveLength(0);
+      act(() => void video.dispatchEvent(new Event('loadedmetadata')));
+      expect(video.currentTime).toBe(900);
+    });
+
+    it('takes the file off the video when the player closes', () => {
+      const { video, view } = setup({ quality: ORIGINAL_QUALITY });
+      expect(video.getAttribute('src')).toBe(createPlaybackInfo().directUrl);
+      view.unmount();
+      expect(video.hasAttribute('src')).toBe(false);
+      expect(video.load).toHaveBeenCalled();
+    });
   });
 });

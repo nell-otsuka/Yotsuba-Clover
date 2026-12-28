@@ -1,7 +1,7 @@
 import type { ChangeEvent, RefObject } from 'react';
 import { Image as ImageIcon, Loader2, Search, Upload, X } from 'lucide-react';
 import type { ArtworkType, RemoteArtworkOption } from '../../api/libraryApi';
-import { labelForArtworkLanguage } from '../../hooks/useArtworkPickerState';
+import { labelForArtworkLanguage } from '../../hooks/useArtworkPicker';
 import { SMALL_BUTTON_CLASS } from '../ui/buttonClasses';
 import { MediaImage } from '../ui/MediaImage';
 import { SelectMenu } from '../ui/SelectMenu';

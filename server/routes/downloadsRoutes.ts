@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 import { isMovieFormat } from '../services/arrRequest.js';
-import type { BazarrClient } from '../services/bazarrClient.js';
 import type { DownloadRemover } from '../services/downloadRemover.js';
 import type { ArrTitles, DownloadTarget } from '../services/downloads/arrTitles.js';
 import {
@@ -15,12 +14,12 @@ import type { DownloadOverviewReader, DownloadView } from '../services/downloads
 import type { SeasonChoice } from '../services/downloads/releaseReader.js';
 import { keepTitle } from '../services/keptTitle.js';
 import type { KeptTitle } from '../services/keptTitle.js';
+import { readCatalogInput } from '../services/libraryItemMapper.js';
 import type { SeerrClient } from '../services/seerrClient.js';
 import type { AddedDateStore } from '../store/addedDateStore.js';
 import type { ArtworkStore } from '../store/artworkStore.js';
 import type { CatalogStore } from '../store/catalogStore.js';
 import type { DownloadPick } from '../store/downloadStore.js';
-import type { SubtitleVisibilityStore } from '../store/subtitleVisibilityStore.js';
 
 /** A long season with a release for each episode. */
 const MAX_PICKS = 60;
@@ -34,11 +33,11 @@ interface DownloadsRoutesDeps {
   overview: DownloadOverviewReader;
   remover: DownloadRemover;
   titles: ArrTitles;
-  bazarr: BazarrClient;
   catalog: CatalogStore;
   artwork?: ArtworkStore;
   addedDates?: AddedDateStore;
-  subtitleVisibility?: SubtitleVisibilityStore;
+  /** Drops what is saved about the subtitles of deleted videos. */
+  forgetSubtitles?: (itemIds: string[]) => void;
   getMediaItemIds?: (query: {
     tmdbId: number;
     mediaType: 'movie' | 'tv';
@@ -111,8 +110,7 @@ function readPicks(season: SeasonChoice, value: unknown): DownloadPick[] {
 }
 
 function readKept(value: unknown): KeptTitle | undefined {
-  const kept = value as KeptTitle | undefined;
-  return kept?.id && kept.title ? kept : undefined;
+  return readCatalogInput(value as Partial<KeptTitle> | undefined) ?? undefined;
 }
 
 function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefined {
@@ -121,30 +119,6 @@ function parseFreeSeason(target: DownloadTarget, raw: unknown): number | undefin
   if (!Number.isInteger(parsed) || parsed < 0) throw new BadRequestError('Choose a valid season');
   if (isMovieFormat(target.format)) throw new BadRequestError('Movies do not have seasons');
   return parsed;
-}
-
-function parseReplaceEpisode(source: 'radarr' | 'sonarr', body: Record<string, unknown>) {
-  const season = Number(body.season);
-  const episode = Number(body.episode);
-  const isEpisode =
-    source === 'sonarr' &&
-    body.season != null &&
-    body.season !== '' &&
-    Number.isInteger(season) &&
-    season >= 0 &&
-    Number.isInteger(episode) &&
-    episode >= 0;
-  if (source === 'sonarr' && !isEpisode) throw new BadRequestError('Choose an episode first');
-  return isEpisode ? { season, episode } : undefined;
-}
-
-async function resolveLibraryTarget(titles: ArrTitles, body: Record<string, unknown>) {
-  const target = readTarget(body);
-  if (target.tmdbId <= 0) throw new BadRequestError('Choose a valid title');
-  const source: 'radarr' | 'sonarr' = isMovieFormat(target.format) ? 'radarr' : 'sonarr';
-  const found = await titles.findExisting(source, target.tmdbId);
-  if (!found) throw new NotFoundError('This title is not in the library');
-  return { source, id: found.id };
 }
 
 function sendError(res: Response, err: unknown): void {
@@ -182,11 +156,11 @@ function toRunning({ season, torrentHashes }: DownloadView) {
 }
 
 async function lookupRemovedItemIds(
-  deps: Pick<DownloadsRoutesDeps, 'subtitleVisibility' | 'getMediaItemIds'>,
+  deps: Pick<DownloadsRoutesDeps, 'forgetSubtitles' | 'getMediaItemIds'>,
   target: DownloadTarget,
   season?: number | null
 ): Promise<string[]> {
-  if (!deps.subtitleVisibility || !deps.getMediaItemIds) return [];
+  if (!deps.forgetSubtitles || !deps.getMediaItemIds) return [];
   try {
     return await deps.getMediaItemIds({
       tmdbId: target.tmdbId,
@@ -310,27 +284,8 @@ function registerJobRoutes(router: Router, deps: DownloadsRoutesDeps): void {
   );
 }
 
-function registerSubtitleAndFreeRoutes(router: Router, deps: DownloadsRoutesDeps): void {
-  const { manager, remover, titles, bazarr, catalog, artwork, addedDates, subtitleVisibility, seerr, requireAdmin } = deps;
-
-  router.post(
-    '/subtitles',
-    requireAdmin,
-    answer(async ({ body }) => {
-      const found = await resolveLibraryTarget(titles, body);
-      await bazarr.searchMissing(found.source, found.id);
-    })
-  );
-
-  router.post(
-    '/subtitles/replace',
-    requireAdmin,
-    answer(async ({ body }) => {
-      const found = await resolveLibraryTarget(titles, body);
-      const episode = parseReplaceEpisode(found.source, body);
-      return { ok: true, replaced: await bazarr.replaceSubtitle(found.source, found.id, episode) };
-    })
-  );
+function registerFreeRoute(router: Router, deps: DownloadsRoutesDeps): void {
+  const { manager, remover, catalog, artwork, addedDates, forgetSubtitles, seerr, requireAdmin } = deps;
 
   router.post(
     '/free',
@@ -353,7 +308,7 @@ function registerSubtitleAndFreeRoutes(router: Router, deps: DownloadsRoutesDeps
       } else {
         await remover.deleteSeason(target, season);
       }
-      if (removedItemIds.length > 0) subtitleVisibility?.removeItems(removedItemIds);
+      if (removedItemIds.length > 0) forgetSubtitles?.(removedItemIds);
       if (!kept) return { ok: true };
       const { poster, backdrop, artworkBytes } = await keepTitle(catalog, seerr, kept, artwork);
       return { ok: true, poster, backdrop, artworkBytes };
@@ -365,6 +320,6 @@ export function createDownloadsRoutes(deps: DownloadsRoutesDeps): Router {
   const router = Router();
   registerQueryRoutes(router, deps);
   registerJobRoutes(router, deps);
-  registerSubtitleAndFreeRoutes(router, deps);
+  registerFreeRoute(router, deps);
   return router;
 }

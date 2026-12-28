@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import type { AniListHistoryOverview, AniListMatchQuery } from '../../api/anilistApi';
+import type { AniListMatchQuery } from '../../api/anilistApi';
 import { AniListMatchDialog } from '../../components/anilist/AniListMatchDialog';
 import { ConfirmDialog, ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SettingRow } from '../../components/ui/SettingRow';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
-import { getAniListHistory, setAniListHistory } from '../../hooks/useAniListAccount';
+import { useAniListHistory } from '../../hooks/useAniListHistory';
 import type { NotifyFn } from '../../hooks/useToasts';
 import type { UserAccount } from '../../types';
 import { describeHistory } from '../../utils/anilist';
@@ -14,7 +14,7 @@ import { removeMarksRequest } from './removeMarks';
 
 interface AniListHistoryRowProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
   onLibraryChanged: () => void;
   onNotify: NotifyFn;
 }
@@ -27,51 +27,18 @@ export function AniListHistoryRow({
   onLibraryChanged,
   onNotify,
 }: AniListHistoryRowProps) {
-  const [overview, setOverview] = useState<AniListHistoryOverview | null>(null);
-  const [saving, setSaving] = useState(false);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   const [choosing, setChoosing] = useState<AniListMatchQuery | null>(null);
   const [showsAll, setShowsAll] = useState(false);
-  const requestRef = useRef(0);
   const isOn = currentUser.anilistHistory;
 
-  const load = useCallback(async () => {
-    const request = ++requestRef.current;
-    try {
-      const next = await getAniListHistory();
-      if (request === requestRef.current) setOverview(next);
-    } catch {
-      // The switch still works, only the numbers are missing
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [load]);
-
-  const save = async (next: boolean, takeBack = false) => {
-    setSaving(true);
-    try {
-      await setAniListHistory(next, takeBack);
-      onUpdateUser(currentUser.id, { anilistHistory: next });
-      if (!next && !takeBack && overview?.marked) {
-        setQuestion(removeMarksRequest(overview.marked, () => void save(false, true)));
-      }
-      if (next || takeBack) onLibraryChanged();
-      await load();
-    } catch (err) {
-      onNotify(
-        'Could Not Save Setting',
-        err instanceof Error ? err.message : 'AniList does not answer',
-        'warning'
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { overview, saving, load, save } = useAniListHistory({
+    onUpdateUser,
+    onLibraryChanged,
+    onNotify,
+    onMarksLeft: (marked) =>
+      setQuestion(removeMarksRequest(marked, () => void save(false, true))),
+  });
 
   const unsure = isOn ? (overview?.unsure ?? []) : [];
 

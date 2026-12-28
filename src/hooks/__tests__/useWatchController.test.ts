@@ -26,7 +26,6 @@ function createInput(patch: Partial<WatchControllerInput> = {}): WatchController
     onWatchProgress: vi.fn(),
     onSaveProgress: vi.fn(() => Promise.resolve()),
     onUpdateProfile: vi.fn(),
-    onSaveRooms: vi.fn(),
     onNotify: vi.fn(),
     ...patch,
   };
@@ -134,5 +133,28 @@ describe('useWatchController', () => {
     act(() => view.result.current.selectEpisode(1));
     await act(() => view.result.current.skipProgress.saveProgress({ ...report, positionSec: 100 }));
     expect(input.onSaveProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the tracks picked by hand for the next episode, and those on screen when the list changes', async () => {
+    const audio = (index: number, language: string) => ({
+      index, label: language, language, codec: 'aac', isDefault: index === 1,
+    });
+    // The numbers differ between files
+    vi.mocked(playbackApi.getInfo).mockImplementation((itemId) =>
+      Promise.resolve(createPlaybackInfo({
+        itemId, audioTracks: itemId === 'ep-1' ? [audio(1, 'jpn'), audio(2, 'eng')] : [audio(1, 'eng'), audio(2, 'jpn')],
+      }))
+    );
+    const input = createInput();
+    const view = await open(input);
+    expect(view.result.current.stream.selectedAudioIdx).toBe(1);
+    act(() => view.result.current.stream.selectAudio('2'));
+    view.rerender({ ...input, subtitlesVersion: 1 });
+    await waitFor(() => expect(playbackApi.getInfo).toHaveBeenCalledTimes(2));
+    expect(view.result.current.stream.selectedAudioIdx).toBe(2);
+
+    act(() => view.result.current.selectEpisode(2));
+    await waitFor(() => expect(view.result.current.stream.chosenInfo?.itemId).toBe('ep-2'));
+    expect(view.result.current.stream.selectedAudioIdx).toBe(1);
   });
 });

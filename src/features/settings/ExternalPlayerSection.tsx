@@ -4,7 +4,7 @@ import type { ExternalPlayers } from '../../utils/tauriDesktop';
 
 interface ExternalPlayerSectionProps {
   currentUser: UserAccount;
-  onUpdateUser: (userId: string, patch: Partial<UserAccount>) => void;
+  onUpdateUser: (patch: Partial<UserAccount>) => void;
   externalPlayers: ExternalPlayers;
   onChooseExternalPlayer: () => void;
 }
@@ -36,7 +36,7 @@ export function ExternalPlayerSection({
           ).map((opt) => (
             <button
               key={opt.id}
-              onClick={() => onUpdateUser(currentUser.id, { defaultPlayer: opt.id })}
+              onClick={() => onUpdateUser({ defaultPlayer: opt.id })}
               className={`rounded-xl border py-2 text-xs font-semibold transition-colors ${
                 currentUser.defaultPlayer === opt.id
                   ? 'bg-accent text-accent-fg border-transparent'

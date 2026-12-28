@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
-import type { FolderListing, MediaLibrary } from '../../api/settingsApi';
+import type { MediaLibrary } from '../../api/settingsApi';
 import { CLOSE_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { OVERLAY_HEADER_CLASS, OVERLAY_TITLE_CLASS } from '../../components/ui/overlayClasses';
-import { getFolders } from '../../hooks/useHostAdmin';
+import { useFolderListing } from '../../hooks/useFolderListing';
 
 interface FolderPickerProps {
   /** Folder of another library. New ones are mostly next to it. */
@@ -25,30 +24,7 @@ function parentOf(path: string): string {
 
 /** Walks through the folders Jellyfin can see. Stands in the place of the library form. */
 export function FolderPicker({ near, libraries, chosen, onPick, onBack }: FolderPickerProps) {
-  const [listing, setListing] = useState<FolderListing | null>(null);
-  const [error, setError] = useState('');
-  const requestRef = useRef(0);
-
-  const open = useCallback(async (path: string, fallback?: string) => {
-    const request = ++requestRef.current;
-    setError('');
-    try {
-      const next = await getFolders(path).catch((err) =>
-        fallback === undefined ? Promise.reject(err) : getFolders('')
-      );
-      if (request === requestRef.current) setListing(next);
-    } catch (err) {
-      if (request !== requestRef.current) return;
-      setError(err instanceof Error ? err.message : 'Jellyfin does not answer');
-    }
-  }, []);
-
-  useEffect(() => {
-    void open(near ? parentOf(near) : '', '');
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [open, near]);
+  const { listing, error, open } = useFolderListing(near ? parentOf(near) : '');
 
   const path = listing?.path ?? '';
   const owner = libraries.find(({ folders }) => folders.includes(path));
@@ -73,7 +49,7 @@ export function FolderPicker({ near, libraries, chosen, onPick, onBack }: Folder
           <ul className="flex flex-col divide-y divide-white/[0.06]">
             {listing.parent !== null && (
               <li>
-                <button type="button" onClick={() => void open(listing.parent!)} className={ROW}>
+                <button type="button" onClick={() => open(listing.parent!)} className={ROW}>
                   <CornerLeftUp className="h-4 w-4 shrink-0 text-zinc-400" />
                   Up
                 </button>
@@ -83,7 +59,7 @@ export function FolderPicker({ near, libraries, chosen, onPick, onBack }: Folder
               const usedBy = libraries.find(({ folders }) => folders.includes(folder.path));
               return (
                 <li key={folder.path}>
-                  <button type="button" onClick={() => void open(folder.path)} className={ROW}>
+                  <button type="button" onClick={() => open(folder.path)} className={ROW}>
                     <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
                     <span className="min-w-0 flex-1 truncate">{folder.name}</span>
                     {usedBy && (

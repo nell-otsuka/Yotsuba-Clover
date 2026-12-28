@@ -153,7 +153,7 @@ export function useSelectMenu<T extends string>({
   };
 
   return {
-    open, activeIndex, setActiveIndex, safeActiveIndex, search, showSearch, visibleOptions,
+    open, setActiveIndex, safeActiveIndex, search, showSearch, visibleOptions,
     active: options.find((o) => o.value === value),
     rootRef, triggerRef, optionRefs, searchInputRef, listboxId, closeMenu, openMenu,
     handleTriggerKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => handleTriggerKey(e, options.length, openMenu),

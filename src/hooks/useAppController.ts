@@ -3,7 +3,7 @@ import type { MediaItem } from '../types';
 import { homeRoute } from '../utils/routes';
 import { storagePressureTone } from '../utils/storage';
 import { useAppData } from './useAppData';
-import { useAppItemActions } from './useAppItemActions';
+import { buildAppItemActions } from './appItemActions';
 import { useAppModals } from './useAppModals';
 import { useAppNavigation } from './useAppNavigation';
 import { useAppWatchActions } from './useAppWatchActions';
@@ -41,7 +41,7 @@ export function useAppController() {
     () => nav.openSettingsAt('desktop')
   );
   const watch = useAppWatchActions({ data, nav, modals, external, router, notify });
-  const itemActions = useAppItemActions({ data, modals, watch, notify });
+  const itemActions = buildAppItemActions({ data, modals, watch, notify });
 
   const isDiskNearlyFull =
     storagePressureTone(data.system.freeSpaceGB, data.system.totalSpaceGB) === 'critical';

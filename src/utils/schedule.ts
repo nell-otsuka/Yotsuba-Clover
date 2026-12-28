@@ -1,5 +1,5 @@
 import type { MediaItem, ScheduleEvent } from '../types';
-import { hasSeveralSeasons, isMovieFormat, shownNumber } from './format';
+import { hasSeveralSeasons, mediaTypeOf, shownNumber } from './format';
 import { parseTmdbItemId } from './routes';
 
 /** Matches a schedule event mediaId against library items, including Jellyfin-installed items. */
@@ -12,7 +12,7 @@ export function findScheduleMediaItem(
   const tmdb = parseTmdbItemId(mediaId);
   if (!tmdb) return undefined;
   return allItems.find(
-    (m) => m.tmdbId === tmdb.tmdbId && (isMovieFormat(m.format) ? 'movie' : 'tv') === tmdb.mediaType
+    (m) => m.tmdbId === tmdb.tmdbId && mediaTypeOf(m.format) === tmdb.mediaType
   );
 }
 

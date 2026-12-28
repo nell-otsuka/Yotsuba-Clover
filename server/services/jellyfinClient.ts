@@ -93,6 +93,11 @@ export class JellyfinClient {
     return (await this.fetchJson<{ Items?: T[] }>(path, token, signal)).Items || [];
   }
 
+  /** After a service was added, changed or removed. */
+  forget(): void {
+    this.playbackThresholdsCache = null;
+  }
+
   getBaseUrl(): string {
     return this.baseUrl;
   }
@@ -233,11 +238,12 @@ export class JellyfinClient {
   /** Accounts that may only open some libraries keep the one that got a new id. */
   async moveLibraryAccess(token: string, from: string, to: string): Promise<void> {
     const plain = (id: string) => id.replaceAll('-', '').toLowerCase();
+    const old = plain(from);
     for (const { Id, Policy } of await this.listUsers(token)) {
       const enabled = Policy?.EnabledFolders ?? [];
-      if (Policy?.EnableAllFolders !== false || !enabled.some((id) => plain(id) === from)) continue;
+      if (Policy?.EnableAllFolders !== false || !enabled.some((id) => plain(id) === old)) continue;
       await jfUsers.updateUserPolicy(this.transport, token, Id, {
-        EnabledFolders: enabled.map((id) => (plain(id) === from ? to : id)),
+        EnabledFolders: enabled.map((id) => (plain(id) === old ? to : id)),
       });
     }
   }

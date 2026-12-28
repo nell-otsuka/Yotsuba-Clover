@@ -1,6 +1,7 @@
 import type { MutableRefObject, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlaybackInfo, PlaybackSubtitleTrack } from '../api/playbackApi';
+import { playbackApi } from '../api/playbackApi';
 import {
   browserSupportsHevc,
   buildHlsUrlWithAudio,
@@ -9,7 +10,6 @@ import {
 } from '../utils/playbackHelpers';
 import { MIN_RESUME_SEC } from '../utils/skipSegments';
 import { ORIGINAL_QUALITY } from '../utils/videoQuality';
-import { fetchPlaybackInfo } from './usePlaybackApi';
 import { startPlaying } from './useVideoElementSync';
 import {
   attachDirectStream,
@@ -17,7 +17,7 @@ import {
   resolveInitialResume,
   STREAM_RETRIES,
   STREAM_RETRY_MS,
-} from './useVideoStreamAttach';
+} from './videoStreamAttach';
 
 export interface VideoStreamRefs {
   isPlayingRef: MutableRefObject<boolean>;
@@ -109,7 +109,7 @@ function useStreamAttachment(
       // Every attempt gets one follow-up, however many errors it reports
       if (hasRetried) return;
       hasRetried = true;
-      if (status === 401) void fetchPlaybackInfo(info.itemId).catch(() => {});
+      if (status === 401) void playbackApi.getInfo(info.itemId).catch(() => {});
       const isAnswer = status !== undefined && status >= 400 && status < 500;
       if (isAnswer || refs.failuresRef.current >= STREAM_RETRIES) return fail(status);
       refs.failuresRef.current += 1;

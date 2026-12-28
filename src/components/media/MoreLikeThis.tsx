@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useRelatedTitles } from '../../hooks/useLibraryExtras';
 import type { MediaItem } from '../../types';
 import { collectionKey } from '../../utils/collections';
-import { isMovieFormat } from '../../utils/format';
+import { mediaTypeOf } from '../../utils/format';
 import { PosterCard } from '../ui/PosterCard';
 import { PosterSkeleton } from '../ui/PosterGridSkeleton';
 import { ScrollRow } from '../ui/ScrollRow';
@@ -23,7 +23,7 @@ interface MoreLikeThisProps {
 export function MoreLikeThis({ item, ...props }: MoreLikeThisProps) {
   const { tmdbId } = item;
   if (!(tmdbId > 0)) return null;
-  const mediaType = isMovieFormat(item.format) ? 'movie' : 'tv';
+  const mediaType = mediaTypeOf(item.format);
   return (
     <RelatedRow key={`${mediaType}:${tmdbId}`} mediaType={mediaType} tmdbId={tmdbId} {...props} />
   );

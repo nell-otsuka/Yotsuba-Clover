@@ -1,6 +1,6 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { useEffect } from 'react';
-import { hasEscapeHandlers } from './useEscapeKey';
+import type { MutableRefObject } from 'react';
+import { useEffect, useRef } from 'react';
+import type { usePlayer } from './usePlayer';
 
 const SPACE_HOLD_MS = 220;
 
@@ -23,28 +23,21 @@ export function shouldIgnorePlayerShortcut(target: EventTarget | null): boolean 
   return false;
 }
 
-export interface PlayerKeyboardDeps {
-  isPlayingRef: MutableRefObject<boolean>;
-  speedLockedRef: MutableRefObject<boolean>;
-  togglePlayCbRef: MutableRefObject<(() => void) | undefined>;
-  keyboardSeekRef: MutableRefObject<((sec: number) => void) | undefined>;
-  durationRef: MutableRefObject<number>;
-  currentTimeRef: MutableRefObject<number>;
-  volumeRef: MutableRefObject<number>;
-  beforeEscapeRef: MutableRefObject<(() => boolean) | undefined>;
-  setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setIsBoosted: Dispatch<SetStateAction<boolean>>;
-  setMuted: Dispatch<SetStateAction<boolean>>;
-  setTheaterMode: Dispatch<SetStateAction<boolean>>;
-  setCurrentTime: Dispatch<SetStateAction<number>>;
-  setVolume: Dispatch<SetStateAction<number>>;
-  toggleFullscreen: () => void;
+interface PlayerKeyboardOptions {
+  player: Pick<
+    ReturnType<typeof usePlayer>,
+    'isPlaying' | 'setBoosted' | 'setMuted' | 'setTheaterMode' | 'stepVolume' | 'toggleFullscreen'
+  >;
+  /** In a room there is no 2x. */
+  speedLocked: boolean;
+  onSeekBy: (deltaSec: number) => void;
+  onTogglePlay: () => void;
 }
 
-function createSpaceHoldController(
-  deps: PlayerKeyboardDeps,
-  triggerTogglePlay: () => void
-) {
+/** Read when a key is pressed. Listening again on every render would drop a held Space. */
+type LatestOptions = MutableRefObject<PlayerKeyboardOptions>;
+
+function createSpaceHoldController(latest: LatestOptions) {
   let spaceDown = false;
   let spaceHeldBoost = false;
   // Space started playback on press, so letting go must not pause it again
@@ -58,7 +51,7 @@ function createSpaceHoldController(
     }
     if (spaceHeldBoost) {
       spaceHeldBoost = false;
-      deps.setIsBoosted(false);
+      latest.current.player.setBoosted(false);
     }
     spaceDown = false;
     playedOnPress = false;
@@ -68,20 +61,21 @@ function createSpaceHoldController(
     e.preventDefault();
     if (e.repeat) return;
     // Locked in Syncplay there is no 2x, so Space only toggles play and pause
-    if (deps.speedLockedRef.current) {
-      triggerTogglePlay();
+    const { player, speedLocked, onTogglePlay } = latest.current;
+    if (speedLocked) {
+      onTogglePlay();
       return;
     }
     // When paused, play right away; holding on still speeds up like when playing
-    playedOnPress = !deps.isPlayingRef.current;
-    if (playedOnPress) triggerTogglePlay();
+    playedOnPress = !player.isPlaying;
+    if (playedOnPress) onTogglePlay();
     spaceDown = true;
     spaceHeldBoost = false;
     holdTimer = window.setTimeout(() => {
       holdTimer = null;
-      if (!spaceDown || !deps.isPlayingRef.current || deps.speedLockedRef.current) return;
+      if (!spaceDown || !latest.current.player.isPlaying || latest.current.speedLocked) return;
       spaceHeldBoost = true;
-      deps.setIsBoosted(true);
+      latest.current.player.setBoosted(true);
     }, SPACE_HOLD_MS);
   };
 
@@ -95,80 +89,48 @@ function createSpaceHoldController(
     const wasBoost = spaceHeldBoost;
     spaceDown = false;
     spaceHeldBoost = false;
-    if (wasBoost) deps.setIsBoosted(false);
-    else if (!playedOnPress) triggerTogglePlay();
+    if (wasBoost) latest.current.player.setBoosted(false);
+    else if (!playedOnPress) latest.current.onTogglePlay();
     playedOnPress = false;
   };
 
   return { clear, onDown, onUp };
 }
 
-function seekBy(deltaSec: number, deps: PlayerKeyboardDeps) {
-  const raw = deps.currentTimeRef.current + deltaSec;
-  const clamped = Math.max(0, deps.durationRef.current > 0 ? Math.min(deps.durationRef.current, raw) : raw);
-  deps.setCurrentTime(clamped);
-  deps.keyboardSeekRef.current?.(clamped);
-}
-
-function adjustVolume(delta: number, deps: PlayerKeyboardDeps) {
-  const next = Math.max(0, Math.min(100, deps.volumeRef.current + delta));
-  // A held key fires again before the next render
-  deps.volumeRef.current = next;
-  deps.setVolume(next);
-  if (delta > 0) deps.setMuted(false);
-  else if (next === 0) deps.setMuted(true);
-}
-
-function handlePlaybackShortcutKey(
-  e: KeyboardEvent,
-  deps: PlayerKeyboardDeps,
-  triggerTogglePlay: () => void
-) {
+function handlePlaybackShortcutKey(e: KeyboardEvent, options: PlayerKeyboardOptions) {
+  const { player, onSeekBy, onTogglePlay } = options;
   const key = e.key.toLowerCase();
   if (key === 'k') {
     e.preventDefault();
-    triggerTogglePlay();
+    onTogglePlay();
   } else if (key === 'm') {
-    deps.setMuted((m) => !m);
+    player.setMuted((m) => !m);
   } else if (key === 't') {
-    deps.setTheaterMode((v) => !v);
+    player.setTheaterMode((v) => !v);
   } else if (key === 'f') {
-    deps.toggleFullscreen();
+    player.toggleFullscreen();
   } else if (e.key === 'ArrowRight' || key === 'l') {
-    seekBy(10, deps);
+    onSeekBy(10);
   } else if (e.key === 'ArrowLeft' || key === 'j') {
-    seekBy(-10, deps);
+    onSeekBy(-10);
   } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
-    adjustVolume(e.key === 'ArrowUp' ? 5 : -5, deps);
+    player.stepVolume(e.key === 'ArrowUp' ? 5 : -5);
   }
 }
 
 /** Binds cinema keyboard shortcuts including hold-Space for temporary 2x playback speed. */
-export function usePlayerKeyboard(deps: PlayerKeyboardDeps) {
-  useEffect(() => {
-    const triggerTogglePlay = () => {
-      if (deps.togglePlayCbRef.current) deps.togglePlayCbRef.current();
-      else deps.setIsPlaying((p) => !p);
-    };
-    const spaceHold = createSpaceHoldController(deps, triggerTogglePlay);
+export function usePlayerKeyboard(options: PlayerKeyboardOptions) {
+  const latest = useRef(options);
+  latest.current = options;
 
+  useEffect(() => {
+    const spaceHold = createSpaceHoldController(latest);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (hasEscapeHandlers()) return;
-        if (deps.beforeEscapeRef.current?.()) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-      }
       // Those belong to the browser, like Ctrl+F or Alt+Left
       if (shouldIgnorePlayerShortcut(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (e.code === 'Space') {
-        spaceHold.onDown(e);
-        return;
-      }
-      handlePlaybackShortcutKey(e, deps, triggerTogglePlay);
+      if (e.code === 'Space') spaceHold.onDown(e);
+      else handlePlaybackShortcutKey(e, latest.current);
     };
 
     window.addEventListener('keydown', onKeyDown, true);
@@ -182,5 +144,5 @@ export function usePlayerKeyboard(deps: PlayerKeyboardDeps) {
       window.removeEventListener('blur', spaceHold.clear);
       document.removeEventListener('visibilitychange', spaceHold.clear);
     };
-  }, [deps.toggleFullscreen]);
+  }, []);
 }

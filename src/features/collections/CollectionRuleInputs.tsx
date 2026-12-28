@@ -11,16 +11,6 @@ export const LIST_CLASS =
 /** More choices than this get a search field. */
 const MANY_OPTIONS = 24;
 
-const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
-
-export function nameLanguage(code: string): string {
-  try {
-    return LANGUAGE_NAMES.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
 export interface Option {
   value: string;
   label: string;

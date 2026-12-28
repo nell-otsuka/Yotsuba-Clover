@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { MediaItem } from '../types';
 
 const STORAGE_KEY = 'yotsuba_release_order';
@@ -22,7 +22,7 @@ export function useReleaseOrder(item: Pick<MediaItem, 'id' | 'tmdbId'>) {
   const key = item.tmdbId ? `tv:${item.tmdbId}` : item.id;
   const [kept, setKept] = useState(load);
 
-  const setInOrder = (inOrder: boolean) => {
+  const setInOrder = useCallback((inOrder: boolean) => {
     const others = load().filter((other) => other !== key);
     const next = inOrder ? [...others, key].slice(-MAX_KEPT) : others;
     setKept(next);
@@ -31,6 +31,6 @@ export function useReleaseOrder(item: Pick<MediaItem, 'id' | 'tmdbId'>) {
     } catch {
       // Private windows can refuse storage; the choice then lasts until reload
     }
-  };
+  }, [key]);
   return [kept.includes(key), setInOrder] as const;
 }

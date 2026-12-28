@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
-import type { CollectionChoices, GeneralSettings, HostChoices } from '../../api/settingsApi';
+import type { GeneralSettings, HostChoices } from '../../api/settingsApi';
 import { ConfirmDialog } from '../../components/modals/ConfirmDialog';
 import type { ConfirmRequest } from '../../components/modals/ConfirmDialog';
 import { SMALL_BUTTON_CLASS } from '../../components/ui/buttonClasses';
 import { CollectionIcon } from '../../components/ui/CollectionIcon';
+import { useCollectionSources } from '../../hooks/useCollectionSources';
 import { useFeatures } from '../../hooks/useFeatures';
-import { getCollectionChoices } from '../../hooks/useHostAdmin';
 import type { MediaItem, UserAccount } from '../../types';
 import type { Collection } from '../../utils/collections';
 import { createCollectionId, EMPTY_COLLECTION, isInCollection } from '../../utils/collections';
@@ -133,16 +133,10 @@ export function CollectionsList({
   const { collections: usual } = useFeatures();
   const collections = settings.collections ?? usual;
   const [draft, setDraft] = useState<Collection | null>(null);
-  const [sources, setSources] = useState<CollectionChoices | null>(null);
+  const { sources, load: loadSources } = useCollectionSources();
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
 
-  useEffect(() => {
-    void getCollectionChoices()
-      .then(setSources)
-      .catch(() => {
-        // Optional sources stay unavailable until next load
-      });
-  }, []);
+  useEffect(loadSources, [loadSources]);
 
   const titles = useMemo(() => getLibraryItems(items), [items]);
   const counts = useMemo(

@@ -1,28 +1,27 @@
 import type { DownloadPick, DownloadRecord } from '../../store/downloadStore.js';
-import type { KeyedQueue } from '../../utils/keyedQueue.js';
+import { GB, toGB } from '../../utils/bytes.js';
 import { UnreachableError } from '../arrRequest.js';
 import type { QbitFileDto } from '../qbitClient.js';
 import type { ArrTitles, DownloadTarget, ParsedRelease, TitleInfo } from './arrTitles.js';
 import {
+  calculateFreeGB,
   filesOfOtherRecords,
   measureRoomForMatches,
   releaseTorrentPart,
 } from './downloadStorage.js';
-import type { StorageContext } from './downloadStorage.js';
 import {
   bytesOf,
   CONTENTS_KEPT_MS,
-  GB,
   listFileEpisodes,
   NOT_LISTED,
   ReleaseNotFoundError,
   toFallbackResult,
-  toGB,
   toRelease,
   uniqueNumbers,
   wantedOf,
 } from './downloadTypes.js';
 import type {
+  DownloadContext,
   Inspection,
   PickedRelease,
   ReleaseContents,
@@ -34,15 +33,6 @@ import { hasAired } from './releaseReader.js';
 import type { Release } from './releaseReader.js';
 import type { ReleaseSearch } from './releaseSearch.js';
 import { matchFiles } from './torrentFiles.js';
-
-export interface InspectionContext {
-  storage: StorageContext;
-  opening: KeyedQueue;
-  contents: Map<string, { at: number; found: ReleaseContents }>;
-  beginInspection: () => void;
-  endInspection: () => void;
-  freeGB: () => number | null;
-}
 
 interface MatchFilesInput {
   files: QbitFileDto[];
@@ -104,15 +94,15 @@ export async function findPickedReleases(
 }
 
 async function openTorrentForInspection(
-  storage: StorageContext,
+  ctx: DownloadContext,
   result: IndexerResult,
   info: TitleInfo,
   signal: AbortSignal,
   record?: DownloadRecord
 ): Promise<{ hash: string; files: QbitFileDto[] }> {
-  return storage.deps.inspector.inspect(result, {
-    savePath: await storage.deps.importer.findSaveFolder(info.source),
-    isShared: (hash) => filesOfOtherRecords(storage.list(), hash, record).size > 0,
+  return ctx.deps.inspector.inspect(result, {
+    savePath: await ctx.deps.importer.findSaveFolder(info.source),
+    isShared: (hash) => filesOfOtherRecords(ctx.list(), hash, record).size > 0,
     signal,
   });
 }
@@ -167,7 +157,7 @@ function refuseMatches(
 
 /** Opens a torrent and keeps it only when the right files are inside and fit on the disk. */
 export async function inspectPickedRelease(
-  ctx: InspectionContext,
+  ctx: DownloadContext,
   input: {
     record: DownloadRecord;
     pick: DownloadPick;
@@ -179,7 +169,7 @@ export async function inspectPickedRelease(
   const { record, pick, found: { release, result }, info, signal } = input;
   let opened: { hash: string; files: QbitFileDto[] };
   try {
-    opened = await openTorrentForInspection(ctx.storage, result, info, signal, record);
+    opened = await openTorrentForInspection(ctx, result, info, signal, record);
   } catch (err) {
     signal.throwIfAborted();
     if (err instanceof UnreachableError) throw err;
@@ -190,7 +180,7 @@ export async function inspectPickedRelease(
   let indexesToRelease: number[] = [];
   try {
     const seasons = [record.season, ...(record.alsoSeasons ?? [])];
-    const matches = await matchFilesForSeasons(ctx.storage.deps.titles, {
+    const matches = await matchFilesForSeasons(ctx.deps.titles, {
       files,
       release,
       info,
@@ -201,22 +191,23 @@ export async function inspectPickedRelease(
     signal.throwIfAborted();
 
     const needsGB = bytesOf(matches.flatMap((m) => m.files)) / GB;
-    const roomGB = await measureRoomForMatches(ctx.storage, record, matches);
+    const roomGB = await measureRoomForMatches(ctx, record, matches);
     signal.throwIfAborted();
-    const refusal = refuseMatches(ctx.freeGB(), matches, needsGB, roomGB, pick.episodes);
+    const freeGB = calculateFreeGB(ctx.deps.readSpace(), ctx.torrents, ctx.list());
+    const refusal = refuseMatches(freeGB, matches, needsGB, roomGB, pick.episodes);
     if (refusal) {
-      await releaseTorrentPart(ctx.storage, hash, [], record);
+      await releaseTorrentPart(ctx, hash, [], record);
       return { refusal };
     }
     const chosen = matches.flatMap((m) => [...m.files.map((f) => f.index), ...m.subtitleIndexes]);
-    const others = filesOfOtherRecords(ctx.storage.list(), hash, record);
+    const others = filesOfOtherRecords(ctx.list(), hash, record);
     const unwanted = files
       .filter((f) => f.progress < 1)
       .map((f) => f.index)
       .filter((index) => !chosen.includes(index) && !others.has(index));
-    await ctx.storage.deps.qbit.setWanted(hash, unwanted, false);
+    await ctx.deps.qbit.setWanted(hash, unwanted, false);
     indexesToRelease = chosen;
-    await ctx.storage.deps.qbit.setWanted(hash, chosen, true);
+    await ctx.deps.qbit.setWanted(hash, chosen, true);
     signal.throwIfAborted();
     return {
       parts: matches.map((match) => ({
@@ -229,20 +220,20 @@ export async function inspectPickedRelease(
       })),
     };
   } catch (err) {
-    await releaseTorrentPart(ctx.storage, hash, indexesToRelease, record).catch(() => {});
+    await releaseTorrentPart(ctx, hash, indexesToRelease, record).catch(() => {});
     throw err;
   }
 }
 
 /** Opens a release that a recent search found, to choose from the episodes inside. */
 export async function readReleaseContentsPreview(
-  ctx: InspectionContext,
+  ctx: DownloadContext,
   target: DownloadTarget,
   season: number,
   releaseId: string,
   signal: AbortSignal
 ): Promise<ReleaseContents> {
-  const { search, titles } = ctx.storage.deps;
+  const { search, titles } = ctx.deps;
   const release = search.findRelease(releaseId, season);
   const result = search.findResult(releaseId, season);
   if (!release || !result) throw new ReleaseNotFoundError(NOT_LISTED);
@@ -256,9 +247,9 @@ export async function readReleaseContentsPreview(
   const info = await search.describe(target);
   return ctx.opening.run(String(target.tmdbId), async () => {
     signal.throwIfAborted();
-    ctx.beginInspection();
+    ctx.activeInspections++;
     try {
-      const { hash, files } = await openTorrentForInspection(ctx.storage, result, info, signal);
+      const { hash, files } = await openTorrentForInspection(ctx, result, info, signal);
       let match: SeasonMatch;
       try {
         const episodes = season === 0 ? release.episodes : null;
@@ -271,7 +262,7 @@ export async function readReleaseContentsPreview(
           episodes,
         });
       } finally {
-        await releaseTorrentPart(ctx.storage, hash, []);
+        await releaseTorrentPart(ctx, hash, []);
       }
       const found: ReleaseContents = {
         files: match.files
@@ -285,7 +276,7 @@ export async function readReleaseContentsPreview(
       ctx.contents.set(key, { at: Date.now(), found });
       return found;
     } finally {
-      ctx.endInspection();
+      ctx.activeInspections--;
     }
   });
 }

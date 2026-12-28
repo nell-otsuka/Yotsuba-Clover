@@ -31,7 +31,7 @@ function makeParams(
 
 describe('skipSegments', () => {
   it('auto-skips only on natural forward entry into an opening or ending', () => {
-    const state = createSkipEpisodeState('ep-1');
+    const state = createSkipEpisodeState();
     expect(evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }))).toBeNull();
     expect(evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500 }))).toBe('intro');
     // Stale timeupdate ticks right after the skip do not double-trigger
@@ -52,7 +52,7 @@ describe('skipSegments', () => {
   });
 
   it('auto-skips an opening that begins at 0:00 once playback starts', () => {
-    const state = createSkipEpisodeState('ep-2');
+    const state = createSkipEpisodeState();
     expect(
       evaluateAutoSkip(state, makeParams({ ranges: zeroOp, currentTime: 0, isPlaying: false }))
     ).toBeNull();
@@ -75,7 +75,7 @@ describe('skipSegments', () => {
 
   it('never auto-skips while paused, loading, waiting for resume, disabled, or in a Syncplay watch party', () => {
     const checkBlocked = (overrides: Partial<Parameters<typeof evaluateAutoSkip>[1]>) => {
-      const state = createSkipEpisodeState('ep-3');
+      const state = createSkipEpisodeState();
       evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }));
       expect(
         evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500, ...overrides }))
@@ -89,7 +89,7 @@ describe('skipSegments', () => {
   });
 
   it('does not fight manual seeks into a segment or unskipped segments', () => {
-    const state = createSkipEpisodeState('ep-4');
+    const state = createSkipEpisodeState();
     markManualSeek(state, madoka, 200);
     expect(
       evaluateAutoSkip(
@@ -98,7 +98,7 @@ describe('skipSegments', () => {
       )
     ).toBeNull();
 
-    const state2 = createSkipEpisodeState('ep-5');
+    const state2 = createSkipEpisodeState();
     markUnskipped(state2, 'intro', 178, 1000);
     // Unskipped playthrough does not immediately re-skip
     expect(
@@ -114,7 +114,7 @@ describe('skipSegments', () => {
   });
 
   it('re-arms auto-skip when seeking back before a segment after toggling auto-skip on', () => {
-    const state = createSkipEpisodeState('ep-6');
+    const state = createSkipEpisodeState();
     // User had auto-skip off and seeked directly into the opening
     markManualSeek(state, madoka, 200);
     expect(
@@ -138,7 +138,7 @@ describe('skipSegments', () => {
   });
 
   it('scales natural forward step tolerance by playbackRate', () => {
-    const normal = createSkipEpisodeState('ep-rate-1');
+    const normal = createSkipEpisodeState();
     expect(
       evaluateAutoSkip(normal, makeParams({ currentTime: 175, playbackRate: 1, nowMs: 1000 }))
     ).toBeNull();
@@ -147,7 +147,7 @@ describe('skipSegments', () => {
       evaluateAutoSkip(normal, makeParams({ currentTime: 179, playbackRate: 1, nowMs: 2000 }))
     ).toBeNull();
 
-    const fast = createSkipEpisodeState('ep-rate-2');
+    const fast = createSkipEpisodeState();
     expect(
       evaluateAutoSkip(fast, makeParams({ currentTime: 175, playbackRate: 2, nowMs: 1000 }))
     ).toBeNull();
@@ -158,7 +158,7 @@ describe('skipSegments', () => {
   });
 
   it('sets post-skip cooldown and ignores ticks until cooldown expires', () => {
-    const state = createSkipEpisodeState('ep-cd');
+    const state = createSkipEpisodeState();
     expect(evaluateAutoSkip(state, makeParams({ currentTime: 177.5, nowMs: 1000 }))).toBeNull();
     expect(evaluateAutoSkip(state, makeParams({ currentTime: 178.2, nowMs: 1500 }))).toBe('intro');
     expect(state.cooldownUntilMs).toBe(1500 + SKIP_SEEK_COOLDOWN_MS);
@@ -178,7 +178,7 @@ describe('skipSegments', () => {
     expect(skipTargetSec(withRecap.recap, 1500)).toBe(60);
 
     // skipRecaps=true, autoSkipSegments=false skips recap only
-    const recapOnly = createSkipEpisodeState('ep-recap-only');
+    const recapOnly = createSkipEpisodeState();
     expect(
       evaluateAutoSkip(
         recapOnly,
@@ -211,7 +211,7 @@ describe('skipSegments', () => {
     ).toBeNull();
 
     // autoSkipSegments=true, skipRecaps=false leaves recap alone and skips intro
-    const introOnly = createSkipEpisodeState('ep-intro-only');
+    const introOnly = createSkipEpisodeState();
     expect(
       evaluateAutoSkip(
         introOnly,

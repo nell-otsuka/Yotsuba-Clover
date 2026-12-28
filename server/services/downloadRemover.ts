@@ -53,6 +53,7 @@ export interface LibraryFilesQuery {
 
 /** Removes a running download, a season or a title, and nothing else. */
 export class DownloadRemover {
+  private hasOtherActiveDownloads: (target: RemovalTarget) => boolean = () => false;
   private dropCopies: (sizes: number[]) => Promise<void> = async () => {};
   private readonly apiRequest: ArrRequester = (source, path, opts) => this.request(source, path, opts);
 
@@ -61,12 +62,11 @@ export class DownloadRemover {
     private readonly keyLoader: ServiceKeyLoader,
     private readonly qbit: QbitClient,
     private readonly seerr: SeerrClient,
-    private readonly jellyfin: JellyfinClient,
-    private hasOtherActiveDownloads?: (target: RemovalTarget) => boolean
+    private readonly jellyfin: JellyfinClient
   ) {}
 
   setActiveDownloadChecker(checker: (target: RemovalTarget) => boolean): void {
-    this.hasOtherActiveDownloads ??= checker;
+    this.hasOtherActiveDownloads = checker;
   }
 
   /** Torrents that keep sharing hold a second copy of a file. It goes with the first one. */
@@ -79,7 +79,7 @@ export class DownloadRemover {
     const { arrId, season, episodeIds, libraryFileIds } = download;
     const scope = await this.findScope(target, season === null ? [] : [season], arrId);
     if (!scope) {
-      if (!this.hasOtherActiveDownloads?.(target)) await this.forgetRequest(target);
+      if (!this.hasOtherActiveDownloads(target)) await this.forgetRequest(target);
       return;
     }
     if (episodeIds) await this.unmonitorEpisodes(episodeIds);
@@ -115,7 +115,7 @@ export class DownloadRemover {
   async cancel(target: RemovalTarget, download: RunningDownload): Promise<void> {
     const scope = await this.findScope(target, download.seasons);
     if (!scope) {
-      if (!this.hasOtherActiveDownloads?.(target)) await this.forgetRequest(target);
+      if (!this.hasOtherActiveDownloads(target)) await this.forgetRequest(target);
       return;
     }
     if (download.torrentHashes.length > 0) {
@@ -306,7 +306,7 @@ export class DownloadRemover {
 
   /** A title without files and without anything left to download has no reason to stay. */
   private async dropTitleWhenEmpty(scope: Scope, target: RemovalTarget): Promise<void> {
-    if (this.hasOtherActiveDownloads?.(target)) return;
+    if (this.hasOtherActiveDownloads(target)) return;
     const files = await listScopeLibraryFiles(this.apiRequest, scope);
     const stillWanted = scope.media.seasons?.some((s) => s.seasonNumber > 0 && s.monitored) ?? false;
     if (files.length > 0 || stillWanted) return;
@@ -320,18 +320,22 @@ export class DownloadRemover {
   }
 
   private async refreshJellyfin(): Promise<void> {
-    const { jellyfin } = this.keyLoader.getKeys();
+    const jellyfin = await this.findKey('jellyfin');
     if (!jellyfin) return;
     // The files are already gone. Jellyfin notices it with its next scan if this one fails.
     await this.jellyfin.refreshLibrary(jellyfin).catch(() => {});
   }
 
-  private request<T = unknown>(
+  private async findKey(service: ArrSource | 'jellyfin'): Promise<string> {
+    return this.keyLoader.getKeys()[service] || (await this.keyLoader.ensureKeys())[service];
+  }
+
+  private async request<T = unknown>(
     source: ArrSource,
     path: string,
     opts: { method?: string; body?: unknown } = {}
   ): Promise<T> {
-    const apiKey = this.keyLoader.getKeys()[source];
+    const apiKey = await this.findKey(source);
     if (!apiKey) throw new Error(`${source === 'sonarr' ? 'Sonarr' : 'Radarr'} is not connected`);
     return arrRequest<T>(`${this.urls[source]}/api/v3/${path}`, apiKey, {
       ...opts,

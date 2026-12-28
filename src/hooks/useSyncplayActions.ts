@@ -4,6 +4,7 @@ import { forgetRoomReturn, saveRoomReturn, takeRoomReturn } from '../utils/roomR
 import {
   advanceLastSeenMessageId,
   getLatestIncomingMessageId,
+  resolveSyncUsername,
 } from '../utils/syncplayUnread';
 import type {
   SyncplayPlayerBinding,
@@ -211,7 +212,7 @@ export function useSyncplayActions({
 
   const markMessagesSeen = useCallback(
     (upToId?: number | null) => {
-      const me = refs.assignedUsernameRef.current || refs.userRef.current?.displayName || '';
+      const me = resolveSyncUsername(refs.assignedUsernameRef.current, refs.userRef.current);
       const candidate =
         upToId !== undefined ? upToId : getLatestIncomingMessageId(refs.messagesRef.current, me);
       if (candidate === null) return;

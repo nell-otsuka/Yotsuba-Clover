@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware, SESSION_COOKIE } from '../middleware/auth.js';
 import { createPlaybackRoutes } from '../routes/playbackRoutes.js';
 import type { JellyfinClient } from '../services/jellyfinClient.js';
@@ -35,13 +35,17 @@ describe('converted video', () => {
   let asked: string[];
   let contentType: string;
   let get: (subPath: string) => Promise<Response>;
+  let stop: (signal?: AbortSignal) => Promise<Response>;
+  let onAsked: ((req: http.IncomingMessage, res: http.ServerResponse) => boolean) | undefined;
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-playback-'));
     asked = [];
     contentType = 'application/vnd.apple.mpegurl';
+    onAsked = undefined;
     const jellyfin = await listen((req, res) => {
       asked.push(req.url ?? '');
+      if (onAsked?.(req, res)) return;
       res.setHeader('Content-Type', contentType);
       res.end(PLAYLIST);
     });
@@ -50,7 +54,7 @@ describe('converted video', () => {
     const { sessionId } = sessions.create({
       userId: 'watcher', username: 'watcher', isAdmin: false, jellyfinToken: TOKEN,
     });
-    const app = express().use(cookieParser());
+    const app = express().use(cookieParser(), express.json());
     app.use(
       '/api/playback',
       createPlaybackRoutes({
@@ -67,6 +71,13 @@ describe('converted video', () => {
     get = (subPath) =>
       fetch(`${yotsuba.url}/api/playback/proxy/hls/m1/${subPath}`, {
         headers: { Cookie: `${SESSION_COOKIE}=${sessionId}` },
+      });
+    stop = (signal) =>
+      fetch(`${yotsuba.url}/api/playback/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: `${SESSION_COOKIE}=${sessionId}` },
+        body: JSON.stringify({ itemId: 'm1', positionSec: 10, stopped: true }),
+        signal,
       });
   });
 
@@ -95,6 +106,43 @@ describe('converted video', () => {
     await get('Master.M3U8?quality=original');
     expect(asked[0]).toContain('PlaySessionId=yotsuba-');
     expect(asked[0]).not.toContain('quality=');
+  });
+
+  const endings = () => asked.filter((url) => url.includes('/Videos/ActiveEncodings'));
+
+  it('ends the conversion when the viewer is gone before Jellyfin saved the position', async () => {
+    await get('master.m3u8');
+    const leave = new AbortController();
+    onAsked = (req, res) => {
+      if (!req.url?.includes('/Sessions/Playing/Stopped')) return false;
+      leave.abort();
+      setTimeout(() => res.writeHead(204).end(), 50);
+      return true;
+    };
+    await expect(stop(leave.signal)).rejects.toThrow();
+    await vi.waitFor(() => expect(endings()).toHaveLength(1));
+  });
+
+  it('ends the conversion also when Jellyfin does not save the position', async () => {
+    await get('master.m3u8');
+    onAsked = (req, res) => {
+      if (!req.url?.includes('/Sessions/Playing/Stopped')) return false;
+      res.destroy();
+      return true;
+    };
+    expect((await stop()).status).toBe(502);
+    expect(endings()).toHaveLength(1);
+  });
+
+  it('forgets a conversion that never started', async () => {
+    onAsked = (req, res) => {
+      if (!req.url?.includes('master.m3u8')) return false;
+      res.destroy();
+      return true;
+    };
+    expect((await get('master.m3u8')).status).toBe(502);
+    await stop();
+    expect(endings()).toEqual([]);
   });
 
   it('replaces a token from outside with the one of the session', async () => {

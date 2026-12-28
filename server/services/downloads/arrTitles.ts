@@ -1,6 +1,7 @@
 import { KeyedQueue } from '../../utils/keyedQueue.js';
 import { mapLimit } from '../../utils/mapLimit.js';
 import { DEFAULT_LANGUAGE, getLanguage } from '../../utils/languages.js';
+import { sleep } from '../../utils/sleep.js';
 import { arrRequest, isMovieFormat } from '../arrRequest.js';
 import type { ArrSource } from '../arrRequest.js';
 import type { SeerrClient } from '../seerrClient.js';
@@ -356,7 +357,7 @@ export class ArrTitles {
       const episodes = await this.getEpisodes(seriesId);
       if (episodes.length > 0) return episodes;
       if (Date.now() > deadline) throw new Error('Sonarr does not know any episodes of this series');
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await sleep(500);
     }
   }
 

@@ -1,92 +1,66 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { createRelease } from '../../../utils/__tests__/fixtures';
+import { listChoices } from '../../../utils/releaseChoices';
 import { RecommendedRelease } from '../RecommendedRelease';
 import { ReleaseRow } from '../ReleaseRow';
-import { listChoices } from '../../../utils/releaseChoices';
-import { createRelease } from '../../../utils/__tests__/fixtures';
 
-const noop = () => {};
-const [sample] = listChoices([createRelease({ title: '[Group] Sample Movie (1080p)' })], {
+const title = '[Group] Sample Movie (1080p)';
+const [sample] = listChoices([createRelease({ title })], {
   season: null,
   wanted: null,
   isEverything: false,
   freeGB: null,
 });
 
-describe('ReleaseRow and RecommendedRelease action labels', () => {
-  it('labels row action Download when not replacing an installed target', () => {
-    const html = renderToStaticMarkup(
-      <ReleaseRow
-        choice={sample}
-        season={null}
-        needsSubtitles={false}
-        isDownloading={false}
-        isReplacing={false}
-        onPick={noop}
-      />
-    );
-    expect(html).toContain('aria-label="Download [Group] Sample Movie (1080p)"');
-    expect(html).toContain('>Download<');
-    expect(html).not.toContain('>Replace<');
+function renderRow(props: Partial<ComponentProps<typeof ReleaseRow>> = {}) {
+  const onPick = vi.fn();
+  render(
+    <ReleaseRow
+      choice={sample} season={null} needsSubtitles={false} isDownloading={false} onPick={onPick} {...props}
+    />
+  );
+  return { user: userEvent.setup(), onPick };
+}
+
+describe('ReleaseRow', () => {
+  it.each([
+    ['Download', false],
+    ['Replace', true],
+  ])('picks the release with %s', async (label, isReplacing) => {
+    const { user, onPick } = renderRow({ isReplacing });
+    const button = screen.getByRole('button', { name: `${label} ${title}` });
+    expect(button).toHaveTextContent(label);
+    await user.click(button);
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(sample);
   });
 
-  it('labels row action Replace when replacing an installed target', () => {
-    const html = renderToStaticMarkup(
-      <ReleaseRow
-        choice={sample}
-        season={null}
-        needsSubtitles={false}
-        isDownloading={false}
-        isReplacing={true}
-        onPick={noop}
-      />
-    );
-    expect(html).toContain('aria-label="Replace [Group] Sample Movie (1080p)"');
-    expect(html).toContain('>Replace<');
-    expect(html).not.toContain('>Download<');
+  it.each([
+    ['Downloading', false],
+    ['Replacing', true],
+  ])('says %s and cannot be picked twice', async (label, isReplacing) => {
+    const { user, onPick } = renderRow({ isReplacing, isDownloading: true });
+    const button = screen.getByRole('button');
+    expect(button).toHaveTextContent(label);
+    await user.click(button);
+    expect(onPick).not.toHaveBeenCalled();
   });
+});
 
-  it('shows Downloading or Replacing while active', () => {
-    const downloadingHtml = renderToStaticMarkup(
-      <ReleaseRow
-        choice={sample}
-        season={null}
-        needsSubtitles={false}
-        isDownloading={true}
-        isReplacing={false}
-        onPick={noop}
-      />
-    );
-    expect(downloadingHtml).toContain('>Downloading<');
-
-    const replacingHtml = renderToStaticMarkup(
-      <ReleaseRow
-        choice={sample}
-        season={null}
-        needsSubtitles={false}
-        isDownloading={true}
-        isReplacing={true}
-        onPick={noop}
-      />
-    );
-    expect(replacingHtml).toContain('>Replacing<');
-  });
-
-  it('forwards isReplacing in RecommendedRelease', () => {
-    const html = renderToStaticMarkup(
+describe('RecommendedRelease', () => {
+  it('replaces with the best choice', async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(
       <RecommendedRelease
-        choice={sample}
-        season={1}
-        needsSubtitles={true}
-        isDownloading={false}
-        isReplacing={true}
-        note={null}
-        reason=""
-        onPick={noop}
+        choice={sample} season={1} needsSubtitles isDownloading={false} isReplacing note={null} reason=""
+        onPick={onPick}
       />
     );
-    expect(html).toContain('Best Choice');
-    expect(html).toContain('aria-label="Replace [Group] Sample Movie (1080p)"');
-    expect(html).toContain('>Replace<');
+    expect(screen.getByText('Best Choice')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `Replace ${title}` }));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(sample);
   });
 });

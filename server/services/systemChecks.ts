@@ -1,3 +1,6 @@
+import { mapProviderStatuses } from './subtitles/bazarrHelpers.js';
+import type { BazarrSettings } from './subtitles/bazarrHelpers.js';
+
 const PROBE_TIMEOUT_MS = 3500;
 
 export const CONNECTED = 'Connected';
@@ -20,10 +23,6 @@ export interface HttpProbeResult {
 
 interface BazarrProvidersResponse {
   data?: { name?: string; status?: string; retry?: string }[];
-}
-
-interface BazarrSettingsResponse {
-  general?: { enabled_providers?: string[] };
 }
 
 export interface ProwlarrIndexerResponse {
@@ -121,20 +120,10 @@ export async function fetchBazarrProviderSummary(
   if (!baseUrl) return null;
   const headers = { 'X-API-KEY': apiKey };
   const [settings, provRes] = await Promise.all([
-    fetchJsonTimed<BazarrSettingsResponse>(`${baseUrl}/api/system/settings`, headers),
+    fetchJsonTimed<BazarrSettings>(`${baseUrl}/api/system/settings`, headers),
     fetchJsonTimed<BazarrProvidersResponse>(`${baseUrl}/api/providers`, headers),
   ]);
   if (!provRes || !Array.isArray(provRes.data)) return null;
-  const enabled = settings?.general?.enabled_providers ?? [];
-  const byName = new Map(
-    provRes.data
-      .filter((p): p is { name: string; status?: string; retry?: string } => Boolean(p?.name))
-      .map((p) => [p.name, p])
-  );
-  const names = enabled.length > 0 ? enabled : Array.from(byName.keys());
-  const healthy = names.filter((name) => {
-    const status = byName.get(name)?.status || 'Good';
-    return status.toLowerCase() === 'good';
-  }).length;
-  return { healthy, total: names.length };
+  const providers = mapProviderStatuses(settings ?? {}, provRes.data);
+  return { healthy: providers.filter((p) => p.healthy).length, total: providers.length };
 }

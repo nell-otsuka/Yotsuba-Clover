@@ -1,13 +1,9 @@
-import { useRef } from 'react';
-import { X } from 'lucide-react';
-import { useArtworkPickerState } from '../../hooks/useArtworkPickerState';
-import type { ArtworkUpdatedPayload } from '../../hooks/useArtworkPickerState';
-import { usePresence } from '../../hooks/usePresence';
+import { useArtworkPicker } from '../../hooks/useArtworkPicker';
+import type { ArtworkUpdatedPayload } from '../../hooks/useArtworkPicker';
+import { useLatchedPresence } from '../../hooks/usePresence';
 import type { MediaItem } from '../../types';
-import { CLOSE_BUTTON_CLASS } from '../ui/buttonClasses';
-import { MediaImage } from '../ui/MediaImage';
 import { ArtworkGrid, ArtworkTabSwitch, ArtworkToolbar } from './ArtworkPickerParts';
-import { ModalShell } from './ModalShell';
+import { MediaPickerHeader, MediaPickerModal } from './MediaPickerModal';
 
 interface ArtworkPickerModalProps {
   item: MediaItem | null;
@@ -18,28 +14,25 @@ interface ArtworkPickerModalProps {
 }
 
 export function ArtworkPickerModal({ item, onClose, onApplied, onFailed }: ArtworkPickerModalProps) {
-  const lastItem = useRef(item);
-  if (item) lastItem.current = item;
-  const { mounted, closing } = usePresence(Boolean(item), 140);
-  if (!lastItem.current) return null;
+  const { shown, mounted, closing } = useLatchedPresence(item, 140);
+  if (!shown) return null;
 
   return (
-    <ModalShell
+    <MediaPickerModal
       mounted={mounted}
       closing={closing}
       onClose={onClose}
-      variant="fullscreen"
-      ariaIds={{ labelledBy: 'artwork-picker-title' }}
-      panelClassName="flex h-full w-full max-w-4xl flex-col overflow-hidden border-white/15 bg-surface-elevated shadow-2xl sm:h-[min(88dvh,800px)] sm:rounded-2xl sm:border"
+      titleId="artwork-picker-title"
+      wide
     >
       <ArtworkPicker
-        key={lastItem.current.id}
-        item={lastItem.current}
+        key={shown.id}
+        item={shown}
         onClose={onClose}
         onApplied={onApplied}
         onFailed={onFailed}
       />
-    </ModalShell>
+    </MediaPickerModal>
   );
 }
 
@@ -49,36 +42,27 @@ function ArtworkPicker({
   onApplied,
   onFailed,
 }: ArtworkPickerModalProps & { item: MediaItem }) {
-  const state = useArtworkPickerState({ item, onApplied, onFailed });
+  const state = useArtworkPicker({ item, onApplied, onFailed });
 
   return (
     <>
-      <header className="px-4 pt-3.5 sm:px-5">
-        <div className="flex items-center gap-3">
-          <MediaImage
-            src={item.poster}
-            className="h-12 w-8 shrink-0 rounded-md border border-white/10"
-          />
-          <div className="min-w-0 flex-1">
-            <h2
-              id="artwork-picker-title"
-              className="truncate font-display text-base font-bold text-white"
-            >
-              {item.title}
-            </h2>
-            <p className="truncate text-xs text-zinc-400">Change Artwork</p>
-          </div>
+      <MediaPickerHeader
+        item={item}
+        titleId="artwork-picker-title"
+        subtitle={<p className="truncate text-xs text-zinc-400">Change Artwork</p>}
+        desktopControls={
           <ArtworkTabSwitch tab={state.tab} onChange={state.setTab} className="hidden sm:flex" />
-          <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_CLASS}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <ArtworkTabSwitch
-          tab={state.tab}
-          onChange={state.setTab}
-          className="mt-3 grid w-full grid-cols-2 sm:hidden"
-        />
-      </header>
+        }
+        mobileControls={
+          <ArtworkTabSwitch
+            tab={state.tab}
+            onChange={state.setTab}
+            className="mt-3 grid w-full grid-cols-2 sm:hidden"
+          />
+        }
+        flush
+        onClose={onClose}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-4 sm:p-5 pointer-fine:sm:pr-3.5">
         <ArtworkToolbar

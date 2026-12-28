@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { sleep } from '../utils/sleep.js';
 import { isDockerUnreachable } from './dockerAccess.js';
 
 const execFileAsync = promisify(execFile);
@@ -93,7 +94,7 @@ export class VpnService {
     for (let attempt = 0; attempt < RECONNECT_ATTEMPTS; attempt++) {
       const vpn = await this.getStatus();
       if (vpn?.status === 'healthy') return { vpnNode: vpn.label };
-      await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
+      await sleep(RECONNECT_DELAY_MS);
     }
     throw new Error('The VPN has not reconnected yet');
   }

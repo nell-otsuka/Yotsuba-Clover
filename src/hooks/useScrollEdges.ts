@@ -17,19 +17,23 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, content: unkn
     setCanRight(maxScroll > EDGE_TOLERANCE_PX && el.scrollLeft < maxScroll - EDGE_TOLERANCE_PX);
   }, [ref]);
 
+  // The content is new on most renders, but the row itself seldom is
+  const [row, setRow] = useState<HTMLElement | null>(null);
   useEffect(() => {
+    setRow(ref.current);
     update();
-    const el = ref.current;
-    if (!el) return;
+  }, [ref, update, content]);
 
+  useEffect(() => {
+    if (!row) return;
     const ro = new ResizeObserver(update);
-    ro.observe(el);
+    ro.observe(row);
     window.addEventListener('resize', update);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', update);
     };
-  }, [ref, update, content]);
+  }, [row, update]);
 
   // One gradient whose edges grow and shrink, so the fades ease in and out
   const fadeStyle = {

@@ -9,14 +9,14 @@ import type { HostInfo } from '../utils/features';
 import { FULL_HOST } from '../utils/features';
 import { canViewAdminPages } from '../utils/roles';
 import { ACCENT_PRESETS, BRAND_DEFAULT_COLOR } from '../utils/theme';
-import type { AccountSessionRefs } from './useAccountsActions';
+import type { AccountSessionRefs } from './accountsActions';
 import {
   canApplyAvatarUpdate,
   composePendingProfile,
   createAccountAdminActions,
   createAccountProfileActions,
   mergeConfirmedProfileFields,
-} from './useAccountsActions';
+} from './accountsActions';
 import type { NotifyFn } from './useToasts';
 
 export { canApplyAvatarUpdate, composePendingProfile, mergeConfirmedProfileFields };

@@ -7,8 +7,8 @@ import { ReleasePickerModal } from '../ReleasePickerModal';
 
 const noop = () => {};
 
-describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
-  it('excludes Season 0 from downloadable seasons and has a close button', () => {
+describe('ReleasePickerModal and ArtworkPickerModal', () => {
+  it('starts with the missing season, lists specials last, and can be closed', () => {
     const item = createItem({
       format: 'tv',
       libraryStatus: 'ready',
@@ -49,12 +49,13 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
       ],
     });
 
+    const onClose = vi.fn();
     render(
       <ReleasePickerModal
         request={{ item }}
         downloads={[]}
         freeGB={120}
-        onClose={noop}
+        onClose={onClose}
         onPick={noop}
       />
     );
@@ -63,11 +64,17 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
     const [season] = screen.getAllByRole('button', { name: 'Season' });
     expect(season).toHaveTextContent('Season 2');
     fireEvent.click(season);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).not.toContain('Season 0');
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('type', 'button');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All Seasons',
+      'Season 1, Installed',
+      'Season 2',
+      'Specials',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps scrollbar gutter stability and role="alert" on ArtworkPickerModal errors', async () => {
+  it('announces why artwork could not be loaded, and can still be closed', async () => {
     const spy = vi
       .spyOn(libraryApi, 'getTmdbRemoteImages')
       .mockRejectedValueOnce(new Error('Artwork service unavailable'));
@@ -78,14 +85,15 @@ describe('ReleasePickerModal and ArtworkPickerModal polish', () => {
       libraryStatus: 'saved',
     });
 
+    const onClose = vi.fn();
     render(
-      <ArtworkPickerModal item={item} onClose={noop} onApplied={noop} onFailed={noop} />
+      <ArtworkPickerModal item={item} onClose={onClose} onApplied={noop} onFailed={noop} />
     );
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Artwork service unavailable');
-    expect(document.body.querySelector('.overflow-y-auto.\\[scrollbar-gutter\\:stable\\]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('type', 'button');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
 });

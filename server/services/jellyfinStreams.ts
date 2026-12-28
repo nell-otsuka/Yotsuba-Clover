@@ -12,6 +12,8 @@ async function* readWebStream(stream: ReadableStream<Uint8Array>): AsyncIterable
       if (value) yield value;
     }
   } finally {
+    // Whoever stops reading early does not need the rest
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

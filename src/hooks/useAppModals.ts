@@ -38,16 +38,6 @@ export function useAppModals() {
     setSearchOpen(false);
   }, []);
 
-  const closeTopModal = useCallback((): boolean => {
-    if (confirmRequest) setConfirmRequest(null);
-    else if (searchOpen) setSearchOpen(false);
-    else if (releaseRequest) setReleaseRequest(null);
-    else if (artworkItem) setArtworkItem(null);
-    else if (subtitlesRequest) setSubtitlesRequest(null);
-    else return false;
-    return true;
-  }, [confirmRequest, searchOpen, releaseRequest, artworkItem, subtitlesRequest]);
-
   return {
     openedExternalItem,
     setOpenedExternalItem,
@@ -71,7 +61,6 @@ export function useAppModals() {
     setRewatchRequest,
     searchOpen,
     setSearchOpen,
-    closeTopModal,
     closeAll,
   };
 }

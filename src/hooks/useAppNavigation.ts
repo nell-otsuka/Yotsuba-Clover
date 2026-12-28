@@ -62,7 +62,7 @@ interface ShortcutArgs {
 }
 
 function useGlobalShortcuts({ modals, watchingItem, selectedItem, leaveTitle, goUpTo }: ShortcutArgs) {
-  const { confirmRequest, setSearchOpen, closeTopModal } = modals;
+  const { confirmRequest, setSearchOpen } = modals;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -71,14 +71,13 @@ function useGlobalShortcuts({ modals, watchingItem, selectedItem, leaveTitle, go
         return;
       }
       if (e.key !== 'Escape') return;
-      if (closeTopModal()) return;
       if (hasEscapeHandlers() || isEditableElement(document.activeElement)) return;
       if (watchingItem) goUpTo({ kind: 'title', itemId: watchingItem.id });
       else if (selectedItem) leaveTitle();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmRequest, setSearchOpen, closeTopModal, watchingItem, selectedItem, leaveTitle, goUpTo]);
+  }, [confirmRequest, setSearchOpen, watchingItem, selectedItem, leaveTitle, goUpTo]);
 }
 
 function useScrollRestoration(

@@ -1,22 +1,21 @@
 import type { MutableRefObject } from 'react';
 import { useEffect, useState } from 'react';
+import { libraryApi } from '../api/libraryApi';
+import type { TmdbDetailResponse } from '../api/libraryApi';
 import type { MediaItem, UserAccount } from '../types';
 import type { Features } from '../utils/features';
 import type { AppRoute } from '../utils/routes';
 import { homeRoute, parseTmdbItemId } from '../utils/routes';
-import { fetchTmdbTitleDetail } from './useLibraryExtras';
 import type { NotifyFn } from './useToasts';
 
 export function detailHydrationKey(routeItemId: string, item: MediaItem): string {
   return `${routeItemId}:${item.id}:${item.libraryStatus}:${item.installedEpisodes ?? 0}`;
 }
 
-type TmdbDetail = Awaited<ReturnType<typeof fetchTmdbTitleDetail>>;
-
 function buildHydratedDiscoverItem(
   routeItemId: string,
   tmdbId: number,
-  detail: TmdbDetail
+  detail: TmdbDetailResponse
 ): MediaItem {
   return {
     id: routeItemId,
@@ -116,7 +115,8 @@ interface HydrateMissingArgs {
 function startTmdbHydration(args: HydrateMissingArgs): () => void {
   let cancelled = false;
   args.setResolvingTitleId(args.routeItemId);
-  fetchTmdbTitleDetail(args.tmdb.mediaType, args.tmdb.tmdbId)
+  libraryApi
+    .getTmdbDetail(args.tmdb.mediaType, args.tmdb.tmdbId)
     .then((detail) => {
       if (cancelled) return;
       const hydrated = buildHydratedDiscoverItem(args.routeItemId, args.tmdb.tmdbId, detail);

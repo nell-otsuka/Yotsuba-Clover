@@ -18,9 +18,7 @@ export function hasReachedThreshold(
 
 export function isAniListDisconnectedError(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
-  if (err.status === 409) return true;
-  if (err.status === 401) return /anilist|expired|revoked/i.test(err.message);
-  return false;
+  return err.status === 409 || err.tokenExpired;
 }
 
 /** Who did not answer, in words for the user. */

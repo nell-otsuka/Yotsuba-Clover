@@ -1,10 +1,8 @@
-import type { DownloadPart, DownloadRecord, DownloadStep } from '../../store/downloadStore.js';
-import type { KeyedQueue } from '../../utils/keyedQueue.js';
+import type { DownloadPart, DownloadRecord } from '../../store/downloadStore.js';
 import { isMovieFormat } from '../arrRequest.js';
 import type { MovieMediaSnapshot } from '../jellyfinClient.js';
 import type { QbitFileDto, QbitTorrentDto } from '../qbitClient.js';
 import { finishImportedTorrent } from './downloadStorage.js';
-import type { StorageContext } from './downloadStorage.js';
 import {
   BROKEN_STATES,
   isComplete,
@@ -15,25 +13,16 @@ import {
   STALLED_STATES,
   TEMPORARY_SERIES_MS,
 } from './downloadTypes.js';
+import type { DownloadContext } from './downloadTypes.js';
 import { isOwnTorrent } from './torrentInspector.js';
 
-export interface CompletionContext {
-  storage: StorageContext;
-  importing: KeyedQueue;
-  isTorrentClientAnswering: () => boolean;
-  activeInspections: () => number;
-  setStep: (record: DownloadRecord, step: DownloadStep, reason?: string) => void;
-  perform: (record: DownloadRecord, work: (signal: AbortSignal) => Promise<void>) => void;
-}
-
 async function refreshOpenParts(
-  ctx: CompletionContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   open: DownloadPart[]
 ): Promise<boolean> {
-  const torrents = ctx.storage.getTorrents();
   for (const { hash } of open) {
-    const torrent = torrents.find((t) => t.hash.toLowerCase() === hash);
+    const torrent = ctx.torrents.find((t) => t.hash.toLowerCase() === hash);
     if (!torrent) {
       ctx.setStep(record, 'failed', 'The torrent was removed in qBittorrent');
       return false;
@@ -42,20 +31,20 @@ async function refreshOpenParts(
       ctx.setStep(record, 'failed', 'qBittorrent cannot write the files. The disk may be full.');
       return false;
     }
-    const before = ctx.storage.live.get(hash);
+    const before = ctx.live.get(hash);
     const hasMoved =
       !before ||
       !STALLED_STATES.includes(torrent.state) ||
       torrent.progress !== before.torrent.progress;
     let files: QbitFileDto[];
     try {
-      files = await ctx.storage.deps.qbit.getFiles(hash);
+      files = await ctx.deps.qbit.getFiles(hash);
     } catch {
       // Isolate a single torrent's getFiles failure so qBittorrent is not marked offline
       if (!before) return false;
       files = before.files;
     }
-    ctx.storage.live.set(hash, {
+    ctx.live.set(hash, {
       torrent,
       files,
       movedAt: hasMoved ? Date.now() : before.movedAt,
@@ -65,7 +54,7 @@ async function refreshOpenParts(
 }
 
 function dispatchCompletedParts(
-  ctx: CompletionContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   open: DownloadPart[],
   torrents: QbitTorrentDto[]
@@ -85,7 +74,7 @@ function dispatchCompletedParts(
   ctx.perform(record, (signal) =>
     ctx.importing.run(String(record.target.tmdbId), async () => {
       await importRecordParts(ctx, record, done, signal);
-      await ctx.storage.deps.refreshLibrary().catch(() => {});
+      await ctx.deps.refreshLibrary().catch(() => {});
       signal.throwIfAborted();
       ctx.setStep(record, 'downloading');
     })
@@ -94,18 +83,17 @@ function dispatchCompletedParts(
 }
 
 export async function updateActiveRecord(
-  ctx: CompletionContext,
+  ctx: DownloadContext,
   record: DownloadRecord
 ): Promise<void> {
   const open = record.parts.filter((p) => !p.imported);
   if (!(await refreshOpenParts(ctx, record, open))) return;
   // A cancel may have come in between
-  const { storage } = ctx;
-  if (storage.deps.store.records.get(record.id) !== record || storage.tasks.has(record.id)) return;
-  if (storage.cancellingIds.has(record.id)) return;
+  if (ctx.deps.store.records.get(record.id) !== record || ctx.tasks.has(record.id)) return;
+  if (ctx.cancellingIds.has(record.id)) return;
 
   const torrents = open.flatMap((p) => {
-    const part = storage.live.get(p.hash);
+    const part = ctx.live.get(p.hash);
     return part ? [part.torrent] : [];
   });
   if (torrents.length !== open.length) return;
@@ -116,11 +104,11 @@ export async function updateActiveRecord(
 }
 
 async function importWholeRecord(
-  ctx: CompletionContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
-  const { deps } = ctx.storage;
+  const { deps } = ctx;
   const isMovie = isMovieFormat(record.target.format);
   const open = record.parts.filter((p) => !p.imported);
   const movieSnapshot = await importRecordParts(ctx, record, open, signal);
@@ -154,13 +142,13 @@ async function importWholeRecord(
 
 /** Answers what a replaced movie was before. */
 async function importRecordParts(
-  ctx: CompletionContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   parts: DownloadPart[],
   signal: AbortSignal
 ): Promise<MovieMediaSnapshot | null> {
   signal.throwIfAborted();
-  const { deps, live } = ctx.storage;
+  const { deps, live } = ctx;
   const isMovie = isMovieFormat(record.target.format);
   if (!record.arrId) throw new Error('This title is no longer in the library');
   let movieSnapshot: MovieMediaSnapshot | null = null;
@@ -188,20 +176,15 @@ async function importRecordParts(
     );
     part.imported = true;
     deps.store.save();
-    await finishImportedTorrent(ctx.storage, part, livePart.torrent, record);
+    await finishImportedTorrent(ctx, part, livePart.torrent, record);
   }
   return movieSnapshot;
 }
 
-export function followRecordSubtitles(ctx: CompletionContext, record: DownloadRecord): void {
-  const { deps, tasks } = ctx.storage;
+export function followRecordSubtitles(ctx: DownloadContext, record: DownloadRecord): void {
+  const { deps } = ctx;
   const subtitles = deps.getSubtitles();
   if (!subtitles || record.step !== 'ready' || !record.arrId) return;
-  const prior = tasks.get(record.id);
-  if (prior) {
-    prior.controller.abort();
-    tasks.delete(record.id);
-  }
   const { arrId } = record;
   record.subtitles = 'searching';
   deps.store.save();
@@ -225,43 +208,42 @@ export function followRecordSubtitles(ctx: CompletionContext, record: DownloadRe
   });
 }
 
-function tidyExpiredRecords(ctx: CompletionContext, now: number): void {
-  for (const record of ctx.storage.list()) {
-    if (RUNNING_STEPS.includes(record.step) || ctx.storage.tasks.has(record.id)) continue;
+function tidyExpiredRecords(ctx: DownloadContext, now: number): void {
+  for (const record of ctx.list()) {
+    if (RUNNING_STEPS.includes(record.step) || ctx.tasks.has(record.id)) continue;
     const isSettled = record.step === 'ready' && record.subtitles !== 'missing';
     const shownFor = isSettled ? READY_SHOWN_MS : RESULT_SHOWN_MS;
-    if (now - record.changedAt > shownFor) ctx.storage.drop(record);
+    if (now - record.changedAt > shownFor) ctx.drop(record);
   }
 }
 
-async function tidyOrphanTorrents(ctx: CompletionContext): Promise<void> {
-  const records = ctx.storage.list();
+async function tidyOrphanTorrents(ctx: DownloadContext): Promise<void> {
+  const records = ctx.list();
   if (
-    !ctx.isTorrentClientAnswering() ||
-    ctx.activeInspections() > 0 ||
+    !ctx.isTorrentClientAnswering ||
+    ctx.activeInspections > 0 ||
     records.some((r) => r.step === 'checking')
   ) {
     return;
   }
   const own = new Set(records.flatMap((r) => r.parts.map((p) => p.hash.toLowerCase())));
-  const orphans = ctx.storage
-    .getTorrents()
-    .filter((t) => isOwnTorrent(t, ctx.storage.deps.store.ownerTag) && !own.has(t.hash.toLowerCase()))
+  const orphans = ctx.torrents
+    .filter((t) => isOwnTorrent(t, ctx.deps.store.ownerTag) && !own.has(t.hash.toLowerCase()))
     .map((t) => t.hash.toLowerCase());
   if (orphans.length > 0) {
-    await ctx.storage.deps.qbit.deleteTorrents(orphans, true).catch(() => {});
+    await ctx.deps.qbit.deleteTorrents(orphans, true).catch(() => {});
   }
 }
 
-async function tidyTemporarySeries(ctx: CompletionContext, now: number): Promise<void> {
-  const { store, titles } = ctx.storage.deps;
-  const records = ctx.storage.list();
+async function tidyTemporarySeries(ctx: DownloadContext, now: number): Promise<void> {
+  const { store, titles } = ctx.deps;
+  const records = ctx.list();
   for (const [seriesId, addedAt] of [...store.temporarySeries]) {
     const inUse = records.some(
       (r) =>
         (r.step === 'checking' && !r.arrId) ||
         (r.arrId === seriesId &&
-          (RUNNING_STEPS.includes(r.step) || ctx.storage.tasks.has(r.id) || r.step === 'failed'))
+          (RUNNING_STEPS.includes(r.step) || ctx.tasks.has(r.id) || r.step === 'failed'))
     );
     if (inUse || now - addedAt < TEMPORARY_SERIES_MS) continue;
     try {
@@ -274,7 +256,7 @@ async function tidyTemporarySeries(ctx: CompletionContext, now: number): Promise
   }
 }
 
-export async function tidyDownloads(ctx: CompletionContext): Promise<void> {
+export async function tidyDownloads(ctx: DownloadContext): Promise<void> {
   const now = Date.now();
   tidyExpiredRecords(ctx, now);
   await tidyOrphanTorrents(ctx);

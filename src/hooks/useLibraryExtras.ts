@@ -5,11 +5,6 @@ import type { RelatedTitle } from '../types';
 /** Shown at once when a title is opened again. */
 const relatedCache = new Map<string, RelatedTitle[]>();
 
-/** Loads full TMDB metadata for a title that is not in the library yet. */
-export function fetchTmdbTitleDetail(mediaType: 'movie' | 'tv', tmdbId: number) {
-  return libraryApi.getTmdbDetail(mediaType, tmdbId);
-}
-
 /** Loads related titles for a media item, reusing cached results immediately. */
 export function useRelatedTitles(mediaType: 'movie' | 'tv', tmdbId: number) {
   const id = `${mediaType}:${tmdbId}`;

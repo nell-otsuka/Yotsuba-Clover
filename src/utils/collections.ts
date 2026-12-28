@@ -1,5 +1,5 @@
 import type { MediaItem, ScheduleEvent } from '../types';
-import { isMovieFormat } from './format';
+import { isMovieFormat, mediaTypeOf } from './format';
 
 export type CollectionKind = MediaItem['format'];
 
@@ -71,7 +71,7 @@ function readKind({ category, format }: Pick<MediaItem, 'category' | 'format'>):
 
 /** The same title before and after it was installed. */
 export function collectionKey({ id, tmdbId, format }: Pick<MediaItem, 'id' | 'tmdbId' | 'format'>) {
-  return tmdbId > 0 ? `${isMovieFormat(format) ? 'movie' : 'tv'}:${tmdbId}` : id;
+  return tmdbId > 0 ? `${mediaTypeOf(format)}:${tmdbId}` : id;
 }
 
 /** Anime can have the genres of AniList or of TMDB, whichever its collection uses. */

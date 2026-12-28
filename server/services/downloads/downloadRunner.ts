@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { DownloadPart, DownloadPick, DownloadRecord, DownloadStep } from '../../store/downloadStore.js';
+import type { DownloadPart, DownloadPick, DownloadRecord } from '../../store/downloadStore.js';
 import type { DownloadTarget, TitleInfo } from './arrTitles.js';
 import {
   compareRecordWithWanted,
   findPickedReleases,
+  inspectPickedRelease,
 } from './downloadInspection.js';
-import type { InspectionContext } from './downloadInspection.js';
 import {
   dropRecordTorrents,
   isSameSeason,
@@ -13,29 +13,23 @@ import {
   releaseTorrentPart,
 } from './downloadStorage.js';
 import {
+  DownloadNotFoundError,
   episodeIdsOf,
   isSameTitle,
   NOT_LISTED,
   partIndexes,
   toSavedReleaseRef,
 } from './downloadTypes.js';
-import type { Inspection, PickedRelease, StartOptions } from './downloadTypes.js';
+import type { DownloadContext, Inspection, PickedRelease, StartOptions } from './downloadTypes.js';
 import type { SeasonChoice } from './releaseReader.js';
 import type { ReleaseSearch } from './releaseSearch.js';
 
-export interface TakeReleaseInput {
+interface TakeReleaseInput {
   record: DownloadRecord;
   pick: DownloadPick;
   found: PickedRelease;
   info: TitleInfo;
   signal: AbortSignal;
-}
-
-export interface RunnerContext {
-  inspection: InspectionContext;
-  inspect: (input: TakeReleaseInput) => Promise<Inspection>;
-  setStep: (record: DownloadRecord, step: DownloadStep, reason?: string) => void;
-  perform: (record: DownloadRecord, work: (signal: AbortSignal) => Promise<void>) => void;
 }
 
 export function createDownloadRecord(
@@ -71,12 +65,12 @@ export function createDownloadRecord(
 }
 
 export async function downloadRecordPicks(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
-  const { storage } = ctx.inspection;
-  const { info, picked } = await findPickedReleases(storage.deps.search, record, signal);
+  const { info, picked } = await findPickedReleases(ctx.deps.search, record, signal);
+  signal.throwIfAborted();
   record.arrId = info.arrId;
   record.needsSubtitles = !info.inOwnLanguage;
   const refusals: string[] = [];
@@ -96,20 +90,19 @@ export async function downloadRecordPicks(
 
 /** Everything is checked. The old files go first, so that nothing is stored twice. */
 async function beginRecordDownload(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
-  const { storage } = ctx.inspection;
-  await makeRoomForRecord(storage, record, signal);
+  await makeRoomForRecord(ctx, record, signal);
   for (const part of record.parts) {
     if (part.imported) continue;
-    await storage.deps.qbit.start(part.hash);
+    await ctx.deps.qbit.start(part.hash);
     signal.throwIfAborted();
   }
   // Nobody waits for the next special
   if (record.season && record.arrId) {
-    const follows = await storage.deps.importer.followUpcoming(record.arrId, record.season);
+    const follows = await ctx.deps.importer.followUpcoming(record.arrId, record.season);
     if (follows) record.followsSeason = true;
     signal.throwIfAborted();
   }
@@ -117,31 +110,30 @@ async function beginRecordDownload(
 }
 
 export async function resumeCheckingRecord(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
-  const { storage } = ctx.inspection;
   signal.throwIfAborted();
   if (record.season === null && !record.arrId) {
-    record.arrId = await storage.deps.titles.addMovie(record.target);
-    storage.deps.store.save();
+    record.arrId = await ctx.deps.titles.addMovie(record.target);
+    ctx.deps.store.save();
     signal.throwIfAborted();
   }
   await beginRecordDownload(ctx, record, signal);
 }
 
 /** Seasons of one series can be in the same torrent, so they open it one after another. */
-export function takePickedRelease(
-  ctx: RunnerContext,
+function takePickedRelease(
+  ctx: DownloadContext,
   input: TakeReleaseInput
 ): Promise<Inspection> {
   const { record, info, signal } = input;
-  return ctx.inspection.opening.run(String(record.target.tmdbId), async () => {
+  return ctx.opening.run(String(record.target.tmdbId), async () => {
     signal.throwIfAborted();
-    ctx.inspection.beginInspection();
+    ctx.activeInspections++;
     try {
-      const inspection = await ctx.inspect(input);
+      const inspection = await inspectPickedRelease(ctx, input);
       if ('parts' in inspection) {
         const [own, ...others] = inspection.parts;
         try {
@@ -150,7 +142,7 @@ export function takePickedRelease(
           await addPartToRecord(ctx, record, own, signal);
         } catch (err) {
           if (signal.aborted) {
-            await releaseTorrentPart(ctx.inspection.storage, own.hash, partIndexes(own), record).catch(
+            await releaseTorrentPart(ctx, own.hash, partIndexes(own), record).catch(
               () => {}
             );
           }
@@ -159,14 +151,14 @@ export function takePickedRelease(
       }
       return inspection;
     } finally {
-      ctx.inspection.endInspection();
+      ctx.activeInspections--;
     }
   });
 }
 
 /** Every season goes its own way from here, although they all come from one torrent. */
 function splitSeasonParts(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   parts: DownloadPart[],
   info: TitleInfo
@@ -185,80 +177,87 @@ function splitSeasonParts(
       replacing: isInstalled(season),
     };
     compareRecordWithWanted(other, info);
-    ctx.inspection.storage.deps.store.records.set(other.id, other);
+    ctx.deps.store.records.set(other.id, other);
     ctx.perform(other, (signal) => resumeCheckingRecord(ctx, other, signal));
   });
 }
 
 async function addPartToRecord(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   part: DownloadPart,
   signal: AbortSignal
 ): Promise<void> {
-  const { storage } = ctx.inspection;
   signal.throwIfAborted();
   // Kept right away, so that a cancel from here on also finds the torrent
   record.parts.push(part);
-  storage.deps.store.save();
+  ctx.deps.store.save();
   if (record.season === null) {
-    record.arrId ??= await storage.deps.titles.addMovie(record.target);
-    storage.deps.store.save();
+    record.arrId ??= await ctx.deps.titles.addMovie(record.target);
+    ctx.deps.store.save();
     signal.throwIfAborted();
   }
 }
 
-export async function retryRecord(ctx: RunnerContext, record: DownloadRecord): Promise<void> {
-  const { storage } = ctx.inspection;
+function checkCanRetry(ctx: DownloadContext, record: DownloadRecord): void {
+  if (ctx.deps.store.records.get(record.id) !== record || ctx.cancellingIds.has(record.id)) {
+    throw new DownloadNotFoundError('This download no longer exists');
+  }
   if (record.step === 'importing') throw new Error('It is being added to the library right now');
+}
+
+export async function retryRecord(ctx: DownloadContext, record: DownloadRecord): Promise<void> {
+  checkCanRetry(ctx, record);
   const isChecked = record.missing !== undefined || record.parts.length >= record.picks.length;
-  const torrents = storage.getTorrents();
   const isDownloaded =
     isChecked &&
     record.parts.length > 0 &&
     record.parts.every(
       (p) =>
         p.imported ||
-        (storage.live.get(p.hash)?.torrent.progress ??
-          torrents.find((t) => t.hash.toLowerCase() === p.hash.toLowerCase())?.progress) === 1
+        (ctx.live.get(p.hash)?.torrent.progress ??
+          ctx.torrents.find((t) => t.hash.toLowerCase() === p.hash.toLowerCase())?.progress) === 1
     );
   if (record.step === 'failed' && isDownloaded) {
     // Only the last step went wrong, so there is nothing to download again
     ctx.setStep(record, 'downloading');
     return;
   }
-  storage.tasks.get(record.id)?.controller.abort();
   // Only torrents that are gone have to be downloaded again
-  const known = new Set((await storage.deps.qbit.getTorrents()).map((t) => t.hash.toLowerCase()));
-  record.parts = record.parts.filter((p) => p.imported || known.has(p.hash.toLowerCase()));
+  const saved = new Set(record.parts);
+  const known = new Set((await ctx.deps.qbit.getTorrents()).map((t) => t.hash.toLowerCase()));
+  // A cancel, an import or another retry may have come in between
+  checkCanRetry(ctx, record);
+  record.parts = record.parts.filter(
+    (p) => p.imported || !saved.has(p) || known.has(p.hash.toLowerCase())
+  );
   Object.assign(record, { startedAt: Date.now(), subtitles: undefined, missing: undefined });
   ctx.setStep(record, 'checking');
   ctx.perform(record, (signal) => downloadRecordPicks(ctx, record, signal));
 }
 
-export async function cancelRecord(ctx: RunnerContext, record: DownloadRecord): Promise<void> {
-  const { storage } = ctx.inspection;
-  if (storage.cancellingIds.has(record.id)) return;
-  storage.cancellingIds.add(record.id);
+export async function cancelRecord(ctx: DownloadContext, record: DownloadRecord): Promise<void> {
+  if (ctx.cancellingIds.has(record.id)) return;
+  ctx.cancellingIds.add(record.id);
   let { parts } = record;
   try {
     // Sonarr and Radarr cannot stop in the middle, so its files are removed right after
     if (record.step === 'importing' && parts.some((p) => !p.imported)) {
-      await storage.tasks.get(record.id)?.done;
+      await ctx.tasks.get(record.id)?.done;
     }
     ({ parts } = record);
-    await dropRecordTorrents(storage, record);
+    await dropRecordTorrents(ctx, record);
     const { target, arrId, season, followsSeason } = record;
     if (parts.length > 0 || (season === null && arrId !== undefined)) {
       const isWhole = followsSeason || record.picks.some((p) => !p.episodes);
-      await storage.deps.remover.cancelOwn(target, {
+      await ctx.deps.remover.cancelOwn(target, {
         arrId,
         season,
         episodeIds: season === null || isWhole ? null : episodeIdsOf(parts),
         libraryFileIds: parts.flatMap((p) => p.libraryFileIds),
       });
     }
-    storage.drop(record);
+    ctx.drop(record);
   } catch (err) {
     // The card stays, so that it can be cancelled again
     record.parts = parts;
@@ -266,22 +265,28 @@ export async function cancelRecord(ctx: RunnerContext, record: DownloadRecord): 
     ctx.setStep(record, 'failed', `This was not cancelled completely. ${reason}`);
     throw err;
   } finally {
-    storage.cancellingIds.delete(record.id);
+    ctx.cancellingIds.delete(record.id);
   }
 }
 
 export async function forgetMatchingRecords(
-  ctx: RunnerContext,
+  ctx: DownloadContext,
   target: DownloadTarget,
   season?: SeasonChoice,
   episodes: number[] | null = null
 ): Promise<void> {
-  const { storage } = ctx.inspection;
-  for (const record of storage.list()) {
+  for (const record of ctx.list()) {
     if (!isSameTitle(record.target, target)) continue;
     if (season !== undefined && !isSameSeason(record, target, season, episodes)) continue;
-    if (record.step === 'importing') await storage.tasks.get(record.id)?.done;
-    await dropRecordTorrents(storage, record);
-    storage.drop(record);
+    // A cancel that is still running removes it by itself
+    if (ctx.cancellingIds.has(record.id)) continue;
+    ctx.cancellingIds.add(record.id);
+    try {
+      if (record.step === 'importing') await ctx.tasks.get(record.id)?.done;
+      await dropRecordTorrents(ctx, record);
+      ctx.drop(record);
+    } finally {
+      ctx.cancellingIds.delete(record.id);
+    }
   }
 }

@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { JellyfinError } from '../services/jellyfinClient.js';
 import type { JellyfinClient } from '../services/jellyfinClient.js';
-import { parseDataUrlImage } from '../services/remoteArtwork.js';
+import { parseDataUrlImage, safeImageType } from '../services/remoteArtwork.js';
 import type { ServiceKeyLoader } from '../services/serviceKeyLoader.js';
 import type { AniListHistoryStore } from '../store/anilistHistoryStore.js';
 import type { RewatchStore } from '../store/rewatchStore.js';
@@ -134,13 +134,13 @@ function isValidPassword(value: unknown): value is string {
 async function sendAvatarStream(jellyfin: JellyfinClient, userId: string, res: Response): Promise<void> {
   try {
     const upstream = await jellyfin.fetchAvatarStream(userId);
-    if (!upstream.ok) {
+    const contentType = safeImageType(upstream.headers.get('content-type'));
+    if (!upstream.ok || !contentType) {
       void upstream.body?.cancel().catch(() => {});
       const status = upstream.status >= 500 ? 502 : 404;
       res.status(status).end();
       return;
     }
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
     const payload = Buffer.from(await upstream.arrayBuffer());
     res.set({ 'Content-Type': contentType, 'Cache-Control': 'public, max-age=300' }).send(payload);
   } catch {

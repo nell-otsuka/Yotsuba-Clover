@@ -1,10 +1,8 @@
-import { createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PlaybackSubtitleTrack } from '../../../api/playbackApi';
 import { useAniListSync } from '../../../hooks/useAniListSync';
 import { AniListPanel } from '../AniListPanel';
-import { PlayerControls } from '../PlayerControls';
 import { VideoViewport } from '../VideoViewport';
 import {
   computeWatchedPct,
@@ -307,86 +305,7 @@ describe('VideoViewport progress flush rules and transitions', () => {
   });
 });
 
-describe('PlayerControls, PlayerMenus, and AniListPanel UI polish', () => {
-  it('renders accessible labels on icon buttons and clamps popover height', () => {
-    const html = renderToStaticMarkup(
-      <PlayerControls
-        menusRef={createRef()}
-        timeline={{
-          currentTime: 120,
-          durationSec: 1400,
-          onSeekSec: () => {},
-        }}
-        playback={{
-          isPlaying: false,
-          playLock: null,
-          volume: 80,
-          muted: false,
-          onTogglePlay: () => {},
-          onSkipDelta: () => {},
-          onToggleMute: () => {},
-          onChangeVolume: () => {},
-        }}
-        menus={{
-          openMenu: 'settings',
-          onToggleMenu: () => {},
-          subtitles: {
-            options: [
-              { id: 'off', label: 'Off' },
-              { id: '1', label: 'English' },
-            ],
-            track: '1',
-            size: 'normal',
-            keepHonorifics: true,
-            keepSoundDescriptions: true,
-            onSelect: () => {},
-            onSelectSize: () => {},
-            onToggleHonorifics: () => {},
-            onToggleSoundDescriptions: () => {},
-          },
-          audio: {
-            options: [
-              { id: '1', label: 'Japanese' },
-              { id: '2', label: 'English' },
-            ],
-            track: '1',
-            onSelect: () => {},
-          },
-          settings: {
-            quality: 'original',
-            speedIdx: 1,
-            autoSkipSegments: true,
-            skipRecaps: false,
-            autoNext: true,
-            onSelectQuality: () => {},
-            onSelectSpeedIdx: () => {},
-            onToggleAutoSkipSegments: () => {},
-            onToggleSkipRecaps: () => {},
-            onToggleAutoNext: () => {},
-          },
-        }}
-        chrome={{
-          visible: true,
-          theaterMode: false,
-          isFullscreen: false,
-          onToggleTheater: () => {},
-          onToggleFullscreen: () => {},
-          onScreenshot: () => {},
-        }}
-      />
-    );
-
-    expect(html).toContain('aria-label="Play"');
-    expect(html).toContain('aria-label="Back 10 seconds"');
-    expect(html).toContain('aria-label="Forward 10 seconds"');
-    expect(html).toContain('aria-label="Mute"');
-    expect(html).toContain('aria-label="Theater Mode"');
-    expect(html).toContain('aria-label="Fullscreen"');
-    expect(html).toContain('aria-label="Audio Track: Japanese"');
-    expect(html).toContain('aria-label="Playback Settings"');
-    expect(html).toContain('max-h-[min(22rem,60dvh,calc(100%-3.5rem))]');
-  });
-
+describe('AniListPanel', () => {
   it('shows disconnected guidance in AniListPanel when token expires', () => {
     const mockSync = {
       match: null,

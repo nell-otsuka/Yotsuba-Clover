@@ -1,86 +1,55 @@
+import { fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasEscapeHandlers, registerEscapeHandler } from '../useEscapeKey';
+import { hasEscapeHandlers, useEscapeKey } from '../useEscapeKey';
 
-type KeyListener = (e: KeyboardEvent) => void;
-
-function installFakeWindow() {
-  const listeners: { type: string; fn: KeyListener; capture: boolean }[] = [];
-  const fakeWindow = {
-    addEventListener(type: string, fn: KeyListener, opts?: AddEventListenerOptions | boolean) {
-      const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture);
-      listeners.push({ type, fn, capture });
-    },
-    removeEventListener(type: string, fn: KeyListener, opts?: EventListenerOptions | boolean) {
-      const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture);
-      const idx = listeners.findIndex(
-        (entry) => entry.type === type && entry.fn === fn && entry.capture === capture
-      );
-      if (idx !== -1) listeners.splice(idx, 1);
-    },
-    dispatchKey(key: string) {
-      const preventDefault = vi.fn();
-      const stopImmediatePropagation = vi.fn();
-      const event = { key, preventDefault, stopImmediatePropagation } as unknown as KeyboardEvent;
-      for (const entry of [...listeners]) {
-        if (entry.type === 'keydown') {
-          entry.fn(event);
-        }
-      }
-      return { preventDefault, stopImmediatePropagation };
-    },
-    listenerCount() {
-      return listeners.length;
-    },
-    hasCaptureListener() {
-      return listeners.some((entry) => entry.type === 'keydown' && entry.capture);
-    },
-  };
-  vi.stubGlobal('window', fakeWindow);
-  return fakeWindow;
+function openLayer() {
+  const onClose = vi.fn();
+  const { rerender } = renderHook(({ open }) => useEscapeKey(open, onClose), {
+    initialProps: { open: true },
+  });
+  return { onClose, close: () => rerender({ open: false }) };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+/** Presses a key somewhere in the page. True when the page itself still gets it. */
+function press(key: string): boolean {
+  const onPageKey = vi.fn();
+  document.body.addEventListener('keydown', onPageKey, { once: true });
+  const isDefaultLeft = fireEvent.keyDown(document.body, { key });
+  document.body.removeEventListener('keydown', onPageKey);
+  expect(onPageKey).toHaveBeenCalledTimes(isDefaultLeft ? 1 : 0);
+  return isDefaultLeft;
+}
 
-describe('useEscapeKey LIFO stack', () => {
-  it('attaches a single capture listener and dispatches only the topmost handler', () => {
-    const win = installFakeWindow();
-    const order: string[] = [];
+describe('useEscapeKey', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('closes only what was opened last, whatever is closed in between', () => {
     expect(hasEscapeHandlers()).toBe(false);
-
-    const offFirst = registerEscapeHandler(() => order.push('first'));
-    const offSecond = registerEscapeHandler(() => order.push('second'));
-    const offThird = registerEscapeHandler(() => order.push('third'));
-
+    const listen = vi.spyOn(window, 'addEventListener');
+    const first = openLayer();
+    const second = openLayer();
+    const third = openLayer();
     expect(hasEscapeHandlers()).toBe(true);
-    expect(win.listenerCount()).toBe(1);
-    expect(win.hasCaptureListener()).toBe(true);
+    expect(listen.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1);
 
-    const nonEscape = win.dispatchKey('Enter');
-    expect(order).toEqual([]);
-    expect(nonEscape.preventDefault).not.toHaveBeenCalled();
-    expect(nonEscape.stopImmediatePropagation).not.toHaveBeenCalled();
+    expect(press('Enter')).toBe(true);
+    expect(third.onClose).not.toHaveBeenCalled();
 
-    const firstEsc = win.dispatchKey('Escape');
-    expect(order).toEqual(['third']);
-    expect(firstEsc.preventDefault).toHaveBeenCalledTimes(1);
-    expect(firstEsc.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+    expect(press('Escape')).toBe(false);
+    expect(third.onClose).toHaveBeenCalledTimes(1);
 
-    // Removing a middle entry keeps the topmost entry active.
-    offSecond();
-    win.dispatchKey('Escape');
-    expect(order).toEqual(['third', 'third']);
+    second.close();
+    press('Escape');
+    expect(third.onClose).toHaveBeenCalledTimes(2);
 
-    // Removing top falls back to the next entry underneath; unregister is idempotent.
-    offThird();
-    offThird();
-    win.dispatchKey('Escape');
-    expect(order).toEqual(['third', 'third', 'first']);
-    expect(win.listenerCount()).toBe(1);
+    third.close();
+    press('Escape');
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    expect(second.onClose).not.toHaveBeenCalled();
 
-    offFirst();
+    first.close();
     expect(hasEscapeHandlers()).toBe(false);
-    expect(win.listenerCount()).toBe(0);
+    expect(press('Escape')).toBe(true);
+    expect(third.onClose).toHaveBeenCalledTimes(2);
   });
 });

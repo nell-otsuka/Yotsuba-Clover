@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { settingsApi, SubtitleAccount } from '../api/settingsApi';
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
+import { errorText } from '../utils/apiError';
 
 /** The OpenSubtitles.com account that Bazarr uses to find subtitles. */
 export function useSubtitleAccount(hasBazarr: boolean) {

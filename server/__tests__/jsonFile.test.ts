@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readJsonFile, removeLeftovers, writeFileAtomic, writeJsonFile } from '../store/jsonFile.js';
+import {
+  readJsonFile,
+  removeLeftovers,
+  UserJsonStore,
+  writeFileAtomic,
+  writeJsonFile,
+} from '../store/jsonFile.js';
 import { DownloadStore } from '../store/downloadStore.js';
 
 const tempDirs: string[] = [];
@@ -93,6 +99,20 @@ describe('jsonFile', () => {
   });
 });
 
+describe('UserJsonStore', () => {
+  it('does not show something that could not be saved', () => {
+    const dir = makeTempDir();
+    const store = new UserJsonStore<string[]>(dir, 'anilist', (raw) => (raw as string[]) ?? []);
+    store.write('mika', ['old']);
+    const failing = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    expect(() => store.write('mika', ['new'])).toThrow('disk full');
+    failing.mockRestore();
+    expect(store.read('mika')).toEqual(['old']);
+  });
+});
+
 describe('DownloadStore', () => {
   it('ignores malformed records and temporarySeries entries on load', () => {
     const dir = makeTempDir();
@@ -128,5 +148,20 @@ describe('removeLeftovers', () => {
     removeLeftovers(dir);
     expect(fs.readdirSync(dir).sort()).toEqual(['mine.tmp', 'users.json']);
     fs.rmSync(dir, { recursive: true });
+  });
+
+  it('also looks into the folders of the app, and into no other folder', () => {
+    const dir = makeTempDir();
+    const left = 'mika.json.812.0a1b2c3d.tmp';
+    for (const folder of ['anilist', 'artwork', 'rewatches', 'backup']) {
+      fs.mkdirSync(path.join(dir, folder));
+      fs.writeFileSync(path.join(dir, folder, left), '{}');
+      fs.writeFileSync(path.join(dir, folder, 'mika.json'), '{}');
+    }
+    removeLeftovers(dir);
+    for (const folder of ['anilist', 'artwork', 'rewatches']) {
+      expect(fs.readdirSync(path.join(dir, folder))).toEqual(['mika.json']);
+    }
+    expect(fs.readdirSync(path.join(dir, 'backup'))).toContain(left);
   });
 });

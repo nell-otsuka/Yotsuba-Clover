@@ -5,7 +5,7 @@ import type {
   AniListScoreFormat,
   AniListStatus,
 } from '../../api/anilistApi';
-import { ordinal, SCORES, STATUS_LABELS, withProgress, withStatus } from '../../utils/anilist';
+import { LIST_STATUSES, ordinal, SCORES, STATUS_LABELS, withProgress, withStatus } from '../../utils/anilist';
 import { NumberStepper } from '../ui/NumberStepper';
 import { SelectMenu } from '../ui/SelectMenu';
 
@@ -16,15 +16,6 @@ interface AniListEntryEditorProps {
   isMovie: boolean;
   onChange: (entry: AniListEntry) => void;
 }
-
-const STATUSES: AniListStatus[] = [
-  'CURRENT',
-  'PLANNING',
-  'COMPLETED',
-  'PAUSED',
-  'DROPPED',
-  'REPEATING',
-];
 
 function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
@@ -84,7 +75,7 @@ export function AniListEntryEditor({
           ariaLabel="Status on AniList"
           value={entry?.status ?? ''}
           valueLabel={entry ? undefined : 'Not on Your List'}
-          options={STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))}
+          options={LIST_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))}
           onChange={(status) => status && setStatus(status)}
           isField
         />

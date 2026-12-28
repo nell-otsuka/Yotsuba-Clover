@@ -4,7 +4,7 @@ import { ChevronLeft, X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { useFullscreenContainer } from '../../hooks/useFullscreenContainer';
+import { usePortalHost } from '../../hooks/useFullscreenContainer';
 import { usePresence } from '../../hooks/usePresence';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
@@ -39,7 +39,7 @@ export function SheetPanel({
 }: SheetPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open, 180);
-  const container = useFullscreenContainer();
+  const portalHost = usePortalHost(mounted);
   useScrollLock(open);
   useEscapeKey(open, onClose);
   useBackToClose(open, onClose);
@@ -50,7 +50,7 @@ export function SheetPanel({
     () => [window.matchMedia('(orientation: landscape)').matches ? 'right' : 'down'],
     onClose
   );
-  if (!mounted || !container) return null;
+  if (!mounted) return null;
 
   return createPortal(
     <div
@@ -102,6 +102,6 @@ export function SheetPanel({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">{children}</div>
       </div>
     </div>,
-    container
+    portalHost
   );
 }

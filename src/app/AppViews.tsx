@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { MoreLikeThis } from '../components/media/MoreLikeThis';
 import { DetailView } from '../features/detail/DetailView';
 import { CategoryHome } from '../features/home/CategoryHome';
@@ -136,14 +137,25 @@ function renderDetailRoute(
   );
 }
 
-function renderCollectionRoute(
-  ctrl: AppController,
-  currentUser: UserAccount,
-  route: Extract<AppRoute, { kind: 'collection' }>
-) {
-  const { openedCollection } = ctrl.nav;
-  if (!openedCollection) return null;
+interface CollectionRouteProps {
+  ctrl: AppController;
+  currentUser: UserAccount;
+  route: Extract<AppRoute, { kind: 'collection' }>;
+}
+
+function CollectionRoute({ ctrl, currentUser, route }: CollectionRouteProps) {
   const { data, nav, router, watch, itemActions } = ctrl;
+  const { openedCollection } = nav;
+  const items = useMemo(
+    () =>
+      openedCollection
+        ? data.allVisibleItems
+            .filter((i) => isInCollection(i, openedCollection))
+            .map((i) => withGenresOf(i, openedCollection))
+        : [],
+    [data.allVisibleItems, openedCollection]
+  );
+  if (!openedCollection) return null;
 
   return (
     <CategoryHome
@@ -154,9 +166,7 @@ function renderCollectionRoute(
         router.replaceRoute({ kind: 'collection', id: route.id, query })
       }
       bannerRotationSec={data.general.settings.bannerRotationSec}
-      items={data.allVisibleItems
-        .filter((i) => isInCollection(i, openedCollection))
-        .map((i) => withGenresOf(i, openedCollection))}
+      items={items}
       allItems={data.items}
       loading={!data.library.libraryLoaded}
       permissions={{
@@ -236,7 +246,9 @@ export function AppViews({ controller, currentUser }: AppViewsProps) {
   const { route } = controller.router;
   if (route.kind === 'watch') return renderWatchRoute(controller, currentUser, route);
   if (route.kind === 'title') return renderDetailRoute(controller, currentUser, route);
-  if (route.kind === 'collection') return renderCollectionRoute(controller, currentUser, route);
+  if (route.kind === 'collection') {
+    return <CollectionRoute ctrl={controller} currentUser={currentUser} route={route} />;
+  }
   if (route.kind === 'schedule') {
     return (
       <ScheduleView

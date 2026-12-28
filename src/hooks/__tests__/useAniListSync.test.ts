@@ -67,7 +67,7 @@ describe('useAniListSync helpers', () => {
   it('distinguishes AniList token/connection errors from app session 401 errors', () => {
     expect(
       isAniListDisconnectedError(
-        new ApiError('AniList token expired or revoked. Please reconnect.', 401)
+        new ApiError('AniList signed you out. Connect it again in Settings.', 401, true)
       )
     ).toBe(true);
     expect(isAniListDisconnectedError(new ApiError('AniList is not connected', 409))).toBe(true);

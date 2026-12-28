@@ -1,7 +1,7 @@
 import type { Download, EpisodeItem, MediaItem } from '../types';
 import { listSeasonDownloads } from './downloads';
 import { localTodayIso, shownSeason } from './format';
-import { compareEpisodes, groupEpisodesBySeason, isMissing } from './seasonOrder';
+import { compareEpisodes, groupEpisodesBySeason, isMissing, listRegular } from './seasonOrder';
 import type { SeasonGroup } from './seasonOrder';
 
 export {
@@ -109,7 +109,7 @@ export function findNextSeason(groups: SeasonGroup[], taken: number[] = []): num
 export function listSeen(seasonGroups: SeasonGroup[]): { seasons: number[]; isAll: boolean } {
   const installed = seasonGroups
     .filter((g) => g.seasonNum > 0)
-    .map((g) => ({ season: g.seasonNum, episodes: g.episodes.filter((e) => e.downloaded && !e.unnumbered) }))
+    .map((g) => ({ season: g.seasonNum, episodes: listRegular(g.episodes) }))
     .filter(({ episodes }) => episodes.length > 0);
   return {
     seasons: installed.filter((s) => s.episodes.some((e) => e.watched)).map((s) => s.season),

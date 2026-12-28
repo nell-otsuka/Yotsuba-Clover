@@ -1,30 +1,46 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-
-const popoverProps = vi.hoisted(() => ({
-  calls: [] as Record<string, unknown>[],
-}));
-
-vi.mock('../PopoverPanel', () => ({
-  PopoverPanel: (props: Record<string, unknown>) => {
-    popoverProps.calls.push(props);
-    return null;
-  },
-}));
-
+import { CHAT_COLOR_PRESETS } from '../../../utils/chatColor';
 import { ChatColorButton, ChatColorSwatches } from '../ChatColorPicker';
 
-describe('ChatColorPicker', () => {
-  it('keeps border on base class of swatches so selected state causes zero layout shift', () => {
-    const html = renderToStaticMarkup(<ChatColorSwatches value="#38bdf8" onChange={() => {}} />);
-    expect(html).toContain('rounded-full border');
-    expect(html).toContain('border-transparent');
-    expect(html).toContain('border-white/15');
-  });
+const [first, second] = CHAT_COLOR_PRESETS;
+const swatch = (label: string) => screen.getByRole('button', { name: `Chat Color: ${label}` });
 
-  it('passes direction=up to PopoverPanel in ChatColorButton', () => {
-    popoverProps.calls.length = 0;
-    renderToStaticMarkup(<ChatColorButton value="#38bdf8" onChange={() => {}} />);
-    expect(popoverProps.calls.at(-1)?.direction).toBe('up');
+describe('ChatColorSwatches', () => {
+  it('shows which color is chosen and picks another one', async () => {
+    const onChange = vi.fn();
+    render(<ChatColorSwatches value={first.hex} onChange={onChange} />);
+    expect(screen.getAllByRole('button', { pressed: true })).toEqual([swatch(first.label)]);
+    await userEvent.click(swatch(second.label));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(second.hex);
+  });
+});
+
+describe('ChatColorButton', () => {
+  const isClosed = () =>
+    waitFor(() => expect(screen.queryAllByRole('button', { name: /^Chat Color:/ })).toHaveLength(0));
+
+  it('closes after a color is picked, on Escape and on a click elsewhere', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ChatColorButton value={first.hex} onChange={onChange} />);
+    const trigger = screen.getByRole('button', { name: 'Chat Color' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await user.click(swatch(second.label));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(second.hex);
+    await isClosed();
+
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await isClosed();
+
+    await user.click(trigger);
+    await user.click(document.body);
+    await isClosed();
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

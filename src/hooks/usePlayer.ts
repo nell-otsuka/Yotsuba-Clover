@@ -8,9 +8,6 @@ import {
   savePlayerVolume,
 } from '../utils/playerVolume';
 import { usePlayerFullscreen } from './usePlayerFullscreen';
-import { shouldIgnorePlayerShortcut, usePlayerKeyboard } from './usePlayerKeyboard';
-
-export { shouldIgnorePlayerShortcut };
 
 export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const NORMAL_SPEED_IDX = 1;
@@ -18,7 +15,6 @@ const NORMAL_SPEED_IDX = 1;
 interface UsePlayerOptions {
   item: MediaItem;
   currentUser: UserAccount;
-  durationSec: number;
   initialTimeSec: number;
   /** Changes when the active episode changes so position resets without reacting to async metadata. */
   episodeKey?: string;
@@ -27,9 +23,6 @@ interface UsePlayerOptions {
   /** Why Play is locked in a watch party, or null. */
   playLock?: string | null;
   playerRef: RefObject<HTMLDivElement | null>;
-  onKeyboardSeek?: (sec: number) => void;
-  onKeyboardTogglePlay?: () => void;
-  onBeforeEscape?: () => boolean;
   onUpdateProfile?: (patch: Partial<UserAccount>) => void;
 }
 
@@ -132,6 +125,16 @@ function usePlayerMediaState(startsPlaying: boolean, initialTimeSec: number, spe
     setMuted(clamped === 0);
   }, []);
 
+  /** For the volume keys. Turning a muted video down keeps it muted. */
+  const stepVolume = useCallback((delta: number) => {
+    const next = clampVolume(volumeRef.current + delta);
+    // A held key fires again before the next render
+    volumeRef.current = next;
+    setVolume(next);
+    if (delta > 0) setMuted(false);
+    else if (next === 0) setMuted(true);
+  }, []);
+
   const setSpeedIdxSafe = useCallback((nextIdx: number) => {
     setSpeedIdx(speedLockedRef.current ? NORMAL_SPEED_IDX : nextIdx);
   }, []);
@@ -142,29 +145,19 @@ function usePlayerMediaState(startsPlaying: boolean, initialTimeSec: number, spe
 
   return {
     isPlaying, setIsPlaying, currentTime, setCurrentTime,
-    volume, setVolume, setVolumeSafe, muted, setMuted,
-    speedIdx, setSpeedIdxSafe, isBoosted, setIsBoosted, setBoosted,
-    theaterMode, setTheaterMode, volumeRef, speedLockedRef,
+    volume, setVolumeSafe, stepVolume, muted, setMuted,
+    speedIdx, setSpeedIdxSafe, isBoosted, setBoosted, theaterMode, setTheaterMode,
   };
 }
 
 export function usePlayer(options: UsePlayerOptions) {
-  const { item, currentUser, durationSec, initialTimeSec, episodeKey, syncRate = null, playLock = null, playerRef } = options;
+  const { item, currentUser, initialTimeSec, episodeKey, syncRate = null, playLock = null, playerRef } = options;
   const startsPlaying = currentUser.autoPlay && !playLock;
   const media = usePlayerMediaState(startsPlaying, initialTimeSec, syncRate !== null);
   const currentTimeRef = useRef(media.currentTime);
   currentTimeRef.current = media.currentTime;
   const isPlayingRef = useRef(media.isPlaying);
   isPlayingRef.current = media.isPlaying;
-  // Kept in refs so the keyboard listener is not restarted, which would drop a held Space
-  const togglePlayCbRef = useRef(options.onKeyboardTogglePlay);
-  togglePlayCbRef.current = options.onKeyboardTogglePlay;
-  const keyboardSeekRef = useRef(options.onKeyboardSeek);
-  keyboardSeekRef.current = options.onKeyboardSeek;
-  const durationRef = useRef(durationSec);
-  durationRef.current = durationSec;
-  const beforeEscapeRef = useRef(options.onBeforeEscape);
-  beforeEscapeRef.current = options.onBeforeEscape;
 
   usePlayerPlaybackReset({
     itemId: item.id,
@@ -177,24 +170,6 @@ export function usePlayer(options: UsePlayerOptions) {
   });
 
   const { isFullscreen, toggleFullscreen } = usePlayerFullscreen(playerRef, isPlayingRef);
-  usePlayerKeyboard({
-    isPlayingRef,
-    speedLockedRef: media.speedLockedRef,
-    togglePlayCbRef,
-    keyboardSeekRef,
-    durationRef,
-    currentTimeRef,
-    volumeRef: media.volumeRef,
-    beforeEscapeRef,
-    setIsPlaying: media.setIsPlaying,
-    setIsBoosted: media.setIsBoosted,
-    setMuted: media.setMuted,
-    setTheaterMode: media.setTheaterMode,
-    setCurrentTime: media.setCurrentTime,
-    setVolume: media.setVolume,
-    toggleFullscreen,
-  });
-
   const prefs = usePlayerPreferenceToggles(currentUser, options.onUpdateProfile);
   const playbackRate = resolvePlaybackRate({
     selectedRate: PLAYBACK_SPEEDS[media.speedIdx] ?? 1,
@@ -203,12 +178,12 @@ export function usePlayer(options: UsePlayerOptions) {
   });
 
   const {
-    isPlaying, setIsPlaying, currentTime, setCurrentTime, volume, setVolumeSafe,
+    isPlaying, setIsPlaying, currentTime, setCurrentTime, volume, setVolumeSafe, stepVolume,
     muted, setMuted, speedIdx, setSpeedIdxSafe, isBoosted, setBoosted, theaterMode, setTheaterMode,
   } = media;
 
   return {
-    isPlaying, setIsPlaying, currentTime, setCurrentTime, volume, setVolumeSafe,
+    isPlaying, isPlayingRef, setIsPlaying, currentTime, currentTimeRef, setCurrentTime, volume, setVolumeSafe, stepVolume,
     muted, setMuted, speedIdx, setSpeedIdx: setSpeedIdxSafe, playbackRate,
     isBoosted, setBoosted, theaterMode, setTheaterMode, isFullscreen, toggleFullscreen, ...prefs,
   };

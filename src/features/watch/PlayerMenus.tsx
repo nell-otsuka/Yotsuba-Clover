@@ -1,37 +1,45 @@
-import { MenuPanel } from './PlayerMenuPrimitives';
-import type { PlayerPopoverId, TrackOption } from './PlayerMenuPrimitives';
+import { isMovieFormat } from '../../utils/format';
 import { PlaybackSettingsMenu } from './PlayerSettingsMenu';
-import type { PlayerSettingsMenuState } from './PlayerSettingsMenu';
 import { AudioMenu, SubtitleMenu } from './PlayerTrackMenus';
 import type { PlayerAudioMenuState, PlayerSubtitleMenuState } from './PlayerTrackMenus';
+import type { WatchPlayer } from './WatchPlayerContext';
+import { useWatchPlayer } from './WatchPlayerContext';
 
-export { MenuPanel };
-export type { PlayerPopoverId, TrackOption };
-export type { PlayerAudioMenuState, PlayerSettingsMenuState, PlayerSubtitleMenuState };
-
-interface PlayerMenusProps {
-  openMenu: PlayerPopoverId;
-  onToggleMenu: (id: PlayerPopoverId) => void;
-  subtitles: PlayerSubtitleMenuState;
-  audio: PlayerAudioMenuState;
-  settings: PlayerSettingsMenuState;
-  hideTrackMenus?: boolean;
-  /** The menus open once the tracks and qualities are known, so they never grow while open. */
-  isLoading?: boolean;
+function getSubtitleMenu(watch: WatchPlayer): PlayerSubtitleMenuState {
+  const { item, currentUser, epState, stream, actions } = watch;
+  const { onUpdateProfile, onManageSubtitles } = actions;
+  const episode = isMovieFormat(item.format)
+    ? undefined
+    : { season: epState.playingSeason, episode: epState.epNum };
+  return {
+    options: stream.subOptions,
+    track: stream.activeSubId,
+    size: currentUser.subtitleSize,
+    keepHonorifics: currentUser.subtitleHonorifics,
+    keepSoundDescriptions: currentUser.subtitleSoundDescriptions,
+    onSelect: stream.selectSub,
+    onSelectSize: (subtitleSize) => onUpdateProfile({ subtitleSize }),
+    onToggleHonorifics: (subtitleHonorifics) => onUpdateProfile({ subtitleHonorifics }),
+    onToggleSoundDescriptions: (subtitleSoundDescriptions) =>
+      onUpdateProfile({ subtitleSoundDescriptions }),
+    onManage: watch.isAdmin && onManageSubtitles ? () => onManageSubtitles(item, episode) : undefined,
+  };
 }
 
-export function PlayerMenus({
-  openMenu,
-  onToggleMenu,
-  subtitles,
-  audio,
-  settings,
-  hideTrackMenus = false,
-  isLoading = false,
-}: PlayerMenusProps) {
-  const showSubMenu =
-    !hideTrackMenus && ((subtitles.options?.length ?? 0) > 1 || Boolean(subtitles.onManage));
-  const showAudioMenu = !hideTrackMenus && (audio.options?.length ?? 0) > 1;
+/** Subtitles, audio and settings. MPV has its own menus for the tracks. */
+export function PlayerMenus() {
+  const watch = useWatchPlayer();
+  const { controls, stream, player, party } = watch;
+  const { speedIdx, autoSkipSegments, skipRecaps, autoNext } = player;
+  const { openMenu, setOpenMenu: onToggleMenu, inMpv: hideTrackMenus } = controls;
+  // The menus open once the tracks and qualities are known, so they never grow while open
+  const isLoading = stream.loadingStream && !stream.playbackInfo;
+  const subtitles = getSubtitleMenu(watch);
+  const audio: PlayerAudioMenuState = {
+    options: stream.audioOptions, track: stream.activeAudioId, onSelect: stream.selectAudio,
+  };
+  const showSubMenu = !hideTrackMenus && (stream.subOptions.length > 1 || Boolean(subtitles.onManage));
+  const showAudioMenu = !hideTrackMenus && stream.audioOptions.length > 1;
 
   return (
     <>
@@ -56,7 +64,20 @@ export function PlayerMenus({
         onToggleMenu={onToggleMenu}
         isLoading={isLoading}
         hideTrackMenus={hideTrackMenus}
-        settings={settings}
+        settings={{
+          qualities: stream.playbackInfo?.qualities,
+          quality: stream.quality,
+          speedIdx,
+          speedLocked: party.inWatchParty,
+          autoSkipSegments,
+          skipRecaps,
+          autoNext,
+          onSelectQuality: stream.selectQuality,
+          onSelectSpeedIdx: player.setSpeedIdx,
+          onToggleAutoSkipSegments: player.toggleAutoSkipSegments,
+          onToggleSkipRecaps: player.toggleSkipRecaps,
+          onToggleAutoNext: player.toggleAutoNext,
+        }}
       />
     </>
   );

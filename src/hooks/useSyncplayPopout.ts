@@ -9,11 +9,9 @@ import {
   POPOUT_PING_INTERVAL_MS,
   SYNCPLAY_POPOUT_CHANNEL,
 } from '../utils/syncplayPopout';
-import {
-  getFirstUnreadIncomingMessageId,
-  getLatestIncomingMessageId,
-} from '../utils/syncplayUnread';
+import { getLatestIncomingMessageId, resolveSyncUsername } from '../utils/syncplayUnread';
 import { ACCENT_PRESETS } from '../utils/theme';
+import { useSyncChatUnreadDivider } from './useSyncChatUnreadDivider';
 
 const EMPTY_POPOUT_STATE: SyncplayPopoutState = {
   sessionId: '',
@@ -115,8 +113,6 @@ function usePopoutReadTracking(
   channelRef: MutableRefObject<BroadcastChannel | null>
 ) {
   const [isVisible, setIsVisible] = useState(() => !document.hidden);
-  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
-  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
     const syncVisibility = () => setIsVisible(!document.hidden);
@@ -128,42 +124,26 @@ function usePopoutReadTracking(
     };
   }, []);
 
-  // Mark incoming messages seen whenever the popout is visible, syncing back to the main window
-  useEffect(() => {
-    const active = isVisible && state.connected && Boolean(state.currentUser);
-    if (!active) {
-      wasVisibleRef.current = false;
-      setUnreadDividerId(null);
-      return;
-    }
-    const userName = state.assignedUsername || state.currentUser!.displayName;
-    if (!wasVisibleRef.current) {
-      wasVisibleRef.current = true;
-      setUnreadDividerId(
-        getFirstUnreadIncomingMessageId(state.messages, userName, state.lastSeenMessageId)
-      );
-    }
-    const latestId = getLatestIncomingMessageId(state.messages, userName);
-    if (latestId !== null && latestId !== state.lastSeenMessageId) {
-      channelRef.current?.postMessage({
-        type: 'mark-seen',
-        messageId: latestId,
-        targetSessionId: state.sessionId || undefined,
-      } satisfies SyncplayPopoutMessage);
-    }
-  }, [
-    isVisible,
-    state.connected,
-    state.currentUser,
-    state.assignedUsername,
-    state.messages,
-    state.lastSeenMessageId,
-    state.sessionId,
-    channelRef,
-  ]);
+  const { messages, lastSeenMessageId, sessionId } = state;
+  const username = resolveSyncUsername(state.assignedUsername, state.currentUser);
+  /** Tells the main window, which keeps what was seen. */
+  const onSeen = useCallback(() => {
+    const latestId = getLatestIncomingMessageId(messages, username);
+    if (latestId === null || latestId === lastSeenMessageId) return;
+    channelRef.current?.postMessage({
+      type: 'mark-seen',
+      messageId: latestId,
+      targetSessionId: sessionId || undefined,
+    } satisfies SyncplayPopoutMessage);
+  }, [channelRef, messages, username, lastSeenMessageId, sessionId]);
 
-  const clearUnreadDivider = useCallback(() => setUnreadDividerId(null), []);
-  return { unreadDividerId, clearUnreadDivider };
+  return useSyncChatUnreadDivider({
+    visible: isVisible && state.connected && Boolean(state.currentUser),
+    messages,
+    username,
+    lastSeenMessageId,
+    onSeen,
+  });
 }
 
 export function useSyncplayPopout() {

@@ -3,6 +3,7 @@ import type { JellyfinItemDto, WatchThresholds } from './jellyfinClient.js';
 import type { MissingEpisode } from './missingEpisodes.js';
 import { buildLibraryImageUrl } from './remoteArtwork.js';
 import { resolveReleaseStatus } from './seerrClient.js';
+import { sumGB } from './seriesSize.js';
 import { type RewatchView, titleWatchState } from './watchState.js';
 import type { ArtworkMediaType, ArtworkStore } from '../store/artworkStore.js';
 import {
@@ -12,9 +13,9 @@ import {
 } from '../store/catalogStore.js';
 import type { TitleFacts } from '../store/titleFactsStore.js';
 import type { CastMemberDto, CategoryTab } from '../types.js';
+import { TICKS_PER_MINUTE } from '../utils/ticks.js';
 
 const PROVIDER_TAG_RE = /\s*\[(?:tmdb|imdb|tvdb)id-[^\]]+\]\s*/gi;
-export const TICKS_PER_MINUTE = 600_000_000;
 
 /**
  * Strips Radarr/Sonarr folder provider tags (e.g. "Title (2024) [tmdbid-12345]")
@@ -82,11 +83,6 @@ function resolveItemPosterAndBackdrop(item: JellyfinItemDto): { poster: string; 
   return { poster, backdrop };
 }
 
-function resolveMovieSizeGB(item: JellyfinItemDto): number | undefined {
-  const size = item.MediaSources?.[0]?.Size;
-  return size ? Number((size / 1024 ** 3).toFixed(1)) : undefined;
-}
-
 export function mapJellyfinItem(
   item: JellyfinItemDto,
   isAnime: boolean,
@@ -128,7 +124,7 @@ export function mapJellyfinItem(
     studios: studios.length > 0 ? studios : undefined,
     libraryStatus: 'ready' as const,
     inWatchlist: true,
-    sizeGB: resolveMovieSizeGB(item),
+    sizeGB: sumGB([item]),
     ...watchState,
     cast: mapItemCast(item),
   };
@@ -178,6 +174,7 @@ function normalizeCatalogInput(
     category: body.category,
     format: body.format,
     title: body.title,
+    originalTitle: body.originalTitle,
     year: body.year || releaseDate.slice(0, 4),
     releaseDate,
     rating: Number(body.rating || 0),
@@ -194,16 +191,21 @@ function normalizeCatalogInput(
   };
 }
 
+/** A title for the list in the form it is saved, or null when it is none. */
+export function readCatalogInput(body: Partial<CatalogMediaEntry> | undefined) {
+  if (!body?.id || !body.title || !body.category || !body.format) return null;
+  const { id, title, category, format } = body;
+  return normalizeCatalogInput({ ...body, id, title, category, format });
+}
+
 /** Validates and upserts a Not Installed entry into the shared catalog. */
 export function upsertCatalogEntry(
   catalog: CatalogStore,
   artwork: ArtworkStore | undefined,
   body: Partial<CatalogMediaEntry>
 ) {
-  if (!body.id || !body.title || !body.category || !body.format) return null;
-  const required = body as Partial<CatalogMediaEntry> &
-    Required<Pick<CatalogMediaEntry, 'id' | 'title' | 'category' | 'format'>>;
-  return mapCatalogEntry(catalog.upsert(normalizeCatalogInput(required)), artwork);
+  const entry = readCatalogInput(body);
+  return entry && mapCatalogEntry(catalog.upsert(entry), artwork);
 }
 
 /** Removes a Not Installed entry and its stored custom artwork if present. */

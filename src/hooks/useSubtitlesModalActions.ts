@@ -7,14 +7,9 @@ import type {
   SeriesSubtitleTrack,
   SubtitleTargetQuery,
 } from '../api/subtitlesApi';
+import { subtitlesApi } from '../api/subtitlesApi';
 import type { MediaItem } from '../types';
 import { ApiError } from '../utils/apiError';
-import {
-  downloadSubtitle,
-  removeSubtitle,
-  setSubtitleVisibility,
-  setSubtitleVisibilityBatch,
-} from './useSubtitleManager';
 
 export type SubtitleScope = 'episode' | 'season' | 'all';
 
@@ -71,7 +66,7 @@ async function toggleSingleTrack(
   setTogglingKey(track.trackKey);
   args.setTracks((prev) => prev.map((t) => (t.trackKey === track.trackKey ? { ...t, hidden: nextHidden } : t)));
   try {
-    await setSubtitleVisibility(targetId, track.trackKey, nextHidden);
+    await subtitlesApi.setVisibility(targetId, track.trackKey, nextHidden);
     args.onChanged?.(targetId);
   } catch (err) {
     if (args.activeItemIdRef.current === targetId) {
@@ -94,7 +89,7 @@ async function toggleSeriesTrack(
   args.setError(null);
   patchSeriesHiddenCount(args.setSeriesState, track.signature, nextHidden ? track.episodeCount : 0);
   try {
-    await setSubtitleVisibilityBatch({
+    await subtitlesApi.setVisibilityBatch({
       seriesJellyfinId: args.item.jellyfinId,
       season: args.scope === 'season' ? args.season : undefined,
       signature: track.signature,
@@ -120,7 +115,7 @@ async function deleteSingleTrack(
   setDeletingKey(track.trackKey);
   args.setError(null);
   try {
-    await removeSubtitle(query, { language: track.language, forced: track.forced, hi: track.hi, path: track.path });
+    await subtitlesApi.remove(query, { language: track.language, forced: track.forced, hi: track.hi, path: track.path });
     if (args.activeItemIdRef.current === query.jellyfinItemId) await args.loadStateRef.current();
     args.onChanged?.(query.jellyfinItemId);
   } catch (err) {
@@ -140,7 +135,7 @@ async function downloadCandidate(
   setDownloadingId(candidate.id);
   args.setSearchError(null);
   try {
-    await downloadSubtitle(query, {
+    await subtitlesApi.download(query, {
       provider: candidate.provider,
       subtitle: candidate.subtitle,
       releaseInfo: candidate.releaseInfo,

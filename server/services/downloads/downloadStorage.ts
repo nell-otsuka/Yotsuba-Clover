@@ -1,30 +1,20 @@
 import type { DownloadPart, DownloadRecord } from '../../store/downloadStore.js';
+import { GB } from '../../utils/bytes.js';
 import type { DiskSpace } from '../../utils/diskSpace.js';
 import type { QbitTorrentDto } from '../qbitClient.js';
 import type { DownloadTarget } from './arrTitles.js';
 import {
   episodeIdsOf,
-  GB,
   isSameTitle,
   listFileEpisodes,
   partIndexes,
   sharesEpisodes,
   uniqueNumbers,
 } from './downloadTypes.js';
-import type { DownloadManagerDeps, LivePart, SeasonMatch, TaskEntry } from './downloadTypes.js';
+import type { DownloadContext, SeasonMatch } from './downloadTypes.js';
 import type { SeasonChoice } from './releaseReader.js';
 import type { WantedFile } from './torrentFiles.js';
 import { isSeeding, ownTags, seedingTag, TORRENT_CATEGORY } from './torrentInspector.js';
-
-export interface StorageContext {
-  deps: DownloadManagerDeps;
-  live: Map<string, LivePart>;
-  tasks: Map<string, TaskEntry>;
-  cancellingIds: Set<string>;
-  getTorrents: () => QbitTorrentDto[];
-  list: () => DownloadRecord[];
-  drop: (record: DownloadRecord) => void;
-}
 
 export function isSameSeason(
   record: DownloadRecord,
@@ -88,7 +78,7 @@ export function filesOfOtherRecords(
 
 /** Removes a torrent, or only its own files while another season still needs the same one. */
 export async function releaseTorrentPart(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   hash: string,
   indexes: number[],
   record?: DownloadRecord
@@ -99,7 +89,7 @@ export async function releaseTorrentPart(
     return;
   }
   ctx.live.delete(hash);
-  const torrent = ctx.getTorrents().find((t) => t.hash.toLowerCase() === hash);
+  const torrent = ctx.torrents.find((t) => t.hash.toLowerCase() === hash);
   if (torrent && isSeeding(torrent, ctx.deps.store.ownerTag)) {
     const files = await ctx.deps.qbit.getFiles(hash);
     const unfinished = files.filter((f) => indexes.includes(f.index) && f.progress < 1);
@@ -115,7 +105,7 @@ export async function releaseTorrentPart(
 
 /** What happens to a torrent once its files are in the library. */
 export async function finishImportedTorrent(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   part: DownloadPart,
   torrent: QbitTorrentDto,
   record: DownloadRecord
@@ -134,7 +124,7 @@ export async function finishImportedTorrent(
   await qbit.start(part.hash);
 }
 
-export async function dropRecordTorrents(ctx: StorageContext, record: DownloadRecord): Promise<void> {
+export async function dropRecordTorrents(ctx: DownloadContext, record: DownloadRecord): Promise<void> {
   ctx.tasks.get(record.id)?.controller.abort();
   ctx.tasks.delete(record.id);
   const toRemove = record.parts.filter((p) => !p.imported);
@@ -158,7 +148,7 @@ export async function dropRecordTorrents(ctx: StorageContext, record: DownloadRe
 }
 
 /** Torrents that keep sharing files which were just deleted from the library. */
-export async function dropSeedingCopiesForSizes(ctx: StorageContext, sizes: number[]): Promise<void> {
+export async function dropSeedingCopiesForSizes(ctx: DownloadContext, sizes: number[]): Promise<void> {
   const { qbit, store } = ctx.deps;
   const deleted = new Set(sizes.filter((size) => size > 0));
   if (deleted.size === 0) return;
@@ -175,7 +165,7 @@ export async function dropSeedingCopiesForSizes(ctx: StorageContext, sizes: numb
 
 /** Other downloads that hold some of the same episodes. */
 function findOverlappingRecords(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   episodes: number[] | null
 ): DownloadRecord[] {
@@ -188,7 +178,7 @@ function findOverlappingRecords(
 }
 
 async function waitForOverlappingTasks(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   episodes: number[] | null,
   signal: AbortSignal
@@ -203,7 +193,7 @@ async function waitForOverlappingTasks(
 }
 
 async function clearOverlappingAndOthers(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   episodes: number[] | null,
   signal: AbortSignal
@@ -223,7 +213,7 @@ async function clearOverlappingAndOthers(
 }
 
 async function deleteReplacedLibraryFiles(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   open: DownloadPart[],
   episodes: number[] | null,
@@ -250,7 +240,7 @@ async function deleteReplacedLibraryFiles(
 
 /** Ends the downloads that this one replaces, and deletes the files it replaces. */
 export async function makeRoomForRecord(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   signal: AbortSignal
 ): Promise<void> {
@@ -265,7 +255,7 @@ export async function makeRoomForRecord(
 
 /** Takes episodes out of a download, or ends it when nothing is left. True when some were installed. */
 async function takeOutOverlappingEpisodes(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   episodes: number[] | null
 ): Promise<boolean> {
@@ -302,15 +292,14 @@ async function takeOutOverlappingEpisodes(
 
 /** What `makeRoom` will free for these files. */
 export async function measureRoomForMatches(
-  ctx: StorageContext,
+  ctx: DownloadContext,
   record: DownloadRecord,
   matches: SeasonMatch[]
 ): Promise<number> {
-  const torrents = ctx.getTorrents();
   let bytes = 0;
   for (const other of record.endsOthers ?? []) {
     const isOther = ({ hash }: QbitTorrentDto) => other.torrentHashes.includes(hash.toLowerCase());
-    bytes += torrents.filter(isOther).reduce((sum, t) => sum + t.size, 0);
+    bytes += ctx.torrents.filter(isOther).reduce((sum, t) => sum + t.size, 0);
   }
   for (const { season, files } of matches) {
     const episodes = season === null ? null : uniqueNumbers(files.flatMap((f) => f.episodes));

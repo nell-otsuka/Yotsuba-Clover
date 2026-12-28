@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import type { ProgressReport } from '../api/playbackApi';
 import { DEFAULT_WATCH_THRESHOLDS } from '../types';
-import type { MediaItem, SavedRoom, UserAccount, WatchThresholds } from '../types';
+import type { MediaItem, UserAccount, WatchThresholds } from '../types';
 import { buildAniListQuery } from '../utils/anilist';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
 import { useAniListSync } from './useAniListSync';
 import { useEscapeKey } from './useEscapeKey';
 import { useFeatures } from './useFeatures';
 import { usePlayer } from './usePlayer';
+import { usePlayerKeyboard } from './usePlayerKeyboard';
 import { useScreenshot } from './useScreenshot';
-import type { RoomPick, SyncplayController } from './useSyncplay';
+import { useStableObject } from './useStableObject';
+import type { SyncplayController } from './useSyncplay';
 import type { NotifyFn } from './useToasts';
 import { useWatchActions } from './useWatchActions';
 import { useWatchControls } from './useWatchControls';
 import { useWatchEpisodeState } from './useWatchEpisodeState';
+import type { WatchSession } from './useWatchSession';
+import { useWatchSession } from './useWatchSession';
 import { useWatchSkipAndProgress } from './useWatchSkipAndProgress';
 import { useWatchStream } from './useWatchStream';
 import { useWatchPartyState, useWatchSyncplay } from './useWatchSyncplay';
@@ -31,70 +35,59 @@ export interface WatchControllerInput {
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
   onSaveProgress: (item: MediaItem, report: ProgressReport) => Promise<void>;
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
-  onSaveRooms: (rooms: SavedRoom[]) => void;
   onNotify: NotifyFn;
 }
 
-function useBridgeRefs() {
-  const flushProgressRef = useRef<() => void>(() => {});
-  const resetForStreamRef = useRef<(id: string | null, itemChanged: boolean) => void>(() => {});
-  const togglePlayRef = useRef<() => void>(() => {});
-  const seekRef = useRef<(sec: number) => void>(() => {});
-  const selectEpisodeRef = useRef<(ep: number, season?: number) => void>(() => {});
-  const followPickRef = useRef<(pick: RoomPick) => void>(() => {});
-  const scrubbingRef = useRef(false);
-  const isPlayingRef = useRef(false);
-  const setCurrentTimeRef = useRef<(sec: number) => void>(() => {});
-  const setIsPlayingRef = useRef<(playing: boolean) => void>(() => {});
-  const markSyncSeekRef = useRef<(sec: number) => void>(() => {});
-  return {
-    flushProgressRef, resetForStreamRef,
-    togglePlayRef, seekRef, selectEpisodeRef, followPickRef,
-    scrubbingRef, isPlayingRef, setCurrentTimeRef, setIsPlayingRef, markSyncSeekRef,
-  };
-}
-
-function useWatchPlaybackChain(
+/** The episode, its stream and the player, each from the one before. */
+function useWatchPlayback(
   input: WatchControllerInput,
   controls: ReturnType<typeof useWatchControls>,
-  refs: ReturnType<typeof useBridgeRefs>,
+  session: WatchSession,
   party: ReturnType<typeof useWatchPartyState>,
   subtitleCodes: string[]
 ) {
-  const { item, currentUser, sync, onUpdateProfile } = input;
-  const epState = useWatchEpisodeState({
+  const { item, currentUser, sync } = input;
+  const epState = useStableObject(useWatchEpisodeState({
     item,
     initialSeason: input.season,
     initialEpisode: input.episode,
     skipRecaps: currentUser.skipRecaps,
-    onEpisodeLeft: () => refs.flushProgressRef.current(),
-  });
-  const stream = useWatchStream({
-    item, currentUser, subtitleCodes,
+    onEpisodeLeft: session.flushDirtyProgress,
+  }));
+  const { hasEpisodes, playingSeason, epNum } = epState;
+  const { bufferedPct, ...streamState } = useWatchStream({
+    item, currentUser, subtitleCodes, hasEpisodes, playingSeason, epNum,
     playableJellyfinId: epState.playableJellyfinId,
     waitingForEpisodes: epState.waitingForEpisodes,
     notInstalledTitle: epState.notInstalledTitle,
     subtitlesVersion: input.subtitlesVersion ?? 0,
-    hasEpisodes: epState.hasEpisodes,
-    playingSeason: epState.playingSeason,
-    epNum: epState.epNum,
     episodeDurationMin: epState.currentEpisode?.durationMin,
-    onStreamReset: (id, itemChanged) => refs.resetForStreamRef.current(id, itemChanged),
+    onStreamReset: session.resetForStream,
   });
-
-  const player = usePlayer({
-    item, currentUser, durationSec: stream.durationSec, initialTimeSec: stream.startSec,
-    episodeKey: epState.hasEpisodes ? `${item.id}:${epState.playingSeason}:${epState.epNum}` : item.id,
+  const { currentTime, ...playerState } = usePlayer({
+    item, currentUser, initialTimeSec: streamState.startSec,
+    episodeKey: hasEpisodes ? `${item.id}:${playingSeason}:${epNum}` : item.id,
     syncRate: party.inWatchParty ? party.syncRate : null,
     playLock: party.playLock,
     playerRef: controls.playerRef,
-    onKeyboardSeek: (sec) => refs.seekRef.current(sec),
-    onKeyboardTogglePlay: () => refs.togglePlayRef.current(),
-    onUpdateProfile,
+    onUpdateProfile: input.onUpdateProfile,
   });
+  const player = useStableObject(playerState);
+
+  const { mpvPositionRef, videoElementRef } = controls;
+  const { currentTimeRef } = player;
+  const currentPosition = useCallback(() => {
+    if (mpvPositionRef.current) return mpvPositionRef.current();
+    const video = videoElementRef.current;
+    return video && video.readyState >= 1 ? video.currentTime : currentTimeRef.current;
+  }, [mpvPositionRef, videoElementRef, currentTimeRef]);
+
   const hasRightRail =
-    epState.hasEpisodes || epState.waitingForEpisodes || (currentUser.syncplayEnabled && (sync.connected || sync.connecting));
-  return { epState, stream, player, hasRightRail, effectiveTheaterMode: !hasRightRail || player.theaterMode };
+    hasEpisodes || epState.waitingForEpisodes || (currentUser.syncplayEnabled && (sync.connected || sync.connecting));
+  return {
+    epState, stream: useStableObject(streamState), player, currentTime, bufferedPct, currentPosition,
+    hasRightRail, effectiveTheaterMode: !hasRightRail || player.theaterMode,
+  };
 }
 
 function useWatchAniListBridge(
@@ -116,7 +109,7 @@ function useWatchAniListBridge(
     watchedPct,
     onNotify,
     onDisconnected: () => {
-      onUpdateProfile({ anilistConnected: false, anilistUsername: undefined });
+      onUpdateProfile({ anilistConnected: false, anilistUsername: undefined, anilistHistory: false });
       onNotify('AniList Disconnected', 'Connect it again in Settings', 'warning');
     },
   });
@@ -127,77 +120,50 @@ export function useWatchController(input: WatchControllerInput) {
   const { item, currentUser, sync } = input;
   const watchThresholds = input.watchThresholds ?? DEFAULT_WATCH_THRESHOLDS;
   const { subtitleLanguage, canDownload } = useFeatures();
-  const controls = useWatchControls(input.startInMpv);
-  const screenshot = useScreenshot(controls.playerRef, controls.touch);
-  const refs = useBridgeRefs();
-  const party = useWatchPartyState(currentUser, sync);
-  const chain = useWatchPlaybackChain(input, controls, refs, party, subtitleLanguage.codes);
-  const { epState, stream, player, hasRightRail, effectiveTheaterMode } = chain;
+  const controls = useStableObject(useWatchControls(input.startInMpv));
+  const screenshot = useStableObject(useScreenshot(controls.playerRef, controls.touch));
+  const session = useWatchSession(input.onWatchProgress);
+  const party = useStableObject(useWatchPartyState(currentUser, sync));
+  const playback = useWatchPlayback(input, controls, session, party, subtitleLanguage.codes);
+  const { epState, stream, player, currentTime, bufferedPct, currentPosition, hasRightRail, effectiveTheaterMode } = playback;
 
-  const playerTime = player.currentTime;
-  const currentPosition = useCallback(() => {
-    if (controls.mpvPositionRef.current) return controls.mpvPositionRef.current();
-    const video = controls.videoElementRef.current;
-    return video && video.readyState >= 1 ? video.currentTime : playerTime;
-  }, [controls.mpvPositionRef, controls.videoElementRef, playerTime]);
-  const currentPositionRef = useRef(currentPosition);
-  currentPositionRef.current = currentPosition;
-  refs.isPlayingRef.current = player.isPlaying;
-  refs.setCurrentTimeRef.current = player.setCurrentTime;
-  refs.setIsPlayingRef.current = player.setIsPlaying;
-
-  const syncState = useWatchSyncplay({
-    item, currentUser, sync, party, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
-    hasEpisodes: epState.hasEpisodes, durationSec: stream.durationSec, isPlaying: player.isPlaying,
-    isFullscreen: player.isFullscreen, effectiveTheaterMode, oneColumn: controls.oneColumn, inMpv: controls.inMpv,
-    currentPositionRef, scrubbingRef: refs.scrubbingRef, isPlayingRef: refs.isPlayingRef,
-    setCurrentTimeRef: refs.setCurrentTimeRef, setIsPlayingRef: refs.setIsPlayingRef,
-    onSyncCommandSeek: (sec) => refs.markSyncSeekRef.current(sec), followPickRef: refs.followPickRef,
+  const { followPick, ...watchActions } = useWatchActions({
+    item, session, epState, player, controls, sync, playLock: party.playLock,
+    durationSec: stream.durationSec, currentPosition, showNote: screenshot.show,
+    onEpisodeChange: input.onEpisodeChange, onWatchProgress: input.onWatchProgress,
   });
+  const syncState = useStableObject(useWatchSyncplay({
+    item, currentUser, sync, party, session, epState, player, durationSec: stream.durationSec,
+    effectiveTheaterMode, oneColumn: controls.oneColumn, inMpv: controls.inMpv, currentPosition, followPick,
+  }));
   useEscapeKey(syncState.fsChatOpen, () => syncState.setFsChatOpen(false));
 
-  const skipProgress = useWatchSkipAndProgress({
-    item, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
-    currentEffectiveSeason: epState.currentEffectiveSeason, playableJellyfinId: epState.playableJellyfinId,
-    chosenInfo: stream.chosenInfo, loadingStream: stream.loadingStream, durationSec: stream.durationSec,
-    watchThresholds, inWatchParty: syncState.inWatchParty, touch: controls.touch, isPlaying: player.isPlaying,
-    currentTime: player.currentTime, playbackRate: player.playbackRate, autoSkipSegments: player.autoSkipSegments,
-    skipRecaps: player.skipRecaps, autoNext: player.autoNext, nextEpObj: epState.nextEpObj,
-    missingEp: epState.missingEp, continueEp: epState.continueEp, endsRewatch: epState.endsRewatch,
-    setCurrentTime: player.setCurrentTime, setIsPlaying: player.setIsPlaying, scrubbingRef: refs.scrubbingRef,
-    currentPositionRef, sendSyncAction: sync.sendAction,
-    onSelectEpisode: (ep, s) => refs.selectEpisodeRef.current(ep, s),
+  const { watchedPct, ...skipState } = useWatchSkipAndProgress({
+    item, session, epState, stream, player, currentTime, watchThresholds,
+    inWatchParty: party.inWatchParty, touch: controls.touch, currentPosition,
+    sendSyncAction: sync.sendAction, onSelectEpisode: watchActions.selectEpisode,
     onWatchProgress: input.onWatchProgress, onSaveProgress: input.onSaveProgress, onNotify: input.onNotify,
   });
-  refs.flushProgressRef.current = skipProgress.flushDirtyProgress;
-  refs.resetForStreamRef.current = skipProgress.resetForStream;
-  refs.markSyncSeekRef.current = skipProgress.markSyncCommandSeek;
-
-  const watchActions = useWatchActions({
-    item, currentEpisode: epState.currentEpisode, playingSeason: epState.playingSeason,
-    durationSec: stream.durationSec, isPlaying: player.isPlaying, setCurrentTime: player.setCurrentTime,
-    setIsPlaying: player.setIsPlaying, setPlayingSeason: epState.setPlayingSeason,
-    setBrowsingSeason: epState.setBrowsingSeason, setEpNum: epState.setEpNum, sync,
-    playLock: syncState.playLock, progressDirtyRef: skipProgress.progressDirtyRef,
-    userChoseWebRef: controls.userChoseWebRef, setInMpv: controls.setInMpv,
-    flushDirtyProgress: skipProgress.flushDirtyProgress, triggerSeek: skipProgress.triggerSeek,
-    currentPosition, showNote: screenshot.show, onEpisodeChange: input.onEpisodeChange,
-    onWatchProgress: input.onWatchProgress, followPickRef: refs.followPickRef,
+  const skipProgress = useStableObject(skipState);
+  usePlayerKeyboard({
+    player, speedLocked: party.inWatchParty,
+    onSeekBy: skipProgress.seekBy, onTogglePlay: watchActions.handleTogglePlay,
   });
-  refs.selectEpisodeRef.current = watchActions.selectEpisode;
-  refs.togglePlayRef.current = watchActions.handleTogglePlay;
-  refs.seekRef.current = skipProgress.handleSeek;
 
   const { syncPlayingVisibility } = controls;
   useEffect(() => syncPlayingVisibility(player.isPlaying), [player.isPlaying, syncPlayingVisibility]);
-  const { isAnimeMovie, anilist } = useWatchAniListBridge(input, epState, skipProgress.watchedPct, watchThresholds.maxResumePct);
+  const { isAnimeMovie, anilist } = useWatchAniListBridge(input, epState, watchedPct, watchThresholds.maxResumePct);
   const controlsVisible =
     controls.inMpv || Boolean(controls.openMenu) || controls.mouseActive || skipProgress.isScrubbing ||
     (!controls.touch && (!player.isPlaying || controls.controlsHovered));
 
   return {
+    /** Changes all the time while the video runs. Everything else stays the same object until it changes. */
+    live: { currentTime, bufferedPct, anilist },
     isAdmin: currentUser.role === 'admin', subtitleLanguage, canDownload, hasRightRail, effectiveTheaterMode,
-    controlsVisible, isAnimeMovie, anilistThresholdPct: watchThresholds.maxResumePct, anilist, screenshot,
-    controls, epState, stream, player, syncState, skipProgress, currentPosition, ...watchActions,
+    /** In fullscreen the page is hidden, and the room with it. */
+    showsFullscreenChat: player.isFullscreen && party.inWatchParty,
+    controlsVisible, isAnimeMovie, anilistThresholdPct: watchThresholds.maxResumePct, screenshot,
+    controls, party, epState, stream, player, syncState, skipProgress, currentPosition, ...watchActions,
   };
 }

@@ -1,5 +1,6 @@
 import type { ExternalRoomRequest } from '../types';
 import { playChatNotificationSound } from '../utils/chatSound';
+import { resolveSyncUsername } from '../utils/syncplayUnread';
 import type {
   RoomPick,
   SyncCommand,
@@ -53,7 +54,7 @@ function handleConnectedMessage(msg: SyncplayServerMessage, ctx: SyncplayMessage
   setters.setConnecting(false);
   setters.setConnected(true);
   setters.setConnectionError(null);
-  const assigned = msg.username || refs.userRef.current?.displayName || '';
+  const assigned = resolveSyncUsername(msg.username, refs.userRef.current);
   refs.assignedUsernameRef.current = assigned;
   setters.setAssignedUsername(assigned);
   if (msg.room) setters.setRoomName(msg.room);
@@ -86,7 +87,7 @@ function handleChatMessage(msg: SyncplayServerMessage, ctx: SyncplayMessageConte
   if (!text) return;
   const sender = msg.username || 'Guest';
   const user = ctx.refs.userRef.current;
-  const me = (ctx.refs.assignedUsernameRef.current || user?.displayName || '').trim().toLowerCase();
+  const me = resolveSyncUsername(ctx.refs.assignedUsernameRef.current, user).toLowerCase();
   if (sender.trim().toLowerCase() !== me && user?.chatSound !== false) {
     void playChatNotificationSound(user?.chatSoundVolume);
   }

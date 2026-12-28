@@ -16,7 +16,6 @@ import { ServiceSetup } from '../services/serviceSetup.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
 import { ArrClient } from '../services/arrClient.js';
-import { BazarrClient } from '../services/bazarrClient.js';
 import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
@@ -83,6 +82,7 @@ describe('role permissions', () => {
   const listUsers = vi.fn();
   const mutation = vi.fn();
   const uploadAvatar = vi.fn();
+  let avatarType: string;
   const running = { id: 'd1', startedBy: 'app', tmdbId: 5, format: 'tv', season: 1, step: 'downloading' };
 
   const call = (who: keyof typeof cookies | null, method: string, url: string, body?: unknown) =>
@@ -119,6 +119,7 @@ describe('role permissions', () => {
     listUsers.mockReset().mockImplementation(async () => Object.values(users));
     mutation.mockReset().mockResolvedValue({});
     uploadAvatar.mockReset().mockResolvedValue(undefined);
+    avatarType = 'image/png';
     const jellyfin = {
       listUsers,
       getPublicUsers: async () => [users.admin],
@@ -144,7 +145,7 @@ describe('role permissions', () => {
       fetchAvatarStream: async () =>
         new Response(Buffer.from('avatar'), {
           status: 200,
-          headers: { 'content-type': 'image/png' },
+          headers: { 'content-type': avatarType },
         }),
     } as unknown as JellyfinClient;
     const seerr = {
@@ -197,7 +198,6 @@ describe('role permissions', () => {
         } as unknown as DownloadOverviewReader,
         remover: { deleteTitle: mutation, deleteSeason: mutation } as unknown as DownloadRemover,
         titles: { findExisting: mutation } as unknown as ArrTitles,
-        bazarr: { searchMissing: mutation } as unknown as BazarrClient,
         catalog: new CatalogStore(dir),
         seerr,
         ...guards,
@@ -286,7 +286,6 @@ describe('role permissions', () => {
     ['POST', '/api/downloads/d1/subtitles'],
     ['DELETE', '/api/downloads/d1'],
     ['POST', '/api/downloads/free'],
-    ['POST', '/api/downloads/subtitles'],
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],
@@ -518,6 +517,19 @@ describe('role permissions', () => {
     const res = await call('admin', 'GET', '/api/auth/me');
     expect(await res.json()).toMatchObject({ user: { role: 'member' } });
     expect((await call('admin', 'POST', '/api/system/vpn/switch')).status).toBe(403);
+  });
+
+  it('only passes on profile pictures that cannot run scripts', async () => {
+    const read = async (type: string) => {
+      avatarType = type;
+      return (await call('watcher', 'GET', '/api/users/avatar/admin')).status;
+    };
+    for (const type of ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif; q=1']) {
+      expect(await read(type), type).toBe(200);
+    }
+    for (const type of ['image/svg+xml', 'text/html; charset=utf-8', 'image/pngx', 'application/xml']) {
+      expect(await read(type), type).toBe(404);
+    }
   });
 
   it('requires authentication for user avatar proxy', async () => {

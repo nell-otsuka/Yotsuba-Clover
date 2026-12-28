@@ -12,6 +12,7 @@ import {
   parseServerList,
   parseSetPlaylistEmpty,
   parseSetReady,
+  ParsedSetUser,
   parseSetUsers,
   ServerState,
 } from './syncProtocol.js';
@@ -77,14 +78,8 @@ export class SyncSession {
     this.isComingBack = Boolean(settings.isReturn);
     this.sync = new SyncClient(() => this.settings.username, now);
     this.ping = new PingService(now);
-    this.roomPeers = new SyncRoomPeers({
-      getUsername: () => this.settings.username,
-      getRoom: () => this.settings.room,
-      setReady: (isReady) => (this.settings.isReady = isReady),
-      getIsReady: () => this.settings.isReady,
-      getPlaylistEmpty: () => this.playlistEmpty,
-      onRestartCandidate: (by) => (this.restart = { by, until: this.now() + RESTART_JOIN_WAIT_SEC }),
-      onClearRestartFor: (by) => { if (this.restart?.by === by) this.restart = null; },
+    this.roomPeers = new SyncRoomPeers(this.settings, {
+      onPeerJoined: (user) => this.handlePeerJoined(user),
       onPeerLeft: (username) => this.handlePeerLeft(username),
       onPickGrace: () => (this.pendingPickUntil = this.now() + PICK_SWITCH_GRACE_SEC),
       onReadyChanged: () => this.enforceReady(),
@@ -97,7 +92,16 @@ export class SyncSession {
     return buildHelloMessage(this.settings);
   }
 
+  private handlePeerJoined({ username, sharedPlaylists }: ParsedSetUser) {
+    this.links.toBrowser({ type: 'system', text: `${username} joined` });
+    // The Syncplay program can put a room without a playlist back to its start
+    if (this.playlistEmpty && sharedPlaylists) {
+      this.restart = { by: username, until: this.now() + RESTART_JOIN_WAIT_SEC };
+    }
+  }
+
   private handlePeerLeft(username: string) {
+    if (this.restart?.by === username) this.restart = null;
     if (this.roomPaused !== false || this.sync.getPlayerPaused()) {
       this.links.toBrowser({ type: 'system', text: `${username} left` });
       return;

@@ -1,64 +1,52 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { MediaItem } from '../../../types';
 import { createItem } from '../../../utils/__tests__/fixtures';
 import { ContinueWatchingCard } from '../ContinueWatchingCard';
 
-const noop = () => {};
+function renderCard(item: MediaItem) {
+  const handlers = { onOpen: vi.fn(), onWatch: vi.fn(), onMark: vi.fn(), onLeave: vi.fn() };
+  render(<ContinueWatchingCard items={[item]} {...handlers} />);
+  return { handlers, user: userEvent.setup() };
+}
 
 describe('ContinueWatchingCard', () => {
-  it('uses sibling native buttons instead of nested buttons or role="button" divs', () => {
-    const html = renderToStaticMarkup(
-      <ContinueWatchingCard
-        items={[
-          createItem({
-            id: 'cw-1',
-            title: 'Dungeon Meshi',
-            resumeMinutes: 12,
-            runtimeMin: 24,
-            resumeEpisode: 3,
-            resumeSeason: 1,
-          }),
-        ]}
-        onOpen={noop}
-        onWatch={noop}
-        onMark={noop}
-        onLeave={noop}
-      />
-    );
-    expect(html).not.toContain('role="button"');
-    expect(html).toContain('aria-label="Open Dungeon Meshi"');
-    expect(html).toContain('aria-label="Resume Episode 3"');
-    // Open, Resume and the menu, plus the two arrows of the row, with no nesting
-    const buttonOpenCount = html.match(/<button\b/g)?.length ?? 0;
-    const buttonCloseCount = html.match(/<\/button>/g)?.length ?? 0;
-    expect(buttonOpenCount).toBe(5);
-    expect(buttonCloseCount).toBe(5);
-    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/s);
+  it('opens, resumes, marks and removes, each with its own button', async () => {
+    const item = createItem({ title: 'Dungeon Meshi', resumeMinutes: 12, resumeEpisode: 3, resumeSeason: 1 });
+    const { handlers, user } = renderCard(item);
+
+    await user.click(screen.getByRole('button', { name: 'Open Dungeon Meshi' }));
+    expect(handlers.onOpen).toHaveBeenCalledExactlyOnceWith(item);
+    await user.click(screen.getByRole('button', { name: 'Resume Episode 3' }));
+    expect(handlers.onWatch).toHaveBeenCalledExactlyOnceWith(item);
+
+    const menu = screen.getByRole('button', { name: 'More actions for Dungeon Meshi' });
+    await user.click(menu);
+    await user.click(screen.getByRole('menuitem', { name: 'Mark Episode 3 as Watched' }));
+    expect(handlers.onMark).toHaveBeenCalledExactlyOnceWith(item, {
+      watched: true,
+      episodes: [{ season: 1, number: 3 }],
+    });
+    await user.click(menu);
+    await user.click(screen.getByRole('menuitem', { name: 'Remove from Continue Watching' }));
+    expect(handlers.onLeave).toHaveBeenCalledExactlyOnceWith(item);
+    expect(handlers.onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps Season 0 instead of falling back to Season 1 in resume labels', () => {
-    const html = renderToStaticMarkup(
-      <ContinueWatchingCard
-        items={[
-          createItem({
-            id: 'cw-s0',
-            title: 'Special OVA',
-            seasonsCount: 2,
-            resumeMinutes: 10,
-            resumeRuntimeMin: 48,
-            runtimeMin: 24,
-            resumeEpisode: 1,
-            resumeSeason: 0,
-          }),
-        ]}
-        onOpen={noop}
-        onWatch={noop}
-        onMark={noop}
-        onLeave={noop}
-      />
+  it('calls a special a special, with the time that is left of it', () => {
+    renderCard(
+      createItem({
+        title: 'Special OVA',
+        seasonsCount: 2,
+        resumeMinutes: 10,
+        resumeRuntimeMin: 48,
+        resumeEpisode: 1,
+        resumeSeason: 0,
+      })
     );
-    expect(html).toContain('Special 1');
-    expect(html).toContain('38m left');
-    expect(html).not.toContain('S1 Episode 1');
+    expect(screen.getByText('Special 1')).toBeInTheDocument();
+    expect(screen.getByText('38m left')).toBeInTheDocument();
+    expect(screen.queryByText('S1 Episode 1')).not.toBeInTheDocument();
   });
 });
