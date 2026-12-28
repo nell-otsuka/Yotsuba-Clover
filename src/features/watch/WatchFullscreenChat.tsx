@@ -1,30 +1,10 @@
 import { X } from 'lucide-react';
 import { SyncplayChat } from '../../components/watchParty/SyncplayChat';
 import { SyncplayRoomHeader } from '../../components/watchParty/SyncplayRoomHeader';
-import type { SyncplayController } from '../../hooks/useSyncplay';
-import type { SavedRoom, UserAccount } from '../../types';
+import { useWatchPlayer } from './WatchPlayerContext';
 
-interface WatchFullscreenChatProps {
-  currentUser: UserAccount;
-  sync: SyncplayController;
-  syncFileName: string;
-  unreadDividerId: number | null;
-  onClearUnreadDivider: () => void;
-  onClose: () => void;
-  onSaveRooms: (rooms: SavedRoom[]) => void;
-  onUpdateProfile: (patch: Partial<UserAccount>) => void;
-}
-
-export function WatchFullscreenChat({
-  currentUser,
-  sync,
-  syncFileName,
-  unreadDividerId,
-  onClearUnreadDivider,
-  onClose,
-  onSaveRooms,
-  onUpdateProfile,
-}: WatchFullscreenChatProps) {
+export function WatchFullscreenChat() {
+  const { currentUser, sync, syncState, actions } = useWatchPlayer();
   return (
     <aside
       onClick={(e) => e.stopPropagation()}
@@ -41,14 +21,14 @@ export function WatchFullscreenChat({
         }}
         isReady={sync.isReady}
         peers={sync.peers}
-        currentFileName={syncFileName}
+        currentFileName={syncState.syncFileName}
         onToggleReady={sync.toggleReady}
         onLeave={sync.leave}
-        onSaveRooms={onSaveRooms}
+        onSaveRooms={actions.onSaveRooms}
         trailing={
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => syncState.setFsChatOpen(false)}
             title="Hide Chat"
             aria-label="Hide Chat"
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition-colors hover:bg-white/10 hover:text-white sm:h-7 sm:w-7"
@@ -61,12 +41,12 @@ export function WatchFullscreenChat({
         messages={sync.messages}
         currentUser={currentUser}
         assignedUsername={sync.assignedUsername}
-        unreadDividerMessageId={unreadDividerId}
+        unreadDividerMessageId={syncState.unreadDividerId}
         onSendMessage={(text) => {
-          onClearUnreadDivider();
+          syncState.clearUnreadDivider();
           sync.sendMessage(text);
         }}
-        onChangeChatColor={(chatColor) => onUpdateProfile({ chatColor })}
+        onChangeChatColor={(chatColor) => actions.onUpdateProfile({ chatColor })}
         autoFocusInput
       />
     </aside>

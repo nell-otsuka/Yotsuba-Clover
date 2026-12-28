@@ -1,34 +1,27 @@
-import type { MutableRefObject } from 'react';
 import { useCallback } from 'react';
-import type { EpisodeItem, MediaItem } from '../types';
+import type { MediaItem } from '../types';
 import { formatEpisodeLabel, formatEpisodeName } from '../utils/format';
 import { reactToPick } from '../utils/watchPartyPick';
 import type { WatchProgressUpdate } from '../utils/watchProgress';
+import type { usePlayer } from './usePlayer';
 import type { RoomPick, SyncplayController } from './useSyncplay';
+import type { useWatchControls } from './useWatchControls';
+import type { useWatchEpisodeState } from './useWatchEpisodeState';
+import type { WatchSession } from './useWatchSession';
 
 interface UseWatchActionsOptions {
   item: MediaItem;
-  currentEpisode: EpisodeItem | undefined;
-  playingSeason: number;
-  durationSec: number;
-  isPlaying: boolean;
-  setCurrentTime: (sec: number) => void;
-  setIsPlaying: (playing: boolean) => void;
-  setPlayingSeason: (season: number) => void;
-  setBrowsingSeason: (season: number) => void;
-  setEpNum: (ep: number) => void;
+  session: WatchSession;
+  epState: ReturnType<typeof useWatchEpisodeState>;
+  player: Pick<ReturnType<typeof usePlayer>, 'isPlaying' | 'setIsPlaying' | 'setCurrentTime'>;
+  controls: Pick<ReturnType<typeof useWatchControls>, 'userChoseWebRef' | 'setInMpv'>;
   sync: SyncplayController;
   playLock: string | null;
-  progressDirtyRef: MutableRefObject<boolean>;
-  userChoseWebRef: MutableRefObject<boolean>;
-  setInMpv: (inMpv: boolean) => void;
-  flushDirtyProgress: () => void;
-  triggerSeek: (sec: number, save?: boolean) => void;
+  durationSec: number;
   currentPosition: () => number;
   showNote: (text: string, error?: boolean) => void;
   onEpisodeChange?: (seasonNumber: number, episodeNumber: number) => void;
   onWatchProgress: (item: MediaItem, update: WatchProgressUpdate) => void;
-  followPickRef: MutableRefObject<(pick: RoomPick) => void>;
 }
 
 function episodeLabelFor(item: MediaItem, epNum: number, seasonNum: number): string {
@@ -37,11 +30,10 @@ function episodeLabelFor(item: MediaItem, epNum: number, seasonNum: number): str
 }
 
 function useEpisodeSelection(options: UseWatchActionsOptions) {
-  const {
-    item, currentEpisode, playingSeason, isPlaying, sync,
-    setCurrentTime, setIsPlaying, setPlayingSeason, setBrowsingSeason, setEpNum,
-    flushDirtyProgress, onEpisodeChange, followPickRef,
-  } = options;
+  const { item, sync, onEpisodeChange } = options;
+  const { flushDirtyProgress } = options.session;
+  const { currentEpisode, playingSeason, setPlayingSeason, setBrowsingSeason, setEpNum } = options.epState;
+  const { isPlaying, setIsPlaying, setCurrentTime } = options.player;
 
   const switchEpisode = useCallback(
     (nextEp: number, nextSeason: number) => {
@@ -70,8 +62,8 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
     [playingSeason, switchEpisode, sync, isPlaying, item]
   );
 
-  // Set while rendering: a pick that waited for the player arrives in its first effects
-  followPickRef.current = (pick: RoomPick) => {
+  /** Goes along when someone in the room picks an episode, or says what they opened. */
+  const followPick = (pick: RoomPick) => {
     const reaction = reactToPick(pick, {
       itemId: item.id,
       season: currentEpisode ? playingSeason : undefined,
@@ -89,17 +81,17 @@ function useEpisodeSelection(options: UseWatchActionsOptions) {
     }
   };
 
-  return selectEpisode;
+  return { selectEpisode, followPick };
 }
 
 export function useWatchActions(options: UseWatchActionsOptions) {
-  const {
-    item, currentEpisode, playingSeason, durationSec, isPlaying, sync, playLock,
-    setIsPlaying, progressDirtyRef, userChoseWebRef, setInMpv,
-    triggerSeek, currentPosition, showNote, onWatchProgress,
-  } = options;
+  const { item, durationSec, sync, playLock, currentPosition, showNote, onWatchProgress } = options;
+  const { currentEpisode, playingSeason } = options.epState;
+  const { isPlaying, setIsPlaying } = options.player;
+  const { userChoseWebRef, setInMpv } = options.controls;
+  const { progressDirtyRef, triggerSeek } = options.session;
 
-  const selectEpisode = useEpisodeSelection(options);
+  const { selectEpisode, followPick } = useEpisodeSelection(options);
 
   const handleTogglePlay = useCallback(() => {
     const next = !isPlaying;
@@ -132,5 +124,5 @@ export function useWatchActions(options: UseWatchActionsOptions) {
     durationSec, currentEpisode, playingSeason, triggerSeek, sync.connected, setIsPlaying, setInMpv,
   ]);
 
-  return { selectEpisode, handleTogglePlay, leaveMpv };
+  return { selectEpisode, followPick, handleTogglePlay, leaveMpv };
 }

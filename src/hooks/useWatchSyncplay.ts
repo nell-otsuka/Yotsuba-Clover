@@ -1,12 +1,16 @@
-import type { MutableRefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EpisodeItem, MediaItem, UserAccount } from '../types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MediaItem, UserAccount } from '../types';
 import { normalizeChatPopupModes, shouldShowChatPopups } from '../utils/chatPopupSetting';
 import { formatEpisodeLabel } from '../utils/format';
 import { playLockReason } from '../utils/syncplayReady';
-import { getFirstUnreadIncomingMessageId } from '../utils/syncplayUnread';
+import { resolveSyncUsername } from '../utils/syncplayUnread';
 import { useChatPopups } from './useChatPopups';
+import type { usePlayer } from './usePlayer';
+import { useStableObject } from './useStableObject';
+import { useSyncChatUnreadDivider } from './useSyncChatUnreadDivider';
 import type { RoomPick, SyncplayController } from './useSyncplay';
+import type { useWatchEpisodeState } from './useWatchEpisodeState';
+import type { WatchSession } from './useWatchSession';
 
 export type WatchRailTab = 'episodes' | 'syncplay';
 
@@ -14,7 +18,7 @@ export type WatchRailTab = 'episodes' | 'syncplay';
 export function useWatchPartyState(currentUser: UserAccount, sync: SyncplayController) {
   /** The watch party slows us down when we are ahead of the room. */
   const [syncRate, setSyncRate] = useState(1);
-  const effectiveUsername = sync.assignedUsername || currentUser.displayName;
+  const effectiveUsername = resolveSyncUsername(sync.assignedUsername, currentUser);
 
   useEffect(() => {
     if (!sync.connected) setSyncRate(1);
@@ -34,50 +38,40 @@ interface UseWatchSyncplayOptions {
   currentUser: UserAccount;
   sync: SyncplayController;
   party: ReturnType<typeof useWatchPartyState>;
-  currentEpisode: EpisodeItem | undefined;
-  playingSeason: number;
-  hasEpisodes: boolean;
+  session: WatchSession;
+  epState: Pick<ReturnType<typeof useWatchEpisodeState>, 'currentEpisode' | 'playingSeason' | 'hasEpisodes'>;
+  player: Pick<ReturnType<typeof usePlayer>, 'isFullscreen' | 'isPlayingRef' | 'setCurrentTime' | 'setIsPlaying'>;
   durationSec: number;
-  isPlaying: boolean;
-  isFullscreen: boolean;
   effectiveTheaterMode: boolean;
   oneColumn: boolean;
   inMpv: boolean;
-  currentPositionRef: MutableRefObject<() => number>;
-  scrubbingRef: MutableRefObject<boolean>;
-  isPlayingRef: MutableRefObject<boolean>;
-  setCurrentTimeRef: MutableRefObject<(sec: number) => void>;
-  setIsPlayingRef: MutableRefObject<(playing: boolean) => void>;
-  onSyncCommandSeek: (sec: number) => void;
-  followPickRef: MutableRefObject<(pick: RoomPick) => void>;
+  currentPosition: () => number;
+  followPick: (pick: RoomPick) => void;
 }
 
-function useWatchSyncBinding(
-  options: UseWatchSyncplayOptions,
-  syncFileName: string
-) {
-  const {
-    sync, durationSec, item, currentEpisode, playingSeason,
-    currentPositionRef, isPlayingRef, scrubbingRef,
-    setCurrentTimeRef, setIsPlayingRef, followPickRef,
-  } = options;
-  const onSyncCommandSeekRef = useRef(options.onSyncCommandSeek);
-  onSyncCommandSeekRef.current = options.onSyncCommandSeek;
-  const { bindPlayer } = sync;
+function useWatchSyncBinding(options: UseWatchSyncplayOptions, syncFileName: string) {
+  const { durationSec, item, currentPosition } = options;
+  const { currentEpisode, playingSeason } = options.epState;
+  const { isPlayingRef, setCurrentTime, setIsPlaying } = options.player;
+  const { scrubbingRef, noteChosenPosition, triggerSeek } = options.session;
+  const { bindPlayer } = options.sync;
   const { setSyncRate } = options.party;
+  const followPickRef = useRef(options.followPick);
+  followPickRef.current = options.followPick;
 
   useEffect(() => {
     bindPlayer({
       fileName: syncFileName,
       durationSec,
-      getPlayer: () => ({ position: currentPositionRef.current(), paused: !isPlayingRef.current }),
+      getPlayer: () => ({ position: currentPosition(), paused: !isPlayingRef.current }),
       isScrubbing: () => scrubbingRef.current,
       onCommand: (command) => {
         if (command.seek !== undefined && !scrubbingRef.current) {
-          onSyncCommandSeekRef.current(command.seek);
-          setCurrentTimeRef.current(command.seek);
+          noteChosenPosition(command.seek);
+          triggerSeek(command.seek);
+          setCurrentTime(command.seek);
         }
-        if (command.paused !== undefined) setIsPlayingRef.current(!command.paused);
+        if (command.paused !== undefined) setIsPlaying(!command.paused);
         if (command.rate !== undefined) setSyncRate(command.rate);
       },
       watching: {
@@ -88,7 +82,7 @@ function useWatchSyncBinding(
       },
       onPicked: (pick) => followPickRef.current(pick),
     });
-  }, [bindPlayer, syncFileName, durationSec, item.id, currentEpisode, playingSeason, currentPositionRef, isPlayingRef, scrubbingRef, setCurrentTimeRef, setIsPlayingRef, followPickRef, setSyncRate]);
+  }, [bindPlayer, syncFileName, durationSec, item.id, currentEpisode, playingSeason, currentPosition, isPlayingRef, scrubbingRef, noteChosenPosition, triggerSeek, setCurrentTime, setIsPlaying, setSyncRate]);
 
   useEffect(() => () => bindPlayer(null), [bindPlayer]);
 }
@@ -108,8 +102,6 @@ function useWatchSyncChat(
     railTab: WatchRailTab;
   }
 ) {
-  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
-  const wasChatVisibleRef = useRef(false);
   const isChatVisible =
     currentUser.syncplayEnabled &&
     sync.connected &&
@@ -136,29 +128,29 @@ function useWatchSyncChat(
     popupModes.maxMessages
   );
 
-  const { messages, lastSeenMessageId, markMessagesSeen } = sync;
-  useEffect(() => {
-    if (!isChatVisible) {
-      wasChatVisibleRef.current = false;
-      setUnreadDividerId(null);
-      return;
-    }
-    if (!wasChatVisibleRef.current) {
-      wasChatVisibleRef.current = true;
-      setUnreadDividerId(getFirstUnreadIncomingMessageId(messages, effectiveUsername, lastSeenMessageId));
-    }
-    markMessagesSeen();
-  }, [isChatVisible, messages, lastSeenMessageId, markMessagesSeen, effectiveUsername]);
-
+  const { unreadDividerId, clearUnreadDivider } = useSyncChatUnreadDivider({
+    visible: isChatVisible,
+    messages: sync.messages,
+    username: effectiveUsername,
+    lastSeenMessageId: sync.lastSeenMessageId,
+    onSeen: sync.markMessagesSeen,
+  });
   const hasUnreadChat =
     currentUser.syncplayEnabled && sync.connected && !isChatVisible && sync.hasUnreadMessages;
-  const clearUnreadDivider = useCallback(() => setUnreadDividerId(null), []);
 
-  return { unreadDividerId, clearUnreadDivider, chatPopups, mpvPopups, hasUnreadChat };
+  return {
+    unreadDividerId,
+    clearUnreadDivider,
+    chatPopups: useStableObject(chatPopups),
+    mpvPopups: useStableObject(mpvPopups),
+    hasUnreadChat,
+  };
 }
 
 export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
-  const { item, currentUser, sync, currentEpisode, hasEpisodes, isFullscreen } = options;
+  const { item, currentUser, sync } = options;
+  const { currentEpisode, hasEpisodes } = options.epState;
+  const { isFullscreen } = options.player;
   const hasSyncplayRail = currentUser.syncplayEnabled && (sync.connected || sync.connecting);
   const [railTab, setRailTab] = useState<WatchRailTab>(
     hasSyncplayRail ? 'syncplay' : hasEpisodes ? 'episodes' : 'syncplay'
@@ -201,8 +193,6 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
 
   return {
     hasSyncplayRail,
-    inWatchParty: options.party.inWatchParty,
-    syncRate: options.party.syncRate,
     syncFileName,
     railTab,
     setRailTab,
@@ -210,7 +200,6 @@ export function useWatchSyncplay(options: UseWatchSyncplayOptions) {
     setRoomCollapsed,
     fsChatOpen,
     setFsChatOpen,
-    playLock: options.party.playLock,
     ...chat,
   };
 }

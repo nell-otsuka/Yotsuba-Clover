@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { ProgressReport } from '../../api/playbackApi';
 import { Z_CLASS } from '../../components/ui/overlayClasses';
+import { useStableObject } from '../../hooks/useStableObject';
 import type { SyncplayController } from '../../hooks/useSyncplay';
 import type { NotifyFn } from '../../hooks/useToasts';
 import { useWatchController } from '../../hooks/useWatchController';
@@ -9,6 +10,7 @@ import { formatEpisodeLabel, shownSeason } from '../../utils/format';
 import type { WatchProgressUpdate } from '../../utils/watchProgress';
 import { TouchWatchInfo } from './TouchWatchInfo';
 import { WatchHeader, WatchMoreMenu } from './WatchHeader';
+import { WatchLiveContext, WatchPlayerContext } from './WatchPlayerContext';
 import { WatchShowInfo } from './WatchShowInfo';
 import { WatchSideRail } from './WatchSideRail';
 import { WatchViewportArea } from './WatchViewportArea';
@@ -61,7 +63,7 @@ export function WatchView({
   externalPlayer,
   actions,
 }: WatchViewProps) {
-  const c = useWatchController({
+  const { live, ...c } = useWatchController({
     item,
     currentUser,
     sync,
@@ -74,11 +76,11 @@ export function WatchView({
     onWatchProgress: actions.onWatchProgress,
     onSaveProgress: actions.onSaveProgress,
     onUpdateProfile: actions.onUpdateProfile,
-    onSaveRooms: actions.onSaveRooms,
     onNotify: actions.onNotify,
   });
 
-  const { controls, epState, player, stream, syncState } = c;
+  const watch = useStableObject({ item, currentUser, sync, externalPlayer, actions, ...c });
+  const { controls, epState, stream, syncState } = c;
   const moreMenu = (
     <WatchMoreMenu
       visible={externalPlayer.hasExternalPlayers && !controls.inMpv}
@@ -90,8 +92,8 @@ export function WatchView({
   );
 
   const playingPct =
-    stream.chosenInfo && player.currentTime > 0 && stream.durationSec > 0
-      ? Math.min(100, (player.currentTime / stream.durationSec) * 100)
+    stream.chosenInfo && live.currentTime > 0 && stream.durationSec > 0
+      ? Math.min(100, (live.currentTime / stream.durationSec) * 100)
       : undefined;
 
   return (
@@ -123,14 +125,11 @@ export function WatchView({
         <div
           className={c.effectiveTheaterMode ? 'contents' : 'flex flex-col gap-3.5 max-lg:contents'}
         >
-          <WatchViewportArea
-            item={item}
-            currentUser={currentUser}
-            sync={sync}
-            controller={c}
-            externalPlayer={externalPlayer}
-            actions={actions}
-          />
+          <WatchPlayerContext value={watch}>
+            <WatchLiveContext value={live}>
+              <WatchViewportArea />
+            </WatchLiveContext>
+          </WatchPlayerContext>
 
           {/* In one column: the room, the title, then the episodes */}
           <div className={`min-w-0 max-lg:order-2 ${c.effectiveTheaterMode ? 'md:self-start' : ''}`}>

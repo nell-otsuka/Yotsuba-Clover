@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { FastForward } from 'lucide-react';
 import { MEDIA_FROST_PILL_CLASS } from '../../components/ui/overlayClasses';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
@@ -5,22 +6,18 @@ import { ChatPopups } from './ChatPopups';
 import { MpvScreen } from './MpvScreen';
 import { PlayerControls } from './PlayerControls';
 import { ScreenshotNotePill } from './ScreenshotNotePill';
-import { VideoViewport } from './VideoViewport';
 import { WatchFullscreenChat } from './WatchFullscreenChat';
-import type { WatchViewportBuilderInput } from './watchViewportBuilders';
-import {
-  buildControlsProps,
-  buildMpvOptions,
-  buildVideoViewportProps,
-} from './watchViewportBuilders';
+import { useWatchPlayer } from './WatchPlayerContext';
+import { WatchVideo } from './WatchVideo';
 
 // Phones and small tablets: edge to edge, and on top while the episodes scroll in portrait
 const TOUCH_FRAME =
   'relative pointer-coarse:max-lg:-mx-3.5 pointer-coarse:max-lg:-mt-4 pointer-coarse:max-lg:w-auto pointer-coarse:max-lg:max-h-[calc(100dvh-4rem)] pointer-coarse:landscape:max-lg:aspect-auto pointer-coarse:landscape:max-lg:h-[calc(100dvh-4rem)] pointer-coarse:max-lg:rounded-none pointer-coarse:max-lg:border-0 pointer-coarse:sm:max-lg:-mx-7 pointer-coarse:sm:max-lg:-mt-6 pointer-coarse:portrait:max-lg:sticky pointer-coarse:portrait:max-lg:top-14 pointer-coarse:portrait:sm:max-lg:top-16 pointer-coarse:portrait:max-lg:z-30';
 
-export function WatchViewportArea(props: WatchViewportBuilderInput) {
-  const { currentUser, sync, controller: c, actions } = props;
-  const { controls, player, stream, syncState } = c;
+/** The box with the video, its controls and the fullscreen chat. The time alone never renders it again. */
+export const WatchViewportArea = memo(function WatchViewportArea() {
+  const c = useWatchPlayer();
+  const { currentUser, sync, controls, player, stream, syncState } = c;
   const showMpv = controls.inMpv && !(stream.streamError && !stream.loadingStream);
   const frameClass = player.isFullscreen
     ? isTauriRuntime()
@@ -29,8 +26,6 @@ export function WatchViewportArea(props: WatchViewportBuilderInput) {
     : c.effectiveTheaterMode
       ? `${TOUCH_FRAME} aspect-video rounded-2xl lg:col-span-2 lg:aspect-auto lg:h-[calc(100dvh-164px)] lg:min-h-[380px]`
       : `${TOUCH_FRAME} aspect-video max-h-[calc(100dvh-180px)] rounded-2xl`;
-  const videoProps = buildVideoViewportProps(props);
-  const controlsProps = buildControlsProps(props);
 
   return (
     <div
@@ -47,21 +42,7 @@ export function WatchViewportArea(props: WatchViewportBuilderInput) {
         onClick={() => controls.setOpenMenu(null)}
         className={`relative h-full min-w-0 flex-1 ${!c.controlsVisible ? 'cursor-none' : ''}`}
       >
-        {showMpv ? (
-          <MpvScreen
-            image={c.epState.currentEpisode?.still || props.item.backdrop}
-            options={buildMpvOptions(props)}
-            onWatchHere={c.leaveMpv}
-          />
-        ) : (
-          <VideoViewport
-            {...videoProps}
-            refs={{
-              videoElementRef: controls.videoElementRef,
-              pipToggleRef: controls.pipToggleRef,
-            }}
-          />
-        )}
+        {showMpv ? <MpvScreen /> : <WatchVideo />}
 
         {player.isBoosted && (
           <div className="pointer-events-none absolute left-1/2 top-10 z-20 -translate-x-1/2">
@@ -75,7 +56,7 @@ export function WatchViewportArea(props: WatchViewportBuilderInput) {
         )}
 
         <ScreenshotNotePill note={c.screenshot.note} />
-        <PlayerControls menusRef={controls.playerMenusRef} {...controlsProps} />
+        <PlayerControls />
         <ChatPopups
           messages={syncState.chatPopups}
           currentUser={currentUser}
@@ -83,18 +64,7 @@ export function WatchViewportArea(props: WatchViewportBuilderInput) {
         />
       </div>
 
-      {player.isFullscreen && currentUser.syncplayEnabled && sync.connected && syncState.fsChatOpen && (
-        <WatchFullscreenChat
-          currentUser={currentUser}
-          sync={sync}
-          syncFileName={syncState.syncFileName}
-          unreadDividerId={syncState.unreadDividerId}
-          onClearUnreadDivider={syncState.clearUnreadDivider}
-          onClose={() => syncState.setFsChatOpen(false)}
-          onSaveRooms={actions.onSaveRooms}
-          onUpdateProfile={actions.onUpdateProfile}
-        />
-      )}
+      {c.showsFullscreenChat && syncState.fsChatOpen && <WatchFullscreenChat />}
     </div>
   );
-}
+});

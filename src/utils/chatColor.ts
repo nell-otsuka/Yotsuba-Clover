@@ -1,3 +1,5 @@
+import { resolveSyncUsername } from './syncplayUnread';
+
 export interface ChatColorPreset {
   id: string;
   label: string;
@@ -52,7 +54,7 @@ export function resolveChatColor(
   currentUser?: { displayName: string; chatColor?: string } | null,
   assignedUsername?: string | null
 ): string {
-  const effectiveUsername = assignedUsername?.trim() || currentUser?.displayName.trim() || '';
+  const effectiveUsername = resolveSyncUsername(assignedUsername, currentUser);
   if (
     currentUser &&
     effectiveUsername &&

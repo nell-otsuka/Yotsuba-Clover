@@ -3,7 +3,7 @@ import { AniListIcon } from '../../components/ui/AniListIcon';
 import { AniListMatch } from '../../components/anilist/AniListMatch';
 import type { useAniListSync } from '../../hooks/useAniListSync';
 import { aniListShortLabel } from '../../utils/anilist';
-import { MenuPanel } from './PlayerMenus';
+import { MenuPanel } from './PlayerMenuPrimitives';
 
 interface AniListPanelProps {
   sync: ReturnType<typeof useAniListSync>;

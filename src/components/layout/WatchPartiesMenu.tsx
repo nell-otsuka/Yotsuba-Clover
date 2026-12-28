@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useSyncChatUnreadDivider } from '../../hooks/useSyncChatUnreadDivider';
 import type { SyncplayController } from '../../hooks/useSyncplay';
 import type { ExternalRoomRequest, SavedRoom, UserAccount, WatchParty } from '../../types';
 import { isSameRoom, toggleSavedRoom } from '../../utils/savedRooms';
-import { getFirstUnreadIncomingMessageId } from '../../utils/syncplayUnread';
+import { resolveSyncUsername } from '../../utils/syncplayUnread';
 import { PopoverPanel } from '../ui/PopoverPanel';
 import {
   ConnectedRoomPanel,
@@ -46,42 +47,25 @@ export function WatchPartiesMenu({
   const [joinFormOpen, setJoinFormOpen] = useState(false);
   /** The saved room whose password the form asks for. */
   const [lockedRoom, setLockedRoom] = useState<SavedRoom | null>(null);
-  const [unreadDividerId, setUnreadDividerId] = useState<number | null>(null);
-  const wasOpenRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = () => {
     setOpen(false);
     setJoinFormOpen(false);
     setLockedRoom(null);
-    setUnreadDividerId(null);
   };
 
   useClickOutside([menuRef], open, closeMenu);
   useEscapeKey(open, closeMenu);
 
-  const {
-    connected: syncConnected,
-    assignedUsername: syncAssignedUsername,
-    messages: syncMessages,
-    lastSeenMessageId: syncLastSeenMessageId,
-    markMessagesSeen,
-  } = sync;
-  const effectiveUsername = syncAssignedUsername?.trim() || currentUser.displayName;
-
-  useEffect(() => {
-    if (!(open && syncConnected)) {
-      wasOpenRef.current = false;
-      return;
-    }
-    if (!wasOpenRef.current) {
-      wasOpenRef.current = true;
-      setUnreadDividerId(
-        getFirstUnreadIncomingMessageId(syncMessages, effectiveUsername, syncLastSeenMessageId)
-      );
-    }
-    markMessagesSeen();
-  }, [open, syncConnected, syncMessages, syncLastSeenMessageId, markMessagesSeen, effectiveUsername]);
+  const syncConnected = sync.connected;
+  const { unreadDividerId, clearUnreadDivider } = useSyncChatUnreadDivider({
+    visible: open && syncConnected,
+    messages: sync.messages,
+    username: resolveSyncUsername(sync.assignedUsername, currentUser),
+    lastSeenMessageId: sync.lastSeenMessageId,
+    onSeen: sync.markMessagesSeen,
+  });
 
   // The form stays until the room is open, so a wrong password does not empty it
   useEffect(() => {
@@ -122,7 +106,7 @@ export function WatchPartiesMenu({
             sync={sync}
             joinedParty={joinedParty}
             unreadDividerId={unreadDividerId}
-            onClearUnread={() => setUnreadDividerId(null)}
+            onClearUnread={clearUnreadDivider}
             onClose={closeMenu}
             onOpen={onOpen}
             onSaveRooms={onSaveRooms}

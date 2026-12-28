@@ -20,7 +20,7 @@ interface WatchActionContext {
   setWatchInMpv: (next: boolean) => void;
 }
 
-function buildPartyActions({ data, nav, external, router, notify }: WatchActionContext, setWatchInMpv: (next: boolean) => void) {
+function buildPartyActions({ data, nav, external, router, notify, setWatchInMpv }: WatchActionContext) {
   const { currentUser, updateMyProfile } = data.accounts;
   const { route, pushRoute, replaceRoute } = router;
 
@@ -148,7 +148,7 @@ export function useAppWatchActions(args: UseAppWatchActionsArgs) {
   return {
     watchInMpv,
     ...buildPlaybackActions(ctx),
-    ...buildPartyActions(ctx, setWatchInMpv),
+    ...buildPartyActions(ctx),
   };
 }
 

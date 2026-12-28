@@ -1,72 +1,44 @@
-import type { PlaybackTrickplay } from '../../api/playbackApi';
 import { SliderBar } from '../../components/ui/SliderBar';
 import { formatTime } from '../../utils/format';
+import type { SkipRange } from '../../utils/skipSegments';
 import { TrickplayTooltip } from './TrickplayTooltip';
+import { useWatchLive, useWatchPlayer } from './WatchPlayerContext';
 
-export interface PlayerTimelineState {
-  currentTime: number;
-  durationSec: number;
-  bufferedPct?: number;
-  recapStart?: number;
-  recapEnd?: number;
-  introStart?: number;
-  introEnd?: number;
-  outroStart?: number;
-  outroEnd?: number;
-  trickplay?: PlaybackTrickplay | null;
-  showSeekThumbnails?: boolean;
-  onSeekSec: (sec: number) => void;
-  onScrubSec?: (sec: number) => void;
-}
-
-function pushRange(
-  ranges: { startPct: number; widthPct: number }[],
-  start: number | undefined,
-  end: number | undefined,
-  safeDuration: number
-) {
-  if (start !== undefined && end !== undefined && end > start) {
-    ranges.push({
-      startPct: (start / safeDuration) * 100,
-      widthPct: ((end - start) / safeDuration) * 100,
-    });
-  }
-}
-
-export function PlayerTimeline({ timeline }: { timeline: PlayerTimelineState }) {
-  const safeDuration = Math.max(1, timeline.durationSec);
-  const progressPct = Math.min(100, (timeline.currentTime / safeDuration) * 100);
-  const highlightRanges: { startPct: number; widthPct: number }[] = [];
-  pushRange(highlightRanges, timeline.recapStart, timeline.recapEnd, safeDuration);
-  pushRange(highlightRanges, timeline.introStart, timeline.introEnd, safeDuration);
-  pushRange(highlightRanges, timeline.outroStart, timeline.outroEnd, safeDuration);
-
-  const hasThumbnails = Boolean(timeline.showSeekThumbnails !== false && timeline.trickplay);
+export function PlayerTimeline() {
+  const { currentUser, stream, skipProgress } = useWatchPlayer();
+  const { currentTime, bufferedPct } = useWatchLive();
+  const { chosenInfo } = stream;
+  const safeDuration = Math.max(1, stream.durationSec);
+  const toSec = (pct: number) => (pct / 100) * safeDuration;
+  const highlightRanges = [chosenInfo?.recap, chosenInfo?.intro, chosenInfo?.outro]
+    .filter((range): range is SkipRange => Boolean(range && range.endSec > range.startSec))
+    .map(({ startSec, endSec }) => ({
+      startPct: (startSec / safeDuration) * 100,
+      widthPct: ((endSec - startSec) / safeDuration) * 100,
+    }));
+  const trickplay = currentUser.seekThumbnails ? stream.playbackInfo?.trickplay : null;
 
   return (
     <SliderBar
       ariaLabel="Seek playback"
-      valuePct={progressPct}
-      bufferedPct={timeline.bufferedPct ?? 0}
+      valuePct={Math.min(100, (currentTime / safeDuration) * 100)}
+      bufferedPct={bufferedPct}
       highlightRanges={highlightRanges}
-      onChangePct={(pct) => (timeline.onScrubSec ?? timeline.onSeekSec)((pct / 100) * safeDuration)}
-      onCommitPct={timeline.onScrubSec ? (pct) => timeline.onSeekSec((pct / 100) * safeDuration) : undefined}
-      formatTooltip={(pct) => formatTime((pct / 100) * safeDuration)}
+      onChangePct={(pct) => skipProgress.handleScrub(toSec(pct))}
+      onCommitPct={(pct) => skipProgress.handleSeek(toSec(pct))}
+      formatTooltip={(pct) => formatTime(toSec(pct))}
       renderTooltip={
-        hasThumbnails && timeline.trickplay
-          ? (pct) => {
-              const sec = (pct / 100) * safeDuration;
-              return (
-                <TrickplayTooltip
-                  trickplay={timeline.trickplay!}
-                  timeSec={sec}
-                  formattedTime={formatTime(sec)}
-                />
-              );
-            }
+        trickplay
+          ? (pct) => (
+              <TrickplayTooltip
+                trickplay={trickplay}
+                timeSec={toSec(pct)}
+                formattedTime={formatTime(toSec(pct))}
+              />
+            )
           : undefined
       }
-      tooltipHalfWidthPx={hasThumbnails ? 92 : 28}
+      tooltipHalfWidthPx={trickplay ? 92 : 28}
     />
   );
 }

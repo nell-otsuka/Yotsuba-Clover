@@ -17,7 +17,6 @@ export interface SkipRange {
 export type SkipRanges = Partial<Record<SkipKind, SkipRange | null>>;
 
 export interface SkipEpisodeState {
-  episodeId: string | null;
   /** Segments suppressed because they were already auto-skipped, unskipped, or manually seeked into. */
   suppressed: Set<SkipKind>;
   lastTimeSec: number | null;
@@ -40,9 +39,8 @@ export interface EvaluateAutoSkipParams {
 
 const KINDS: SkipKind[] = ['recap', 'intro', 'outro'];
 
-export function createSkipEpisodeState(episodeId: string | null): SkipEpisodeState {
+export function createSkipEpisodeState(): SkipEpisodeState {
   return {
-    episodeId,
     suppressed: new Set<SkipKind>(),
     lastTimeSec: null,
     cooldownUntilMs: 0,
