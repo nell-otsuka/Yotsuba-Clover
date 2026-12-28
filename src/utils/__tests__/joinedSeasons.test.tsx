@@ -57,26 +57,32 @@ const renderPage = (item: MediaItem, season?: number) =>
       item={item}
       season={season}
       allItems={[]}
-      isAdmin
-      canViewAdmin
-      hasExternalPlayers={false}
-      aniListConnected={false}
-      onOpenSeason={noop}
-      onAniListChanged={noop}
-      onNotify={noop}
-      onBack={noop}
-      onOpenItem={noop}
-      onWatchItem={noop}
-      onWatchEpisode={noop}
-      onRewatch={noop}
-      onStopRewatch={async () => {}}
-      onPlayMpv={noop}
-      onDeleteSeason={noop}
-      onOpenReleases={noop}
-      onDeleteTitle={noop}
-      onFetchSubtitles={noop}
-      onMark={noop}
-      onToggleInCatalog={noop}
+      capabilities={{
+        isAdmin: true,
+        canViewAdmin: true,
+        hasExternalPlayers: false,
+        aniListConnected: false,
+      }}
+      navigation={{
+        onBack: noop,
+        onOpenItem: noop,
+        onOpenSeason: noop,
+        onWatchItem: noop,
+        onWatchEpisode: noop,
+        onPlayMpv: noop,
+      }}
+      actions={{
+        onRewatch: noop,
+        onStopRewatch: async () => {},
+        onDeleteSeason: noop,
+        onOpenReleases: noop,
+        onDeleteTitle: noop,
+        onFetchSubtitles: noop,
+        onMark: noop,
+        onToggleInCatalog: noop,
+        onAniListChanged: noop,
+        onNotify: noop,
+      }}
     />
   );
 

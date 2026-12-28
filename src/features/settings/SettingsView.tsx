@@ -4,7 +4,6 @@ import {
   Blocks,
   Download,
   LibraryBig,
-  Loader2,
   Monitor,
   PlayCircle,
   Shield,
@@ -21,44 +20,37 @@ import { canViewAdminPages } from '../../utils/roles';
 import type { SettingsSectionId } from '../../utils/routes';
 import type { ExternalPlayers } from '../../utils/tauriDesktop';
 import { isTauriRuntime } from '../../utils/tauriDesktop';
-import { CollectionsList } from '../collections';
-import { LibrariesList } from '../libraries';
-import { ServicesList } from '../services';
-import { AniListSection } from './AniListSection';
-import { DesktopAppSection } from './DesktopAppSection';
-import { ExternalPlayerSection } from './ExternalPlayerSection';
-import { BannerSettings, DownloadSettings } from './HostSettings';
-import { PlaybackSection } from './PlaybackSection';
-import { ProfileSection } from './ProfileSection';
-import { ScreenshotSection } from './ScreenshotSection';
-import { SyncplaySection } from './SyncplaySection';
-import { UsersAdminSection } from './UsersAdminSection';
+import { SettingsSectionContent } from './SettingsSectionContent';
 
 export type { SettingsSectionId };
 
-interface SettingsViewProps {
-  currentUser: UserAccount;
-  accounts: UserAccount[];
-  section: SettingsSectionId;
-  onSelectSection: (section: SettingsSectionId) => void;
+export interface SettingsAppProps {
   desktopUpdate: DesktopUpdate;
   externalPlayers: ExternalPlayers | null;
   generalSettings: GeneralSettings;
   hostChoices: HostChoices | null;
   generalSaving: boolean;
-  onUpdateGeneral: (patch: Partial<GeneralSettings>) => Promise<boolean>;
-  onLibrariesChanged: () => Promise<void>;
-  items: MediaItem[];
-  /** After a service was added, changed or removed. */
-  onServicesChanged: () => void;
   serviceHealth: ServiceHealth[];
   /** The service to show first. */
   serviceToOpen: ServiceId | null;
+  onUpdateGeneral: (patch: Partial<GeneralSettings>) => Promise<boolean>;
   onChooseExternalPlayer: () => void;
+  onLibrariesChanged: () => Promise<void>;
+  /** After a service was added, changed or removed. */
+  onServicesChanged: () => void;
+  /** After something changed what counts as seen. */
+  onLibraryChanged: () => void;
+  onNotify: NotifyFn;
+}
+
+export interface SettingsProfileActions {
   onUpdateProfile: (patch: Partial<UserAccount>) => void;
   onUploadAvatar: (file: File) => Promise<void>;
   onRemoveAvatar: () => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+}
+
+export interface SettingsUserAdminActions {
   onAddUser: (
     username: string,
     password: string,
@@ -68,9 +60,17 @@ interface SettingsViewProps {
   onChangeUserRole: (account: UserAccount, role: UserRole) => void;
   onResetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   onDeleteUser: (account: UserAccount) => void;
-  /** After something changed what counts as seen. */
-  onLibraryChanged: () => void;
-  onNotify: NotifyFn;
+}
+
+export interface SettingsViewProps {
+  currentUser: UserAccount;
+  accounts: UserAccount[];
+  section: SettingsSectionId;
+  onSelectSection: (section: SettingsSectionId) => void;
+  items: MediaItem[];
+  app: SettingsAppProps;
+  profileActions: SettingsProfileActions;
+  userAdminActions: SettingsUserAdminActions;
 }
 
 interface NavItem {
@@ -85,28 +85,10 @@ export function SettingsView({
   accounts,
   section,
   onSelectSection,
-  desktopUpdate,
-  externalPlayers,
-  generalSettings,
-  hostChoices,
-  generalSaving,
-  onUpdateGeneral,
-  onLibrariesChanged,
   items,
-  onServicesChanged,
-  serviceHealth,
-  serviceToOpen,
-  onChooseExternalPlayer,
-  onUpdateProfile,
-  onUploadAvatar,
-  onRemoveAvatar,
-  onChangePassword,
-  onAddUser,
-  onChangeUserRole,
-  onResetUserPassword,
-  onDeleteUser,
-  onLibraryChanged,
-  onNotify,
+  app,
+  profileActions,
+  userAdminActions,
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === 'admin';
   const canViewAdmin = canViewAdminPages(currentUser.role);
@@ -134,7 +116,6 @@ export function SettingsView({
   const activeSection =
     [...own, ...shared].find(({ id, isShown = true }) => id === section && isShown)?.id ??
     'profile';
-  const updateUser = (_id: string, patch: Partial<UserAccount>) => onUpdateProfile(patch);
 
   return (
     <div className="grid grid-cols-1 gap-5 pb-16 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
@@ -153,100 +134,16 @@ export function SettingsView({
         />
       </aside>
 
-      <div className="flex max-w-3xl flex-col gap-5">
-        {activeSection === 'profile' && (
-          <ProfileSection
-            currentUser={currentUser}
-            onUpdateProfile={onUpdateProfile}
-            onUploadAvatar={onUploadAvatar}
-            onRemoveAvatar={onRemoveAvatar}
-            onChangePassword={onChangePassword}
-          />
-        )}
-        {activeSection === 'playback' && (
-          <PlaybackSection currentUser={currentUser} onUpdateUser={updateUser} />
-        )}
-        {activeSection === 'syncplay' && (
-          <SyncplaySection currentUser={currentUser} onUpdateUser={updateUser} />
-        )}
-        {activeSection === 'anilist' && (
-          <AniListSection
-            currentUser={currentUser}
-            onUpdateUser={updateUser}
-            onLibraryChanged={onLibraryChanged}
-            onNotify={onNotify}
-          />
-        )}
-        {activeSection === 'desktop' && (
-          <>
-            {externalPlayers && (
-              <ExternalPlayerSection
-                currentUser={currentUser}
-                onUpdateUser={updateUser}
-                externalPlayers={externalPlayers}
-                onChooseExternalPlayer={onChooseExternalPlayer}
-              />
-            )}
-            <ScreenshotSection onNotify={onNotify} />
-            <DesktopAppSection update={desktopUpdate} />
-          </>
-        )}
-        {activeSection === 'users' && (
-          <UsersAdminSection
-            currentUserId={currentUser.id}
-            isAdmin={isAdmin}
-            accounts={accounts}
-            onAddUser={onAddUser}
-            onChangeRole={onChangeUserRole}
-            onResetPassword={onResetUserPassword}
-            onDeleteUser={onDeleteUser}
-          />
-        )}
-        {activeSection === 'services' && (
-          <section className="glass-panel flex flex-col gap-5 rounded-2xl p-5">
-            <ServicesList
-              settings={generalSettings}
-              onUpdateSettings={onUpdateGeneral}
-              onChanged={onServicesChanged}
-              health={serviceHealth}
-              openFirst={serviceToOpen}
-            />
-          </section>
-        )}
-        {(activeSection === 'library' || activeSection === 'downloads') && !hostChoices && (
-          <Loader2
-            className="mx-auto my-16 h-6 w-6 animate-spin text-zinc-500"
-            aria-label="Loading"
-          />
-        )}
-        {activeSection === 'library' && hostChoices && (
-          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
-            <LibrariesList
-              choices={hostChoices}
-              onUpdate={onUpdateGeneral}
-              onChanged={onLibrariesChanged}
-            />
-            <CollectionsList
-              settings={generalSettings}
-              choices={hostChoices}
-              items={items}
-              accounts={accounts}
-              saving={generalSaving}
-              onUpdate={onUpdateGeneral}
-            />
-            <BannerSettings settings={generalSettings} onUpdate={onUpdateGeneral} />
-          </section>
-        )}
-        {activeSection === 'downloads' && hostChoices && (
-          <section className="glass-panel flex flex-col gap-6 rounded-2xl p-5">
-            <DownloadSettings
-              settings={generalSettings}
-              choices={hostChoices}
-              onUpdate={onUpdateGeneral}
-            />
-          </section>
-        )}
-      </div>
+      <SettingsSectionContent
+        activeSection={activeSection}
+        currentUser={currentUser}
+        accounts={accounts}
+        isAdmin={isAdmin}
+        items={items}
+        app={app}
+        profileActions={profileActions}
+        userAdminActions={userAdminActions}
+      />
     </div>
   );
 }

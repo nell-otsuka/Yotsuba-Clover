@@ -55,24 +55,27 @@ describe('Filter controls', () => {
   it('MediaFilterBar renders an inline Library dropdown when showFilters is false', () => {
     const html = renderToStaticMarkup(
       <MediaFilterBar
-        tabs={[
-          { id: 'all', label: 'Trending' },
-          { id: 'anime', label: 'Anime' },
-        ]}
-        activeTab="all"
-        onSelectTab={noop}
-        library="all"
-        onSelectLibrary={noop}
-        showFilters={false}
+        tabControl={{
+          tabs: [
+            { id: 'all', label: 'Trending' },
+            { id: 'anime', label: 'Anime' },
+          ],
+          activeTab: 'all',
+          onSelectTab: noop,
+        }}
+        libraryControl={{ value: 'all', onSelect: noop }}
+        filterConfig={{ show: false }}
         genres={[]}
         filters={{ genre: 'All', season: 'all', release: 'all', list: 'all' }}
         onChangeFilters={noop}
-        sortOptions={[{ value: 'newest', label: 'Newest' }]}
-        sortValue="newest"
-        onSelectSort={noop}
-        sortDir="desc"
-        onSelectSortDir={noop}
-        isSortChanged={false}
+        sortControl={{
+          options: [{ value: 'newest', label: 'Newest' }],
+          value: 'newest',
+          onSelect: noop,
+          dir: 'desc',
+          onSelectDir: noop,
+          isChanged: false,
+        }}
         onReset={noop}
       />
     );
@@ -84,21 +87,25 @@ describe('Filter controls', () => {
   it('MediaFilterBar renders Filters button with h-8 controls when showFilters is true', () => {
     const html = renderToStaticMarkup(
       <MediaFilterBar
-        tabs={[{ id: 'all', label: 'All' }]}
-        activeTab="all"
-        onSelectTab={noop}
-        showFilters
+        tabControl={{
+          tabs: [{ id: 'all', label: 'All' }],
+          activeTab: 'all',
+          onSelectTab: noop,
+        }}
+        filterConfig={{ show: true }}
         genres={['All', 'Drama']}
         filters={{ genre: 'All', season: 'all', release: 'all', list: 'all' }}
         onChangeFilters={noop}
-        sortOptions={[
-          { value: 'added', label: 'Date Added', directions: ['Oldest First', 'Newest First'] },
-        ]}
-        sortValue="added"
-        onSelectSort={noop}
-        sortDir="desc"
-        onSelectSortDir={noop}
-        isSortChanged={false}
+        sortControl={{
+          options: [
+            { value: 'added', label: 'Date Added', directions: ['Oldest First', 'Newest First'] },
+          ],
+          value: 'added',
+          onSelect: noop,
+          dir: 'desc',
+          onSelectDir: noop,
+          isChanged: false,
+        }}
         onReset={noop}
       />
     );

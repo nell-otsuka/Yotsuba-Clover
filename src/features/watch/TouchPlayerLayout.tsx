@@ -1,4 +1,5 @@
-import { MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronsLeft,
@@ -13,16 +14,15 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import { DOUBLE_TAP_MS, readTap, SKIP_CHAIN_MS, TapState, tapZone } from '../../utils/playerTaps';
+import type { TapState } from '../../utils/playerTaps';
+import { DOUBLE_TAP_MS, readTap, SKIP_CHAIN_MS, tapZone } from '../../utils/playerTaps';
 
 const SKIP_SEC = 10;
 const HOLD_MS = 450;
+const ROUND =
+  'relative flex shrink-0 items-center justify-center rounded-full text-white transition-colors';
 
-interface TouchPlayerLayoutProps {
-  visible: boolean;
-  /** Shown in fullscreen, where the page title is hidden. */
-  title: string;
-  subtitle?: string;
+export interface TouchPlayerPlaybackState {
   isPlaying: boolean;
   /** The video is loading: its spinner takes the place of Play. */
   loading: boolean;
@@ -31,6 +31,9 @@ interface TouchPlayerLayoutProps {
   scrubbing: boolean;
   isFullscreen: boolean;
   playLock: string | null;
+}
+
+export interface TouchPlayerActions {
   /** Back to the title page. Fullscreen has its own way out. */
   onBack: () => void;
   onTogglePlay: () => void;
@@ -43,6 +46,9 @@ interface TouchPlayerLayoutProps {
   onActivity: () => void;
   /** Double speed while a finger rests on the video. */
   onHold: (held: boolean) => void;
+}
+
+export interface TouchPlayerSlots {
   /** Buttons at the top right. */
   actions: ReactNode;
   time: ReactNode;
@@ -51,33 +57,24 @@ interface TouchPlayerLayoutProps {
   skipButton: ReactNode;
 }
 
-const ROUND =
-  'relative flex shrink-0 items-center justify-center rounded-full text-white transition-colors';
+interface TouchPlayerLayoutProps {
+  visible: boolean;
+  /** Shown in fullscreen, where the page title is hidden. */
+  title: string;
+  subtitle?: string;
+  playback: TouchPlayerPlaybackState;
+  actions: TouchPlayerActions;
+  slots: TouchPlayerSlots;
+}
 
 /** Player controls for fingers: tapping the picture never pauses it. */
 export function TouchPlayerLayout({
   visible,
   title,
   subtitle,
-  isPlaying,
-  loading,
-  failed,
-  scrubbing,
-  isFullscreen,
-  playLock,
-  onBack,
-  onTogglePlay,
-  onSkipDelta,
-  onPreviousEpisode,
-  onNextEpisode,
-  onToggleFullscreen,
-  onToggleControls,
-  onActivity,
-  onHold,
+  playback,
   actions,
-  time,
-  seekBar,
-  skipButton,
+  slots,
 }: TouchPlayerLayoutProps) {
   const tapRef = useRef<TapState | null>(null);
   const toggleTimer = useRef<number | undefined>(undefined);
@@ -110,11 +107,11 @@ export function TouchPlayerLayout({
     tapRef.current = state;
     window.clearTimeout(toggleTimer.current);
     if (action === 'toggle') {
-      onToggleControls();
+      actions.onToggleControls();
     } else if (action === 'wait') {
-      toggleTimer.current = window.setTimeout(onToggleControls, DOUBLE_TAP_MS);
+      toggleTimer.current = window.setTimeout(actions.onToggleControls, DOUBLE_TAP_MS);
     } else if (zone !== 'middle') {
-      onSkipDelta(zone === 'left' ? -SKIP_SEC : SKIP_SEC);
+      actions.onSkipDelta(zone === 'left' ? -SKIP_SEC : SKIP_SEC);
       setSkipped((s) => ({ side: zone, sec: (s?.side === zone ? s.sec : 0) + SKIP_SEC }));
     }
   };
@@ -122,21 +119,20 @@ export function TouchPlayerLayout({
   const startHold = () => {
     heldRef.current = false;
     window.clearTimeout(holdTimer.current);
-    if (!isPlaying) return;
+    if (!playback.isPlaying) return;
     holdTimer.current = window.setTimeout(() => {
       heldRef.current = true;
-      onHold(true);
+      actions.onHold(true);
     }, HOLD_MS);
   };
   const endHold = () => {
     window.clearTimeout(holdTimer.current);
-    if (heldRef.current) onHold(false);
+    if (heldRef.current) actions.onHold(false);
   };
 
   const shown = visible
     ? 'pointer-events-auto opacity-100'
     : 'pointer-events-none opacity-0 [&_*]:pointer-events-none';
-  const hasEpisodes = Boolean(onPreviousEpisode || onNextEpisode);
 
   return (
     <div
@@ -156,128 +152,185 @@ export function TouchPlayerLayout({
         onContextMenu={(e) => e.preventDefault()}
       />
 
-      {skipped && (
-        <div
-          className={`pointer-events-none absolute inset-y-0 flex w-[35%] flex-col items-center justify-center gap-1 bg-white/10 text-white ${
-            skipped.side === 'left' ? 'left-0 rounded-r-[50%]' : 'right-0 rounded-l-[50%]'
-          }`}
-        >
-          {skipped.side === 'left' ? (
-            <ChevronsLeft className="h-7 w-7" />
-          ) : (
-            <ChevronsRight className="h-7 w-7" />
-          )}
-          <span className="text-sm font-semibold tabular-nums">{skipped.sec}s</span>
-        </div>
-      )}
+      {skipped && <TouchSkipIndicator side={skipped.side} sec={skipped.sec} />}
 
-      <div
-        className={`absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-1.5 pt-1 transition-opacity duration-200 landscape:px-4 landscape:pt-2 ${shown} !pointer-events-none`}
-        onPointerDown={onActivity}
-      >
-        {isFullscreen ? (
-          <div className="min-w-0 pl-2 pt-2">
-            <p className="truncate font-display text-base font-semibold text-white">{title}</p>
-            {subtitle && <p className="truncate text-xs text-zinc-300">{subtitle}</p>}
-          </div>
-        ) : (
-          <button
-            type="button"
-            aria-label="Back to Details"
-            onClick={onBack}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center text-white ${
-              visible ? 'pointer-events-auto' : ''
-            }`}
-          >
-            <ArrowLeft className="h-6 w-6" />
-          </button>
-        )}
-        <div className={`flex shrink-0 items-center ${visible ? 'pointer-events-auto' : ''}`}>
-          {actions}
-        </div>
-      </div>
+      <TouchTopBar
+        visible={visible}
+        shown={shown}
+        isFullscreen={playback.isFullscreen}
+        title={title}
+        subtitle={subtitle}
+        onBack={actions.onBack}
+        onActivity={actions.onActivity}
+        trailing={slots.actions}
+      />
 
-      {!scrubbing && !skipped && !failed && (
-        <div
-          className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 transition-opacity duration-200 landscape:gap-8 ${shown}`}
-          onPointerDown={onActivity}
-        >
-          {hasEpisodes && (
-            <button
-              type="button"
-              aria-label="Previous Episode"
-              disabled={!onPreviousEpisode}
-              onClick={onPreviousEpisode}
-              className={`${ROUND} h-12 w-12 disabled:opacity-30`}
-            >
-              <SkipBack className="h-6 w-6 fill-current" />
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="Back 10 seconds"
-            onClick={() => onSkipDelta(-SKIP_SEC)}
-            className={`${ROUND} h-12 w-12`}
-          >
-            <RotateCcw className="h-9 w-9" strokeWidth={1.5} />
-            <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
-          </button>
-          <button
-            type="button"
-            aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
-            aria-disabled={!isPlaying && Boolean(playLock)}
-            onClick={onTogglePlay}
-            className={`${ROUND} h-16 w-16 ${loading ? 'invisible' : ''}`}
-          >
-            {isPlaying ? (
-              <Pause className="h-11 w-11 fill-current" />
-            ) : playLock ? (
-              <Lock className="h-9 w-9 text-zinc-300" />
-            ) : (
-              <Play className="ml-1 h-11 w-11 fill-current" />
-            )}
-          </button>
-          <button
-            type="button"
-            aria-label="Forward 10 seconds"
-            onClick={() => onSkipDelta(SKIP_SEC)}
-            className={`${ROUND} h-12 w-12`}
-          >
-            <RotateCw className="h-9 w-9" strokeWidth={1.5} />
-            <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
-          </button>
-          {hasEpisodes && (
-            <button
-              type="button"
-              aria-label="Next Episode"
-              disabled={!onNextEpisode}
-              onClick={onNextEpisode}
-              className={`${ROUND} h-12 w-12 disabled:opacity-30`}
-            >
-              <SkipForward className="h-6 w-6 fill-current" />
-            </button>
-          )}
-        </div>
+      {!playback.scrubbing && !skipped && !playback.failed && (
+        <TouchCenterControls shown={shown} playback={playback} actions={actions} />
       )}
 
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 px-3 landscape:px-6 landscape:pb-2"
-        onPointerDown={onActivity}
+        onPointerDown={actions.onActivity}
       >
         <div className="flex items-center gap-1">
-          <div className={`mr-auto transition-opacity duration-200 ${shown}`}>{time}</div>
-          {!scrubbing && skipButton}
+          <div className={`mr-auto transition-opacity duration-200 ${shown}`}>{slots.time}</div>
+          {!playback.scrubbing && slots.skipButton}
           <button
             type="button"
-            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            onClick={onToggleFullscreen}
+            aria-label={playback.isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            onClick={actions.onToggleFullscreen}
             className={`-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-white transition-opacity duration-200 ${shown}`}
           >
-            {isFullscreen ? <Minimize className="h-6 w-6" /> : <Maximize className="h-6 w-6" />}
+            {playback.isFullscreen ? (
+              <Minimize className="h-6 w-6" />
+            ) : (
+              <Maximize className="h-6 w-6" />
+            )}
           </button>
         </div>
-        <div className={`transition-opacity duration-200 ${shown}`}>{seekBar}</div>
+        <div className={`transition-opacity duration-200 ${shown}`}>{slots.seekBar}</div>
       </div>
+    </div>
+  );
+}
+
+function TouchSkipIndicator({ side, sec }: { side: 'left' | 'right'; sec: number }) {
+  return (
+    <div
+      className={`pointer-events-none absolute inset-y-0 flex w-[35%] flex-col items-center justify-center gap-1 bg-white/10 text-white ${
+        side === 'left' ? 'left-0 rounded-r-[50%]' : 'right-0 rounded-l-[50%]'
+      }`}
+    >
+      {side === 'left' ? (
+        <ChevronsLeft className="h-7 w-7" />
+      ) : (
+        <ChevronsRight className="h-7 w-7" />
+      )}
+      <span className="text-sm font-semibold tabular-nums">{sec}s</span>
+    </div>
+  );
+}
+
+function TouchTopBar({
+  visible,
+  shown,
+  isFullscreen,
+  title,
+  subtitle,
+  onBack,
+  onActivity,
+  trailing,
+}: {
+  visible: boolean;
+  shown: string;
+  isFullscreen: boolean;
+  title: string;
+  subtitle?: string;
+  onBack: () => void;
+  onActivity: () => void;
+  trailing: ReactNode;
+}) {
+  return (
+    <div
+      className={`absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-1.5 pt-1 transition-opacity duration-200 landscape:px-4 landscape:pt-2 ${shown} !pointer-events-none`}
+      onPointerDown={onActivity}
+    >
+      {isFullscreen ? (
+        <div className="min-w-0 pl-2 pt-2">
+          <p className="truncate font-display text-base font-semibold text-white">{title}</p>
+          {subtitle && <p className="truncate text-xs text-zinc-300">{subtitle}</p>}
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-label="Back to Details"
+          onClick={onBack}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center text-white ${
+            visible ? 'pointer-events-auto' : ''
+          }`}
+        >
+          <ArrowLeft className="h-6 w-6" />
+        </button>
+      )}
+      <div className={`flex shrink-0 items-center ${visible ? 'pointer-events-auto' : ''}`}>
+        {trailing}
+      </div>
+    </div>
+  );
+}
+
+function TouchCenterControls({
+  shown,
+  playback,
+  actions,
+}: {
+  shown: string;
+  playback: TouchPlayerPlaybackState;
+  actions: TouchPlayerActions;
+}) {
+  const hasEpisodes = Boolean(actions.onPreviousEpisode || actions.onNextEpisode);
+  const { isPlaying, playLock, loading } = playback;
+  return (
+    <div
+      className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 transition-opacity duration-200 landscape:gap-8 ${shown}`}
+      onPointerDown={actions.onActivity}
+    >
+      {hasEpisodes && (
+        <button
+          type="button"
+          aria-label="Previous Episode"
+          disabled={!actions.onPreviousEpisode}
+          onClick={actions.onPreviousEpisode}
+          className={`${ROUND} h-12 w-12 disabled:opacity-30`}
+        >
+          <SkipBack className="h-6 w-6 fill-current" />
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="Back 10 seconds"
+        onClick={() => actions.onSkipDelta(-SKIP_SEC)}
+        className={`${ROUND} h-12 w-12`}
+      >
+        <RotateCcw className="h-9 w-9" strokeWidth={1.5} />
+        <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={isPlaying ? 'Pause' : playLock || 'Play'}
+        aria-disabled={!isPlaying && Boolean(playLock)}
+        onClick={actions.onTogglePlay}
+        className={`${ROUND} h-16 w-16 ${loading ? 'invisible' : ''}`}
+      >
+        {isPlaying ? (
+          <Pause className="h-11 w-11 fill-current" />
+        ) : playLock ? (
+          <Lock className="h-9 w-9 text-zinc-300" />
+        ) : (
+          <Play className="ml-1 h-11 w-11 fill-current" />
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label="Forward 10 seconds"
+        onClick={() => actions.onSkipDelta(SKIP_SEC)}
+        className={`${ROUND} h-12 w-12`}
+      >
+        <RotateCw className="h-9 w-9" strokeWidth={1.5} />
+        <span className="absolute text-[10px] font-bold">{SKIP_SEC}</span>
+      </button>
+      {hasEpisodes && (
+        <button
+          type="button"
+          aria-label="Next Episode"
+          disabled={!actions.onNextEpisode}
+          onClick={actions.onNextEpisode}
+          className={`${ROUND} h-12 w-12 disabled:opacity-30`}
+        >
+          <SkipForward className="h-6 w-6 fill-current" />
+        </button>
+      )}
     </div>
   );
 }

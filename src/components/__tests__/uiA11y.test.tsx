@@ -90,13 +90,15 @@ describe('Layout accessibility and layering', () => {
         onShuffle={noop}
         onOpenProfileSettings={noop}
         onSignOut={noop}
-        parties={[]}
-        arePartiesLoaded
-        sync={fakeSync}
-        onJoinParty={noop}
-        onOpenParty={noop}
-        onJoinExternalRoom={noop}
-        onSaveRooms={noop}
+        watchParty={{
+          parties: [],
+          arePartiesLoaded: true,
+          sync: fakeSync,
+          onJoinParty: noop,
+          onOpenParty: noop,
+          onJoinExternalRoom: noop,
+          onSaveRooms: noop,
+        }}
       />
     );
     expect(html).toContain('aria-label="Open a Random Title"');

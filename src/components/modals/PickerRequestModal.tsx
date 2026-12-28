@@ -34,7 +34,7 @@ export function PickerRequestModal({
       closing={closing}
       onClose={onClose}
       variant="fullscreen"
-      ariaLabelledBy={ariaLabelledBy}
+      ariaIds={{ labelledBy: ariaLabelledBy }}
       panelClassName={PICKER_MODAL_PANEL_CLASS}
     >
       {children}

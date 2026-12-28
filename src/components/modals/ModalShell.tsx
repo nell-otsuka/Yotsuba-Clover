@@ -27,8 +27,7 @@ interface ModalShellProps {
   variant?: ModalVariant;
   role?: 'dialog' | 'alertdialog';
   ariaLabel?: string;
-  ariaLabelledBy?: string;
-  ariaDescribedBy?: string;
+  ariaIds?: { labelledBy?: string; describedBy?: string };
   zIndexClass?: string;
   backdropClassName?: string;
   panelClassName?: string;
@@ -47,8 +46,7 @@ export function ModalShell({
   variant = 'center',
   role = 'dialog',
   ariaLabel,
-  ariaLabelledBy,
-  ariaDescribedBy,
+  ariaIds,
   zIndexClass = 'z-[60]',
   backdropClassName,
   panelClassName = '',
@@ -103,8 +101,8 @@ export function ModalShell({
         role={role}
         aria-modal="true"
         aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-        aria-describedby={ariaDescribedBy}
+        aria-labelledby={ariaIds?.labelledBy}
+        aria-describedby={ariaIds?.describedBy}
         onClick={(e) => e.stopPropagation()}
         className={`outline-none ${resolvedPanelClassName} ${closing ? 'modal-exit' : 'modal-enter'}`}
       >

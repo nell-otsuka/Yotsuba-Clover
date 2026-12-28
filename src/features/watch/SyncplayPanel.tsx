@@ -4,55 +4,56 @@ import { SyncplayRoomHeader } from '../../components/watchParty/SyncplayRoomHead
 import type { SyncplayPeerInfo } from '../../hooks/useSyncplay';
 import type { SavedRoom, SyncMessage, UserAccount } from '../../types';
 
-interface SyncplayPanelProps {
-  currentUser: UserAccount;
-  myUsername?: string;
+export interface SyncplayPanelRoom {
+  roomName: string;
+  serverAddress?: string;
+  needsPassword?: boolean;
   currentFileName: string;
   connected: boolean;
   connecting?: boolean;
   /** Connecting to a room we were in already. */
   isReturning?: boolean;
-  roomName: string;
-  serverAddress?: string;
-  needsPassword?: boolean;
   isReady: boolean;
   peers: SyncplayPeerInfo[];
   messages: SyncMessage[];
+  myUsername?: string;
   unreadDividerMessageId?: number | null;
+  hasUnread?: boolean;
+}
+
+export interface SyncplayPanelActions {
   onLeave: () => void;
   onSaveRooms?: (rooms: SavedRoom[]) => void;
   onToggleReady: () => void;
   onSendMessage: (text: string) => void;
   onChangeChatColor?: (chatColor: string) => void;
-  /** Only set where the room can shrink to its top row. */
-  collapsed?: boolean;
   onCollapse?: (collapsed: boolean) => void;
-  hasUnread?: boolean;
 }
 
-export function SyncplayPanel({
-  currentUser,
-  myUsername,
-  currentFileName,
-  connected,
-  connecting = false,
-  isReturning = false,
-  roomName,
-  serverAddress,
-  needsPassword,
-  isReady,
-  peers,
-  messages,
-  unreadDividerMessageId = null,
-  onLeave,
-  onSaveRooms,
-  onToggleReady,
-  onSendMessage,
-  onChangeChatColor,
-  collapsed,
-  onCollapse,
-  hasUnread = false,
-}: SyncplayPanelProps) {
+interface SyncplayPanelProps {
+  currentUser: UserAccount;
+  room: SyncplayPanelRoom;
+  actions: SyncplayPanelActions;
+  /** Only set where the room can shrink to its top row. */
+  collapsed?: boolean;
+}
+
+export function SyncplayPanel({ currentUser, room, actions, collapsed }: SyncplayPanelProps) {
+  const {
+    roomName,
+    serverAddress,
+    needsPassword,
+    currentFileName,
+    connected,
+    connecting = false,
+    isReturning = false,
+    isReady,
+    peers,
+    messages,
+    myUsername,
+    unreadDividerMessageId = null,
+    hasUnread = false,
+  } = room;
   const connectingText = `${isReturning ? 'Reconnecting to' : 'Joining'} ${roomName}...`;
 
   if (!connected && connecting && collapsed) {
@@ -76,7 +77,7 @@ export function SyncplayPanel({
         </div>
         <button
           type="button"
-          onClick={onLeave}
+          onClick={actions.onLeave}
           className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
         >
           Cancel
@@ -94,14 +95,14 @@ export function SyncplayPanel({
         isReady={isReady}
         peers={peers}
         currentFileName={currentFileName}
-        onToggleReady={onToggleReady}
-        onLeave={onLeave}
-        onSaveRooms={onSaveRooms}
+        onToggleReady={actions.onToggleReady}
+        onLeave={actions.onLeave}
+        onSaveRooms={actions.onSaveRooms}
         trailing={
           collapsed !== undefined && (
             <button
               type="button"
-              onClick={() => onCollapse?.(!collapsed)}
+              onClick={() => actions.onCollapse?.(!collapsed)}
               title={collapsed ? 'Show Chat' : 'Hide Chat'}
               aria-label={collapsed ? 'Show Chat' : 'Hide Chat'}
               aria-expanded={!collapsed}
@@ -124,8 +125,8 @@ export function SyncplayPanel({
           currentUser={currentUser}
           assignedUsername={myUsername}
           unreadDividerMessageId={unreadDividerMessageId}
-          onSendMessage={onSendMessage}
-          onChangeChatColor={onChangeChatColor}
+          onSendMessage={actions.onSendMessage}
+          onChangeChatColor={actions.onChangeChatColor}
         />
       </div>
     </div>

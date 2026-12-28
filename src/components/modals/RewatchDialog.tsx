@@ -87,8 +87,7 @@ export function RewatchDialog({
       closing={closing}
       onClose={onClose}
       variant="center"
-      ariaLabelledBy="rewatch-title"
-      ariaDescribedBy="rewatch-message"
+      ariaIds={{ labelledBy: 'rewatch-title', describedBy: 'rewatch-message' }}
       zIndexClass={Z_CLASS.dialog}
       panelClassName="w-full max-w-sm rounded-2xl border border-white/15 bg-surface-elevated p-5 shadow-2xl"
       initialFocusRef={startRef}
