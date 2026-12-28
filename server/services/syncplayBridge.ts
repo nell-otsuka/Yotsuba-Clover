@@ -324,13 +324,14 @@ export interface SyncplayBridgeOptions {
   acceptsAnyCertificate?: () => boolean;
 }
 
+/** Answers a function that ends every watch party connection and takes no new ones. */
 export function attachSyncplayBridge(
   server: http.Server,
   sessions: SessionStore,
   board: PartyBoard = new PartyBoard(),
   profiles?: UserProfileStore,
   options?: SyncplayBridgeOptions
-) {
+): () => void {
   const pages = new Map<string, SyncplayConnection>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
   const getChatColor = (userId: string) => profiles?.getPrefs(userId).chatColor;
@@ -372,4 +373,10 @@ export function attachSyncplayBridge(
       ws.on('error', () => ws.terminate());
     });
   });
+
+  return () => {
+    wss.close();
+    // 1001 tells the page that the server goes away
+    for (const ws of wss.clients) ws.close(1001);
+  };
 }

@@ -107,7 +107,10 @@ describe('Syncplay bridge hardening', () => {
     });
     const server = http.createServer((_req, res) => res.end('ok'));
     servers.push(server);
-    attachSyncplayBridge(server, sessions, undefined, undefined, { configuredServer, acceptsAnyCertificate });
+    const closeBridge = attachSyncplayBridge(server, sessions, undefined, undefined, {
+      configuredServer,
+      acceptsAnyCertificate,
+    });
     server.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const port = (server.address() as AddressInfo).port;
@@ -126,7 +129,7 @@ describe('Syncplay bridge hardening', () => {
       await new Promise((resolve) => page.once('open', resolve));
       return page;
     };
-    return { ws, nextMessage, openPage };
+    return { ws, nextMessage, openPage, closeBridge };
   }
 
   async function startFakeTcp(onConnect: (socket: net.Socket) => void) {
@@ -136,6 +139,21 @@ describe('Syncplay bridge hardening', () => {
     await new Promise((resolve) => tcp.once('listening', resolve));
     return (tcp.address() as AddressInfo).port;
   }
+
+  it('ends every connection when the server stops', async () => {
+    let onLeave = () => undefined as void;
+    const left = new Promise<void>((resolve) => (onLeave = resolve));
+    const tcpPort = await startFakeTcp((sock) => {
+      sock.on('error', () => undefined);
+      sock.on('close', () => onLeave());
+      sock.once('data', () => closeBridge());
+    });
+    const { ws, closeBridge } = await startBridge(`127.0.0.1:${tcpPort}`);
+    const closed = new Promise((resolve) => ws.once('close', resolve));
+    ws.send(JSON.stringify({ type: 'join', server: `127.0.0.1:${tcpPort}`, room: 'Test' }));
+    expect(await closed).toBe(1001);
+    await left;
+  });
 
   it('drops the old connection of a page that comes back, and of no other page', async () => {
     const left: number[] = [];
