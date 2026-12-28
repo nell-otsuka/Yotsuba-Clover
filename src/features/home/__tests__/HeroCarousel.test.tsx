@@ -35,7 +35,7 @@ describe('HeroCarousel', () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(item);
   });
 
-  it('renders widened dot buttons for multi-slide navigation', () => {
+  it('renders slide navigation dots with active indicator', () => {
     const first = createItem({ id: 'a', title: 'First Show' });
     const second = createItem({ id: 'b', title: 'Second Show' });
     render(
@@ -52,7 +52,7 @@ describe('HeroCarousel', () => {
     const secondDot = screen.getByRole('button', { name: 'Show Second Show' });
     expect(firstDot).toHaveAttribute('aria-current', 'true');
     expect(secondDot).toHaveAttribute('aria-current', 'false');
-    expect(firstDot.className).toContain('h-11');
-    expect(firstDot.className).toContain('pointer-coarse:min-w-11');
+    expect(firstDot.className).not.toContain('min-w-7');
+    expect(firstDot.className).not.toContain('pointer-coarse:min-w-11');
   });
 });

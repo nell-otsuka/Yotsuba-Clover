@@ -85,7 +85,7 @@ function SpeedRow({ speedIdx, onSelect }: { speedIdx: number; onSelect: (idx: nu
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 pointer-coarse:flex-col pointer-coarse:items-stretch pointer-coarse:px-3 pointer-coarse:py-2">
       <span className="text-xs text-zinc-200 pointer-coarse:text-sm">Speed</span>
-      <div className="flex flex-wrap items-center gap-1 pointer-coarse:grid pointer-coarse:grid-cols-3">
+      <div className="flex flex-wrap items-center gap-1 pointer-coarse:grid pointer-coarse:grid-cols-5">
         {PLAYBACK_SPEEDS.map((s, idx) => (
           <button
             key={s}

@@ -104,13 +104,13 @@ export function SyncplayChat({
             if (e.key !== 'Escape') e.stopPropagation();
           }}
           placeholder={placeholder}
-          className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25 pointer-coarse:h-11 pointer-coarse:text-sm"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/25"
         />
         <button
           type="submit"
           disabled={!chatInput.trim()}
           aria-label="Send Message"
-          className="bg-accent text-accent-fg flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-35 pointer-coarse:h-11 pointer-coarse:w-11"
+          className="bg-accent text-accent-fg flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-35"
         >
           <Send className="h-3.5 w-3.5" />
         </button>

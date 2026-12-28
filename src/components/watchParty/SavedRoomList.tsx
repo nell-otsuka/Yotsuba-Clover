@@ -34,7 +34,7 @@ export function SavedRoomList({ rooms, onJoin, onRemove }: SavedRoomListProps) {
             onClick={() => onRemove(room)}
             title="Remove from Saved Rooms"
             aria-label={`Remove ${room.name} from saved rooms`}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white pointer-coarse:h-11 pointer-coarse:w-11"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
           >
             <Bookmark className="h-3.5 w-3.5 fill-current" />
           </button>
@@ -42,7 +42,7 @@ export function SavedRoomList({ rooms, onJoin, onRemove }: SavedRoomListProps) {
             type="button"
             onClick={() => onJoin(room)}
             aria-label={`Join ${room.name}`}
-            className="bg-accent text-accent-fg h-7 shrink-0 rounded-lg px-3 text-[11px] font-semibold transition-colors pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-4 pointer-coarse:text-xs"
+            className="bg-accent text-accent-fg h-7 shrink-0 rounded-lg px-3 text-[11px] font-semibold transition-opacity hover:opacity-90"
           >
             Join
           </button>
