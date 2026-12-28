@@ -1,8 +1,9 @@
-import { DEFAULT_LANGUAGE, getLanguage, isLanguage } from '../utils/languages.js';
+import { DEFAULT_LANGUAGE, isLanguage } from '../utils/languages.js';
 import { arrRequest, fetchFrom } from './arrRequest.js';
 import type { ArrSource } from './arrRequest.js';
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import type { Timing } from './subtitles/subtitleFit.js';
+import { fileNameOf } from '../utils/fileName.js';
 import { mapLimit } from '../utils/mapLimit.js';
 import { Live, readLive } from '../utils/live.js';
 import {
@@ -12,7 +13,6 @@ import {
   buildRetimeActions,
   buildSubtitleFileParams,
   extractSubtitleFiles,
-  findMatchingDownloadEvent,
   hasAllWantedSubtitles,
   mapManualCandidates,
   mapProviderStatuses,
@@ -60,10 +60,6 @@ export class BazarrClient {
       : `movies/history?radarrid=${videoId}`;
   }
 
-  private findWantedPath(video?: BazarrVideo): string | undefined {
-    return video?.subtitles?.find((s) => this.isWanted(s) && s.path)?.path ?? undefined;
-  }
-
   /** True once every episode, or the movie, has full subtitles in the chosen language. */
   async hasSubtitles(source: ArrSource, arrId: number, episodeIds: number[]): Promise<boolean> {
     if (source === 'sonarr' && episodeIds.length === 0) return false;
@@ -75,57 +71,6 @@ export class BazarrClient {
   async searchMissing(source: ArrSource, arrId: number): Promise<void> {
     const path = source === 'sonarr' ? `series?seriesid=${arrId}` : `movies?radarrid=${arrId}`;
     await this.request(`${path}&action=search-missing`, 'PATCH');
-  }
-
-  private async verifyReplacedSubtitle(
-    source: ArrSource,
-    arrId: number,
-    episode: EpisodeNumber | undefined,
-    historyPath: string,
-    previousPath: string,
-    previousDownload: { provider: string; subs_id: string }
-  ): Promise<boolean> {
-    const after = await this.findVideo(source, arrId, episode);
-    const afterPath = this.findWantedPath(after);
-    if (!afterPath) return false;
-    if (afterPath !== previousPath) return true;
-    const { data: afterEvents } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
-    const afterDownload = findMatchingDownloadEvent(afterEvents || [], afterPath, (l) =>
-      this.isWanted(l)
-    );
-    if (!afterDownload?.provider || !afterDownload.subs_id) return false;
-    return (
-      afterDownload.provider !== previousDownload.provider ||
-      afterDownload.subs_id !== previousDownload.subs_id
-    );
-  }
-
-  /**
-   * Blacklists the subtitle Bazarr downloaded, so the same file is never picked again,
-   * and lets Bazarr search for another one. True when Bazarr found a new subtitle.
-   */
-  async replaceSubtitle(source: ArrSource, arrId: number, episode?: EpisodeNumber): Promise<boolean> {
-    const video = await this.findVideo(source, arrId, episode);
-    const subtitle = video?.subtitles?.find((s) => this.isWanted(s) && s.path);
-    if (!video || !subtitle?.path) {
-      throw new Error(`There is no downloaded ${getLanguage(this.getLanguageCode()).name} subtitle`);
-    }
-    const videoId = source === 'sonarr' ? video.sonarrEpisodeId! : arrId;
-    const historyPath = this.historyPathFor(source, videoId);
-    const { data: events } = await this.request<{ data: BazarrHistoryEvent[] }>(historyPath);
-    const download = findMatchingDownloadEvent(events || [], subtitle.path, (l) => this.isWanted(l));
-    if (!download?.provider || !download.subs_id) {
-      throw new Error('This subtitle was not downloaded by Bazarr');
-    }
-    const query = buildBlacklistQuery({
-      source, arrId, videoId,
-      provider: download.provider, subsId: download.subs_id,
-      language: subtitle.code2 ?? this.getLanguageCode(), subtitlePath: subtitle.path,
-    });
-    await this.request(query, 'POST', 180_000);
-    return this.verifyReplacedSubtitle(source, arrId, episode, historyPath, subtitle.path, {
-      provider: download.provider, subs_id: download.subs_id,
-    });
   }
 
   /** Every subtitle file beside a movie or episode. */
@@ -208,14 +153,13 @@ export class BazarrClient {
 
   /** Writes a subtitle back beside its video, in place of the one that is there. */
   async restoreSubtitleFile(file: SubtitleFile, text: string): Promise<void> {
-    const { bazarr } = this.keyLoader.getKeys();
-    if (!bazarr) throw new Error('Bazarr is not connected');
+    const key = await this.getKey();
     const kind = file.source === 'sonarr' ? 'episodes' : 'movies';
     const body = new FormData();
-    body.set('file', new Blob([text]), file.path.split('/').pop() || 'subtitle.srt');
+    body.set('file', new Blob([text]), fileNameOf(file.path));
     const params = new URLSearchParams(buildSubtitleFileParams(file));
     const res = await fetchFrom('Bazarr', `${this.baseUrl}/api/${kind}/subtitles?${params}`, {
-      method: 'POST', headers: { 'X-Api-Key': bazarr }, body, signal: AbortSignal.timeout(60_000),
+      method: 'POST', headers: { 'X-Api-Key': key }, body, signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) throw new Error('Bazarr could not add this subtitle. Try another one.');
   }
@@ -357,21 +301,25 @@ export class BazarrClient {
 
   /** Bazarr's settings page sends form fields named `settings-<section>-<key>`. */
   private async saveSettings(fields: [string, string][]): Promise<void> {
-    const { bazarr } = this.keyLoader.getKeys();
-    if (!bazarr) throw new Error('Bazarr is not connected');
+    const key = await this.getKey();
     const res = await fetchFrom('Bazarr', `${this.baseUrl}/api/system/settings`, {
       method: 'POST',
-      headers: { 'X-Api-Key': bazarr },
+      headers: { 'X-Api-Key': key },
       body: new URLSearchParams(fields),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Bazarr refused the settings (${res.status})`);
   }
 
-  private request<T>(path: string, method = 'GET', timeoutMs = 20_000): Promise<T> {
-    const { bazarr } = this.keyLoader.getKeys();
-    if (!bazarr) throw new Error('Bazarr is not connected');
-    return arrRequest<T>(`${this.baseUrl}/api/${path}`, bazarr, {
+  private async getKey(): Promise<string> {
+    const key = this.keyLoader.getKeys().bazarr || (await this.keyLoader.ensureKeys()).bazarr;
+    if (!key) throw new Error('Bazarr is not connected');
+    return key;
+  }
+
+  private async request<T>(path: string, method = 'GET', timeoutMs = 20_000): Promise<T> {
+    const key = await this.getKey();
+    return arrRequest<T>(`${this.baseUrl}/api/${path}`, key, {
       method,
       service: 'Bazarr',
       signal: AbortSignal.timeout(timeoutMs),

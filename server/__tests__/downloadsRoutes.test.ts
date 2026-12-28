@@ -6,7 +6,6 @@ import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDownloadsRoutes } from '../routes/downloadsRoutes.js';
-import { BazarrClient } from '../services/bazarrClient.js';
 import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { DownloadManager, ReleaseNotFoundError } from '../services/downloads/downloadManager.js';
@@ -33,6 +32,7 @@ describe('downloadsRoutes', () => {
     cancel: ReturnType<typeof vi.fn>;
     dismiss: ReturnType<typeof vi.fn>;
     searchSubtitles: ReturnType<typeof vi.fn>;
+    readContents: ReturnType<typeof vi.fn>;
   };
   let remover: {
     clear: ReturnType<typeof vi.fn>;
@@ -63,6 +63,7 @@ describe('downloadsRoutes', () => {
       cancel: vi.fn(async () => undefined),
       dismiss: vi.fn(async () => undefined),
       searchSubtitles: vi.fn(),
+      readContents: vi.fn(async () => ({ episodes: [1, 2] })),
     };
     remover = {
       clear: vi.fn(async () => undefined),
@@ -90,10 +91,9 @@ describe('downloadsRoutes', () => {
         overview: overview as unknown as DownloadOverviewReader,
         remover: remover as unknown as DownloadRemover,
         titles: titles as unknown as ArrTitles,
-        bazarr: { searchMissing: vi.fn(), replaceSubtitle: vi.fn() } as unknown as BazarrClient,
         catalog,
         artwork,
-        subtitleVisibility,
+        forgetSubtitles: (itemIds) => void subtitleVisibility.removeItems(itemIds),
         getMediaItemIds,
         seerr: { getMediaDetail: vi.fn(async () => null) } as unknown as SeerrClient,
         requireAdmin: allow,
@@ -153,6 +153,44 @@ describe('downloadsRoutes', () => {
     expect((await post('/api/downloads', { ...body, season: 1, picks: wrong })).status).toBe(400);
   });
 
+  it('shows what is inside a release of one season', async () => {
+    const read = (query: string) => fetch(`${base}/api/downloads/releases/contents?${query}`);
+    const title = 'tmdbId=5&format=tv&title=Harbour';
+    const res = await read(`${title}&season=0&releaseId=r1`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ episodes: [1, 2] });
+    expect(manager.readContents).toHaveBeenCalledWith(
+      expect.objectContaining({ tmdbId: 5, title: 'Harbour' }),
+      0,
+      'r1',
+      expect.any(AbortSignal)
+    );
+
+    expect((await read(`${title}&season=all&releaseId=r1`)).status).toBe(400);
+    expect((await read('season=1&releaseId=r1')).status).toBe(400);
+    expect(manager.readContents).toHaveBeenCalledTimes(1);
+
+    manager.readContents.mockRejectedValueOnce(new ReleaseNotFoundError('Not listed any more'));
+    expect((await read(`${title}&season=1&releaseId=gone`)).status).toBe(404);
+  });
+
+  it('stops opening a release when the page is left', async () => {
+    let signal: AbortSignal | undefined;
+    manager.readContents.mockImplementationOnce(
+      (_target: unknown, _season: number, _id: string, given: AbortSignal) => {
+        signal = given;
+        return new Promise(() => {});
+      }
+    );
+    const page = new AbortController();
+    const url = `${base}/api/downloads/releases/contents?tmdbId=5&format=tv&title=Harbour&season=1&releaseId=r1`;
+    const asked = fetch(url, { signal: page.signal }).catch(() => undefined);
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    page.abort();
+    await asked;
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+  });
+
   it('treats season null on /free as deleting the whole title, not season 0', async () => {
     const res = await post('/api/downloads/free', { tmdbId: 42, format: 'tv', title: 'Show', season: null });
     expect(res.status).toBe(200);
@@ -160,9 +198,8 @@ describe('downloadsRoutes', () => {
     expect(remover.deleteSeason).not.toHaveBeenCalled();
   });
 
-  it('returns 404 when cancelling an unknown external download or missing library title', async () => {
+  it('returns 404 when cancelling an unknown external download', async () => {
     expect((await post('/api/downloads/missing-id/cancel', {})).status).toBe(404);
-    expect((await post('/api/downloads/subtitles', { tmdbId: 99, format: 'movie' })).status).toBe(404);
   });
 
   it('does not forget or clear existing downloads when replacement release is missing', async () => {

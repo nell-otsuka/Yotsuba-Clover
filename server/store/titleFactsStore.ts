@@ -133,6 +133,8 @@ export class TitleFactsStore {
   private readonly facts: Map<string, TitleFacts>;
   private readonly retryAt = new Map<string, number>();
   private readonly loading = new Set<string>();
+  /** Goes up with every clear, so an answer that was asked for before it is not kept. */
+  generation = 0;
 
   constructor(
     dataDir: string,
@@ -160,10 +162,14 @@ export class TitleFactsStore {
     );
   }
 
-  /** Updates a title of the library that was just opened. */
-  remember(detail: TmdbDetailDto, movies?: SpecialMovieHint[]): void {
+  /** Updates a title of the library that was just opened. `askedIn` is the generation back then. */
+  remember(
+    detail: TmdbDetailDto,
+    movies?: SpecialMovieHint[],
+    askedIn = this.generation
+  ): void {
     const known = this.get(detail);
-    if (detail.incomplete || !known) return;
+    if (detail.incomplete || !known || askedIn !== this.generation) return;
     this.put(detail, movies);
     // Opening a page again must not write the whole file when nothing is new
     const { refreshedAt: before, ...old } = known;
@@ -194,20 +200,34 @@ export class TitleFactsStore {
 
   /** Loads everything again, after Seerr changed how it counts seasons. */
   clear(): void {
+    this.generation += 1;
     this.facts.clear();
+    this.loading.clear();
+    this.retryAt.clear();
+    this.save();
+  }
+
+  /** Loads these titles again the next time, and keeps what is known of them until then. */
+  invalidate(keys: string[]): void {
+    const known = keys.filter((key) => this.facts.has(key));
+    if (known.length === 0) return;
+    for (const key of known) this.facts.set(key, { ...this.facts.get(key)!, refreshedAt: '' });
     this.save();
   }
 
   private async load({ mediaType, tmdbId }: TitleRef): Promise<void> {
     const key = tmdbMediaKey(mediaType, tmdbId);
+    const { generation } = this;
     const detail = await this.seerr.getMediaDetail(mediaType, tmdbId).catch(() => null);
-    if (detail && !detail.incomplete) {
-      const searchMovies =
-        detail.mediaType === 'tv' && detail.episodes.some((ep) => ep.season === 0)
-          ? ((await this.seerr
-              .findRelatedMovies?.(detail.title, detail.originalTitle)
-              .catch(() => [])) ?? [])
-          : [];
+    const isUsable = detail && !detail.incomplete;
+    const searchMovies =
+      isUsable && detail.mediaType === 'tv' && detail.episodes.some((ep) => ep.season === 0)
+        ? ((await this.seerr
+            .findRelatedMovies?.(detail.title, detail.originalTitle)
+            .catch(() => [])) ?? [])
+        : [];
+    if (generation !== this.generation) return;
+    if (isUsable) {
       const animeMovies = detail.category === 'anime' ? (this.getAnimeMovies?.(key) ?? []) : [];
       this.put(detail, [...animeMovies, ...searchMovies]);
     } else {

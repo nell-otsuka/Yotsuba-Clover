@@ -8,17 +8,18 @@ import {
   type WatchThresholds,
 } from './jellyfinClient.js';
 import { findJoined, withJoined } from './joinedSeasons.js';
-import { TICKS_PER_MINUTE } from './libraryItemMapper.js';
 import { episodeKey, type MissingEpisodes } from './missingEpisodes.js';
 import { buildLibraryImageUrl } from './remoteArtwork.js';
 import type { Rewatches } from './rewatches.js';
 import { type SeerrClient, type TmdbDetailDto, usualRuntime } from './seerrClient.js';
-import { sumBytes, toGB } from './seriesSize.js';
+import { sumGB } from './seriesSize.js';
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
 import { classifySpecials } from './specialsClassifier.js';
 import { progressPercent, titleWatchState } from './watchState.js';
 import { type AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
 import type { TitleFactsStore } from '../store/titleFactsStore.js';
+import { GB } from '../utils/bytes.js';
+import { TICKS_PER_MINUTE } from '../utils/ticks.js';
 
 const FACTS_WAIT_MS = 1500;
 
@@ -78,7 +79,7 @@ function mapSeriesEpisode(
     unnumbered: ep.IndexNumber === undefined ? true : undefined,
     watched: Boolean(ep.UserData?.Played),
     progressPct: progressPercent(ep, watchThresholds),
-    sizeGB: src?.Size ? src.Size / 1024 ** 3 : undefined,
+    sizeGB: src?.Size ? src.Size / GB : undefined,
     airsBeforeSeason: ep.AirsBeforeSeasonNumber,
     airsBeforeEpisode: ep.AirsBeforeEpisodeNumber,
     airsAfterSeason: ep.AirsAfterSeasonNumber,
@@ -115,10 +116,9 @@ export async function loadJellyfinItemDetail(
       items: [jfItem],
       rewatch: undefined,
     };
-    const size = jfItem.MediaSources?.[0]?.Size;
     return {
       episodes: [],
-      sizeGB: size ? Number((size / 1024 ** 3).toFixed(1)) : undefined,
+      sizeGB: sumGB([jfItem]),
       ...titleWatchState(items[0], [], watchThresholds, rewatch),
     };
   }
@@ -144,7 +144,7 @@ export async function loadJellyfinItemDetail(
 
   return {
     episodes,
-    sizeGB: toGB(sumBytes(eps)),
+    sizeGB: sumGB(eps),
     ...titleWatchState(
       jfItem,
       eps,
@@ -162,6 +162,7 @@ export async function loadTmdbMediaDetail(
   mediaType: 'movie' | 'tv',
   tmdbId: number
 ) {
+  const askedIn = deps.facts?.generation;
   const loaded = await deps.seerr.getMediaDetail(mediaType, tmdbId);
   if (!loaded) return null;
 
@@ -184,7 +185,7 @@ export async function loadTmdbMediaDetail(
       movies: combinedMovies,
     }),
   };
-  deps.facts?.remember(classifiedLoaded, combinedMovies);
+  deps.facts?.remember(classifiedLoaded, combinedMovies, askedIn);
   // Seerr only knows the posters of seasons when it reads them from TMDB
   const posters = classifiedLoaded.seasons?.some((s) => !s.poster)
     ? await deps.arr?.getSeasonPosters(tmdbId)

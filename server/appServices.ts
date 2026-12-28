@@ -66,6 +66,8 @@ function createArrUrls(config: ServerConfig) {
 }
 
 function createCoreClients(config: ServerConfig) {
+  /** Everything that remembers answers of a service, which may be another one after a change. */
+  const forgetServices: (() => void)[] = [];
   // An admin can change `config` while the server runs, so nothing may keep a copy of its values
   const serverSettings = new ServerSettingsStore(config.dataDir);
   const arrUrls = createArrUrls(config);
@@ -85,10 +87,7 @@ function createCoreClients(config: ServerConfig) {
     config,
     new ServiceSettingsStore(config.dataDir),
     keyLoader,
-    () => {
-      keyLoader.forget();
-      qbit.forgetLogin();
-    },
+    () => forgetServices.forEach((forget) => forget()),
     async () => (await vpn.getStatus()) !== null
   );
   const seerr = new SeerrClient(() => config.seerrUrl, keyLoader);
@@ -103,6 +102,13 @@ function createCoreClients(config: ServerConfig) {
     keyLoader,
     vpn
   );
+  forgetServices.push(
+    () => keyLoader.forget(),
+    () => qbit.forgetLogin(),
+    () => jellyfin.forget(),
+    () => seerr.forget(),
+    () => system.forget()
+  );
   const getSubtitleLanguage = () => serverSettings.get().subtitleLanguage;
   const remover = new DownloadRemover(arrUrls, keyLoader, qbit, seerr, jellyfin);
   const importWatcher = new ImportWatcher(arrUrls, keyLoader, jellyfin);
@@ -111,6 +117,7 @@ function createCoreClients(config: ServerConfig) {
   const prowlarr = new ProwlarrClient(() => config.prowlarrUrl, keyLoader);
 
   return {
+    forgetServices,
     serverSettings,
     jellyfin,
     keyLoader,
@@ -140,8 +147,10 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
   const artwork = new ArtworkStore(config.dataDir);
   const addedDates = new AddedDateStore(config.dataDir);
   const animeIds = new AnimeIds(config.dataDir);
-  const animeGenres = new AnimeGenreStore(config.dataDir, animeIds);
-  const titleFacts = new TitleFactsStore(config.dataDir, clients.seerr, (key) =>
+  const animeGenres = new AnimeGenreStore(config.dataDir, animeIds, (keys) =>
+    titleFacts.invalidate(keys)
+  );
+  const titleFacts: TitleFactsStore = new TitleFactsStore(config.dataDir, clients.seerr, (key) =>
     animeGenres.getMovies(key)
   );
   const subtitleVisibility = new SubtitleVisibilityStore(config.dataDir);
@@ -153,6 +162,11 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     keyLoader: clients.keyLoader,
     fits: subtitleFits,
   });
+  clients.forgetServices.push(() => subtitleGuard.forget());
+  const forgetSubtitles = (itemIds: string[]) => {
+    subtitleVisibility.removeItems(itemIds);
+    subtitleFits.removeItems(itemIds);
+  };
   const profiles = new UserProfileStore(config.dataDir, config);
   const anilistHistoryStore = new AniListHistoryStore(config.dataDir);
   const anilistHistory = new AniListHistory({
@@ -193,6 +207,7 @@ function createStoresAndTracking(config: ServerConfig, clients: CoreClients) {
     subtitleVisibility,
     subtitleFits,
     subtitleGuard,
+    forgetSubtitles,
     profiles,
     anilistHistoryStore,
     anilistHistory,
@@ -238,11 +253,8 @@ function createDownloadStack(config: ServerConfig, clients: CoreClients, stores:
       jellyfin.getMovieMediaSnapshot(keyLoader.getKeys().jellyfin, tmdbId),
     getReplacedItemIds: (query) =>
       jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
-    onItemsReplaced: (itemIds) => {
-      stores.subtitleVisibility.removeItems(itemIds);
-    },
+    onItemsReplaced: stores.forgetSubtitles,
   });
-  remover.setActiveDownloadChecker((target) => downloads.hasOtherDownloads(target));
   return downloads;
 }
 

@@ -147,6 +147,23 @@ describe('DownloadRemover', () => {
     expect(refreshLibrary).toHaveBeenCalled();
   });
 
+  it('waits for keys that are still being looked up', async () => {
+    const late = { sonarr: 'late', radarr: 'late', jellyfin: 'late' };
+    const slow = new DownloadRemover(
+      { sonarr: 'http://sonarr', radarr: 'http://radarr' },
+      {
+        getKeys: () => ({ sonarr: '', radarr: '', jellyfin: '' }),
+        ensureKeys: async () => late,
+      } as unknown as ServiceKeyLoader,
+      { getTorrents: async () => [], deleteTorrents: async () => {} } as unknown as QbitClient,
+      { deleteMediaRecordByTmdb: forgetRequest, getTvdbId: async () => 77 } as unknown as SeerrClient,
+      { refreshLibrary } as unknown as JellyfinClient
+    );
+    await slow.cancel(series, { seasons: [2], torrentHashes: [] });
+    expect(fileIds()).toEqual([10, 11]);
+    expect(refreshLibrary).toHaveBeenCalledWith('late');
+  });
+
   it('keeps episodes of the same season that came from an earlier download', async () => {
     world.files.push({ id: 21, seasonNumber: 2 });
     world.history.push(
@@ -345,9 +362,9 @@ describe('DownloadRemover', () => {
         },
       } as unknown as QbitClient,
       { deleteMediaRecordByTmdb: forgetRequest, getTvdbId: async () => null } as unknown as SeerrClient,
-      { refreshLibrary } as unknown as JellyfinClient,
-      (t) => t.tmdbId === series.tmdbId
+      { refreshLibrary } as unknown as JellyfinClient
     );
+    protectedRemover.setActiveDownloadChecker((t) => t.tmdbId === series.tmdbId);
 
     world.files = [];
     world.titles[0].seasons = [{ seasonNumber: 1, monitored: true }];

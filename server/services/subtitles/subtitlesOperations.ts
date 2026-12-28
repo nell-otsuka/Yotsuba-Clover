@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { isMovieFormat } from '../arrRequest.js';
 import type { ArrSource } from '../arrRequest.js';
 import type { BazarrClient, EpisodeNumber } from '../bazarrClient.js';
@@ -11,6 +10,7 @@ import { formatSubtitleLabel } from './trackLabel.js';
 import type { SubtitleFitStore } from '../../store/subtitleFitStore.js';
 import { externalTrackKey, subtitleTrackKey } from '../../store/subtitleVisibilityStore.js';
 import type { SubtitleVisibilityStore } from '../../store/subtitleVisibilityStore.js';
+import { sleep } from '../../utils/sleep.js';
 
 export interface SubtitlesOpsDeps {
   bazarr: BazarrClient;
@@ -86,10 +86,6 @@ async function requireArrTarget(
   return arrTarget;
 }
 
-function fileBasename(filePath: string): string {
-  return path.basename(filePath.replace(/\\/g, '/')).toLowerCase();
-}
-
 /** The text of every SRT file beside a video, so a download that does not fit can be undone. */
 async function readSubtitleFiles(
   jellyfin: JellyfinClient,
@@ -132,7 +128,7 @@ async function waitForSubtitleTrackChange(
     }
     const remaining = opts.maxWaitMs - (Date.now() - startedAt);
     if (remaining <= 0) break;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(opts.pollIntervalMs, remaining)));
+    await sleep(Math.min(opts.pollIntervalMs, remaining));
   }
   return false;
 }
@@ -156,7 +152,7 @@ export async function loadSubtitleState(
       ).subtitles
     : [];
   const bazarrByFile = new Map(
-    bazarrSubs.filter((s) => Boolean(s.path)).map((s) => [fileBasename(s.path!), s])
+    bazarrSubs.filter((s) => Boolean(s.path)).map((s) => [externalTrackKey(s.path!), s])
   );
   const streams = jfItem?.MediaSources?.[0]?.MediaStreams || [];
   const tracks = streams
@@ -164,7 +160,7 @@ export async function loadSubtitleState(
     .map((s) => {
       const trackKey = subtitleTrackKey(s);
       const isExternal = Boolean(s.IsExternal);
-      const matched = isExternal && s.Path ? bazarrByFile.get(fileBasename(s.Path)) : undefined;
+      const matched = isExternal && s.Path ? bazarrByFile.get(trackKey) : undefined;
       const fit = subtitleFits?.get(input.jellyfinItemId, trackKey);
       return {
         index: s.Index,
@@ -250,9 +246,12 @@ async function verifyDownloadedSubtitle(
   if (fit !== 'wrong') return;
 
   deps.subtitleFits?.reject(input.jellyfinItemId, candidateKey(input.provider, input.releaseInfo));
-  const before = beforeTexts.get(externalTrackKey(file.path));
+  const trackKey = externalTrackKey(file.path);
+  const before = beforeTexts.get(trackKey);
   if (before) await deps.bazarr.restoreSubtitleFile(file, before);
   else await deps.bazarr.deleteSubtitleFile(file);
+  // The verdict was about the file that is gone, not about the one that is back
+  deps.subtitleFits?.remove(input.jellyfinItemId, trackKey);
   await deps.jellyfin.refreshItem(session.jellyfinToken, input.jellyfinItemId);
   throw new SubtitleOperationError(
     422,
@@ -310,14 +309,15 @@ export async function deleteExternalSubtitle(
     path: input.path,
   });
   if (!input.jellyfinItemId) return;
-  const targetKey = externalTrackKey(input.path);
-  deps.subtitleVisibility.setHidden(input.jellyfinItemId, targetKey, false);
+  const trackKey = externalTrackKey(input.path);
+  deps.subtitleVisibility.setHidden(input.jellyfinItemId, trackKey, false);
+  deps.subtitleFits?.remove(input.jellyfinItemId, trackKey);
   await deps.jellyfin.refreshItem(session.jellyfinToken, input.jellyfinItemId);
   await waitForSubtitleTrackChange(
     deps.jellyfin,
     session,
     input.jellyfinItemId,
-    (keys) => !keys.has(targetKey),
+    (keys) => !keys.has(trackKey),
     { pollIntervalMs: deps.pollIntervalMs, maxWaitMs: deps.deleteWaitMs }
   );
 }

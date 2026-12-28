@@ -16,7 +16,6 @@ import { ServiceSetup } from '../services/serviceSetup.js';
 import { createSystemRoutes } from '../routes/systemRoutes.js';
 import { createUserRoutes } from '../routes/userRoutes.js';
 import { ArrClient } from '../services/arrClient.js';
-import { BazarrClient } from '../services/bazarrClient.js';
 import { DownloadRemover } from '../services/downloadRemover.js';
 import { ArrTitles } from '../services/downloads/arrTitles.js';
 import { AlreadyRunningError, DownloadManager } from '../services/downloads/downloadManager.js';
@@ -199,7 +198,6 @@ describe('role permissions', () => {
         } as unknown as DownloadOverviewReader,
         remover: { deleteTitle: mutation, deleteSeason: mutation } as unknown as DownloadRemover,
         titles: { findExisting: mutation } as unknown as ArrTitles,
-        bazarr: { searchMissing: mutation } as unknown as BazarrClient,
         catalog: new CatalogStore(dir),
         seerr,
         ...guards,
@@ -288,7 +286,6 @@ describe('role permissions', () => {
     ['POST', '/api/downloads/d1/subtitles'],
     ['DELETE', '/api/downloads/d1'],
     ['POST', '/api/downloads/free'],
-    ['POST', '/api/downloads/subtitles'],
     ['POST', '/api/system/vpn/switch'],
     ['POST', '/api/system/jellyfin/scan'],
     ['POST', '/api/system/prowlarr/sync'],

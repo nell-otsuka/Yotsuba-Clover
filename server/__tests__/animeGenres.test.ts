@@ -228,6 +228,25 @@ describe('genres of anime', () => {
     ]);
   });
 
+  it('tells which titles got other movies, and only those', async () => {
+    const movie = entry(20, {
+      format: 'MOVIE',
+      title: { romaji: 'Hoshi no Tabi', english: 'Starlight Journey' },
+      startDate: { year: 2021, month: 6, day: 15 },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: { body?: string }) =>
+        answer((variablesOf(init).ids as number[]).map((id) => (id === 20 ? movie : entry(id))))
+      )
+    );
+    const ids: Record<string, number[]> = { 'tv:5': [10, 20], 'tv:6': [30] };
+    const onChange = vi.fn();
+    const store = new AnimeGenreStore(dir, { findEntries: async (key) => ids[key] }, onChange);
+    await store.refresh(['tv:5', 'tv:6'].map((key) => ({ key, title: key })), 1000);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(['tv:5']);
+  });
+
   it('refreshes cached tv entries saved without movies', async () => {
     const saved = {
       'tv:8': {

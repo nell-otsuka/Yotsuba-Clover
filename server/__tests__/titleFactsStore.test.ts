@@ -265,3 +265,61 @@ describe('TitleFactsStore', () => {
     expect(store.get(title)).toBeUndefined();
   });
 });
+
+describe('TitleFactsStore after a change', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yotsuba-facts-'));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const title = { mediaType: 'tv' as const, tmdbId: 5 };
+  const detail = (seasonsCount: number) =>
+    ({
+      ...title,
+      rating: 8,
+      ratingVotes: 50,
+      seasonsCount,
+      episodesCount: 12,
+      runtimeMin: 24,
+      genres: ['Drama'],
+      episodes: [],
+    }) as unknown as TmdbDetailDto;
+
+  it('does not keep an answer that was asked for before it was cleared', async () => {
+    let answerOld = (_detail: TmdbDetailDto) => {};
+    const getMediaDetail = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValue(detail(2));
+    const store = new TitleFactsStore(dir, { getMediaDetail });
+    await store.refresh([title], 5);
+    store.clear();
+    await store.refresh([title], 1000);
+    expect(store.get(title)?.seasonsCount).toBe(2);
+    answerOld(detail(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(store.get(title)?.seasonsCount).toBe(2);
+  });
+
+  it('does not remember an opened title from before it was cleared', async () => {
+    const store = new TitleFactsStore(dir, { getMediaDetail: async () => detail(2) });
+    const { generation } = store;
+    store.clear();
+    await store.refresh([title], 1000);
+    store.remember(detail(1), [], generation);
+    expect(store.get(title)?.seasonsCount).toBe(2);
+    store.remember(detail(3));
+    expect(store.get(title)?.seasonsCount).toBe(3);
+  });
+
+  it('keeps what it knows of an invalid title until the new answer is there', async () => {
+    const getMediaDetail = vi.fn(async () => detail(2));
+    const store = new TitleFactsStore(dir, { getMediaDetail });
+    await store.refresh([title], 1000);
+    store.invalidate(['tv:5', 'tv:6']);
+    expect(store.get(title)?.seasonsCount).toBe(2);
+    await store.refresh([title], 1000);
+    expect(getMediaDetail).toHaveBeenCalledTimes(2);
+  });
+});

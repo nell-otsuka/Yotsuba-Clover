@@ -417,6 +417,12 @@ describe('SystemService', () => {
     expect(movieCalls).toHaveLength(1);
     expect(indexerCalls).toHaveLength(1);
     expect(bazarrCalls).toHaveLength(1);
+
+    // A service may be another one after a change
+    service.forget();
+    fetchMock.mockClear();
+    await service.getStatus();
+    expect(fetchMock.mock.calls.map(([u]) => u)).toContain('http://sonarr/api/v3/series');
   });
 
   it('returns zero disk space instead of falling back to cwd when storagePath does not exist', () => {

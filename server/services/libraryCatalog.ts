@@ -9,17 +9,20 @@ import { findJoined, withJoined } from './joinedSeasons.js';
 import {
   mapCatalogEntry,
   mapJellyfinItem,
-  TICKS_PER_MINUTE,
   withFacts,
 } from './libraryItemMapper.js';
 import { loadLibraries, type LoadedLibrary } from './libraryLoader.js';
 import type { LibraryUse } from './mediaLibraries.js';
 import type { MissingEpisodes } from './missingEpisodes.js';
 import type { Rewatches } from './rewatches.js';
-import { usualRuntime } from './seerrClient.js';
-import { sumBytes, toGB } from './seriesSize.js';
+import { type SeerrClient, usualRuntime } from './seerrClient.js';
+import { sumGB } from './seriesSize.js';
 import type { ServiceKeyLoader } from './serviceKeyLoader.js';
-import { classifySpecials, hasStandaloneSpecials } from './specialsClassifier.js';
+import {
+  classifySpecials,
+  hasStandaloneSpecials,
+  type SpecialMovieHint,
+} from './specialsClassifier.js';
 import type { RewatchView } from './watchState.js';
 import type { AddedDateEntry, AddedDateMediaType, AddedDateStore } from '../store/addedDateStore.js';
 import { type AnimeGenreStore, withAnimeGenres } from '../store/animeGenreStore.js';
@@ -37,8 +40,12 @@ import {
 } from '../store/titleFactsStore.js';
 import type { UserProfileStore } from '../store/userProfileStore.js';
 import type { CategoryTab } from '../types.js';
+import { mapLimit } from '../utils/mapLimit.js';
+import { sleep } from '../utils/sleep.js';
+import { TICKS_PER_MINUTE } from '../utils/ticks.js';
 
 const FACTS_WAIT_MS = 1500;
+const PARALLEL_SEARCHES = 3;
 const CATALOG_PRUNE_GRACE_MS = 5 * 60_000;
 
 export interface LibraryCatalogDeps {
@@ -52,6 +59,7 @@ export interface LibraryCatalogDeps {
   profiles?: Pick<UserProfileStore, 'getLeftTitles'>;
   missing?: MissingEpisodes;
   genres?: AnimeGenreStore;
+  seerr?: Pick<SeerrClient, 'isOn' | 'findRelatedMovies'>;
   keyLoader?: ServiceKeyLoader;
   getLibraryUses?: () => Record<string, LibraryUse>;
   isReplacementActive?: (mediaType: AddedDateMediaType, tmdbId: number) => boolean;
@@ -116,7 +124,7 @@ interface InstalledItemContext {
     tmdbId: number
   ) => void;
   seasonsByItem: Map<string, Set<number>>;
-  installedSpecialSeries: Map<string, JellyfinItemDto[]>;
+  installedSpecialSeries: Map<string, { series: JellyfinItemDto; episodes: JellyfinItemDto[] }>;
   installedTmdbKeys: Set<string>;
 }
 
@@ -175,13 +183,13 @@ function mapInstalledEntry(
     ctx.deps.missing?.list(ctx.session.userId, jfItem, own)
   );
   if (jfItem.Type === 'Series') {
-    item.sizeGB = toGB(sumBytes(own));
+    item.sizeGB = sumGB(own);
     ctx.seasonsByItem.set(
       item.id,
       new Set(own.map((ep) => ep.ParentIndexNumber ?? 1).filter((s) => s > 0))
     );
     if (own.some((ep) => (ep.ParentIndexNumber ?? 1) === 0)) {
-      ctx.installedSpecialSeries.set(item.id, own);
+      ctx.installedSpecialSeries.set(item.id, { series: jfItem, episodes: own });
     }
   }
   const mediaType: ArtworkMediaType = jfItem.Type === 'Movie' ? 'movie' : 'tv';
@@ -213,14 +221,8 @@ function pruneInstalledCatalog(
   return kept;
 }
 
-function hasInstalledSpecials(
-  installedSpecialSeries: Map<string, JellyfinItemDto[]>,
-  genres: AnimeGenreStore | undefined,
-  item: { id: string; category: CategoryTab; format: CatalogMediaEntry['format']; tmdbId: number }
-): boolean {
-  const own = installedSpecialSeries.get(item.id);
-  if (!own) return false;
-  const mapped = own.map((ep) => ({
+function hasInstalledSpecials(episodes: JellyfinItemDto[], movies: SpecialMovieHint[]): boolean {
+  const mapped = episodes.map((ep) => ({
     season: ep.ParentIndexNumber ?? 1,
     number: ep.IndexNumber ?? 1,
     title: ep.Name || `Episode ${ep.IndexNumber ?? 1}`,
@@ -232,13 +234,40 @@ function hasInstalledSpecials(
     airsBeforeEpisode: ep.AirsBeforeEpisodeNumber,
     airsAfterSeason: ep.AirsAfterSeasonNumber,
   }));
-  const animeKey = `${catalogMediaType(item.format)}:${item.tmdbId}`;
   return hasStandaloneSpecials(
     classifySpecials(mapped, {
       usualRuntimeMin: usualRuntime(mapped.filter((ep) => ep.season > 0)),
-      movies: item.category === 'anime' ? genres?.getMovies(animeKey) : undefined,
+      movies,
     })
   );
+}
+
+/** Ids of the series with installed specials that are more than the movies of the series. */
+async function findInstalledSpecials(
+  { deps, installedSpecialSeries }: InstalledItemContext,
+  items: { id: string; category: CategoryTab; format: CatalogMediaEntry['format']; tmdbId: number }[]
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  const open: (() => Promise<void>)[] = [];
+  const { seerr } = deps;
+  for (const { id, category, format, tmdbId } of items) {
+    const installed = installedSpecialSeries.get(id);
+    if (!installed) continue;
+    const { series, episodes } = installed;
+    const key = tmdbMediaKey(catalogMediaType(format), tmdbId);
+    const animeMovies = category === 'anime' ? (deps.genres?.getMovies(key) ?? []) : [];
+    if (!hasInstalledSpecials(episodes, animeMovies)) continue;
+    found.add(id);
+    if (!seerr?.isOn) continue;
+    open.push(async () => {
+      const related = await seerr.findRelatedMovies(series.Name || '', series.OriginalTitle).catch(() => []);
+      if (!hasInstalledSpecials(episodes, [...animeMovies, ...related])) found.delete(id);
+    });
+  }
+  // The library never waits long for a movie search
+  const searches = mapLimit(open, PARALLEL_SEARCHES, (search) => search());
+  if (open.length > 0) await Promise.race([searches, sleep(FACTS_WAIT_MS)]);
+  return found;
 }
 
 /** Loads and merges live Jellyfin items with saved Not Installed catalog entries. */
@@ -285,6 +314,10 @@ export async function loadUnifiedLibrary(
   await deps.genres?.refresh(anime.map((item) => ({ ...item, key: keyOf(item) })), FACTS_WAIT_MS);
   await deps.facts?.refresh(listed.map(refOf), FACTS_WAIT_MS);
 
+  const withSpecials = await findInstalledSpecials(
+    ctx,
+    installedItems.filter((item) => !deps.facts?.get(refOf(item))?.hasSpecials)
+  );
   const leftTitles = deps.profiles?.getLeftTitles(session.userId) ?? {};
   const findStatuses = await deps.history?.createStatusFinder(session.userId);
   return {
@@ -298,7 +331,7 @@ export async function loadUnifiedLibrary(
         ...withAnimeGenres(withFacts(item, known), deps.genres?.get(keyOf(item))),
         shelved: filled?.shelved.has(item.id) || isLeft || undefined,
         listStatuses: item.category === 'anime' ? findStatuses?.(keyOf(item)) : undefined,
-        hasSpecials: known?.hasSpecials || hasInstalledSpecials(ctx.installedSpecialSeries, deps.genres, item) || undefined,
+        hasSpecials: known?.hasSpecials || withSpecials.has(item.id) || undefined,
         newSeason: findNewSeason(known, ctx.seasonsByItem.get(item.id) ?? new Set()),
         upcoming: isInstalledMovie ? undefined : findUpcoming(known),
       };

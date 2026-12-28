@@ -71,14 +71,14 @@ function registerMediaRoutes(app: Express, s: AppServices): void {
 function registerAdminAndIntegrationRoutes(app: Express, config: ServerConfig, s: AppServices): void {
   const { requireAuth, requireAdmin, requireAdminOrMod } = s.auth;
   const { downloads: manager, overview, remover, titles, bazarr, catalog, artwork, addedDates } = s;
-  const { subtitleVisibility, jellyfin, keyLoader, seerr, serverSettings: settings, services } = s;
+  const { forgetSubtitles, jellyfin, keyLoader, seerr, serverSettings: settings, services } = s;
   const { libraries, system, vpn, arr, titleFacts: facts, anilist, profiles } = s;
   const { anilistHistory: history, rewatches, sessions, anilistSignIn: signIn, anilistFinder: finder } = s;
   app.use(
     '/api/downloads',
     createDownloadsRoutes({
-      manager, overview, remover, titles, bazarr, catalog, artwork, addedDates, subtitleVisibility,
-      seerr, requireAdmin, requireAdminOrMod,
+      manager, overview, remover, titles, catalog, artwork, addedDates, forgetSubtitles, seerr,
+      requireAdmin, requireAdminOrMod,
       getMediaItemIds: (query) => jellyfin.getMediaItemIds(keyLoader.getKeys().jellyfin, query),
       preserveMovieAddedAt: async (tmdbId) => {
         const info = await jellyfin.getMovieAddedInfo(keyLoader.getKeys().jellyfin, tmdbId);

@@ -427,3 +427,42 @@ describe('JellyfinClient hardening', () => {
     );
   });
 });
+
+describe('JellyfinClient.moveLibraryAccess', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('finds the old library however its id is written', async () => {
+    const saved: { EnabledFolders: string[] }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        saved.push(JSON.parse(String(init.body)));
+        return new Response(null, { status: 204 });
+      }
+      const user = {
+        Id: 'u1',
+        Name: 'Mika',
+        Policy: { EnableAllFolders: false, EnabledFolders: ['aabbccdd', 'other'] },
+      };
+      return Response.json(String(input).endsWith('/Users') ? [user] : user);
+    });
+    await new JellyfinClient('http://127.0.0.1:8096').moveLibraryAccess('key', 'AABB-CCDD', 'new');
+    expect(saved).toMatchObject([{ EnabledFolders: ['new', 'other'] }]);
+  });
+});
+
+describe('JellyfinClient.forget', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks the new server for its settings', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ MaxResumePct: 80, MinResumePct: 5 }));
+    const client = new JellyfinClient('http://127.0.0.1:8096');
+    await client.getPlaybackThresholds('key');
+    await client.getPlaybackThresholds('key');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    client.forget();
+    await client.getPlaybackThresholds('key');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
